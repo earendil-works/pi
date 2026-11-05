@@ -143,7 +143,7 @@ import { flushStdout } from "../../utils/flush-stdout.ts";
 import { parseGitUrl } from "../../utils/git.ts";
 import { ensurePngTranscoder } from "../../utils/image-convert.ts";
 import { getCwdRelativePath, pathsEqual, resolvePath, shortenHomePath } from "../../utils/paths.ts";
-import { killTrackedDetachedChildren } from "../../utils/shell.ts";
+import { killTrackedProcessTrees } from "../../utils/shell.ts";
 import { loadAllHighlightLanguages } from "../../utils/syntax-highlight.ts";
 import { stripBom } from "../../utils/text.ts";
 import { ensureTool, type ToolStatus } from "../../utils/tools-manager.ts";
@@ -4598,7 +4598,7 @@ export class InteractiveMode {
 			await this.ui.terminal.drainInput(1000);
 			this.stop();
 			await flushStdout();
-			killTrackedDetachedChildren();
+			killTrackedProcessTrees();
 			process.exit(0);
 		}
 
@@ -4624,7 +4624,7 @@ export class InteractiveMode {
 		await flushStdout();
 		// dispose() only starts killing a running `!` command, which on Windows loses the race with
 		// exit. After the last await, so it also catches a shell spawned after the abort.
-		killTrackedDetachedChildren();
+		killTrackedProcessTrees();
 		process.exit(0);
 	}
 
@@ -4645,14 +4645,14 @@ export class InteractiveMode {
 		this.terminalLost = true;
 		const exit = () => {
 			// dispose() only starts killing a running `!` command (see shutdown()).
-			killTrackedDetachedChildren();
+			killTrackedProcessTrees();
 			process.exit(129);
 		};
 		setTimeout(exit, TERMINAL_LOST_EXIT_TIMEOUT_MS);
 		if (this.isShuttingDown) return;
 		this.isShuttingDown = true;
 		this.recordCrash("terminal_lost", error);
-		killTrackedDetachedChildren();
+		killTrackedProcessTrees();
 		void this.runtimeHost.dispose().finally(exit);
 	}
 
@@ -4681,7 +4681,7 @@ export class InteractiveMode {
 			this.unregisterSignalHandlers();
 		} catch {}
 		try {
-			killTrackedDetachedChildren();
+			killTrackedProcessTrees();
 		} catch {}
 		try {
 			this.ui.stop();
@@ -4720,7 +4720,7 @@ export class InteractiveMode {
 				// first, then attempts terminal restore. A genuinely dead terminal
 				// surfaces as EIO, which the stream error handler turns into a bounded
 				// wait for this shutdown (see #4144, #5080).
-				killTrackedDetachedChildren();
+				killTrackedProcessTrees();
 				void this.shutdown({ fromSignal: true });
 			};
 			process.prependListener(signal, handler);
