@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `getShellConfig()` returns `commandTransport: "env"` for Git Bash and other `bash.exe` on Windows, except WSL launchers: the command goes in the environment variable named by the new `SHELL_COMMAND_ENV_VAR` export, not after `args`. Extensions that spawn the shell from `getShellConfig()` must set that variable; appending the command to `args` fails with an error ([#12340](https://github.com/earendil-works/pi/issues/12340))
+
 ### Added
 
 - Added MCP `2026-07-28`, the stateless revision. Pi still starts every connection with `initialize`, so existing servers work as before. Servers that reject `initialize` are spoken to with `2026-07-28`, and their tool list changes are followed with `subscriptions/listen`; a stdio server that exits or refuses `server/discover` after rejecting `initialize` is started once more. `"protocol": "2026-07-28"` in `mcp.json` uses it with servers that speak both revisions. See [Protocol versions](docs/mcp.md#protocol-versions). Based on [#12479](https://github.com/earendil-works/pi/pull/12479) by [@dmmulroy](https://github.com/dmmulroy) ([#10416](https://github.com/earendil-works/pi/issues/10416))
@@ -14,6 +18,7 @@
 - Fixed prefilled fields (the `/model <term>` and `/login <provider>` search, session rename, `/tree` labels, and extension input dialogs with an initial value) opening with the cursor before the text, so `/model son` followed by typing `net` searched `netson` ([#12676](https://github.com/earendil-works/pi/issues/12676), [#12677](https://github.com/earendil-works/pi/pull/12677) by [@acmerfight](https://github.com/acmerfight))
 - Fixed `/tree` branch summaries leaving out the selected user or custom message, which leaves the context and goes back to the editor, so the summary never said what the abandoned branch was asked to do. `session_before_tree` handlers now get that message in `preparation.entriesToSummarize`, and `preparation.commonAncestorId` is its parent ([#12576](https://github.com/earendil-works/pi/issues/12576), [#12577](https://github.com/earendil-works/pi/pull/12577) by [@acmerfight](https://github.com/acmerfight))
 - Fixed selecting a user or custom message that is the current leaf in `/tree` doing nothing; it now moves to the message's parent and puts its text in the editor, like any other user message
+- Fixed bash commands running only partly, with exit code 0, under Git Bash on Windows when longer than about 8 KB or made of newline-separated words without spaces ([#12340](https://github.com/earendil-works/pi/issues/12340))
 
 ## [1.7.0] - 2026-11-27
 
