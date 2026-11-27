@@ -2580,7 +2580,8 @@ validation and copies the v2 kernel added around Delta.
   backend interface; a cap on a count; column-set versions; a substring filter in a query. Still to build of the
   slice: `slices.md`, "Carry-over". (Design §9, §10, §11, §21, §27, §29, §30; `slice-14.md`; `benchmarks.md`.)
 - **Slice 14, code review round 1 (2026-11-15; Opus, Sol, Astra, Fable; four blockers, each reproduced):** refines
-  the entry above. (1) **A run belongs to the interval it read.** A list's runs of one commit, and of a commit
+  the entry above. (1) **A run belongs to the interval it read** (for lists superseded by "A list is its query's rows
+  through one end", 2026-11-27: a list has one read). A list's runs of one commit, and of a commit
   group, are computed before any is adopted; a run for a page an earlier adoption cut or merged is applied to the
   pages covering its interval, which then **know its rows** (the skip test's knowledge is replaced with them) and
   keep **whether it was cut by its limit** (the rows behind are loaded, not assumed absent). The bug: a merged page
@@ -3831,6 +3832,25 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   context). The owner's own window (`self.query`) is not shared. Lists come next (their pages shared while their
   bookmarks are equal).
 
+- **A list is its query's rows through one end (owner, 2026-11-27: yes to D1 to D6 of the joint list review,
+  `/tmp/list-design/joint-fable.md` §4 and `joint-astra.md`; ERNDL-1177; supersedes slice 14 §4's pages, cut, merge,
+  tail and overflow rules and "a run belongs to the interval it read" for lists):** the problem: a list's pages tiled
+  the order between bookmarks, and every bug found lived in that device (a full first page dropping its last row when
+  rows arrived in front, ERNDL-1177; one transaction's two writes giving another list by their order and a commit group
+  publishing a frame without an unwritten row, Astra; a switch loading every row in front of the old bookmark, Opus; a
+  restart staying `loading`). The rule: a list is the query's rows from the start of its order through one end
+  position, all of them while it has none; `moreAfter` is "it has an end". (D1) A list that shows everything takes a
+  row that arrives behind it. (D2) No cap: every row one commit brings into the range is in that commit's frame; the
+  commit reads what it wrote. (D3) A list nobody follows has no window; followed again it opens a first page
+  (ERNDL-1180). (D4) The marker is ERNDL-1180's option C, `followed(schema)`; a marked reader nobody follows does not
+  run at activation. (D5) A UI binding keeps its watch while its component is mounted, hidden or not. (D6) Built now:
+  one window per list (`store/window.ts`) following each commit by key (the query's statement restricted to what a
+  written row pairs with; a write it cannot follow runs it through its end); other arguments open a first page; a
+  restart with the same arguments, order and table opens through the kept end, exactly. Next, with ERNDL-1176: one
+  window per target shared by readers' ends, frames built from the applied rows, kept keys updated by key. Measured
+  (`test/host/list-cost.test.ts`): a write in front, a touch or a rename of a loaded row costs no run, one keyed
+  lookup and one row at 50, 500 and 1,000 loaded rows (the pages ran 52 to 502 rows); a delete or a row of another
+  bucket nothing.
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

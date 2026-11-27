@@ -68,7 +68,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   and the keyed probe (`read.ts`, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
   them; the `queries` member kind and `self.queries`, `self.liveQuery`, `self.count`, `page` (`host/named-query.ts`,
   `host/query-reader.ts`, `host/read-declarations.ts`); lists over one source, `self.list` (`host/list.ts`,
-  `host/tiling.ts`; `state/framed.ts`); examples 70, 71 and 72; `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
+  `host/list.ts`, `host/list-window.ts` and `store/window.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71 and 72; `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
 - **Slice 14, second part** (built 2026-11-15, `slice-14.md` §2, §6; not committed): admission with a typed value
   (`admission` in a remote contract, `host.serve(Type, factory, { admit })`, `host/admission.ts`: the decision an
   attempt parks on, hands its factory and follows; the seal on a change in `host/object.ts`; staging's rehearsal by
@@ -327,9 +327,9 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
 - **An activation's steps are async functions** (`#activate`, `#runAdmission`, `#ownSteps`, `#decide`, `settle` and
   others: 0.3 to 1.2 KiB each). Running the ones whose common path never awaits as plain functions saved about 3 KiB
   of garbage per hold and per rebuild, with the turns kept; taken out again as too brittle (owner, 2026-11-26).
-- **A list's pages keep the backend's rows** (`host/tiling.ts`): node:sqlite returns a row as an object in dictionary
-  mode, about 240 B more per row of two columns than an array of its values. Keeping the values, with one column
-  list per statement as a live query's `DecodedRows` does, costs about 11 µs per page of 50 rows run. Undecided trade
+- **A list's window keeps the backend's rows** (`store/window.ts`): node:sqlite returns a row as an object in
+  dictionary mode, about 240 B more per row of two columns than an array of its values. Keeping the values, with one
+  column list per statement as a live query's `DecodedRows` does, costs about 11 µs per 50 rows run. Undecided trade
   (`test/bench/list-heap.ts`).
 - **node:sqlite's `setReturnArrays`** in the backend: a select of 100 rows 43 → 30 µs in a micro-bench and no
   dictionary rows at the source, but every row access of the store changes.
@@ -416,7 +416,7 @@ Not built yet:
   them so).
 - Examples `73-sidebar.ts`, `74-access.ts` and `75-reload.ts` (§9 items 1, 7, 9, 10, 11); the page, server and
   worker reload suite's cases of tests 17 to 22 (the kernel-level reload tests exist: named queries, column sets and
-  lists in `test/host/query-reader.test.ts`, `named-query.test.ts`, `list.test.ts` and `tiling.test.ts`; admission
+  lists in `test/host/query-reader.test.ts`, `named-query.test.ts` and `list.test.ts` (`tiling.test.ts` went with ERNDL-1177: `list-model.test.ts`, `list-cost.test.ts`); admission
   and route admission in `test/host/admission.test.ts` and `route-admission.test.ts`); a list's re-hold within
   `linger` over a link (§9 item 8); "a server restart with a new `admit` uses it" (test 21's integration case).
 
@@ -465,10 +465,13 @@ Left by the first part itself:
   reader leaves it only through its attempt's end (`detach`), its failure or another read; an object dropped without
   its attempt ending would stay subscribed. Every way an object ends today detaches (tested: release, failure, reload,
   a subscriber leaving while a frame is delivered). Weak subscriptions only if a case drops objects without ending them.
-- **A list's pages are not shared between lists** (decision "Identical live reads share one source"; ERNDL-1176):
-  live queries and counts share one read per (provider instance, query, arguments, shape); two lists of one query
-  with equal arguments are still two tilings. Next: share pages keyed by (query, arguments, bookmarks), every fresh
-  list's first page, pages behind a list's own `more` its own.
+- **A list's window is not shared between lists** (decisions "Identical live reads share one source" and "A list is
+  its query's rows through one end"; ERNDL-1176, ERNDL-1177): live queries and counts share one read per (provider
+  instance, query, arguments, shape); two lists of one query with equal arguments are still two windows. Next (D6's
+  second step): one window per target (provider instance, query, arguments) through the deepest reader's end, each
+  reader an end and its own `more`, a new reader its own first page; frames built from the applied rows instead of a
+  whole-value diff; the window's kept keys updated by key instead of rebuilt per run; a commit that follows by key
+  copies the window's row array once (a flat copy of `n` references), to measure before a persistent structure.
 - **A failed migration's held reads** keep their rows and stay held; §5 asks for `failed unavailable` ("table X is
   not ready") with the rows as last values. The case: a screen that must say why it is stale.
 - **Staging knows a recorded handle as a table, a named query of the object, or anything else.** A table given to

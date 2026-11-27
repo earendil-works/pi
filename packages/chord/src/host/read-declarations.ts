@@ -208,7 +208,7 @@ export function listReader(
 	name: string,
 	source: readonly [unknown, unknown],
 	first: number,
-	memory: ListMemory,
+	memory: { memory: ListMemory },
 ): { readonly reader: Reader; readonly list: List } {
 	const given = givenQuery(at, `list "${name}"`, source[0], source[1]);
 	const list = new List(at.site, new ReaderOwner(at, given), first, memory);

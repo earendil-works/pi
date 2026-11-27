@@ -512,9 +512,10 @@ describe("a provider's restart under its readers (code review rounds 1 and 2)", 
 		params: {},
 		members: { items: obj({ rows: arr(Item), more: bool() }) },
 	});
+	/** A screen's list, opened when it is held (it has params: no host-lifetime object, which opens at the load). */
 	const Screen = local("app.screen", {
 		version: 1,
-		params: {},
+		params: { view: str() },
 		members: { items: obj({ rows: arr(Item), moreAfter: bool() }), more: method() },
 	});
 	/** The old code's named queries, as each factory run declared them. */
@@ -648,7 +649,7 @@ describe("a provider's restart under its readers (code review rounds 1 and 2)", 
 			more = screen.more(context);
 		});
 		const { host, store, gates, close } = fixture;
-		const screen = await host.get(Screen, {}, context);
+		const screen = await host.get(Screen, { view: "v" }, context);
 		expect(screen.items.value).toEqual({ rows: [{ id: 1, text: "first" }], moreAfter: true });
 		await host.reload([provider(true), others], context);
 		await more;
@@ -725,7 +726,7 @@ describe("a provider's restart under its readers (code review rounds 1 and 2)", 
 	it("keeps nothing of the old code's named query once its readers read the successor's", async () => {
 		const { host, close } = await hosted_(async () => {});
 		const view = await host.get(View, {}, context);
-		const screen = await host.get(Screen, {}, context);
+		const screen = await host.get(Screen, { view: "v" }, context);
 		await host.reload([provider(true), others], context);
 		await flushed();
 		expect(view.items.value.rows).toHaveLength(2);

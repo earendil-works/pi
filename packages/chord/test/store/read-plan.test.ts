@@ -509,7 +509,12 @@ describe("a named query's shape, shared (hot-path pass)", () => {
 		});
 		try {
 			for (let page = 0; page < 20; page++) {
-				open.readKnown({ after: [String(page)], through: [String(page + 1)], limit: 1 }, [], { adopt: () => {} });
+				open.read(
+					{ kind: "rows", range: { after: [String(page)], through: [String(page + 1)], limit: 1 } },
+					{
+						adopt: () => {},
+					},
+				);
 			}
 		} finally {
 			spy.mockRestore();

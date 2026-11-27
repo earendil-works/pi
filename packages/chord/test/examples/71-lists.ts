@@ -1,8 +1,9 @@
-// Lists (slice 14 §4): `self.list(name, [[namedQuery, args]], { first })` is a named query a screen loads more of.
-// Its pages tile the query's order between fixed bookmarks, each page one read the store keeps current. So: loaded
-// rows stay live; "load more" sends only the new rows; a row that moves to the top (a list by last touch) leaves one
-// page and enters another in the same commit, with no gap and no duplicate; the last page is open while no row is
-// known behind it; a reload of the list's plugin opens the pages it had.
+// Lists (slice 14 §4; decision "A list is its query's rows through one end"): `self.list(name, [[namedQuery, args]],
+// { first })` is a named query a screen loads more of. A list is the query's rows from the start of its order through
+// one end position (all of them while it has none), one read the store keeps current by the rows each commit wrote.
+// So: loaded rows stay live; "load more" moves the end and sends only the new rows; a row that moves to the top (a
+// list by last touch) moves in the same commit, with no gap and no duplicate; a list that shows everything takes
+// every row that arrives; a reload of the list's plugin opens the list through the end it had.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/71-lists.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";

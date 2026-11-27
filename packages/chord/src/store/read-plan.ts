@@ -191,6 +191,22 @@ export class ReadPlan {
 		return { sql, params: [...this.#bound(range), ...values] };
 	}
 
+	/**
+	 * The rows of `range` that have `values` in the own columns `columns`, in the plan's order: what a written row
+	 * pairs with after its write (a list's window follows its writes by them; the probe asks only whether one exists).
+	 */
+	paired(range: Range, columns: readonly string[], values: readonly SqliteValue[]): Statement {
+		const shape = this.#shape;
+		const sql = shape.text("paired", range, columns, (filter) => {
+			const limited = columns.map((name) => `${OWN}.${quote(name)} = ?`).join(" AND ");
+			const direction = shape.order.direction === "asc" ? "ASC" : "DESC";
+			const sorting = shape.order.columns.map((name) => `${shape.sides.sql(name)} ${direction}`).join(", ");
+			const where = `${filter}${filter === "" ? " WHERE " : " AND "}${limited}`;
+			return `SELECT ${shape.select} FROM ${shape.from}${where} ORDER BY ${sorting} LIMIT ?`;
+		});
+		return { sql, params: [...this.#bound(range), ...values, range.limit] };
+	}
+
 	/** The parameters of a statement's filter, in the order `filter` renders them: the condition's, then the bounds'. */
 	#bound(range: Range): SqliteValue[] {
 		return [...this.#params, ...(range.after ?? NO_COLUMNS), ...(range.through ?? NO_COLUMNS)];

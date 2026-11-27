@@ -410,11 +410,14 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 	for (const n of combinations) combined.push(await client.get(Combined, { id: `${k}-${n}` }, context));
 	const group = `g${k}`;
 	const feed = await client.get(Feed, { group }, context);
-	const board = await client.get(Board, { view: `v${k}`, group }, context);
 
-	// Rows inserted while the live query, the count and the list are open; the list paged once.
+	// Rows inserted while the live query and the count are open; the list opened on them (a first page) and paged
+	// once (a list opened on no rows shows every row that arrives: decision "A list is its query's rows through one
+	// end").
 	await rows.write({ group, from: k * 1_000, count: ROWS }, context);
-	await settles(() => feed.total.value === ROWS && board.list.value.rows.length === 5);
+	await settles(() => feed.total.value === ROWS);
+	const board = await client.get(Board, { view: `v${k}`, group }, context);
+	await settles(() => board.list.value.rows.length === 5);
 	await board.more(context);
 	await settles(() => board.list.value.rows.length === 10 && feed.rows.value.rows.length === 10);
 

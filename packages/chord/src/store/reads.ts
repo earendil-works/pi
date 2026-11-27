@@ -271,11 +271,17 @@ export class ReadRefresh {
 		for (const [read, changes] of chosen) {
 			// Held: a table it reads is being created or migrated; it runs once when the table is ready.
 			if (read.plan.uses.some((use) => this.#reads.isHeld(use.table))) continue;
-			if (await skips(read, changes, step, this.#context)) {
+			// A window follows the written rows: it reads the rows they pair with, not its range (`window.ts`).
+			const run =
+				read.what.kind === "window"
+					? await read.follow(changes, step, this.#context)
+					: (await skips(read, changes, step, this.#context))
+						? undefined
+						: await read.run(step, this.#context);
+			if (run === undefined) {
 				metrics.counter("chord.query.skips").add(1);
 				continue;
 			}
-			const run = await read.run(step, this.#context);
 			read.ran(step.executor, run);
 			this.#runs.push({ read, run });
 		}

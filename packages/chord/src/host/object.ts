@@ -194,6 +194,9 @@ const NO_DEPENDENCIES: readonly Dependency[] = [];
 /** No job runs: the shared empty list. */
 const NO_JOBS: readonly JobRecords[] = [];
 
+/** What a list keeps before its first value: nothing. */
+const NO_LIST_MEMORY: ListMemory = { kind: "none" };
+
 /** No contributions leaving: the shared empty list. */
 const NO_CONTRIBUTIONS: readonly RegistryContribution[] = [];
 
@@ -274,7 +277,7 @@ type ObjectExtras = {
 	/** Resolves at its next change of state, for calls waiting at the gate; made by the first one. */
 	changed: PromiseWithResolvers<void> | undefined;
 	/** What its lists keep across its attempts (slice 14 §4), by list name; made by the first list. */
-	lists: Map<string, ListMemory> | undefined;
+	lists: Map<string, { memory: ListMemory }> | undefined;
 };
 
 /**
@@ -739,17 +742,17 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * What its list `name` keeps across its attempts: its bookmarks, so a reload's successor opens the pages the
-	 * list had. It goes with the object.
+	 * What its list `name` keeps across its attempts: its end, so a reload's successor opens the window the list had.
+	 * It goes with the object.
 	 */
-	listMemory(name: string): ListMemory {
+	listMemory(name: string): { memory: ListMemory } {
 		this.#more().lists ??= new Map();
-		let memory = this.#extras!.lists!.get(name);
-		if (memory === undefined) {
-			memory = { signature: "", bookmarks: [], open: true };
-			this.#extras!.lists!.set(name, memory);
+		let kept = this.#extras!.lists!.get(name);
+		if (kept === undefined) {
+			kept = { memory: NO_LIST_MEMORY };
+			this.#extras!.lists!.set(name, kept);
 		}
-		return memory;
+		return kept;
 	}
 
 	/** The named query `name` of `queries` member `member` of the live object, as a consumer of `contract` sees it. */

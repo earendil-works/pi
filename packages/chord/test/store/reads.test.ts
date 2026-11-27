@@ -295,8 +295,7 @@ describe("the index and the refresh", () => {
 		store.reads.retire(notes);
 		const runs: ReadRun[] = [];
 		const late = opened_.read({ kind: "rows", range: { limit: 5 } }, { adopt: (run) => void runs.push(run) });
-		const known = opened_.readKnown({ limit: 5 }, [], { adopt: (run) => void runs.push(run) });
-		expect([late.read, known.read, store.reads.on(notes.sql.table)]).toEqual([undefined, undefined, undefined]);
+		expect([late.read, store.reads.on(notes.sql.table)]).toEqual([undefined, undefined]);
 		expect(await late.load(context)).toBeUndefined();
 		await put(notes, { id: 1, text: "t" }, batch);
 		expect(runs).toEqual([]);

@@ -70,7 +70,7 @@ async function openReads(handle: TableHandle, count: number, q: (index: number) 
 		const opened = new OpenQuery(
 			{ store: store!, batch },
 			spec,
-			what?.kind ?? "rows",
+			what?.kind === "count" ? "count" : "rows",
 			{ rebound: () => {} },
 			BACKGROUND_CONTEXT,
 		);
@@ -610,9 +610,9 @@ describe("composite keys, compared by the base's identity (hot-path review)", ()
 		expect(read?.kept()?.[0]?.size).toBe(2);
 	});
 
-	it("six more integer columns in a composite key do not quadruple a filed read's retained memory", () => {
+	it("six more integer columns in a composite key do not quadruple a filed read's retained memory", async () => {
 		const count = 12_000;
-		const bytes = (width: number): number => {
+		const bytes = async (width: number): Promise<number> => {
 			const key = Array.from({ length: width }, (_, at) => `c${at}`);
 			const columns = { ...Object.fromEntries(key.map((name) => [name, int()])), active: str() };
 			const definition = defineTable("record", { version: 1, columns, key: key as never });
@@ -625,16 +625,21 @@ describe("composite keys, compared by the base's identity (hot-path review)", ()
 			for (let round = 0; round < 3; round++) {
 				const index = new ReadIndex();
 				const read = new Read(plan, { kind: "rows", range: { limit: count } }, { adopt() {} }, 0);
+				// A run over the rows as the backend returns them.
+				const run = await read.fetch(
+					{ all: async () => rows as never, get: async () => undefined },
+					BACKGROUND_CONTEXT,
+				);
 				const before = heapNow();
 				index.add(read);
-				read.know(rows);
+				read.adopt(run);
 				measured.push((heapNow() - before) / count);
 				index.delete(read);
 				read.forget();
 			}
 			return measured.sort((a, b) => a - b)[1]!;
 		};
-		expect(bytes(8) / bytes(2)).toBeLessThan(4);
+		expect((await bytes(8)) / (await bytes(2))).toBeLessThan(4);
 	});
 });
 

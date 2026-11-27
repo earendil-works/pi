@@ -1737,32 +1737,41 @@ comment, the index its order and its condition's selective part run on; an `inAr
 another walks the order's index (measured: 2.3 ms instead of 0.07 ms at 10,000 rows), so every named query gets a
 plan test.
 
-**Lists** (slice 14, `slice-14.md` §4): `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }`:
-`value` is a `Watchable` of `{ rows, moreAfter }` (a state member), `more(ctx)` a method's body. "Load more" must
-send only the new rows, loaded rows must stay live, and a row that moves (a list by last touch) must leave no gap
-and no duplicate; a range by count cannot do that (when a row moves to the top, "the first 50" loses its old last
-row to no page). So a list's pages tile the query's order between fixed **bookmarks** (positions: the order
-columns' values): page 1 is `(start, b1]`, page 2 `(b1, b2]`, each one read of the store with its bounds, and the
-last page is open at its end while no row is known behind it. The open last page reads `first + 1` rows; when a run
-finds a row behind what it shows, its bound is fixed at its last shown row and `moreAfter` turns true until `more`
-opens the next page (`moreAfter` true may be stale: the `more` that loads nothing turns it false). A touched row
-leaves its page's range and enters the first page's: both run in that commit and the value changes by one move.
-Pages split and merge when their runs are adopted, from the rows just read, with no I/O (a page of more than two
-pages' rows is cut; neighbours with at most one page's rows together become one); a run belongs to the interval it
-read, so in a commit group a later run lands in whatever pages cover its interval after an earlier one's cut or
-merge, which then know its rows and whether it was cut by its limit. A failed page fails the list until a run of
-that page succeeds; arguments the builder refuses fail it until arguments build again, and nothing read before may
-heal either. A bounded page reads at most four pages' rows: a bulk write past that is cut, the rest of its range loads
-next, and the value ends at the cut meanwhile, a prefix, never a hole. A commit that touches several pages (a row
-moving from one to another) is one frame of the list: the value after the commit, diffed from the value before it.
-One list object per screen (a remote object
-with the screen's own id in its params); a re-hold sends everything it has loaded. The object keeps each list's
-bookmarks by the list's name across its attempts: a reload's successor opens the pages the list had and goes live
-once each ran, one frame; arguments that follow a value and a provider's restart reopen every page under its
-bookmark and switch in one frame (a `more` called while such a switch is pending or the provider restarts waits and loads behind
-the pages the list shows next), and so does a change of a column set's binding the query names (a publisher's migration may change every
-page's rows and order: the pages are never read again one by one); another order starts the list again with a first page. A keyed document's keys
-still have no live list. Lists over several named queries merged into one are carry-over (`slices.md`).
+**Lists** (slice 14, `slice-14.md` §4; decision "A list is its query's rows through one end", ERNDL-1177):
+`self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }`: `value` is a `Watchable` of `{ rows,
+moreAfter }` (a state member), `more(ctx)` a method's body. A list is **the query's rows from the start of its order
+through one end** (a position: the order columns' values), or all of them while it has none; `moreAfter` is "it has
+an end" (true may be stale: the `more` that loads nothing turns it false; false never is). After every commit the
+value is exactly those rows as the commit left them, one frame per commit that changed it. So a loaded row leaves only
+when it left the query (deleted, no longer matching, its joined row gone), moved behind the end, the arguments
+changed, or nobody follows the list (ERNDL-1180); never because rows arrived, never by a count, never for one frame
+and back. A list that shows everything takes every row that arrives, in front, between or behind; every row a commit
+brings into the range is in that commit's frame (no cap: what a commit reads follows what it wrote).
+- **The end** is set by the first run (with more than `first` rows: the `first`-th row's position; else none) and by
+  `more` (the next `first` rows behind it, the end moved to the last of them, or gone when none follows); deleting or
+  moving the row it was taken from changes nothing.
+- **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
+  query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
+  with (`ReadPlan.paired`: `t.key = ?`, or the joined columns) through the end, applied to the rows the window has
+  (dropped where they were, placed by the order); nothing for a delete or an update of no used column outside the
+  window, nothing for a row of another bucket. A write that names no row (`updateWhere`, `deleteWhere`, host data),
+  a pairing that is not keyed or not stable, or too many written or paired rows run the window through its end
+  instead (all its rows, no limit). A key written twice in a transaction is asked once: the database says what the
+  writes left. In a commit group a later step starts from the window's result of the earlier ones in the same backend
+  transaction (a rolled-back group's results are never used), so adoption is assignment and no step decides on half
+  a commit. Cost per written row: one keyed statement returning its paired rows, never the list's length except the
+  fallbacks.
+- **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
+  old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
+  (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's
+  object, of its provider, or a change of a column set's binding the query names opens the window through the kept
+  end, exactly, and switches in one frame (a `more` called while such a switch is pending or the provider restarts
+  waits and loads behind the rows the list shows next). A failed run fails the list until a run succeeds; arguments the
+  builder refuses fail it until arguments build again.
+- One list object per screen (a remote object with the screen's own id in its params); a re-hold sends everything it
+  has loaded. A keyed document's keys still have no live list. Lists over several named queries merged into one,
+  windows shared by readers of the same target (ERNDL-1176) and frames built from the applied rows are carry-over
+  (`slices.md`).
 
 ### Watchables (owner, 2026-10-21; log "Watchable and one watch API", W1-W4)
 

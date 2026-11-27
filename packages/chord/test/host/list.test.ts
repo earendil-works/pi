@@ -337,61 +337,60 @@ describe("pages", () => {
 		await store.close(context);
 	});
 
-	it("keeps the last page open while no row is behind it: empty, short and exactly full lists take a new row", async () => {
+	it("takes a row behind it while it shows every row (empty, short and exactly full); with an end, it waits", async () => {
 		for (const seed of [0, 2, 3]) {
 			const { rows, screen, close } = await hosted(3, seed);
 			expect([ids(screen.list.value).length, screen.list.value.moreAfter]).toEqual([seed, false]);
 			// A row behind everything shown (the order is descending: the oldest touch is last).
 			await rows.write([{ put: { id: 50, group: "a", touched: 0 } }], context);
-			if (seed < 3) expect([ids(screen.list.value).at(-1), screen.list.value.moreAfter]).toEqual([50, false]);
-			else expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[3, 2, 1], true]);
+			expect([ids(screen.list.value).at(-1), screen.list.value.moreAfter]).toEqual([50, false]);
 			await close();
 		}
+		// A list with an end: a row behind it is not shown until `more`.
+		const { rows, screen, close } = await hosted(3, 4);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[4, 3, 2], true]);
+		await rows.write([{ put: { id: 50, group: "a", touched: 0 } }], context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[4, 3, 2], true]);
+		await screen.more(context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[4, 3, 2, 1, 50], false]);
+		await close();
 	});
 
-	it("a stale moreAfter is corrected by a more that loads nothing; the last page is open again", async () => {
+	it("a stale moreAfter is corrected by a more that loads nothing; from then on every row behind joins", async () => {
 		const { rows, screen, close } = await hosted(2, 3);
 		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[3, 2], true]);
-		// The row behind the bounded page goes: the list cannot know, and still says more.
+		// The row behind the end goes: the list cannot know, and still says more.
 		await rows.drop(1, context);
 		expect(screen.list.value.moreAfter).toBe(true);
 		await screen.more(context);
 		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[3, 2], false]);
-		// Open at its end again: a row behind a full page is known at once, behind a short one it appears.
+		// It shows every row now: a row behind joins.
 		await rows.write([{ put: { id: 9, group: "a", touched: 0 } }], context);
-		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[3, 2], true]);
-		await rows.drop(9, context);
-		await rows.drop(2, context);
-		await screen.more(context);
-		await rows.write([{ put: { id: 8, group: "a", touched: 0 } }], context);
-		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[3, 8], false]);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[3, 2, 9], false]);
 		await close();
 	});
 
-	it("shows a prefix, never a hole, while a bulk write overflows a page, and loads on by itself", async () => {
+	it("shows every row a bulk write brings into its range in that commit's frame (no cap)", async () => {
 		const first = 2;
 		const { rows, screen, close } = await hosted(first, 4);
 		await screen.more(context);
 		const watch = await screen.list.watch(context);
 		const calls = changesOf(watch);
-		// Twenty rows into the first page's range: more than a page reads (4 pages' rows).
+		// Twenty rows in front of the end in one write: every one in the one frame, no loaded row gone.
 		const bulk = Array.from({ length: 20 }, (_, index) => ({
 			put: { id: 100 + index, group: "a", touched: 1000 + index },
 		}));
 		await rows.write(bulk, context);
-		for (let wait = 0; wait < 20; wait++) await flushed();
+		await flushed();
 		await delivered();
 		const expected = [...bulk.map(({ put }) => put.id).reverse(), 4, 3, 2, 1];
-		const frames = calls.map((call) => (call.kind === "value" ? call.value : { rows: [], moreAfter: false }));
-		// The first frame ends at the cut and says more; every frame is a prefix; the last has everything again.
-		expect([frames[0]!.rows.length, frames[0]!.moreAfter]).toEqual([4 * first, true]);
-		for (const frame of frames) expect(ids(frame)).toEqual(expected.slice(0, frame.rows.length));
+		expect(calls.map((call) => (call.kind === "value" ? ids(call.value) : call.kind))).toEqual([expected]);
 		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([expected, false]);
 		watch.stop();
 		await close();
 	});
 
-	it("keeps the number of pages bounded over many touches: the rows a touch moves merge back", async () => {
+	it("is one read of the store however often its rows move, and keeps every loaded row", async () => {
 		const first = 4;
 		const { rows, screen, store, close } = await hosted(first, 40);
 		for (let page = 0; page < 12; page++) await screen.more(context);
@@ -399,17 +398,13 @@ describe("pages", () => {
 		for (let touch = 0; touch < 400; touch++)
 			await rows.touch({ id: 1 + ((touch * 7) % 40), at: 1000 + touch }, context);
 		expect(ids(screen.list.value)).toHaveLength(40);
-		// Every page is one read of the store over the table. Neighbours that hold more than one page's rows together
-		// stay apart, so a page holds more than half a page on average: at most 2 × 40 / 4 pages, at least 40 / 8.
-		const reads = store.reads.on("app.rows:rows")?.size ?? 0;
-		expect(reads).toBeGreaterThanOrEqual(5);
-		expect(reads).toBeLessThanOrEqual(20);
+		expect(store.reads.on("app.rows:rows")?.size).toBe(1);
 		await close();
 	});
 });
 
 describe("arguments that follow a value", () => {
-	it("switch every page in one frame, and start again at a first page of the other rows", async () => {
+	it('switch in one frame to a first page of the other rows (decision "A list is its query\'s rows through one end")', async () => {
 		const { rows, screen, close } = await hosted(2, 5);
 		await rows.write(
 			[6, 7, 8].map((id) => ({ put: { id, group: "b", touched: id } })),
@@ -421,9 +416,9 @@ describe("arguments that follow a value", () => {
 		await screen.show("b", context);
 		await flushed();
 		await delivered();
-		// The bookmarks are positions of the same order: the pages reopen under them, for the other group's rows.
+		// Other arguments: a first page, whatever the list had loaded of the old ones.
 		expect(calls).toHaveLength(1);
-		expect(ids(screen.list.value)).toEqual([8, 7, 6]);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[8, 7], true]);
 		watch.stop();
 		await close();
 	});

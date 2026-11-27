@@ -1,15 +1,15 @@
 // Open queries (slice 14 §3.2, §5): a query kept compiled against the store's bindings for as long as someone reads
-// it, and the reads of it, one per range (a live query has one, a list one per page). The query compiles once into a
-// plan; when a column set it names is bound, moved, dropped or its table becomes ready after a migration, it compiles
-// again, its reads are registered for the new plan and its owner is told, which reads again (one read alone; a list
-// every page as one new tiling: rows and order may be others everywhere). A query that cannot be compiled (a set nobody serves, a column that is not what it
-// was written for) is a failed run of each read, not a throw.
+// it, and the reads of it (a live query's, a list's window). The query compiles once into a plan; when a column set
+// it names is bound, moved, dropped or its table becomes ready after a migration, it compiles again, its reads are
+// registered for the new plan and its owner is told, which reads again (rows and order may be others everywhere). A
+// query that cannot be compiled (a set nobody serves, a column that is not what it was written for) is a failed run
+// of each read, not a throw.
 
 import type { Context } from "../context/index.ts";
 import type { Batch } from "../state/internal.ts";
 import type { Query } from "./query.ts";
 import { Read, type ReadKind, type ReadRun, type ReadSink, type RunSink } from "./read.ts";
-import { type Projection, type Range, ReadPlan, type ShapeSlot, type StoredRead } from "./read-plan.ts";
+import { type Projection, ReadPlan, type ShapeSlot } from "./read-plan.ts";
 import { setsOf } from "./reads.ts";
 import type { ChordStore } from "./store.ts";
 
@@ -100,16 +100,6 @@ export class OpenQuery {
 			this.#reads = new Set([this.#read, read]);
 			this.#read = undefined;
 		}
-		return read;
-	}
-
-	/**
-	 * A read of `range` whose rows are known already: every row of the range, as another read of this query returned
-	 * them (a list's page cut from, or merged of, other pages). Nothing is read and its sink is not told.
-	 */
-	readKnown(range: Range, rows: readonly StoredRead[], sink: ReadSink): OpenRead {
-		const read = this.read({ kind: "rows", range }, sink);
-		read.know(rows);
 		return read;
 	}
 
@@ -207,12 +197,9 @@ export class OpenRead implements RunSink {
 		this.#sink.adopt(run);
 	}
 
-	/**
-	 * Takes `rows` as its adopted result without running: every row of its range, known to its owner (a page whose
-	 * rows a run of another range of the query just changed). Its sink is not told.
-	 */
-	know(rows: readonly StoredRead[]): void {
-		this.#read?.know(rows);
+	/** A window takes one page more behind its end at its next run. */
+	more(): void {
+		this.#read?.more();
 	}
 
 	/** Its result is unknown from now on: the next commit over its tables runs it, whatever it writes. */
