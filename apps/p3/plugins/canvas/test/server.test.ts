@@ -422,25 +422,26 @@ describe("a board's motion", () => {
 });
 
 describe("the cost of a board's shapes", () => {
-	// Lists do not share their pages yet (Chord's carry-over; ERNDL-1177 makes them keyed lookups): one run per holder.
-	it("is one list run per holder per shape added; a pointer moved runs no query", async () => {
+	// Lists do not share their windows yet (Chord's carry-over, ERNDL-1176): a shape added is one keyed lookup per
+	// holder's list and no run (ERNDL-1177: a list follows the rows a commit wrote).
+	it("is one keyed lookup per holder per shape added and no run; a pointer moved runs no query", async () => {
 		const persons = [await n.person("Ann"), await n.person("Ben"), await n.person("Cy")];
 		const board = await n.thingIn(n.pi);
 		const holders = await n.holders(persons, n.pi, board);
 		try {
 			const [ann] = holders.held;
 			const added = async (count: number) => {
-				const before = n.count("chord.query.runs");
+				const [runs, probes] = [n.count("chord.query.runs"), n.count("chord.query.probes")];
 				await ann!.ref.add!({ shapes: [BOX] }, ann!.ctx);
 				await Promise.all(
 					holders.held.map(({ ref, ctx }) =>
 						until(ref.shapes, (list) => list.rows.length === count, within(`${count} shapes`, ctx)),
 					),
 				);
-				return n.count("chord.query.runs") - before;
+				return [n.count("chord.query.runs") - runs, n.count("chord.query.probes") - probes];
 			};
 			await added(1);
-			assert.equal(await added(2), 3, "each holder's list");
+			assert.deepEqual(await added(2), [0, 3], "each holder's list: no run, one keyed lookup");
 			const before = n.count("chord.query.runs");
 			await ann!.ref.point({ x: 1, y: 1, draft: STROKE }, ann!.ctx);
 			assert.equal(n.count("chord.query.runs") - before, 0);

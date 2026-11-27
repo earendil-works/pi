@@ -479,26 +479,31 @@ describe("a notebook's order", () => {
 
 describe("the cost of a notebook's read", () => {
 	// Identical live reads share one source in Chord (ERNDL-1176): the authors' names, the same for callers at the same
-	// pages, are one read. Lists do not share their pages yet (Chord's carry-over): one run per holder.
-	it("is one list run per holder per note; a note by a new author adds one shared read of names", async () => {
+	// pages, are one read. A list follows a note by key (Chord's decision "A list is its query's rows through one end"):
+	// no run, one keyed lookup per holder (a probe); lists do not share their windows yet (Chord's carry-over).
+	it("is one keyed lookup per holder per note, no run; a note by a new author adds one shared read of names", async () => {
 		const persons = [await n.person("Ann"), await n.person("Ben"), await n.person("Cy")];
 		const notebook = await n.thingIn(n.pi);
 		const holders = await n.holders(persons, n.pi, notebook);
 		try {
 			const [ann, ben] = holders.held;
 			const added = async (by: NonNullable<typeof ann>, text: string) => {
-				const before = n.count("chord.query.runs");
+				const before = [n.count("chord.query.runs"), n.count("chord.query.probes")];
 				await by.ref.add!({ text }, by.ctx);
 				await Promise.all(
 					holders.held.map(({ ref, ctx }) =>
 						until(ref.list, (list) => list.rows[0]?.text === text, within(text, ctx)),
 					),
 				);
-				return n.count("chord.query.runs") - before;
+				return [n.count("chord.query.runs") - before[0]!, n.count("chord.query.probes") - before[1]!];
 			};
 			await added(ann!, "first");
-			assert.equal(await added(ann!, "second"), 3, "each holder's list, no names");
-			assert.equal(await added(ben!, "Ben's"), 4, "each holder's list, and the names of its new author once");
+			assert.deepEqual(await added(ann!, "second"), [0, 3], "each holder's list by key, no names");
+			assert.deepEqual(
+				await added(ben!, "Ben's"),
+				[1, 3],
+				"each holder's list by key, and the names of its new author once",
+			);
 		} finally {
 			await holders.release();
 		}
