@@ -63,6 +63,22 @@ export type Range = { readonly after?: Position; readonly through?: Position; re
 /** A stored row as the backend returns it: own columns by name, the partner's as `<set>:<column>`. */
 export type StoredRead = { readonly [column: string]: SqliteValue };
 
+/**
+ * The identity of `row` in `columns`, for a set or a map of rows of one read: the value itself for one column (most
+ * keys: no text is built per row), `identityOf` the values for several.
+ */
+export function identity(
+	columns: readonly string[],
+	row: { readonly [column: string]: SqliteValue | undefined },
+): unknown {
+	return columns.length === 1 ? row[columns[0]!] : JSON.stringify(columns.map((name) => row[name]));
+}
+
+/** The identity of `values`, as `identity` gives it for a row holding them. */
+export function identityOf(values: readonly SqliteValue[]): unknown {
+	return values.length === 1 ? values[0] : JSON.stringify(values);
+}
+
 const OWN = "t";
 const PARTNER = "p";
 const NO_COLUMNS: readonly never[] = [];
@@ -89,8 +105,8 @@ export class ReadPlan {
 	 * The own columns its condition fixes in its top-level `and` terms, in their order, each with the values a row of
 	 * its result may have there: an `eq`'s value, an `inArray`'s list (the first term of a column counts). As stored:
 	 * a boolean as 0 or 1, an address as its key. The commit index files the read under them (slice 15 §3) at every
-	 * registration (a list's pages register again as they split and merge), so they are made once, with the plan: a
-	 * list of entries of exactly their number (a map of one costs 240 B, this 120 B).
+	 * registration, so they are made once, with the plan: a list of entries of exactly their number (a map of one
+	 * costs 240 B, this 120 B).
 	 */
 	readonly equalities: readonly (readonly [string, readonly SqliteValue[]])[];
 	readonly #shape: PlanShape;

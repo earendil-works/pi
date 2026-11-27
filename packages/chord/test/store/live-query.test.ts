@@ -387,6 +387,7 @@ describe("a refresh applied again", () => {
 			latest: () => undefined,
 			run: async () => ({ kind: "count", count: ++runs }),
 			ran: () => {},
+			discard: () => {},
 			adopt: (run: unknown) => void adopted.push(run),
 		} as unknown as Read;
 		const reads = new Reads();

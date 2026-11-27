@@ -60,7 +60,7 @@ versions and adapters · 28 building: slices · 29 telemetry · 30 cost model ·
 | derive | a value computed from watchables |
 | named query | a query a store offers under a name, its argument schema in the contract (`queries`, `self.queries`, section 11; slice 14) |
 | live query | rows kept current by commits: the owner's own window (`self.query`), or a named query read by any object on the store's host (`self.liveQuery`) (section 11) |
-| list | a named query a screen loads more of: pages between fixed bookmarks, tiled (`self.list`, section 11; slice 14) |
+| list | a named query a screen loads more of: its rows from the start of the order through one end (`self.list`, section 11; slice 14) |
 | column set | the columns of a table its contract declares for other plugins' conditions and joins (`defineColumns`, section 10; slice 14) |
 | probe | one keyed statement by which a commit asks whether a written row can be in a read, before running the read again (section 10; slice 14) |
 | admission | a remote type's, or a route's, decision before anything is built or started: a typed value for the factory, or a denial (sections 3, 6; slice 14) |
@@ -1743,9 +1743,9 @@ moreAfter }` (a state member), `more(ctx)` a method's body. A list is **the quer
 through one end** (a position: the order columns' values), or all of them while it has none; `moreAfter` is "it has
 an end" (true may be stale: the `more` that loads nothing turns it false; false never is). After every commit the
 value is exactly those rows as the commit left them, one frame per commit that changed it. So a loaded row leaves only
-when it left the query (deleted, no longer matching, its joined row gone), moved behind the end, the arguments
-changed, or nobody follows the list (ERNDL-1180); never because rows arrived, never by a count, never for one frame
-and back. A list that shows everything takes every row that arrives, in front, between or behind; every row a commit
+when it left the query (deleted, no longer matching, its joined row gone), moved behind the end, or the arguments
+changed; never because rows arrived, never by a count, never for one frame and back. (Coming with ERNDL-1180: a list
+nobody follows has no window, so its rows also go then; until it lands, a list runs while its object lives.) A list that shows everything takes every row that arrives, in front, between or behind; every row a commit
 brings into the range is in that commit's frame (no cap: what a commit reads follows what it wrote).
 - **The end** is set by the first run (with more than `first` rows: the `first`-th row's position; else none) and by
   `more` (the next `first` rows behind it, the end moved to the last of them, or gone when none follows); deleting or
@@ -1757,17 +1757,29 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   window, nothing for a row of another bucket. A write that names no row (`updateWhere`, `deleteWhere`, host data),
   a pairing that is not keyed or not stable, or too many written or paired rows run the window through its end
   instead (all its rows, no limit). A key written twice in a transaction is asked once: the database says what the
-  writes left. In a commit group a later step starts from the window's result of the earlier ones in the same backend
-  transaction (a rolled-back group's results are never used), so adoption is assignment and no step decides on half
-  a commit. Cost per written row: one keyed statement returning its paired rows, never the list's length except the
-  fallbacks.
+  writes left. The written rows' old rows leave and the rows read again enter in one pass over the window, however
+  many rows one transaction wrote (4,096 deletes: about one visit per row, not one filter per delete). In a commit
+  group a later step starts from the window's result of the earlier ones in the same backend transaction (a
+  rolled-back group's results are never used, and a refused step's run is released at once), so adoption is
+  assignment and no step decides on half a commit. Cost per written row: one keyed statement returning its paired
+  rows, never the list's length except the fallbacks; a step asks about at most `max(8, rows / 8)` written rows
+  before it runs the window instead.
+- **`more`** asks the window for `first` rows behind its end; the request lives above the read's registration and
+  the window it was asked of (a binding that changes, a table that is held while a migration runs: the next window
+  is opened with it), and `more` resolves once a run took it (or the list switched to a first page, paused or
+  ended). A load beside no commit reads only the rows behind the end and one witness, appended to the rows the
+  window has; it is adopted only while no commit's run waits for adoption (one that committed after the load began
+  would replace its rows), else loaded again after it; a commit's run that did not take a request is followed by a
+  load. A window's loads end with it: a replaced window's load that fails late is aborted, no failure of the store.
 - **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
   old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
   (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's
   object, of its provider, or a change of a column set's binding the query names opens the window through the kept
   end, exactly, and switches in one frame (a `more` called while such a switch is pending or the provider restarts
-  waits and loads behind the rows the list shows next). A failed run fails the list until a run succeeds; arguments the
-  builder refuses fail it until arguments build again.
+  waits and loads behind the rows the list shows next). The kept end names the named query by its declaration's
+  label: another query of the same table, order and arguments opens a first page. A failed run fails the list until
+  a run succeeds, and that run reads through where the last good run left the window (its end and the requests it
+  took): no loaded row leaves for a failure; arguments the builder refuses fail it until arguments build again.
 - One list object per screen (a remote object with the screen's own id in its params); a re-hold sends everything it
   has loaded. A keyed document's keys still have no live list. Lists over several named queries merged into one,
   windows shared by readers of the same target (ERNDL-1176) and frames built from the applied rows are carry-over
@@ -2510,8 +2522,8 @@ type ReloadReport = {
   prepared: while it creates or migrates the table, other owners' reads over it are held, then compile again and
   run once; a column a read uses that is gone or retyped fails exactly that read (`invalid/args`), and a set exposed
   no more fails its reads `unavailable` until one serves it. A reader restarted in the same reload opens its reads
-  when the table is ready, showing `loading` meanwhile. A list's bookmarks are its object's, by the list's name:
-  the successor opens the pages the list had, and bookmarks of another order start it again.
+  when the table is ready, showing `loading` meanwhile. A list's end is its object's, by the list's name:
+  the successor opens the rows through it, and an end of another order or other arguments starts it again.
 - **Fates start in the plan's order**, removals first; the restarts' readiness and successors start once every fate
   started, so the requests they bind meet the new served types only.
 - **Old work** (decision "Reload restarts every affected object; old work finishes on old code", rule 2): the calls

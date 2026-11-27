@@ -214,10 +214,12 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 */
 	count<T, A>(query: NamedQuery<T, A>, args: A | Watchable<A>): Watchable<number>;
 	/**
-	 * A list a screen loads more of (slice 14 §4): the rows of a named query in pages of `options.first` between
-	 * fixed bookmarks, so loaded rows stay live, `more` sends only the new rows, and a row that moves leaves no gap
-	 * and no duplicate. `name` is the list's within this object: its bookmarks survive a reload by it. One source,
-	 * `[[namedQuery, args]]`; `args` may be a watchable of the arguments.
+	 * A list a screen loads more of (slice 14 §4): the rows of a named query from the start of its order through the
+	 * list's end, `options.first` rows at first and that many more per `more`, all of them once none follows. Loaded
+	 * rows stay live, rows that arrive in front of the end join, and a list that shows everything takes every row that
+	 * arrives. `more` resolves once the list shows the rows it asked for (or switched to other arguments). `name` is the
+	 * list's within this object: its end survives a reload by it. One source, `[[namedQuery, args]]`; `args` may be a
+	 * watchable of the arguments (other arguments start with a first page).
 	 */
 	list<T, A>(
 		name: string,

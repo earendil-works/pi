@@ -3841,16 +3841,22 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   restart staying `loading`). The rule: a list is the query's rows from the start of its order through one end
   position, all of them while it has none; `moreAfter` is "it has an end". (D1) A list that shows everything takes a
   row that arrives behind it. (D2) No cap: every row one commit brings into the range is in that commit's frame; the
-  commit reads what it wrote. (D3) A list nobody follows has no window; followed again it opens a first page
-  (ERNDL-1180). (D4) The marker is ERNDL-1180's option C, `followed(schema)`; a marked reader nobody follows does not
-  run at activation. (D5) A UI binding keeps its watch while its component is mounted, hidden or not. (D6) Built now:
+  commit reads what it wrote. (D3, built with ERNDL-1180, not yet) A list nobody follows has no window; followed
+  again it opens a first page. (D4, with ERNDL-1180) The marker is ERNDL-1180's option C, `followed(schema)`; a marked
+  reader nobody follows does not run at activation. (D5, with ERNDL-1180) A UI binding keeps its watch while its
+  component is mounted, hidden or not. (D6) Built now:
   one window per list (`store/window.ts`) following each commit by key (the query's statement restricted to what a
   written row pairs with; a write it cannot follow runs it through its end); other arguments open a first page; a
   restart with the same arguments, order and table opens through the kept end, exactly. Next, with ERNDL-1176: one
   window per target shared by readers' ends, frames built from the applied rows, kept keys updated by key. Measured
   (`test/host/list-cost.test.ts`): a write in front, a touch or a rename of a loaded row costs no run, one keyed
   lookup and one row at 50, 500 and 1,000 loaded rows (the pages ran 52 to 502 rows); a delete or a row of another
-  bucket nothing.
+  bucket nothing. Review round 2 (Opus, Astra, Fable) added, each with its reproduction as a test: a `more` waits for
+  a run that takes its request (a commit's adoption overtaking the load, a held table, a binding change carry it on);
+  a warm `more` reads only the rows behind the end (51 rows at 1,000 loaded, was 1,051), adopted only while no
+  commit's run waits; a failed run heals through the last good end; the kept end names the named query; a replaced
+  window's loads are aborted; a refused step's run is released; one transaction's written rows are followed in one
+  pass (4,096 deletes: 8.4 million row visits before).
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

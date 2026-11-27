@@ -8,7 +8,6 @@ import { ChordError, invalid } from "../data/index.ts";
 import { canonicalJsonOnly } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { type Batch, type Dependent, type DeriveSource, type FramedSource, Source } from "../state/internal.ts";
-import type { LiveTarget } from "../store/shared-read.ts";
 import type { NamedQueryHandle, NamedTarget } from "./named-query.ts";
 
 /** The arguments a factory gave a reader: a value, or a watchable the arguments follow. */
@@ -33,7 +32,7 @@ export type Opened =
  */
 export type Reading = FramedSource & {
 	/** Reads `target` from now on; resolves once its first run settled (adopted, overtaken or held). */
-	read(target: LiveTarget, context: Context): Promise<unknown>;
+	read(target: NamedTarget, context: Context): Promise<unknown>;
 	/** What it should read cannot be read: the source fails, and nothing read before may heal it. */
 	fail(error: unknown, context: Context): void;
 	/** Its attempt ended. */
@@ -77,7 +76,7 @@ export class Reader {
 			this.#given.follow(() => this.#moved());
 		}
 		if (!this.#started) {
-			let target: LiveTarget;
+			let target: NamedTarget;
 			try {
 				target = this.#given.target(context);
 			} catch (error) {
@@ -112,7 +111,7 @@ export class Reader {
 			return;
 		}
 		const context = this.#context!;
-		let target: LiveTarget;
+		let target: NamedTarget;
 		try {
 			target = this.#given.target(context);
 		} catch (error) {

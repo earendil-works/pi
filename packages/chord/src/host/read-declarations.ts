@@ -89,7 +89,7 @@ export function firstOf(label: string, declaration: string, options: unknown): n
 	return first as number;
 }
 
-/** Checks a list's name (non-empty, once per object: its bookmarks are kept by it) and remembers it in `listed`. */
+/** Checks a list's name (non-empty, once per object: its end is kept by it) and remembers it in `listed`. */
 export function listName(label: string, name: unknown, listed: Set<string>): string {
 	if (typeof name !== "string" || name === "") throw new Error(`${label}: self.list: a list has a name`);
 	if (listed.has(name)) throw new Error(`${label}: list "${name}" is declared twice`);

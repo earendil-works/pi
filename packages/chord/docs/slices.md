@@ -237,7 +237,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 11 | live queries (`self.query(table, q, limit)`: run before live, re-run per touching commit, diffed) | after 11 |
 | 10 | column sets (`defineColumns`, `exposes`), `exists`, `existsNode`, the one-to-one `join`, conditions as data (`compile`, `whereNode`), the store's reads, the skip test and the probe | 14 |
 | 11 | named queries (`queries`, `self.queries`), `self.liveQuery` (arguments that follow a value), `self.count`, `page` | 14 |
-| 11 | lists over one named query (`self.list`: pages between bookmarks, `more`, splits and merges, overflow, bookmarks across a reload) | 14 |
+| 11 | lists over one named query (`self.list`: the rows through one end, `more`, the end across a reload; pages until ERNDL-1177) | 14 |
 | 11 | lists over several named queries merged into one | 14 (carry-over) |
 | 11 | the commit index: a commit skip-tests only the reads its writes can concern (buckets by equality, kept keys) | 15 |
 | 3 | why a link closed (`chord.links.closed { reason }`), a heartbeat close reported (`link_closed`); a stall leaves no holder live and old | 15 |
@@ -436,7 +436,7 @@ Left by the second part (admission, route admission, `deleteHostData({ plugin })
 
 Left by the first part itself:
 
-- **A list's bookmarks are kept by its object** (`ChordObject.listMemory`), not in an in-memory document as §4
+- **A list's end is kept by its object** (`ChordObject.listMemory`), not in an in-memory document as §4
   says: the same life (across attempts, gone with the object), no document machinery in a read's adoption.
 - **Test files:** `store/read.ts`, `store/open-query.ts` and `store/page.ts` have no test file of their own; they
   are tested in `test/store/reads.test.ts`, `test/store/skip.test.ts` and `test/store/read-plan.test.ts`.

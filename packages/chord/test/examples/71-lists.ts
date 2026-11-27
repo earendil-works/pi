@@ -114,7 +114,7 @@ await children.spawn({ session: "s1", count: 1 }, context);
 await new Promise((resolve) => setTimeout(resolve, 5));
 watch.stop();
 
-// 4. A reload of the list's plugin: the successor opens the pages the list had (its bookmarks are the object's).
+// 4. A reload of the list's plugin: the successor opens the rows the list had (its end is the object's).
 await host.reload([storePlugin, { name: "@example/list", facet: listFacet() }], context);
 await new Promise((resolve) => setTimeout(resolve, 5));
 console.log("4. after a reload:", shown());

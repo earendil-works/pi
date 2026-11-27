@@ -264,7 +264,7 @@ export class ReadRefresh {
 
 	async #refresh(step: Step): Promise<readonly StoreWrite[]> {
 		// A grouped commit that rolled back applies again alone (store.ts): only the last application's runs count.
-		this.#runs.length = 0;
+		this.#release();
 		if (this.#tables.every((table) => this.#reads.on(table) === undefined)) return NO_WRITES;
 		const chosen = await this.#reads.candidates(this.#tables, this.#changes(), step);
 		const metrics = chordMetrics(this.#context.telemetry.metrics);
@@ -295,5 +295,14 @@ export class ReadRefresh {
 
 	committed(): void {}
 
-	discarded(): void {}
+	/** The transaction rolled back or was refused: its runs go, and with them the keys the index filed by them. */
+	discarded(): void {
+		this.#release();
+	}
+
+	/** Lets go of the runs of the last application (rolled back), each unless a later step's replaced it. */
+	#release(): void {
+		for (const { read, run } of this.#runs) read.discard(run);
+		this.#runs.length = 0;
+	}
 }

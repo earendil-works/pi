@@ -178,8 +178,11 @@ export class OwnQuery extends NamedQueryHandle {
 	}
 }
 
-/** What a named query's reader reads: a target shared by its arguments. */
-export type NamedTarget = LiveTarget & { readonly sharing: Sharing };
+/**
+ * What a named query's reader reads: a target shared by its arguments, of the named query `named` (its declaration's
+ * label: the same across its provider's attempts, another for another query).
+ */
+export type NamedTarget = LiveTarget & { readonly sharing: Sharing; readonly named: string };
 
 /**
  * What a live read of a named query reads: the query built for its arguments, kept open as its own spec and shared
@@ -194,6 +197,7 @@ class OwnTarget implements NamedTarget, QuerySpec, Sharing {
 	readonly shapes: ShapeSlot;
 	readonly shared: SharedReads;
 	readonly args: string;
+	readonly named: string;
 	readonly #own: OwnQuery;
 
 	constructor(
@@ -212,6 +216,7 @@ class OwnTarget implements NamedTarget, QuerySpec, Sharing {
 		this.shapes = shapes;
 		this.shared = shared;
 		this.args = args;
+		this.named = own.label;
 	}
 
 	/** It is its own spec. */

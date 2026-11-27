@@ -123,6 +123,18 @@ describe("counted work per commit", () => {
 						),
 				],
 			];
+			// Past eight written rows a window of fewer than 72 rows runs (as many rows as it has); a longer one asks on.
+			if (loaded >= 72) {
+				writes.push([
+					"9 rows added in front, one transaction",
+					9,
+					(ctx) =>
+						rows.put(
+							[1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => ({ id: ++next, group: "a", touched: ++clock })),
+							ctx,
+						),
+				]);
+			}
 			const lines: string[] = [];
 			for (const [what, most, write] of writes) {
 				await write(context);

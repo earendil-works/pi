@@ -6,7 +6,8 @@
 // after is one the skip test would skip.
 
 import type { SqliteValue } from "../sqlite/index.ts";
-import { identity, identityOf, type KeptKeysWatcher, type Read } from "./read.ts";
+import type { KeptKeysWatcher, Read } from "./read.ts";
+import { identity, identityOf } from "./read-plan.ts";
 import type { KeyedChange } from "./skip.ts";
 import { quote } from "./sql.ts";
 import type { Step } from "./step.ts";

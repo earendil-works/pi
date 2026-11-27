@@ -378,7 +378,7 @@ class RecordingSelf {
 	 * of this object, anything else), so a table given to a reader and a named query given to `self.query` are
 	 * refused here as an attempt refuses them. What a reference's member is, is known only when it is bound: a
 	 * reader given a member that is no named query fails at activation. Staging has no effects: nothing is compiled,
-	 * read or bound, and no bookmark is touched.
+	 * read or bound, and no list's end is touched.
 	 */
 	queries(table: unknown, _options: unknown, builders: unknown): never {
 		this.#assertDeclaring("queries");

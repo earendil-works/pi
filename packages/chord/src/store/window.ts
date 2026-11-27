@@ -8,8 +8,16 @@
 import type { SqliteValue } from "../sqlite/index.ts";
 import type { chordMetrics } from "../telemetry.ts";
 import { compareScalar } from "./evaluate.ts";
-import { identityOf, type ReadExecutor } from "./read.ts";
-import type { Position, Range, ReadPlan, StoredRead, Use } from "./read-plan.ts";
+import type { ReadExecutor, ReadResult } from "./read.ts";
+import {
+	identity,
+	identityOf,
+	type Position,
+	type Range,
+	type ReadPlan,
+	type StoredRead,
+	type Use,
+} from "./read-plan.ts";
 import type { Scalar } from "./rows.ts";
 import type { Change } from "./skip.ts";
 
@@ -20,25 +28,18 @@ import type { Change } from "./skip.ts";
 export type WindowState = { readonly end: Position | undefined; readonly mores: number };
 
 /**
- * A window's read: `first` rows per page; `from` the end a list kept across its object's attempts (its first run
- * reads through it), or a first page.
+ * Where a window opens: a first page, or from the end a list kept (`undefined`: it showed the whole order) with the
+ * `more` requests its list had asked and no window took yet (`asked`: its first run takes them).
  */
-export type WindowKind = {
-	readonly kind: "window";
-	readonly first: number;
-	readonly from: { readonly end: Position | undefined } | undefined;
-};
+export type WindowFrom =
+	| { readonly kind: "first" }
+	| { readonly kind: "end"; readonly end: Position | undefined; readonly asked: number };
+
+/** A window's read: `first` rows per page; its first run reads a first page, or through the end it opens `from`. */
+export type WindowKind = { readonly kind: "window"; readonly first: number; readonly from: WindowFrom };
 
 /** The rows a window's run leaves it with, and where it stands. */
 export type WindowRun = { readonly rows: readonly StoredRead[]; readonly state: WindowState };
-
-/** What a window knows when it follows a step's writes: the rows it has, their keys, where it stands. */
-export type WindowAt = {
-	readonly rows: readonly StoredRead[];
-	readonly keys: ReadonlySet<unknown>;
-	readonly paired: ReadonlyMap<Use, ReadonlySet<unknown>>;
-	readonly state: WindowState;
-};
 
 /** All rows: SQLite's `LIMIT -1`. */
 const ALL = -1;
@@ -49,84 +50,120 @@ const ALL = -1;
  */
 export async function runWindow(
 	plan: ReadPlan,
-	what: WindowKind,
+	first: number,
 	before: WindowState | undefined,
 	mores: number,
 	reader: ReadExecutor,
 	metrics: ReturnType<typeof chordMetrics>,
 ): Promise<WindowRun> {
-	const { first } = what;
-	const select = async (range: Range): Promise<StoredRead[]> => {
-		const { sql, params } = plan.select(range);
-		const stored = await reader.all<StoredRead>(sql, ...params);
-		metrics.counter("chord.query.rows").add(stored.length);
-		return stored;
-	};
 	if (before === undefined) {
-		const rows = await select({ limit: first + 1 });
+		const rows = await select(plan, { limit: first + 1 }, reader, metrics);
 		if (rows.length <= first) return { rows, state: { end: undefined, mores } };
 		rows.length = first;
 		return { rows, state: { end: positionOf(plan, rows.at(-1)!), mores } };
 	}
-	const rows = await select(before.end === undefined ? { limit: ALL } : { through: before.end, limit: ALL });
-	const asked = (mores - before.mores) * first;
-	if (asked === 0 || before.end === undefined) return { rows, state: { end: before.end, mores } };
-	const behind = await select({ after: before.end, limit: asked + 1 });
+	const range = before.end === undefined ? { limit: ALL } : { through: before.end, limit: ALL };
+	return loadBehind(
+		plan,
+		first,
+		{ rows: await select(plan, range, reader, metrics), state: before },
+		mores,
+		reader,
+		metrics,
+	);
+}
+
+/**
+ * `at`, the rows a window has through its end at the state `reader` reads, and `first` rows behind its end per `more`
+ * asked since (`mores`): only the rows behind are read (a load beside no commit, its rows still the database's).
+ */
+export async function loadBehind(
+	plan: ReadPlan,
+	first: number,
+	at: WindowRun,
+	mores: number,
+	reader: ReadExecutor,
+	metrics: ReturnType<typeof chordMetrics>,
+): Promise<WindowRun> {
+	const { rows, state } = at;
+	const asked = (mores - state.mores) * first;
+	if (asked === 0 || state.end === undefined) return { rows, state: { end: state.end, mores } };
+	const behind = await select(plan, { after: state.end, limit: asked + 1 }, reader, metrics);
 	if (behind.length <= asked) return { rows: [...rows, ...behind], state: { end: undefined, mores } };
 	behind.length = asked;
 	return { rows: [...rows, ...behind], state: { end: positionOf(plan, behind.at(-1)!), mores } };
 }
 
-/** How many rows one written row may pair with, and how many written rows one step asks about: past either it runs. */
-const FOLLOWED = 8;
-const FOLLOWED_PER_STEP = 8;
-const NO_ROWS: readonly StoredRead[] = [];
+/** The rows of `range` of the plan's statement, counted. */
+async function select(
+	plan: ReadPlan,
+	range: Range,
+	reader: ReadExecutor,
+	metrics: ReturnType<typeof chordMetrics>,
+): Promise<StoredRead[]> {
+	const { sql, params } = plan.select(range);
+	const stored = await reader.all<StoredRead>(sql, ...params);
+	metrics.counter("chord.query.rows").add(stored.length);
+	return stored;
+}
 
 /**
- * The window after a step's `changes`, from what it has (`at`: its group's latest run, else its adopted one) and the
- * rows each written row pairs with now, read by key through its end: no row nobody wrote is read. `undefined`: no
- * change can have changed it; `"run"`: a change names no row (a bulk write), pairs with unknown rows, or is one of too
- * many: the window runs instead.
+ * How many rows one written row may pair with, and how many written rows one step asks about at least: past either
+ * the window runs. A long window asks about more (an eighth of its rows): a keyed statement costs about what five
+ * rows of a run do (`benchmarks.md`: a probe 4 µs, a run 0.85 µs per row), and a run reads every row it has.
+ */
+const FOLLOWED = 8;
+const FOLLOWED_PER_STEP = 8;
+
+/**
+ * The window after a step's `changes`, from what it has (`latest`: its group's latest run, else its adopted one,
+ * standing at `state`) and the rows each written row pairs with now, read by key through its end: no row nobody wrote
+ * is read. The rows the written ones paired with leave and the rows read enter, in one pass over the window however
+ * many rows were written. `undefined`: no change can have changed it; `"run"`: a change names no row (a bulk write),
+ * pairs with unknown rows, or is one of too many: the window runs instead.
  */
 export async function followWindow(
 	plan: ReadPlan,
 	changes: readonly Change[],
-	at: WindowAt,
+	latest: ReadResult,
+	state: WindowState,
 	step: ReadExecutor,
 	metrics: ReturnType<typeof chordMetrics>,
 ): Promise<WindowRun | "run" | undefined> {
-	const { end } = at.state;
+	const { end } = state;
 	const range: Range = end === undefined ? { limit: FOLLOWED + 1 } : { through: end, limit: FOLLOWED + 1 };
 	const written = writtenRows(plan, changes);
 	if (written === "run") return "run";
-	let rows: StoredRead[] | undefined;
+	const { keys, paired } = latest.kept;
+	const most = Math.max(FOLLOWED_PER_STEP, latest.rows.length >> 3);
+	// What leaves, by the use and pair values of its written row, and what enters, by its key.
+	const leaving = new Map<Use, Set<unknown>>();
+	const entering = new Map<unknown, StoredRead>();
 	let asked = 0;
 	for (const { use, values, id, change } of written.values()) {
-		// Checked by `writtenRows`: it names a row and pairs with own rows.
-		const pairs = use.pairs!;
-		const fetched = use.role === "own" ? at.keys : at.paired.get(use);
-		// Once a row entered in this step the kept keys no longer say what the window holds.
-		const held = fetched?.has(id) === true || rows !== undefined;
+		const fetched = use.role === "own" ? keys : paired.get(use);
+		const held = fetched?.has(id) === true;
 		const leaves = change.kind === "delete" || (change.kind === "update" && !assigns(change.assigned, use.enters));
 		// Not among its rows, and it cannot enter them by leaving or by a change of no deciding column.
 		if (!held && use.role !== "exists" && leaves) continue;
-		let entering: readonly StoredRead[] = NO_ROWS;
 		// An own or a joined row that was deleted pairs with no row any more.
 		if (use.role === "exists" || change.kind !== "delete") {
-			if (!use.keyed || asked++ === FOLLOWED_PER_STEP) return "run";
+			if (!use.keyed || asked++ === most) return "run";
 			metrics.counter("chord.query.probes").add(1);
-			const { sql, params } = plan.paired(range, pairs, values);
-			entering = await step.all<StoredRead>(sql, ...params);
-			metrics.counter("chord.query.rows").add(entering.length);
-			if (entering.length > FOLLOWED) return "run";
+			// Checked by `writtenRows`: it names a row and pairs with own rows.
+			const { sql, params } = plan.paired(range, use.pairs!, values);
+			const read = await step.all<StoredRead>(sql, ...params);
+			metrics.counter("chord.query.rows").add(read.length);
+			if (read.length > FOLLOWED) return "run";
+			for (const row of read) entering.set(identity(plan.query.table.key, row), row);
 		}
-		const current: readonly StoredRead[] = rows ?? at.rows;
-		const kept = current.filter((row) => !pairs.every((name, index) => row[name] === values[index]));
-		if (entering.length === 0 && kept.length === current.length) continue;
-		for (const row of entering) kept.splice(placeOf(plan, kept, row), 0, row);
-		rows = kept;
+		const ids = leaving.get(use);
+		if (ids === undefined) leaving.set(use, new Set([id]));
+		else ids.add(id);
 	}
-	return rows === undefined ? undefined : { rows, state: at.state };
+	if (leaving.size === 0) return undefined;
+	const rows = merged(plan, latest.rows, leaving, entering);
+	return rows === undefined ? undefined : { rows, state };
 }
 
 /** A written row as a window follows it: the use of its table, what it pairs by, and its write. */
@@ -160,29 +197,48 @@ function writtenRows(plan: ReadPlan, changes: readonly Change[]): Map<string, Wr
 	return written;
 }
 
+/**
+ * `rows` without the ones a written row paired with (`leaving`) or that read again (`entering`, by key), and with the
+ * read ones in their places: one pass over `rows`. `undefined` when nothing changed.
+ */
+function merged(
+	plan: ReadPlan,
+	rows: readonly StoredRead[],
+	leaving: ReadonlyMap<Use, ReadonlySet<unknown>>,
+	entering: ReadonlyMap<unknown, StoredRead>,
+): StoredRead[] | undefined {
+	const key = plan.query.table.key;
+	const kept = rows.filter((row) => {
+		if (entering.has(identity(key, row))) return false;
+		// Checked by `writtenRows`: a written row's use pairs with own rows.
+		for (const [use, ids] of leaving) if (ids.has(identity(use.pairs!, row))) return false;
+		return true;
+	});
+	if (entering.size === 0 && kept.length === rows.length) return undefined;
+	const added = [...entering.values()].sort((a, b) => compareRows(plan, a, b));
+	const result: StoredRead[] = new Array(kept.length + added.length);
+	let [at, from, next] = [0, 0, 0];
+	while (from < kept.length || next < added.length) {
+		const take = next === added.length || (from < kept.length && compareRows(plan, kept[from]!, added[next]!) <= 0);
+		result[at++] = take ? kept[from++]! : added[next++]!;
+	}
+	return result;
+}
+
 /** The position of `row` in the plan's order. */
 function positionOf(plan: ReadPlan, row: StoredRead): Position {
 	return plan.order.columns.map((name) => row[name]!);
 }
 
-/** Where `row` belongs among `rows` (in the plan's order): the index of the first row behind it. */
-function placeOf(plan: ReadPlan, rows: readonly StoredRead[], row: StoredRead): number {
+/** How `a` and `b` compare in the plan's order: negative when `a` comes first. */
+function compareRows(plan: ReadPlan, a: StoredRead, b: StoredRead): number {
 	const { columns, direction } = plan.order;
-	const behind = (other: StoredRead): boolean => {
-		for (const name of columns) {
-			// Order columns are non-`opt` `str` or `int` ones (checked when the query was built).
-			const order = compareScalar(other[name] as Scalar, row[name] as Scalar);
-			if (order !== 0) return direction === "asc" ? order > 0 : order < 0;
-		}
-		return false;
-	};
-	let [low, high] = [0, rows.length];
-	while (low < high) {
-		const middle = (low + high) >> 1;
-		if (behind(rows[middle]!)) high = middle;
-		else low = middle + 1;
+	for (const name of columns) {
+		// Order columns are non-`opt` `str` or `int` ones (checked when the query was built).
+		const order = compareScalar(a[name] as Scalar, b[name] as Scalar);
+		if (order !== 0) return direction === "asc" ? order : -order;
 	}
-	return low;
+	return 0;
 }
 
 /** Whether a write that assigned `assigned` (`undefined`: every column) may have assigned one of `columns`. */

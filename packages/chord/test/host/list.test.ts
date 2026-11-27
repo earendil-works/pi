@@ -1,13 +1,14 @@
-// Lists (slice 14 §4, test list `host/list` and 19): pages between fixed bookmarks. After every published frame of
-// randomized runs (touches, inserts, deletes, bulk writes, group commits) the list's value is a gapless,
-// duplicate-free prefix of the true order, and the whole order when `moreAfter` is false. `more` adds only inserts;
-// a row moving between pages is one move; the last page is open while no row is behind it; pages split and merge
-// without changing a row; overflow shows a prefix; arguments that follow a value switch every page in one frame; a
-// reload keeps the bookmarks.
+// Lists (slice 14 §4, test list `host/list` and 19; decision "A list is its query's rows through one end"): the rows
+// from the start of the order through one end. After every published frame of randomized runs (touches, inserts,
+// deletes, bulk writes, group commits) the list's value is a gapless, duplicate-free prefix of the true order, and the
+// whole order when `moreAfter` is false. `more` adds only inserts; a row moving to the top is one move; a list that
+// shows everything takes every row; a bulk write is in its commit's frame; other arguments switch in one frame to a
+// first page; a reload keeps the end; a failed run and a `more` beside a commit lose no loaded row. The model and the
+// earlier bugs: `list-model.test.ts`.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, hostKind, int, local, method, obj, queries, remote, str } from "../../src/contracts/index.ts";
+import { arr, bool, hostKind, int, local, method, obj, opt, queries, remote, str } from "../../src/contracts/index.ts";
 import { applyImmutable } from "../../src/delta/index.ts";
 import {
 	createHost,
@@ -23,12 +24,24 @@ import { resolveWatchable } from "../../src/host/reference.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import type { Source, Subscriber } from "../../src/state/internal.ts";
-import { eq } from "../../src/store/expression.ts";
+import { defineColumns } from "../../src/store/column-set.ts";
+import { eq, exists } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
+import { Read } from "../../src/store/read.ts";
+import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import type { WatchCall } from "../../src/watch.ts";
-import { changesOf, delivered, expectCollected, flushed, instancesOf, memoryStore, transported } from "../support.ts";
+import {
+	changesOf,
+	delivered,
+	expectCollected,
+	flushed,
+	holdNextCommit,
+	instancesOf,
+	memoryStore,
+	transported,
+} from "../support.ts";
 
 const Rows = defineTable("rows", {
 	version: 1,
@@ -43,7 +56,7 @@ const Store = local("app.rows", {
 	version: 1,
 	params: {},
 	members: {
-		rows: queries(Item, { ofGroup: obj({ group: str() }) }),
+		rows: queries(Item, { ofGroup: obj({ group: str() }), ofOther: obj({ group: str() }) }),
 		write: method(arr(obj({ put: Row }))),
 		touch: method(obj({ id: int(), at: int() })),
 		drop: method(int()),
@@ -90,6 +103,11 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 					query(Rows)
 						.where((r) => eq(r.group, group))
 						.orderBy((r) => r.touched, direction),
+				// Another query of the same table, order and arguments: the rows of group "b", whatever is asked.
+				ofOther: (_args: { group: string }) =>
+					query(Rows)
+						.where((r) => eq(r.group, "b"))
+						.orderBy((r) => r.touched, direction),
 			},
 		);
 		probe.queries?.push(new WeakRef(ownQueries(rows)!.get("ofGroup")!));
@@ -117,12 +135,15 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 	});
 }
 
-function serveScreen(h: FacetHost, first: number, probe: Probe = { factories: 0 }): void {
+/** The named query a screen lists. */
+type Listed = "ofGroup" | "ofOther";
+
+function serveScreen(h: FacetHost, first: number, probe: Probe, listed: Listed): void {
 	h.serve(Screen, (_params, self) => {
 		probe.factories++;
 		const shown = self.writable("a");
 		const args = self.derive([shown], ([group]) => ({ group }));
-		const list = self.list("rows", [[self.get(Store, {}).rows.ofGroup, args]], { first });
+		const list = self.list("rows", [[self.get(Store, {}).rows[listed], args]], { first });
 		return {
 			list: list.value,
 			more: (ctx) => list.more(ctx),
@@ -139,9 +160,9 @@ const storePlugin = (direction?: "asc" | "desc", probe?: StoreProbe): Plugin => 
 	name: "@test/store",
 	facet: defineFacet((h) => serveStore(h, direction, probe)),
 });
-const screenPlugin = (first: number, probe?: Probe): Plugin => ({
+const screenPlugin = (first: number, probe: Probe = { factories: 0 }, listed: Listed = "ofGroup"): Plugin => ({
 	name: "@test/screen",
-	facet: defineFacet((h) => serveScreen(h, first, probe)),
+	facet: defineFacet((h) => serveScreen(h, first, probe, listed)),
 });
 
 /** A host with the store and a screen of pages of `first` rows; `seed` rows of group "a" touched at their id. */
@@ -425,7 +446,7 @@ describe("arguments that follow a value", () => {
 });
 
 describe("reload", () => {
-	it("of the list's plugin keeps the bookmarks: the pages it had, one value, no first-page collapse", async () => {
+	it("of the list's plugin keeps the end: the rows it had, one value, no first-page collapse", async () => {
 		const probe: Probe = { factories: 0 };
 		const { rows, screen, host, plugins, close } = await hosted(3, 10, probe);
 		await screen.more(context);
@@ -547,7 +568,7 @@ describe("declaration and memory", () => {
 		await store.close(context);
 	});
 
-	it("keeps nothing of a list once its object ended: its pages leave the store's index", async () => {
+	it("keeps nothing of a list once its object ended: its window leaves the store's index", async () => {
 		const lists = instancesOf(List, "read");
 		const { screen, store, close } = await hosted(3, 10);
 		await screen.more(context);
@@ -557,5 +578,316 @@ describe("declaration and memory", () => {
 		await flushed();
 		await close();
 		await expectCollected(list);
+	});
+});
+
+describe("a failed run", () => {
+	// Round 2 (Fable): a window's end was kept only in its last good run; after a failed one the next run was a first
+	// page (or went through the end the window was opened from), and the rows `more` had loaded were gone.
+	it("heals to the rows through the list's end, not to a first page", async () => {
+		const { rows, screen, store, close } = await hosted(2, 6);
+		await screen.more(context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const follow = read!.follow.bind(read);
+		read!.follow = async () => {
+			read!.follow = follow;
+			return { kind: "failed", error: new Error("run failure") };
+		};
+		await rows.touch({ id: 4, at: 10 }, context);
+		expect(() => screen.list.value).toThrow("run failure");
+		await rows.touch({ id: 5, at: 11 }, context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[5, 4, 6, 3], true]);
+		await close();
+	});
+
+	// Round 2 (Opus M1): a list that showed everything after two `more` calls healed to a first page with `moreAfter`.
+	it("heals a list that showed everything to every row: no loaded row leaves, moreAfter stays false", async () => {
+		const { rows, screen, store, close } = await hosted(2, 6);
+		await screen.more(context);
+		await screen.more(context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3, 2, 1], false]);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const follow = read!.follow.bind(read);
+		read!.follow = async () => {
+			read!.follow = follow;
+			return { kind: "failed", error: new Error("once") };
+		};
+		await rows.touch({ id: 1, at: 100 }, context);
+		expect(() => screen.list.value).toThrow("once");
+		await rows.write([{ put: { id: 50, group: "a", touched: 50 } }], context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[1, 50, 6, 5, 4, 3, 2], false]);
+		await close();
+	});
+
+	// Round 2 (Astra 4): a statement that fails once (a table missing for one run) healed to the first page.
+	it("heals after a failed statement through the end the list had", async () => {
+		const { rows, screen, store, close } = await hosted(2, 8);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const paired = read!.plan.paired.bind(read!.plan);
+		read!.plan.paired = () => {
+			read!.plan.paired = paired;
+			return { sql: "SELECT 1 FROM missing_once", params: [] };
+		};
+		await rows.touch({ id: 8, at: 9 }, context);
+		expect(() => screen.list.value).toThrow(/missing_once/);
+		await rows.touch({ id: 8, at: 10 }, context);
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		await close();
+	});
+
+	it("in a restarted list heals through the end it has now, not the one it was opened from", async () => {
+		const { rows, screen, store, host, plugins, close } = await hosted(2, 6);
+		await host.reload([plugins.store, screenPlugin(2)], context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5], true]);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([6, 5, 4, 3]);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const follow = read!.follow.bind(read);
+		read!.follow = async () => {
+			read!.follow = follow;
+			return { kind: "failed", error: new Error("run failure") };
+		};
+		await rows.touch({ id: 4, at: 10 }, context);
+		await rows.touch({ id: 5, at: 11 }, context);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[5, 4, 6, 3], true]);
+		await close();
+	});
+});
+
+describe("more beside a commit", () => {
+	// Round 2 (Astra 1): the commit committed after its step and before its adoption; the load read meanwhile and was
+	// overtaken by the adoption, which had not taken the request: `more` resolved without its page.
+	it("a more whose load runs between a commit's step and its adoption loads its page", async () => {
+		const { rows, screen, store, close } = await hosted(2, 6);
+		const held = holdNextCommit(store);
+		const touched = rows.touch({ id: 6, at: 7 }, context);
+		await held.entered;
+		const read = store.read.bind(store);
+		const started = Promise.withResolvers<void>();
+		store.read = (run, ctx) => {
+			store.read = read;
+			started.resolve();
+			return read(run, ctx);
+		};
+		const more = screen.more(context);
+		await started.promise;
+		held.release();
+		await Promise.all([more, touched]);
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
+		await close();
+	});
+
+	// Round 2 (Fable): the commit's step had followed its writes before `more` was asked; its adoption overtook the
+	// load (one read now carries both), the load's run was dropped, and nothing was loaded until a later commit.
+	it("a more asked while a commit that already followed its writes is in its step loads its page", async () => {
+		const { rows, screen, store, close } = await hosted(2, 6);
+		const held = holdNextCommit(store);
+		const touched = rows.touch({ id: 6, at: 10 }, context);
+		await held.entered;
+		const more = screen.more(context);
+		await flushed();
+		held.release();
+		await Promise.all([touched, more]);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
+		await close();
+	});
+});
+
+describe("more", () => {
+	// Round 2 (Astra 7): a warm `more` read every loaded row again, then the page: quadratic over a scroll.
+	it("reads only the next page and its witness beside no commit", async () => {
+		const { screen, store, close } = await hosted(50, 2000);
+		for (let page = 0; page < 19; page++) await screen.more(context);
+		expect(screen.list.value.rows).toHaveLength(1000);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const select = read!.plan.select.bind(read!.plan);
+		const limits: number[] = [];
+		read!.plan.select = (range) => {
+			limits.push(range.limit);
+			return select(range);
+		};
+		await screen.more(context);
+		expect(screen.list.value.rows).toHaveLength(1050);
+		expect(limits).toEqual([51]);
+		await close();
+	});
+
+	// Round 2 (Astra 3): a switch's load still running when the next switch replaced it failed late; its error reached
+	// the store's guard and stopped the store.
+	it("of a window another switch replaced, failing late, is no failure of the store", async () => {
+		const { rows, screen, store, close } = await hosted(2, 4);
+		await rows.write([{ put: { id: 99, group: "c", touched: 10 } }], context);
+		const fetch = Read.prototype.fetch;
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let gate = true;
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			const run = await fetch.apply(this, args);
+			if (this.what.kind !== "window" || !gate) return run;
+			gate = false;
+			entered.resolve();
+			await release.promise;
+			throw new Error("a late failure of the old statement");
+		};
+		try {
+			await screen.show("b", context);
+			await entered.promise;
+			await screen.show("c", context);
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([99]);
+			release.resolve();
+			await flushed();
+			expect(() => store.assertUsable()).not.toThrow();
+			await rows.touch({ id: 1, at: 12 }, context);
+			expect(ids(screen.list.value)).toEqual([99]);
+		} finally {
+			release.resolve();
+			Read.prototype.fetch = fetch;
+			await close();
+		}
+	});
+});
+
+describe("restart", () => {
+	// Round 2 (Astra 5): a successor reading another named query of the same table, order and arguments got the
+	// depth of the old one (every row) instead of a first page.
+	it("into another named query opens a first page", async () => {
+		const { rows, screen, host, plugins, close } = await hosted(2, 2);
+		expect(screen.list.value.moreAfter).toBe(false);
+		await rows.write(
+			Array.from({ length: 100 }, (_, at) => ({ put: { id: 10 + at, group: "b", touched: 10 + at } })),
+			context,
+		);
+		await host.reload([plugins.store, screenPlugin(2, undefined, "ofOther")], context);
+		await flushed();
+		expect([screen.list.value.rows.length, screen.list.value.moreAfter]).toEqual([2, true]);
+		await close();
+	});
+});
+
+describe("a rolled-back commit", () => {
+	// Round 2 (Astra 8): a refused step's run (every row it read) and the keys the index filed by it stayed until the
+	// next write to the window.
+	it("keeps nothing of the run its step made", async () => {
+		const { rows, screen, store, close } = await hosted(2, 2);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const commit = store.commit.bind(store);
+		const refused: StagedWrite = {
+			order: "write",
+			apply: async () => {
+				throw new Error("CHECK constraint failed: refused after the reads' refresh");
+			},
+		};
+		store.commit = (writes, fence, ctx) => commit([...writes, refused], fence, ctx);
+		const many = Array.from({ length: 1000 }, (_, at) => ({ put: { id: at + 3, group: "a", touched: at + 3 } }));
+		await expect(rows.write(many, context)).rejects.toThrow();
+		store.commit = commit;
+		expect(ids(screen.list.value)).toEqual([2, 1]);
+		expect(read!.kept()?.map((keys) => keys.size)).toEqual([2]);
+		await close();
+	});
+});
+
+describe("an exists query", () => {
+	// Round 2 (Opus S2): a window over a query gated by `exists` follows every gate write (the "always ask" branch of
+	// `followWindow`): a gate added or removed, both with a row in one transaction, an ungated row touched.
+	const GateSet = defineColumns("gate.columns", { columns: { id: int() }, key: ["id"] });
+	const Gate = defineTable("gate", { version: 1, columns: { ...GateSet.columns }, key: ["id"], exposes: GateSet });
+	const Data = defineTable("data", { version: 1, columns: { id: int(), touched: int() }, key: ["id"] });
+	const Entry = obj({ id: int() });
+	const Gated = local("app.gated", {
+		version: 1,
+		params: {},
+		members: {
+			rows: queries(Entry, { all: obj({}) }),
+			write: method(obj({ put: opt(arr(obj({ id: int(), touched: int() }))), gate: opt(arr(int())) })),
+			ungate: method(arr(int())),
+		},
+	});
+	// With params: an object without any is activated when its plugin loads, before the rows are written.
+	const Shown = local("app.shown", {
+		version: 1,
+		params: { view: str() },
+		members: { list: obj({ rows: arr(Entry), moreAfter: bool() }), more: method() },
+	});
+	const facet = defineFacet((h) => {
+		h.serve(Gated, (_, self) => {
+			const data = self.table(Data);
+			const gates = self.table(Gate);
+			return {
+				rows: self.queries(
+					data,
+					{ map: (row) => ({ id: row.id }) },
+					{
+						all: (_args: Record<string, never>) =>
+							query(Data)
+								.where((r) => exists(GateSet, { id: r.id }))
+								.orderBy((r) => r.touched, "desc"),
+					},
+				),
+				write: async ({ put = [], gate = [] }, ctx) => {
+					await self.tx(async (tx) => {
+						for (const row of put) tx.put(data, row);
+						for (const id of gate) tx.put(gates, { id });
+					}, ctx);
+					return null;
+				},
+				ungate: async (ids, ctx) => {
+					await self.tx(async (tx) => {
+						for (const id of ids) tx.delete(gates, { id });
+					}, ctx);
+					return null;
+				},
+			};
+		});
+		h.serve(Shown, (_, self) => {
+			const list = self.list("rows", [[self.get(Gated, {}).rows.all, {}]], { first: 2 });
+			return { list: list.value, more: (ctx) => list.more(ctx) };
+		});
+	});
+
+	it("follows gates added, removed and written with their rows, and ignores ungated rows", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		await host.load([{ name: "@test/gated", facet }], context);
+		const gated = await host.get(Gated, {}, context);
+		const touched = new Map([1, 2, 3, 4, 5, 6].map((id) => [id, id]));
+		const gates = new Set([1, 2, 3, 4, 5]);
+		await gated.write({ put: [...touched].map(([id, at]) => ({ id, touched: at })), gate: [...gates] }, context);
+		const screen = await host.get(Shown, { view: "v" }, context);
+		const shown = (): [number[], boolean] => [
+			screen.list.value.rows.map((row) => row.id),
+			screen.list.value.moreAfter,
+		];
+		expect(shown()).toEqual([[5, 4], true]);
+		await gated.write({ gate: [6] }, context);
+		expect(shown()).toEqual([[6, 5, 4], true]);
+		await gated.ungate([5], context);
+		expect(shown()).toEqual([[6, 4], true]);
+		await gated.write({ put: [{ id: 7, touched: 7 }], gate: [7] }, context);
+		expect(shown()).toEqual([[7, 6, 4], true]);
+		// An ungated row in front, a gated one behind the end: neither is shown.
+		await gated.write(
+			{
+				put: [
+					{ id: 8, touched: 100 },
+					{ id: 1, touched: 0 },
+				],
+			},
+			context,
+		);
+		expect(shown()).toEqual([[7, 6, 4], true]);
+		await screen.more(context);
+		await screen.more(context);
+		expect(shown()).toEqual([[7, 6, 4, 3, 2, 1], false]);
+		await gated.ungate([2], context);
+		await gated.write({ gate: [8] }, context);
+		expect(shown()).toEqual([[8, 7, 6, 4, 3, 1], false]);
+		await host.close(context);
+		await store.close(context);
 	});
 });

@@ -9,9 +9,10 @@ import { type FramedOwner, FramedSource } from "../state/internal.ts";
 import { DecodedRows } from "../store/decoded-rows.ts";
 import type { ReadSite } from "../store/open-query.ts";
 import type { Position } from "../store/read-plan.ts";
-import type { LiveTarget } from "../store/shared-read.ts";
 import type { Order } from "../store/sql.ts";
-import { ListWindow, type WindowFrom } from "./list-window.ts";
+import type { WindowFrom } from "../store/window.ts";
+import { ListWindow } from "./list-window.ts";
+import type { NamedTarget } from "./named-query.ts";
 import type { Reading } from "./query-reader.ts";
 
 /** What `self.list` takes besides its name and sources. */
@@ -22,13 +23,14 @@ export type ListOptions = {
 
 /**
  * What an object keeps of a list across its attempts (a reload, a restart): nothing before its first value, else its
- * end (`undefined`: it showed the whole order), and what the end is a position of: the table, the order and the
- * arguments' canonical JSON. It goes with the object.
+ * end (`undefined`: it showed the whole order), and what the end is a position of: the named query (by its
+ * declaration's label), its table, the order and the arguments' canonical JSON. It goes with the object.
  */
 export type ListMemory =
 	| { readonly kind: "none" }
 	| {
 			readonly kind: "kept";
+			readonly named: string;
 			readonly table: string;
 			readonly order: Order;
 			readonly args: string;
@@ -53,6 +55,17 @@ export class List extends FramedSource implements Reading {
 	#loading: Promise<unknown> = Promise.resolve();
 	/** Resolved when the list has another current window, or none (a switch, a failure, its end). */
 	#switched = Promise.withResolvers<void>();
+	/**
+	 * The `more` requests asked of it, and how many of them a run took (or were dropped: other arguments, its end):
+	 * a request outlives the window it was asked of (a binding changed under it: the next window is opened with it).
+	 */
+	#requested = 0;
+	#served = 0;
+	/** What the current and the pending window were opened at: `#served` then, their `took` counts from there. */
+	#currentBase = 0;
+	#nextBase = 0;
+	/** The `more` calls waiting for their request to be taken, by its number; made by the first. */
+	#waiting: { readonly ticket: number; readonly resolve: () => void }[] | undefined;
 
 	constructor(site: ReadSite, owner: FramedOwner, first: number, kept: { memory: ListMemory }) {
 		super(site.batch, owner);
@@ -67,13 +80,19 @@ export class List extends FramedSource implements Reading {
 	 * arguments, another order). The list shows its previous rows until the window ran, then switches in one frame.
 	 * Resolves once its load settled.
 	 */
-	read(target: LiveTarget, context: Context): Promise<void> {
+	read(target: NamedTarget, context: Context): Promise<void> {
 		if (this.detached) return Promise.resolve();
 		this.#next?.close();
 		const owner = { adopted: () => this.#adopted(window), rebound: () => this.#rebound(window) };
 		const window: ListWindow = new ListWindow(this.#site, target, this.#first, owner, context);
 		this.#next = window;
-		return window.open(fromMemory(this.#kept.memory, target));
+		const memory = this.#kept.memory;
+		const same = memory.kind === "kept" && sameTarget(memory, target);
+		// A first page drops the requests asked of the old one: there is nothing of it to extend.
+		if (!same) this.#serve(this.#requested);
+		this.#nextBase = this.#served;
+		const asked = this.#requested - this.#served;
+		return window.open(same ? { kind: "end", end: memory.end, asked } : FIRST);
 	}
 
 	/**
@@ -103,7 +122,14 @@ export class List extends FramedSource implements Reading {
 	more(context: Context): Promise<null> {
 		const loaded = this.#loading.then(async () => {
 			while (this.#next !== undefined || this.#current?.retired === true) await this.#switched.promise;
-			await this.#current?.more();
+			const window = this.#current;
+			// Without an end there is nothing more to load.
+			if (window?.moreAfter !== true) return null;
+			const taken = Promise.withResolvers<void>();
+			this.#waiting ??= [];
+			this.#waiting.push({ ticket: ++this.#requested, resolve: taken.resolve });
+			window.more();
+			await taken.promise;
 			return null;
 		});
 		// A failed load is its caller's; the next call runs after it either way.
@@ -116,6 +142,22 @@ export class List extends FramedSource implements Reading {
 		this.#next?.close();
 		this.#next = undefined;
 		this.#show(undefined);
+		this.#serve(this.#requested);
+	}
+
+	/** The requests through `served` were taken (or dropped): the `more` calls waiting for them go on. */
+	#serve(served: number): void {
+		if (served > this.#served) this.#served = served;
+		const waiting = this.#waiting;
+		if (waiting === undefined) return;
+		while (waiting.length > 0 && waiting[0]!.ticket <= this.#served) waiting.shift()!.resolve();
+	}
+
+	/** A run failed: the `more` calls waiting go on (the list shows the failure); their requests stay asked. */
+	#release(): void {
+		const waiting = this.#waiting;
+		this.#waiting = undefined;
+		for (const { resolve } of waiting ?? []) resolve();
 	}
 
 	/** `window` is the current one from now on; the `more` calls waiting for another one go on. */
@@ -150,23 +192,31 @@ export class List extends FramedSource implements Reading {
 			if (window.failure === undefined && !window.complete) return;
 			this.#current?.close();
 			this.#next = undefined;
+			this.#currentBase = this.#nextBase;
 			this.#show(window);
 			this.#rows.reset();
 		} else if (window !== this.#current) return;
 		const failure = window.failure;
 		if (failure !== undefined) {
+			this.#release();
 			this.failWith(failure.error);
 			return;
 		}
+		this.#serve(this.#currentBase + window.took);
 		const { target } = window;
-		const { spec } = target;
-		this.#kept.memory = {
-			kind: "kept",
-			table: spec.table,
-			order: spec.query.order,
-			args: target.sharing?.args ?? "",
-			end: window.end,
-		};
+		const memory = this.#kept.memory;
+		// A new memory only when it changed: most runs keep the end they had.
+		if (memory.kind !== "kept" || memory.end !== window.end || !sameTarget(memory, target)) {
+			const { spec } = target;
+			this.#kept.memory = {
+				kind: "kept",
+				named: target.named,
+				table: spec.table,
+				order: spec.query.order,
+				args: target.sharing.args,
+				end: window.end,
+			};
+		}
 		try {
 			const rows = this.#rows.decode(window.rows(), target, window.context);
 			this.set({ rows, moreAfter: window.moreAfter });
@@ -177,19 +227,19 @@ export class List extends FramedSource implements Reading {
 }
 
 /**
- * Where a window of `target` opens: from the end `memory` kept when that end is a position of the same table, order
- * and arguments, else a first page.
+ * Whether the end `memory` kept is a position of `target`: the same named query, table, order and arguments. A
+ * window of it opens from that end, one of another target at a first page.
  */
-function fromMemory(memory: ListMemory, target: LiveTarget): WindowFrom {
-	if (memory.kind === "none") return FIRST;
+function sameTarget(memory: Extract<ListMemory, { readonly kind: "kept" }>, target: NamedTarget): boolean {
 	const { table, query } = target.spec;
-	const same =
+	return (
+		memory.named === target.named &&
 		memory.table === table &&
-		memory.args === (target.sharing?.args ?? "") &&
+		memory.args === target.sharing.args &&
 		memory.order.direction === query.order.direction &&
 		memory.order.columns.length === query.order.columns.length &&
-		memory.order.columns.every((name, at) => query.order.columns[at] === name);
-	return same ? { kind: "end", end: memory.end } : FIRST;
+		memory.order.columns.every((name, at) => query.order.columns[at] === name)
+	);
 }
 
 const FIRST: WindowFrom = { kind: "first" };

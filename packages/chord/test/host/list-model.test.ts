@@ -19,7 +19,7 @@ import { query } from "../../src/store/query.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
-import { flushed, memoryStore } from "../support.ts";
+import { flushed, holdNextCommit, memoryStore } from "../support.ts";
 import { ListModel } from "./list-model.ts";
 
 /** How many pages' rows a big commit brings in (Astra's burst: no cap may cut it). */
@@ -579,10 +579,57 @@ describe("a list against its model", () => {
 						w.taken(now);
 					}
 					continue;
-				} else if (kind < 97) {
+				} else if (kind < 95) {
 					// A big commit: more than four pages' rows in one (no cap: every one is in its frame).
 					probe.label = `${label} (big commit)`;
 					await sessionsTx(BURST_PAGES * first + 1 + r.int(2 * first), 1);
+				} else if (kind < 97) {
+					// A run that fails (round 2, Fable S4): the list fails, the next commit heals it through its end, no
+					// loaded row leaves and no request is lost.
+					probe.label = `${label} (failed run)`;
+					probe.frames = false;
+					const [read] = [...(w.store.reads.on("app.club:team-rows") ?? [])];
+					if (read === undefined) throw new Error(`no window at ${label}`);
+					const follow = read.follow.bind(read);
+					read.follow = async () => {
+						read.follow = follow;
+						return { kind: "failed", error: new Error("a failed run") };
+					};
+					await sessionsTx(1 + r.int(2));
+					await settle();
+					read.follow = follow;
+					if (typeof w.value() !== "string") w.fail("failed-run.shown", label, "the list did not fail");
+					// The healing commit, checked as any.
+					probe.label = `${label} (healed)`;
+					probe.frames = true;
+					await sessionsTx(1);
+				} else if (kind < 99) {
+					// A `more` asked while a commit that followed its writes is held before it commits (round 2, Fable S4,
+					// Opus S2): the commit's frame, then the page.
+					probe.label = `${label} (more beside a commit)`;
+					const held = holdNextCommit(w.store);
+					const committed = sessionsTx(1 + r.int(2));
+					await held.entered;
+					const more = screen.more(context);
+					await flushed();
+					held.release();
+					await Promise.all([committed, more]);
+					await settle();
+					model.more(w.order());
+					const now = w.value();
+					if (typeof now === "string") w.fail("more-beside.failed", label, now);
+					else {
+						if (!sameRows(now.rows, model.rows) || now.moreAfter !== model.moreAfter) {
+							w.fail(
+								"more-beside.model",
+								label,
+								`[${idsOf(now.rows)}]${now.moreAfter ? " more" : ""}, the model [${idsOf(model.rows)}]${model.moreAfter ? " more" : ""}`,
+							);
+							model.resync(now.rows, now.moreAfter);
+						}
+						w.taken(now);
+					}
+					continue;
 				} else {
 					// A bulk write: it names no row.
 					probe.label = `${label} (bulk)`;
@@ -699,6 +746,25 @@ describe("the bugs found so far", () => {
 		for (let turn = 0; turn < 200; turn++) await flushed();
 		const reads = w.store.reads.on("app.club:team-rows")?.size;
 		expect([w.screen.list.value.rows.length, w.screen.list.value.moreAfter, reads]).toEqual([5, true, 1]);
+		await w.close();
+	});
+
+	// Round 2 (Astra 2): a `more` while the joined table is held loaded nothing (its load returned at once) and the
+	// request went with the registration the table's readiness replaced.
+	it("Astra M2: a more while a joined table is held waits, and its page arrives once the table is ready", async () => {
+		const w = await world(2, 6, {});
+		w.probe.frames = false;
+		w.store.reads.hold("app.sessions:session-rows");
+		let settled = false;
+		const more = w.screen.more(context).then(() => {
+			settled = true;
+		});
+		await settle();
+		const early = settled;
+		w.store.reads.ready("app.sessions:session-rows");
+		await more;
+		await settle();
+		expect([early, shownOf(w)]).toEqual([false, ["s6 s5 s4 s3", true]]);
 		await w.close();
 	});
 

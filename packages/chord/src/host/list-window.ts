@@ -3,11 +3,12 @@
 // the order through the list's end, or all of them while it has none. A run is the whole value: nothing is cut,
 // merged or patched, and `more` moves the end `first` rows on.
 
-import type { Context } from "../context/index.ts";
+import { type Context, withAbortSignal } from "../context/index.ts";
 import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts";
 import type { ReadRun } from "../store/read.ts";
 import type { Position, StoredRead } from "../store/read-plan.ts";
-import type { LiveTarget } from "../store/shared-read.ts";
+import type { WindowFrom } from "../store/window.ts";
+import type { NamedTarget } from "./named-query.ts";
 
 /** Who a window tells: its list. */
 export type WindowOwner = {
@@ -17,25 +18,32 @@ export type WindowOwner = {
 	rebound(): void;
 };
 
-/** Where a window opens: a first page, or from the end a list kept (`undefined`: it showed the whole order). */
-export type WindowFrom = { readonly kind: "first" } | { readonly kind: "end"; readonly end: Position | undefined };
-
 /** The window of a list for one target (a query and its arguments). */
 export class ListWindow {
-	readonly target: LiveTarget;
+	readonly target: NamedTarget;
 	readonly #query: OpenQuery;
 	readonly #first: number;
 	readonly #owner: WindowOwner;
+	/**
+	 * Aborts its loads when it closes: a load of a window another one replaced (other arguments) that fails late is
+	 * no failure of the store (the guarded read takes an aborted read's error as the caller's).
+	 */
+	readonly #cancel = new AbortController();
+	/** Its query's context under its own signal: what its loads run under. */
+	readonly #loads: Context;
 	#read: OpenRead | undefined;
 	#rows: readonly StoredRead[] | undefined;
 	#end: Position | undefined;
 	#failure: { readonly error: unknown } | undefined;
+	/** Set while a load runs (`#load`): a request or an adoption meanwhile loads again after it, not beside it. */
+	#loading = false;
 
-	constructor(site: ReadSite, target: LiveTarget, first: number, owner: WindowOwner, context: Context) {
+	constructor(site: ReadSite, target: NamedTarget, first: number, owner: WindowOwner, context: Context) {
 		this.target = target;
 		this.#query = new OpenQuery(site, target.spec, "rows", owner, context);
 		this.#first = first;
 		this.#owner = owner;
+		this.#loads = withAbortSignal(this.#cancel.signal, context);
 	}
 
 	/** Its end, where the list would open again: `undefined` while it shows the whole order. */
@@ -63,6 +71,12 @@ export class ListWindow {
 		return this.#query.closed;
 	}
 
+	/** How many `more` requests its good runs took, those it was opened with included. */
+	get took(): number {
+		return this.#read?.took ?? 0;
+	}
+
+	/** The context its rows are decoded under: its query's. */
 	get context(): Context {
 		return this.#query.context;
 	}
@@ -75,21 +89,43 @@ export class ListWindow {
 	/** Opens the window `from` a first page or a kept end, and resolves once its load settled. */
 	async open(from: WindowFrom): Promise<void> {
 		const sink = { adopt: (run: ReadRun): void => this.#adopt(run) };
-		const kept = from.kind === "end" ? { end: from.end } : undefined;
-		this.#read = this.#query.read({ kind: "window", first: this.#first, from: kept }, sink);
-		await this.#read.load(this.#query.context);
+		this.#read = this.#query.read({ kind: "window", first: this.#first, from }, sink);
+		await this.#read.load(this.#loads);
 	}
 
-	/** Loads `first` rows behind the end; without one there is nothing more to load. */
-	async more(): Promise<void> {
-		if (this.#end === undefined) return;
+	/**
+	 * Asks for `first` rows behind the end: the next run takes the request, a load now or a commit's run. Its list
+	 * learns that it was taken from `took` once a run with it is adopted.
+	 */
+	more(): void {
 		this.#read?.more();
-		await this.#read?.load(this.#query.context);
+		void this.#load();
 	}
 
-	/** Closes its query: no commit runs it again. */
+	/** Closes its query (no commit runs it again) and aborts its loads. */
 	close(): void {
 		this.#query.close();
+		this.#cancel.abort();
+	}
+
+	/**
+	 * Loads while a request is not taken: a load a commit's adoption overtook (a step that followed its writes before
+	 * the request) loads again, and so does one adopted before a commit that had not taken it. It stops at a failed
+	 * run (the next commit's run heals the window and takes the request), while a table it reads is held (its rebound
+	 * successor takes the request) and once closed.
+	 */
+	async #load(): Promise<void> {
+		const read = this.#read;
+		if (this.#loading || read === undefined) return;
+		this.#loading = true;
+		try {
+			while (read.asked && !read.held && !this.retired) {
+				const run = await read.load(this.#loads);
+				if (run?.kind === "failed") return;
+			}
+		} finally {
+			this.#loading = false;
+		}
 	}
 
 	#adopt(run: ReadRun): void {
@@ -104,6 +140,8 @@ export class ListWindow {
 			this.#read?.forget();
 		}
 		this.#owner.adopted();
+		// A commit's run that did not take a request: the request is loaded after it.
+		if (run.kind === "rows" && this.#read?.asked === true) void this.#load();
 	}
 }
 

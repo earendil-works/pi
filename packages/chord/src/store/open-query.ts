@@ -41,9 +41,8 @@ type Compiled =
 	| { readonly kind: "failed"; readonly error: unknown };
 
 const NO_WATCHES: (() => void)[] = [];
-const NO_READS: readonly OpenRead[] = [];
 
-/** A query compiled for the bindings as they are, with its open reads. */
+/** A query compiled for the bindings as they are, with its open read. */
 export class OpenQuery {
 	readonly spec: QuerySpec;
 	readonly site: ReadSite;
@@ -51,12 +50,8 @@ export class OpenQuery {
 	readonly context: Context;
 	readonly #shape: "rows" | "count";
 	readonly #owner: QueryOwner;
-	/**
-	 * Its open reads: without a set while there is at most one (a live query's one read; a set of one costs 152 B),
-	 * in a set from the second on (a list's pages), kept once made.
-	 */
+	/** Its open read: a query has one (a live query's range, a count, a list's window). */
 	#read: OpenRead | undefined;
-	#reads: Set<OpenRead> | undefined;
 	/** The releases of its binding watches; `undefined` once closed. */
 	#watches: (() => void)[] | undefined;
 	#compiled: Compiled;
@@ -87,26 +82,19 @@ export class OpenQuery {
 	}
 
 	/**
-	 * A read of `what`, registered now (a commit in between runs it); `load` runs it the first time. A read of a
-	 * closed query is closed: it is never registered and never runs (a list whose provider retired cuts and loads
-	 * pages of runs still in flight; no statement of the old plan may enter the index again).
+	 * Its read, of `what`, registered now (a commit in between runs it); `load` runs it the first time. The read of a
+	 * closed query is closed: it is never registered and never runs (no statement of the old plan may enter the index
+	 * again).
 	 */
 	read(what: ReadKind, sink: ReadSink): OpenRead {
 		const read = new OpenRead(this, what, sink);
-		if (this.closed) return read;
-		if (this.#reads !== undefined) this.#reads.add(read);
-		else if (this.#read === undefined) this.#read = read;
-		else {
-			this.#reads = new Set([this.#read, read]);
-			this.#read = undefined;
-		}
+		if (!this.closed) this.#read = read;
 		return read;
 	}
 
 	/** `read` was closed: the query keeps nothing of it. */
 	forget(read: OpenRead): void {
-		if (this.#reads !== undefined) this.#reads.delete(read);
-		else if (this.#read === read) this.#read = undefined;
+		if (this.#read === read) this.#read = undefined;
 	}
 
 	/** Its reads leave the index and it stops following bindings: no commit runs them again. */
@@ -115,14 +103,8 @@ export class OpenQuery {
 		for (const release of this.#watches) release();
 		this.#watches = undefined;
 		this.site.store.reads.closed(this);
-		for (const read of this.#opened()) read.close();
+		this.#read?.close();
 		this.#owner.closed?.();
-	}
-
-	/** Its open reads now, in the order they were opened: a copy, which what is done with them may change. */
-	#opened(): readonly OpenRead[] {
-		if (this.#reads !== undefined) return [...this.#reads];
-		return this.#read === undefined ? NO_READS : [this.#read];
 	}
 
 	#compile(): Compiled {
@@ -139,7 +121,7 @@ export class OpenQuery {
 	#recompile(): void {
 		if (this.#watches === undefined) return;
 		this.#compiled = this.#compile();
-		for (const read of this.#opened()) read.register();
+		this.#read?.register();
 		this.#owner.rebound();
 	}
 }
@@ -150,6 +132,8 @@ export class OpenRead implements RunSink {
 	readonly #query: OpenQuery;
 	readonly #sink: ReadSink;
 	#read: Read | undefined;
+	/** The last registered read while its plan does not compile: the next one takes over its window's progress. */
+	#last: Read | undefined;
 	#closed: boolean;
 	/** Counts its adoptions and registrations: a first run that either overtook is dropped. */
 	#generation = 0;
@@ -179,14 +163,20 @@ export class OpenRead implements RunSink {
 	 */
 	register(): void {
 		const reads = this.#query.site.store.reads;
+		const previous = this.#read ?? this.#last;
 		if (this.#read !== undefined) reads.delete(this.#read);
 		this.#read = undefined;
 		this.#generation++;
 		const compiled = this.#query.compiled;
 		if (this.#closed) return;
 		const registration = ++this.#registration;
-		if (compiled.kind === "failed") return;
-		this.#read = new Read(compiled.plan, this.what, this, registration);
+		if (compiled.kind === "failed") {
+			// A window's requests and end wait for the plan that compiles again.
+			this.#last = previous;
+			return;
+		}
+		this.#last = undefined;
+		this.#read = new Read(compiled.plan, this.what, this, registration, previous);
 		reads.add(this.#read);
 	}
 
@@ -200,6 +190,23 @@ export class OpenRead implements RunSink {
 	/** A window takes one page more behind its end at its next run. */
 	more(): void {
 		this.#read?.more();
+	}
+
+	/** Whether its window was asked for more than its last good adopted run took. */
+	get asked(): boolean {
+		return this.#read?.asked === true;
+	}
+
+	/** How many `more` requests its window's good adopted runs took (across its registrations). */
+	get took(): number {
+		return (this.#read ?? this.#last)?.took ?? 0;
+	}
+
+	/** Whether a table it reads is being created or migrated: it runs once the table is ready. */
+	get held(): boolean {
+		const read = this.#read;
+		const { reads } = this.#query.site.store;
+		return read?.plan.uses.some((use) => reads.isHeld(use.table)) === true;
 	}
 
 	/** Its result is unknown from now on: the next commit over its tables runs it, whatever it writes. */
@@ -222,12 +229,12 @@ export class OpenRead implements RunSink {
 			return failed;
 		}
 		const read = this.#read!;
-		if (read.plan.uses.some((use) => site.store.reads.isHeld(use.table))) return undefined;
+		if (this.held) return undefined;
 		const generation = this.#generation;
 		const run = await site.store
 			.read((executor) => read.fetch(executor, context), context)
 			.catch((error: unknown): ReadRun => ({ kind: "failed", error }));
-		if (this.#generation !== generation) return undefined;
+		if (this.#generation !== generation || !read.coherent(run)) return undefined;
 		site.batch.within(() => read.adopt(run), context);
 		return run;
 	}
@@ -239,6 +246,7 @@ export class OpenRead implements RunSink {
 		this.#generation++;
 		if (this.#read !== undefined) this.#query.site.store.reads.delete(this.#read);
 		this.#read = undefined;
+		this.#last = undefined;
 		this.#query.forget(this);
 	}
 }
