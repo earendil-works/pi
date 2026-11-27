@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHarness, type Harness } from "../harness.ts";
 
 const COPILOT_413 = 'github-copilot API error (413): {"message":"failed to parse request","code":""}';
+// OpenCode Go sends its 48 MiB body cap as HTTP 400 with a message that also looks like a transient upstream failure.
+const OPENCODE_GO_400 =
+	'400: {"param":null,"type":"invalid_request_error","code":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-ede9672ddf8c-33635dd)"}';
 const REQUEST_LIMIT = 32 * 1024 * 1024;
 const RECENT_PROMPT = "Continue the task using the recent notes.";
 
@@ -57,46 +60,52 @@ function seedImageHistory(harness: Harness, imageData: string): void {
 	harness.session.agent.state.messages = harness.sessionManager.buildSessionContext().messages;
 }
 
-describe("Copilot request-size overflow recovery", () => {
+describe("Request-size overflow recovery", () => {
 	const harnesses: Harness[] = [];
 
 	afterEach(() => {
 		while (harnesses.length > 0) harnesses.pop()?.cleanup();
 	});
 
-	it("compacts an image-heavy history and retries after the real 413", async () => {
-		const harness = await createHarness({
-			provider: "github-copilot",
-			models: [{ id: "faux-copilot", contextWindow: 1_000_000 }],
-		});
-		harnesses.push(harness);
-		// Synthetic base64 only; no image decoding or network calls are involved.
-		seedImageHistory(harness, "A".repeat(384 * 1024));
-		harness.setResponses([
-			(context) => {
-				expect(Buffer.byteLength(JSON.stringify(context))).toBeGreaterThan(REQUEST_LIMIT);
-				// Throwing produces the zero-usage error seen in the affected session.
-				throw new Error(COPILOT_413);
-			},
-			// The overflow recovery summarization runs on the compacted, image-free context.
-			() => fauxAssistantMessage("The old images have been reviewed. Continue with the recent task."),
-			(context) => {
-				// The retried request no longer carries the images, so it stays under the byte limit.
-				expect(JSON.stringify(context)).not.toContain('"type":"image"');
-				return fauxAssistantMessage("Continued after compaction");
-			},
-		]);
+	it.each([
+		{ provider: "github-copilot", errorMessage: COPILOT_413 },
+		{ provider: "opencode-go", errorMessage: OPENCODE_GO_400 },
+	])(
+		"compacts an image-heavy history and retries after the real $provider error",
+		async ({ provider, errorMessage }) => {
+			const harness = await createHarness({
+				provider,
+				models: [{ id: `faux-${provider}`, contextWindow: 1_000_000 }],
+			});
+			harnesses.push(harness);
+			// Synthetic base64 only; no image decoding or network calls are involved.
+			seedImageHistory(harness, "A".repeat(384 * 1024));
+			harness.setResponses([
+				(context) => {
+					expect(Buffer.byteLength(JSON.stringify(context))).toBeGreaterThan(REQUEST_LIMIT);
+					// Throwing produces the zero-usage error seen in the affected session.
+					throw new Error(errorMessage);
+				},
+				// The overflow recovery summarization runs on the compacted, image-free context.
+				() => fauxAssistantMessage("The old images have been reviewed. Continue with the recent task."),
+				(context) => {
+					// The retried request no longer carries the images, so it stays under the byte limit.
+					expect(JSON.stringify(context)).not.toContain('"type":"image"');
+					return fauxAssistantMessage("Continued after compaction");
+				},
+			]);
 
-		await harness.session.prompt(RECENT_PROMPT);
+			await harness.session.prompt(RECENT_PROMPT);
 
-		expect(harness.faux.state.callCount).toBe(3);
-		expect(harness.eventsOfType("compaction_start")).toEqual([{ type: "compaction_start", reason: "overflow" }]);
-		expect(harness.eventsOfType("compaction_end").at(-1)).toMatchObject({
-			reason: "overflow",
-			aborted: false,
-			willRetry: true,
-		});
-		// The session continued to a final answer instead of dying on the 413.
-		expect(harness.session.getLastAssistantText()).toBe("Continued after compaction");
-	});
+			expect(harness.faux.state.callCount).toBe(3);
+			expect(harness.eventsOfType("compaction_start")).toEqual([{ type: "compaction_start", reason: "overflow" }]);
+			expect(harness.eventsOfType("compaction_end").at(-1)).toMatchObject({
+				reason: "overflow",
+				aborted: false,
+				willRetry: true,
+			});
+			// The session continued to a final answer instead of resending the oversized request.
+			expect(harness.session.getLastAssistantText()).toBe("Continued after compaction");
+		},
+	);
 });
