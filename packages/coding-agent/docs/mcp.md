@@ -106,11 +106,11 @@ Stopping a stdio server closes its stdin, sends SIGTERM, then sends SIGKILL to i
 
 MCP `2026-07-28` is a stateless revision without the `initialize` handshake of earlier revisions. Pi starts every connection with `initialize`, as servers of earlier revisions expect, so they work as before. Servers that speak both revisions answer it and use the earlier one: older servers break on any request they do not know (Python servers before mcp 1.9.4 stop answering), so pi does not ask them whether they speak `2026-07-28` too.
 
-A server that rejects `initialize` is asked with `server/discover` and spoken to with `2026-07-28`. A stdio server that exits after rejecting `initialize` is started once more with `2026-07-28`.
+A server that rejects `initialize` is asked with `server/discover` and spoken to with `2026-07-28`. A stdio server that exits after rejecting `initialize`, or refuses `server/discover` on that process, is started once more with `2026-07-28`.
 
 Set `"protocol": "2026-07-28"` to use the stateless revision with a server that speaks both.
 
-With `2026-07-28` servers, pi answers their requests for the workspace roots, and fails tool calls that ask for other input (elicitation or sampling), which pi does not support. Their tool list changes are not followed: reconnect the server to pick up new tools.
+With `2026-07-28` servers, pi answers their requests for the workspace roots, and fails tool calls that ask for other input (elicitation or sampling), which pi does not support. Pi follows their tool list changes on a `subscriptions/listen` stream, which it reopens when it ends.
 
 ## Migrate configuration from another client
 

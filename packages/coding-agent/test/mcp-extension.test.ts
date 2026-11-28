@@ -14,7 +14,7 @@ import {
 	McpSessionExpiredError,
 } from "@earendil-works/pi-mcp";
 import { createInMemoryTransportPair, type InMemoryTransport } from "@earendil-works/pi-mcp/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryAuthStorageBackend } from "../src/core/auth-storage.ts";
 import {
 	addMcpServerConfig,
@@ -587,9 +587,15 @@ for await (const line of createInterface({ input: process.stdin })) {
 
 	/**
 	 * In-memory server that only speaks MCP 2026-07-28 and records requests: it rejects `initialize`.
-	 * `exit`: it is gone after that, as rmcp servers are.
+	 * After that, `exit`: it is gone, as rmcp servers are; `refuse`: it refuses stateless requests on
+	 * that connection, as Python servers tie a process to the revision of its first message; `ignore`:
+	 * it does not answer them. `listChanged` advertises tool list changes.
 	 */
-	function createStatelessTransport(requests: { method: string; params: unknown }[], kind: "stay" | "exit" = "stay") {
+	function createStatelessTransport(
+		requests: { method: string; params: unknown }[],
+		kind: "stay" | "exit" | "refuse" | "ignore" = "stay",
+		listChanged = false,
+	) {
 		const pair = createInMemoryTransportPair();
 		servers.push(pair.server);
 		let rejected = false;
@@ -602,13 +608,27 @@ for await (const line of createInterface({ input: process.stdin })) {
 				);
 			if (rejected && kind === "exit") {
 				void pair.server.close();
+			} else if (rejected && kind === "refuse") {
+				reply({ error: { code: -32600, message: "This connection serves the handshake protocol era" } });
+			} else if (rejected && kind === "ignore") {
+				// No answer.
 			} else if (message.method === "initialize") {
 				reply({
 					error: { code: -32022, message: "Unsupported protocol version", data: { supported: ["2026-07-28"] } },
 				});
 				rejected = true;
 			} else if (message.method === "server/discover") {
-				reply({ result: { supportedVersions: ["2026-07-28"], capabilities: { tools: {} } } });
+				reply({ result: { supportedVersions: ["2026-07-28"], capabilities: { tools: { listChanged } } } });
+			} else if (message.method === "subscriptions/listen") {
+				const meta = { "io.modelcontextprotocol/subscriptionId": message.id };
+				queueMicrotask(
+					() =>
+						void pair.server.send({
+							jsonrpc: "2.0",
+							method: "notifications/subscriptions/acknowledged",
+							params: { _meta: meta, notifications: { toolsListChanged: true } },
+						}),
+				);
 			} else if (message.method === "tools/list") {
 				reply({ result: { tools: [{ name: "echo", inputSchema: { type: "object" } }] } });
 			} else {
@@ -682,6 +702,58 @@ for await (const line of createInterface({ input: process.stdin })) {
 		await legacy.connection.getClient();
 		expect(legacy.opened()).toBe(1);
 		await legacy.connection.close();
+	});
+
+	it("starts a stdio server again with MCP 2026-07-28 when it refuses it after rejecting initialize", async () => {
+		const requests: { method: string; params: unknown }[] = [];
+		const { connection, opened } = connect({ name: "fake", config: { command: "unused" }, source: "test" }, [
+			() => createStatelessTransport(requests, "refuse"),
+			() => createStatelessTransport(requests, "refuse"),
+		]);
+		expect((await connection.getClient()).protocolVersion).toBe("2026-07-28");
+		expect(opened()).toBe(2);
+		expect(requests.map((request) => request.method)).toEqual([
+			"initialize",
+			"server/discover",
+			"server/discover",
+			"tools/list",
+		]);
+		await connection.close();
+	});
+
+	it("reports the first failure when starting the server again does not help, and not after a timeout", async () => {
+		const requests: { method: string; params: unknown }[] = [];
+		const refusing = connect({ name: "fake", config: { command: "unused" }, source: "test" }, [
+			() => createStatelessTransport(requests, "refuse"),
+			() => createTransport({ noTools: true }),
+		]);
+		// The rejection proved a server of 2026-07-28, so its refusal of server/discover is the error.
+		await expect(refusing.connection.getClient()).rejects.toThrow(
+			'MCP server "fake" failed to connect: This connection serves the handshake protocol era',
+		);
+		expect(refusing.opened()).toBe(2);
+
+		const ignoring = connect({ name: "fake", config: { command: "unused", timeout: 0.05 }, source: "test" }, [
+			() => createStatelessTransport(requests, "ignore"),
+		]);
+		await expect(ignoring.connection.getClient()).rejects.toThrow("MCP request timed out after 50ms");
+		expect(ignoring.opened()).toBe(1);
+	});
+
+	it("follows tool changes of MCP 2026-07-28 servers through a subscription", async () => {
+		const requests: { method: string; params: unknown }[] = [];
+		const { connection } = connect(
+			{ name: "fake", config: { command: "unused", protocol: "2026-07-28" }, source: "test" },
+			[() => createStatelessTransport(requests, "stay", true)],
+		);
+		await connection.getClient();
+		await vi.waitFor(() => expect(requests.map((request) => request.method)).toContain("subscriptions/listen"));
+		const listen = requests.find((request) => request.method === "subscriptions/listen");
+		expect(listen?.params).toMatchObject({ notifications: { toolsListChanged: true } });
+
+		await servers.at(-1)?.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed", params: {} });
+		await vi.waitFor(() => expect(requests.filter((request) => request.method === "tools/list")).toHaveLength(2));
+		await connection.close();
 	});
 
 	it("marks a dropped connection and reconnects on the next call", async () => {

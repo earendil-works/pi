@@ -836,6 +836,42 @@ describe("StreamableHttpTransport on the stateless revision (2026-07-28)", () =>
 		});
 	});
 
+	it("keeps a subscription on its response stream and ends it by closing the stream", async () => {
+		let streamClosed = false;
+		const { url, requests } = await startServer(async (request, response, requests) => {
+			if (request.method !== "POST") return statelessHandler(request, response, requests);
+			const message = JSON.parse(await readBody(request)) as Record<string, unknown>;
+			if (message.method !== "subscriptions/listen") return statelessHandler(request, response, requests, message);
+			requests.push({ method: "POST", headers: request.headers, message });
+			response.writeHead(200, { "content-type": "text/event-stream" });
+			const meta = { "io.modelcontextprotocol/subscriptionId": message.id };
+			const ack = {
+				jsonrpc: "2.0",
+				method: "notifications/subscriptions/acknowledged",
+				params: { _meta: meta, notifications: { toolsListChanged: true } },
+			};
+			const changed = { jsonrpc: "2.0", method: "notifications/tools/list_changed", params: { _meta: meta } };
+			response.write(`data: ${JSON.stringify(ack)}\n\ndata: ${JSON.stringify(changed)}\n\n`);
+			response.on("close", () => {
+				streamClosed = true;
+			});
+		});
+		const client = new McpClient({ name: "http-test", version: "1.0.0" });
+		await client.connect(new StreamableHttpTransport({ url }));
+		const changes = vi.fn();
+		client.onNotification("notifications/tools/list_changed", changes);
+		const subscription = await client.listen({ toolsListChanged: true });
+		await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(1));
+		subscription.close();
+		await subscription.closed;
+		await vi.waitFor(() => expect(streamClosed).toBe(true));
+		await client.close();
+		expect(requests.find((entry) => entry.message?.method === "subscriptions/listen")?.headers["mcp-method"]).toBe(
+			"subscriptions/listen",
+		);
+		expect(requests.some((entry) => entry.message?.method === "notifications/cancelled")).toBe(false);
+	});
+
 	it("cancels a request by closing its response stream, and does not resume streams", async () => {
 		const closed: string[] = [];
 		const { url, requests } = await startServer(async (request, response, requests) => {

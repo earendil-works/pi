@@ -270,6 +270,7 @@ interface StreamCursor {
 }
 
 export class StreamableHttpTransport extends TransportEvents implements McpTransport {
+	readonly sendsHeaders = true;
 	readonly url: URL;
 	readonly options: Readonly<StreamableHttpTransportOptions>;
 	private fetch: McpFetch;

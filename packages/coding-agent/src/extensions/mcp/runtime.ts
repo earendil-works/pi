@@ -11,7 +11,6 @@ import { pathToFileURL } from "node:url";
 import {
 	type AuthProvider,
 	type CallToolResult,
-	isStatelessRevisionError,
 	JSON_RPC_ERROR_CODES,
 	type ListResourcesResult,
 	type ListResourceTemplatesResult,
@@ -19,9 +18,11 @@ import {
 	McpClient,
 	McpError,
 	McpHttpError,
+	McpInitializeRejectedError,
 	type McpProtocolMode,
 	type McpRequestOptions,
 	McpSessionExpiredError,
+	McpTimeoutError,
 	type Tool as McpTool,
 	type McpTransport,
 	type ReadResourceResult,
@@ -54,6 +55,17 @@ const DEFAULT_TIMEOUT_SECONDS = 60;
 const STDERR_TAIL_CHARS = 2_000;
 /** Delays between attempts to connect to an HTTP server that failed with a transient error. */
 const CONNECT_RETRY_DELAYS_MS = [250, 1_000];
+/**
+ * Delays before reopening the tool change subscription of a server on MCP 2026-07-28 after it ended,
+ * by the number of ends in a row. A subscription open longer than the last delay resets the count;
+ * after the last delay, tool changes are not followed until the next connection.
+ */
+const LISTEN_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
+/**
+ * Bounds `server/discover` of a stdio server started again after it rejected `initialize`. It already
+ * answered once; a legacy server that ignores the request must not hold up the error.
+ */
+const RESTART_CONNECT_TIMEOUT_MS = 10_000;
 
 /**
  * `disconnected`: the connection dropped (for example the stdio server exited); the next call
@@ -348,41 +360,46 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 		const retries = "url" in this.entry.config ? CONNECT_RETRY_DELAYS_MS : [];
 		const configured = this.entry.config.protocol;
 		let protocol: McpProtocolMode = configured ?? "auto";
-		let restarted = false;
+		/** Set once a stdio server was started again with the stateless revision; reported if that fails too. */
+		let rejected: McpInitializeRejectedError | undefined;
 		for (let attempt = 0; ; ) {
 			this.stderrTail = undefined;
 			try {
-				return await this.connectOnce(protocol);
+				return await this.connectOnce(protocol, rejected ? RESTART_CONNECT_TIMEOUT_MS : undefined);
 			} catch (error) {
-				// A stdio server that only speaks the stateless revision may exit after rejecting
-				// `initialize` (rmcp servers do); start it once more with that revision.
+				// A stdio server that only speaks the stateless revision may exit after rejecting `initialize`
+				// (rmcp servers do), or refuse it on that process; start it once more with that revision.
+				// Not after a timeout: that server ignores requests it does not know.
 				const restart =
 					configured === undefined &&
-					!restarted &&
+					!rejected &&
 					!("url" in this.entry.config) &&
-					isStatelessRevisionError(error);
+					error instanceof McpInitializeRejectedError &&
+					!(error.discoverError instanceof McpTimeoutError);
 				if (restart && !this.closed) {
-					restarted = true;
+					rejected = error;
 					protocol = STATELESS_PROTOCOL_VERSION;
 					continue;
 				}
+				const reported = rejected ?? error;
 				const delay = retries[attempt++];
 				if (this.closed || delay === undefined || !isTransientError(error)) {
-					throw this.connectFailed(error);
+					throw this.connectFailed(reported);
 				}
 				await sleep(delay, undefined, { signal: this.shutdown.signal }).catch(() => undefined);
-				if (this.closed) throw this.connectFailed(error);
+				if (this.closed) throw this.connectFailed(reported);
 			}
 		}
 	}
 
-	private async connectOnce(protocol: McpProtocolMode): Promise<McpClient> {
+	private async connectOnce(protocol: McpProtocolMode, connectTimeoutMs?: number): Promise<McpClient> {
 		const log = this.log;
 		const client = new McpClient({
 			name: "pi",
 			version: VERSION,
 			protocol,
 			requestTimeoutMs: this.timeoutMs,
+			...(connectTimeoutMs === undefined ? {} : { connectTimeoutMs: Math.min(connectTimeoutMs, this.timeoutMs) }),
 			roots: [{ uri: pathToFileURL(this.cwd).href, name: basename(this.cwd) }],
 			// Servers on the stateless revision send log messages only for requests that ask for them.
 			...(log ? { logLevel: "info" as const } : {}),
@@ -417,6 +434,9 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 			this.error = undefined;
 			this.onTools(this);
 			this.changed();
+			if (client.protocolVersion === STATELESS_PROTOCOL_VERSION && client.serverCapabilities?.tools?.listChanged) {
+				void this.watchToolChanges(client);
+			}
 			return client;
 		} catch (error) {
 			await closeClient();
@@ -448,6 +468,35 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 		const stderr = stdio ? sliceTail(stdio.stderr.trim(), STDERR_TAIL_CHARS) : undefined;
 		this.error = stderr ? `Connection closed\n${stderr}` : "Connection closed";
 		this.changed();
+	}
+
+	/**
+	 * Servers on MCP 2026-07-28 send tool list changes only on a `subscriptions/listen` stream. Keep one
+	 * open while `client` is the connection, reopen it when it ends, and refresh the tools after
+	 * reopening: changes in between were missed.
+	 */
+	private async watchToolChanges(client: McpClient): Promise<void> {
+		const current = () => this.client === client && !this.closed && client.connectionState === "connected";
+		const lastDelay = LISTEN_RETRY_DELAYS_MS[LISTEN_RETRY_DELAYS_MS.length - 1] ?? 0;
+		let ends = 0;
+		for (let opened = 0; current(); opened++) {
+			const openedAt = Date.now();
+			try {
+				const subscription = await client.listen({ toolsListChanged: true }, { signal: this.shutdown.signal });
+				if (!subscription.notifications.toolsListChanged) {
+					subscription.close();
+					return;
+				}
+				if (opened > 0) void this.refreshTools(client);
+				await subscription.closed;
+			} catch {
+				// A failed subscription is reopened below, like one that ended.
+			}
+			ends = Date.now() - openedAt > lastDelay ? 1 : ends + 1;
+			const delay = LISTEN_RETRY_DELAYS_MS[ends - 1];
+			if (delay === undefined || !current()) return;
+			await sleep(delay, undefined, { signal: this.shutdown.signal }).catch(() => undefined);
+		}
 	}
 
 	private async refreshTools(client: McpClient): Promise<void> {

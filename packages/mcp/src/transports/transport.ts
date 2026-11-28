@@ -13,7 +13,7 @@ export interface McpTransportSendOptions {
 	 * retrying it after an authorization refresh. It does not undo a message already dispatched.
 	 */
 	signal?: AbortSignal;
-	/** HTTP headers for this message (`Mcp-Param-*` of MCP 2026-07-28). Transports without headers ignore them. */
+	/** HTTP headers for this message (`Mcp-Param-*` of MCP 2026-07-28), for transports with `sendsHeaders`. */
 	headers?: Record<string, string>;
 }
 
@@ -24,6 +24,11 @@ export interface McpTransport {
 	onMessage(listener: McpTransportMessageListener): () => void;
 	onError(listener: McpTransportErrorListener): () => void;
 	onClose(listener: McpTransportCloseListener): () => void;
+	/**
+	 * Set by transports whose messages are HTTP requests, which send {@link McpTransportSendOptions.headers}.
+	 * On MCP 2026-07-28, the client then also leaves out tools whose `x-mcp-header` annotations are invalid.
+	 */
+	readonly sendsHeaders?: boolean;
 	/**
 	 * The negotiated protocol version, for transports that send it with every message. Also called with
 	 * `2026-07-28` before the first request of the stateless revision, which some transports carry

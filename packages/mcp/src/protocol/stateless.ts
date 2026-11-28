@@ -8,6 +8,7 @@ import type {
 	InputRequest,
 	LoggingLevel,
 	STATELESS_PROTOCOL_VERSION,
+	SubscriptionFilter,
 } from "./types.ts";
 
 /** Error code of a request whose `Mcp-*` headers do not match its body (MCP 2026-07-28). */
@@ -18,11 +19,6 @@ export const HEADER_MISMATCH_ERROR_CODE = -32020;
  * unsupported protocol version. Only servers of that revision send them.
  */
 export const STATELESS_ERROR_CODES: readonly number[] = [HEADER_MISMATCH_ERROR_CODE, -32021, -32022];
-
-/** Whether `error` is an error response only servers of the stateless revision send. */
-export function isStatelessRevisionError(error: unknown): boolean {
-	return error instanceof McpError && STATELESS_ERROR_CODES.includes(error.code);
-}
 
 /** What every stateless request declares about the client in its `_meta`. */
 export interface StatelessRequestMeta {
@@ -106,6 +102,28 @@ export function validateDiscoverResult(value: unknown): { result: DiscoverResult
 		...(typeof info.title === "string" ? { title: info.title } : {}),
 	};
 	return { result, serverInfo };
+}
+
+/** The subscription a notification belongs to (`_meta`), by the id of its `subscriptions/listen` request. */
+export function subscriptionIdOf(params: unknown): unknown {
+	return isObject(params) && isObject(params._meta)
+		? params._meta["io.modelcontextprotocol/subscriptionId"]
+		: undefined;
+}
+
+const SUBSCRIPTION_FLAGS = ["toolsListChanged", "promptsListChanged", "resourcesListChanged"] as const;
+
+/** The notification types a `notifications/subscriptions/acknowledged` agrees to (wire input); others are left out. */
+export function readSubscriptionFilter(params: unknown): SubscriptionFilter {
+	const value = isObject(params) ? params.notifications : undefined;
+	if (!isObject(value)) return {};
+	const filter: SubscriptionFilter = {};
+	for (const key of SUBSCRIPTION_FLAGS) {
+		if (typeof value[key] === "boolean") filter[key] = value[key];
+	}
+	const uris = value.resourceSubscriptions;
+	if (Array.isArray(uris) && uris.every((uri) => typeof uri === "string")) filter.resourceSubscriptions = uris;
+	return filter;
 }
 
 function invalid(message: string): McpError {

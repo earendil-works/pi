@@ -72,6 +72,14 @@ export interface DiscoverResult {
 	_meta?: Record<string, unknown>;
 }
 
+/** Notification types a `subscriptions/listen` stream delivers (MCP 2026-07-28). */
+export interface SubscriptionFilter {
+	toolsListChanged?: boolean;
+	promptsListChanged?: boolean;
+	resourcesListChanged?: boolean;
+	resourceSubscriptions?: string[];
+}
+
 /** A request the server needs answered before it can complete a request (MCP 2026-07-28). */
 export interface InputRequest {
 	method: string;
