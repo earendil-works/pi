@@ -1,6 +1,8 @@
-// A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and an owner link on
-// its port) and a page server on 127.0.0.1 that answers every request with an empty document, as a p3 whose page has
-// not rendered yet would look to the app. Its answers can be held back (`hold`) to keep a navigation provisional.
+// A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
+// on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p3 does (a
+// sign-in cookie for the current token, a 403 for any other) and answers every other request with an empty document,
+// as a p3 whose page has not rendered yet would look to the app, recording the sign-in cookie it came with. Its answers
+// can be held back (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -12,6 +14,8 @@ final class TestPi: @unchecked Sendable {
 	private let lock = NSLock()
 	private var serving = true
 	private var holding = false
+	private let links: Links
+	private var pageRequests: [(path: String, cookie: String?)] = []
 	private let stopped = DispatchSemaphore(value: 0)
 
 	/// The data directory the app is given.
@@ -30,9 +34,15 @@ final class TestPi: @unchecked Sendable {
 		}
 		guard bound, listen(fd, 16) == 0 else { throw POSIXError(.EADDRINUSE) }
 		port = Int(UInt16(bigEndian: address.sin_port))
-		channel = try HeldSocket(
-			status: #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#,
-			command: #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p3/owner#token"}"#)
+		// Tokens (and so cookies) of their own: the test process's cookie store keeps those of the Pis before.
+		links = Links(prefix: "pi\(port)-")
+		let running = #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
+		let port = self.port
+		let links = self.links
+		channel = try HeldSocket { request in
+			guard request != #"{"kind":"status"}"# else { return running }
+			return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p3/owner#\#(links.next())"}"#
+		}
 		Thread.detachNewThread { [self] in
 			while isServing {
 				var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
@@ -64,14 +74,58 @@ final class TestPi: @unchecked Sendable {
 			guard read(client, &byte, 1) == 1 else { return }
 			request.append(byte)
 		}
-		while lock.withLock({ holding && serving }) { usleep(10_000) }
-		let body = "<!doctype html><title>Pi</title><div id=root></div>"
-		let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+		let head = String(decoding: request, as: UTF8.self)
+		let response: String
+		if head.hasPrefix("POST /_p3/owner ") {
+			response = signIn(head, client)
+		} else {
+			let path = String(head.split(separator: " ").dropFirst().first ?? "")
+			// The sign-in cookie's value, from a line `Cookie: a=b; p3-test=<token>`.
+			let cookie = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("cookie:") }?
+				.dropFirst("cookie:".count).split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+				.first { $0.hasPrefix("p3-test=") }.map { String($0.dropFirst("p3-test=".count)) }
+			lock.withLock { pageRequests.append((path, cookie)) }
+			while lock.withLock({ holding && serving }) { usleep(10_000) }
+			let body = "<!doctype html><title>Pi</title><div id=root></div>"
+			response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+		}
 		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 	}
 
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
+
+	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (the token is its value), 403
+	/// for any other.
+	private func signIn(_ head: String, _ client: Int32) -> String {
+		let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
+			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
+		var posted = [UInt8](repeating: 0, count: length)
+		var got = 0
+		while got < length {
+			let n = read(client, &posted[got], length - got)
+			guard n > 0 else { break }
+			got += n
+		}
+		let token = (try? JSONSerialization.jsonObject(with: Data(posted)) as? [String: String])?["token"]
+		guard let token, links.redeem(token) else { return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+		let body = #""signed in""#
+		return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: p3-test=\(token); Path=/; HttpOnly; SameSite=Lax\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+	}
+
+	/// The links handed out and the sign-ins accepted so far.
+	var counts: (links: Int, signIns: Int) { links.counts }
+
+	/// The tokens redeemed so far, in order.
+	var redeemed: [String] { links.redeemedTokens }
+
+	/// The pages requested so far, each with the sign-in cookie it came with (the token redeemed for it), if any.
+	var pages: [(path: String, cookie: String?)] { lock.withLock { pageRequests } }
+
+	/// Uses up the next owner link right after handing it out, as another `p3` asking for one would.
+	func useUpNextLink() {
+		links.useUpNext()
+	}
 
 	/// Holds back the answers to requests from now on (`true`), or lets them go.
 	func hold(_ held: Bool) {
@@ -90,4 +144,60 @@ final class TestPi: @unchecked Sendable {
 		stop()
 		channel.close()
 	}
+}
+
+/// The owner links a TestPi hands out, as p3 does: each one asked for makes the one before used up; a token is redeemed
+/// once.
+private final class Links: @unchecked Sendable {
+	private let prefix: String
+	private let lock = NSLock()
+	private var issued = 0
+	private var current = ""
+	private var redeemed: [String] = []
+	/// How many links still to be used up right after they are handed out.
+	private var toUseUp = 0
+
+	init(prefix: String) {
+		self.prefix = prefix
+	}
+
+	/// A fresh link's token.
+	func next() -> String {
+		lock.withLock {
+			let given = issue()
+			// Another `p3` asking for a link right after the app: the app's is used up before it posts it.
+			if toUseUp > 0 {
+				toUseUp -= 1
+				_ = issue()
+			}
+			return given
+		}
+	}
+
+	private func issue() -> String {
+		issued += 1
+		current = "\(prefix)token-\(issued)"
+		return current
+	}
+
+	/// Whether `token` is the current one, which it uses up.
+	func redeem(_ token: String) -> Bool {
+		lock.withLock {
+			guard token == current, !current.isEmpty else { return false }
+			current = ""
+			redeemed.append(token)
+			return true
+		}
+	}
+
+	/// Uses up the next link right after it is handed out.
+	func useUpNext() {
+		lock.withLock { toUseUp += 1 }
+	}
+
+	/// The links handed out and the tokens redeemed.
+	var counts: (links: Int, signIns: Int) { lock.withLock { (issued, redeemed.count) } }
+
+	/// The tokens redeemed, in order.
+	var redeemedTokens: [String] { lock.withLock { redeemed } }
 }

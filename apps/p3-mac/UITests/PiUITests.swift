@@ -1,14 +1,14 @@
-// The app as a person uses it, against a p3 the test run started (`scripts/test.sh`: the runner is sandboxed and cannot
-// start one; it gets the data directory as `P3_DATA_DIR`, and fails without it), through XCUIAutomation: frames and
-// elements are read through accessibility, clicks and drags are the real pointer's. The page loads through the Pi's
-// command channel and replaces the loading view once rendered (that the app waits for `rendered` is pinned by
-// PiWindowModelTests, that `rendered` comes only after the first frame was painted on the page's side,
-// `apps/p3/plugins/host-bridge/test/page.test.ts`); clicks on the page's controls
-// in the top row reach the page, windowed and in full screen, in both full-screen bar modes chosen in the Debug menu
-// (in the transparent one also in the bar's row while the bar is shown, below the bar in the opaque one); the empty
-// part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there; with no
-// Pi the window shows the loading view and says it waits. Run with `scripts/test.sh` (it takes the screen; the Mac must
-// be unlocked and in automation mode).
+// The app as a person uses it, against a p3 the scheme's Test action started (`scripts/ui-test-pi.sh`: the runner is
+// sandboxed and cannot start one; it gets the data directory as `P3_DATA_DIR`, and fails without it), through
+// XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's. The page
+// loads through the Pi's command channel and replaces the loading view once rendered (that the app waits for `rendered`
+// is pinned by PiWindowModelTests, that `rendered` comes only after the first frame was painted on the page's side,
+// `apps/p3/plugins/host-bridge/test/page.test.ts`); clicks on the page's controls in the top row reach the page,
+// windowed and in full screen, in both full-screen bar modes chosen in the Debug menu (in the transparent one also in
+// the bar's row while the bar is shown, below the bar in the opaque one); the empty part of the top bar drags the
+// window, a drag from the page's control there does not; the Edit menu is there; with no Pi the window shows the
+// loading view and says it waits. Run with ⌘U or `xcodebuild test -scheme Pi` (it takes the screen; the Mac must be
+// unlocked and in automation mode).
 import XCTest
 
 @MainActor
@@ -18,7 +18,10 @@ final class PiUITests: XCTestCase {
 	override func setUp() async throws {
 		continueAfterFailure = false
 		let dataDirectory = try XCTUnwrap(
-			ProcessInfo.processInfo.environment["P3_DATA_DIR"], "no p3 to show: run the UI tests with scripts/test.sh")
+			ProcessInfo.processInfo.environment["P3_DATA_DIR"], "no p3 to show: run the UI tests through the scheme Pi")
+		XCTAssertTrue(
+			FileManager.default.fileExists(atPath: dataDirectory + "/server.sock"),
+			"the scheme's pre-action started no p3 at \(dataDirectory); its log: \(dataDirectory)/logs/")
 		launch(showing: dataDirectory)
 	}
 
@@ -66,6 +69,9 @@ final class PiUITests: XCTestCase {
 	func testThePageLoadsThroughTheSocketAndReplacesTheLoadingViewOnceRendered() throws {
 		pageShown()
 		XCTAssertTrue(page.staticTexts["Pi"].exists, "the page's top bar")
+		// The bar is a unified toolbar's 52 points: AppKit centres the window buttons in it (16 in a plain title bar).
+		let close = window.buttons[XCUIIdentifierCloseWindow]
+		XCTAssertEqual(close.frame.midY - window.frame.minY, Self.barHeight / 2, accuracy: 2)
 		addScreenshot("loaded")
 	}
 
@@ -79,7 +85,7 @@ final class PiUITests: XCTestCase {
 	func testClicksOnThePagesTopRowReachThePageWindowed() throws {
 		pageShown()
 		let menu = personMenu()
-		// 4 points into the page's control, inside the title bar's row (32 points): the page gets the click.
+		// 4 points into the page's control, inside the bar's row (52 points): the page gets the click.
 		let y = menu.frame.minY - window.frame.minY + 4
 		XCTAssertLessThan(y, Self.barHeight)
 		click(menu, atWindowY: y)
@@ -137,19 +143,23 @@ final class PiUITests: XCTestCase {
 		}
 	}
 
-	func testFullScreenOpaqueBarLeavesThePageBelowIt() throws {
+	func testFullScreenOpaqueBarLeavesClicksBelowItToThePage() throws {
 		pageShown()
 		chooseFullScreenBar("Opaque, Page Bar Below")
-		fullScreen { menu, barTop in
-			// Below the opaque bar the page gets its clicks.
-			XCTAssertGreaterThan(menu.frame.maxY - window.frame.minY, barTop + Self.barHeight + 4, "the page's control reaches below the bar")
-			click(menu, atWindowY: barTop + Self.barHeight + 4)
-			XCTAssertTrue(personMenuOpened(), "a click below the opaque bar reaches the page")
+		fullScreen { _, barTop in
+			// Below the opaque bar the page gets its clicks: the person's own link in the navigator opens their page.
+			// (p3's top bar is not laid out below the bar yet, ERNDL-1209, so its controls are under it; the safe areas
+			// that keep the page out of the bar's row are pinned by SafeAreasTests.)
+			let me = page.links.matching(NSPredicate(format: "title ==[c] %@", NSUserName())).firstMatch
+			XCTAssertTrue(me.waitForExistence(timeout: 10))
+			XCTAssertGreaterThan(me.frame.minY - window.frame.minY, barTop + Self.barHeight, "the link is below the bar")
+			me.click()
+			XCTAssertTrue(page.staticTexts["Only you see this page."].waitForExistence(timeout: 10), "a click below the opaque bar reaches the page")
 		}
 	}
 
-	/// The bar's height over a full-screen window without a toolbar (measured: the title bar's 32 points).
-	private static let barHeight: CGFloat = 32
+	/// The bar's height: a unified toolbar's 52 points, windowed and over a full-screen window.
+	private static let barHeight: CGFloat = 52
 
 	/// Chooses the full-screen bar's mode in the Debug menu, as a person compares them; it is kept as a user default.
 	private func chooseFullScreenBar(_ title: String) {
@@ -168,7 +178,7 @@ final class PiUITests: XCTestCase {
 	private func fullScreen(_ revealed: (XCUIElement, CGFloat) -> Void) {
 		let windowed = window.frame
 		app.menuBars.menuItems["Enter Full Screen"].click()
-		wait(until: "in full screen") { [window] in window.frame.height > windowed.height + 50 }
+		wait(until: "in full screen") { [window] in window.exists && window.frame.height > windowed.height + 50 }
 		let menuBar = app.menuBars.menuBarItems["Debug"]
 		// The pointer in the middle: the bar away, the page has the whole top edge.
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
@@ -184,7 +194,8 @@ final class PiUITests: XCTestCase {
 		addScreenshot("full-screen-bar-shown")
 		revealed(personMenu(), max(0, app.menuBars.firstMatch.frame.maxY - window.frame.minY))
 		app.menuBars.menuItems["Exit Full Screen"].click()
-		wait(until: "windowed again") { [window] in abs(window.frame.height - windowed.height) < 2 }
+		// The window is briefly out of the accessibility tree while it leaves full screen.
+		wait(until: "windowed again") { [window] in window.exists && abs(window.frame.height - windowed.height) < 2 }
 	}
 
 	/// Waits up to 10 s until `done` holds, named `what` in the failure.

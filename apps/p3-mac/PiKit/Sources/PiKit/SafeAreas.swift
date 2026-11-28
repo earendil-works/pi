@@ -32,7 +32,7 @@ struct SafeAreas: Equatable, Encodable {
 	}
 
 	/// The bridge's version of the shape: closed, a new field is a new version.
-	let version = 1
+	let version = HostBridge.version
 	var insets = Insets()
 	/// The free span of the top bar beside the app's controls: the page may draw there, the window drags from what it
 	/// leaves empty. No height while no bar is on screen.

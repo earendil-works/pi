@@ -1,7 +1,11 @@
-// The window: the page fills all of it, in SwiftUI's `WebView`, under a transparent title bar whose window buttons
-// float over the page (the page learns where through the safe areas). Until the page rendered, the loading view in
-// the page's background colour covers it. The window drags from what the page leaves empty in the titlebar area
-// (TitlebarDrag.swift).
+// The window: the page fills all of it, in SwiftUI's `WebView`, under a transparent unified toolbar whose window
+// buttons float over the page (the page learns where through the safe areas). The toolbar holds only a flexible space:
+// it makes the bar 52 points tall, as it will be with the native controls to come (Home, Share), so the page's top bar
+// fits in it (owner, 2026-11-28). The space lets left clicks through to the page but takes right-clicks across the
+// middle of the bar (measured in the spike). In full screen the bar shows only while the pointer is at the top
+// (`windowToolbarFullScreenVisibility(.onHover)`), as a title bar without a toolbar does: otherwise it would stay over
+// the page's top bar for good. Until the page rendered, the loading view in the page's background colour
+// covers it. The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit
@@ -24,6 +28,8 @@ public struct PiWindow: View {
 			if model?.pageShown != true { LoadingView(waitingForPi: model?.waitingForPi == true) }
 		}
 		.ignoresSafeArea()
+		.toolbar { ToolbarSpacer(.flexible) }
+		.windowToolbarFullScreenVisibility(.onHover)
 		.toolbar(removing: .title)
 		.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
 		.task {

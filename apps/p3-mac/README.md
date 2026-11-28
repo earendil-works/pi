@@ -22,30 +22,33 @@ PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it w
 ## Test
 
 ```sh
-scripts/test.sh                     # the gate: a p3 of its own, then xcodebuild test (UI tests and the package's tests)
-(cd PiKit && swift test)            # the package's tests alone, no Xcode project, no screen
+xcodebuild test -scheme Pi -derivedDataPath build/dd     # the gate: UI tests and the package's tests (or ⌘U in Xcode)
+(cd PiKit && swift test)                                 # the package's tests alone, no Xcode project, no screen
 ```
 
-`scripts/test.sh` starts a p3 of its own from this checkout (with the Node on the `PATH`) for the UI tests, whose runner
-is sandboxed and cannot start one; a plain `xcodebuild test` fails them for want of it. They take the screen while they
-run, and need an unlocked Mac in automation mode: once, `sudo automationmodetool
-enable-automationmode-without-authentication`. They choose the full-screen bar's mode in the Debug menu, which keeps it
-as the dev app's user default. The page's side of the bridge is tested in p3's browser tests
+The scheme's Test action starts a p3 from this checkout for the UI tests and stops it after them
+(`scripts/ui-test-pi.sh`, with the Node on the `PATH`, nvm's or Homebrew's): the tests' runner is sandboxed and cannot
+start one. The tests take the screen while they run, and need an unlocked Mac in automation mode: once, `sudo
+automationmodetool enable-automationmode-without-authentication`. They choose the full-screen bar's mode in the Debug
+menu, which keeps it as the dev app's user default. The page's side of the bridge is tested in p3's browser tests
 (`apps/p3/plugins/host-bridge/test/`).
 
 ## Known limits
 
-The loading view stays until the page says it rendered, so the window shows no page when that never comes: a p3 without
-the host bridge plugin, an owner link used up before the app redeemed it (another `p3` asked for one), a server error
-page. The fallback screen that handles these is ERNDL-1185.
+- The loading view stays until the page's bridge says `hello` in the app's version and the page says it rendered, so the
+  window shows no page when that never comes: a p3 without the host bridge plugin or with one of another version, a
+  server error page. The fallback screen that handles these is ERNDL-1185.
+- The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
+  the page gets no context menu there.
 
 ## How it is built
 
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
-  `PiWindowModel.swift`), the Pi's command channel (`CommandChannel.swift`), the safe areas and how the window's frames
-  become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's app side (`HostBridge.swift`; its wire
-  format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`),
-  the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
+  `PiWindowModel.swift`), the Pi's command channel (`CommandChannel.swift`), the app's own sign-in with the owner link
+  (`OwnerSignIn.swift`), the safe areas and how the window's frames become them (`SafeAreas.swift`,
+  `ChromeTracker.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
+  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`), the
+  full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
   (`PageNavigation.swift`) and dialogs (`PageDialogs.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are

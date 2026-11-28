@@ -1,7 +1,8 @@
 // The running p3's command channel: the socket in its data directory (`<data directory>/server.sock`), which only the
 // owner's OS user can reach (p3's `apps/p3/src/local-socket.ts`). One JSON line each way per connection. The app asks
 // it two things: whether the Pi runs and on which port (`status`), and a fresh one-time owner link (the sign-in
-// plugin's command `owner-link`), which signs the web view in as the owner. The app never starts or stops a Pi.
+// plugin's command `owner-link`), which the app redeems to sign the web view in as the owner (OwnerSignIn.swift). The
+// app never starts or stops a Pi.
 //
 // The answer decides which origin the window trusts, so the app first makes sure the socket is the owner's, as p3 does
 // with its data directory (`apps/p3/src/files.ts`): the directory is this user's and private (no access for group or
@@ -53,8 +54,8 @@ struct CommandChannel {
 			throw CommandChannelError.unexpected("owner-link answered \(answer["kind"] ?? "nothing")")
 		}
 		let origin = URL(string: "http://127.0.0.1:\(port)")!
-		// The owner link's page on the Pi's own origin, with its token: the web view signs in there, and the bridge
-		// trusts that origin only.
+		// The owner link's page on the Pi's own origin, with its token: the app redeems it there, and the bridge trusts
+		// that origin only.
 		guard link.scheme == "http", link.host() == "127.0.0.1", link.port == port, link.path() == "/_p3/owner",
 			link.fragment()?.isEmpty == false
 		else { throw CommandChannelError.unexpected("an owner link that is not the Pi's") }

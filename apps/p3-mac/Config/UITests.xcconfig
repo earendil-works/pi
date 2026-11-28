@@ -1,4 +1,5 @@
-// The UI-test target: XCUIAutomation against the app (UITests/), with the p3 scripts/test.sh starts for them.
+// The UI-test target: XCUIAutomation against the app (UITests/), with the p3 the scheme starts for them
+// (scripts/ui-test-pi.sh).
 #include "Shared.xcconfig"
 
 PRODUCT_NAME = PiUITests

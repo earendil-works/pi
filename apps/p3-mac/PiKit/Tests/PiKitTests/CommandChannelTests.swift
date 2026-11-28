@@ -107,9 +107,9 @@ func temporaryDirectory() throws -> URL {
 	return URL(filePath: String(cString: path), directoryHint: .isDirectory)
 }
 
-/// A socket the test holds at `<directory>/server.sock`, as a p3 server: it reads one line per connection and answers
-/// `status` to a status request and `command` to anything else (nothing, keeping the connection open, for `nil`). Each
-/// answer goes out in two writes, so the client reads it across chunks.
+/// A socket the test holds at `<directory>/server.sock`, as a p3 server: it reads one line per connection and writes
+/// what `answer` gives for it (nothing, keeping the connection open, for `nil`). Each answer goes out in two writes, so
+/// the client reads it across chunks.
 final class HeldSocket: @unchecked Sendable {
 	let directory: URL
 	private let fd: Int32
@@ -123,7 +123,12 @@ final class HeldSocket: @unchecked Sendable {
 	/// The request lines it read, in order.
 	var requests: [String] { lock.withLock { received } }
 
-	init(status: String?, command: String?) throws {
+	/// Answers `status` to a status request and `command` to anything else.
+	convenience init(status: String?, command: String?) throws {
+		try self.init { request in request == #"{"kind":"status"}"# ? status : command }
+	}
+
+	init(answer: @escaping @Sendable (String) -> String?) throws {
 		directory = try temporaryDirectory()
 		let socket = directory.appending(path: "server.sock").path(percentEncoded: false)
 		fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
@@ -155,7 +160,7 @@ final class HeldSocket: @unchecked Sendable {
 				while read(client, &byte, 1) == 1, byte != UInt8(ascii: "\n") { line.append(byte) }
 				let request = String(decoding: line, as: UTF8.self)
 				lock.withLock { received.append(request) }
-				guard let text = request == #"{"kind":"status"}"# ? status : command else {
+				guard let text = answer(request) else {
 					lock.withLock { open.append(client) }
 					continue
 				}

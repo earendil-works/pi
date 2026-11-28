@@ -10,6 +10,7 @@ struct PiApp: App {
 			PiWindow()
 		}
 		.defaultSize(width: 1100, height: 720)
+		.windowToolbarStyle(.unified)
 		.commands { DebugCommands() }
 	}
 }

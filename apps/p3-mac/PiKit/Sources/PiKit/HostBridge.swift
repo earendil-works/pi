@@ -14,6 +14,8 @@ import WebKit
 
 /// What the page tells the app.
 enum PageMessage: Equatable {
+	/// The bridge started in this document, in `version`: the document is p3's page with a bridge.
+	case hello(version: Int)
 	/// Its first render is done: the app shows the page from now on.
 	case rendered
 	/// Its controls in the titlebar area: the app drags the window from the rest of it.
@@ -27,6 +29,9 @@ enum PageMessage: Equatable {
 	init?(body: Any) {
 		guard let message = body as? [String: Any], let kind = message["kind"] as? String else { return nil }
 		switch kind {
+		case "hello" where message.count == 2:
+			guard let number = Self.number(message["version"]), let version = Int(exactly: number) else { return nil }
+			self = .hello(version: version)
 		case "rendered" where message.count == 1:
 			self = .rendered
 		case "controls" where message.count == 2:
@@ -46,10 +51,14 @@ enum PageMessage: Equatable {
 
 	/// A length as the bridge has it: a number from 0 to 100,000.
 	private static func length(_ value: Any?) -> CGFloat? {
-		// JSON numbers arrive as NSNumber; a Bool is one too, and is no length.
-		guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-		let length = number.doubleValue
+		guard let length = number(value) else { return nil }
 		return length.isFinite && length >= 0 && length <= 100_000 ? CGFloat(length) : nil
+	}
+
+	/// A JSON number: they arrive as NSNumber, and a Bool is one too, but no number.
+	private static func number(_ value: Any?) -> Double? {
+		guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+		return number.doubleValue
 	}
 }
 
@@ -58,6 +67,8 @@ enum PageMessage: Equatable {
 final class HostBridge {
 	/// The handler's name in the page: `window.webkit.messageHandlers.piHost`.
 	static let handler = "piHost"
+	/// The bridge's version the app speaks, in its safe areas and the `hello` it takes (`VERSION` in bridge.ts).
+	nonisolated static let version = 1
 
 	private let controller: WKUserContentController
 	private let receiver = Receiver()
