@@ -809,3 +809,54 @@ problem and recommendation.
      linkableOf/managedThingsOf/childrenOf, ManageDialog people/settings parts; server people writes become internal.
      Kept: again (MCP tool lists, skills folders), effect, showsThings, setView, provider-managed groups, ticksVersion,
      preference migrate, defineRegistry for apps, ManageDialog share/things, session.things, nearestOf.
+167. DECIDED (main session, 2026-11-28, closing the tutorial's gaps; reversible): the target API (`target-api.md`)
+     declares what the tutorial found missing, following main and Chord:
+     - **Events:** a kind declares `events: { name: Schema }`; a tick gives an event like any member, one no tick gives
+       reaches everyone let in. Served as main's canvas motion: a shared `local` per thing declares `event(Schema)`, its
+       object makes `self.events<T>()` and calls `.emit(value)` (after the write committed); each caller's object hands
+       out that reference's member. Page: `useEvents(member, listener)` (Chord's); worker: `member.on(listener, ctx)`.
+     - **Icons:** a kind's or family member's `Icon` takes any React component; `/v1/web` adds `ComputerIcon`,
+       `CloudIcon`, `KeyIcon`, `HowToVoteIcon`.
+     - **Tool cards (Mario):** `CardCall` (so `ToolCall` and `NestedCall`) carries only `session`, the session
+       workspace's id, so a card holds a live thing with `useThing(Kind, call.session, id)` without the tool repeating it
+       in `details`; no conversation field (a card renders inside one conversation's transcript).
+     - **`useThing` and `useWorkspace`** answer `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`,
+       like the lists.
+     - **Marking read from page code:** `useSessionRows`' ready answer carries `markRead(session, conversation,
+       through, ctx)`, calling the held `SessionRows`' `markRead` with the rail's checks, so a third-party sidebar marks
+       read as the coding rail does.
+     - **Pins (Mario, option A):** pins are each app's own preference: the coding app's `coding.sidebar` gets
+       `pinned: string[]` beside order and collapsed groups; a third-party sidebar keeps its own. `SessionRows` loses
+       `pin`, the `pinned` list and `SessionRow.pinned` (and the sessions store its pins). Since Chord's params are flat,
+       a new `SessionRowsOf { workspace, view }` holds the ids the page sets with `show({ sessions })` (no cap; the wire
+       input bounded at 10,000), without `archived`/`since` filters, as paged `listOf` lists with `more`, in
+       `SessionRows`' order and admission (`list` admitted by `lastActivity`, `shells` the rest by name; ids outside the
+       subtree or without presence left out silently); `useSessionRowsOf(workspace, sessions)` calls `show` when the
+       set changes (Mario: no 100 cap).
+     - **Request answer type:** `RequestOutcome` (`/v1`), `{ kind: "made"; request; thing } | { kind: "declined";
+       request; why? }`.
+     - **Conversation keys:** `ConversationKey` (main's `str({ max: 20, pattern: "^[1-9][0-9]*$" })`) is Durable's
+       `ConversationId` as decimal text; `conversationKey(id)` in `/v1` is the one helper; `MAIN_CONVERSATION` is
+       `conversationKey(ROOT_CONVERSATION_ID)`.
+     - **Target tables:** `things.things` gains `familyMember`, `version`, `config`; new `things.pending-makes`,
+       `things.seeds`, `things.requests`, `things.approvals`, `things.secrets` (a vault reservation is a row with
+       `reserved: true`), `things.preferences`; deletion keeps `things.pending`.
+     - **Following live state:** `againWhen(watchables, decides)` in `/v1/worker` builds a part's `again`: it calls
+       `refresh` when one of the `decides` results changes (`===`), and answers the stop; no part writes its own.
+     - **Session-scoped objects:** `HarnessSession.hold(Contract, params, ctx)` holds an object as the session's
+       worker for the worker's life, once per contract and params, shared by parts (the login part's `SessionModels`);
+       `WorkerRuntime` and `self.open` stay out of the parts' API.
+     - **`session.make`** answers `{ kind: "held", thing, held }` once the thing is in the published held list, or at
+       once `{ kind: "notHeld", thing, why: "withheld" | "noAgentTicks" }` when the commit's answer shows the agent won't
+       hold it; tools never wait for the held list themselves.
+     - **Agent author names:** `useNames().agent(session)` is the session's name for readers present in that session,
+       else "an agent" (decision 96; was "an agent from another session").
+     - **Reference items:** what no tutorial chapter teaches is marked *(reference)* in the doc's tables, nothing else
+       changes.
+     - **Still open, linked:** a remote machine's worker part ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731)),
+       family-wide view props (`FamilyMemberViewProps`, a design note for
+       [ERNDL-1254 Workspace views and the View menu](https://linear.app/earendil/issue/ERNDL-1254)), the coding tools'
+       gate rule ([ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281)),
+       export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238)),
+       request claims and approval items ([ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707)),
+       per-person vaults ([ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)).
