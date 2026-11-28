@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The app (WinUI 3 with WebView2): unpackaged and self-contained (.NET and the Windows App SDK ship with it), for
+       Windows 11 on x64 and ARM64, published with Native AOT (`dotnet publish -c Release`, `tools/vm publish`). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <!-- Windows 11 21H2, the oldest Windows 11. -->
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <RootNamespace>Pi</RootNamespace>
+    <AssemblyName>Pi</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Pi.ico</ApplicationIcon>
+    <Platforms>ARM64;x64</Platforms>
+    <RuntimeIdentifiers>win-arm64;win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <!-- Without it, a published app lacks its resources (Pi.pri, the .xbf files) and crashes at start in
+         Microsoft.UI.Xaml.dll (0xc000027b; measured in the spike). -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- The C#/WinRT projection the SDK picks by default (10.0.26100.57) gives trimming warnings; this one is trim- and
+         AOT-safe. -->
+    <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- For the source-generated P/Invokes (LibraryImport) and the window procedures of FirstFrame and FullScreenKey
+         (function pointers). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Published with Native AOT (ERNDL-1085, decided); a build that is not published runs on the JIT. -->
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <!-- WinUI alone of the Windows App SDK's components (the smallest that has WinUI 3 and WebView2; the spike's), and the
+       Windows SDK's build tools, which the component package expects beside it. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pi.Core\Pi.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Assets\Pi.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="StandIn\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
