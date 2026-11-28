@@ -7,7 +7,7 @@
 import { type Context, withAbortSignal } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import type { Host } from "../host/index.ts";
-import { followValue } from "../watch.ts";
+import { followValue } from "../state/internal.ts";
 import { createLanguage, type Language, type MessagesReport, resolveLocale } from "./language.ts";
 import { LocaleChoice } from "./locale-choice.ts";
 import { type PageState, pageState } from "./page-state.ts";
@@ -65,7 +65,7 @@ export async function followActiveLanguage<P extends Principal>(
 		},
 		ctx,
 	).catch(() => {
-		// The hold ended (the follower stopped) before its first value.
+		// The hold ended (the follower stopped) before its first value, or `changed` threw on it (its watch stopped).
 	});
 	return {
 		setDevice: (next) => {

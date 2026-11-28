@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `followActiveLanguage` and `followActiveTheme` apply the user's `LocaleChoice` and `ThemeChoice` picks made before they start (a page or terminal opened after the pick shows it at once), not only later changes; a registry change their `changed` callback makes while they start is no longer missed; a stop while the pick is fetched, or from `changed`, leaves no write after it and no unhandled rejection; `followActiveTheme` calls `changed` only when the active theme changes, like `followActiveLanguage` ([ERNDL-1291 Chord: followActiveLanguage ignores the language chosen before the page starts](https://linear.app/earendil/issue/ERNDL-1291)).
+- `followActiveLanguage` and `followActiveTheme` apply the user's `LocaleChoice` and `ThemeChoice` picks made before they start (a page or terminal opened after the pick shows it at once), not only later changes; a pick that leaves the theme as it is writes nothing at the start, so a start without a pick calls `changed` as often as before. A registry change their `changed` callback makes while they start is no longer missed; a stop while the pick is fetched, or from `changed`, leaves no write after it and no unhandled rejection; a `changed` that throws while they start rejects the start and leaves nothing following ([ERNDL-1291 Chord: followActiveLanguage ignores the language chosen before the page starts](https://linear.app/earendil/issue/ERNDL-1291)).
 
 ## [1.7.0] - 2026-11-27
 

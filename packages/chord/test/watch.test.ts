@@ -12,15 +12,7 @@ import {
 import { applyImmutable, type Op, track } from "../src/delta/index.ts";
 import { MAX_PENDING_OPS } from "../src/delta/pending.ts";
 import type { JsonValue } from "../src/json.ts";
-import {
-	followValue,
-	NativeWatch,
-	type NativeWatchable,
-	type NativeWatchCall,
-	Watch,
-	type WatchCall,
-	type WatchEnd,
-} from "../src/watch.ts";
+import { NativeWatch, type NativeWatchCall, Watch, type WatchCall, type WatchEnd } from "../src/watch.ts";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -1122,77 +1114,5 @@ describe("NativeWatch", () => {
 		expect(stopped.source.deref()).toBeUndefined();
 		expect(stopped.listener.deref()).toBeUndefined();
 		expect(stopped.watch.value).toBe(1);
-	});
-});
-
-/** An in-process value whose watches are `NativeWatch`es: `set` advances every open one. */
-function nativeValue<T>(initial: T): NativeWatchable<T> & { set(next: T): void } {
-	let value = initial;
-	const watches = new Set<NativeWatch<T>>();
-	return {
-		get value() {
-			return value;
-		},
-		set(next) {
-			value = next;
-			for (const watch of watches) watch.advance(next, context);
-		},
-		async watch(acquired) {
-			const watch: NativeWatch<T> = new NativeWatch(
-				value,
-				() => watches.delete(watch),
-				() => {},
-			);
-			watches.add(watch);
-			if (acquired.abortSignal !== undefined) watch.observeAbort(acquired.abortSignal);
-			return watch;
-		},
-	};
-}
-
-describe("followValue", () => {
-	it("applies the value the watch acquired, then each new value, until the context aborts", async () => {
-		const source = nativeValue("picked before");
-		const abort = new AbortController();
-		const applied: string[] = [];
-		const following = followValue(source, (value) => applied.push(value), withAbortSignal(abort.signal, context));
-		source.set("while the watch is made");
-		await following;
-		await flush();
-		// The change made after the watch was acquired comes as its call, after the acquired value.
-		expect(applied).toEqual(["picked before", "while the watch is made"]);
-		abort.abort();
-		source.set("after the abort");
-		await flush();
-		expect(applied).toEqual(["picked before", "while the watch is made"]);
-	});
-
-	it("applies nothing when the context aborted while the watch was made", async () => {
-		const source = nativeValue("picked");
-		const abort = new AbortController();
-		const applied: string[] = [];
-		const following = followValue(source, (value) => applied.push(value), withAbortSignal(abort.signal, context));
-		abort.abort();
-		await following;
-		source.set("later");
-		await flush();
-		expect(applied).toEqual([]);
-	});
-
-	it("ends quietly when the first apply aborts the context", async () => {
-		const source = nativeValue("picked");
-		const abort = new AbortController();
-		const applied: string[] = [];
-		await followValue(
-			source,
-			(value) => {
-				applied.push(value);
-				abort.abort();
-			},
-			withAbortSignal(abort.signal, context),
-		);
-		source.set("later");
-		await flush();
-		expect(applied).toEqual(["picked"]);
 	});
 });

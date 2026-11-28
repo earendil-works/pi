@@ -167,7 +167,8 @@ describe("following the active language", () => {
 			["fr", "de"],
 			(language) => {
 				seen.push(language.locale);
-				// Synchronously, from the write of the registry's first value, before the follower starts listening.
+				// Synchronously, from the write of the registry's first value: after the follower started its watch, before the
+				// watch's first delivery.
 				if (language.locale === "de")
 					set?.([{ namespace: "notes", locale: "fr", messages: { newNote: "Nouvelle note" } }]);
 			},
@@ -176,6 +177,40 @@ describe("following the active language", () => {
 		);
 		await until(() => seen.at(-1) === "fr");
 		follower.stop();
+		await client.close(context);
+	});
+
+	it("rejects with the error of a writer that throws while it starts, and writes nothing after", async () => {
+		const client = createHost<TestPrincipal>({ onError: () => {} });
+		const plugins = (locale: string) => [
+			{ name: "chord.translations", facet: translationsFacet<TestPrincipal>() },
+			{
+				name: "@test/catalog",
+				facet: defineFacet<TestPrincipal>((_host, self) =>
+					self.contribute(Translations, [{ namespace: "notes", locale, messages: { newNote: locale } }]),
+				),
+			},
+		];
+		await client.load(plugins("de"), context);
+		const error = new Error("the writer failed");
+		const seen: string[] = [];
+		await expect(
+			followActiveLanguage(
+				client,
+				["fr", "de"],
+				(language) => {
+					seen.push(language.locale);
+					if (language.locale === "de") throw error;
+				},
+				() => {},
+				context,
+			),
+		).rejects.toBe(error);
+		expect(seen).toEqual(["en", "de"]);
+		// The caller has no follower to stop: the registry change after the rejection reaches nobody.
+		await client.reload(plugins("fr"), context);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(seen).toEqual(["en", "de"]);
 		await client.close(context);
 	});
 

@@ -1,5 +1,4 @@
-// Watch handles: the watch types and the one implementation of their lifecycle, for JSON and native values, and the
-// one way to follow a value from the value its watch acquired.
+// Watch handles: the watch types and the one implementation of their lifecycle, for JSON and native values.
 import { type Context, withoutAbortSignal } from "./context/index.ts";
 import { type Op, PendingOps } from "./delta/index.ts";
 import type { JsonValue } from "./json.ts";
@@ -490,24 +489,4 @@ export class NativeWatch<T> extends WatchLifecycle<T, NativeWatchCall<T>> implem
 		this.#failure = undefined;
 		this.#failureContext = undefined;
 	}
-}
-
-/**
- * Calls `apply` with the value `source`'s watch acquired (its calls bring only later changes), then with each new value,
- * until `context` aborts; a failure keeps the last value. Applies nothing when `context` aborted while the watch was
- * made; rejects when the watch cannot be made or started.
- */
-export async function followValue<T>(
-	source: Watchable<T> | NativeWatchable<T>,
-	apply: (value: T) => void,
-	context: Context,
-): Promise<void> {
-	const watch = await source.watch(context);
-	if (context.abortSignal?.aborted) return;
-	// Started before the first `apply`, which may abort `context` (a writer stopping its follower): `start` never calls
-	// inline, so the acquired value still comes first.
-	watch.start(async (call: WatchCall<T> | NativeWatchCall<T>) => {
-		if (call.kind === "value") apply(call.value);
-	});
-	apply(watch.value);
 }

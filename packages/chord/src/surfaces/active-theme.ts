@@ -6,7 +6,7 @@
 import { type Context, withAbortSignal } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import type { Host } from "../host/index.ts";
-import { followValue } from "../watch.ts";
+import { followValue } from "../state/internal.ts";
 import { ThemeChoice } from "./theme-choice.ts";
 import { activeTheme, type Theme, type ThemePick, Themes } from "./themes.ts";
 
@@ -19,7 +19,7 @@ export type ThemeFollower = {
 
 /**
  * Follows the active theme on `host` for `mode`, calling `changed` with it at once (the fallback or the first of its
- * mode) and at every change of the registry, the user's pick or the mode that changes it, until `stop`.
+ * mode) and at every change of the registry, the user's pick or the mode, until `stop`.
  */
 export async function followActiveTheme<P extends Principal>(
 	host: Host<P>,
@@ -32,14 +32,7 @@ export async function followActiveTheme<P extends Principal>(
 	let themes: readonly Theme[] = [];
 	let pick: ThemePick = { dark: null, light: null };
 	let current = mode;
-	let shown: Theme | undefined;
-	const update = (): void => {
-		const theme = activeTheme(themes, pick, current);
-		// Themes are the registry's values or a fallback constant: the same theme is the same object.
-		if (theme === shown) return;
-		shown = theme;
-		changed(theme);
-	};
+	const update = (): void => changed(activeTheme(themes, pick, current));
 	update();
 	await followValue(
 		await host.registry(Themes, ctx),
@@ -50,15 +43,21 @@ export async function followActiveTheme<P extends Principal>(
 		ctx,
 	);
 	const choice = host.hold(ThemeChoice, {}, ctx);
+	let acquired = true;
 	followValue(
 		choice.pick,
 		(value) => {
+			// The pick at the start writes only a theme it changes (themes are the registry's values or a fallback
+			// constant: the same theme is the same object), so a start without a pick writes no third time; every later
+			// pick writes, as every change does.
+			const unchanged = acquired && activeTheme(themes, value, current) === activeTheme(themes, pick, current);
+			acquired = false;
 			pick = value;
-			update();
+			if (!unchanged) update();
 		},
 		ctx,
 	).catch(() => {
-		// The hold ended (the follower stopped) before its first value.
+		// The hold ended (the follower stopped) before its first value, or `changed` threw on it (its watch stopped).
 	});
 	return {
 		setMode: (next) => {
