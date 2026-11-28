@@ -75,7 +75,9 @@ describe("the canvas kind's harness part", () => {
 		await giving([board], async (extension, ctx, [held]) => {
 			const drawn = JSON.parse(await runTool(extension, "canvas_draw", { canvas: board, shapes: [RECT] }, context));
 			assert.equal(drawn.ids.length, 1);
-			await until(held!.ref.shapes, (list) => list.moreAfter, within("more than a page", ctx));
+			// The agent's list opened on exactly a page (500 shapes) and shows everything: it takes the drawn shape (Chord's
+			// decision "A list is its query's rows through one end", D1, ERNDL-1177).
+			await until(held!.ref.shapes, (list) => list.rows.length === 501, within("the drawn shape", ctx));
 			const holds = held!.ref.shapes.value.rows.length;
 			const read = async (after?: string) =>
 				JSON.parse(
@@ -92,7 +94,7 @@ describe("the canvas kind's harness part", () => {
 			assert.deepEqual([first.rows.length, second.rows.length, second.next], [500, 1, undefined]);
 			assert.deepEqual(second.rows[0], { id: drawn.ids[0], author: { kind: "agent", session: "s1" }, shape: RECT });
 			assert.equal((await read()).rows.length, 500);
-			assert.deepEqual([holds, held!.ref.shapes.value.rows.length], [500, 500]);
+			assert.deepEqual([holds, held!.ref.shapes.value.rows.length], [501, 501]);
 		});
 	});
 
