@@ -33,20 +33,24 @@ export async function followActiveTheme<P extends Principal>(
 	let current = mode;
 	const update = (): void => changed(activeTheme(themes, pick, current));
 	update();
-	const registry = await host.registry(Themes, ctx);
-	themes = registry.value;
+	// A watch's calls bring only the changes after the value it acquired: what changed before is that value.
+	const registered = await (await host.registry(Themes, ctx)).watch(ctx);
+	themes = registered.value;
 	update();
-	(await registry.watch(ctx)).start(async (call) => {
+	registered.start(async (call) => {
 		if (call.kind === "value") themes = call.value;
 		update();
 	});
 	const choice = host.hold(ThemeChoice, {}, ctx);
 	choice.pick.watch(ctx).then(
-		(watch) =>
+		(watch) => {
+			pick = watch.value as ThemePick;
+			update();
 			watch.start(async (call) => {
 				if (call.kind === "value") pick = call.value as ThemePick;
 				update();
-			}),
+			});
+		},
 		// The hold ended (the follower stopped) before its first value.
 		() => {},
 	);

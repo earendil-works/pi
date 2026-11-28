@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `followActiveLanguage` applies the user's `LocaleChoice` pick made before it starts (a page opened after the pick shows it at once), not only later changes ([ERNDL-1291](https://linear.app/earendil/issue/ERNDL-1291)).
+- `followActiveLanguage` and `followActiveTheme` apply the user's `LocaleChoice` and `ThemeChoice` picks made before they start (a page or terminal opened after the pick shows it at once), not only later changes; a registry change made while they start their registry watch is no longer missed ([ERNDL-1291](https://linear.app/earendil/issue/ERNDL-1291)).
 
 ## [1.7.0] - 2026-11-27
 

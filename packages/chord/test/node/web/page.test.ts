@@ -1,7 +1,7 @@
 // Tests of a page (slice 11 §2, §4b) in a real browser (Chromium; skipped without one): `startPage` loads the plugins
 // of the combined file, keeps its link, applies a plugin edit in place keeping a component's state, writes the active
-// theme as CSS variables following the colour scheme (none with `themes: false`), and reloads when the server's base
-// bundle changed.
+// theme as CSS variables following the colour scheme (none with `themes: false`), the user's theme pick made before the
+// page starts at once, and reloads when the server's base bundle changed.
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { renderTrace } from "@earendil-works/pi-telemetry/render";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
+import { ThemeChoice } from "../../../src/index.ts";
 import { openNodeSqliteDatabase } from "../../../src/sqlite/node.ts";
 import { createSqliteTelemetry } from "../../../src/telemetry-sqlite/index.ts";
 import { NOTES_PLUGIN, tempDir } from "../app/support.ts";
@@ -62,6 +63,34 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 				'getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#0b62d6"',
 			);
 			expect(await browser.evaluate<string>("getComputedStyle(document.documentElement).colorScheme")).toBe("light");
+		} finally {
+			await app.close(context);
+		}
+	}, 120_000);
+
+	it("applies the user's theme pick made before the page starts at once", async () => {
+		const dusk = panelPlugin("Dusk", "#abcdef")["web.ts"]!.replace(
+			'id: "test", name: "Test"',
+			'id: "dusk", name: "Dusk"',
+		);
+		const { app } = await webApp(await versionedEntry("1"), await freePort(), {
+			plugins: { notes: panelPlugin("Notes", "#123456"), zdusk: { "web.ts": dusk } },
+		});
+		try {
+			await app.host.root(
+				async (ctx) => (await ctx.get(ThemeChoice, {})).choose({ dark: "dusk", light: null }, ctx),
+				context,
+				{ principal: { kind: "owner" } },
+			);
+			await browser.call("Emulation.setEmulatedMedia", {
+				features: [{ name: "prefers-color-scheme", value: "dark" }],
+			});
+			await signIn(browser, app.ownerLink());
+			// No later change of the pick: the current one is the page's theme once it is followed (else the first, Notes').
+			await browser.wait(
+				'getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#abcdef"',
+				10_000,
+			);
 		} finally {
 			await app.close(context);
 		}

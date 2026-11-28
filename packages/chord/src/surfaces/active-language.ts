@@ -47,17 +47,17 @@ export async function followActiveLanguage<P extends Principal>(
 		changed(language);
 	};
 	update();
-	const registry = await host.registry(Translations, ctx);
-	translations = registry.value;
+	// A watch's calls bring only the changes after the value it acquired: what changed before is that value.
+	const registered = await (await host.registry(Translations, ctx)).watch(ctx);
+	translations = registered.value;
 	update();
-	(await registry.watch(ctx)).start(async (call) => {
+	registered.start(async (call) => {
 		if (call.kind === "value") translations = call.value;
 		update();
 	});
 	const choice = host.hold(LocaleChoice, {}, ctx);
 	choice.pick.watch(ctx).then(
 		(watch) => {
-			// A watch's calls bring only the changes after the value it acquired: a pick made before it is that value.
 			pick = watch.value;
 			update();
 			watch.start(async (call) => {

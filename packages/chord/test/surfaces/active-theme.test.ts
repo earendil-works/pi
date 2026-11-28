@@ -86,6 +86,19 @@ describe("following the active theme", () => {
 		await client.close(context);
 		await server.close(context);
 	});
+
+	it("applies the principal's pick made before the follower starts", async () => {
+		const { server, client } = await setup("ada", [theme("night", "dark"), theme("dusk", "dark")]);
+		const choice = await client.get(ThemeChoice, {}, context);
+		await choice.choose({ dark: "dusk", light: null }, context);
+		const seen: string[] = [];
+		const follower = await followActiveTheme(client, "dark", (active) => seen.push(active.id), context);
+		await until(() => seen.at(-1) === "dusk");
+		follower.stop();
+		choice.release();
+		await client.close(context);
+		await server.close(context);
+	});
 });
 
 describe("theme choices", () => {
