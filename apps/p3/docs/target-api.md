@@ -4,6 +4,10 @@ For plugin and app authors: the API p3 is reworked to. Everything here is to be 
 order, section 26 maps main's names to the new ones. **OPEN** marks a point still to decide, with whom. Code mode
 follows [ERNDL-724 Code mode and tools](https://linear.app/earendil/issue/ERNDL-724).
 
+**Tutorial:** [`tutorial/`](tutorial/README.md) teaches this API chapter by chapter with one running story
+([rendered on Radius](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29)); it stays true to this
+document.
+
 **Decisions:** 144 to 159 with Mario on 2026-11-27 (`things-decisions.md`), the main
 session's 160, 161 and 164 on points the reviews left open, Mario's 162, 163, 165 and 166 of 2026-11-28, which win
 where they differ, the main session's 167 closing the tutorial's gaps, Mario's 168 (an agent's Make ceiling) and the
