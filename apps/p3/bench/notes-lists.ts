@@ -1,12 +1,18 @@
 // What a notebook's lists cost (Chord's lists, ERNDL-1177): each caller of a notebook holds its own Chord list of the
-// notes (`first` 50). Holders hold one notebook; the first of them loads `depth` notes (Older until then). Then, each 30
-// times, one note added (in front of every list), one loaded note edited (it moves to the top), one loaded note
-// removed: the write's own time (the store refreshes every list before the commit returns; medians, min and max, the
-// first apart) and its counted work (query runs, keyed lookups, rows read, per write). Also the `more`s on the way to
-// the depth (the last five), the heap the writes leave the lists (after GC), and the bytes one note sends to an agent
-// watching a notebook over a link (a client host, its own telemetry).
-// Run from apps/p3 with Node 26 (A/B: run it in a worktree of origin/main too, alternating):
-//   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/notes-lists.ts [holders] [depth]
+// notes (`first` 50). A writer (a person of its own, whose list shows every note) adds the seed notes; then `holders`
+// persons open the notebook, each watching its list (a listener started, every frame drained), and the first of them
+// loads `depth` notes with Older. Two passes, each its own process:
+// - `timing`: one note added (in front of every list), one loaded note edited (it moves to the top), one loaded note
+//   removed, 30 each: the write's own time (the store refreshes every list before the commit returns; medians, min
+//   and max, the first sampled write apart), the serial writes per second, and the counted work per write (query
+//   runs, keyed lookups, rows read). Also the `more`s that loaded the depth (each a new depth step on the way to it;
+//   the last five), and the bytes per note to an agent watching a notebook over a link, received and sent apart.
+// - `memory`: the heap the holders' lists keep: after GC, before the holders open the notebook and after they did
+//   (lists open at their depth, frames drained), and after the 90 writes (drained). The test server records every
+//   counter add in memory (`InMemoryTelemetryContext`), one record per add: its records are dropped before each sample,
+//   so the numbers are the lists', not the recorder's.
+// Run from apps/p3 with Node 26; for A/B, copy this file into a worktree of the base and run both, alternating:
+//   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/notes-lists.ts timing|memory [holders] [depth]
 
 import { fileURLToPath } from "node:url";
 import {
@@ -21,15 +27,12 @@ import { Notes, NotesKind } from "../plugins/notes/kind.ts";
 import notesServer from "../plugins/notes/server.ts";
 import { kindServer } from "../plugins/things/test/kind-server.ts";
 
-const holders = Number(process.argv[2] ?? 10);
-const depth = Number(process.argv[3] ?? 50);
+const pass = process.argv[2] ?? "timing";
+const holders = Number(process.argv[3] ?? 10);
+const depth = Number(process.argv[4] ?? 50);
 const ROUNDS = 30;
 const gc = (globalThis as { gc?: () => void }).gc!;
-const heap = (): number => {
-	gc();
-	gc();
-	return process.memoryUsage().heapUsed;
-};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 const quantiles = (xs: readonly number[]) => {
 	const sorted = [...xs].sort((a, b) => a - b);
 	return {
@@ -41,18 +44,34 @@ const quantiles = (xs: readonly number[]) => {
 
 const root = fileURLToPath(new URL("../plugins/notes/", import.meta.url));
 const n = await kindServer({ name: "@earendil-works/p3-notes", root, server: notesServer }, NotesKind, context);
+// The test server's in-memory recorder: one record per counter add, which a heap sample must not count. A bench-only
+// reach into its state (no API clears it).
+const recorder = Reflect.get(Reflect.get(n.host, "telemetry") as object, "state") as {
+	measurements: unknown[];
+	spans: unknown[];
+};
+/** The heap after GC, without the recorder's records. */
+const heap = async (): Promise<number> => {
+	await settle();
+	recorder.measurements.length = 0;
+	recorder.spans.length = 0;
+	gc();
+	gc();
+	return process.memoryUsage().heapUsed;
+};
+
 const persons = [];
 for (let i = 0; i < holders; i++) persons.push(await n.person(`p${i}`));
 const thing = await n.thingIn(n.pi);
-// The writer: a person of its own (a caller's object has one list). The holders' lists open once the notebook has its
-// notes: each its first page.
 const writing = await n.holders([await n.person("writer")], n.pi, thing);
 const [writer] = writing.held;
 const add = (text: string) => writer!.ref.add!({ text }, writer!.ctx);
 for (let i = 0; i < depth + 10; i++) await add(`seed ${i} ${"x".repeat(100)}`);
+
+const beforeLists = await heap();
 const held = await n.holders(persons, n.pi, thing);
-for (const { ref, ctx } of held.held) await ref.list.watch(ctx);
-// The first holder loads to the depth with `more`, each timed: the last ones are at the depth.
+// Each holder watches its list as a screen does: its listener takes every frame.
+for (const { ref, ctx } of held.held) (await ref.list.watch(ctx)).start(async () => {});
 const [deep] = held.held;
 const mores: number[] = [];
 while (deep!.ref.list.value.rows.length < depth) {
@@ -60,77 +79,96 @@ while (deep!.ref.list.value.rows.length < depth) {
 	await deep!.ref.more(deep!.ctx);
 	mores.push(performance.now() - started);
 }
+const withLists = await heap();
 
 /** Times `write` ROUNDS times and counts its work: query runs, keyed lookups, rows read, per write. */
 async function timed(what: string, write: (round: number) => Promise<unknown>) {
-	const counted = ["chord.query.runs", "chord.query.probes", "chord.query.rows"].map((name) => n.count(name));
+	const names = ["chord.query.runs", "chord.query.probes", "chord.query.rows"];
+	const counted = names.map((name) => n.count(name));
 	const times: number[] = [];
+	const started = performance.now();
 	for (let round = 0; round < ROUNDS; round++) {
-		const started = performance.now();
+		const at = performance.now();
 		await write(round);
-		times.push(performance.now() - started);
+		times.push(performance.now() - at);
 	}
-	const [runs, probes, rows] = ["chord.query.runs", "chord.query.probes", "chord.query.rows"].map(
-		(name, at) => (n.count(name) - counted[at]!) / ROUNDS,
-	);
-	return { what, cold: +times[0]!.toFixed(3), ...quantiles(times.slice(1)), runs, probes, rows };
+	const perSecond = Math.round(ROUNDS / ((performance.now() - started) / 1000));
+	const [runs, probes, rows] = names.map((name, at) => (n.count(name) - counted[at]!) / ROUNDS);
+	return { what, first: +times[0]!.toFixed(3), ...quantiles(times.slice(1)), perSecond, runs, probes, rows };
 }
 
 const loaded = () => deep!.ref.list.value.rows;
-const before = heap();
-const results = [
-	await timed("add a note", (round) => add(`note ${round} ${"x".repeat(100)}`)),
-	await timed("edit a loaded note", (round) => {
-		const rows = loaded();
-		return writer!.ref.edit!({ id: rows[rows.length >> 1]!.id, text: `edited ${round}` }, writer!.ctx);
-	}),
-	await timed("remove a loaded note", () => {
-		const rows = loaded();
-		return writer!.ref.remove!({ id: rows[rows.length >> 1]!.id }, writer!.ctx);
-	}),
+const writes = [
+	() => timed("add a note", (round) => add(`note ${round} ${"x".repeat(100)}`)),
+	() =>
+		timed("edit a loaded note", (round) => {
+			const rows = loaded();
+			return writer!.ref.edit!({ id: rows[rows.length >> 1]!.id, text: `edited ${round}` }, writer!.ctx);
+		}),
+	() =>
+		timed("remove a loaded note", () => {
+			const rows = loaded();
+			return writer!.ref.remove!({ id: rows[rows.length >> 1]!.id }, writer!.ctx);
+		}),
 ];
-const retainedKiB = Math.round((heap() - before) / 1024);
+const results = [];
+for (const write of writes) results.push(await write());
 
-// The bytes one note sends to the session's agent watching the notebook over a link.
-const telemetry = new InMemoryTelemetryContext();
-const client = createHost<P3Principal>({ telemetry, readyTimeout: 5000, onError: () => {} });
-await client.load([], context);
-const [up, down] = memoryLinkPair();
-n.host.accept(up, { principal: { kind: "worker", session: "s1" } }, context);
-client.connect(down, { principal: { kind: "server" } }, context);
-const s1 = await n.workspace("s1");
-const agentThing = await n.thingIn(s1);
-const agent = await client.get(Notes, { workspace: s1, thing: agentThing }, context);
-await agent.list.watch(context);
-const author = await n.holders([persons[0]!], s1, agentThing);
-const received = () =>
-	telemetry
-		.getMetrics()
-		.filter((metric) => metric.name === "chord.link.bytes")
-		.reduce((sum, metric) => sum + metric.value, 0);
-for (let i = 0; i < 60; i++) await author.held[0]!.ref.add!({ text: `seed ${i} ${"x".repeat(100)}` }, context);
-// The agent's list opened on an empty notebook: it shows every note (Chord's rule D1, ERNDL-1177; pages before).
-await until(agent.list, (list) => list.rows.length >= 50, context);
-const bytesBefore = received();
-for (let i = 0; i < 20; i++) await author.held[0]!.ref.add!({ text: `note ${i} ${"x".repeat(100)}` }, context);
-await until(agent.list, (list) => list.rows[0]?.text.startsWith("note 19") === true, context);
-await new Promise((resolve) => setTimeout(resolve, 200));
-const bytesPerNote = Math.round((received() - bytesBefore) / 20);
-
-console.log(
-	JSON.stringify({
-		holders,
-		depth,
-		results,
-		// The last five on the way to the depth (none at the first page).
-		moreAtDepth: mores.length === 0 ? null : quantiles(mores.slice(-5)),
-		retainedKiB,
-		bytesPerNote,
-	}),
-);
-await author.release();
+if (pass === "memory") {
+	const afterWrites = await heap();
+	console.log(
+		JSON.stringify({
+			pass,
+			holders,
+			depth,
+			// KiB after GC, the recorder's records dropped: what opening the holders' lists added (all lists, and per
+			// holder), and what the 90 writes left (net 0 notes: 30 added, 30 removed).
+			listsKiB: Math.round((withLists - beforeLists) / 1024),
+			perHolderKiB: Math.round((withLists - beforeLists) / 1024 / holders),
+			afterWritesKiB: Math.round((afterWrites - withLists) / 1024),
+			deepRows: loaded().length,
+		}),
+	);
+} else {
+	// The bytes per note to the session's agent watching a notebook over a link, each direction apart.
+	const telemetry = new InMemoryTelemetryContext();
+	const client = createHost<P3Principal>({ telemetry, readyTimeout: 5000, onError: () => {} });
+	await client.load([], context);
+	const [up, down] = memoryLinkPair();
+	n.host.accept(up, { principal: { kind: "worker", session: "s1" } }, context);
+	client.connect(down, { principal: { kind: "server" } }, context);
+	const s1 = await n.workspace("s1");
+	const agentThing = await n.thingIn(s1);
+	const agent = await client.get(Notes, { workspace: s1, thing: agentThing }, context);
+	(await agent.list.watch(context)).start(async () => {});
+	const author = await n.holders([persons[0]!], s1, agentThing);
+	const bytes = (direction: string) =>
+		telemetry
+			.getMetrics()
+			.filter((metric) => metric.name === "chord.link.bytes" && metric.attributes.direction === direction)
+			.reduce((sum, metric) => sum + metric.value, 0);
+	for (let i = 0; i < 60; i++) await author.held[0]!.ref.add!({ text: `seed ${i} ${"x".repeat(100)}` }, context);
+	// Every seed delivered before counting (the agent's list opened on an empty notebook: it shows every note).
+	await until(agent.list, (list) => list.rows[0]?.text.startsWith("seed 59") === true, context);
+	const [received, sent] = [bytes("received"), bytes("sent")];
+	for (let i = 0; i < 20; i++) await author.held[0]!.ref.add!({ text: `note ${i} ${"x".repeat(100)}` }, context);
+	await until(agent.list, (list) => list.rows[0]?.text.startsWith("note 19") === true, context);
+	await settle();
+	console.log(
+		JSON.stringify({
+			pass,
+			holders,
+			depth,
+			results,
+			// Each a new depth step on the way to `depth` (the last five; none at a first page).
+			moreSteps: mores.length === 0 ? null : quantiles(mores.slice(-5)),
+			bytesPerNote: { received: (bytes("received") - received) / 20, sent: (bytes("sent") - sent) / 20 },
+		}),
+	);
+	await author.release();
+	await client.close(context);
+}
 await held.release();
 await writing.release();
-await client.close(context);
 await n.close();
 process.exit(0);
