@@ -43,15 +43,15 @@ export async function followActiveTheme<P extends Principal>(
 		ctx,
 	);
 	const choice = host.hold(ThemeChoice, {}, ctx);
-	let acquired = true;
+	let atStart = true;
 	followValue(
 		choice.pick,
 		(value) => {
 			// The pick at the start writes only a theme it changes (themes are the registry's values or a fallback
 			// constant: the same theme is the same object), so a start without a pick writes no third time; every later
 			// pick writes, as every change does.
-			const unchanged = acquired && activeTheme(themes, value, current) === activeTheme(themes, pick, current);
-			acquired = false;
+			const unchanged = atStart && activeTheme(themes, value, current) === activeTheme(themes, pick, current);
+			atStart = false;
 			pick = value;
 			if (!unchanged) update();
 		},

@@ -106,6 +106,24 @@ describe("following the active theme", () => {
 		await server.close(context);
 	});
 
+	it("writes the theme at every later pick, also one that keeps it", async () => {
+		const { server, client } = await setup("ada", [theme("night", "dark"), theme("paper", "light")]);
+		const seen: string[] = [];
+		const follower = await followActiveTheme(client, "dark", (active) => seen.push(active.id), context);
+		// The follower's hold was placed on the link before this one: its pick is applied when this resolves.
+		const choice = await client.get(ThemeChoice, {}, context);
+		await until(() => seen.at(-1) === "night");
+		const count = seen.length;
+		// A pick for the other mode: the active (dark) theme stays `night`, and `changed` is called as for every change.
+		await choice.choose({ dark: null, light: "paper" }, context);
+		await until(() => seen.length > count);
+		expect(seen.slice(count)).toEqual(["night"]);
+		follower.stop();
+		choice.release();
+		await client.close(context);
+		await server.close(context);
+	});
+
 	it("applies the principal's pick made before the follower starts", async () => {
 		const { server, client } = await setup("ada", [theme("night", "dark"), theme("dusk", "dark")]);
 		const choice = await client.get(ThemeChoice, {}, context);
