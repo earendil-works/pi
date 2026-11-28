@@ -1,12 +1,13 @@
 // The window's model (PiWindowModel.swift) with its real WebPage against a stand-in Pi (TestPi.swift): the app signs
 // the web view in itself and opens the Pi's root with that sign-in's cookie, never the link's page; an owner link used
-// up before the app redeemed it is replaced by a fresh one at once; the page stays covered after its document
-// committed and finished loading, until its bridge said `hello` in the app's version and the page said it rendered,
-// and again for each new document (a reload, a page restored from the back-forward cache), whose controls start
-// unknown; a `hello` in another version covers a shown page; a document that is being navigated away from cannot show
-// itself, but is shown once that navigation is cancelled if it rendered meanwhile, not while another navigation
-// replaced it; a Pi that went away is asked for again, and the document it showed is trusted no more, also once the
-// app signed in again on the same origin: its `rendered` does not show it.
+// up before the app redeemed it is replaced by a fresh one at once; each Pi has a data store of its own, persistent: a
+// cookie one Pi on 127.0.0.1 set is never sent to another Pi on another port, either way; the page stays covered after
+// its document committed and finished loading, until its bridge said `hello` in the app's version and the page said it
+// rendered, and again for each new document (a reload, a page restored from the back-forward cache), whose controls
+// start unknown; a `hello` in another version covers a shown page; a document that is being navigated away from cannot
+// show itself, but is shown once that navigation is cancelled if it rendered meanwhile, not while another navigation
+// replaced it; a Pi that went away is asked for again, and the document it showed is trusted no more, also once the app
+// signed in again on the same origin: its `rendered` does not show it.
 import AppKit
 import Foundation
 import Testing
@@ -14,20 +15,40 @@ import WebKit
 @testable import PiKit
 
 @Suite(.serialized) @MainActor struct PiWindowModelTests {
-	/// A model showing `pi` in a window of its own, running until `body` returns.
+	/// A model showing `pi` in a window of its own, running until `body` returns; then the Pi's data store, persistent
+	/// and made for this test (each TestPi has a new directory), is removed.
 	private func running(_ pi: TestPi, _ body: (PiWindowModel) async throws -> Void) async throws {
 		_ = NSApplication.shared
-		let model = PiWindowModel(dataDirectory: pi.dataDirectory)
-		let window = NSWindow(
-			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
-			backing: .buffered, defer: false)
-		model.attach(to: window)
-		let task = Task { await model.run() }
-		defer {
+		var failure: (any Error)?
+		// The model, its run and its window end with this block: nothing holds the page and its store after it.
+		do {
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory)
+			let window = NSWindow(
+				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+				backing: .buffered, defer: false)
+			model.attach(to: window)
+			let task = Task { await model.run() }
+			do { try await body(model) } catch { failure = error }
 			task.cancel()
+			await task.value
 			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
 		}
-		try await body(model)
+		let id = piDataStoreID(for: pi.dataDirectory)
+		#expect(await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id), "the model used the Pi's own persistent store")
+		try await removeStore(id)
+		if let failure { throw failure }
+	}
+
+	/// Removes the data store `id`, waiting while WebKit still holds it ("in use", also "by network process").
+	private func removeStore(_ id: UUID) async throws {
+		let deadline = ContinuousClock.now + .seconds(5)
+		while true {
+			do {
+				return try await WKWebsiteDataStore.remove(forIdentifier: id)
+			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
+				try await Task.sleep(for: .milliseconds(50))
+			}
+		}
 	}
 
 	/// Waits up to 10 s until `done` holds.
@@ -64,8 +85,28 @@ import WebKit
 		try await running(pi) { model in
 			try await loaded(model, pi)
 			#expect(pi.redeemed.count == 1)
+			let token = try #require(pi.redeemed.first)
 			#expect(pi.pages.map(\.path) == ["/"])
-			#expect(pi.pages.map(\.cookie) == pi.redeemed, "the page was asked for with this sign-in's cookie")
+			#expect(pi.pages.map(\.cookies) == [[pi.cookieName: token]], "the page was asked for with this sign-in's cookie")
+		}
+	}
+
+	@Test func eachPiHasADataStoreOfItsOwnAndGetsOnlyItsOwnCookie() async throws {
+		let first = try TestPi()
+		defer { first.close() }
+		let second = try TestPi()
+		defer { second.close() }
+		// Both on 127.0.0.1: one store would send each Pi the other's cookie (cookies are per host, not per port).
+		try await running(first) { one in
+			try await loaded(one, first)
+			try await running(second) { other in
+				try await loaded(other, second)
+				let firstToken = try #require(first.redeemed.first)
+				let secondToken = try #require(second.redeemed.first)
+				#expect(second.pages.map(\.cookies) == [[second.cookieName: secondToken]], "not the first Pi's cookie")
+				for try await _ in one.page.reload() {}
+				#expect(first.pages.map(\.cookies) == [[first.cookieName: firstToken], [first.cookieName: firstToken]], "not the second Pi's")
+			}
 		}
 	}
 

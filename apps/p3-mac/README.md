@@ -45,11 +45,11 @@ menu, which keeps it as the dev app's user default. The page's side of the bridg
 
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
   `PiWindowModel.swift`), the Pi's command channel (`CommandChannel.swift`), the app's own sign-in with the owner link
-  (`OwnerSignIn.swift`), the safe areas and how the window's frames become them (`SafeAreas.swift`,
-  `ChromeTracker.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
-  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`), the
-  full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
-  (`PageNavigation.swift`) and dialogs (`PageDialogs.swift`).
+  (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how the window's
+  frames become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's app side (`HostBridge.swift`; its
+  wire format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on
+  `MouseMonitor.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
+  `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs (`PageDialogs.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

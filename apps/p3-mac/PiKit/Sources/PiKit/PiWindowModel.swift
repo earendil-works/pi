@@ -1,13 +1,14 @@
 // The window's model: the Pi it shows and the page showing it.
 //
 // It signs in: it asks the Pi's command channel for an owner link (again every second while no Pi answers: the app
-// never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one), and
-// loads the Pi's root once the window's safe areas are measured, so the page's first layout already has them. It shows
-// a document only once its bridge said `hello` in the app's version and the page reported its first render: until then,
-// and again for each new document (a reload, a page restored from the back-forward cache), the window shows the loading
-// view in the page's background colour, so nothing flashes. When the page's process ends or the Pi goes away it signs
-// in again: a Pi started again may have another port and another sign-in key. The safe areas go to the page, the
-// window's drag and the full-screen bar's forwarder on every change; the page's controls go to the window's drag.
+// never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one) into
+// the Pi's own data store (PiDataStore.swift), and loads the Pi's root once the window's safe areas are measured, so
+// the page's first layout already has them. It shows a document only once its bridge said `hello` in the app's version
+// and the page reported its first render: until then, and again for each new document (a reload, a page restored from
+// the back-forward cache), the window shows the loading view in the page's background colour, so nothing flashes. When
+// the page's process ends or the Pi goes away it signs in again: a Pi started again may have another port and another
+// sign-in key. The safe areas go to the page, the window's drag and the full-screen bar's forwarder on every change;
+// the page's controls go to the window's drag.
 import AppKit
 import Observation
 import WebKit
@@ -57,8 +58,11 @@ final class PiWindowModel {
 
 	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default).
 	init(dataDirectory: URL = PiWindowModel.dataDirectory) {
-		channel = CommandChannel(dataDirectory: dataDirectory)
+		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.
+		let directory = piDataDirectory(dataDirectory)
+		channel = CommandChannel(dataDirectory: directory)
 		var configuration = WebPage.Configuration()
+		configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: piDataStoreID(for: directory))
 		cookies = configuration.websiteDataStore.httpCookieStore
 		bridge = HostBridge(configuration: &configuration)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)

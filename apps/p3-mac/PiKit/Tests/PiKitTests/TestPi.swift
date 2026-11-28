@@ -1,8 +1,9 @@
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p3 does (a
-// sign-in cookie for the current token, a 403 for any other) and answers every other request with an empty document,
-// as a p3 whose page has not rendered yet would look to the app, recording the sign-in cookie it came with. Its answers
-// can be held back (`hold`) to keep a navigation provisional.
+// sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
+// request with an empty document, as a p3 whose page has not rendered yet would look to the app, recording the sign-in
+// cookies it came with, its own and any other Pi's. Its answers can be held back (`hold`) to keep a navigation
+// provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -15,7 +16,7 @@ final class TestPi: @unchecked Sendable {
 	private var serving = true
 	private var holding = false
 	private let links: Links
-	private var pageRequests: [(path: String, cookie: String?)] = []
+	private var pageRequests: [(path: String, cookies: [String: String])] = []
 	private let stopped = DispatchSemaphore(value: 0)
 
 	/// The data directory the app is given.
@@ -34,7 +35,7 @@ final class TestPi: @unchecked Sendable {
 		}
 		guard bound, listen(fd, 16) == 0 else { throw POSIXError(.EADDRINUSE) }
 		port = Int(UInt16(bigEndian: address.sin_port))
-		// Tokens (and so cookies) of their own: the test process's cookie store keeps those of the Pis before.
+		// Tokens apart from other Pis': a cookie's value says which Pi set it.
 		links = Links(prefix: "pi\(port)-")
 		let running = #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 		let port = self.port
@@ -80,11 +81,15 @@ final class TestPi: @unchecked Sendable {
 			response = signIn(head, client)
 		} else {
 			let path = String(head.split(separator: " ").dropFirst().first ?? "")
-			// The sign-in cookie's value, from a line `Cookie: a=b; p3-test=<token>`.
-			let cookie = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("cookie:") }?
-				.dropFirst("cookie:".count).split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
-				.first { $0.hasPrefix("p3-test=") }.map { String($0.dropFirst("p3-test=".count)) }
-			lock.withLock { pageRequests.append((path, cookie)) }
+			// The sign-in cookies, any Pi's, from a line `Cookie: a=b; p3-pi1234=<token>`.
+			var cookies: [String: String] = [:]
+			for line in head.split(separator: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+				for pair in line.dropFirst("cookie:".count).split(separator: ";") {
+					let parts = pair.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1).map(String.init)
+					if parts.count == 2, parts[0].hasPrefix("p3-") { cookies[parts[0]] = parts[1] }
+				}
+			}
+			lock.withLock { pageRequests.append((path, cookies)) }
 			while lock.withLock({ holding && serving }) { usleep(10_000) }
 			let body = "<!doctype html><title>Pi</title><div id=root></div>"
 			response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
@@ -92,11 +97,14 @@ final class TestPi: @unchecked Sendable {
 		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 	}
 
+	/// The name of this Pi's sign-in cookie.
+	var cookieName: String { "p3-pi\(port)" }
+
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (the token is its value), 403
-	/// for any other.
+	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (`cookieName`, the token its
+	/// value), 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
 		let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
@@ -110,7 +118,7 @@ final class TestPi: @unchecked Sendable {
 		let token = (try? JSONSerialization.jsonObject(with: Data(posted)) as? [String: String])?["token"]
 		guard let token, links.redeem(token) else { return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
 		let body = #""signed in""#
-		return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: p3-test=\(token); Path=/; HttpOnly; SameSite=Lax\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+		return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: \(cookieName)=\(token); Path=/; HttpOnly; SameSite=Lax\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 	}
 
 	/// The links handed out and the sign-ins accepted so far.
@@ -119,8 +127,8 @@ final class TestPi: @unchecked Sendable {
 	/// The tokens redeemed so far, in order.
 	var redeemed: [String] { links.redeemedTokens }
 
-	/// The pages requested so far, each with the sign-in cookie it came with (the token redeemed for it), if any.
-	var pages: [(path: String, cookie: String?)] { lock.withLock { pageRequests } }
+	/// The pages requested so far, each with the sign-in cookies it came with, by name.
+	var pages: [(path: String, cookies: [String: String])] { lock.withLock { pageRequests } }
 
 	/// Uses up the next owner link right after handing it out, as another `p3` asking for one would.
 	func useUpNextLink() {
