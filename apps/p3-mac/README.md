@@ -1,0 +1,58 @@
+# Pi for macOS (p3)
+
+The macOS app of Pi Roam (p3): a native window that shows the page of the p3 running on this Mac, signed in as its
+owner, with the window buttons floating over the page and the page told where they are (its safe areas). The plan and
+the decisions are in ERNDL-1084 ("macOS app: skeleton"). SwiftUI with SwiftUI's `WebView`, macOS 26 or newer, Apple
+Silicon only.
+
+## Build and run
+
+Start a Pi as usual (`p3`, from `apps/p3` or an installed release), then:
+
+```sh
+cd apps/p3-mac
+xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi.app
+open build/dd/Build/Products/Debug/Pi.app
+```
+
+Or `open Pi.xcodeproj` and run. The app shows the default Pi (`~/.pi/p3/default`); another one with `-PiDataDirectory
+<path>` (the data directory `p3 --dir` names) as a launch argument or `defaults write com.earendil.pi.dev
+PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it waits.
+
+## Test
+
+```sh
+scripts/test.sh                     # the gate: a p3 of its own, then xcodebuild test (UI tests and the package's tests)
+(cd PiKit && swift test)            # the package's tests alone, no Xcode project, no screen
+```
+
+`scripts/test.sh` starts a p3 of its own from this checkout (with the Node on the `PATH`) for the UI tests, whose runner
+is sandboxed and cannot start one; a plain `xcodebuild test` fails them for want of it. They take the screen while they
+run, and need an unlocked Mac in automation mode: once, `sudo automationmodetool
+enable-automationmode-without-authentication`. They choose the full-screen bar's mode in the Debug menu, which keeps it
+as the dev app's user default. The page's side of the bridge is tested in p3's browser tests
+(`apps/p3/plugins/host-bridge/test/`).
+
+## Known limits
+
+The loading view stays until the page says it rendered, so the window shows no page when that never comes: a p3 without
+the host bridge plugin, an owner link used up before the app redeemed it (another `p3` asked for one), a server error
+page. The fallback screen that handles these is ERNDL-1185.
+
+## How it is built
+
+- `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
+  `PiWindowModel.swift`), the Pi's command channel (`CommandChannel.swift`), the safe areas and how the window's frames
+  become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's app side (`HostBridge.swift`; its wire
+  format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `MouseMonitor.swift`),
+  the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
+  (`PageNavigation.swift`) and dialogs (`PageDialogs.swift`).
+- `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
+  UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
+  all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
+  file.
+- The bundle identifier is `com.earendil.pi.dev`, so it never collides with an installed app (`com.earendil.pi`).
+- **Debug › Full-Screen Bar** switches how the bar with the window buttons behaves over a full-screen window, kept as
+  the user default `fullScreenBar`: `transparent` (the default; the page keeps its top bar in the bar's row, the app
+  passes the clicks there on to the page; hiding the bar's background is the one use of a macOS internal, a view's class
+  name) or `opaque` (macOS's own bar, public API only; the page gets its height as its top inset).
