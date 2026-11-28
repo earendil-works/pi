@@ -218,7 +218,8 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * list's end, `options.first` rows at first and that many more per `more`, all of them once none follows. Loaded
 	 * rows stay live, rows that arrive in front of the end join, and a list that shows everything takes every row that
 	 * arrives. `more` resolves once the list shows the rows it asked for (or switched to other arguments), and rejects
-	 * with the error of a run that failed meanwhile (the request stays: the healing run takes it). `name` is the
+	 * with the error of a run that failed meanwhile, or a row the mapping cannot read (the request stays: the healing
+	 * run takes it, and a `more` after a rejected one loads both pages). `name` is the
 	 * list's within this object: its end survives a reload by it. One source, `[[namedQuery, args]]`; `args` may be a
 	 * watchable of the arguments (other arguments start with a first page).
 	 */
@@ -402,8 +403,6 @@ type AttemptExtras = {
 	tables: Map<string, TableHandle> | undefined;
 	/** The names of the lists its factory declared: one list per name. Made by the first. */
 	listed: Set<string> | undefined;
-	/** How many times its factory called `self.queries`: each call's queries are told apart by its number. */
-	queriesDeclared: number;
 	/**
 	 * Its running job invocations, as `#running`: the drain at its end waits for them (a restart's drain does not: they
 	 * are cut at its seal). Made by the first.
@@ -619,13 +618,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		}
 		// The mapping is the plugin's, typed by the table's rows; Chord hands it decoded rows.
 		const mapped = options as QueriesOptions<unknown, unknown>;
-		// A named query's identity is its object's, this call's number and its name (a list keeps its end by it): the
-		// same across compatible reloads, another for another call's query of the same name and table.
-		const declared = ++this.#more().queriesDeclared;
-		const named = namedBuilders(label, builders).map(({ name, builder, args }) => {
-			const identity = `${label}: queries #${declared} "${name}"`;
-			return [name, new OwnQuery(label, name, identity, handle, builder, mapped, args)] as const;
-		});
+		const named = namedBuilders(label, builders).map(
+			({ name, builder, args }) => [name, new OwnQuery(label, name, handle, builder, mapped, args)] as const,
+		);
 		// One named query per builder, typed by the mapping's items and the builders' arguments.
 		return Object.fromEntries(named) as unknown as { readonly [N in keyof A]: NamedQuery<T, A[N]> };
 	}
@@ -1933,7 +1928,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			jobs: undefined,
 			tables: undefined,
 			listed: undefined,
-			queriesDeclared: 0,
 			runs: undefined,
 			endedEarly: undefined,
 			followWaitingFor: undefined,

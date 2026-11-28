@@ -1220,3 +1220,33 @@ describe("group commit", () => {
 		expect(await rejection(store.read(async () => 1, context))).toMatchObject({ reason: "storage_failed" });
 	});
 });
+
+describe("a turn in line", () => {
+	// Round 4 (Astra 2): a commit queued after a turn joined the group queued before it and ran first.
+	it("runs after every commit queued before it and before every commit queued after it", async () => {
+		const store = await memoryStore();
+		const events: string[] = [];
+		const commit = (name: string) =>
+			store.commit(
+				[
+					{
+						order: "write",
+						apply: async () => {
+							events.push(`step ${name}`);
+							return [];
+						},
+					},
+				],
+				{ admit: () => true, adopt: () => void events.push(`adopt ${name}`) },
+				context,
+			);
+		const held = holdNextCommit(store);
+		const blocker = store.commit([], { admit: () => true, adopt: () => {} }, context);
+		await held.entered;
+		const queued = [commit("A"), store.inLine(async () => void events.push("turn")), commit("B")];
+		held.release();
+		await Promise.all([blocker, ...queued]);
+		expect(events).toEqual(["step A", "adopt A", "turn", "step B", "adopt B"]);
+		await store.close(context);
+	});
+});

@@ -149,6 +149,7 @@ function checkQueries(
 		}
 		for (const [name, query] of declared) {
 			if (!query.checked) throw new Error(`${member}: query "${name}" is not listed and brings no argument schema`);
+			query.exposedAs(member);
 		}
 		checked.set(member, declared);
 	}

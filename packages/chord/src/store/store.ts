@@ -480,10 +480,13 @@ export class ChordStore implements Store {
 
 	/**
 	 * Runs `work` in the commit queue, between commits: after every commit queued before it was adopted, before any
-	 * queued after it starts (a list's load, whose rows must be those its window's adopted ones extend). What it
-	 * throws rejects it; the queue goes on.
+	 * queued after it starts (nothing joins a group queued before it). A list's `more`, whose rows must be those its
+	 * window's adopted ones extend. What it throws rejects it; the queue goes on. It waits as a commit does: behind an
+	 * export holding the queue too.
 	 */
 	inLine<T>(work: () => Promise<T>): Promise<T> {
+		// A commit queued after it must not run before it by joining a group queued before it.
+		this.#open = undefined;
 		const turn = this.#tail.then(work);
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return turn;

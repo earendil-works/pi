@@ -217,10 +217,10 @@ export class OpenRead implements RunSink {
 	/**
 	 * Runs it once, outside a commit, and adopts the run in a batch; resolves with that run, `undefined` when a
 	 * registration or adoption overtook it, a table it reads is held (it runs when the table is ready), or it was
-	 * closed. A window's load runs in the commit queue, between commits: the rows a `more` extends are then the
-	 * database's, and no commit's adoption can come between its read and its own. Nothing throws: a query that does
-	 * not compile and a run that fails are failed runs. It runs under `context` (its query's, or with a signal of the
-	 * load's own: a shared read's, a window's).
+	 * closed. Outside the commit queue, also a window's first load: it extends no rows, and until it has a result every
+	 * commit over its tables runs the read, whose adoption drops a load that read before it (`extend` is in the queue).
+	 * Nothing throws: a query that does not compile and a run that fails are failed runs. It runs under `context` (its
+	 * query's, or with a signal of the load's own: a shared read's, a window's).
 	 */
 	async load(context: Context): Promise<ReadRun | undefined> {
 		const { site, compiled } = this.#query;
@@ -231,13 +231,14 @@ export class OpenRead implements RunSink {
 			return failed;
 		}
 		if (this.held) return undefined;
-		if (this.what.kind === "window") return site.store.inLine(() => this.#run(context));
 		return this.#run(context);
 	}
 
 	/**
-	 * A window's load of the requests its runs have not taken, in the commit queue as `load`; `undefined` (nothing
-	 * read) when the commits before it took them all.
+	 * A window's load of the requests its runs have not taken, in the commit queue, between commits: it reads only the
+	 * rows behind the end, so the rows it extends must be the database's, and no commit's adoption may come between its
+	 * read and its own (a delete behind the end is no candidate of the window). `undefined` (nothing read) when the
+	 * commits before it took them all.
 	 */
 	extend(context: Context): Promise<ReadRun | undefined> {
 		if (this.#closed || this.held) return Promise.resolve(undefined);

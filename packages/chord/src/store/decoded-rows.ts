@@ -126,7 +126,7 @@ class Decoded {
 
 /**
  * A row as a run decoded it, with the stored row it came from: what decoded rows keep where the stored row is kept by
- * someone else anyway (a list's pages keep theirs), so it costs nothing more than the entry.
+ * someone else anyway (a list's window keeps its rows), so it costs nothing more than the entry.
  */
 class KeptRow {
 	readonly stored: StoredRead;

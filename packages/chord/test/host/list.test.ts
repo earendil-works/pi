@@ -20,6 +20,7 @@ import {
 } from "../../src/host/index.ts";
 import type { AnyHost } from "../../src/host/internal.ts";
 import { List } from "../../src/host/list.ts";
+import { ListWindow } from "../../src/host/list-window.ts";
 import { ownQueries } from "../../src/host/named-query.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
 import type { JsonValue } from "../../src/json.ts";
@@ -91,16 +92,30 @@ const Board = remote("app.board", {
 type Probe = { factories: number };
 
 /** What a test adds to the store's factory, and takes of it: more declarations (a native), its named queries. */
-type StoreProbe = { declare?: (self: StoreSelf) => void; queries?: WeakRef<object>[] };
+/**
+ * What a test adds to the store's factory, and takes of it: more declarations (a native), its named queries; `swapped`
+ * declares its two `queries` members in the other order, `unmapped` is a row id its mapping throws on.
+ */
+type StoreProbe = {
+	declare?: (self: StoreSelf) => void;
+	queries?: WeakRef<object>[];
+	swapped?: boolean;
+	unmapped?: number;
+};
 
 function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: StoreProbe = {}): void {
 	h.serve(Store, (_, self) => {
 		const table = self.table(Rows);
 		probe.declare?.(self);
-		const rows = self.queries(
-			table,
-			{ map: (row) => ({ id: row.id, touched: row.touched }), reads: ["id", "touched"] },
-			{
+		const options = {
+			map: (row: { readonly id: number; readonly touched: number }) => {
+				if (row.id === probe.unmapped) throw new Error("a row the mapping cannot read");
+				return { id: row.id, touched: row.touched };
+			},
+			reads: ["id", "touched"],
+		} as const;
+		const declareRows = () =>
+			self.queries(table, options, {
 				// by_group (group, touched): the newest touched first.
 				ofGroup: ({ group }: { group: string }) =>
 					query(Rows)
@@ -111,19 +126,24 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 					query(Rows)
 						.where((r) => eq(r.group, "b"))
 						.orderBy((r) => r.touched, direction),
-			},
-		);
+			});
 		// A second member with a query of the same name, table and order: the rows of group "b".
-		const other = self.queries(
-			table,
-			{ map: (row) => ({ id: row.id, touched: row.touched }), reads: ["id", "touched"] },
-			{
+		const declareOther = () =>
+			self.queries(table, options, {
 				ofGroup: (_args: { group: string }) =>
 					query(Rows)
 						.where((r) => eq(r.group, "b"))
 						.orderBy((r) => r.touched, direction),
-			},
-		);
+			});
+		let rows: ReturnType<typeof declareRows>;
+		let other: ReturnType<typeof declareOther>;
+		if (probe.swapped === true) {
+			other = declareOther();
+			rows = declareRows();
+		} else {
+			rows = declareRows();
+			other = declareOther();
+		}
 		probe.queries?.push(new WeakRef(ownQueries(rows)!.get("ofGroup")!));
 		return {
 			rows,
@@ -831,6 +851,53 @@ describe("more beside a commit", () => {
 });
 
 describe("more", () => {
+	// Round 4 (Astra 3): the request was served before the rows were decoded; a mapping that throws on a loaded row
+	// failed the list and `more` resolved.
+	it("rejects when a row it loaded cannot be mapped; the list heals through its end", async () => {
+		const { rows, screen, close } = await hosted(2, 6, undefined, { unmapped: 4 });
+		expect(ids(screen.list.value)).toEqual([6, 5]);
+		const outcome = await screen.more(context).then(
+			() => "shown",
+			(error: unknown) => (error as Error).message,
+		);
+		expect(outcome).toBe("a row the mapping cannot read");
+		expect(() => screen.list.value).toThrow("a row the mapping cannot read");
+		await rows.drop(4, context);
+		expect(ids(screen.list.value)).toEqual([6, 5, 3]);
+		await close();
+	});
+
+	// Round 4 (Astra 3): a `more` waiting for a new target's first run resolved when that run failed.
+	it("waiting for a new target's first run rejects when that run fails", async () => {
+		const { rows, screen, close } = await hosted(2, 6);
+		await rows.write(
+			[4, 3, 2, 1].map((n) => ({ put: { id: 10 + n, group: "b", touched: n } })),
+			context,
+		);
+		const fetch = Read.prototype.fetch;
+		const release = Promise.withResolvers<void>();
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			if (this.what.kind !== "window" || args[2] !== undefined) return fetch.apply(this, args);
+			Read.prototype.fetch = fetch;
+			await release.promise;
+			return { kind: "failed", error: new Error("the new target's first run") };
+		};
+		try {
+			await screen.show("b", context);
+			const outcome = screen.more(context).then(
+				() => "resolved",
+				(error: unknown) => (error as Error).message,
+			);
+			await flushed();
+			release.resolve();
+			expect(await outcome).toBe("the new target's first run");
+		} finally {
+			release.resolve();
+			Read.prototype.fetch = fetch;
+			await close();
+		}
+	});
+
 	// Round 3 (Astra 2): a load that read the rows behind the end before a delete of one of them showed it.
 	it("shows no row deleted while its load read: the load runs between commits", async () => {
 		const { rows, screen, store, close } = await hosted(2, 4);
@@ -976,6 +1043,34 @@ describe("more", () => {
 });
 
 describe("restart", () => {
+	// Round 4 (Astra 1): a named query's identity was the number of its `self.queries` call; a provider that declared
+	// its members in another order gave the same query another identity (and another query its identity).
+	it("of a provider that declares its queries members in another order keeps the end of the same query", async () => {
+		const { screen, host, plugins, close } = await hosted(2, 8);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		await host.reload([storePlugin(undefined, { swapped: true }), plugins.screen], context);
+		await flushed();
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		await close();
+	});
+
+	it("into another member's query, the provider declaring its members in another order, opens a first page", async () => {
+		const { rows, screen, host, close } = await hosted(2, 2);
+		expect(screen.list.value.moreAfter).toBe(false);
+		await rows.write(
+			Array.from({ length: 100 }, (_, at) => ({ put: { id: 10 + at, group: "b", touched: 10 + at } })),
+			context,
+		);
+		await host.reload(
+			[storePlugin(undefined, { swapped: true }), screenPlugin(2, undefined, "other.ofGroup")],
+			context,
+		);
+		await flushed();
+		expect([screen.list.value.rows.length, screen.list.value.moreAfter]).toEqual([2, true]);
+		await close();
+	});
+
 	// Round 3 (Astra 5): two members' queries of one name, table and order shared an identity (owner and name).
 	it("into another member's query of the same name opens a first page", async () => {
 		const { rows, screen, host, plugins, close } = await hosted(2, 2);
@@ -1193,5 +1288,82 @@ describe("an exists query", () => {
 		expect(shown()).toEqual([[8, 7, 6, 4, 3, 1], false]);
 		await host.close(context);
 		await store.close(context);
+	});
+});
+
+describe("the commit queue", () => {
+	// Round 4 (Fable): a window's first load waited in the commit queue; an export holding the queue (a session's
+	// snapshot upload) kept every object with a list from going live until it ended (`readyTimeout`).
+	it("a list opens while an export holds the commit queue; its more waits for the export", async () => {
+		const { store, host, screen, close } = await hosted(2, 6);
+		const parts = store.export(context);
+		expect((await parts.next()).value?.kind).toBe("manifest");
+		const other = await host.get(Screen, { view: "w" }, context, { readyTimeout: 1_000 });
+		expect([ids(other.list.value), other.list.value.moreAfter]).toEqual([[6, 5], true]);
+		let loaded = false;
+		const more = screen.more(context).then(() => {
+			loaded = true;
+		});
+		await flushed();
+		expect([loaded, ids(screen.list.value)]).toEqual([false, [6, 5]]);
+		await parts.return?.(undefined);
+		await more;
+		expect(ids(screen.list.value)).toEqual([6, 5, 4, 3]);
+		await close();
+	});
+
+	// Round 4 (Astra 2): a commit queued after a `more`'s load joined a group queued before it and ran first: a delete
+	// asked after the `more` was applied before its page was read, and the page ended elsewhere.
+	it("a commit queued after a more's load runs after it: a later delete is applied to the loaded page", async () => {
+		const { screen, rows, store, close } = await hosted(2, 6);
+		const parts = store.export(context);
+		await parts.next();
+		const inLine = store.inLine.bind(store);
+		const queued = Promise.withResolvers<void>();
+		store.inLine = (work) => {
+			store.inLine = inLine;
+			const turn = inLine(work);
+			queued.resolve();
+			return turn;
+		};
+		try {
+			const earlier = store.commit(
+				[{ order: "write", apply: async () => [] }],
+				{ admit: () => true, adopt: () => {} },
+				context,
+			);
+			const more = screen.more(context);
+			await queued.promise;
+			const dropped = rows.drop(4, context);
+			await flushed();
+			await parts.return?.(undefined);
+			await Promise.all([earlier, more, dropped]);
+			// `more` read 4 and 3, then 4 left.
+			expect(ids(screen.list.value)).toEqual([6, 5, 3]);
+		} finally {
+			store.inLine = inLine;
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 4 (Astra 4): the windows of switches made while an export held the queue stayed reachable through their
+	// queued loads until the export ended.
+	it("keeps no window another switch replaced while an export holds the queue", async () => {
+		const { screen, store, close } = await hosted(2, 6);
+		const windows = instancesOf(ListWindow, "open");
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			for (let n = 0; n < 16; n++) await screen.show(`g${n}`, context);
+			await flushed();
+			expect(windows).toHaveLength(16);
+			screen.release();
+			await flushed();
+			await expectCollected(...windows.slice(0, -1));
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
 	});
 });

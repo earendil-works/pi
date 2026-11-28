@@ -472,6 +472,13 @@ Left by the first part itself:
   reader an end and its own `more`, a new reader its own first page; frames built from the applied rows instead of a
   whole-value diff; the window's kept keys updated by key instead of rebuilt per run; a commit that follows by key
   copies the window's row array once (a flat copy of `n` references), to measure before a persistent structure.
+- **A window's progress lives in its `Read`** (ERNDL-1177 reviews, rounds 3 and 4: Opus, Fable): its requests, where
+  its last good run left it, its adopted rows and its group's last good state are fields of the generic `Read` beside
+  the registration and skip-test state. With that one window per target, its own class (the window's progress)
+  beside `Read`, taken along across registrations.
+- **An unexposed named query is known by its name** (ERNDL-1177 round 4): a list keeps its end by its named query's
+  identity, its object, the `queries` member that exposes it and its name; a query no member exposes is its object's
+  and its name, so two such queries of one name in one object share an end. The case: such a pair read by lists.
 - **A failed migration's held reads** keep their rows and stay held; §5 asks for `failed unavailable` ("table X is
   not ready") with the rows as last values. The case: a screen that must say why it is stale.
 - **Staging knows a recorded handle as a table, a named query of the object, or anything else.** A table given to

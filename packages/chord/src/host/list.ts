@@ -127,6 +127,8 @@ export class List extends FramedSource implements Reading {
 		const loaded = this.#loading.then(async () => {
 			while (this.#next !== undefined || this.#current?.retired === true) await this.#switched.promise;
 			const window = this.#current;
+			// A list that failed shows no rows to extend (a new target's first run that failed: no exhaustion either).
+			if (window?.failure !== undefined) throw window.failure.error;
 			// Without an end there is nothing more to load.
 			if (window?.moreAfter !== true) return null;
 			const taken = Promise.withResolvers<void>();
@@ -216,7 +218,6 @@ export class List extends FramedSource implements Reading {
 			this.failWith(failure.error);
 			return;
 		}
-		this.#serve(this.#currentBase + window.took);
 		const { target } = window;
 		const memory = this.#kept.memory;
 		// A new memory only when it changed: most runs keep the end they had.
@@ -235,8 +236,13 @@ export class List extends FramedSource implements Reading {
 			const rows = this.#rows.decode(window.rows(), target, window.context);
 			this.set({ rows, moreAfter: window.moreAfter });
 		} catch (error) {
+			// Rows it cannot show (a mapping that throws on a loaded row): the `more` calls waiting were not served.
+			this.#reject(error);
 			this.failWith(error);
+			return;
 		}
+		// Served once the list shows the rows: a request a run took is not shown before its rows are decoded.
+		this.#serve(this.#currentBase + window.took);
 	}
 }
 

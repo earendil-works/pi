@@ -3856,7 +3856,11 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   a warm `more` reads only the rows behind the end (51 rows at 1,000 loaded, was 1,051), adopted only while no
   commit's run waits; a failed run heals through the last good end; the kept end names the named query; a replaced
   window's loads are aborted; a refused step's run is released; one transaction's written rows are followed in one
-  pass (4,096 deletes: 8.4 million row visits before).
+  pass (4,096 deletes: 8.4 million row visits before). Rounds 3 and 4: a `more`'s load runs in the store's commit
+  queue between commits (a turn there starts a new commit group), a window's first load outside it (an export that
+  holds the queue must not keep a list from opening); a named query is known by its object, the member that exposes
+  it and its name; `more` rejects when its rows cannot be shown (a failed run, a row the mapping cannot read, a new
+  target's failed first run).
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

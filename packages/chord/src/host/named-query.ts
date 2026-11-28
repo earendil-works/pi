@@ -63,8 +63,12 @@ const NEVER_MOVES = (): void => {};
  */
 export class OwnQuery extends NamedQueryHandle {
 	readonly label: string;
-	/** What tells it from every other named query of its object across its attempts (`NamedTarget.named`). */
-	readonly identity: string;
+	/**
+	 * What tells it from every other named query of its object across its attempts (`NamedTarget.named`, by which a
+	 * list keeps its end): its object, the `queries` member that exposes it and its name, as the member check names
+	 * it; one no member exposes is its object's and its name.
+	 */
+	#identity: string;
 	readonly handle: TableHandle;
 	readonly #builder: (args: unknown) => unknown;
 	readonly #projection: Projection;
@@ -77,10 +81,12 @@ export class OwnQuery extends NamedQueryHandle {
 	#args: Snapshot | undefined;
 	#listed = false;
 
+	readonly #owner: string;
+	readonly #name: string;
+
 	constructor(
 		owner: string,
 		name: string,
-		identity: string,
 		handle: TableHandle,
 		builder: (args: unknown) => unknown,
 		options: QueriesOptions<unknown, unknown>,
@@ -88,7 +94,9 @@ export class OwnQuery extends NamedQueryHandle {
 	) {
 		super();
 		this.label = `${owner}: query "${name}"`;
-		this.identity = identity;
+		this.#identity = this.label;
+		this.#owner = owner;
+		this.#name = name;
 		this.handle = handle;
 		this.#builder = builder;
 		this.#projection = {
@@ -97,6 +105,19 @@ export class OwnQuery extends NamedQueryHandle {
 		};
 		this.#map = options.map;
 		this.#args = args;
+	}
+
+	/** Its identity: its object, the member that exposes it and its name (see `#identity`). */
+	get identity(): string {
+		return this.#identity;
+	}
+
+	/**
+	 * `queries` member `member` exposes it (the member check): its identity names the member, not where its factory
+	 * declared it, so declarations reordered by a reload keep it and another member's query of its name is another.
+	 */
+	exposedAs(member: string): void {
+		this.#identity = `${this.#owner}: query "${member}.${this.#name}"`;
 	}
 
 	/** Whether its arguments have a schema: its own, or the contract's. */
