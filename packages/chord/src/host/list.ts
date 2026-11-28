@@ -65,7 +65,9 @@ export class List extends FramedSource implements Reading {
 	#currentBase = 0;
 	#nextBase = 0;
 	/** The `more` calls waiting for their request to be taken, by its number; made by the first. */
-	#waiting: { readonly ticket: number; readonly resolve: () => void }[] | undefined;
+	#waiting: PromiseWithResolvers<void>[] | undefined;
+	/** The number of the first request in `#waiting`: they are in order. */
+	#firstWaiting = 0;
 
 	constructor(site: ReadSite, owner: FramedOwner, first: number, kept: { memory: ListMemory }) {
 		super(site.batch, owner);
@@ -113,7 +115,9 @@ export class List extends FramedSource implements Reading {
 	}
 
 	/**
-	 * Loads `first` rows more behind the end; calls run one at a time. A call waits while the list is about to show
+	 * Loads `first` rows more behind the end and resolves once a run took the request; a run that fails meanwhile
+	 * rejects it (the request stays for the run that heals the list). Calls run one at a time. A call waits while the
+	 * list is about to show
 	 * another window, and loads behind that: while one is pending (new arguments, a changed binding; it may not have
 	 * run yet: a table it reads is held) and while the provider restarts (its query is closed, its successor's not
 	 * read yet: nothing is read with the old code's statement). The caller's wait ends with `context`; the load goes
@@ -126,8 +130,10 @@ export class List extends FramedSource implements Reading {
 			// Without an end there is nothing more to load.
 			if (window?.moreAfter !== true) return null;
 			const taken = Promise.withResolvers<void>();
+			if (this.#waiting === undefined || this.#waiting.length === 0) this.#firstWaiting = this.#requested + 1;
 			this.#waiting ??= [];
-			this.#waiting.push({ ticket: ++this.#requested, resolve: taken.resolve });
+			this.#waiting.push(taken);
+			this.#requested++;
 			window.more();
 			await taken.promise;
 			return null;
@@ -150,14 +156,22 @@ export class List extends FramedSource implements Reading {
 		if (served > this.#served) this.#served = served;
 		const waiting = this.#waiting;
 		if (waiting === undefined) return;
-		while (waiting.length > 0 && waiting[0]!.ticket <= this.#served) waiting.shift()!.resolve();
+		while (waiting.length > 0 && this.#firstWaiting <= this.#served) {
+			waiting.shift()!.resolve();
+			this.#firstWaiting++;
+		}
 	}
 
-	/** A run failed: the `more` calls waiting go on (the list shows the failure); their requests stay asked. */
-	#release(): void {
+	/**
+	 * A run failed: the `more` calls waiting reject with its error (their rows are not shown); their requests stay
+	 * asked, and the run that heals the list takes them.
+	 */
+	#reject(error: unknown): void {
 		const waiting = this.#waiting;
+		if (waiting === undefined) return;
+		this.#firstWaiting += waiting.length;
 		this.#waiting = undefined;
-		for (const { resolve } of waiting ?? []) resolve();
+		for (const taken of waiting) taken.reject(error);
 	}
 
 	/** `window` is the current one from now on; the `more` calls waiting for another one go on. */
@@ -198,7 +212,7 @@ export class List extends FramedSource implements Reading {
 		} else if (window !== this.#current) return;
 		const failure = window.failure;
 		if (failure !== undefined) {
-			this.#release();
+			this.#reject(failure.error);
 			this.failWith(failure.error);
 			return;
 		}

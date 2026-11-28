@@ -66,4 +66,38 @@ describe("following a step's writes", () => {
 		expect(run !== "run" && run?.rows.length).toBe(0);
 		expect(visits).toBeLessThanOrEqual(4 * count);
 	});
+
+	// Round 3 (Fable): the one pass ran also for a written row the window does not hold and that does not enter it,
+	// building every row's key: a write beside a window of 2,000 rows cost 1.2 ms where it had cost 0.4.
+	it("a write the window does not hold and that does not enter it visits no row", async () => {
+		store = await memoryStore();
+		const plan = new ReadPlan(
+			query(Rows).orderBy((r) => r.touched, "desc"),
+			"app.rows:rows",
+			{},
+			"rows",
+			store.reads,
+		);
+		let visits = 0;
+		const ids = Array.from({ length: 1000 }, (_, at) => 1000 - at);
+		const rows: StoredRead[] = ids.map((id) => ({
+			get id() {
+				visits++;
+				return id;
+			},
+			touched: id,
+		}));
+		const latest: ReadResult = {
+			rows,
+			more: true,
+			kept: { kind: "rows", keys: new Set(ids), paired: new Map(), past: undefined },
+			ids: undefined,
+		};
+		// A row put behind the window's end: its keyed read through the end returns nothing.
+		const changes: Change[] = [{ table: "app.rows:rows", kind: "put", key: { id: 5000 }, assigned: undefined }];
+		const step = { all: async () => [], get: async () => undefined };
+		const metrics = chordMetrics(context.telemetry.metrics);
+		const run = await followWindow(plan, changes, latest, { end: [1, 1], mores: 0 }, step, metrics);
+		expect([run, visits]).toEqual([undefined, 0]);
+	});
 });

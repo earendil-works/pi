@@ -119,8 +119,9 @@ const FOLLOWED_PER_STEP = 8;
  * The window after a step's `changes`, from what it has (`latest`: its group's latest run, else its adopted one,
  * standing at `state`) and the rows each written row pairs with now, read by key through its end: no row nobody wrote
  * is read. The rows the written ones paired with leave and the rows read enter, in one pass over the window however
- * many rows were written. `undefined`: no change can have changed it; `"run"`: a change names no row (a bulk write),
- * pairs with unknown rows, or is one of too many: the window runs instead.
+ * many rows were written, and in none when it holds none of them and none enters. `undefined`: no change can have
+ * changed it; `"run"`: a change names no row (a bulk write), pairs with unknown rows, or is one of too many: the
+ * window runs instead.
  */
 export async function followWindow(
 	plan: ReadPlan,
@@ -157,11 +158,13 @@ export async function followWindow(
 			if (read.length > FOLLOWED) return "run";
 			for (const row of read) entering.set(identity(plan.query.table.key, row), row);
 		}
+		// Only a row the window holds leaves it (a write beside it costs its keyed read, no pass over the rows).
+		if (!held) continue;
 		const ids = leaving.get(use);
 		if (ids === undefined) leaving.set(use, new Set([id]));
 		else ids.add(id);
 	}
-	if (leaving.size === 0) return undefined;
+	if (leaving.size === 0 && entering.size === 0) return undefined;
 	const rows = merged(plan, latest.rows, leaving, entering);
 	return rows === undefined ? undefined : { rows, state };
 }
@@ -209,7 +212,7 @@ function merged(
 ): StoredRead[] | undefined {
 	const key = plan.query.table.key;
 	const kept = rows.filter((row) => {
-		if (entering.has(identity(key, row))) return false;
+		if (entering.size > 0 && entering.has(identity(key, row))) return false;
 		// Checked by `writtenRows`: a written row's use pairs with own rows.
 		for (const [use, ids] of leaving) if (ids.has(identity(use.pairs!, row))) return false;
 		return true;

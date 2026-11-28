@@ -85,8 +85,13 @@ export class Read {
 	readonly registration: number;
 	/** What it keeps of its last adopted run; `undefined` while loading or failed: such a read is never skipped. */
 	#adopted: Kept | undefined;
-	/** A step's run not adopted yet, with the backend transaction it ran in (a rolled-back group's is stale). */
-	#tentative: { readonly transaction: SqliteExecutor; readonly run: ReadRun } | undefined;
+	/**
+	 * A step's run not adopted yet, with the backend transaction it ran in (a rolled-back group's is stale) and, for a
+	 * window, where its group's last good run in that transaction left it (a later step's failure moves nothing).
+	 */
+	#tentative:
+		| { readonly transaction: SqliteExecutor; readonly run: ReadRun; readonly stood: WindowState | undefined }
+		| undefined;
 	/** The commit index that files it by its kept keys, if one does. */
 	#watcher: KeptKeysWatcher | undefined;
 	/** A window's `more` requests so far: a run takes the ones the run before it had not. */
@@ -95,12 +100,6 @@ export class Read {
 	#latest: ReadResult | undefined;
 	/** Where a window stood after its last good adopted run: a failed run moves no end and takes no `more`. */
 	#stood: WindowState | undefined;
-	/**
-	 * A window's load that read only the rows behind its end, with the adopted result it extends: adopted only while
-	 * that result is still the one adopted and no commit's run waits for adoption (`coherent`).
-	 */
-	#behind: { readonly run: ReadRun; readonly latest: ReadResult } | undefined;
-
 	/**
 	 * A read of `plan`; `previous`, the registration it replaces (a binding changed), hands a window on what it was
 	 * asked and where it stood: a `more` asked before is not lost, a failed run after it heals at its end.
@@ -188,12 +187,11 @@ export class Read {
 		if (what.kind === "window") {
 			const latest = this.#latest;
 			const stood = this.#stood;
-			// A load asked for more beside no commit's run: the rows it has are the database's, only those behind are read.
+			// A load asked for more (it runs between commits): the rows it has are the database's, only those behind are
+			// read.
 			if (transaction === undefined && latest !== undefined && latest.kept.window === stood && this.asked) {
 				const at = { rows: latest.rows, state: stood! };
-				const run = this.#windowed(await loadBehind(this.plan, what.first, at, this.#mores, reader, metrics));
-				this.#behind = { run, latest };
-				return run;
+				return this.#windowed(await loadBehind(this.plan, what.first, at, this.#mores, reader, metrics));
 			}
 			const before = this.#windowBefore(transaction);
 			return this.#windowed(await runWindow(this.plan, what.first, before, this.#mores, reader, metrics));
@@ -205,22 +203,11 @@ export class Read {
 		return { kind: "rows", result: this.#result(stored, what.range) };
 	}
 
-	/**
-	 * Whether `run`, a load's, may be adopted now. A window's is not while a commit's run waits for adoption: that
-	 * commit committed after the load began (its adoption follows and would replace the load's rows with ones without
-	 * what the load added). One that read only the rows behind the end extends the result still adopted, or nothing.
-	 */
-	coherent(run: ReadRun): boolean {
-		if (this.what.kind !== "window") return true;
-		const behind = this.#behind;
-		if (behind?.run === run) this.#behind = undefined;
-		if (this.#tentative !== undefined) return false;
-		return behind?.run !== run || behind.latest === this.#latest;
-	}
-
 	/** A step's run, kept for the later steps of its group until it is adopted. */
 	ran(transaction: SqliteExecutor, run: ReadRun): void {
-		this.#tentative = { transaction, run };
+		const before = this.#tentative?.transaction === transaction ? this.#tentative.stood : undefined;
+		const stood = run.kind === "rows" ? (run.result.kept.window ?? before) : before;
+		this.#tentative = { transaction, run, stood };
 		this.#watcher?.kept(this);
 	}
 
@@ -237,7 +224,6 @@ export class Read {
 	/** Takes `run` as its state and hands it to the sink. */
 	adopt(run: ReadRun): void {
 		if (this.#tentative?.run === run) this.#tentative = undefined;
-		this.#behind = undefined;
 		this.#adopted = keptOf(run);
 		this.#latest = run.kind === "rows" && run.result.kept.window !== undefined ? run.result : undefined;
 		if (this.#latest !== undefined) this.#stood = this.#latest.kept.window;
@@ -273,14 +259,14 @@ export class Read {
 	}
 
 	/**
-	 * Where a window's run starts from: the group's latest run in `transaction` when that is a good one, else where its
-	 * last good adopted run left it (a failed run in between moved nothing), else the end a list kept (`from`);
-	 * `undefined`: a first page. A rolled-back group's run (another transaction) is not used.
+	 * Where a window's run starts from: where its group's last good run in `transaction` left it (a failed step after
+	 * it moved nothing), else where its last good adopted run did, else the end a list kept (`from`); `undefined`: a
+	 * first page. A rolled-back group's run (another transaction) is not used.
 	 */
 	#windowBefore(transaction: SqliteExecutor | undefined): WindowState | undefined {
 		const tentative = this.#tentative;
-		const run = tentative !== undefined && tentative.transaction === transaction ? tentative.run : undefined;
-		if (run?.kind === "rows" && run.result.kept.window !== undefined) return run.result.kept.window;
+		const group = tentative !== undefined && tentative.transaction === transaction ? tentative.stood : undefined;
+		if (group !== undefined) return group;
 		if (this.#stood !== undefined) return this.#stood;
 		// Only a window's runs ask where they start.
 		const { from } = this.what as WindowKind;

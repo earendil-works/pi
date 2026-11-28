@@ -20,7 +20,7 @@ const NO_ROWS: ReadonlyMap<unknown, Entry> = new Map();
 export class DecodedRows {
 	/**
 	 * What it keeps of a stored row to compare the next run's with: its values (a live query: nobody else keeps the
-	 * row, a dictionary-mode object of node:sqlite's), or the row itself (a list: its pages keep their rows).
+	 * row, a dictionary-mode object of node:sqlite's), or the row itself (a list: its window keeps its rows).
 	 */
 	readonly #keeps: "values" | "rows";
 	/** By key (`identity`); the one entry itself after a run of one row (a map of one costs 184 B), its key `#oneId`. */
@@ -76,7 +76,7 @@ export class DecodedRows {
 		const before = this.#byKey;
 		const entry = before instanceof Map ? before.get(id) : this.#oneId === id ? (before as Entry) : undefined;
 		if (entry instanceof KeptRow) {
-			// The same stored row (a list's page that did not run again hands its rows again): unchanged, a row being
+			// The same stored row (a list's window that did not read it again hands it again): unchanged, a row being
 			// plain data the backend does not change (`sqliteBackend`); no comparison of its columns (1,000 loaded rows
 			// per frame of a list).
 			if (entry.stored === stored) return entry;

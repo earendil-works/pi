@@ -18,6 +18,7 @@ import {
 	type HostError,
 	type StoreSelf,
 } from "../../src/host/index.ts";
+import type { AnyHost } from "../../src/host/internal.ts";
 import { List } from "../../src/host/list.ts";
 import { ownQueries } from "../../src/host/named-query.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
@@ -28,6 +29,7 @@ import { defineColumns } from "../../src/store/column-set.ts";
 import { eq, exists } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
 import { Read } from "../../src/store/read.ts";
+import { ReadRefresh } from "../../src/store/reads.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
@@ -57,6 +59,7 @@ const Store = local("app.rows", {
 	params: {},
 	members: {
 		rows: queries(Item, { ofGroup: obj({ group: str() }), ofOther: obj({ group: str() }) }),
+		other: queries(Item, { ofGroup: obj({ group: str() }) }),
 		write: method(arr(obj({ put: Row }))),
 		touch: method(obj({ id: int(), at: int() })),
 		drop: method(int()),
@@ -110,9 +113,21 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 						.orderBy((r) => r.touched, direction),
 			},
 		);
+		// A second member with a query of the same name, table and order: the rows of group "b".
+		const other = self.queries(
+			table,
+			{ map: (row) => ({ id: row.id, touched: row.touched }), reads: ["id", "touched"] },
+			{
+				ofGroup: (_args: { group: string }) =>
+					query(Rows)
+						.where((r) => eq(r.group, "b"))
+						.orderBy((r) => r.touched, direction),
+			},
+		);
 		probe.queries?.push(new WeakRef(ownQueries(rows)!.get("ofGroup")!));
 		return {
 			rows,
+			other,
 			write: async (puts, ctx) => {
 				await self.tx(async (tx) => {
 					for (const { put } of puts) tx.put(table, put);
@@ -136,14 +151,16 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 }
 
 /** The named query a screen lists. */
-type Listed = "ofGroup" | "ofOther";
+type Listed = "ofGroup" | "ofOther" | "other.ofGroup";
 
 function serveScreen(h: FacetHost, first: number, probe: Probe, listed: Listed): void {
 	h.serve(Screen, (_params, self) => {
 		probe.factories++;
 		const shown = self.writable("a");
 		const args = self.derive([shown], ([group]) => ({ group }));
-		const list = self.list("rows", [[self.get(Store, {}).rows[listed], args]], { first });
+		const store = self.get(Store, {});
+		const named = listed === "other.ofGroup" ? store.other.ofGroup : store.rows[listed];
+		const list = self.list("rows", [[named, args]], { first });
 		return {
 			list: list.value,
 			more: (ctx) => list.more(ctx),
@@ -425,6 +442,62 @@ describe("pages", () => {
 });
 
 describe("arguments that follow a value", () => {
+	// Round 3 (Astra 3): a switch's first load was dropped for a commit's run waiting for adoption; the commit was
+	// refused, and the list stayed on the old arguments.
+	it("switch to the new rows when a commit beside the first load is refused", async () => {
+		const { rows, screen, store, close } = await hosted(2, 6);
+		await rows.write([{ put: { id: 99, group: "b", touched: 9 } }], context);
+		const fetch = Read.prototype.fetch;
+		const loading = Promise.withResolvers<void>();
+		const load = Promise.withResolvers<void>();
+		let first = true;
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			const run = await fetch.apply(this, args);
+			if (!first || this.what.kind !== "window" || args[2] !== undefined) return run;
+			first = false;
+			loading.resolve();
+			await load.promise;
+			return run;
+		};
+		const commit = store.commit.bind(store);
+		const staged = Promise.withResolvers<void>();
+		const refuse = Promise.withResolvers<void>();
+		const refused: StagedWrite = {
+			order: "write",
+			apply: async () => {
+				staged.resolve();
+				await refuse.promise;
+				throw new Error("CHECK constraint failed: refused beside the first load");
+			},
+		};
+		try {
+			await screen.show("b", context);
+			await loading.promise;
+			store.commit = (writes, fence, ctx) => {
+				store.commit = commit;
+				return commit([...writes, refused], fence, ctx);
+			};
+			const touched = rows.touch({ id: 99, at: 10 }, context).then(
+				() => undefined,
+				(error: unknown) => error,
+			);
+			await flushed();
+			load.resolve();
+			await staged.promise;
+			await flushed();
+			refuse.resolve();
+			expect(await touched).toBeInstanceOf(Error);
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([99]);
+		} finally {
+			load.resolve();
+			refuse.resolve();
+			store.commit = commit;
+			Read.prototype.fetch = fetch;
+			await close();
+		}
+	});
+
 	it('switch in one frame to a first page of the other rows (decision "A list is its query\'s rows through one end")', async () => {
 		const { rows, screen, close } = await hosted(2, 5);
 		await rows.write(
@@ -638,6 +711,63 @@ describe("a failed run", () => {
 		await close();
 	});
 
+	// Round 3 (Astra 4): in one commit group, a step that took a `more`, a step whose run failed, and a step after it:
+	// the third started from the last adopted end and lost the page the first had taken.
+	it("in a commit group keeps the page an earlier step took across a later step's failure", async () => {
+		const { screen, store, host, close } = await hosted(2, 8);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const table = read!.plan.table;
+		const transactions = new Set<unknown>();
+		const frames: unknown[] = [];
+		const paired = read!.plan.paired.bind(read!.plan);
+		const commit = (id: number, at: number, failing: boolean): Promise<number> => {
+			const refresh = new ReadRefresh(
+				store.reads,
+				[table],
+				() => [{ table, kind: "update", key: { id }, assigned: ["touched"] }],
+				context,
+			);
+			const write: StagedWrite = {
+				order: "write",
+				apply: async (step) => {
+					transactions.add(step.executor);
+					await step.executor.run(`UPDATE "${table}" SET touched = ? WHERE id = ?`, at, id);
+					if (failing) {
+						read!.plan.paired = () => {
+							read!.plan.paired = paired;
+							return { sql: "SELECT * FROM missing_once", params: [] };
+						};
+					}
+					return [];
+				},
+			};
+			const adopt = (): void => {
+				// The store's commit adopts inside its host's batch, as a transaction's staged refresh is adopted.
+				(host as unknown as AnyHost).batch.within(() => refresh.adopt(), context);
+				try {
+					frames.push(ids(screen.list.value));
+				} catch {
+					frames.push("failed");
+				}
+			};
+			return store.commit([write, refresh.write], { admit: () => true, adopt }, context);
+		};
+		// Held in its step: the three commits behind it form one group; the `more` is asked before they run.
+		const blocker = holdNextCommit(store);
+		const blocked = store.commit([], { admit: () => true, adopt: () => {} }, context);
+		await blocker.entered;
+		const steps = [commit(8, 9, false), commit(8, 10, true), commit(1, 6, false)];
+		const more = screen.more(context);
+		await flushed();
+		blocker.release();
+		await Promise.all([blocked, ...steps, more]);
+		await flushed();
+		expect(transactions.size).toBe(1);
+		expect(frames).toEqual([[8, 7, 6, 5], "failed", [8, 7, 6, 1, 5]]);
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 1, 5]);
+		await close();
+	});
+
 	it("in a restarted list heals through the end it has now, not the one it was opened from", async () => {
 		const { rows, screen, store, host, plugins, close } = await hosted(2, 6);
 		await host.reload([plugins.store, screenPlugin(2)], context);
@@ -659,24 +789,27 @@ describe("a failed run", () => {
 
 describe("more beside a commit", () => {
 	// Round 2 (Astra 1): the commit committed after its step and before its adoption; the load read meanwhile and was
-	// overtaken by the adoption, which had not taken the request: `more` resolved without its page.
-	it("a more whose load runs between a commit's step and its adoption loads its page", async () => {
+	// overtaken by the adoption, which had not taken the request: `more` resolved without its page. A load now runs
+	// between commits: it reads once the commit was adopted.
+	it("a more asked while a commit is in its step reads after that commit's adoption and loads its page", async () => {
 		const { rows, screen, store, close } = await hosted(2, 6);
 		const held = holdNextCommit(store);
 		const touched = rows.touch({ id: 6, at: 7 }, context);
 		await held.entered;
 		const read = store.read.bind(store);
-		const started = Promise.withResolvers<void>();
+		let early = false;
+		let released = false;
 		store.read = (run, ctx) => {
-			store.read = read;
-			started.resolve();
+			early ||= !released;
 			return read(run, ctx);
 		};
 		const more = screen.more(context);
-		await started.promise;
+		await flushed();
+		released = true;
 		held.release();
 		await Promise.all([more, touched]);
-		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
+		store.read = read;
+		expect([early, ids(screen.list.value), screen.list.value.moreAfter]).toEqual([false, [6, 5, 4, 3], true]);
 		await close();
 	});
 
@@ -698,6 +831,96 @@ describe("more beside a commit", () => {
 });
 
 describe("more", () => {
+	// Round 3 (Astra 2): a load that read the rows behind the end before a delete of one of them showed it.
+	it("shows no row deleted while its load read: the load runs between commits", async () => {
+		const { rows, screen, store, close } = await hosted(2, 4);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const fetch = read!.fetch.bind(read);
+		const read_ = Promise.withResolvers<void>();
+		const deliver = Promise.withResolvers<void>();
+		read!.fetch = async (...args) => {
+			const run = await fetch(...args);
+			if (args[2] !== undefined) return run;
+			read!.fetch = fetch;
+			read_.resolve();
+			await deliver.promise;
+			return run;
+		};
+		try {
+			const more = screen.more(context);
+			await read_.promise;
+			const dropped = rows.drop(2, context);
+			await flushed();
+			deliver.resolve();
+			await Promise.all([more, dropped]);
+			await flushed();
+			// Either order (more then delete, delete then more) leaves these rows, the whole order.
+			expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[4, 3, 1], false]);
+		} finally {
+			deliver.resolve();
+			await close();
+		}
+	});
+
+	// Round 3 (Astra 7): a load's run that was dropped (its window replaced while it read) stayed reachable, with the
+	// rows it extended.
+	it("keeps nothing of a load's run that was dropped", async () => {
+		const { screen, store, close } = await hosted(50, 2000);
+		for (let page = 0; page < 19; page++) await screen.more(context);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const fetch = read!.fetch.bind(read);
+		const loaded = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		let dropped: WeakRef<object> | undefined;
+		read!.fetch = async (...args) => {
+			read!.fetch = fetch;
+			const run = await fetch(...args);
+			dropped = new WeakRef(run);
+			loaded.resolve();
+			await go.promise;
+			return run;
+		};
+		try {
+			const more = screen.more(context).catch(() => {});
+			await loaded.promise;
+			// Other arguments: the window the load extends is replaced, its run is dropped.
+			await screen.show("b", context);
+			go.resolve();
+			await more;
+			await flushed();
+			expect(screen.list.value.rows).toHaveLength(0);
+			await expectCollected(dropped!);
+		} finally {
+			go.resolve();
+			await close();
+		}
+	});
+
+	// Round 3 (Astra 6): a commit's run that failed released the waiting `more` as if its rows were shown.
+	it("rejects with a failed run's error; its request stays, and the run that heals the list takes it", async () => {
+		const { rows, screen, store, close } = await hosted(2, 6);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const follow = read!.follow.bind(read);
+		read!.follow = async () => {
+			read!.follow = follow;
+			return { kind: "failed", error: new Error("a failed run") };
+		};
+		const held = holdNextCommit(store);
+		const touched = rows.touch({ id: 6, at: 8 }, context);
+		await held.entered;
+		const more = screen.more(context).then(
+			() => "shown",
+			(error: unknown) => (error as Error).message,
+		);
+		await flushed();
+		held.release();
+		await touched;
+		expect(await more).toBe("a failed run");
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
+		await close();
+	});
+
 	// Round 2 (Astra 7): a warm `more` read every loaded row again, then the page: quadratic over a scroll.
 	it("reads only the next page and its witness beside no commit", async () => {
 		const { screen, store, close } = await hosted(50, 2000);
@@ -737,11 +960,11 @@ describe("more", () => {
 			await screen.show("b", context);
 			await entered.promise;
 			await screen.show("c", context);
-			await flushed();
-			expect(ids(screen.list.value)).toEqual([99]);
+			// The replaced window's load fails late; the new one's runs after it (loads run between commits, in turn).
 			release.resolve();
 			await flushed();
 			expect(() => store.assertUsable()).not.toThrow();
+			expect(ids(screen.list.value)).toEqual([99]);
 			await rows.touch({ id: 1, at: 12 }, context);
 			expect(ids(screen.list.value)).toEqual([99]);
 		} finally {
@@ -753,6 +976,87 @@ describe("more", () => {
 });
 
 describe("restart", () => {
+	// Round 3 (Astra 5): two members' queries of one name, table and order shared an identity (owner and name).
+	it("into another member's query of the same name opens a first page", async () => {
+		const { rows, screen, host, plugins, close } = await hosted(2, 2);
+		expect(screen.list.value.moreAfter).toBe(false);
+		await rows.write(
+			Array.from({ length: 100 }, (_, at) => ({ put: { id: 10 + at, group: "b", touched: 10 + at } })),
+			context,
+		);
+		await host.reload([plugins.store, screenPlugin(2, undefined, "other.ofGroup")], context);
+		await flushed();
+		expect([screen.list.value.rows.length, screen.list.value.moreAfter]).toEqual([2, true]);
+		await close();
+	});
+
+	// Round 3 (Astra, restore.ts): the first run of a window opened from a kept end fails; the next one restores it.
+	it("whose first run through the kept end fails restores the end with the next run", async () => {
+		const { rows, screen, host, plugins, close } = await hosted(2, 8);
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		const fetch = Read.prototype.fetch;
+		const failed = Promise.withResolvers<void>();
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			if (this.what.kind !== "window" || this.what.from.kind !== "end") return fetch.apply(this, args);
+			Read.prototype.fetch = fetch;
+			failed.resolve();
+			return { kind: "failed", error: new Error("the restoring statement") };
+		};
+		try {
+			const reloaded = host.reload([plugins.store, screenPlugin(2)], context);
+			await failed.promise;
+			await flushed();
+			await rows.touch({ id: 8, at: 9 }, context);
+			await reloaded;
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		} finally {
+			Read.prototype.fetch = fetch;
+			await close();
+		}
+	});
+
+	// Round 3 (Astra 1): a provider's retirement closed the window's query without aborting its load, whose late
+	// failure stopped the store.
+	it("of the provider aborts the window's load running then: its late failure is no failure of the store", async () => {
+		const { screen, host, plugins, store, close } = await hosted(2, 6);
+		const fetch = Read.prototype.fetch;
+		const began = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const retire = store.reads.retire.bind(store.reads);
+		let gated = false;
+		let signal: AbortSignal | undefined;
+		let atRetire: boolean | undefined;
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			const run = await fetch.apply(this, args);
+			if (gated || this.what.kind !== "window") return run;
+			gated = true;
+			signal = args[1].abortSignal;
+			began.resolve();
+			await release.promise;
+			throw new Error("a late failure of the retired provider's statement");
+		};
+		store.reads.retire = (owner) => {
+			retire(owner);
+			if (atRetire !== undefined) return;
+			atRetire = signal?.aborted;
+			release.resolve();
+		};
+		try {
+			await screen.show("b", context);
+			await began.promise;
+			await host.reload([storePlugin(), plugins.screen], context).catch((error: unknown) => error);
+			await flushed();
+			expect(atRetire).toBe(true);
+			expect(() => store.assertUsable()).not.toThrow();
+		} finally {
+			release.resolve();
+			Read.prototype.fetch = fetch;
+			store.reads.retire = retire;
+			await close();
+		}
+	});
 	// Round 2 (Astra 5): a successor reading another named query of the same table, order and arguments got the
 	// depth of the old one (every row) instead of a first page.
 	it("into another named query opens a first page", async () => {

@@ -40,7 +40,9 @@ export class ListWindow {
 
 	constructor(site: ReadSite, target: NamedTarget, first: number, owner: WindowOwner, context: Context) {
 		this.target = target;
-		this.#query = new OpenQuery(site, target.spec, "rows", owner, context);
+		// Closed by its list, or under it when its provider retires: either way its loads end.
+		const queryOwner = { rebound: () => owner.rebound(), closed: () => this.#cancel.abort() };
+		this.#query = new OpenQuery(site, target.spec, "rows", queryOwner, context);
 		this.#first = first;
 		this.#owner = owner;
 		this.#loads = withAbortSignal(this.#cancel.signal, context);
@@ -102,17 +104,16 @@ export class ListWindow {
 		void this.#load();
 	}
 
-	/** Closes its query (no commit runs it again) and aborts its loads. */
+	/** Closes its query (no commit runs it again; its loads are aborted). */
 	close(): void {
 		this.#query.close();
-		this.#cancel.abort();
 	}
 
 	/**
-	 * Loads while a request is not taken: a load a commit's adoption overtook (a step that followed its writes before
-	 * the request) loads again, and so does one adopted before a commit that had not taken it. It stops at a failed
-	 * run (the next commit's run heals the window and takes the request), while a table it reads is held (its rebound
-	 * successor takes the request) and once closed.
+	 * Loads while a request is not taken (each load runs between commits, so only a registration that changed in
+	 * between drops one, and a request asked during a load is taken by the next). It stops at a failed run (the next
+	 * commit's run heals the window and takes the request), while a table it reads is held (its rebound successor
+	 * takes the request) and once closed.
 	 */
 	async #load(): Promise<void> {
 		const read = this.#read;
@@ -120,7 +121,7 @@ export class ListWindow {
 		this.#loading = true;
 		try {
 			while (read.asked && !read.held && !this.retired) {
-				const run = await read.load(this.#loads);
+				const run = await read.extend(this.#loads);
 				if (run?.kind === "failed") return;
 			}
 		} finally {
@@ -140,8 +141,6 @@ export class ListWindow {
 			this.#read?.forget();
 		}
 		this.#owner.adopted();
-		// A commit's run that did not take a request: the request is loaded after it.
-		if (run.kind === "rows" && this.#read?.asked === true) void this.#load();
 	}
 }
 

@@ -1766,18 +1766,22 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   before it runs the window instead.
 - **`more`** asks the window for `first` rows behind its end; the request lives above the read's registration and
   the window it was asked of (a binding that changes, a table that is held while a migration runs: the next window
-  is opened with it), and `more` resolves once a run took it (or the list switched to a first page, paused or
-  ended). A load beside no commit reads only the rows behind the end and one witness, appended to the rows the
-  window has; it is adopted only while no commit's run waits for adoption (one that committed after the load began
-  would replace its rows), else loaded again after it; a commit's run that did not take a request is followed by a
-  load. A window's loads end with it: a replaced window's load that fails late is aborted, no failure of the store.
+  is opened with it). A window's loads run in the store's commit queue, between commits (`ChordStore.inLine`): after
+  every commit queued before them was adopted, before any queued after them starts, so a load extends rows that are
+  the database's and no commit comes between its read and its adoption. A load reads only the rows behind the end and
+  one witness, appended to the rows the window has; a commit queued before it that takes the request leaves it
+  nothing to read. `more` resolves once a run took its request (or the list switched to a first page or ended); it
+  rejects with a failed run's error when the list fails while it waits, and the request stays: the run that heals
+  the list takes it. A window's loads end with it, also when its provider retires (its query's close): a load that
+  fails late is aborted, no failure of the store.
 - **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
   old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
   (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's
   object, of its provider, or a change of a column set's binding the query names opens the window through the kept
   end, exactly, and switches in one frame (a `more` called while such a switch is pending or the provider restarts
-  waits and loads behind the rows the list shows next). The kept end names the named query by its declaration's
-  label: another query of the same table, order and arguments opens a first page. A failed run fails the list until
+  waits and loads behind the rows the list shows next). The kept end names the named query by its identity (its
+  object, the number of the `self.queries` call that declared it, its name): another query of the same table, order
+  and arguments, of another member too, opens a first page. A failed run fails the list until
   a run succeeds, and that run reads through where the last good run left the window (its end and the requests it
   took): no loaded row leaves for a failure; arguments the builder refuses fail it until arguments build again.
 - One list object per screen (a remote object with the screen's own id in its params); a re-hold sends everything it

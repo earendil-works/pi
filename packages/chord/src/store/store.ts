@@ -479,6 +479,17 @@ export class ChordStore implements Store {
 	}
 
 	/**
+	 * Runs `work` in the commit queue, between commits: after every commit queued before it was adopted, before any
+	 * queued after it starts (a list's load, whose rows must be those its window's adopted ones extend). What it
+	 * throws rejects it; the queue goes on.
+	 */
+	inLine<T>(work: () => Promise<T>): Promise<T> {
+		const turn = this.#tail.then(work);
+		this.#tail = turn.then(NOTHING, NOTHING);
+		return turn;
+	}
+
+	/**
 	 * `read` for several queries that must see one state (S4, a document from its record and revisions): one backend
 	 * transaction, guarded as `read`.
 	 */

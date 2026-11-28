@@ -63,6 +63,8 @@ const NEVER_MOVES = (): void => {};
  */
 export class OwnQuery extends NamedQueryHandle {
 	readonly label: string;
+	/** What tells it from every other named query of its object across its attempts (`NamedTarget.named`). */
+	readonly identity: string;
 	readonly handle: TableHandle;
 	readonly #builder: (args: unknown) => unknown;
 	readonly #projection: Projection;
@@ -78,6 +80,7 @@ export class OwnQuery extends NamedQueryHandle {
 	constructor(
 		owner: string,
 		name: string,
+		identity: string,
 		handle: TableHandle,
 		builder: (args: unknown) => unknown,
 		options: QueriesOptions<unknown, unknown>,
@@ -85,6 +88,7 @@ export class OwnQuery extends NamedQueryHandle {
 	) {
 		super();
 		this.label = `${owner}: query "${name}"`;
+		this.identity = identity;
 		this.handle = handle;
 		this.#builder = builder;
 		this.#projection = {
@@ -180,7 +184,7 @@ export class OwnQuery extends NamedQueryHandle {
 
 /**
  * What a named query's reader reads: a target shared by its arguments, of the named query `named` (its declaration's
- * label: the same across its provider's attempts, another for another query).
+ * identity: the same across its provider's attempts, another for another query).
  */
 export type NamedTarget = LiveTarget & { readonly sharing: Sharing; readonly named: string };
 
@@ -216,7 +220,7 @@ class OwnTarget implements NamedTarget, QuerySpec, Sharing {
 		this.shapes = shapes;
 		this.shared = shared;
 		this.args = args;
-		this.named = own.label;
+		this.named = own.identity;
 	}
 
 	/** It is its own spec. */

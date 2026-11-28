@@ -667,6 +667,49 @@ describe("the bugs found so far", () => {
 		return [now.rows.map((row) => row.id).join(" "), now.moreAfter];
 	};
 
+	// Round 2 (M3, Opus): a step that fails in a group; the next step of the same transaction heals the window through
+	// its end (the failed step's run is no place to start from, and no reason for a first page).
+	it("a failed step in a commit group: the next step of the group heals through the end", async () => {
+		const w = await world(2, 6, {});
+		await w.screen.more(context);
+		await settle();
+		expect(shownOf(w)).toEqual(["s6 s5 s4 s3", true]);
+		const [read] = [...(w.store.reads.on("app.club:team-rows") ?? [])];
+		const follow = read!.follow.bind(read);
+		read!.follow = async () => {
+			read!.follow = follow;
+			return { kind: "failed", error: new Error("a failed step") };
+		};
+		const frames: unknown[] = [];
+		const commit = w.store.commit;
+		w.store.commit = (writes, fence, ctx) =>
+			commit(
+				writes,
+				{
+					...fence,
+					adopt: (...args) => {
+						fence.adopt(...args);
+						try {
+							frames.push(shownOf(w));
+						} catch {
+							frames.push("failed");
+						}
+					},
+				},
+				ctx,
+			);
+		w.probe.frames = false;
+		// One group: the sessions' owner touches s4 (its step's run fails), the club takes s5 out.
+		await Promise.all([
+			w.filler.write(1, context),
+			w.sessions.tx([{ touch: { id: "s4", touched: 100 } }], context),
+			w.club.tx([{ remove: { team: "t", session: "s5" } }], context),
+		]);
+		await settle();
+		expect(frames).toEqual([["s6 s5 s4 s3", true], "failed", ["s4 s6 s3", true]]);
+		await w.close();
+	});
+
 	it("ERNDL-1177: rows in front of an exactly full first page; no loaded row leaves", async () => {
 		const w = await world(3, 3, {});
 		await w.sessions.tx([put(10, 10), put(11, 11), put(12, 12), put(13, 13)], context);

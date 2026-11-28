@@ -215,10 +215,12 @@ export class OpenRead implements RunSink {
 	}
 
 	/**
-	 * Runs it once, outside the commit queue, and adopts the run in a batch; resolves with that run, `undefined` when
-	 * a commit's run overtook it, a table it reads is held (it runs when the table is ready), or it was closed. Nothing
-	 * throws: a query that does not compile and a run that fails are failed runs. It runs under `context` (its query's,
-	 * or with a signal of the load's own: a shared read's).
+	 * Runs it once, outside a commit, and adopts the run in a batch; resolves with that run, `undefined` when a
+	 * registration or adoption overtook it, a table it reads is held (it runs when the table is ready), or it was
+	 * closed. A window's load runs in the commit queue, between commits: the rows a `more` extends are then the
+	 * database's, and no commit's adoption can come between its read and its own. Nothing throws: a query that does
+	 * not compile and a run that fails are failed runs. It runs under `context` (its query's, or with a signal of the
+	 * load's own: a shared read's, a window's).
 	 */
 	async load(context: Context): Promise<ReadRun | undefined> {
 		const { site, compiled } = this.#query;
@@ -228,13 +230,32 @@ export class OpenRead implements RunSink {
 			site.batch.within(() => this.#sink.adopt(failed), context);
 			return failed;
 		}
-		const read = this.#read!;
 		if (this.held) return undefined;
+		if (this.what.kind === "window") return site.store.inLine(() => this.#run(context));
+		return this.#run(context);
+	}
+
+	/**
+	 * A window's load of the requests its runs have not taken, in the commit queue as `load`; `undefined` (nothing
+	 * read) when the commits before it took them all.
+	 */
+	extend(context: Context): Promise<ReadRun | undefined> {
+		if (this.#closed || this.held) return Promise.resolve(undefined);
+		return this.#query.site.store.inLine(() =>
+			this.#read?.asked === true ? this.#run(context) : Promise.resolve(undefined),
+		);
+	}
+
+	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
+	async #run(context: Context): Promise<ReadRun | undefined> {
+		const read = this.#read;
+		if (read === undefined || this.held) return undefined;
+		const { site } = this.#query;
 		const generation = this.#generation;
 		const run = await site.store
 			.read((executor) => read.fetch(executor, context), context)
 			.catch((error: unknown): ReadRun => ({ kind: "failed", error }));
-		if (this.#generation !== generation || !read.coherent(run)) return undefined;
+		if (this.#generation !== generation) return undefined;
 		site.batch.within(() => read.adopt(run), context);
 		return run;
 	}
