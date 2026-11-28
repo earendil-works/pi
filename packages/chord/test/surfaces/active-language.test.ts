@@ -106,6 +106,25 @@ describe("following the active language", () => {
 		await close();
 	});
 
+	it("applies the principal's pick made before the follower starts", async () => {
+		const { client, close } = await setup();
+		const choice = await client.get(LocaleChoice, {}, context);
+		await choice.choose("fr", context);
+		const seen: Language[] = [];
+		const follower = await followActiveLanguage(
+			client,
+			["de-AT", "en"],
+			(language) => seen.push(language),
+			() => {},
+			context,
+		);
+		await until(() => seen.at(-1)?.locale === "fr");
+		expect(hostLanguage(client).read()?.locale).toBe("fr");
+		follower.stop();
+		choice.release();
+		await close();
+	});
+
 	it("passes each distinct report on once", async () => {
 		const { client, close } = await setup();
 		const reports: MessagesReport[] = [];

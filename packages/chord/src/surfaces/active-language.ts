@@ -56,11 +56,15 @@ export async function followActiveLanguage<P extends Principal>(
 	});
 	const choice = host.hold(LocaleChoice, {}, ctx);
 	choice.pick.watch(ctx).then(
-		(watch) =>
+		(watch) => {
+			// A watch's calls bring only the changes after the value it acquired: a pick made before it is that value.
+			pick = watch.value;
+			update();
 			watch.start(async (call) => {
 				if (call.kind === "value") pick = call.value;
 				update();
-			}),
+			});
+		},
 		// The hold ended (the follower stopped) before its first value.
 		() => {},
 	);

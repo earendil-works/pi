@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `followActiveLanguage` applies the user's `LocaleChoice` pick made before it starts (a page opened after the pick shows it at once), not only later changes ([ERNDL-1291](https://linear.app/earendil/issue/ERNDL-1291)).
+
 ## [1.7.0] - 2026-11-27
 
 ### Breaking Changes
