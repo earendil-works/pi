@@ -6,7 +6,8 @@ follows [ERNDL-724 Code mode and tools](https://linear.app/earendil/issue/ERNDL-
 
 **Decisions:** 144 to 159 with Mario on 2026-11-27 (`things-decisions.md`), the main
 session's 160, 161 and 164 on points the reviews left open, Mario's 162, 163, 165 and 166 of 2026-11-28, which win
-where they differ, the main session's 167 closing the tutorial's gaps, and Mario's 168 (an agent's Make ceiling).
+where they differ, the main session's 167 closing the tutorial's gaps, Mario's 168 (an agent's Make ceiling) and the
+main session's 169 (tutorial review round 2).
 Numbers appear below only where a builder needs to look one up.
 
 Contents:
@@ -103,7 +104,7 @@ marks an item no tutorial chapter teaches: it is part of the API, described here
 | `@earendil-works/p3/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime` *(reference)*, `until`, `partyKey`, `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts: `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf` |
 | `/v1/server` | server only: `thingServer`, `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `createThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)* |
 | `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own |
-| `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `PromptSection`, `defineSignal` *(reference)*, `againWhen`, Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ConversationId`) |
+| `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ConversationId`) |
 
 Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with a default export from `defineFacet`;
 `package.json` only names the package. Not entry points, because only the base and the things plugin use them:
@@ -567,6 +568,13 @@ export const LoginKind = defineThingFamily("providers.login", {
 (title, icon, the sign-in form as `Create`) carry main's `providers.catalogs`, `providers.providers` and sign-in code;
 their exact members are written with step 2. A sign-in attempt is the providers plugin's own (main's
 `providers.sign-in` remote and `SignIns`).
+
+**A login learns its provider from its attempt, not from a data field.** `FamilyMemberPart` passes the family's
+functions and the config, nothing else, so `LoginServer` has no `provider` field and a family member has no
+`familyMember.provider`. Each provider's family member registers its server part with a `created` that closes over its
+provider: `OpenAI.server({ created: loginCreated("openai"), ... })`. That `created` calls the providers plugin's
+`adopt({ attempt, thing })` (section 15), which answers `{ provider, credential }`, and refuses an attempt whose
+`provider` differs from its own (a finished Anthropic sign-in handed to the OpenAI family member makes nothing).
 
 ---
 
@@ -1236,8 +1244,9 @@ Server code asks only the few questions it has (family members, nearest, the one
   page through it with a cursor and bookmarks the things layer keeps (step 1). Hooks answer
   `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", rows, moreAfter, more }`, with `more(ctx)` a
   `Promise<null>` (nothing when nothing follows); `useSessionRows` answers `rows`, `shells`, `count`,
-  `moreAfter`, `more(list, ctx)` (`list`: `"list"` or `"shells"`) and `markRead(session, conversation, through, ctx)`
-  (section 20). Each screen (`useScreenId()`) keeps its own
+  `moreAfter: { list: boolean; shells: boolean }` (one end flag per list, so a list's "more" button shows only when its
+  own flag is set), `more(list, ctx)` (`list`: `"list"` or `"shells"`) and
+  `markRead(session, conversation, through, ctx)` (section 20). Each screen (`useScreenId()`) keeps its own
   bookmarks. Filters take kind tokens (`{ kind: LoginKind }`); the hook sends the name. Big trees expand on demand: each
   open node holds its own `useChildren` and `useThings`.
 - **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
@@ -1309,8 +1318,10 @@ await secrets.remove({ token, owner: thing }, ctx);                  // the owne
   threw after `put`.
 - **Never in plain state, input or archives:** the thing keeps the token in its plugin's store. A secret arrives through
   a one-time attempt handle (a finished sign-in), never in `create.input`, stored hook input or a request. For logins
-  the handle is a finished sign-in attempt of the providers plugin: the login's `created` adopts it (the providers
-  plugin's own `adopt({ attempt, thing })`, owner-bound, once) and puts the credential in the vault. A third-party
+  the handle is a finished sign-in attempt of the providers plugin: the login's `created` adopts it with the providers
+  plugin's own `adopt({ attempt, thing })`, bound to the person who started the attempt and usable once, which answers
+  `{ provider, credential }`; `created` refuses a `provider` other than its family member's (section 7) and puts the
+  credential in the vault. A third-party
   family member with a secret has no such handle yet.
 - **Agents never get the value.** A worker can't reach `Secrets`. A login gives the worker its request auth through
   `authorize` (Use, as on main), in memory, for model requests only; no tool result, environment variable, prompt or
@@ -1408,7 +1419,7 @@ section 2's table.
 | `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useFamilyMembers`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, familyMember, parent: Origin \| null, seeds }` |
 | `useSessionRows`, `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 |
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe` *(reference)*, `usePreference` | sections 10, 11, 16 |
-| `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useNames` *(reference)* | reading, events, calls and texts |
+| `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useNames` | reading, events, calls and texts |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; open a workspace (in its app); the screen's id |
 
 ### Built-in kinds an app seeds
@@ -1643,8 +1654,9 @@ export const SessionRowsOf = remote("sessions.rows-of", {
   filter (a pin shows whatever its age). It classifies and pages like `SessionRows`: `list` for sessions the caller is
   let in on, ordered by `lastActivity`, then session id; `shells` for the others, sorted by name; both paged with
   `more({ list })`. Ids outside the subtree, or where the caller isn't present, are left out without a word.
-  `useSessionRowsOf(workspace, sessions)` answers `loading | denied | ready { rows, shells, moreAfter, more(list, ctx) }`
-  and calls `show` when `sessions` changes (compared id by id).
+  `useSessionRowsOf(workspace, sessions)` answers
+  `loading | denied | ready { rows, shells, moreAfter: { list, shells }, more(list, ctx) }`, one end flag per list as
+  `useSessionRows`, and calls `show` when `sessions` changes (compared id by id).
 - **Page code marks read through the hook:** `useSessionRows`' ready answer carries
   `markRead(session, conversation, through, ctx)`, which calls the held `SessionRows` reference's `markRead`: the same
   method and server checks as the coding rail, so a third-party sidebar marks read exactly as it does. It returns
