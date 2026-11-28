@@ -1,0 +1,10 @@
+{
+  "entry": "src/cli.ts",
+  "outDir": "build",
+  "optimize": "2",
+  "extensions": ["node"],
+  "moduleOverrides": {
+    "jiti": "xbintsc-stubs/jiti.ts",
+    "jiti/static": "xbintsc-stubs/jiti.ts"
+  }
+}

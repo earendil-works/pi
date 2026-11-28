@@ -1,1 +1,5 @@
 *.bun-build
+
+# xbintsc (xbintsc.config.json): compiled binaries and the object cache
+build/
+.xbintsc/
