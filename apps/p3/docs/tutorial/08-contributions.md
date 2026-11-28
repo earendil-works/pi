@@ -100,12 +100,12 @@ export const SkillsKind = defineThing("prompt.skills", {
   makers: "people",
   state: { skills: arr(Skill), folder: str() },                      // the list, kept from the folder by the server
   methods: {
-    read: method(obj({ name: str() }), SkillText),                   // a skill's SKILL.md and the paths of its files
+    readSkill: method(obj({ name: str() }), SkillText),              // a skill's SKILL.md and the paths of its files
     setFolder: method(obj({ folder: str() })),
   },
   ticks: {
     read: { label: messages.message("skillsTickRead"), for: "people", gives: ["skills", "folder"] },
-    use: { label: messages.message("skillsTickUse"), for: "agents", gives: ["skills", "folder", "read"] },
+    use: { label: messages.message("skillsTickUse"), for: "agents", gives: ["skills", "folder", "readSkill"] },
     edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["skills", "folder", "setFolder"] },
   },
   defaultGrants: { everyone: ["read"], agents: ["use"] },
@@ -117,9 +117,10 @@ export const SkillsKind = defineThing("prompt.skills", {
   gives agents the same, Edit gives it with `set`. Leo, present in Family, reads Family's instructions through
   Everyone here's Read; without Edit he can't change them.
 - **What the harness part checks:** instructions' Use gives `text`, so the part checks `granted.has("text")`; a
-  person's Read never reaches an agent (`for: "people"`). Skills' Use also gives the method `read`, so the part checks
-  `granted.has("read")`. Skills' people tick is named `read` too, but it gives `skills` and `folder`, not the method:
-  a person with Read sees the list and can't read a skill's text through the tool.
+  person's Read never reaches an agent (`for: "people"`). Skills' Use also gives the method `readSkill`, so the part checks
+  `granted.has("readSkill")`. A person with Read sees the list, not a skill's text. The method isn't called `read`:
+  that name is the people tick's, and one name for a tick and a member it doesn't give would make
+  `withGranted(ref, "read")` and the Who may column mean two different things.
 
 ## Prompt sections
 
@@ -170,7 +171,7 @@ Deploy fix sees one line per skill in its prompt ("release: how we cut a release
 
 **Rule.**
 - **The list goes into a prompt section, the text behind a tool.** `skills_read` reads through the reference of the
-  set that owns the name, and checks `read` again at the call.
+  set that owns the name, and checks `readSkill` again at the call.
 - **The nearer set wins a name:** sets are held nearest last, so a project's own `release` skill hides Coding's.
 - **`again(refresh)`** is for what changes outside grants and must change the tools, not only a section's text. Here:
   a set's list may be empty (no folder yet, or an empty one), and then the part offers no namespace and no
@@ -240,7 +241,7 @@ export default defineFacet((_host, self) => {
   }));
 
   thingHarness(self, SkillsKind, (things) => {
-    const usable = things.filter(({ granted }) => granted.has("read"));    // Use gives `read`
+    const usable = things.filter(({ granted }) => granted.has("readSkill"));    // Use gives `readSkill`
     const listed = usable.filter(({ ref }) => ref.skills.value.length > 0);
     // A list turning empty or non-empty changes the tools; that isn't a grant, so follow it.
     const again = againWhen(usable.map(({ ref }) => ref.skills), (skills) => skills.length > 0);
@@ -301,9 +302,9 @@ function skillsRead(sets: readonly HeldSet[]) {
     execute: async ({ name }, _api, context) => {
       const owner = ownerOf(sets, name);
       if (owner === undefined) throw invalid("args", `skills: no skill ${JSON.stringify(name)} (see the skills list)`);
-      const read = owner.ref.read;                                   // absent once Use was withheld
-      if (read === undefined) throw forbidden(`skills: you may not read the skill ${JSON.stringify(name)} any more`);
-      const skill = await read({ name }, context);
+      const readSkill = owner.ref.readSkill;                         // absent once Use was withheld
+      if (readSkill === undefined) throw forbidden(`skills: you may not read the skill ${JSON.stringify(name)} any more`);
+      const skill = await readSkill({ name }, context);
       return { output: [{ type: "text", text: JSON.stringify(skill) }], structuredOutput: skill };
     },
   });
@@ -320,7 +321,7 @@ function skillsRead(sets: readonly HeldSet[]) {
   when one of those results changes (compared with `===`): a list turning empty or non-empty calls the part again, an
   edited skill description doesn't. It answers the stop, as `again` must.
 - **`skills_read` checks twice,** like chapter 2's tools: `granted` decided that the tool is offered, the reference
-  decides at the call. A skill's text is a method (`read`), not state, so it is read only when asked.
+  decides at the call. A skill's text is a method (`readSkill`), not state, so it is read only when asked.
 - **A skills tool for scripts too:** `structuredOutputSchema` gives a code-mode script the skill as a value.
 
 ### The Settings part: Edit on the page

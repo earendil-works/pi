@@ -885,9 +885,12 @@ problem and recommendation.
        ordinary reasons (Make lost meanwhile, the parent gone).
      - **(b) People read instructions and skills:** `InstructionsKind` and `SkillsKind` get a people tick `read` giving
        their members (instructions `text`, `language`; skills `skills`, `folder`), default grant Everyone here. Use (agents)
-       gives the same members (instructions' Use is no longer a flag; skills' Use also gives the method `read`), Edit
+       gives the same members (instructions' Use is no longer a flag; skills' Use also gives the method `readSkill`), Edit
        gives them with `set` / `setFolder`. Why: with Edit only, people other than the maker and the owner weren't let in
-       on the instructions that shape their agents.
+       on the instructions that shape their agents. Skills' method `read` (main's name) is renamed `readSkill`; the tool
+       stays `skills_read`. Why: with a people tick `read` that doesn't give a method `read`, the one name meant two
+       things: `withGranted(ref, "read")` and `granted.has("read")` asked for the method, the Who may column "Read" for
+       the tick.
      - **(c) Project defaults:** projects keep seeding their own session defaults, prefilled from Coding's; a later change
        of Coding's model doesn't reach existing projects (as target §8 and §20 already say).
      - **(d) AffrescoUI's ideas** (generated `<kind>_<method>` tools, tool results as state diffs) are not part of this

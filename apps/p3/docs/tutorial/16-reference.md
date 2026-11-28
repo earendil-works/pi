@@ -202,7 +202,8 @@ What the tables leave out, with the target API's section:
   maker out. A make is still refused for ordinary reasons (Make lost meanwhile, the parent gone; §8, decisions 168,
   170).
 - **Instructions and skills:** people read them through Read (Everyone here by default), agents get the same members
-  through Use, Edit adds `set` / `setFolder` (§18, decision 170).
+  through Use, Edit adds `set` / `setFolder`; a skill's text is the method `readSkill`, given only by Use (the tool
+  `skills_read` calls it; §18, decision 170).
 - **`scope: "main"`** on a tool holds for nested calls too: a script in a subagent can't call a main-only tool (§6).
 - **The rail's bounds:** one probe covers at most 30,000 session workspaces in a subtree (past that the lists fail
   visibly); a row lists the 20 newest subagents and counts the rest (`moreAgents`); `SessionRowsOf.show` takes at most

@@ -1432,14 +1432,15 @@ Imported from `/v1` (section 2), made with `createThing` (server) or `makeIn` (p
 | Export | Kind | `makers` | `create.input` | Ticks | Default grants |
 |---|---|---|---|---|---|
 | `InstructionsKind` | `prompt.instructions` | people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Read (people: `text`, `language`), Use (agents: `text`, `language`, so its prompt section), Edit (people: `text`, `language`, `set({ text, language })`) | Everyone here Read, agents Use |
-| `SkillsKind` | `prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `read`, a skill's text), Edit (people: `skills`, `folder`, `setFolder`) | Everyone here Read, agents Use |
+| `SkillsKind` | `prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills_read`), Edit (people: `skills`, `folder`, `setFolder`) | Everyone here Read, agents Use |
 | `SubagentsKind` | `subagents.subagents` | plugin | `{}` | Use (agents: the `subagent` tool) | agents Use |
 | `CodingToolsKind` | `tools.coding` | plugin | `{}` | Read, Write, Edit, Bash (agents' flags: Durable's tools) | agents all four |
 | `SessionDefaultsKind` | `sessions.defaults` | people | `{ defaults }` | section 20 | section 20 |
 
 Instructions' `text`, `language` and skills' `skills`, `folder` are given by each of the three ticks, so people present
-see them through Read and agents through Use. Skills' people tick `read` gives the list, not the method `read`, which
-only Use gives. Coding tools and subagents stack `nearest`; instructions and skills `all`.
+see them through Read and agents through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't
+named `read`, so that name means only the people tick, in `withGranted` and in the Who may column alike. Coding tools
+and subagents stack `nearest`; instructions and skills `all`.
 
 ### Tool cards
 
