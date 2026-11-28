@@ -30,9 +30,10 @@ sealed class PageHost
 	readonly PageEvents events;
 	readonly CancellationTokenSource closed = new();
 	readonly PageCover cover = new();
+	/// <summary>The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.</summary>
+	readonly StandInChannel channel = new();
 	CoreWebView2? core;
 	WebViewBridge? bridge;
-	IPiChannel? channel;
 	SafeAreas? areas;
 	/// <summary>The owner link to load once the safe areas are in place; none once loaded.</summary>
 	Uri? pending;
@@ -56,7 +57,10 @@ sealed class PageHost
 		{
 			var ready = await environment;
 			if (closed.IsCancellationRequested) return;
-			await View.EnsureCoreWebView2Async(ready);
+			// The Pi's own profile in the app's user data folder: no Pi receives another's cookies (PiProfile).
+			var options = ready.CreateCoreWebView2ControllerOptions();
+			options.ProfileName = PiProfile.Name(channel.Key);
+			await View.EnsureCoreWebView2Async(ready, options);
 		}
 		catch (Exception) when (closed.IsCancellationRequested)
 		{
@@ -72,7 +76,7 @@ sealed class PageHost
 		core.Settings.IsStatusBarEnabled = false;
 		bridge = new WebViewBridge(core);
 		if (areas is not null) bridge.Update(areas);
-		channel = ChannelFor(core);
+		channel.Serve(core);
 		core.NavigationStarting += OnNavigationStarting;
 		core.NewWindowRequested += OnNewWindowRequested;
 		core.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
@@ -82,9 +86,6 @@ sealed class PageHost
 		core.ProcessFailed += OnProcessFailed;
 		SignIn();
 	}
-
-	/// <summary>The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.</summary>
-	static IPiChannel ChannelFor(CoreWebView2 core) => new StandInChannel(core);
 
 	/// <summary>The window's safe areas changed: to the page, and the owner link loaded if it waited for them.</summary>
 	public void Update(SafeAreas areas)
@@ -122,7 +123,7 @@ sealed class PageHost
 		{
 			try
 			{
-				found = await channel!.ConnectAsync(closed.Token);
+				found = await channel.ConnectAsync(closed.Token);
 				break;
 			}
 			catch (OperationCanceledException)

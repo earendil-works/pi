@@ -12,6 +12,12 @@ public sealed record PiConnection(Uri Origin, Uri OwnerLink);
 /// <summary>The channel to the Pi the app shows.</summary>
 public interface IPiChannel
 {
+	/// <summary>
+	/// The key of the Pi's WebView2 profile (PiProfile), known before the Pi answers and the same in every run: its id once
+	/// readable (ERNDL-1088), until then its data directory's real path.
+	/// </summary>
+	string Key { get; }
+
 	/// <summary>The Pi's address and a fresh owner link; throws while no Pi answers (the app asks again).</summary>
 	Task<PiConnection> ConnectAsync(CancellationToken cancellation);
 }

@@ -41,6 +41,15 @@ sealed partial class PiApp : IDisposable
 	/// <summary>The app at <c>PI_APP</c>, launched; its window found.</summary>
 	public static PiApp Launch() => new(Application.Launch(Executable));
 
+	/// <summary>The app at <c>PI_APP</c>, launched with WebView2's user data in <paramref name="folder"/> (WebView2's own
+	/// variable, which overrides the app's folder); its window found.</summary>
+	public static PiApp LaunchWithWebViewData(string folder)
+	{
+		var start = new ProcessStartInfo(Executable) { UseShellExecute = false };
+		start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = folder;
+		return new(Application.Launch(start));
+	}
+
 	/// <summary>The app running as <paramref name="process"/>, once it has a window.</summary>
 	public static PiApp Attach(Process process) => new(Application.Attach(process));
 

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The app as a person uses it, through UI Automation (FlaUI) and Windows' own input and hit tests. Runs in the
-       desktop session (`tools/vm ui-test`), on the app `PI_APP` names. -->
+  <!-- The app as a person uses it, through UI Automation (FlaUI) and Windows' own input and hit tests, and WebView2's
+       profiles as the app uses them. Runs in the desktop session (`tools/vm ui-test`), on the app `PI_APP` names. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
@@ -9,16 +9,23 @@
     <IsPackable>false</IsPackable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- A thread with a message loop for WebView2 in ProfileTests. -->
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.3" />
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageReference Include="System.Management" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pi.Core\Pi.Core.csproj" />
+    <!-- The app's real-path rule, tested here: it needs Windows, Pi.Core.Tests runs anywhere. -->
+    <Compile Include="..\Pi\PiDataDirectory.cs" Link="PiDataDirectory.cs" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <!-- WinForms is here only for ProfileTests' message loop; its Application must not shadow FlaUI's. -->
+    <Using Remove="System.Windows.Forms" />
   </ItemGroup>
 </Project>

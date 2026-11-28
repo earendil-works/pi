@@ -8,7 +8,7 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 **For now the Pi is a stand-in.** p3 refuses to start on Windows until its command channel is safe there (ERNDL-1059),
 so the app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by `Pi/StandInChannel.cs` in place of
 p3's command channel. The page speaks the host bridge as p3's page does and shows what it got. Once p3 runs on Windows,
-a named-pipe client takes the stand-in's place in `PageHost.ChannelFor`.
+a named-pipe client takes the stand-in's place as `PageHost`'s channel.
 
 ## Build, run and test from a Mac
 
@@ -58,6 +58,9 @@ far.
     also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs);
   - a frame inside the page gets no `window.piHost` and what it posts changes nothing;
   - after the page's or WebView2's browser process ended, the window shows a new document;
+  - each Pi has its own WebView2 profile: two keys are two cookie stores (also for two Pis on 127.0.0.1 on different
+    ports), a key finds its cookies again in a later run, the key is the data directory's real path (a junction to it is
+    the same key), and the app opens the stand-in's profile (in a user data folder of the test's own);
   - nothing flashes in another colour while the page loads, light and dark: points of the window read from the screen
     from the moment it is on screen.
   The tests change Windows settings for their run (light or dark, animation effects, text size) and put them back; a
@@ -85,12 +88,14 @@ far.
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
   bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), the window's caption
   (`CaptionRegions.cs`), when the page is shown (`PageCover.cs`), where a link goes (`PageNavigation.cs`), the channel to
-  the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`) and the page's background colour (`PageBackground.cs`).
+  the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`) and the page's
+  background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring (in the page's CSS pixels: DIPs over
   the text scale), the caption regions, the theme, full screen. `PageHost.cs` is one web view and what lives with it:
   the channel and the sign-in, the cover's state, the navigation, message and process events. `WebViewBridge.cs` makes
   the host bridge's calls into WebView2, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame,
   `FullScreenKey.cs` is F11, `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits,
+  `PiDataDirectory.cs` a Pi's data directory by its real path (its profile's key until the Pi's id is readable),
   `StandInChannel.cs` and `StandIn/` the stand-in Pi, `Assets/Pi.ico` the icon.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
@@ -98,7 +103,10 @@ far.
 - `Pi.UITests/`: the UI tests and their driver (`PiApp.cs`).
 - `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), Windows input by hand (`input.ps1`; the
   UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`).
-- The app's data, WebView2's profile among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development build never
-  shares an installed app's (`Earendil.Pi`).
+- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development
+  build never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner,
+  2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path until its id is readable
+  (ERNDL-1088), so no Pi receives another's cookies; as the macOS app's website data store per Pi. A build from before
+  this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).
