@@ -3860,7 +3860,11 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   queue between commits (a turn there starts a new commit group), a window's first load outside it (an export that
   holds the queue must not keep a list from opening); a named query is known by its object, the member that exposes
   it and its name; `more` rejects when its rows cannot be shown (a failed run, a row the mapping cannot read, a new
-  target's failed first run).
+  target's failed first run). Round 5: the identity is the path the reader got the query through (provider, reference
+  member, name, compared one by one, never a joined text or a shared declaration's mutated name); the kept end and
+  the requests it served are one checkpoint taken once the rows are shown; a `more` asked of a pending window is its
+  first run's; a `more` on a failed list with an end still asks; refused arguments reject waiting calls; a closed
+  window's queued `more` keeps nothing.
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

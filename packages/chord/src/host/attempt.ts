@@ -217,11 +217,12 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	 * A list a screen loads more of (slice 14 §4): the rows of a named query from the start of its order through the
 	 * list's end, `options.first` rows at first and that many more per `more`, all of them once none follows. Loaded
 	 * rows stay live, rows that arrive in front of the end join, and a list that shows everything takes every row that
-	 * arrives. `more` resolves once the list shows the rows it asked for (or switched to other arguments), and rejects
-	 * with the error of a run that failed meanwhile, or a row the mapping cannot read (the request stays: the healing
-	 * run takes it, and a `more` after a rejected one loads both pages). `name` is the
-	 * list's within this object: its end survives a reload by it. One source, `[[namedQuery, args]]`; `args` may be a
-	 * watchable of the arguments (other arguments start with a first page).
+	 * arrives. `more` resolves once the list shows the rows it asked for (or switched to other arguments); while it
+	 * waits, a failure of the list (a failed run, a row the mapping cannot read, refused arguments) rejects it and its
+	 * request stays for the run that heals the list (a `more` after a rejected one loads both pages); on a failed list
+	 * without an end it rejects at once. `name` is the list's within this object: its end survives a reload by it. One
+	 * source, `[[namedQuery, args]]`; `args` may be a watchable of the arguments (other arguments start with a first
+	 * page).
 	 */
 	list<T, A>(
 		name: string,

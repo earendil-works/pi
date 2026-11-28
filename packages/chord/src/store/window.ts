@@ -45,8 +45,9 @@ export type WindowRun = { readonly rows: readonly StoredRead[]; readonly state: 
 const ALL = -1;
 
 /**
- * One run of a window on `reader`: a first page (`before` undefined), else the rows through `before`'s end and
- * `first` rows behind it per `more` asked since (`mores`), one more each as the witness that the order goes on.
+ * One run of a window on `reader`: a first page (`before` undefined) and `first` rows more per `more` asked of it,
+ * else the rows through `before`'s end and `first` rows behind it per `more` asked since (`mores`); one row more as
+ * the witness that the order goes on.
  */
 export async function runWindow(
 	plan: ReadPlan,
@@ -57,9 +58,11 @@ export async function runWindow(
 	metrics: ReturnType<typeof chordMetrics>,
 ): Promise<WindowRun> {
 	if (before === undefined) {
-		const rows = await select(plan, { limit: first + 1 }, reader, metrics);
-		if (rows.length <= first) return { rows, state: { end: undefined, mores } };
-		rows.length = first;
+		// A first page, and the pages asked of it before it ran (a `more` asked of a window still opening).
+		const pages = (mores + 1) * first;
+		const rows = await select(plan, { limit: pages + 1 }, reader, metrics);
+		if (rows.length <= pages) return { rows, state: { end: undefined, mores } };
+		rows.length = pages;
 		return { rows, state: { end: positionOf(plan, rows.at(-1)!), mores } };
 	}
 	const range = before.end === undefined ? { limit: ALL } : { through: before.end, limit: ALL };

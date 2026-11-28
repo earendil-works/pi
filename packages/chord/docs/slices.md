@@ -476,9 +476,9 @@ Left by the first part itself:
   its last good run left it, its adopted rows and its group's last good state are fields of the generic `Read` beside
   the registration and skip-test state. With that one window per target, its own class (the window's progress)
   beside `Read`, taken along across registrations.
-- **An unexposed named query is known by its name** (ERNDL-1177 round 4): a list keeps its end by its named query's
-  identity, its object, the `queries` member that exposes it and its name; a query no member exposes is its object's
-  and its name, so two such queries of one name in one object share an end. The case: such a pair read by lists.
+- **An object's own named query is known by its name** (ERNDL-1177 rounds 4 and 5): a list keeps its end by the path
+  its reader got its query through (provider, reference member, name); a query its own object reads has no member,
+  so two of one name in one object (two `self.queries` calls) share an end. The case: such a pair read by lists.
 - **A failed migration's held reads** keep their rows and stay held; §5 asks for `failed unavailable` ("table X is
   not ready") with the rows as last values. The case: a screen that must say why it is stale.
 - **Staging knows a recorded handle as a table, a named query of the object, or anything else.** A table given to

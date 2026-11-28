@@ -1772,23 +1772,29 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   rows behind the end and one witness, appended to the rows the window has; a commit queued before it that takes the
   request leaves it nothing to read. A window's first load (a first page, a restore through a kept end) extends
   nothing and runs outside the queue, as other reads do: until it has a result, every commit over the window's tables
-  runs the window, and that run's adoption drops a load that read before it. `more` resolves once a run took its
-  request (or the list switched to a first page or ended); it rejects with a failed run's error when the list fails
-  while it waits (a mapping that throws on a loaded row included; a call waiting for a new target whose first run
-  fails too), and the request stays: the run that heals the list takes it, and a `more` after a rejected one loads
-  both pages. A `more`'s load and the commits queued after it keep their order: a turn in line starts a new commit
-  group. A window's loads end with it, also when its provider retires (its query's close): a load that fails late is
-  aborted, no failure of the store.
+  runs the window, and that run's adoption drops a load that read before it. `more` resolves once the list shows the
+  rows it asked for (or switched to other arguments or ended). A `more` asked while a new window is pending is that
+  window's: its first run reads a first page and a page per such request. When the list fails while a call waits (a
+  failed run, a row the mapping cannot read, a new target's failed first run, arguments the provider refuses), the
+  call rejects with the failure and its request stays: the run that heals the list takes it, and a `more` after a
+  rejected one loads both pages. A call on a failed list that has an end asks too (rejecting only if the list is still
+  failed when its page would be shown); one on a failed list without an end rejects at once and asks nothing. The end
+  the object keeps and the requests served by it are one checkpoint, taken once the list shows the rows (a page whose
+  rows cannot be mapped moves neither). A `more`'s load and the commits queued after it keep their order: a turn in
+  line starts a new commit group. A window's loads end with it, also when its provider retires (its query's close): a
+  load that fails late is aborted, no failure of the store.
 - **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
   old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
-  (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's
-  object, of its provider, or a change of a column set's binding the query names opens the window through the kept
-  end, exactly, and switches in one frame (a `more` called while such a switch is pending or the provider restarts
-  waits and loads behind the rows the list shows next). The kept end names the named query by its identity (its
-  object, the `queries` member that exposes it, its name; one no member exposes: its object and name): another query of
-  the same table, order and arguments, of another member too, opens a first page; declarations reordered keep it. A failed run fails the list until
-  a run succeeds, and that run reads through where the last good run left the window (its end and the requests it
-  took): no loaded row leaves for a failure; arguments the builder refuses fail it until arguments build again.
+  (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's object,
+  of its provider, or a change of a column set's binding the query names opens the window through the kept end,
+  exactly, and switches in one frame (a `more` called while such a switch is pending or the provider restarts waits
+  and loads behind the rows the list shows next). The kept end names the named query by the path the list's reader got
+  it through, three fields compared one by one: the provider object, the reference's `queries` member (none for an
+  object's own query read there) and the query's name. Another query of the same table, order and arguments, another
+  member exposing the same declaration, opens a first page; declarations reordered keep it. A failed run fails the
+  list until a run succeeds, and that run reads through where the last good run left the window (its end and the
+  requests it took): no loaded row leaves for a failure; arguments the builder refuses fail it until arguments build
+  again.
 - One list object per screen (a remote object with the screen's own id in its params); a re-hold sends everything it
   has loaded. A keyed document's keys still have no live list. Lists over several named queries merged into one,
   windows shared by readers of the same target (ERNDL-1176) and frames built from the applied rows are carry-over

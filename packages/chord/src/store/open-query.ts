@@ -134,6 +134,8 @@ export class OpenRead implements RunSink {
 	#read: Read | undefined;
 	/** The last registered read while its plan does not compile: the next one takes over its window's progress. */
 	#last: Read | undefined;
+	/** Its window's `extend` waiting for or in its turn, until it settled or the read closed. */
+	#turn: ExtendTurn | undefined;
 	#closed: boolean;
 	/** Counts its adoptions and registrations: a first run that either overtook is dropped. */
 	#generation = 0;
@@ -242,9 +244,24 @@ export class OpenRead implements RunSink {
 	 */
 	extend(context: Context): Promise<ReadRun | undefined> {
 		if (this.#closed || this.held) return Promise.resolve(undefined);
-		return this.#query.site.store.inLine(() =>
-			this.#read?.asked === true ? this.#run(context) : Promise.resolve(undefined),
-		);
+		// The queued work holds its read only through its turn, which `close` empties and settles: a closed window's turn
+		// still waiting behind an export keeps neither the window nor its rows, nor its context, and its waiter goes on.
+		const turn: ExtendTurn = { read: this, context, done: Promise.withResolvers() };
+		this.#turn = turn;
+		this.#query.site.store
+			.inLine(async () => {
+				const { read, context: under } = turn;
+				turn.done.resolve(read === undefined ? undefined : await read.#extended(turn, under!));
+			})
+			.catch((error: unknown) => turn.done.reject(error));
+		return turn.done.promise;
+	}
+
+	/** `turn`'s run, at its turn: only while its window still asks for more than its runs took. */
+	async #extended(turn: ExtendTurn, context: Context): Promise<ReadRun | undefined> {
+		const run = this.#read?.asked === true ? await this.#run(context) : undefined;
+		if (this.#turn === turn) this.#turn = undefined;
+		return run;
 	}
 
 	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
@@ -270,5 +287,21 @@ export class OpenRead implements RunSink {
 		this.#read = undefined;
 		this.#last = undefined;
 		this.#query.forget(this);
+		const turn = this.#turn;
+		this.#turn = undefined;
+		if (turn === undefined) return;
+		turn.read = undefined;
+		turn.context = undefined;
+		turn.done.resolve(undefined);
 	}
 }
+
+/**
+ * A window's `extend` waiting for its turn in the commit queue: its read and context until it ran or its read closed
+ * (`undefined` then: the turn does nothing), and what its caller awaits.
+ */
+type ExtendTurn = {
+	read: OpenRead | undefined;
+	context: Context | undefined;
+	readonly done: PromiseWithResolvers<ReadRun | undefined>;
+};

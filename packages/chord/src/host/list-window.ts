@@ -8,7 +8,7 @@ import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts"
 import type { ReadRun } from "../store/read.ts";
 import type { Position, StoredRead } from "../store/read-plan.ts";
 import type { WindowFrom } from "../store/window.ts";
-import type { NamedTarget } from "./named-query.ts";
+import type { NamedTarget, QueryIdentity } from "./named-query.ts";
 
 /** Who a window tells: its list. */
 export type WindowOwner = {
@@ -21,6 +21,8 @@ export type WindowOwner = {
 /** The window of a list for one target (a query and its arguments). */
 export class ListWindow {
 	readonly target: NamedTarget;
+	/** Which named query it reads (the path its list's reader got it through). */
+	readonly query: QueryIdentity;
 	readonly #query: OpenQuery;
 	readonly #first: number;
 	readonly #owner: WindowOwner;
@@ -38,8 +40,16 @@ export class ListWindow {
 	/** Set while a load runs (`#load`): a request or an adoption meanwhile loads again after it, not beside it. */
 	#loading = false;
 
-	constructor(site: ReadSite, target: NamedTarget, first: number, owner: WindowOwner, context: Context) {
+	constructor(
+		site: ReadSite,
+		target: NamedTarget,
+		query: QueryIdentity,
+		first: number,
+		owner: WindowOwner,
+		context: Context,
+	) {
 		this.target = target;
+		this.query = query;
 		// Closed by its list, or under it when its provider retires: either way its loads end.
 		const queryOwner = { rebound: () => owner.rebound(), closed: () => this.#cancel.abort() };
 		this.#query = new OpenQuery(site, target.spec, "rows", queryOwner, context);
@@ -141,6 +151,8 @@ export class ListWindow {
 			this.#read?.forget();
 		}
 		this.#owner.adopted();
+		// A request asked while this run read (a `more` asked of a window still opening): loaded after it.
+		if (run.kind === "rows" && this.#read?.asked === true) void this.#load();
 	}
 }
 

@@ -33,10 +33,21 @@ export type QueriesOptions<R, T> = {
 	readonly partnerReads?: readonly string[];
 };
 
+/**
+ * Which named query a reader reads, by the path it got it through (a list keeps its end by it): the provider object,
+ * the `queries` member of the reference it read it through (`undefined`: its object's own declaration, read there), and
+ * the query's name. Compared field by field: another member, or the same declaration through another member, is
+ * another query.
+ */
+export type QueryIdentity = { readonly provider: string; readonly member: string | undefined; readonly name: string };
+
 /** A named query as readers hold it: its owner's declaration, or a reference's member. */
 export abstract class NamedQueryHandle {
 	/** The query in errors and reports: its name, with its member for a reference's. */
 	abstract readonly label: string;
+
+	/** Which query it is, by the path its reader got it through (`QueryIdentity`); asked while the provider is live. */
+	abstract identity(): QueryIdentity;
 
 	/** The provider's declaration; throws while the provider is not live (a reference's state says why). */
 	abstract provided(): OwnQuery;
@@ -63,12 +74,6 @@ const NEVER_MOVES = (): void => {};
  */
 export class OwnQuery extends NamedQueryHandle {
 	readonly label: string;
-	/**
-	 * What tells it from every other named query of its object across its attempts (`NamedTarget.named`, by which a
-	 * list keeps its end): its object, the `queries` member that exposes it and its name, as the member check names
-	 * it; one no member exposes is its object's and its name.
-	 */
-	#identity: string;
 	readonly handle: TableHandle;
 	readonly #builder: (args: unknown) => unknown;
 	readonly #projection: Projection;
@@ -94,7 +99,6 @@ export class OwnQuery extends NamedQueryHandle {
 	) {
 		super();
 		this.label = `${owner}: query "${name}"`;
-		this.#identity = this.label;
 		this.#owner = owner;
 		this.#name = name;
 		this.handle = handle;
@@ -107,17 +111,9 @@ export class OwnQuery extends NamedQueryHandle {
 		this.#args = args;
 	}
 
-	/** Its identity: its object, the member that exposes it and its name (see `#identity`). */
-	get identity(): string {
-		return this.#identity;
-	}
-
-	/**
-	 * `queries` member `member` exposes it (the member check): its identity names the member, not where its factory
-	 * declared it, so declarations reordered by a reload keep it and another member's query of its name is another.
-	 */
-	exposedAs(member: string): void {
-		this.#identity = `${this.#owner}: query "${member}.${this.#name}"`;
+	/** Read by its own object: that object and its name (no member: no reference's path). */
+	identity(): QueryIdentity {
+		return { provider: this.#owner, member: undefined, name: this.#name };
 	}
 
 	/** Whether its arguments have a schema: its own, or the contract's. */
@@ -203,11 +199,8 @@ export class OwnQuery extends NamedQueryHandle {
 	}
 }
 
-/**
- * What a named query's reader reads: a target shared by its arguments, of the named query `named` (its declaration's
- * identity: the same across its provider's attempts, another for another query).
- */
-export type NamedTarget = LiveTarget & { readonly sharing: Sharing; readonly named: string };
+/** What a named query's reader reads: a target shared by its arguments. */
+export type NamedTarget = LiveTarget & { readonly sharing: Sharing };
 
 /**
  * What a live read of a named query reads: the query built for its arguments, kept open as its own spec and shared
@@ -222,7 +215,6 @@ class OwnTarget implements NamedTarget, QuerySpec, Sharing {
 	readonly shapes: ShapeSlot;
 	readonly shared: SharedReads;
 	readonly args: string;
-	readonly named: string;
 	readonly #own: OwnQuery;
 
 	constructor(
@@ -241,7 +233,6 @@ class OwnTarget implements NamedTarget, QuerySpec, Sharing {
 		this.shapes = shapes;
 		this.shared = shared;
 		this.args = args;
-		this.named = own.identity;
 	}
 
 	/** It is its own spec. */
@@ -342,6 +333,11 @@ export class ReferenceQuery extends NamedQueryHandle {
 	/** Built when asked: only error paths and reports read it (slice 15 §5). */
 	get label(): string {
 		return `${this.#binding.label}: query "${this.#member}.${this.#name}"`;
+	}
+
+	/** Its provider (the reference's object), the member and its name. */
+	identity(): QueryIdentity {
+		return { provider: this.#binding.label, member: this.#member, name: this.#name };
 	}
 
 	provided(): OwnQuery {

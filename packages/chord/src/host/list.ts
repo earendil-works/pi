@@ -5,6 +5,7 @@
 // moves the end `first` rows on. The object keeps the end across its attempts.
 
 import { awaitWithContext, type Context } from "../context/index.ts";
+import type { JsonValue } from "../json.ts";
 import { type FramedOwner, FramedSource } from "../state/internal.ts";
 import { DecodedRows } from "../store/decoded-rows.ts";
 import type { ReadSite } from "../store/open-query.ts";
@@ -12,7 +13,7 @@ import type { Position } from "../store/read-plan.ts";
 import type { Order } from "../store/sql.ts";
 import type { WindowFrom } from "../store/window.ts";
 import { ListWindow } from "./list-window.ts";
-import type { NamedTarget } from "./named-query.ts";
+import type { NamedQueryHandle, NamedTarget, QueryIdentity } from "./named-query.ts";
 import type { Reading } from "./query-reader.ts";
 
 /** What `self.list` takes besides its name and sources. */
@@ -23,14 +24,15 @@ export type ListOptions = {
 
 /**
  * What an object keeps of a list across its attempts (a reload, a restart): nothing before its first value, else its
- * end (`undefined`: it showed the whole order), and what the end is a position of: the named query (by its
- * declaration's label), its table, the order and the arguments' canonical JSON. It goes with the object.
+ * end (`undefined`: it showed the whole order), and what the end is a position of: the named query (by the path its
+ * reader got it through, `QueryIdentity`), its table, the order and the arguments' canonical JSON. It goes with the
+ * object.
  */
 export type ListMemory =
 	| { readonly kind: "none" }
 	| {
 			readonly kind: "kept";
-			readonly named: string;
+			readonly query: QueryIdentity;
 			readonly table: string;
 			readonly order: Order;
 			readonly args: string;
@@ -69,9 +71,19 @@ export class List extends FramedSource implements Reading {
 	/** The number of the first request in `#waiting`: they are in order. */
 	#firstWaiting = 0;
 
-	constructor(site: ReadSite, owner: FramedOwner, first: number, kept: { memory: ListMemory }) {
+	/** The named query it reads, as its reader holds it: which query that is (`QueryIdentity`). */
+	readonly #handle: NamedQueryHandle;
+
+	constructor(
+		site: ReadSite,
+		owner: FramedOwner,
+		handle: NamedQueryHandle,
+		first: number,
+		kept: { memory: ListMemory },
+	) {
 		super(site.batch, owner);
 		this.#site = site;
+		this.#handle = handle;
 		this.#first = first;
 		this.#kept = kept;
 	}
@@ -86,10 +98,12 @@ export class List extends FramedSource implements Reading {
 		if (this.detached) return Promise.resolve();
 		this.#next?.close();
 		const owner = { adopted: () => this.#adopted(window), rebound: () => this.#rebound(window) };
-		const window: ListWindow = new ListWindow(this.#site, target, this.#first, owner, context);
+		// Which query it reads now: its provider is live (a target was built).
+		const query = this.#handle.identity();
+		const window: ListWindow = new ListWindow(this.#site, target, query, this.#first, owner, context);
 		this.#next = window;
 		const memory = this.#kept.memory;
-		const same = memory.kind === "kept" && sameTarget(memory, target);
+		const same = memory.kind === "kept" && sameTarget(memory, target, query);
 		// A first page drops the requests asked of the old one: there is nothing of it to extend.
 		if (!same) this.#serve(this.#requested);
 		this.#nextBase = this.#served;
@@ -104,6 +118,8 @@ export class List extends FramedSource implements Reading {
 	 */
 	fail(error: unknown, context: Context): void {
 		if (this.detached) return;
+		// Its rows are not shown: the `more` calls waiting reject with the failure (a later one too, `more`).
+		this.#reject(error);
 		this.#close();
 		this.batch.within(() => this.failWith(error), context);
 	}
@@ -115,28 +131,29 @@ export class List extends FramedSource implements Reading {
 	}
 
 	/**
-	 * Loads `first` rows more behind the end and resolves once a run took the request; a run that fails meanwhile
-	 * rejects it (the request stays for the run that heals the list). Calls run one at a time. A call waits while the
-	 * list is about to show
-	 * another window, and loads behind that: while one is pending (new arguments, a changed binding; it may not have
-	 * run yet: a table it reads is held) and while the provider restarts (its query is closed, its successor's not
-	 * read yet: nothing is read with the old code's statement). The caller's wait ends with `context`; the load goes
-	 * on.
+	 * Asks for `first` rows more behind the end and resolves once the list shows them (or switched to other arguments,
+	 * or ended). A list that failed with nothing to extend (no end) rejects with its error at once and keeps no request;
+	 * a call waiting when the list fails, or asking of a failed list that has an end, rejects with the failure while its
+	 * request stays: the run that heals the list takes it. A call asked while a new window is pending (other
+	 * arguments, a changed binding) is that window's: its first run takes it. Calls run one at a time. The caller's
+	 * wait ends with `context`; the load goes on.
 	 */
 	more(context: Context): Promise<null> {
 		const loaded = this.#loading.then(async () => {
-			while (this.#next !== undefined || this.#current?.retired === true) await this.#switched.promise;
-			const window = this.#current;
-			// A list that failed shows no rows to extend (a new target's first run that failed: no exhaustion either).
-			if (window?.failure !== undefined) throw window.failure.error;
-			// Without an end there is nothing more to load.
-			if (window?.moreAfter !== true) return null;
+			const window = this.#next ?? this.#current;
+			const failure = this.failure;
+			if (this.#next === undefined && window?.moreAfter !== true) {
+				// Nothing to extend: no end (a list that shows everything, or one whose rows failed before it had an end).
+				if (failure !== undefined) throw failure.error;
+				return null;
+			}
 			const taken = Promise.withResolvers<void>();
 			if (this.#waiting === undefined || this.#waiting.length === 0) this.#firstWaiting = this.#requested + 1;
 			this.#waiting ??= [];
 			this.#waiting.push(taken);
 			this.#requested++;
-			window.more();
+			// A window whose provider retired asks nothing of its closed query: its successor opens with the request.
+			if (window !== undefined && !window.retired) window.more();
 			await taken.promise;
 			return null;
 		});
@@ -219,41 +236,53 @@ export class List extends FramedSource implements Reading {
 			return;
 		}
 		const { target } = window;
-		const memory = this.#kept.memory;
-		// A new memory only when it changed: most runs keep the end they had.
-		if (memory.kind !== "kept" || memory.end !== window.end || !sameTarget(memory, target)) {
-			const { spec } = target;
-			this.#kept.memory = {
-				kind: "kept",
-				named: target.named,
-				table: spec.table,
-				order: spec.query.order,
-				args: target.sharing.args,
-				end: window.end,
-			};
-		}
+		let rows: JsonValue[];
 		try {
-			const rows = this.#rows.decode(window.rows(), target, window.context);
-			this.set({ rows, moreAfter: window.moreAfter });
+			rows = this.#rows.decode(window.rows(), target, window.context);
 		} catch (error) {
-			// Rows it cannot show (a mapping that throws on a loaded row): the `more` calls waiting were not served.
+			// Rows it cannot show (a mapping that throws on a loaded row): the `more` calls waiting were not served, and
+			// the object keeps the end it showed last (with the requests served then).
 			this.#reject(error);
 			this.failWith(error);
 			return;
 		}
-		// Served once the list shows the rows: a request a run took is not shown before its rows are decoded.
+		this.set({ rows, moreAfter: window.moreAfter });
+		// One checkpoint, once the list shows the rows: the end the object keeps and the requests served by it.
+		this.#keep(window);
 		this.#serve(this.#currentBase + window.took);
+	}
+
+	/** Keeps `window`'s end as what the object restores; a new memory only when it changed (most runs keep the end). */
+	#keep(window: ListWindow): void {
+		const { target, query } = window;
+		const memory = this.#kept.memory;
+		if (memory.kind === "kept" && memory.end === window.end && sameTarget(memory, target, query)) return;
+		const { spec } = target;
+		this.#kept.memory = {
+			kind: "kept",
+			query,
+			table: spec.table,
+			order: spec.query.order,
+			args: target.sharing.args,
+			end: window.end,
+		};
 	}
 }
 
 /**
- * Whether the end `memory` kept is a position of `target`: the same named query, table, order and arguments. A
- * window of it opens from that end, one of another target at a first page.
+ * Whether the end `memory` kept is a position of `target`, read as `named`: the same named query (provider, member and
+ * name), table, order and arguments. A window of it opens from that end, one of another target at a first page.
  */
-function sameTarget(memory: Extract<ListMemory, { readonly kind: "kept" }>, target: NamedTarget): boolean {
+function sameTarget(
+	memory: Extract<ListMemory, { readonly kind: "kept" }>,
+	target: NamedTarget,
+	named: QueryIdentity,
+): boolean {
 	const { table, query } = target.spec;
 	return (
-		memory.named === target.named &&
+		memory.query.provider === named.provider &&
+		memory.query.member === named.member &&
+		memory.query.name === named.name &&
 		memory.table === table &&
 		memory.args === target.sharing.args &&
 		memory.order.direction === query.order.direction &&

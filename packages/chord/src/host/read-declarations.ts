@@ -211,7 +211,7 @@ export function listReader(
 	memory: { memory: ListMemory },
 ): { readonly reader: Reader; readonly list: List } {
 	const given = givenQuery(at, `list "${name}"`, source[0], source[1]);
-	const list = new List(at.site, new ReaderOwner(at, given), first, memory);
+	const list = new List(at.site, new ReaderOwner(at, given), given.handle, first, memory);
 	return { reader: new Reader(given, list, at.wake), list };
 }
 
