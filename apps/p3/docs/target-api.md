@@ -6,8 +6,8 @@ follows [ERNDL-724 Code mode and tools](https://linear.app/earendil/issue/ERNDL-
 
 **Decisions:** 144 to 159 with Mario on 2026-11-27 (`things-decisions.md`), the main
 session's 160, 161 and 164 on points the reviews left open, Mario's 162, 163, 165 and 166 of 2026-11-28, which win
-where they differ, and the main session's 167 closing the tutorial's gaps. Numbers appear below only where a builder
-needs to look one up.
+where they differ, the main session's 167 closing the tutorial's gaps, and Mario's 168 (an agent's Make ceiling).
+Numbers appear below only where a builder needs to look one up.
 
 Contents:
 1. The model in one page
@@ -415,7 +415,7 @@ the worker stops. No part reaches the worker runtime itself.
 | Member | Meaning |
 |---|---|
 | `session`, `workspace` | the session's id, and the workspace the agent holds its things in (today the same id; don't rely on it) |
-| `makes`, `make(Kind, { familyMember?, name, input, without? }, ctx)` | what the agent may make in the session, and making it (section 8). Answers `{ kind: "held", thing, held }` once the new thing is in the published held list, or `{ kind: "notHeld", thing, why }` at once when the commit's answer shows the agent won't hold it (`why`: `"withheld"`, a ✕ for agents above; `"noAgentTicks"`, the kind gives agents nothing). A tool never waits for the held list itself; the make never asks to repeat a committed make |
+| `makes`, `make(Kind, { familyMember?, name, input, without? }, ctx)` | what the agent may make in the session, and making it (section 8). Answers `{ thing, held }`, `held` being the new `HeldThing`, once the thing is in the published held list; a make the agent couldn't hold is refused like any other (section 8), so there is no "made but not held" answer. A tool never waits for the held list itself; the make never asks to repeat a committed make |
 | `hold(Contract, params, ctx)` | a session-scoped object (`SessionModels`), held as the session's worker for the worker's life (above) |
 | `request(args, api, ctx)` | ask people for a thing (section 13, step 5); the reply goes to the calling conversation |
 | `things(Kind)` | the held things of another kind, `readonly HeldThing<Kind>[]`, as of the last published list (synchronous): the machine part reaches the session's agent thing with it |
@@ -623,15 +623,19 @@ function mayMake(makes: Makes, Kind: ThingKind, familyMember?: FamilyMember): bo
 `makes` is what the caller may make here: their exact `@make:<kind>/<familyMember>`, `@make:<kind>` and `@make:*`
 ticks, minus what is withheld (a withheld family member under a wildcard drops only it), capped by the kind's and each
 family member's `makers`, without workspace family members in a leaf, without family members that can't be made
-(`things.pi`) or aren't installed, and without those whose `madeIn` doesn't list this workspace's family member.
+(`things.pi`) or aren't installed, and without those whose `madeIn` doesn't list this workspace's family member. For an
+agent, `makes` also holds only kinds that give agents at least one tick (a tick `for: "agents"` or `"all"`; decision
+168): an agent never makes a thing it couldn't hold.
 
 `make` accepts only a pair `makes` offers at its commit and checks the input against its schema on the server. After
 `created` awaited it checks again: the caller still present with Make, the parent still there, the family member still
-installed. One shape and answer on every host:
+installed. For an agent maker it also checks, in the commit, that the agent would be let in on the new thing (a kind
+with agents ticks, not all of them withheld for agents here or above); otherwise the make is refused with an ordinary
+`forbidden`, and nothing is made. One shape and answer on every host:
 
 ```ts
 make(Kind, { familyMember?, name, input, without? }, ctx)   // familyMember: a family member's token; a defineThing kind has none
-  → { thing }                                                 // the worker: held or not, and why (section 6)
+  → { thing }                                                 // the worker adds `held`, the new HeldThing (section 6)
 ```
 
 | Host | Call |
