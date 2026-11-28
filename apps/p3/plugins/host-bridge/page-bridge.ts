@@ -1,0 +1,117 @@
+// The page's side of the host bridge (`bridge.ts`), one per page while this plugin is loaded. In a browser (no
+// `window.piHost`) it does nothing and the page stays as it is. In an app it applies the first safe areas before the
+// page's first render (it starts with the page's host-lifetime objects, which the page renders after), applies every
+// change the app sends, tells the app where its controls are in the titlebar area, and, once the page has rendered and
+// that frame was painted, its controls and then that it rendered (the app shows the page only then: no flash). A
+// malformed value from the app is ignored and reported: the page keeps the values it had.
+
+import {
+	BACKGROUND_CONTEXT,
+	checkValue,
+	contribute,
+	type FacetHost,
+	type P3Principal,
+	reportError,
+} from "@earendil-works/p3/v1";
+import { HANDLER, HOST_EVENT, HostMessage, type PageMessage, SafeAreas } from "./bridge.ts";
+import { TitlebarControls } from "./controls.ts";
+import { applySafeAreas, emulateOverlay, type Overlay } from "./safe-areas.ts";
+
+/** Serves the page's side of the host bridge on `host` (Chord's: this page's). */
+export function servePageBridge(host: FacetHost<P3Principal>): void {
+	contribute(host, "host-bridge.page", (self) => {
+		self.open(
+			async () => pageBridge(),
+			(bridge) => bridge?.stop(),
+		);
+	});
+}
+
+/** The page's bridge to its app, or `undefined` in a browser. */
+function pageBridge(): PageBridge | undefined {
+	// A trust boundary: the app's global, or whatever else the page put there.
+	const global = (globalThis as { readonly piHost?: unknown }).piHost;
+	if (typeof global !== "object" || global === null) return undefined;
+	return new PageBridge((global as { readonly safeAreas?: unknown }).safeAreas);
+}
+
+/** The page's bridge to its app: started with the app's first safe areas. */
+class PageBridge {
+	readonly #overlay: Overlay | undefined;
+	readonly #controls: TitlebarControls;
+	readonly #cancelRendered: () => void;
+	readonly #received = (event: Event): void => {
+		const message = (event as CustomEvent<unknown>).detail;
+		const why = checkValue(HostMessage, message);
+		if (why !== undefined) {
+			reportError("host-bridge: a malformed message from the app", why, BACKGROUND_CONTEXT);
+			return;
+		}
+		// Checked against `HostMessage` just now.
+		this.#apply((message as HostMessage).safeAreas);
+	};
+
+	constructor(first: unknown) {
+		this.#overlay = emulateOverlay();
+		this.#controls = new TitlebarControls((controls) => send({ kind: "controls", controls }));
+		addEventListener(HOST_EVENT, this.#received);
+		const why = checkValue(SafeAreas, first);
+		// Checked against `SafeAreas` just now.
+		if (why === undefined) this.#apply(first as SafeAreas);
+		else reportError("host-bridge: malformed first safe areas from the app", why, BACKGROUND_CONTEXT);
+		this.#cancelRendered = afterFirstRender(() => {
+			this.#controls.sampleNow();
+			send({ kind: "rendered" });
+		});
+	}
+
+	/** Stops following the app and the page. */
+	stop(): void {
+		removeEventListener(HOST_EVENT, this.#received);
+		this.#controls.stop();
+		this.#cancelRendered();
+	}
+
+	#apply(areas: SafeAreas): void {
+		this.#controls.setArea(areas.titlebarArea);
+		applySafeAreas(areas, this.#overlay);
+	}
+}
+
+/**
+ * Calls `done` once the page's root has rendered something and the frame with it was painted (at once when it already
+ * had: this plugin applied to a rendered page); the function it returns cancels.
+ */
+function afterFirstRender(done: () => void): () => void {
+	// The base's page template has the root (`src/web/page.tsx`), empty until the page's plugins render.
+	const root = document.getElementById("root")!;
+	let frame = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	// The animation frame runs before its paint; a task queued from it runs after.
+	const afterPaint = () => {
+		frame = requestAnimationFrame(() => {
+			timer = setTimeout(done, 0);
+		});
+	};
+	const observer = new MutationObserver(() => {
+		if (root.firstElementChild === null) return;
+		observer.disconnect();
+		afterPaint();
+	});
+	if (root.firstElementChild !== null) afterPaint();
+	else observer.observe(root, { childList: true });
+	return () => {
+		observer.disconnect();
+		cancelAnimationFrame(frame);
+		clearTimeout(timer);
+	};
+}
+
+/** Sends `message` to the app's handler. */
+function send(message: PageMessage): void {
+	// Feature detection: the app's handler, which WebKit puts there in the app only.
+	const page = globalThis as {
+		readonly webkit?: { readonly messageHandlers?: Record<string, { postMessage(message: unknown): void }> };
+	};
+	page.webkit?.messageHandlers?.[HANDLER]?.postMessage(message);
+}
