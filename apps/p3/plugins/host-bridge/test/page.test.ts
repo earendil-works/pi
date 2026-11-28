@@ -1,13 +1,15 @@
 // The host bridge's page side in Chromium (only when asked: `P3_BROWSER_TESTS=1` with `CHROMIUM_BIN`), on p3's real
 // server with a copy of the built-in plugins the test edits. The test stands in for the app as the macOS app is one: a
 // script that runs before the page's own defines `window.piHost` with the first safe areas and a `piHost` message
-// handler that records what the page sends (each message checked against the wire format); a change is
-// `window.piHost.safeAreas` set and `pi-host` dispatched. It also counts the page's `elementFromPoint` calls.
+// handler (as the Windows app: WebView2's `chrome.webview.postMessage`) that records what the page sends (each message
+// checked against the wire format); a change is `window.piHost.safeAreas` set and `pi-host` dispatched. It also counts
+// the page's `elementFromPoint` calls.
 //
-// In a browser the page is as it is. The first values are applied before the first render, every property from its own
-// value, at the phone's and the desktop's size, light and dark; once the page rendered and that frame was painted it
-// samples and reports its controls, then sends `rendered`; again when the page comes back from the back-forward cache,
-// once the app's current values came. A change updates the properties and the overlay, which fires one
+// In a browser the page is left as it is, also one that defines WebView2's channel. The first values are applied before
+// the first render, every property from its own value, at the phone's and the desktop's size, light and dark; once the
+// page rendered and that frame was painted it samples and reports its controls, then sends `rendered`; in WebView2 (the
+// Windows app) it sends both through `chrome.webview`; again when the page comes back from the back-forward cache, once
+// the app's current values came. A change updates the properties and the overlay, which fires one
 // `geometrychange`. Malformed values, the first or a change, are ignored and reported, the values before them kept. An
 // overlay the page does not let be replaced is reported, the rest works.
 //
@@ -65,12 +67,19 @@ function expected(value: SafeAreas | undefined): Record<string, string> {
 }
 
 /**
+ * How the app's stand-in differs: `webview2`, its handler is WebView2's `chrome.webview` (the Windows app) instead of
+ * WebKit's `webkit.messageHandlers.piHost`; `frozenOverlay`, a `navigator.windowControlsOverlay` the page cannot
+ * replace.
+ */
+type AppOptions = { readonly webview2?: true; readonly frozenOverlay?: true };
+
+/**
  * The app's stand-in, run before the page's scripts: `window.piHost` with `first` (none in a browser), the handler
  * recording the page's messages in `__sent` (for `rendered` also whether the root had a child, a frame after it was
  * painted, and the controls were sampled and reported since, in `__rendered`), and the page's `elementFromPoint` calls
- * counted in `__points`. `frozenOverlay`: a `navigator.windowControlsOverlay` the page cannot replace.
+ * counted in `__points`.
  */
-function appScript(first: unknown, frozenOverlay = false): string {
+function appScript(first: unknown, options: AppOptions = {}): string {
 	return `(() => {
 		window.__sent = [];
 		window.__rendered = [];
@@ -80,12 +89,14 @@ function appScript(first: unknown, frozenOverlay = false): string {
 		let reportedSinceRoot = false;
 		const sample = Document.prototype.elementFromPoint;
 		Document.prototype.elementFromPoint = function (...args) { window.__points++; return sample.apply(this, args); };
-		window.webkit = { messageHandlers: { piHost: { postMessage: (message) => {
+		const record = (message) => {
 			window.__sent.push(JSON.parse(JSON.stringify(message)));
 			if (message.kind === "controls" && pointsAtRoot !== Infinity) reportedSinceRoot = true;
 			if (message.kind === "rendered") window.__rendered.push({ rooted: document.getElementById("root").firstElementChild !== null, painted, sampled: window.__points > pointsAtRoot, reported: reportedSinceRoot });
-		} } } };
-		if (${frozenOverlay}) Object.defineProperty(navigator, "windowControlsOverlay", { value: Object.freeze({}), configurable: false });
+		};
+		if (${options.webview2 === true}) (window.chrome ??= {}).webview = { postMessage: record };
+		else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
+		if (${options.frozenOverlay === true}) Object.defineProperty(navigator, "windowControlsOverlay", { value: Object.freeze({}), configurable: false });
 		const first = ${JSON.stringify(first)};
 		if (first !== undefined) window.piHost = { safeAreas: first };
 		new MutationObserver((_, observer) => {
@@ -143,10 +154,10 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	/** Opens the page at `viewport` with the app's stand-in giving `first` (a browser when `undefined`). */
-	async function open(first: unknown, viewport: Viewport = DESKTOP, frozenOverlay = false): Promise<void> {
+	async function open(first: unknown, viewport: Viewport = DESKTOP, app: AppOptions = {}): Promise<void> {
 		if (script !== undefined) await browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
 		({ identifier: script } = (await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-			source: appScript(first, frozenOverlay),
+			source: appScript(first, app),
 		})) as { identifier: string });
 		await browser.size(viewport);
 		await browser.open(origin);
@@ -201,13 +212,23 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	const settled = () => browser.evaluate(SETTLED);
 
 	describe("in a browser", () => {
-		it("leaves the page as it is: no bridge, no properties, the browser's own overlay, no messages", async () => {
-			await open(undefined);
-			assert.equal(await listeners("pi-host"), 0);
-			assert.deepEqual(await set(), expected(undefined));
-			assert.equal(await browser.evaluate("navigator.windowControlsOverlay?.emulated"), undefined);
-			assert.deepEqual(await sent(), []);
-		});
+		const pages = [
+			["a page", {}],
+			["one that defines WebView2's channel", { webview2: true }],
+		] as const;
+		for (const [page, app] of pages) {
+			it(`leaves ${page} as it is: no bridge, no properties, the browser's own overlay, no messages`, async () => {
+				await open(undefined, DESKTOP, app);
+				assert.equal(await listeners("pi-host"), 0);
+				assert.deepEqual(await set(), expected(undefined));
+				// Chromium's own overlay, which WebView2's page has too: the first values replace it.
+				assert.equal(
+					await browser.evaluate("navigator.windowControlsOverlay instanceof WindowControlsOverlay"),
+					true,
+				);
+				assert.deepEqual(await sent(), []);
+			});
+		}
 	});
 
 	describe("the first values", () => {
@@ -231,6 +252,17 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		it("are followed, once the page rendered and that frame was painted, by its controls, then rendered", async () => {
 			await open(areas(DESKTOP.width));
 			await rendered();
+			assert.deepEqual(await browser.evaluate("window.__rendered"), [
+				{ rooted: true, painted: true, sampled: true, reported: true },
+			]);
+		});
+	});
+
+	describe("in WebView2 (the Windows app)", () => {
+		it("sends its controls, then rendered, through chrome.webview", async () => {
+			await open(areas(DESKTOP.width), DESKTOP, { webview2: true });
+			await rendered();
+			await sent();
 			assert.deepEqual(await browser.evaluate("window.__rendered"), [
 				{ rooted: true, painted: true, sampled: true, reported: true },
 			]);
@@ -310,7 +342,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	describe("an overlay the page does not let be replaced", () => {
 		it("is reported, and the properties, the controls and rendered still come", async () => {
 			const first = areas(DESKTOP.width);
-			await open(first, DESKTOP, true);
+			await open(first, DESKTOP, { frozenOverlay: true });
 			await rendered();
 			assert.deepEqual(await set(), expected(first));
 			await controls("controls.length > 0");

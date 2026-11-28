@@ -1,14 +1,21 @@
-// The host bridge's wire format: what the app that shows the page (the macOS app; the Windows app next) gives the page,
-// and what the page tells it. Only what the app skeletons need (ERNDL-1084): the safe areas one way, the first render
-// and the page's controls in the top bar the other. The full bridge is ERNDL-1106; the apps implement these shapes as
-// written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`).
+// The host bridge's wire format: what the app that shows the page (the macOS app, the Windows app) gives the page, and
+// what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas one way, the first
+// render and the page's controls in the top bar the other. The full bridge is ERNDL-1106; the apps implement these
+// shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app:
+// `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
 // - First values: the app defines `window.piHost = { safeAreas }` before any page script runs (one line of data), so
 //   the page applies them before its first render.
 // - Changes: the app sets `window.piHost.safeAreas` to the new value, then dispatches `HOST_EVENT` on `window` with a
 //   `HostMessage` as its `detail`. Page code that starts later (after an apply of this plugin, a reload) reads the
 //   current value from `window.piHost`.
-// - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit).
+// - Every new document gets the current values: a load or a reload through the first values (the app keeps what it
+//   injects current with every change), and one restored from the back-forward cache through a change, sent again when
+//   it commits, after its `pageshow`; such a page reports its controls and `rendered` only once that came.
+// - Only the Pi's page: the app defines `window.piHost` in the top-level document on the Pi's origin only (frames inside
+//   the page get none) and takes messages only from there.
+// - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
+//   macOS app) or to WebView2's `window.chrome.webview.postMessage` (the Windows app).
 //
 // The app replaces a value, never changes one in place, and the page keeps the values it applied as they came. Objects
 // are closed: within version 1 neither side adds a field; a new field is a new version, and the page ignores
@@ -20,7 +27,7 @@ import { arr, lit, num, obj, type Static, str, union } from "@earendil-works/p3/
 /** The event the app dispatches on `window` with a change. */
 export const HOST_EVENT = "pi-host";
 
-/** The name of the app's message handler. */
+/** The name of the app's WebKit message handler (the macOS app; WebView2's channel has no name). */
 export const HANDLER = "piHost";
 
 /** Any length or position: bounded, so a value no window has (and `Infinity`) is malformed. */

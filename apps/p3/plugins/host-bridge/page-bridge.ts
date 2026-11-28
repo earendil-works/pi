@@ -132,11 +132,13 @@ function afterFirstRender(done: () => void): () => void {
 	};
 }
 
-/** Sends `message` to the app's handler. */
+/** Sends `message` to the app: WebKit's handler (the macOS app) or WebView2's channel (the Windows app). */
 function send(message: PageMessage): void {
-	// Feature detection: the app's handler, which WebKit puts there in the app only.
+	type Channel = { postMessage(message: unknown): void };
+	// Feature detection: the app's channel, which the web view puts there in the app only.
 	const page = globalThis as {
-		readonly webkit?: { readonly messageHandlers?: Record<string, { postMessage(message: unknown): void }> };
+		readonly webkit?: { readonly messageHandlers?: Record<string, Channel> };
+		readonly chrome?: { readonly webview?: Channel };
 	};
-	page.webkit?.messageHandlers?.[HANDLER]?.postMessage(message);
+	(page.webkit?.messageHandlers?.[HANDLER] ?? page.chrome?.webview)?.postMessage(message);
 }

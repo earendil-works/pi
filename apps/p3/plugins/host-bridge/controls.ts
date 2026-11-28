@@ -1,8 +1,9 @@
 // The page's controls in the titlebar area, for the app to drag the window from the rest of it: WebKit has no CSS
 // `app-region` and the web view takes the clicks in the top bar, so the page says where its controls are (ERNDL-1084,
-// "Window dragging"). A control is an element under a point of the area that is interactive (a link, a button, a
-// field, an element with a role a person clicks) or inside one, or the outermost element whose `--app-region` custom
-// property is `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse).
+// "Window dragging"). The Windows app uses the same report, though WebView2 can honour CSS `app-region`: one mechanism
+// for every app. A control is an element under a point of the area that is interactive (a link, a button, a field, an
+// element with a role a person clicks) or inside one, or the outermost element whose `--app-region` custom property is
+// `no-drag` (the stand-in for CSS `app-region`, which WebKit does not parse).
 //
 // The area, as far as it is in the viewport, is sampled with `elementFromPoint` on a grid that includes both its edges:
 // it needs nothing of the page's markup and finds what is on top. Each control is reported as its box clipped to the
