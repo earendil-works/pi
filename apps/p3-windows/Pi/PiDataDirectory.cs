@@ -1,7 +1,14 @@
-// A Pi's data directory as the app knows it, the key of its WebView2 profile (PiProfile in Pi.Core) until the Pi's id is
-// readable (ERNDL-1088): its real path (links and junctions followed, in the file system's own spelling), else, while
-// there is no directory yet, the full path as given; without a trailing separator. As the macOS app's
-// `piDataDirectory` (PiDataStore.swift), but a `..` is collapsed by its spelling, as Windows itself does with a path.
+// A Pi's data directory as the app knows it, and from it the key of its WebView2 profile (PiProfile in Pi.Core) until
+// the Pi's id is readable (ERNDL-1088): its real path (links and junctions followed, in the file system's own
+// spelling), else, while there is no directory yet, the full path as given; without a trailing separator. As the macOS
+// app's `piDataDirectory` (PiDataStore.swift), with two differences that Windows' paths ask for, so that a directory
+// keeps its key once it is made:
+// - A `..` is collapsed by its spelling: Windows itself does that before it looks at the disk (`a\link\..\b` is
+//   `a\b`, whatever `link` leads to), so the directory a path names once it is made is the one its spelling says.
+// - The key is in upper case: Windows' paths ignore case (unless a directory is marked case-sensitive, as WSL does), so
+//   `C:\Pis\One` and `c:\pis\one` are one directory, made or not, while the real path spells it as it was made. The
+//   cost, until the key is the Pi's id: two Pis in a case-sensitive directory whose names differ only in case (or in
+//   letters NTFS keeps apart but upper case folds) share one profile.
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -17,12 +24,10 @@ static unsafe partial class PiDataDirectory
 	/// </summary>
 	public static string RealPath(string directory)
 	{
-		var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+		var full = Plain(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
 		// No access asked for, only the final path; FILE_FLAG_BACKUP_SEMANTICS opens a directory. As an extended path, so a
 		// long one is not taken for one that does not exist.
-		var extended = full.StartsWith(@"\\?\", StringComparison.Ordinal) ? full
-			: full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..]
-			: @"\\?\" + full;
+		var extended = full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
 		using var handle = CreateFile(extended, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING,
 			FILE_FLAG_BACKUP_SEMANTICS, 0);
 		if (handle.IsInvalid)
@@ -36,12 +41,23 @@ static unsafe partial class PiDataDirectory
 		fixed (char* path = buffer) length = GetFinalPathNameByHandle(handle, path, (uint)buffer.Length, 0);
 		if (length == 0 || length >= buffer.Length)
 			throw new Win32Exception(Marshal.GetLastPInvokeError(), $"PiDataDirectory: no real path of {full}");
-		var real = new string(buffer, 0, (int)length);
-		// The final path comes as \\?\C:\... (or \\?\UNC\server\share\...): the key is the path a person writes.
-		if (real.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) real = @"\\" + real[8..];
-		else if (real.StartsWith(@"\\?\", StringComparison.Ordinal)) real = real[4..];
-		return Path.TrimEndingDirectorySeparator(real);
+		return Path.TrimEndingDirectorySeparator(Plain(new string(buffer, 0, (int)length)));
 	}
+
+	/// <summary>
+	/// <paramref name="path"/> as a person writes it: without the extended prefix (<c>\\?\C:\...</c>,
+	/// <c>\\?\UNC\server\share\...</c>), which the final path always has and a path given may have.
+	/// </summary>
+	static string Plain(string path) =>
+		path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + path[8..]
+		: path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..]
+		: path;
+
+	/// <summary>
+	/// The key of the profile of the Pi whose data directory's real path (<see cref="RealPath"/>) is
+	/// <paramref name="realPath"/>: it in upper case.
+	/// </summary>
+	public static string Key(string realPath) => realPath.ToUpperInvariant();
 
 	const uint FILE_SHARE_READ = 0x1, FILE_SHARE_WRITE = 0x2, FILE_SHARE_DELETE = 0x4, OPEN_EXISTING = 3;
 	const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;

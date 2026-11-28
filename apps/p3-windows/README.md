@@ -58,9 +58,10 @@ far.
     also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs);
   - a frame inside the page gets no `window.piHost` and what it posts changes nothing;
   - after the page's or WebView2's browser process ended, the window shows a new document;
-  - each Pi has its own WebView2 profile: two keys are two cookie stores (also for two Pis on 127.0.0.1 on different
-    ports), a key finds its cookies again in a later run, the key is the data directory's real path (a junction to it is
-    the same key), and the app opens the stand-in's profile (in a user data folder of the test's own);
+  - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
+    either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
+    case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
+    stand-in's profile (in a user data folder of the test's own);
   - nothing flashes in another colour while the page loads, light and dark: points of the window read from the screen
     from the moment it is on screen.
   The tests change Windows settings for their run (light or dark, animation effects, text size) and put them back; a
@@ -105,8 +106,12 @@ far.
   UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`).
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development
   build never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner,
-  2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path until its id is readable
-  (ERNDL-1088), so no Pi receives another's cookies; as the macOS app's website data store per Pi. A build from before
+  2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path in upper case until its id is
+  readable (ERNDL-1088), so no Pi receives another's cookies; as the macOS app's website data store per Pi. A directory
+  moved, or first seen through a link or a short name before it existed, gets a new profile (the page's local storage
+  starts empty, the old profile stays on disk); so does every Pi once, when the key becomes its id, and the stand-in
+  once, after a build from before the key was upper case. Two Pis in a case-sensitive directory (as WSL marks them)
+  whose names differ only in case share a profile. A build from before
   this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).

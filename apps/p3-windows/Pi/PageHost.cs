@@ -60,6 +60,8 @@ sealed class PageHost
 			// The Pi's own profile in the app's user data folder: no Pi receives another's cookies (PiProfile).
 			var options = ready.CreateCoreWebView2ControllerOptions();
 			options.ProfileName = PiProfile.Name(channel.Key);
+			// Persistent: the Pi's sign-in and the page's storage outlive the run.
+			options.IsInPrivateModeEnabled = false;
 			await View.EnsureCoreWebView2Async(ready, options);
 		}
 		catch (Exception) when (closed.IsCancellationRequested)

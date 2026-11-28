@@ -5,10 +5,12 @@
 // SHA-256 of `p3:<key>`: here all of it, in hex (64 characters, WebView2's longest profile name).
 //
 // The key is the Pi's id once the app can read it (ERNDL-1088). Until then it is the Pi's data directory by its real
-// path (the stand-in's: its folder), resolved by the app (`Pi/PiDataDirectory.cs`). A directory moved, or first seen in
-// another spelling before it existed (a link, a short 8.3 name, another case), gets a new profile once it is there: the
-// app signs in again by itself and the Pi's data is untouched, but what the page kept in the browser starts empty, and
-// the old profile stays on disk.
+// path, in upper case (the stand-in's: its folder's), resolved once by the app for the Pi's channel and its profile alike
+// (`Pi/PiDataDirectory.cs`). The cost: a directory moved, or first seen through a link or a short 8.3 name before it
+// existed, gets a new profile once it is there; the same happens once when the key becomes the Pi's id. The app then
+// signs in again by itself and the Pi's data is untouched, but what the page kept in the browser (its local storage)
+// starts empty, and the old profile stays on disk. And two Pis in a case-sensitive directory (as WSL marks them) whose
+// names differ only in case share one profile.
 using System.Security.Cryptography;
 using System.Text;
 

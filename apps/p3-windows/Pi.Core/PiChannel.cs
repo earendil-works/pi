@@ -14,7 +14,7 @@ public interface IPiChannel
 {
 	/// <summary>
 	/// The key of the Pi's WebView2 profile (PiProfile), known before the Pi answers and the same in every run: its id once
-	/// readable (ERNDL-1088), until then its data directory's real path.
+	/// readable (ERNDL-1088), until then its data directory's real path in upper case.
 	/// </summary>
 	string Key { get; }
 
