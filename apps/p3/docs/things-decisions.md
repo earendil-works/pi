@@ -846,9 +846,9 @@ problem and recommendation.
      - **Session-scoped objects:** `HarnessSession.hold(Contract, params, ctx)` holds an object as the session's
        worker for the worker's life, once per contract and params, shared by parts (the login part's `SessionModels`);
        `WorkerRuntime` and `self.open` stay out of the parts' API.
-     - **`session.make`** answers `{ kind: "held", thing, held }` once the thing is in the published held list, or at
-       once `{ kind: "notHeld", thing, why: "withheld" | "noAgentTicks" }` when the commit's answer shows the agent won't
-       hold it; tools never wait for the held list themselves.
+     - **`session.make`** answers `{ thing, held }` once the thing is in the published held list; tools never wait for
+       the held list themselves. A make the agent couldn't hold is refused as an ordinary error (decision 168), so
+       there is no `notHeld` answer.
      - **Agent author names:** `useNames().agent(session)` is the session's name for readers present in that session,
        else "an agent" (decision 96; was "an agent from another session").
      - **Reference items:** what no tutorial chapter teaches is marked *(reference)* in the doc's tables, nothing else
@@ -860,3 +860,22 @@ problem and recommendation.
        export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238)),
        request claims and approval items ([ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707)),
        per-person vaults ([ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)).
+168. DECIDED (Mario, 2026-11-28): **an agent may make only kinds that give agents at least one tick** (`for: "agents"`
+     or `"all"`), part of the Make ceiling beside `makers`: reflected in `makes` (an agent's never lists such a kind)
+     and checked at the make, in the commit, together with the agent being let in on the new thing (not every agents
+     tick withheld for agents there or above); otherwise the make is refused with an ordinary `forbidden`. So
+     `session.make` always answers the held thing (`{ thing, held }`) or fails; decision 167's `notHeld`/`why` answer
+     is withdrawn.
+169. DECIDED (main session, 2026-11-28, tutorial review round 2; reversible):
+     - **One end flag per session list:** `useSessionRows` and `useSessionRowsOf` answer
+       `moreAfter: { list: boolean; shells: boolean }` instead of one `moreAfter`; a list's "more" button shows only when
+       its own flag is set. Why: both hooks page two lists (`list`, `shells`), and one flag can't tell which has more, so
+       a sidebar draws a dead "more names" button under the list that has none.
+     - **A login's provider from its attempt:** the providers plugin's `adopt({ attempt, thing })` is bound to the person
+       who started the attempt, usable once, and answers `{ provider, credential }`; each provider's login family member
+       registers its server part with a `created` closing over its provider (`loginCreated("openai")`) that refuses an
+       attempt whose provider differs. No `provider` field on `LoginServer`, no `familyMember.provider`. Why: a login
+       needs its provider, and `FamilyMemberPart` can't pass a data field (it passes the family's functions and the
+       config only).
+     - **Reference marks and exports:** `useNames` loses *(reference)* (the tutorial teaches it); `/v1/worker` names
+       `lazyStream`, which main already exports there (`apps/p3/src/api/v1/worker.ts`).
