@@ -6,9 +6,10 @@
 //
 // In a browser the page is as it is. The first values are applied before the first render, every property from its own
 // value, at the phone's and the desktop's size, light and dark; once the page rendered and that frame was painted it
-// samples and reports its controls, then sends `rendered`. A change updates the properties and the overlay, which fires
-// one `geometrychange`. Malformed values, the first or a change, are ignored and reported, the values before them kept.
-// An overlay the page does not let be replaced is reported, the rest works.
+// samples and reports its controls, then sends `rendered`; again when the page comes back from the back-forward cache,
+// once the app's current values came. A change updates the properties and the overlay, which fires one
+// `geometrychange`. Malformed values, the first or a change, are ignored and reported, the values before them kept. An
+// overlay the page does not let be replaced is reported, the rest works.
 //
 // The controls: those under the titlebar area, its empty part left free; a link, a role, the outermost `--app-region:
 // no-drag`, not a plain element. Followed: a control added, an attribute that shows one after the page settled, a
@@ -236,6 +237,32 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	describe("a page restored from the back-forward cache", () => {
+		it("says it rendered again once the app's current values came, its controls reported first, changed or not", async () => {
+			await open(areas(DESKTOP.width));
+			await rendered();
+			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }))`);
+			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`);
+			// Nothing before the app's values: a page sampled with the values it was left with would report old controls.
+			await settled();
+			assert.equal((await sent()).filter((m) => m.kind === "rendered").length, 1);
+			const before = (await sent()).length;
+			// The same values as before: the controls are the same, and the app (which had another page's) gets them.
+			await browser.evaluate(change(areas(DESKTOP.width)));
+			await rendered(2);
+			assert.deepEqual(
+				(await sent()).slice(before).map((m) => m.kind),
+				["controls", "rendered"],
+			);
+			// The next change is an ordinary one.
+			await browser.evaluate(
+				change({ ...areas(DESKTOP.width), titlebarArea: { x: 80, y: 0, width: 200, height: 52 } }),
+			);
+			await settled();
+			assert.equal((await sent()).filter((m) => m.kind === "rendered").length, 2);
+		});
+	});
+
 	describe("a change", () => {
 		it("updates the properties and the overlay, which fires one geometrychange; the same values change nothing", async () => {
 			await open(areas(DESKTOP.width));
@@ -338,7 +365,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				"left: 600px; top: 0; width: 40px; height: 30px; background: red",
 			);
 			await controls(
-				`${isRect("controls.find((r) => r.x === 400)", { x: 400, y: 0, width: 40, height: 30 })} && ${isRect("controls.find((r) => r.x === 460)", { x: 460, y: 0, width: 40, height: 30 })} && !controls.some((r) => r.x === 600)`,
+				`${isRect("controls.find((r) => r.x === 400)", { x: 400, y: 0, width: 40, height: 30 })} && ${isRect("controls.find((r) => r.x === 460)", { x: 460, y: 0, width: 40, height: 30 })} && controls.some((r) => r.x === 520) && !controls.some((r) => r.x === 600)`,
 			);
 			// The marked container is one control, not its child the grid also hits.
 			const marked = await browser.evaluate<Rect[]>(`${LAST_CONTROLS}.filter((r) => r.x >= 520 && r.x < 580)`);
@@ -582,6 +609,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const counts = async () =>
 				Promise.all([
 					listeners("pi-host"),
+					listeners("pageshow"),
 					listeners("resize"),
 					listeners("scroll"),
 					listeners("transitionend"),

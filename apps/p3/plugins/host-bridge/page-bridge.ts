@@ -2,8 +2,10 @@
 // `window.piHost`) it does nothing and the page stays as it is. In an app it applies the first safe areas before the
 // page's first render (it starts with the page's host-lifetime objects, which the page renders after), applies every
 // change the app sends, tells the app where its controls are in the titlebar area, and, once the page has rendered and
-// that frame was painted, its controls and then that it rendered (the app shows the page only then: no flash). A
-// malformed value from the app is ignored and reported: the page keeps the values it had.
+// that frame was painted, its controls and then that it rendered (the app shows the page only then: no flash). A page
+// that comes back from the back-forward cache is a new document for the app, which covers it and sends it the current
+// values again: the page reports its controls and that it rendered once those came, so neither is old. A malformed
+// value from the app is ignored and reported: the page keeps the values it had.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -40,6 +42,13 @@ class PageBridge {
 	readonly #overlay: Overlay | undefined;
 	readonly #controls: TitlebarControls;
 	readonly #cancelRendered: () => void;
+	/** Whether the page's first render was painted. */
+	#painted = false;
+	/** Whether the page came back from the back-forward cache and waits for the app's current values. */
+	#restoring = false;
+	readonly #restored = (event: PageTransitionEvent): void => {
+		if (event.persisted) this.#restoring = true;
+	};
 	readonly #received = (event: Event): void => {
 		const message = (event as CustomEvent<unknown>).detail;
 		const why = checkValue(HostMessage, message);
@@ -49,27 +58,43 @@ class PageBridge {
 		}
 		// Checked against `HostMessage` just now.
 		this.#apply((message as HostMessage).safeAreas);
+		if (!this.#restoring) return;
+		this.#restoring = false;
+		this.#announce();
 	};
 
 	constructor(first: unknown) {
 		this.#overlay = emulateOverlay();
 		this.#controls = new TitlebarControls((controls) => send({ kind: "controls", controls }));
 		addEventListener(HOST_EVENT, this.#received);
+		addEventListener("pageshow", this.#restored);
 		const why = checkValue(SafeAreas, first);
 		// Checked against `SafeAreas` just now.
 		if (why === undefined) this.#apply(first as SafeAreas);
 		else reportError("host-bridge: malformed first safe areas from the app", why, BACKGROUND_CONTEXT);
 		this.#cancelRendered = afterFirstRender(() => {
-			this.#controls.sampleNow();
-			send({ kind: "rendered" });
+			this.#painted = true;
+			this.#announce();
 		});
 	}
 
 	/** Stops following the app and the page. */
 	stop(): void {
 		removeEventListener(HOST_EVENT, this.#received);
+		removeEventListener("pageshow", this.#restored);
 		this.#controls.stop();
 		this.#cancelRendered();
+	}
+
+	/**
+	 * Tells the app the page is rendered, its controls first (reported even when unchanged: a restored page's are not the
+	 * ones the app had last), once both are true: the first render was painted, and a restored page has the app's
+	 * current values.
+	 */
+	#announce(): void {
+		if (!this.#painted || this.#restoring) return;
+		this.#controls.report();
+		send({ kind: "rendered" });
 	}
 
 	#apply(areas: SafeAreas): void {
