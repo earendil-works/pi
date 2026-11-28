@@ -1773,16 +1773,19 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   request leaves it nothing to read. A window's first load (a first page, a restore through a kept end) extends
   nothing and runs outside the queue, as other reads do: until it has a result, every commit over the window's tables
   runs the window, and that run's adoption drops a load that read before it. `more` resolves once the list shows the
-  rows it asked for (or switched to other arguments or ended). A `more` asked while a new window is pending is that
-  window's: its first run reads a first page and a page per such request. When the list fails while a call waits (a
-  failed run, a row the mapping cannot read, a new target's failed first run, arguments the provider refuses), the
-  call rejects with the failure and its request stays: the run that heals the list takes it, and a `more` after a
-  rejected one loads both pages. A call on a failed list that has an end asks too (rejecting only if the list is still
-  failed when its page would be shown); one on a failed list without an end rejects at once and asks nothing. The end
-  the object keeps and the requests served by it are one checkpoint, taken once the list shows the rows (a page whose
-  rows cannot be mapped moves neither). A `more`'s load and the commits queued after it keep their order: a turn in
-  line starts a new commit group. A window's loads end with it, also when its provider retires (its query's close): a
-  load that fails late is aborted, no failure of the store.
+  rows it asked for (or switched to other arguments or ended). A request belongs to the read it was asked of
+  (`host/list-requests.ts`): a new window of the same read (a binding that changed, a provider restarted with the same
+  query and order) takes it over and its first run reads a first page and a page per such request, a window of another
+  read drops it, and one asked while the provider restarts (no successor bound) is the successor's, whatever it reads.
+  A request asked of a window that shows everything is taken when it shows its rows (nothing to load: no turn in the
+  queue). When the list fails while a call waits (a failed run, a row the mapping cannot read, a new target's failed
+  first run, arguments the provider refuses), the call rejects with the failure and its request stays: the run that
+  heals the list takes it, and a `more` after a rejected one loads both pages. A call on a failed list that has an end
+  asks too (rejecting only if the list is still failed when its page would be shown); one on a failed list without an
+  end rejects at once and asks nothing. The end the object keeps and the requests served by it are one checkpoint,
+  taken once the list shows the rows (a page whose rows cannot be mapped moves neither). A `more`'s load and the
+  commits queued after it keep their order: a turn in line starts a new commit group. A window's loads end with it,
+  also when its provider retires (its query's close): a load that fails late is aborted, no failure of the store.
 - **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
   old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
   (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's object,

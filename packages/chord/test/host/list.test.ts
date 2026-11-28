@@ -1718,3 +1718,188 @@ describe("the commit queue", () => {
 		}
 	});
 });
+
+describe("requests across windows", () => {
+	/** Rows 15 to 11 of group "b", touched at their id. */
+	const bRows = (rows: Awaited<ReturnType<typeof hosted>>["rows"]) =>
+		rows.write(
+			[15, 14, 13, 12, 11].map((id) => ({ put: { id, group: "b", touched: id } })),
+			context,
+		);
+
+	/** Holds the next run of any read once it read its rows, until `release`. */
+	const holdNextRun = () => {
+		const fetch = Read.prototype.fetch;
+		const entered = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			Read.prototype.fetch = fetch;
+			const run = await fetch.apply(this, args);
+			entered.resolve();
+			await go.promise;
+			return run;
+		};
+		return {
+			entered: entered.promise,
+			release: () => {
+				go.resolve();
+				Read.prototype.fetch = fetch;
+			},
+		};
+	};
+
+	// Round 6 (Astra 1): requests were counted for the whole list and restored by the kept end: one asked of a pending
+	// B extended A when the arguments went back to A.
+	it("asked of a pending window is dropped when the list reads another read: A, then B, then A", async () => {
+		const { screen, rows, close } = await hosted(2, 6);
+		await bRows(rows);
+		const held = holdNextRun();
+		try {
+			await screen.show("b", context);
+			await held.entered;
+			const more = screen.more(context);
+			await flushed();
+			await screen.show("a", context);
+			await more;
+			held.release();
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([6, 5]);
+		} finally {
+			held.release();
+			await close();
+		}
+	});
+
+	// Round 6 (Astra 1): a provider restart with the same query before B's first frame dropped B's request (the kept end
+	// was A's).
+	it("asked of a pending window stays its read's across a provider restart before that window ran", async () => {
+		const { screen, host, plugins, rows, close } = await hosted(2, 6);
+		await bRows(rows);
+		const held = holdNextRun();
+		try {
+			await screen.show("b", context);
+			await held.entered;
+			const more = screen.more(context);
+			await flushed();
+			await host.reload([storePlugin(), plugins.screen], context);
+			await more;
+			held.release();
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([15, 14, 13, 12]);
+		} finally {
+			held.release();
+			await close();
+		}
+	});
+
+	// Round 6 (Astra 1): B's first rows could not be mapped (the call rejected); a provider reload that fixes the mapping
+	// healed B to its first page only.
+	it("rejected on a pending window's rows stays its read's through the provider reload that heals it", async () => {
+		const { screen, host, plugins, rows, close } = await hosted(2, 6, undefined, { unmapped: 15 });
+		await bRows(rows);
+		const held = holdNextRun();
+		try {
+			await screen.show("b", context);
+			await held.entered;
+			const outcome = screen.more(context).then(
+				() => "shown",
+				(error: unknown) => (error as Error).message,
+			);
+			await flushed();
+			held.release();
+			expect(await outcome).toBe("a row the mapping cannot read");
+			await host.reload([storePlugin(), plugins.screen], context);
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([15, 14, 13, 12]);
+		} finally {
+			held.release();
+			await close();
+		}
+	});
+
+	// Round 6 (Astra 3, Fable S1): refused arguments rejected the waiting call and dropped its request; the same read
+	// back again showed no more rows. The request stays for a window of the same read.
+	it("rejected by refused arguments stays for the same read when the arguments come back", async () => {
+		const { screen, store, close } = await hosted(2, 6);
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			const outcome = screen.more(context).then(
+				() => "shown",
+				(error: unknown) => (error as Error).message,
+			);
+			await flushed();
+			await screen.show("refused", context);
+			expect(await outcome).toMatch(/args/);
+			await screen.show("a", context);
+			await parts.return?.(undefined);
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([6, 5, 4, 3]);
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 6 (Astra 2): a `more` asked while the provider restarted was counted as the retired window's; the successor's
+	// other order dropped it.
+	it("asked while the provider restarts is the successor's, whatever it reads", async () => {
+		const { screen, host, plugins, close } = await hosted(2, 6);
+		const opening = Promise.withResolvers<void>();
+		const open = Promise.withResolvers<void>();
+		try {
+			const successor = storePlugin("asc", {
+				declare: (self) =>
+					self.open(
+						async () => {
+							opening.resolve();
+							await open.promise;
+							return null;
+						},
+						() => {},
+					),
+			});
+			const reloaded = host.reload([successor, plugins.screen], context);
+			await opening.promise;
+			const more = screen.more(context);
+			await flushed();
+			open.resolve();
+			await reloaded;
+			await more;
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([1, 2, 3, 4]);
+		} finally {
+			open.resolve();
+			await close();
+		}
+	});
+
+	// Round 6 (Astra 4): a `more` asked while a new window's first run read the whole target waited for a load behind
+	// an export, though its list already showed everything.
+	it("asked while a window's first run reads every row resolves when it shows them, export or not", async () => {
+		const { screen, rows, store, close } = await hosted(2, 6);
+		await rows.write([{ put: { id: 11, group: "b", touched: 11 } }], context);
+		const parts = store.export(context);
+		const held = holdNextRun();
+		try {
+			await parts.next();
+			await screen.show("b", context);
+			await held.entered;
+			let done = false;
+			const more = screen.more(context).then(() => {
+				done = true;
+			});
+			await flushed();
+			held.release();
+			await flushed();
+			const shown = [ids(screen.list.value), screen.list.value.moreAfter, done];
+			await parts.return?.(undefined);
+			await more;
+			expect(shown).toEqual([[11], false, true]);
+		} finally {
+			held.release();
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+});

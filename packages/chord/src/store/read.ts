@@ -109,7 +109,7 @@ export class Read {
 		this.what = what;
 		this.sink = sink;
 		this.registration = registration;
-		const asked = what.kind === "window" && what.from.kind === "end" ? what.from.asked : 0;
+		const asked = what.kind === "window" ? what.from.asked : 0;
 		this.#mores = previous === undefined ? asked : previous.#mores;
 		this.#stood = previous === undefined ? undefined : previous.#stood;
 	}
@@ -119,14 +119,20 @@ export class Read {
 		this.#mores++;
 	}
 
-	/** Whether a window was asked for more than its last good adopted run took. */
+	/**
+	 * Whether a window was asked for more than its last good adopted run took. A window without an end has nothing
+	 * behind it: whatever it is asked is taken (no load, no run for it).
+	 */
 	get asked(): boolean {
-		return this.#stood !== undefined && this.#stood.mores < this.#mores;
+		const stood = this.#stood;
+		return stood !== undefined && stood.end !== undefined && stood.mores < this.#mores;
 	}
 
-	/** How many `more` requests a window's good adopted runs took. */
+	/** How many `more` requests a window's good adopted runs took: all of them while it has no end. */
 	get took(): number {
-		return this.#stood?.mores ?? 0;
+		const stood = this.#stood;
+		if (stood === undefined) return 0;
+		return stood.end === undefined ? this.#mores : stood.mores;
 	}
 
 	/** Drops its adopted result: without one it is never skipped, so the next commit over its tables runs it. */
@@ -247,7 +253,9 @@ export class Read {
 		const tentative = this.#tentative?.transaction === step.executor ? this.#tentative.run : undefined;
 		const latest = tentative === undefined ? this.#latest : tentative.kind === "rows" ? tentative.result : undefined;
 		const state = latest?.kept.window;
-		if (latest === undefined || state === undefined || state.mores < this.#mores) return this.run(step, context);
+		// Asked for more than it took: it runs (a window without an end has nothing behind it to load).
+		const behind = state !== undefined && state.end !== undefined && state.mores < this.#mores;
+		if (latest === undefined || state === undefined || behind) return this.run(step, context);
 		const metrics = chordMetrics(context.telemetry.metrics);
 		try {
 			const followed = await followWindow(this.plan, changes, latest, state, step, metrics);

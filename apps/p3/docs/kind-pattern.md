@@ -228,7 +228,7 @@ The agent's tool pages with `page`, a plain method read now (`notes/server.ts:80
 
 | What is read | How | Example |
 | --- | --- | --- |
-| a list that pages | `self.list` per caller, in `implement`: each caller has its own pages and its own runs (one per holder per write: the counted test pins the number); never a hand-made shared paging. **Being changed:** with ERNDL-1180 the member is declared `listOf(Row)` (which implies `whileFollowed`: it runs only while someone watches it), and a member derived from a list reads its own sources or is followed too (decisions 138, 141). Until then: `obj({ rows: arr(Row), moreAfter: bool() })` | `notes/server.ts:38` |
+| a list that pages | `self.list` per caller, in `implement`: each caller has its own list, its rows through one end (Chord's lists, ERNDL-1177): a note written costs each holder's list one keyed lookup and no run, as the counted test pins; never a hand-made shared paging. **Being changed:** with ERNDL-1180 the member is declared `listOf(Row)` (which implies `whileFollowed`: it runs only while someone watches it), and a member derived from a list reads its own sources or is followed too (decisions 138, 141). Until then: `obj({ rows: arr(Row), moreAfter: bool() })` | `notes/server.ts:38` |
 | a small set read whole | each caller's own `self.liveQuery`, with a bound the store's write enforces | `checklist/server.ts:21` |
 | anything with a native (a folder watcher, a connection) | one `local` object per thing, `<plugin>.<what> { thing }`, in a file of its own; every caller's object hands out its members | `prompt/set.ts:22-68` (one folder watcher per set) |
 | a page read now, not followed (an agent's tool) | a plain method over the named query's `.page` | `notes/server.ts:80-99` |

@@ -3864,7 +3864,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   member, name, compared one by one, never a joined text or a shared declaration's mutated name); the kept end and
   the requests it served are one checkpoint taken once the rows are shown; a `more` asked of a pending window is its
   first run's; a `more` on a failed list with an end still asks; refused arguments reject waiting calls; a closed
-  window's queued `more` keeps nothing.
+  window's queued `more` keeps nothing. Round 6: a request belongs to the read it was asked of (`host/list-requests.ts`):
+  a window of the same read takes it over, a window of another read drops it, one asked while the provider restarts
+  is the successor's; refused arguments keep it for the same read; a window that shows everything takes it when it
+  shows its rows.
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

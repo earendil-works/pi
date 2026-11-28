@@ -28,11 +28,11 @@ import type { Change } from "./skip.ts";
 export type WindowState = { readonly end: Position | undefined; readonly mores: number };
 
 /**
- * Where a window opens: a first page, or from the end a list kept (`undefined`: it showed the whole order) with the
- * `more` requests its list had asked and no window took yet (`asked`: its first run takes them).
+ * Where a window opens: a first page, or from the end a list kept (`undefined`: it showed the whole order); either with
+ * the `more` requests its list had asked of the same read and no window took yet (`asked`: its first run takes them).
  */
 export type WindowFrom =
-	| { readonly kind: "first" }
+	| { readonly kind: "first"; readonly asked: number }
 	| { readonly kind: "end"; readonly end: Position | undefined; readonly asked: number };
 
 /** A window's read: `first` rows per page; its first run reads a first page, or through the end it opens `from`. */
