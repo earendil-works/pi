@@ -69,12 +69,9 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 	}, 120_000);
 
 	it("applies the user's theme pick made before the page starts at once", async () => {
-		const dusk = panelPlugin("Dusk", "#abcdef")["web.ts"]!.replace(
-			'id: "test", name: "Test"',
-			'id: "dusk", name: "Dusk"',
-		);
+		// Plugins compose by name: without a pick, the first dark theme is a-notes' `test`.
 		const { app } = await webApp(await versionedEntry("1"), await freePort(), {
-			plugins: { notes: panelPlugin("Notes", "#123456"), zdusk: { "web.ts": dusk } },
+			plugins: { "a-notes": panelPlugin("Notes", "#123456"), "b-dusk": panelPlugin("Dusk", "#abcdef", "dusk") },
 		});
 		try {
 			await app.host.root(
@@ -86,7 +83,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 				features: [{ name: "prefers-color-scheme", value: "dark" }],
 			});
 			await signIn(browser, app.ownerLink());
-			// No later change of the pick: the current one is the page's theme once it is followed (else the first, Notes').
+			// No later change of the pick: the current one is the page's theme once it is followed.
 			await browser.wait(
 				'getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#abcdef"',
 				10_000,

@@ -8,6 +8,7 @@ import {
 	defineFacet,
 	followActiveTheme,
 	hostKind,
+	local,
 	memoryLinkPair,
 	openStore,
 	sqliteBackend,
@@ -33,8 +34,18 @@ const COLORS = {
 
 const theme = (id: string, mode: Theme["mode"]): Theme => ({ id, name: id, mode, colors: COLORS });
 
-/** A server with theme choices, and a client of `user` with themes `themes` contributed by a plugin. */
+/** An object contributing a theme it changes. */
+const Switching = local("test.switching", { version: 1, params: {}, members: {} });
+
+/** A server with theme choices, and a client of `user` with themes `themes` contributed by a plugin, connected. */
 async function setup(user: string, themes: readonly Theme[]) {
+	const { server, client, connect } = await offline(user, themes);
+	connect();
+	return { server, client };
+}
+
+/** As `setup`, but the client connects at `connect`; the server keeps its store, closed by `close`. */
+async function offline(user: string, themes: readonly Theme[]) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
 	const server = createHost<TestPrincipal>({
 		address: hostKind("server")(),
@@ -54,10 +65,17 @@ async function setup(user: string, themes: readonly Theme[]) {
 		],
 		context,
 	);
-	const [mine, theirs] = memoryLinkPair();
-	server.accept(theirs, { principal: { kind: "user", id: user } }, context);
-	client.connect(mine, { principal: { kind: "server" } }, context);
-	return { server, client };
+	const connect = (): void => {
+		const [mine, theirs] = memoryLinkPair();
+		server.accept(theirs, { principal: { kind: "user", id: user } }, context);
+		client.connect(mine, { principal: { kind: "server" } }, context);
+	};
+	const close = async (): Promise<void> => {
+		await client.close(context);
+		await server.close(context);
+		await store.close(context);
+	};
+	return { server, client, connect, close };
 }
 
 /** Waits until `check` holds. */
@@ -98,6 +116,89 @@ describe("following the active theme", () => {
 		choice.release();
 		await client.close(context);
 		await server.close(context);
+	});
+
+	it("writes the theme twice at a start without a pick, as before the pick was applied (cost guard)", async () => {
+		const { client, connect, close } = await offline("ada", [theme("night", "dark"), theme("dusk", "dark")]);
+		const seen: string[] = [];
+		const follower = await followActiveTheme(client, "dark", (active) => seen.push(active.id), context);
+		connect();
+		// Bound on the same link as the follower's hold: its (empty) pick has reached the follower by the next turns.
+		const choice = await client.get(ThemeChoice, {}, context);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		// The fallback, then the first dark theme; the pick (none) writes nothing more.
+		expect(seen).toEqual(["chord.dark", "night"]);
+		follower.stop();
+		choice.release();
+		await close();
+	});
+
+	it("takes a registry change its writer makes while it starts", async () => {
+		let set: ((value: Theme) => void) | undefined;
+		const client = createHost<TestPrincipal>({ onError: () => {} });
+		await client.load(
+			[
+				{ name: "chord.themes", facet: themesFacet<TestPrincipal>() },
+				{
+					name: "@test/switching",
+					facet: defineFacet<TestPrincipal>((host) =>
+						host.serve(Switching, (_params, self) => {
+							const contributed = self.writable(theme("one", "dark"));
+							set = (value) => contributed.set(value);
+							self.contribute(Themes, contributed);
+							return {};
+						}),
+					),
+				},
+			],
+			context,
+		);
+		await client.get(Switching, {}, context);
+		const seen: string[] = [];
+		const follower = await followActiveTheme(
+			client,
+			"dark",
+			(active) => {
+				seen.push(active.id);
+				// Synchronously, from the write of the registry's first value, before the follower starts listening.
+				if (active.id === "one") set?.(theme("two", "dark"));
+			},
+			context,
+		);
+		await until(() => seen.at(-1) === "two");
+		follower.stop();
+		await client.close(context);
+	});
+
+	it("writes nothing after stop, wherever the stop falls while the pick is fetched", async () => {
+		const late: string[] = [];
+		for (let turns = 0; turns < 64; turns++) {
+			const { server, client, connect, close } = await offline("ada", [
+				theme("night", "dark"),
+				theme("dusk", "dark"),
+			]);
+			await server.root(
+				async (ctx) => (await ctx.get(ThemeChoice, {})).choose({ dark: "dusk", light: null }, ctx),
+				context,
+				{ principal: { kind: "user", id: "ada" } },
+			);
+			let stopped = false;
+			const follower = await followActiveTheme(
+				client,
+				"dark",
+				(active) => {
+					if (stopped) late.push(`${turns}: ${active.id}`);
+				},
+				context,
+			);
+			connect();
+			for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+			stopped = true;
+			follower.stop();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			await close();
+		}
+		expect(late).toEqual([]);
 	});
 });
 

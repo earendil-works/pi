@@ -6,6 +6,7 @@
 import { type Context, withAbortSignal } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import type { Host } from "../host/index.ts";
+import { followValue } from "../watch.ts";
 import { ThemeChoice } from "./theme-choice.ts";
 import { activeTheme, type Theme, type ThemePick, Themes } from "./themes.ts";
 
@@ -18,7 +19,7 @@ export type ThemeFollower = {
 
 /**
  * Follows the active theme on `host` for `mode`, calling `changed` with it at once (the fallback or the first of its
- * mode) and at every change of the registry, the user's pick or the mode, until `stop`.
+ * mode) and at every change of the registry, the user's pick or the mode that changes it, until `stop`.
  */
 export async function followActiveTheme<P extends Principal>(
 	host: Host<P>,
@@ -31,29 +32,34 @@ export async function followActiveTheme<P extends Principal>(
 	let themes: readonly Theme[] = [];
 	let pick: ThemePick = { dark: null, light: null };
 	let current = mode;
-	const update = (): void => changed(activeTheme(themes, pick, current));
+	let shown: Theme | undefined;
+	const update = (): void => {
+		const theme = activeTheme(themes, pick, current);
+		// Themes are the registry's values or a fallback constant: the same theme is the same object.
+		if (theme === shown) return;
+		shown = theme;
+		changed(theme);
+	};
 	update();
-	// A watch's calls bring only the changes after the value it acquired: what changed before is that value.
-	const registered = await (await host.registry(Themes, ctx)).watch(ctx);
-	themes = registered.value;
-	update();
-	registered.start(async (call) => {
-		if (call.kind === "value") themes = call.value;
-		update();
-	});
-	const choice = host.hold(ThemeChoice, {}, ctx);
-	choice.pick.watch(ctx).then(
-		(watch) => {
-			pick = watch.value as ThemePick;
+	await followValue(
+		await host.registry(Themes, ctx),
+		(value) => {
+			themes = value;
 			update();
-			watch.start(async (call) => {
-				if (call.kind === "value") pick = call.value as ThemePick;
-				update();
-			});
 		},
-		// The hold ended (the follower stopped) before its first value.
-		() => {},
+		ctx,
 	);
+	const choice = host.hold(ThemeChoice, {}, ctx);
+	followValue(
+		choice.pick,
+		(value) => {
+			pick = value;
+			update();
+		},
+		ctx,
+	).catch(() => {
+		// The hold ended (the follower stopped) before its first value.
+	});
 	return {
 		setMode: (next) => {
 			current = next;
