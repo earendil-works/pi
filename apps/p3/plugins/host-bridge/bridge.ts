@@ -1,8 +1,8 @@
 // The host bridge's wire format: what the app that shows the page (the macOS app, the Windows app) gives the page, and
 // what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas one way, the first
-// render and the page's controls in the top bar the other. The full bridge is ERNDL-1106; the apps implement these
-// shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app:
-// `apps/p3-windows/Pi.Core/HostBridge.cs`).
+// render, the page's controls in the top bar and its `hello` the other. The full bridge is ERNDL-1106; the apps
+// implement these shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the
+// Windows app: `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
 // - First values: the app defines `window.piHost = { safeAreas }` before any page script runs (one line of data), so
 //   the page applies them before its first render.
@@ -11,18 +11,23 @@
 //   current value from `window.piHost`.
 // - Every new document gets the current values: a load or a reload through the first values (the app keeps what it
 //   injects current with every change), and one restored from the back-forward cache through a change, sent again when
-//   it commits, after its `pageshow`; such a page reports its controls and `rendered` only once that came.
+//   it commits, after its `pageshow`; such a page says `hello` and reports its controls and `rendered` only once that
+//   came.
 // - Only the Pi's page: the app defines `window.piHost` in the top-level document on the Pi's origin only (frames inside
 //   the page get none) and takes messages only from there.
 // - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
 //   macOS app) or to WebView2's `window.chrome.webview.postMessage` (the Windows app).
 //
 // The app replaces a value, never changes one in place, and the page keeps the values it applied as they came. Objects
-// are closed: within version 1 neither side adds a field; a new field is a new version, and the page ignores
-// safe areas of a version it does not know. Lengths are CSS pixels of the layout viewport, which is the window's content
-// area (page zoom 1).
+// are closed: within a version neither side adds a field; a new message, field or meaning is a new version (`VERSION`).
+// Each side says the version it speaks: the app in `safeAreas.version`, the page in `hello`; the page ignores safe
+// areas of a version it does not know, and the app shows no page whose `hello` says another. Lengths are CSS pixels of
+// the layout viewport, which is the window's content area (page zoom 1).
 
 import { arr, lit, num, obj, type Static, str, union } from "@earendil-works/p3/v1";
+
+/** The bridge's version, which both sides say (the header says when it changes). */
+export const VERSION = 1;
 
 /** The event the app dispatches on `window` with a change. */
 export const HOST_EVENT = "pi-host";
@@ -51,7 +56,7 @@ export function sameRect(a: Rect, b: Rect): boolean {
  * what it leaves empty; `regions`, each native control's rectangle by id (`window-controls`): where, never what.
  */
 export const SafeAreas = obj({
-	version: lit(1),
+	version: lit(VERSION),
 	insets: obj({ top: Length, right: Length, bottom: Length, left: Length }),
 	titlebarArea: Rect,
 	regions: arr(obj({ id: str({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
@@ -72,11 +77,12 @@ export type HostMessage = Static<typeof HostMessage>;
 export const MAX_CONTROLS = 200;
 
 /**
- * The page's message to the app: its first render is done (the app shows the page from then on; again after a reload
- * of the page or of this plugin), or the rectangles of its controls in the titlebar area (the app drags the window from
- * the rest of it).
+ * The page's message to the app: the bridge started in this document, in its version (first, before anything else);
+ * the first render is done (the app shows the page from then on; again after a reload of the page or of this plugin);
+ * or the rectangles of its controls in the titlebar area (the app drags the window from the rest of it).
  */
 export const PageMessage = union([
+	obj({ kind: lit("hello"), version: lit(VERSION) }),
 	obj({ kind: lit("rendered") }),
 	obj({ kind: lit("controls"), controls: arr(Rect, { max: MAX_CONTROLS }) }),
 ]);

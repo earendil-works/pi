@@ -33,7 +33,7 @@ import { checkValue, BACKGROUND_CONTEXT as context, until } from "@earendil-work
 import { type TestServer, testServer } from "@earendil-works/p3/v1/testing";
 import { within } from "../../../test/until.ts";
 import { BROWSER_SKIP, Browser, DESKTOP, PHONE, type Viewport } from "../../chrome/test/browser.ts";
-import { MAX_CONTROLS, PageMessage, type Rect, type SafeAreas } from "../bridge.ts";
+import { MAX_CONTROLS, PageMessage, type Rect, type SafeAreas, VERSION } from "../bridge.ts";
 
 /** The checkout's built-in plugins, which the test copies and edits. */
 const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
@@ -249,9 +249,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			});
 		}
 
-		it("are followed, once the page rendered and that frame was painted, by its controls, then rendered", async () => {
+		it("come after hello and are followed, once the page rendered and that frame was painted, by its controls, then rendered", async () => {
 			await open(areas(DESKTOP.width));
 			await rendered();
+			// The bridge said hello first, before anything else.
+			assert.deepEqual((await sent())[0], { kind: "hello", version: VERSION });
 			assert.deepEqual(await browser.evaluate("window.__rendered"), [
 				{ rooted: true, painted: true, sampled: true, reported: true },
 			]);
@@ -270,7 +272,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("a page restored from the back-forward cache", () => {
-		it("says it rendered again once the app's current values came, its controls reported first, changed or not", async () => {
+		it("says hello and rendered again once the app's current values came, its controls reported between, changed or not", async () => {
 			await open(areas(DESKTOP.width));
 			await rendered();
 			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }))`);
@@ -278,13 +280,14 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// Nothing before the app's values: a page sampled with the values it was left with would report old controls.
 			await settled();
 			assert.equal((await sent()).filter((m) => m.kind === "rendered").length, 1);
+			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 1);
 			const before = (await sent()).length;
 			// The same values as before: the controls are the same, and the app (which had another page's) gets them.
 			await browser.evaluate(change(areas(DESKTOP.width)));
 			await rendered(2);
 			assert.deepEqual(
 				(await sent()).slice(before).map((m) => m.kind),
-				["controls", "rendered"],
+				["hello", "controls", "rendered"],
 			);
 			// The next change is an ordinary one.
 			await browser.evaluate(
@@ -664,6 +667,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await t.apply(context);
 			await browser.wait("window.__applied === true");
 			await rendered(2);
+			// The new code says hello again: the app learns the bridge's version of the code now running.
+			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 2);
 			assert.deepEqual(await set(), expected(current));
 			assert.deepEqual(await counts(), before);
 			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__overlay"), true);

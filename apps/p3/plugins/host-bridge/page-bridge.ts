@@ -1,12 +1,12 @@
 // The page's side of the host bridge (`bridge.ts`), one per page while this plugin is loaded. In a browser (no
-// `window.piHost`) it does nothing and the page stays as it is. In an app it applies the first safe areas before the
-// page's first render (it starts with the page's host-lifetime objects, which the page renders after), applies every
-// change the app sends, tells the app where its controls are in the titlebar area, and, once the page has rendered and
-// that frame was painted, its controls and then that it rendered (the app shows the page only then: no flash). A page
-// that comes back from the back-forward cache is a new document for the app, which covers it and sends it the current
-// values again: the page reports its controls and that it rendered once those came, so neither is old. A malformed
-// value from the app is ignored and reported: the page keeps the values it had.
-
+// `window.piHost`) it does nothing and the page stays as it is. In an app it says `hello` at once, applies the first
+// safe areas before the page's first render (it starts with the page's host-lifetime objects, which the page renders
+// after), applies every change the app sends, tells the app where its controls are in the titlebar area, and, once the
+// page has rendered and that frame was painted, its controls and then that it rendered (the app shows the page only
+// then: no flash). A page that comes back from the back-forward cache is a new document for the app, which covers it
+// and sends it the current values again: once those came, the page says `hello` again and reports its controls and
+// that it rendered, so neither is old. A malformed value from the app is ignored and reported: the page keeps the
+// values it had.
 import {
 	BACKGROUND_CONTEXT,
 	checkValue,
@@ -15,7 +15,7 @@ import {
 	type P3Principal,
 	reportError,
 } from "@earendil-works/p3/v1";
-import { HANDLER, HOST_EVENT, HostMessage, type PageMessage, SafeAreas } from "./bridge.ts";
+import { HANDLER, HOST_EVENT, HostMessage, type PageMessage, SafeAreas, VERSION } from "./bridge.ts";
 import { TitlebarControls } from "./controls.ts";
 import { applySafeAreas, emulateOverlay, type Overlay } from "./safe-areas.ts";
 
@@ -60,10 +60,14 @@ class PageBridge {
 		this.#apply((message as HostMessage).safeAreas);
 		if (!this.#restoring) return;
 		this.#restoring = false;
+		// Not at `pageshow`: the app takes the restored page for a new document only when it commits, after `pageshow`,
+		// and forgets a `hello` that came before.
+		send({ kind: "hello", version: VERSION });
 		this.#announce();
 	};
 
 	constructor(first: unknown) {
+		send({ kind: "hello", version: VERSION });
 		this.#overlay = emulateOverlay();
 		this.#controls = new TitlebarControls((controls) => send({ kind: "controls", controls }));
 		addEventListener(HOST_EVENT, this.#received);

@@ -1,12 +1,13 @@
 // The bridge's wire format (`bridge.ts`), both ways. The safe areas: as the macOS app sends them they pass; another
 // version, a negative or unbounded length, a field of the wrong type, an unknown field, a field missing, an empty region
 // id, too many regions, `null` and a message of another kind are refused. The page's messages: `rendered` and up to
-// `MAX_CONTROLS` controls pass; more controls, a malformed rectangle and another kind are refused.
+// `hello` in the bridge's version, `rendered` and up to `MAX_CONTROLS` controls pass; another version, more controls, a
+// malformed rectangle and another kind are refused.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue } from "@earendil-works/p3/v1";
-import { HostMessage, MAX_CONTROLS, PageMessage, SafeAreas } from "../bridge.ts";
+import { HostMessage, MAX_CONTROLS, PageMessage, SafeAreas, VERSION } from "../bridge.ts";
 
 /** Safe areas as the macOS app sends them for a 1100 px wide window. */
 const AREAS = {
@@ -46,14 +47,16 @@ describe("the safe areas the app sends", () => {
 });
 
 describe("the page's messages", () => {
-	it("pass as rendered, and as up to MAX_CONTROLS controls", () => {
+	it("pass as hello in the bridge's version, rendered, and up to MAX_CONTROLS controls", () => {
+		assert.equal(checkValue(PageMessage, { kind: "hello", version: VERSION }), undefined);
 		assert.equal(checkValue(PageMessage, { kind: "rendered" }), undefined);
 		const most = Array.from({ length: MAX_CONTROLS }, () => RECT);
 		assert.equal(checkValue(PageMessage, { kind: "controls", controls: most }), undefined);
 	});
 
-	it("are refused with more controls, a malformed rectangle, or another kind", () => {
+	it("are refused with more controls, a malformed rectangle, another version, or another kind", () => {
 		const refused = [
+			{ kind: "hello", version: VERSION + 1 },
 			{ kind: "controls", controls: Array.from({ length: MAX_CONTROLS + 1 }, () => RECT) },
 			{ kind: "controls", controls: [{ ...RECT, x: -1 }] },
 			{ kind: "navigate" },
