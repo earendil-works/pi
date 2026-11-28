@@ -11,7 +11,7 @@ document.
 **Decisions:** 144 to 159 with Mario on 2026-11-27 (`things-decisions.md`), the main
 session's 160, 161 and 164 on points the reviews left open, Mario's 162, 163, 165 and 166 of 2026-11-28, which win
 where they differ, the main session's 167 closing the tutorial's gaps, Mario's 168 (an agent's Make ceiling) and the
-main session's 169 (tutorial review round 2).
+main session's 169 (tutorial review round 2), and Mario's 170 (approving the main session's recommendations).
 Numbers appear below only where a builder needs to look one up.
 
 Contents:
@@ -420,7 +420,7 @@ the worker stops. No part reaches the worker runtime itself.
 | Member | Meaning |
 |---|---|
 | `session`, `workspace` | the session's id, and the workspace the agent holds its things in (today the same id; don't rely on it) |
-| `makes`, `make(Kind, { familyMember?, name, input, without? }, ctx)` | what the agent may make in the session, and making it (section 8). Answers `{ thing, held }`, `held` being the new `HeldThing`, once the thing is in the published held list; a make the agent couldn't hold is refused like any other (section 8), so there is no "made but not held" answer. A tool never waits for the held list itself; the make never asks to repeat a committed make |
+| `makes`, `make(Kind, { familyMember?, name, input, without? }, ctx)` | what the agent may make in the session, and making it (section 8). Answers `{ thing, held }`, `held` being the new `HeldThing`, once the thing is in the published held list. `makes` offers an agent only kinds it can hold (section 8), so there is no "made but not held" answer; a make is still refused for ordinary reasons (Make lost meanwhile, the parent gone, the input refused). A tool never waits for the held list itself; the make never asks to repeat a committed make |
 | `hold(Contract, params, ctx)` | a session-scoped object (`SessionModels`), held as the session's worker for the worker's life (above) |
 | `request(args, api, ctx)` | ask people for a thing (section 13, step 5); the reply goes to the calling conversation |
 | `things(Kind)` | the held things of another kind, `readonly HeldThing<Kind>[]`, as of the last published list (synchronous): the machine part reaches the session's agent thing with it |
@@ -641,9 +641,8 @@ agent, `makes` also holds only kinds that give agents at least one tick (a tick 
 
 `make` accepts only a pair `makes` offers at its commit and checks the input against its schema on the server. After
 `created` awaited it checks again: the caller still present with Make, the parent still there, the family member still
-installed. For an agent maker it also checks, in the commit, that the agent would be let in on the new thing (a kind
-with agents ticks, not all of them withheld for agents here or above); otherwise the make is refused with an ordinary
-`forbidden`, and nothing is made. One shape and answer on every host:
+installed. A thing just made has no grant rows yet, so no ✕ can apply to it: for an agent, the ceiling above (only
+kinds that give agents a tick) already guarantees that it holds what it made. One shape and answer on every host:
 
 ```ts
 make(Kind, { familyMember?, name, input, without? }, ctx)   // familyMember: a family member's token; a defineThing kind has none
@@ -1432,14 +1431,15 @@ Imported from `/v1` (section 2), made with `createThing` (server) or `makeIn` (p
 
 | Export | Kind | `makers` | `create.input` | Ticks | Default grants |
 |---|---|---|---|---|---|
-| `InstructionsKind` | `prompt.instructions` | people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Use (agents: its prompt section), Edit (people: `set({ text, language })`) | agents Use |
-| `SkillsKind` | `prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Use (agents: `read`, a skill's text), Edit (people: `setFolder`) | agents Use |
+| `InstructionsKind` | `prompt.instructions` | people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Read (people: `text`, `language`), Use (agents: `text`, `language`, so its prompt section), Edit (people: `text`, `language`, `set({ text, language })`) | Everyone here Read, agents Use |
+| `SkillsKind` | `prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `read`, a skill's text), Edit (people: `skills`, `folder`, `setFolder`) | Everyone here Read, agents Use |
 | `SubagentsKind` | `subagents.subagents` | plugin | `{}` | Use (agents: the `subagent` tool) | agents Use |
 | `CodingToolsKind` | `tools.coding` | plugin | `{}` | Read, Write, Edit, Bash (agents' flags: Durable's tools) | agents all four |
 | `SessionDefaultsKind` | `sessions.defaults` | people | `{ defaults }` | section 20 | section 20 |
 
-Instructions' `text`, `language` and skills' `skills`, `folder` are given by no tick (for everyone let in). Coding
-tools and subagents stack `nearest`; instructions and skills `all`.
+Instructions' `text`, `language` and skills' `skills`, `folder` are given by each of the three ticks, so people present
+see them through Read and agents through Use. Skills' people tick `read` gives the list, not the method `read`, which
+only Use gives. Coding tools and subagents stack `nearest`; instructions and skills `all`.
 
 ### Tool cards
 

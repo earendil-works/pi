@@ -198,8 +198,11 @@ What the tables leave out, with the target API's section:
 - **`requires`** in `created`'s answer: `{ kind: "answer", workspace, thing, caller, tick? }` checked in the create's
   commit, `{ kind: "model", workspace, model }` just before it; any failure refuses the make (§8, §9).
 - **An agent's Make:** `session.makes` lists only kinds that give agents at least one tick, and `session.make` answers
-  `{ thing, held }` once the agent holds the new thing; a make the agent couldn't hold (every agents tick withheld for
-  agents here or above) is refused with `forbidden` (§8, decision 168).
+  `{ thing, held }` once the agent holds the new thing: a thing just made has no grant rows, so no ✕ can keep its
+  maker out. A make is still refused for ordinary reasons (Make lost meanwhile, the parent gone; §8, decisions 168,
+  170).
+- **Instructions and skills:** people read them through Read (Everyone here by default), agents get the same members
+  through Use, Edit adds `set` / `setFolder` (§18, decision 170).
 - **`scope: "main"`** on a tool holds for nested calls too: a script in a subagent can't call a main-only tool (§6).
 - **The rail's bounds:** one probe covers at most 30,000 session workspaces in a subtree (past that the lists fail
   visibly); a row lists the 20 newest subagents and counts the rest (`moreAgents`); `SessionRowsOf.show` takes at most

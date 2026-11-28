@@ -22,7 +22,8 @@ whenever someone adds a folder on disk.
 
 ## What Anna sees
 
-*Family's instructions, as Anna: she holds Edit, so she can change the text; agents get it through Use.*
+*Family's instructions, as Anna: she holds Edit, so she can change the text; everyone here reads it through Read,
+agents get it through Use.*
 
 ```mock
 <div class="win">
@@ -33,11 +34,12 @@ whenever someone adds a folder on disk.
     <div class="row">Language <span class="input">English ▾</span> <span class="btn primary">Save</span></div>
     <div class="h">Who may</div>
     <table class="ticks">
-      <tr><th></th><th>Follow these instructions</th><th>Edit</th></tr>
-      <tr><td>Agents</td><td><span class="c given"></span></td><td></td></tr>
-      <tr><td>Anna <span class="muted">(made it)</span></td><td></td><td><span class="c given"></span></td></tr>
+      <tr><th></th><th>Read</th><th>Follow these instructions</th><th>Edit</th></tr>
+      <tr><td>Everyone here</td><td><span class="c given"></span></td><td></td><td></td></tr>
+      <tr><td>Agents</td><td></td><td><span class="c given"></span></td><td></td></tr>
+      <tr><td>Anna <span class="muted">(made it)</span></td><td><span class="c given"></span></td><td></td><td><span class="c given"></span></td></tr>
     </table>
-    <div class="note">Use is for agents (a contribution), Edit for people (a permission).</div>
+    <div class="note">Read and Edit are for people (permissions), Use for agents (a contribution).</div>
   </div>
 </div>
 ```
@@ -63,9 +65,10 @@ whenever someone adds a folder on disk.
 Anna wants Family's instructions to reach the agents, and to switch them off for one session, with the same table and
 the same rules she already knows.
 
-**Example.** The instructions kind has two ticks. **Use** is for agents and is a flag: with it, the instructions' text
-goes into the agent's prompt. **Edit** is for people and gives `set`: with it, a person changes the text. Anna (the
-maker) has Edit; the Agents row has Use by default. To keep Family's instructions out of Kids' corner's sessions, Anna
+**Example.** The instructions kind has three ticks. **Read** is for people: with it, a person sees the text. **Use**
+is for agents: with it, the instructions' text goes into the agent's prompt. **Edit** is for people and adds `set`:
+with it, a person changes the text. Anna (the maker) has Read and Edit; Everyone here has Read and the Agents row Use by
+default. To keep Family's instructions out of Kids' corner's sessions, Anna
 sets ✕ on Use in the Agents row there, exactly as she withheld Write in chapter 7.
 
 **Rule.** A tick is either a **permission** (may see, may change) or a **contribution** (something the party gets:
@@ -81,13 +84,14 @@ Both built-in kinds are declared by the prompt plugin and exported from `@earend
 export const InstructionsKind = defineThing("prompt.instructions", {
   version: 1,
   makers: "people",
-  state: { text: InstructionsText, language: Language },          // given by no tick: for everyone let in
+  state: { text: InstructionsText, language: Language },
   methods: { set: method(obj({ text: InstructionsText, language: Language })) },
   ticks: {
-    use: { label: messages.message("instructionsTickUse"), for: "agents" },               // a flag: the prompt section
-    edit: { label: messages.message("instructionsTickEdit"), for: "people", gives: ["set"] },
+    read: { label: messages.message("instructionsTickRead"), for: "people", gives: ["text", "language"] },
+    use: { label: messages.message("instructionsTickUse"), for: "agents", gives: ["text", "language"] },    // the prompt section
+    edit: { label: messages.message("instructionsTickEdit"), for: "people", gives: ["text", "language", "set"] },
   },
-  defaultGrants: { agents: ["use"] },                                // Edit: the maker and the owner only
+  defaultGrants: { everyone: ["read"], agents: ["use"] },            // Edit: the maker and the owner only
   create: { input: obj({ text: opt(InstructionsText), language: opt(Language) }) },
 });
 
@@ -100,19 +104,22 @@ export const SkillsKind = defineThing("prompt.skills", {
     setFolder: method(obj({ folder: str() })),
   },
   ticks: {
-    use: { label: messages.message("skillsTickUse"), for: "agents", gives: ["read"] },
-    edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["setFolder"] },
+    read: { label: messages.message("skillsTickRead"), for: "people", gives: ["skills", "folder"] },
+    use: { label: messages.message("skillsTickUse"), for: "agents", gives: ["skills", "folder", "read"] },
+    edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["skills", "folder", "setFolder"] },
   },
-  defaultGrants: { agents: ["use"] },
+  defaultGrants: { everyone: ["read"], agents: ["use"] },
   create: { input: obj({ folder: opt(str()) }) },
 });
 ```
 
-- **No people tick but Edit:** a person is let in on instructions only with Edit (they are the agents' text). Leo,
-  without Edit, doesn't see Family's instructions at all.
-- **Use differs between the two:** instructions' Use is a flag (no `gives`), so the harness part checks
-  `granted.has("use")`. Skills' Use gives `read`, so `granted` holds the member `read`, and the part checks
-  `granted.has("read")`.
+- **Each audience its tick, the same members:** a member may sit in several ticks. Read gives people the text, Use
+  gives agents the same, Edit gives it with `set`. Leo, present in Family, reads Family's instructions through
+  Everyone here's Read; without Edit he can't change them.
+- **What the harness part checks:** instructions' Use gives `text`, so the part checks `granted.has("text")`; a
+  person's Read never reaches an agent (`for: "people"`). Skills' Use also gives the method `read`, so the part checks
+  `granted.has("read")`. Skills' people tick is named `read` too, but it gives `skills` and `folder`, not the method:
+  a person with Read sees the list and can't read a skill's text through the tool.
 
 ## Prompt sections
 
@@ -229,7 +236,7 @@ import { InstructionsKind, type Language, SkillsKind, SkillText } from "./kind.t
 
 export default defineFacet((_host, self) => {
   thingHarness(self, InstructionsKind, (things) => ({
-    prompt: things.filter(({ granted }) => granted.has("use")).map(instructionsSection),
+    prompt: things.filter(({ granted }) => granted.has("text")).map(instructionsSection),     // Use gives `text`
   }));
 
   thingHarness(self, SkillsKind, (things) => {
@@ -394,7 +401,7 @@ description for `release`, and `skills_read({ name: "release" })` reads p3's tex
 | API | What it does |
 |---|---|
 | tick as contribution | a tick that gives the party something (prompt text, a tool) instead of guarding something ([reference](16-reference.md)) |
-| `InstructionsKind`, `SkillsKind` | the built-in kinds: Use for agents (contribution), Edit for people (permission) |
+| `InstructionsKind`, `SkillsKind` | the built-in kinds: Read and Edit for people (permissions), Use for agents (contribution) |
 | `prompt: PromptSection \| PromptSection[]` | `{ key, render }`, rendered at every request; `undefined` leaves the section out |
 | `skills_read` | reads one skill's text through the set that owns its name |
 | `again(refresh)`, `againWhen(watchables, decides)` | follows live state that isn't a grant; `refresh` calls the part again; `againWhen` builds it |

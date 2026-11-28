@@ -862,10 +862,9 @@ problem and recommendation.
        per-person vaults ([ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)).
 168. DECIDED (Mario, 2026-11-28): **an agent may make only kinds that give agents at least one tick** (`for: "agents"`
      or `"all"`), part of the Make ceiling beside `makers`: reflected in `makes` (an agent's never lists such a kind)
-     and checked at the make, in the commit, together with the agent being let in on the new thing (not every agents
-     tick withheld for agents there or above); otherwise the make is refused with an ordinary `forbidden`. So
-     `session.make` always answers the held thing (`{ thing, held }`) or fails; decision 167's `notHeld`/`why` answer
-     is withdrawn.
+     and checked at the make. So `session.make` always answers the held thing (`{ thing, held }`) or fails for an
+     ordinary reason (Make lost meanwhile, the parent gone); decision 167's `notHeld`/`why` answer is withdrawn.
+     (Amended by 170: no extra check that the agent would be let in on the new thing.)
 169. DECIDED (main session, 2026-11-28, tutorial review round 2; reversible):
      - **One end flag per session list:** `useSessionRows` and `useSessionRowsOf` answer
        `moreAfter: { list: boolean; shells: boolean }` instead of one `moreAfter`; a list's "more" button shows only when
@@ -879,3 +878,18 @@ problem and recommendation.
        config only).
      - **Reference marks and exports:** `useNames` loses *(reference)* (the tutorial teaches it); `/v1/worker` names
        `lazyStream`, which main already exports there (`apps/p3/src/api/v1/worker.ts`).
+170. DECIDED (Mario, 2026-11-28, approving the main session's recommendations):
+     - **(a) No extra make check:** the check added to 168 (in the commit, that the agent would be let in on the new
+       thing, else `forbidden`) is dropped, and 168 amended. Why: a thing just made has no grant rows, so no ✕ can apply
+       to it; the ceiling (only kinds that give agents a tick) already guarantees `held`. A make stays refusable for
+       ordinary reasons (Make lost meanwhile, the parent gone).
+     - **(b) People read instructions and skills:** `InstructionsKind` and `SkillsKind` get a people tick `read` giving
+       their members (instructions `text`, `language`; skills `skills`, `folder`), default grant Everyone here. Use (agents)
+       gives the same members (instructions' Use is no longer a flag; skills' Use also gives the method `read`), Edit
+       gives them with `set` / `setFolder`. Why: with Edit only, people other than the maker and the owner weren't let in
+       on the instructions that shape their agents.
+     - **(c) Project defaults:** projects keep seeding their own session defaults, prefilled from Coding's; a later change
+       of Coding's model doesn't reach existing projects (as target §8 and §20 already say).
+     - **(d) AffrescoUI's ideas** (generated `<kind>_<method>` tools, tool results as state diffs) are not part of this
+       rework; parked under
+       [ERNDL-1175 Map every Pi next feature onto the target API](https://linear.app/earendil/issue/ERNDL-1175).

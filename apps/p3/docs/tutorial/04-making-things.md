@@ -75,8 +75,7 @@ notebooks in its own session: a session gives the agents of its session Make for
   `"all"`): an agent never makes a thing it couldn't hold. The add dialog shows what `makes` offers; the agent's part
   reads `session.makes`.
 - **`make`** accepts only what `makes` offers at its commit, and checks the input against the kind's schema on the
-  server. For an agent maker it also checks, in the commit, that the agent would be let in on the new thing (every
-  agents tick withheld for agents here or above would leave it out); otherwise the make is refused with `forbidden`. The
+  server; after `created` it checks again that the caller still has Make there and the parent is still there. The
   call has one shape on every host, `make(Kind, { name, input }, ctx)`, answering the new `thing`: the add dialog calls
   the workspace's `make`, the agent's tool `session.make`, server code `createThing` (chapter 11).
 
@@ -149,8 +148,8 @@ Read and Write on it as Weekly shop's agent, apart from the Agents row's default
 
 **Rule.** The maker gets every tick that fits it, as ordinary grant rows people can change: a person the ticks for
 people and all, an agent those for agents and all. The default grants are written beside them in the same commit. A ✕
-on the Agents row (chapter 7) still vetoes every agent route, the agent maker's included; that is why an agent's make
-under such a ✕ is refused before anything is made (above).
+set later on the Agents row (chapter 7) still vetoes every agent route, the agent maker's included. At the make there
+is none yet: a thing just made has no grant rows, so the agent that made it always holds it.
 
 *Anna makes Hardware store: the make is checked against `makes`, `created` runs before the commit, and the commit
 writes the link, the default grants and Anna's maker rows together.*
@@ -294,8 +293,8 @@ function notesCreate(session: HarnessSession) {
     parameters: obj({ name: str(), text: opt(NoteText) }),
     structuredOutputSchema: obj({ id: str() }),
     execute: async ({ name, text }, _api, context) => {
-      // Answers once the new notebook is in this agent's held list, so its next tool call finds it; a make the agent
-      // couldn't hold is refused (`forbidden`), and the script gets that error.
+      // Answers once the new notebook is in this agent's held list, so its next tool call finds it; a refused make
+      // (Make lost meanwhile, the session gone) throws, and the script gets that error.
       const { thing } = await session.make(NotesKind, { name, input: text === undefined ? {} : { text } }, context);
       return { output: [{ type: "text", text: thing }], structuredOutput: { id: thing } };
     },
@@ -308,9 +307,10 @@ function notesCreate(session: HarnessSession) {
 - **`mayMake(session.makes, NotesKind)`** says whether the session offers notebooks to this agent. The part is called
   again when `makes` changes, so the tool comes and goes with the Make tick.
 - **`session.make(Kind, { name, input }, ctx)`** makes the thing in the session and answers `{ thing, held }`, `held`
-  being the new `HeldThing`, once the thing is in the agent's published held list. A make the agent couldn't hold is
-  refused like any other make, with `forbidden`, so there is no "made but not held" answer. The tool never waits for
-  the held list itself, and a committed make is never asked to repeat.
+  being the new `HeldThing`, once the thing is in the agent's published held list. `makes` offers an agent only kinds
+  that give agents a tick, so there is no "made but not held" answer; a make is still refused for ordinary reasons
+  (Make lost meanwhile, the session gone). The tool never waits for the held list itself, and a committed make is
+  never asked to repeat.
 - **No `replay: "safe"`:** a make is a write. If the worker restarts in the middle, the call is not run again.
 
 ## What happens when the agent makes "Picnic"
@@ -332,8 +332,8 @@ for (const text of ["Plates", "Lemonade"]) await tools.notes_write({ notebook: i
 5. The server publishes the agent's new held list with Picnic; the worker calls the part again, and `notes_write` now
    accepts Picnic's id. Only then does `session.make` answer `{ thing, held }`, and the tool `{ id }`.
 6. The script has the id as a value and writes the two notes; the next call finds Picnic because the held list already
-   has it. Had every agents tick on notebooks been withheld for agents here or above, the make would have been refused
-   with `forbidden` before anything was made, and the script would have stopped with that error.
+   has it. Had Anna taken away the agents' Make in Weekly shop while `created` ran, the make would have been refused
+   after `created` (its note cleared again), and the script would have stopped with that error.
 7. Anna sees Picnic in the session with its three notes.
 
 *An agent makes a notebook from a script: the make goes through the session's Make, `created` writes the first note,
@@ -369,7 +369,7 @@ sequenceDiagram
 | `callerOf(by)` | the maker as a `Caller` (person, agent, or the server) |
 | `pluginTitle(self, { title, Icon })` | the plugin's heading in the add dialog |
 | `mayMake(makes, Kind)` | whether `makes` offers the kind |
-| `session.make(Kind, { name, input }, ctx)` | the agent makes a thing in its session; answers `{ thing, held }`, or is refused (`forbidden`) when the agent couldn't hold it |
+| `session.make(Kind, { name, input }, ctx)` | the agent makes a thing in its session; answers `{ thing, held }`; refused only for ordinary reasons (Make lost, the session gone) |
 | the maker's ticks | the maker holds every tick that fits it, as editable rows |
 
 Next: [5 · Workspaces](05-workspaces.md), where Groceries in Family is seen from the sessions below it.
