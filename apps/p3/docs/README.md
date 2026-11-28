@@ -5,6 +5,17 @@ plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It 
 package briefs and decisions about packages live in Linear, one issue per package. This folder holds the guides an
 agent needs while building, and the record of how p3 got here.
 
+## The rework to the target API (in progress)
+
+p3 is being reworked to the API in `target-api.md` (things, families, workspaces, the agent thing, people, ticks,
+lists, apps), decided in `things-decisions.md`. Each part of the rework has its Linear issue with the full design.
+
+- **Builders** read, in full: `target-api.md`, `things-decisions.md`, the guides below, and their assigned issue.
+- **Reviewers** read the same and review the work against all of them.
+- Tests and benchmarks as usual (`testing.md`, `performance.md`).
+- Where a guide below still describes main's old API (settings, Configure, `defineWorkspace`, `serveThing`, gone
+  tables), `target-api.md` wins.
+
 ## Read before you build, in this order, in full
 
 1. `process.md`: how a package goes from its Linear issue to the nightly; whose the base files are.
@@ -58,6 +69,8 @@ last column are under `apps/p3/plugins/`.
 
 Radius artifacts, visible to the Earendil organization. Background reading; the guides above win where they differ.
 
+- [Writing p3 plugins and apps: the target API (v3.3)](https://radius.earendil.com/artifact/01m8fdr05geprsqnmj00jp3azz),
+  the HTML version of `target-api.md`; the file in this folder is the reference.
 - [p3: how to work](https://radius.earendil.com/artifact/01m8e87dp4ex0t0pdt3gptzfvh), Mario: the working process as
   a deck (as a video: https://mariozechner.at/uploads/p3-how-to-work.mp4); the text version is `process.md`.
 - [Pi Roam: the product](https://radius.earendil.com/artifact/01m8e6wx16f3b8cw0ye8awwtgz), Max: the problem Pi Roam

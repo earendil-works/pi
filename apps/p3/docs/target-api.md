@@ -1,0 +1,1996 @@
+# Writing p3 plugins and apps: the target API (v3.3)
+
+For plugin and app authors: the API p3 is reworked to. Everything here is to be built or changed; section 27 gives the
+order, section 26 maps main's names to the new ones. **OPEN** marks a point still to decide, with whom. Code mode
+follows [ERNDL-724 Code mode and tools](https://linear.app/earendil/issue/ERNDL-724).
+
+**Decisions:** 144 to 159 with Mario on 2026-11-27 (`things-decisions.md`), the main
+session's 160, 161 and 164 on points the reviews left open, and Mario's 162, 163, 165 and 166 of 2026-11-28, which win
+where they differ. Numbers appear below only where a builder needs to look one up.
+
+Contents:
+1. The model in one page
+2. A plugin: files, facets, imports
+3. Things: `defineThing`
+4. A thing's server side: `thingServer` and the plugin's store
+5. A thing's page side: `thingPage`
+6. A thing's harness part: `thingHarness`, behind code mode
+7. Families: one kind, many family members
+8. Workspaces and their family members
+9. Sessions and the agent thing
+10. People: persons, groups, invites
+11. Ticks: who may
+12. Approvals: gates before a tool runs
+13. Requests: "make me a thing" (the inbox)
+14. Lists: finding things
+15. Secrets: the vault
+16. Preferences
+17. Export and import (to be decided)
+18. Reusing built-ins
+19. Registries and extension points per host
+20. Writing an app: the coding app
+21. Views and Super Admin
+22. Deleting a thing: options
+23. Data
+24. The notes plugin, end to end
+25. Open points
+26. What changes from main
+27. The rework order
+
+---
+
+## 1. The model in one page
+
+The words, the hosts, and the three rules everything else builds on.
+
+| Word | What it is |
+|---|---|
+| **thing** | anything people and agents use: a notebook, a login, a machine, a session's agent, a workspace |
+| **kind** | what a thing is: its state, methods and ticks, declared once with `defineThing` or `defineThingFamily` |
+| **family** | a kind whose implementations, its **family members**, come from plugins: one login per provider, this device's machine, the project workspace (section 7) |
+| **family member** | one implementation of a family, named `<plugin>.<name>` (`environments.this-device`). Every thing stores its kind and family member; a `defineThing` kind has one, named as the kind |
+| **workspace** | a thing of the family `things.workspace`. It holds things (linked in it), people (put in it) and, unless its family member is a leaf, workspaces |
+| **link** | a thing is linked in one or more workspaces. What is linked above shows below, unless hidden there |
+| **party** | whom a tick is given to: everyone here, the agents, a person, a group, one session's agent |
+| **tick** | one thing a thing grants a party in a workspace: a permission or a contribution (section 3). It gives methods, state members or flags |
+| **reference** | a typed object through which code uses a thing, as the caller. Members the caller's ticks don't give are absent |
+| **agent** | a party, not a thing. A session's agents (main agent, subagents) live in its **agent thing** (section 9) and carry the session's id |
+
+| Host | Facet file | Acts as |
+|---|---|---|
+| server | `server.ts` | trusted server code |
+| page | `web.tsx` | the signed-in person |
+| worker (one per session) | `worker.ts` | that session's agent |
+
+Each host gets the same objects under the same names; the host decides what you may do. Three rules hold everywhere:
+- **At least one tick on a thing lets a party in.** It sees the thing, opens its views, and its reference has what its
+  ticks give plus every member no tick gives. With no tick the thing doesn't exist for it, except as a bare row in the
+  management listing (section 14).
+- **A workspace lets in everyone present** (put in, from above, or through a group), with zero workspace ticks.
+  Workspace ticks give only management methods (section 8).
+- **Every change goes through a reference or the workspace,** so the page, an app's UI and an agent's tool meet the
+  same checks.
+
+**Presence vs ticks.** Problem: if looking around a workspace needed ticks, every new member would need a row of ticks
+first. Example: Leo is put into Family. Without any workspace tick he sees Family, the workspaces below he is present
+in, and every thing there he holds a tick on. To invite Kim he needs the workspace tick Manage people. Rule: presence
+decides who is in a workspace, ticks on a thing what a party may do with it, workspace ticks who manages the workspace.
+
+---
+
+## 2. A plugin: files, facets, imports
+
+```
+plugins/notes/
+  package.json        name "@earendil-works/p3-notes", the facets it has
+  kind.ts             the kind: data only, imported by every facet and by other plugins
+  store.ts            the plugin's store object: tables, named queries, writes (server only)
+  server.ts           thingServer: the object for one caller, hooks
+  web.tsx             thingPage: title, icon, views, Settings, Create; tool cards
+  worker.ts           thingHarness: the agent's tools and prompt
+  messages.ts         the plugin's texts (defineMessages), every language
+  notes-view.tsx      components, named after what they show
+  test/               one test file per source file
+```
+
+Every facet is `export default defineFacet((host, self) => { ... })`. A plugin imports p3 only through four entry
+points, never relatively into another plugin:
+
+| Entry point | Holds |
+|---|---|
+| `@earendil-works/p3/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime`, `until`, `partyKey`, `MAIN_CONVERSATION` (the main conversation's key, `String(ROOT_CONVERSATION_ID)`); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`; the promised kinds and contracts: `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows` |
+| `/v1/server` | server only: `thingServer`, `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `createThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf`, `hereOf`, `rootsOf`, `givesTo`, `abortWhenLost` |
+| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `personView`, `groupView`, `preferenceView`, `toolCard`, the components and hooks of section 18, a fixed icon set (Material icons by name, `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; a new icon is an API addition: this rework adds `ComputerIcon` and `CloudIcon`) |
+| `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects`, `PromptSection`, `defineSignal`, `WorkerRuntime` (the registry `{ session, host }`, read with `self.registry(WorkerRuntime)`, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ConversationId`) |
+
+Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with a default export from `defineFacet`;
+`package.json` only names the package. Not entry points, because only the base and the things plugin use them:
+`MyPreferences` (behind `usePreference`, section 16), `ApprovalAnswer` and `SessionInbox` (an answer's and a reply's way
+to a worker, sections 12 and 13).
+
+- **A third-party kind** is imported from its plugin's `kind.ts` only (data, no server or page code):
+  `import { PollsKind } from "@acme/p3-polls/kind"`. Its components and server code come through registries
+  (`<ThingPart>`, section 18).
+- **An apply rebuilds what imported a changed input** (decision 139): page base inputs rebuild the base and reload open
+  pages; worker inputs restart session workers; a plugin's `kind.ts` rebuilds the plugins importing it (step 1). The
+  server's own base inputs report "restart needed" until a later step.
+- **UI texts are messages,** never literals: `messages.message("tickWrite")`, shown in the reader's language with
+  `useMessages(messages).t`. Agent-facing text (tool descriptions, prompt sections) is plain English.
+
+---
+
+## 3. Things: `defineThing`
+
+A kind is declared once, as data: its members, ticks, and who may make one. Notes is the running example (all files in
+section 24):
+
+```ts
+// notes/kind.ts
+export const NotesKind = defineThing("notes.notes", {
+  version: 1,
+  makers: "anyone",
+  state: { order: NotesOrder, list: listOf(Note) },
+  methods: {
+    more: method(),
+    page: method(obj({ after: opt(str()) }), NotesPage),
+    add: method(obj({ text: NoteText }), str()),
+    edit: method(obj({ id: str(), text: NoteText })),
+    remove: method(obj({ id: str() })),
+    setOrder: method(obj({ order: NotesOrder })),
+  },
+  ticks: {
+    read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
+    write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+  },
+  defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
+  create: { input: obj({ text: opt(NoteText) }) },
+});
+```
+
+| Field | Meaning | Default |
+|---|---|---|
+| `version` | the contract's version | required |
+| `state`, `methods`, `events` | the members a reference has. `name` is on every reference and may not be declared | none |
+| `ticks` | each: `label`, `for` (`"people"`, `"agents"`, `"all"`), `gives` (members and flag ticks). Without `gives`, a flag of its own name | `for: "all"` |
+| `defaultGrants` | what a new link starts with: `everyone`, `agents`, `guests` (a share's guests), typed by tick names, checked against each tick's `for` | none |
+| `makers` | who makes things of it: `"anyone"` (people and agents), `"people"`, `"plugin"` (server code only) | `"plugin"` |
+| `workspaces` | how many workspaces one may be linked in: `"one"`, `"many"` | `"many"` |
+| `stacking` | when several reach a workspace: `"all"` apply, or only the `"nearest"` (the whole thing; one per workspace) | `"all"` |
+| `create.input` | schema of what the create step hands over; an object, `{}` when nothing is asked. Never a secret: that comes as a one-time attempt handle (section 15) | `obj({})` |
+| `one` | the plugin's single thing of the kind, `{ name, input }` (plus `familyMember` for a family): made in Pi when the kind registers, made again if deleted | none |
+| `ticksVersion`, `migrateTicks` | when tick names change meaning: bumped with the first such change (from Monday, section 23) | 1 |
+
+Kind names are `<plugin>.<name>`. A `/` in a kind or family member name is refused: Make ticks read
+`@make:<kind>/<familyMember>`.
+
+**Permission or contribution.** Problem: some ticks guard something, others hand the party something, and both must be
+given and withheld per party and workspace. Example: notes' Write lets a party add notes, Send lets it write to a
+session's agents, Make and Manage people let it work on a workspace (permissions). Instructions' Use puts their text in
+the agent's prompt, the coding tools' Bash puts a tool in its hands, a login's Use lets its models answer the agent
+(contributions). Rule: both are ordinary ticks, handled the same way.
+
+Rules:
+- **Every thing has a `name`** from the things layer; renaming is the workspace's Rename (section 8). A seeded thing's
+  name is data (people rename it), not a message.
+- **A member no tick gives is there for everyone let in.** Forgetting to put a member under a tick is the author's
+  mistake; the guide warns, the API doesn't guard.
+- **Each kind gives people the tick that means something to them:**
+  - a machine: Use ("may run my sessions and files here", everyone present by default), Edit (its config), and the
+    agents' Work;
+  - a login: Manage (sign in again, see its account), held by its maker and the owner unless given; removing a login is
+    unlinking it (Link);
+  - session defaults: Read and Edit;
+  - a kind with nothing for people (coding tools, subagents): no people tick. Nobody is let in on it as a person, the
+    owner included (no reference, Settings or state); Hide, Link and Manage ticks holders see its rows in the
+    management listing, Manage ticks holders open its Who may table (section 14).
+- **No Open tick.** A kind that wants a read-only level declares Read, as notes does.
+- **No settings.** A setting is state plus a method behind a tick (`setOrder`); the Settings part (section 5) and tools
+  (section 6) call that method.
+- **Flags.** A tick without `gives` is a flag of its own name, in `granted`. A tick with `gives` is not a flag; it
+  grants what it names. A ✕ withholds a tick, not a flag of the same name: if Moderate gives Export, ✕ on Export with
+  Moderate given leaves the Export flag in effect, and the form notes "still given by Moderate".
+- **Audience.** A tick may `give` only flags whose `for` covers its own (a people tick no agents-only flag, a
+  `for: "all"` tick only `"all"` flags); the declaration refuses anything else. An agents-only tick never shows in a
+  person's row, a people-only tick never goes to an agent; the store refuses such a grant.
+- **The maker gets every tick that fits it,** as ordinary, editable grant rows (source: the maker): a person the ticks
+  for people and all, an agent those for agents and all (fewer for a workspace, section 8). The owner gets every tick
+  for people and all, as a route of its own.
+
+---
+
+## 4. A thing's server side: `thingServer` and the plugin's store
+
+The plugin's **store object** (a `local` with empty params) owns its tables, declares named queries with schemas, and
+does each write in its own transaction. `thingServer` serves the kind's object for one caller on top of it.
+
+```ts
+// notes/store.ts
+export const NotesStore = local("notes.store", {
+  version: 1,
+  params: {},
+  members: {
+    notes: queries(StoredNote, { of: obj({ notebook: str(), order: NotesOrder }) }),
+    orders: queries(obj({ order: NotesOrder }), { of: obj({ notebook: str() }) }),
+    add: method(obj({ notebook: str(), text: NoteText, author: Caller }), str()),
+    edit: method(obj({ notebook: str(), id: str(), text: NoteText, author: Caller })),
+    remove: method(obj({ notebook: str(), id: str() })),
+    setOrder: method(obj({ notebook: str(), order: NotesOrder })),
+    clear: method(obj({ notebook: str() })),
+  },
+});
+
+// notes/server.ts (shape)
+thingServer(host, NotesKind, {
+  implement: ({ thing, caller, self }) => {
+    const store = self.get(NotesStore, {});
+    const people = self.get(People, {});
+    let loaded: NotesList | undefined;           // set by the `list` builder; `more` comes with it (both Read's)
+    return {
+      order: () => orderOf(self, store, thing),  // a builder: runs only for a caller granted `order`
+      list: () => (loaded = notesList(self, store, people, thing)).value,
+      more: (ctx) => loaded!.more(ctx),
+      add: ({ text }, ctx) => store.add({ notebook: thing, text, author: caller }, ctx),
+      ...
+    };
+  },
+  created: async ({ thing, input, by }, ctx) => { ... },
+  deleted: async (thing, ctx) => (await ctx.get(NotesStore, {})).clear({ notebook: thing }, ctx),
+});
+```
+
+| Field | Gets | Does |
+|---|---|---|
+| `implement` | `{ thing, workspace, caller, granted, familyMember, config, writeConfig, self }` | one thing's members for one caller. `workspace`: where the caller holds it; `granted`: what their ticks give; `familyMember`: a family member's server part, `undefined` when its plugin is not installed |
+| `created` | `{ thing, workspace, input, by, familyMember }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace family member gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view) |
+| `made` | the same, `ctx` | after the commit; retried until it succeeds |
+| `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `created` wrote; retried, safe to repeat |
+| `workspaceGone` | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
+| `exported`, `imported` | section 17 | both or neither; to be decided |
+
+- **Context last:** required arguments, then `ctx`, then optional ones; several values go in one object.
+- **Grantable members are built only for granted callers.** A grantable state member is a builder, run only if the
+  caller is granted it, so its reads are declared only then: a write-only caller opens no read.
+- **A `listOf` member is followed only while watched,** with every read declared in its builder (`whileFollowed`,
+  step 0). A member beside the list that reads the same sources (notes' `order`) is either an ordinary live member, as
+  here, or marked `whileFollowed` so it sleeps with the list (decision 138): a notebook held but not shown reads only
+  its order. `more` on an unwatched list does nothing and answers `null`; on a watched one it loads the next page.
+- **`self.get` only in the factory.** A method uses a reference the factory declared, or `ctx.get`.
+- **Hooks are idempotent; a failed make cleans up.** The things layer stores the pending make with it (new id, parent,
+  kind, family member and version, non-secret resolved input, source, retry state). When `created` throws, or the
+  commit is refused afterwards (the caller lost Make while `created` awaited, the parent went, the family member's
+  registration changed, even by uninstall and reinstall under the same name), it runs the `deleted` of each part whose
+  `created` started: family member's, then family's, keeping the family member and version even after an uninstall.
+- **Store writes need no gone check:** the things layer removes what a late write leaves (section 22). Background
+  work only updates rows that still exist.
+- **Shared connections stay shared** (a machine's host, a provider's catalog loop): in the plugin's store or a
+  host-lifetime object, never per caller.
+- **Refusals:** `invalid("args", text, { message })` or `forbidden(text, { message })`; the text for logs and agents,
+  the message for people. A party that may not do something already lacks the method, so kinds rarely refuse
+  themselves.
+- **Calls naming another thing** (Files and Terminals name a machine) check the caller's ticks there with
+  `givesTo(self, workspace, caller)` (live) or `things.answerOf(...)` (now). A stream that must end when the caller
+  loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
+
+---
+
+## 5. A thing's page side: `thingPage`
+
+`thingPage` tells the page how to name, show and create things of a kind.
+
+```tsx
+// notes/web.tsx (shape)
+export default defineFacet((_host, self) => {
+  pluginTitle(self, { title: messages.message("plugin"), Icon: DescriptionIcon });   // the add dialog's heading
+  thingPage(self, NotesKind, {
+    title: messages.message("kindTitle"),
+    Icon: DescriptionIcon,
+    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView }],
+    Settings: NotesSettings,
+  });
+  self.contribute(Translations, messages.translations);
+});
+
+function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
+  const read = withGranted(ref, "list", "more");                 // undefined without Read
+  const write = withGranted(ref, "add", "edit", "remove");       // undefined without Write
+  const list = useWatch(read?.list);
+  const action = useAction();
+  return <NoteList rows={list?.rows} onAdd={write && ((text) => action.run((ctx) => write.add({ text }, ctx)))} ... />;
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `title`, `Icon` | how the page names and shows the kind (never by its id) |
+| `views` | `{ view, title, area, View }`; `area` `"main"` (beside the navigation) or `"page"` (whole page). The first is the default |
+| `Settings` | its part in the thing's Settings view; optional |
+| `Create` | its create step when the input needs a form (a sign-in): `CreateProps<Input>`, `{ workspace, familyMember: string, onReady(input: Input) }`, typed by `create.input` |
+
+Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref }`, `ref` being the live reference as the person.
+`thingPage` draws loading and denied itself, so a view always has a held reference.
+- **State is a watchable:** `useWatch(ref.order)` gives the value and re-renders on change; `useWatch(undefined)` is
+  `undefined`, so a member a caller isn't granted can be watched without a branch. Outside React, a watchable's
+  current value is `.value` (`ref.name.value` in a tool).
+- **Narrow by tick, separately:** `withGranted(ref, "add", "edit")` returns those members if all are granted, else
+  `undefined`. Narrowing Read and Write apart gives a write-only caller an add box and no list.
+- **Flags:** `ref.granted.has("send")`.
+- **Calls:** `useAction().run((ctx) => write.add({ text }, ctx))` from an event handler, never during render. Every
+  method takes `ctx`; `action.error` is the refusal's message as text.
+- **Authors** show with `useNames()`: `{ kind(name), thing(kind, name), agent(session) }`. `agent(session)` is that
+  session's name when the reader is present in it, else "an agent from another session" (the hidden-names rule,
+  section 8).
+- **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as notes'
+  `written` does).
+- **Texts from another plugin:** a plugin translates another's messages by contributing a catalog for that namespace,
+  `self.contribute(Translations, [{ namespace: "notes", locale: "de", messages: { tickRead: "Lesen" } }])`; missing
+  keys fall back to the first catalog.
+- Persons, groups and preferences take views too (`personView`, `groupView`, `preferenceView`, section 16); tool cards
+  come from `toolCard` (section 18).
+
+---
+
+## 6. A thing's harness part: `thingHarness`, behind code mode
+
+A harness part gives the session's agent tools and prompt text for the things of its kind the agent holds.
+
+```ts
+// notes/worker.ts (tool functions in section 24)
+export default defineFacet((_host, self) => {
+  thingHarness(self, NotesKind, (things, session) => {
+    const readable = things.filter((n) => n.granted.has("page"));
+    const writable = things.filter((n) => n.granted.has("add"));
+    return {
+      namespace: { name: "notes", description: "Notebooks: lists of notes everyone here sees." },
+      tools: [
+        ...(things.length > 0 ? [notesList(things)] : []),
+        ...(readable.length > 0 ? [notesRead(readable)] : []),
+        ...(mayMake(session.makes, NotesKind) ? [notesCreate(session)] : []),
+        ...(writable.length > 0 ? [notesWrite(writable)] : []),
+      ],
+    };
+  });
+});
+```
+
+- **Called with every held thing of the kind,** nearest last (by depth, then id), again whenever that list, a grant or
+  `session.makes` changes, and also with none (the part checks for itself). A `HeldThing` is
+  `{ thing, workspace, depth, familyMember, ref, granted }`; `familyMember` names the thing's family member, so a
+  family's part finds that family member's worker part in `Family.familyMembers.worker` (a map by name).
+- **The agent thing is held like any kind:** the agent has `steer` on its own agent thing by default (section 9), so
+  `session.things(AgentKind)` has it.
+- **No tick, not held:** ✕ on every tick in the Agents row removes a thing from the list.
+- **A grant is checked twice:** `HeldThing.granted` (as published) decides which tools to install; the reference
+  decides at the call (`withGranted(ref, ...)` in `execute`), so a tick taken back after the offer refuses the call.
+- **Tool names:** `<kind noun>_<verb>`, usually `_list`, `_read`, `_create`, `_write`; one tool with a tagged action for
+  kinds with many actions (`terminal`, `subagent`). Tools take ids from `_list`, so descriptions stay fixed text.
+- **Tasks are always installed,** with or without tools now: stored work survives a withhold.
+
+What a part may return (all optional):
+
+| Field | Meaning |
+|---|---|
+| `namespace` | the part's code-mode namespace |
+| `tools` | tools (`defineTool`), each with `direct?`, `scope?: "main"` |
+| `prompt` | prompt sections (`PromptSection` or an array: Durable's `{ key, render }`, rendered at each request) |
+| `gates` | approval gates (section 12, step 5) |
+| `tasks` | Durable task definitions, always installed |
+| `effect(h: HarnessEffects, ctx)` | runs once after install, before work resumes and before the part's new tasks are installed; `h` commits and reads, never submits or waits. Real use: moving a plugin's stored data once (the subagents plugin's stored subagents after its rename) |
+| `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: an MCP server's tool list, a skills folder's files |
+| `env(location, ctx)` | the execution environment at a location (the machine family) |
+| `providers` | model providers, one per thing (the login family) |
+| `ready(ctx)` | resolves once what it gives is complete (the session's models) |
+
+`HarnessEffects` is Durable's `Pick<Harness, "commit" | "snapshot" | "inspect" | "submission">` plus
+`agent(id: ConversationId, ctx): Promise<Agent | undefined>`; a queued submission's `abort` is allowed, nothing that
+asks for progress (`wait`, `submit`).
+
+A part that holds an object for the worker's life (the login family's part holds `SessionModels { session }`, the one
+holder its `catalog` is granted to) opens it in its facet with `self.open(open, close)`, through
+`self.registry(WorkerRuntime).value.host.hold(...)`, as main's providers plugin does; never per call.
+
+`session` (`HarnessSession`) is built once per session, outside any tool call; a tool's `ToolExecutionApi`
+(`api.conversationId`, `api.taskId`, `api.models`) is the per-call side.
+
+| Member | Meaning |
+|---|---|
+| `session`, `workspace` | the session's id, and the workspace the agent holds its things in (today the same id; don't rely on it) |
+| `makes`, `make(Kind, { familyMember?, name, input, without? }, ctx)` | what the agent may make in the session, and making it (section 8). Answers `{ thing, held }`; `held` is the new `HeldThing` once held, `undefined` when the make committed but the agent holds nothing of it. Never waits without bound, never asks to repeat a committed make |
+| `request(args, api, ctx)` | ask people for a thing (section 13, step 5); the reply goes to the calling conversation |
+| `things(Kind)` | the held things of another kind, `readonly HeldThing<Kind>[]`, as of the last published list (synchronous): the machine part reaches the session's agent thing with it |
+| `location(conversation, ctx)` | where a conversation works; moving it and changing a model go through the agent thing (section 9) |
+
+From step 5 the things layer's part gives every agent `thing_request` (section 13) in the namespace `things`.
+
+### Code mode
+
+Step 1 installs Durable's `createCodemodeExtension({ sandbox, models: false })` with its QuickJS sandbox (as
+`apps/p2/plugins/codemode` does) in the session's top-level conversations and in subagents that may call tools.
+`models: false`: no `models.*` catalog, classifier or image tools; models come only through the session's logins. The
+sandbox opens on first use.
+
+- **Kind tools are behind code mode by default:** Durable's `deferred: true` and `callers: ["tools"]`. The model finds
+  them with `searchTools`, `describeTool`, `describeNamespace` and calls them from scripts
+  (`await tools.notes_create({ name: "Plan" })`).
+- **Each part is its own namespace** (`Extension.namespace`: `{ name, description, instructions? }`), listed in the
+  `codemode` prompt section while the part is installed, also before it has tools.
+- **`direct: true`** also offers a tool to the model (read, write, edit, bash, subagent); scripts may call it too.
+  `createCodingTools()` answers Durable's tools as they are; the coding tools part keeps those its flags grant and
+  marks them `direct: true`.
+- **Values for scripts:** kind tools declare `structuredOutputSchema` and return `structuredOutput`, so a script gets
+  `{ id }` as a value; `output` stays the model's text.
+- **Replay:** `_list` and `_read` set `replay: "safe"`; writes keep Durable's default `"unsafe"`.
+- **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
+  main-only tool.
+- `defineTool` from `/v1/worker` is Durable's, typed with p3's `direct?` and `scope?`.
+
+---
+
+## 7. Families: one kind, many family members
+
+Problem: a session needs "a machine", but machines differ (this device; later perhaps an SSH host from another plugin),
+each with its own connection code, while the harness, Files and the Who may table shouldn't care which. Example: the
+family `environments.machine` declares Use, Work and Edit once; the environments plugin contributes the family member
+`environments.this-device` with its own `connect` (server) and `env` (worker). Rule: ticks, views, default grants and
+the harness part exist once, on the family, and consumers see only the family. Each family member brings a shared
+declaration (data) and one part per host.
+
+```ts
+// environments/kind.ts: the family and what a family member supplies on each host
+export type MachineServer = { connect(thing: string, ctx: Ctx): Promise<MachineHost> };
+export type MachineWorker = { env(thing: string, location: Location, ctx: Context): Promise<ExecutionEnv> };
+export type MachinePage = { title: MessageData; Icon: ComponentType; Create?: ComponentType<CreateProps<unknown>> };
+
+export const MachineKind = defineThingFamily("environments.machine", {
+  version: 1,
+  makers: "people",
+  state: { status: MachineStatus, config: unknown() },          // status: for everyone let in; config: the family member's readable part
+  methods: { setConfig: method(obj({ config: unknown() })) },    // checked against the family member's config schema
+  ticks: {
+    use: { label: messages.message("tickUse"), for: "people" },   // flag: may run my sessions and files here
+    work: { label: messages.message("tickWork"), for: "agents" }, // flag: the agents run commands there
+    edit: { label: messages.message("tickEdit"), for: "people", gives: ["config", "setConfig"] },
+  },
+  defaultGrants: { everyone: ["use"], agents: ["work"] },
+  one: { familyMember: "environments.this-device", name: "This device", input: {} },
+  familyMembers: familyMemberParts<{ server: MachineServer; worker: MachineWorker; page: MachinePage }>(),
+});
+
+// a family member: data only; any plugin may contribute one with the same calls
+export const ThisDevice = MachineKind.familyMember("environments.this-device", {
+  version: 1,
+  makers: "plugin",
+  config: obj({}),
+  create: { input: obj({}) },
+});
+
+// one contribution per registry and facet: an array of every family member the facet brings
+self.contribute(MachineKind.familyMembers.server, [ThisDevice.server({ connect: (_config, thing, ctx) => localHost(thing, ctx) })]);   // server.ts
+self.contribute(MachineKind.familyMembers.worker, [ThisDevice.worker({ env: (_thing, location, ctx) => localEnv(location, ctx) })]);  // worker.ts
+self.contribute(MachineKind.familyMembers.page, [ThisDevice.page({ title: messages.message("thisDevice"), Icon: ComputerIcon })]);    // web.tsx
+```
+
+- **The shared declaration** (`Family.familyMember(name, {...})`): name, version, `makers`, `config` schema,
+  `create.input`. Its helpers turn each host's part into the family's entry. `server(part)` takes
+  `FamilyMemberPart<MachineServer, Config>`: the family's server functions with the stored config (typed by the
+  schema, checked when written) as first argument; the family calls `connect(thing, ctx)` and the helper reads the
+  config and hands it on. `worker(part)` and `page(part)` take the family's interface as is: config stays on the server
+  (a Work-only agent isn't granted it). `page(part)` types `Create` by the family member's `create.input`
+  (`CreateProps<Input>`), where the family's interface says `CreateProps<unknown>`. No part casts; no function crosses a host.
+- **One registry per host and family** (`familyMembers.server`, `.worker`, `.page`), typed by that host's part. A facet
+  contributes once per registry (Chord: one value per contributor per registry).
+- **The server decides what is installed:** a family member is installed when the server's registry has it; its server
+  part may be empty (`Project.server({})`). On a duplicate name the first by plugin name wins and the second is
+  reported; pages and workers follow the server. Without a page part a family member gets a generic look; without a
+  worker part it gives the agent nothing. `useFamilyMembers(Kind)` and `familyMembersOf(self, Kind)` list what the
+  server has: `{ familyMember, title, Icon, installed }` rows (title and icon from the page parts).
+- **Config is stored by the things layer** with the thing, under its family member's name and version: a family
+  member's create input carries it as `config`, which the things layer stores at the make. `implement` gets it as
+  `config` (a watchable) and `writeConfig(config, ctx)`, which checks it against the family member's schema and stores
+  it: the family's `setConfig` (under the people tick for it) calls that. The family member's server helpers hand the
+  config on typed. A worker part never gets it.
+- **Each host's registry value is a map by family member name** (`Family.familyMembers.server.value.get(name)`), so a
+  family's code outside `implement` (the machine family's harness part, the `MachineHosts` resolver) reaches the
+  family member of a thing from its stored `familyMember`.
+- **Hooks:** a family member's server part takes `thingServer`'s hooks (`created`, `made`, `deleted`, `workspaceGone`,
+  `exported`, `imported`) plus what the family asks (`connect`). The family's hook runs first.
+- **The family delegates** to the family member, calling `familyMember.connect(thing, ctx)`:
+  `implement: ({ thing, familyMember }) => familyMember === undefined ? unavailable(thing) : ...`.
+- **Make per family member:** `makeTick(MachineKind)` (`@make:environments.machine`) covers all;
+  `makeTick(MachineKind, ThisDevice)` (`@make:environments.machine/environments.this-device`) only that one. A family
+  member's `makers` caps it below the family's.
+- **A removed family member's things stay,** shown unavailable, with their rows and their config and its version;
+  nothing else runs for them and no Make offers it. Pending `made` work resumes when it registers again; reinstalling
+  restores the things.
+- **A family member that needs ticks of its own** is its own kind.
+- **No secrets in state, input or stored hook input.** A login family member's create input names a finished sign-in
+  attempt (owner-bound, held by the server, as `providers/kind.ts` does); its `created` takes the credential from the
+  attempt into the vault (section 15). `config` holds only the readable part, under the family's people tick for it (a
+  machine's Edit, a login's Manage).
+- **A `defineThing` kind** has one family member named as the kind (`notes.notes`): `makes` lists it, its things store
+  it, nothing else shows it.
+
+| Family | Family members | What a family member supplies |
+|---|---|---|
+| `providers.login` | one per pi-ai built-in provider, a compatible endpoint | server: sign-in, its catalog loop; worker: the provider's request code; page: sign-in form. Ticks: agents' Use (`authorize`), people's Manage (sign in again, account); removal is unlink |
+| `environments.machine` | `environments.this-device` | server: `connect`; worker: `env`; page: title, icon |
+| `secrets.vault` | `secrets.file` | server: `put`, `get` (section 15) |
+| `things.workspace` | `things.pi`, `things.plain`, `sessions.session`, `coding.coding`, `coding.project`, a plugin's own | section 8 |
+
+The login family's members, as decided (117 to 119, 124): the models moved to `SessionModels` (section 14), so the
+login keeps its account and the request auth.
+
+```ts
+// providers/kind.ts
+export const LoginKind = defineThingFamily("providers.login", {
+  version: 1,
+  makers: "people",                                               // never an agent: a credential is a person's decision
+  state: { login: union([LoginInfo, nul()]) },                    // provider, providerName, method, status, models; for everyone let in
+  methods: {
+    authorize: method(obj({}), RequestAuth),                      // one model request's auth, refreshed on the server
+    signInAgain: method(obj({ attempt: str() })),                 // a finished sign-in attempt replaces the credential
+  },
+  ticks: {
+    use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"] },
+    manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
+  },
+  defaultGrants: { agents: ["use"] },                             // maker and owner hold Manage (section 3)
+  familyMembers: familyMemberParts<{ server: LoginServer; worker: LoginWorker; page: LoginPage }>(),
+});
+// a family member's create input: obj({ attempt: str() }), a sign-in its maker finished (section 15)
+```
+
+`LoginServer` (sign-in, refresh, the catalog loop), `LoginWorker` (the provider's request code) and `LoginPage`
+(title, icon, the sign-in form as `Create`) carry main's `providers.catalogs`, `providers.providers` and sign-in code;
+their exact members are written with step 2. A sign-in attempt is the providers plugin's own (main's
+`providers.sign-in` remote and `SignIns`).
+
+---
+
+## 8. Workspaces and their family members
+
+All workspaces are one family, `things.workspace`, declared by the things layer, with one contract (`Workspace`) and
+the same workspace ticks. A session, a project and the coding app differ only in their **family member**. A reference
+is `self.get(Workspace, { workspace })` (`WorkspaceKind.contract === Workspace`), not the `{ workspace, thing }` form of
+other kinds.
+
+### Who is let in, and what the ticks give
+
+Everyone present (put in, from above, through a group) is let in with zero workspace ticks: they see its info, its
+views, the workspaces below they are present in, and the things there they are let in on. Workspace ticks give only:
+
+| Tick | Gives (on `Workspace`) |
+|---|---|
+| **Make** (`@make:<kind>`, `@make:<kind>/<familyMember>`, `@make:*`) | entries in `makes`, and `make` |
+| **Link** (`link`) | `link`, `unlink` (the last link deletes the thing; unlinking a workspace right below removes it) |
+| **Hide** (`hide`) | `hide({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
+| **Rename** (`rename`) | `rename({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
+| **Manage people** (`managePeople`) | `picker`, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` |
+| **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
+
+- **`info` (with `info.seeds`) and `makes`** are for everyone present, `request` for everyone present but guests (a
+  guest's reference lacks it, so a page checks `withGranted(ws, "request")`).
+- **Workspace ticks don't come down:** Manage people in Family gives nothing below it.
+- **Management ticks go to named parties only:** Manage people and Manage ticks go to a person, a group or one named
+  session's agent, never the Agents row, which would hand them to every session below, including those anyone with
+  Make may start. The store refuses such a grant; a kind's or family member's `defaultGrants.agents` naming them is
+  refused at declaration.
+- **Link checks both ends:** Link here and where the thing comes from, and the thing not hidden at any workspace
+  between.
+- **Hidden rows** show only to Hide holders there, in every list.
+- **Things and people come down** unless hidden. Below, a workspace adds its own where its ticks allow; what comes from
+  above only gets less.
+
+**Hidden names and `Origin`.** Problem: saying where a thing comes from can leak a workspace's name. Example: Kim, a
+guest in one session below "Acme acquisition", sees a note "from Acme acquisition" and learns a deal exists. Rule: a
+person never sees the name of a workspace they aren't present in; rows, `Origin` values, crumbs, party labels and
+authors say "from above". An `Origin` is `here`, `above(workspace, name)` (reader present there) or `aboveUnnamed`.
+Agents likewise: a session's agent shows by the session's name only to people present in that session, else as "an
+agent from another session". This guide calls it the **hidden-names rule** (decision 96).
+
+### `makes` and `make`
+
+```ts
+type Makes = readonly { kind: string; familyMembers: "all" | readonly string[] }[];
+
+/** Whether `makes` offers Kind (and a family member, for a family). */
+function mayMake(makes: Makes, Kind: ThingKind, familyMember?: FamilyMember): boolean;
+```
+
+`makes` is what the caller may make here: their exact `@make:<kind>/<familyMember>`, `@make:<kind>` and `@make:*`
+ticks, minus what is withheld (a withheld family member under a wildcard drops only it), capped by the kind's and each
+family member's `makers`, without workspace family members in a leaf, without family members that can't be made
+(`things.pi`) or aren't installed, and without those whose `madeIn` doesn't list this workspace's family member.
+
+`make` accepts only a pair `makes` offers at its commit and checks the input against its schema on the server. After
+`created` awaited it checks again: the caller still present with Make, the parent still there, the family member still
+installed. One shape and answer on every host:
+
+```ts
+make(Kind, { familyMember?, name, input, without? }, ctx)   // familyMember: a family member's token; a defineThing kind has none
+  → { thing }                                                 // the worker adds `held`
+```
+
+| Host | Call |
+|---|---|
+| server | `createThing(things, Kind, { familyMember?, workspace, name, input, by, seed?, fixed?, without? }, ctx)`, calling the local `Things.create` with names (a local contract takes data, not tokens). Trusted (section 10). With `seed` it answers `{ seed: "made" \| "existing", thing } \| { seed: "removed" } \| { seed: "waiting" }` |
+| page | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`, typed by the kind's input, for any workspace (the rail's "+" names the project); calls the wire method `Workspace.make({ kind, familyMember?, name, input, without? })` |
+| worker | `session.make(Kind, args, ctx)`, in the session (making elsewhere returns with coordinator agents) |
+
+**`without` only subtracts defaults:** `{ everyone?: string[] | "all", agents?: string[] | "all" }` names default
+grants not to write for this link, in the same commit; `Workspace.link({ thing, without? })` takes it too. A wire caller
+never passes `by`, positive grants, `seed` or `fixed`.
+
+### A workspace family member
+
+```ts
+// coding/kind.ts
+export const Project = WorkspaceKind.familyMember("coding.project", {
+  version: 1,
+  leaf: false,
+  makers: "people",
+  madeIn: ["coding.coding"],
+  create: { input: obj({ folder: str(), machine: opt(str()), model: opt(ModelChoice) }) },
+  defaultGrants: {
+    everyone: [makeTick(WorkspaceKind, SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],
+    agents: [makeTick(NotesKind)],
+  },
+  showsPeople: true,
+  showsThings: true,
+});
+export const Coding = WorkspaceKind.familyMember("coding.coding", {
+  version: 1, leaf: false, makers: "people", create: { input: obj({}) },
+  defaultGrants: { everyone: [makeTick(WorkspaceKind, Project)] },
+});
+
+// coding/server.ts: both family members in one contribution
+self.contribute(WorkspaceKind.familyMembers.server, [
+  Coding.server({ made: seedCoding }),
+  Project.server({
+    /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` where it is. */
+    made: async ({ workspace, input, by }, ctx) => {
+      const things = await ctx.get(Things, {});
+      const device = await ctx.get(OneThing, { kind: MachineKind.name });                // this device's machine
+      const machine = input.machine ?? (await until(device.thing, (id) => id !== "", ctx));
+      await createThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
+        input: { defaults: { location: { machine, folder: input.folder }, model: input.model ?? null, shared: true, opensWith: null } } }, ctx);
+      await createThing(things, InstructionsKind, { workspace, name: "Project rules", by, seed: "rules", input: {} }, ctx);
+    },
+  }),
+]);
+
+// coding/web.tsx: the app view is Coding's; a project opens in it (section 20)
+self.contribute(WorkspaceKind.familyMembers.page, [
+  Coding.page({ title: messages.message("coding"), Icon: CodeIcon, views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, app: true }] }),
+  Project.page({ title: messages.message("project"), Icon: FolderIcon, Create: ProjectCreate, views: [] }),
+]);
+```
+
+| Field | Meaning |
+|---|---|
+| `leaf` | `true`: holds things and people, never workspaces (a session) |
+| `agent` | `true`: the workspace has a session's agents (the session family member); the things layer puts its named agent party (`{ kind: "agent", session: <its id> }`) into it in the create's commit |
+| `makers` | `"anyone"`, `"people"`, `"plugin"` |
+| `madeIn` | the parent family members it may be made in, as plain names (`"coding.coding"`, not tokens); a name not installed never matches. Without it, any non-leaf. Content kinds don't use it: they may be made in a leaf too |
+| `create.input` | the create step's input |
+| `create.resolved` | schema of the input `created` resolves (section 9), stored with the pending make and given to `made`; without it, `made` gets `create.input` |
+| `defaultGrants` | the workspace and Make ticks the new workspace starts with, for `everyone` and `agents`, typed |
+| `showsPeople`, `showsThings` | whether people and things from above show at first (`false`: hidden until switched on) |
+| `created` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by, familyMember }`; may answer `{ input, requires, without, showsPeople, showsThings, view }` (below) |
+| `made` (server) | after the commit: makes the seed things, retried until done; gets `{ workspace, parent, input, by, familyMember }` |
+| `views` (page) | `{ view, title, View, app? }`, each given `FamilyMemberViewProps` (`{ workspace, open? }`). The first is the default view of such a workspace; family-wide views come on top (section 21). `app: true`: it opens for every workspace below too, until another family member's app view |
+
+`created`'s answer is written in the create's commit: `input` (resolved), the switches `without`, `showsPeople`,
+`showsThings`, `view`, and `requires`, rechecked after `created`'s await, any failure refusing the make:
+`{ kind: "answer", workspace, thing, caller, tick? }` (`caller` a `Caller` or `"agents"`; without `tick`, any answer)
+in the create's commit, `{ kind: "model", workspace, model }` (still offered there) just before it.
+
+**The maker of a workspace** is put in and gets every workspace tick that fits them, and `@make:*` there. An agent
+maker gets Make, Link, Hide and Rename, never Manage people or Manage ticks: those need an explicit grant.
+
+**Private creation is one commit:** `created` answers `without` and `showsPeople: false`, and the workspace, its
+maker's rows and those switches are written together. `createThing` takes `without` too, so a seed can be made without
+its kind's `everyone` row in its own commit.
+
+### Seed things
+
+Problem: `made` is retried until it succeeds, so plain makes in it could duplicate things, and a seed people removed
+must not come back on a retry. Example: a project's `made` makes Defaults, then crashes before Project rules; the retry
+must find Defaults, not make another. Rule: seeds are made in `made` with `createThing(..., { seed })`:
+- **The seed key** (`seed: "defaults"`) is unique per workspace and kind, recorded with the create in one commit. A
+  retry answers the existing thing; a removed seed stays removed (the key remembers it).
+- **A seed of a kind not installed** is recorded and made when the kind registers (`{ seed: "waiting" }`).
+- **The parent is checked at each seed's commit;** a workspace deleted while seeding cancels its pending seeds.
+- **`info.seeds`:** `{ kind: "seeding" }` until `made` returned, then `{ kind: "ready", waiting: [kinds] }`. A `made`
+  that keeps failing shows `{ kind: "failed", error, retrying: true }`, never a silent "Setting up".
+
+**Fixed seeds** belong to their workspace for good. `fixed: true` (server code only): linked in this workspace only
+(Link elsewhere refused), can't be unlinked, goes with the workspace, one per kind per workspace (checked in the
+create's commit; a second fixed create answers the existing one). A session's agent thing is fixed; while it is missing
+the session can't work.
+
+**A kind's `one` thing is not a seed of Pi:** it is made in Pi when the kind registers (also for a plugin installed
+later), found by its reserved key `@one` after renames, and, unlike a seed, made again if deleted. A family's `one`
+names its family member (this device). Server code finds it with `OneThing { kind }` (`/v1/server`, as on main): its
+`thing` is the id, `""` until it is made.
+
+### The built-in workspace family members
+
+| Family member | Leaf | Makes in `made` | Views |
+|---|---|---|---|
+| `things.pi` (the root, never made) | no | nothing (kinds make their `one` things) | the launcher |
+| `things.plain` | no | nothing | none: the generic Settings view |
+| `coding.coding` | no | session defaults, base instructions, coding tools, subagents, skills | the coding app (`app: true`) |
+| `coding.project` | no | session defaults (folder, model), project rules | none: it opens in the coding app |
+| `sessions.session` | yes | the agent thing (fixed) | the transcript; below an app, the app |
+
+---
+
+## 9. Sessions and the agent thing
+
+A session S is a workspace of family member `sessions.session`. Its agents live in its **agent thing** A
+(`harness.agent`), a fixed seed (section 8), one per session.
+
+**Why an agent thing.** Problem: people need per-session rights over the agents (read the transcripts, write to the
+agents, stop a run), but agents are a party, not a thing, and a workspace's own ticks only manage it. Example: a robot
+session's owner wants a switch "may talk to the robot" per person (`RobotTalkers`, section 11); that switch is Send on
+the robot session's A. Rule: those rights are ticks on A. S keeps the session's data; A holds none and exposes S's
+settings behind its ticks.
+
+```ts
+// harness/kind.ts
+export const AgentKind = defineThing("harness.agent", {
+  version: 1,
+  makers: "plugin",
+  workspaces: "one",
+  state: {
+    agents: arr(AgentInfo),          // main and subagents: conversation, name, model, location, run state
+    model: ModelChoiceOrNull,        // new top-level conversations start with it
+    location: LocationOrNull,        // and work there
+    archived: bool(),
+    settings: arr(obj({ conversation: ConversationKey, model: opt(ModelChoiceOrNull), location: opt(LocationOrNull) })),   // chosen per conversation
+  },
+  methods: {
+    setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
+    moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationOrNull })),
+    setArchived: method(obj({ archived: bool() })),
+  },
+  ticks: {
+    read: { label: m("tickRead"), for: "all" },                                     // see the transcripts (flag)
+    send: { label: m("tickSend"), for: "people" },                                  // write to the agents (flag)
+    stop: { label: m("tickStop"), for: "people" },                                  // stop a run (flag)
+    steer: { label: m("tickModelLocation"), for: "all", gives: ["setModel", "moveLocation"] },
+    archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
+  },
+  defaultGrants: { everyone: ["read", "send"], agents: ["steer"], guests: ["read"] },   // agents choose models, move
+});                                                  // no create input: A holds no data, S does
+```
+
+```ts
+// sessions/kind.ts: the session family member
+/** Where a new session starts: a checked location, a folder of its own on this device's machine, or nowhere. */
+export const StartLocation = union([
+  obj({ kind: lit("at"), location: Location }),
+  obj({ kind: lit("ownFolder"), machine: str() }),        // the machine resolved at the make, never looked up again
+  obj({ kind: lit("nowhere") }),
+]);
+
+export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
+  version: 1,
+  leaf: true,
+  agent: true,                                       // its own agent is present in it
+  makers: "anyone",                                  // people, and a coordinator agent with the Make tick
+  create: {
+    // What the form may set; a field left out comes from the nearest defaults. location null: a folder of its own.
+    input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull) }),
+    // What `created` resolves; the pending make stores it and `made` gets it.
+    resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
+  },
+  defaultGrants: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
+});
+
+// sessions/server.ts (shape)
+SessionWorkspace.server({
+  created: async ({ workspace, parent, input, by }, ctx) => {
+    const things = await ctx.get(Things, {});
+    const sessionsStore = await ctx.get(SessionsStore, {});
+    const resolved = { shared, model, location, opensWith };               // resolved as below, through `things`, as the server
+    await sessionsStore.insert({ session: workspace, ...resolved }, ctx);   // S's row and worker folder, keyed by S
+    return {
+      input: resolved,
+      requires: [{ kind: "answer", workspace: parent, thing: machine, caller: maker, tick: "use" /* "work" for an agent */ },
+        { kind: "model", workspace: parent, model }],                      // each only when there is a machine, a model
+      ...(shared ? {} : { showsPeople: false }),
+      ...(opensWith === null ? {} : { view: opensWith }),
+    };
+  },
+  made: async ({ workspace, input, by }, ctx) => createThing(await ctx.get(Things, {}), AgentKind, { workspace, name: "Agent",
+    by, fixed: true, seed: "agent", without: input.shared ? undefined : { everyone: ["read", "send"] }, input: {} }, ctx),
+  deleted: async (workspace, ctx) => (await ctx.get(SessionsStore, {})).remove({ session: workspace }, ctx),   // also after a refused make; retried
+});
+```
+
+How `created` resolves the input:
+- **Each field the form left out comes from the nearest session defaults,** read as the server. A form's prefill is
+  never trusted, and an explicit `null` never becomes "inherit".
+- **A model** must be in the prospective catalog (`NewSessionModels`). `requires` rechecks it just before the create's
+  commit, and the maker's Use (a person) or Work (an agent) on the start machine in the commit.
+- **A private session** (`shared: false`) hides people from above, and its agent thing is made without Everyone's Read
+  and Send.
+- **The start location** follows **R41**: where a new session starts, either an explicit location, a permitted preset,
+  an own folder on a usable machine, or nowhere (`startLocation`, main's cases from `sessions/session.ts:startsAt`).
+  "May use" (usable) is the machine rule (section 14), checked in the parent.
+
+| Asked | Starts |
+|---|---|
+| a location | `at` it, if the maker may use its machine; else the make is refused |
+| `null` | `ownFolder` on this device's machine, if the maker may use it; else `nowhere` |
+| left out; the defaults name a location with a folder, on a machine that still exists and the maker may use | `at` it (a permitted preset) |
+| left out, otherwise (no preset, its folder empty, or not usable) | `ownFolder` on this device's machine, if the maker may use it; else `nowhere` |
+| server code making it (a plugin) | the given location as it is; else the preset if its machine still exists; else `ownFolder` |
+
+### Agents, ids and data
+
+- **The agents** are the main agent and its subagents, each with its own conversation (transcript), model and location.
+  The party "this session's agent" (`{ kind: "agent", session: S }`) stands for all of them. The things layer puts it
+  into every workspace whose family member declares `agent: true`, in the create's commit, so it holds S's providers,
+  tools and machines from the start. Agent presence is stored in two cases only: the session's own agent in its session
+  (`agent: true`), and a session's agent that Manage people puts into another workspace (a coordinator). Otherwise
+  presence is stored for persons and groups put in (decision 110).
+- **One id, the session's:** parties, authors, the worker principal (`worker:<S>`), the data folder and the worker's
+  address (`Session({ id: S })`) carry S. A is found by `(S, AgentKind)`.
+- **S owns the session's data.** Its family member's hooks, keyed by S, insert the session row and allocate the worker
+  folder (`created`) and remove both (`deleted`, also after a refused make). A only reads and writes them; undoing a
+  losing agent-thing seed never removes a surviving S's data.
+- **The session's own agent always runs its conversations.** Its ticks on A only gate the methods: with `steer`, it may
+  switch its model or move itself, through the same methods and checks.
+- **Subagents stay their own kind** (`subagents.subagents`). Its Use gives the `subagent` tool, so subagents can be
+  switched on for a whole workspace from above; it configures a subagent's tool list only. Messages already queued
+  for a subagent are delivered whatever happens to the subagents thing (withheld, hidden, unlinked); losing Use only
+  stops offering the tool.
+- **Inviting into a session** is Manage people, as for any workspace. Members count as "everyone here" (Read and Send
+  by default). A guest gets the share's guest grant (A's `guests` default, Read), capped per tick: a guest has a
+  tick only if Everyone here has it. A withholding still applies.
+
+### A is served on the server
+
+Problem: the rail and session headers read every session's model and run state; if that woke workers, opening the
+coding app would start dozens. Rule: the harness plugin serves A on the server with `thingServer`. Its state comes from
+the sessions plugin's `SessionConfig` (`/v1/server`); its ticks are checked there, for people and agents alike.
+Reading A never starts the worker.
+
+```ts
+// harness/server.ts: A's state is given by no tick, so the factory returns watchables, not builders
+implement: ({ workspace, caller, self }) => {
+  const config = self.get(SessionConfig, {});
+  const row = self.liveQuery(config.rows.of, { session: workspace }, { first: 1 });   // A's one workspace is S
+  return {
+    model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),   // settings, location, archived likewise; agents: config.agents.of, first 200
+    setModel: (args, ctx) => config.setModel({ session: workspace, ...args, caller }, ctx),   // moveLocation, setArchived likewise
+  };
+},
+```
+
+- **`SessionConfig`** is the sessions plugin's narrow promise to the harness: named queries `rows.of` and `agents.of`,
+  writes `setModel`, `moveLocation`, `setArchived`. The sessions store stays private.
+- **Desired and observed stay apart.** `settings`, `model`, `location`, `archived` are what people and agents chose,
+  on the server. `agents` is what the worker reported (run states, the model each conversation actually used). A
+  report never writes a setting; the worker follows the settings.
+- **Reports** carry run states, every conversation id (all of them, not the 20 the rail shows), each top-level
+  conversation's newest answer and its newest message's time:
+  `SessionFacts.report({ generation, seq, run, agents, conversations, answers, lastMessage })`, sent also when only a
+  message arrived. `generation` is the incarnation id the server's runner gave the worker at start. The server accepts
+  a report only from a newer incarnation, or the same one with a higher `seq`. The rail's `lastActivity` is
+  `lastMessage`, never the time a report arrived.
+- **Conversations:** `MAIN_CONVERSATION` is known from the start. A new conversation can be configured once the worker
+  reported it, which `spawn` does before it returns.
+- **Archived** stops sends and resumes in every conversation and stops the worker; stored work stays. Restoring writes
+  the row on the server; the worker starts with the next send or wake.
+
+### Models and locations: one writer
+
+- **Every explicit choice goes through A's `setModel` or `moveLocation`,** spawn included. Agents get `steer` on their
+  own A by default, so choosing a subagent's model and moving a conversation (where Work allows) work as on main.
+  There is no worker-side config write.
+- **Scope:** with `conversation`, that conversation (it wins over the default; `location: null` undoes a move, so it
+  follows its owner again); without, the session's default for new top-level conversations. A default is applied when
+  a conversation starts, never on every submit.
+- **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
+  first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
+  the inherited model.
+- **Checks:** A's admission gives the method (`steer`, `archive`). `SessionConfig` checks the rest: a model the
+  session's logins offer (`SessionModels`); a conversation of S; for a move, the machine rule (section 14) for the
+  caller, and Work there for S's agents. A coordinator moving another session's agent needs its own `steer` on that A
+  and that session's agents' Work.
+
+### Reaching the worker
+
+- **`SessionAgent { session, caller }`** (flat params, a server projection) resolves S → A: it finds S's fixed agent
+  thing, checks that S is a `sessions.session` and A an `AgentKind`, and follows `caller`'s answer on A. The route to
+  the worker, the worker's method-by-method checks and the admission of `SessionModels { session }` use it. Neither it
+  nor a restore wakes the worker. The worker's own catalog and waker paths need no tick on A and stay separate.
+- **`caller` never comes from input.** Trusted admission code fills it from the principal of the hold being decided
+  (the person behind a Transcript call, the page caller at the route). The server enforces main's asking rule
+  (`things/answer.ts:mayAsk`): a person asks only about themselves, worker S only about subjects in S, the server about
+  the routed subject.
+- **The worker's objects stay on the worker,** as on main: `Transcript { session, conversation }` and the conversation
+  objects check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAgent`, method by method (Send works
+  without Read when given apart). The worker follows its settings through `SessionFacts`, its own session row.
+- **Routes are checked before any wake:** a page caller needs an answer on A, so a visitor who sees only S's shell
+  can't wake an archived worker. The server's own paths (the waker, inbox deliveries) are separate. A route from one
+  session's worker to another's is refused.
+- **The rail never starts a worker:** it reads `SessionRows` (section 20).
+
+---
+
+## 10. People: persons, groups, invites
+
+People change persons, groups and presence on the page, as themselves, through `Workspace` and `Group`; the checks are
+the things layer's. The server-side writes behind them (`People.makePerson`, `makeGroup`, `addToGroup`,
+`removeFromGroup`, `Things.putIn`, `takeOut`, `hideParty`, `invite`, `setTick`, `setGrants`) are internal to the
+things plugin: no other plugin writes people. Server code of other plugins reads names through `People`'s named query
+`persons.ofIds({ persons }) → { person, name }` (notes' authors).
+
+```tsx
+// page, as the person: Who is here's Invite button (Manage people in Family)
+const ws = useWorkspace(family);                                      // Reference<Workspace> | undefined
+const manage = ws && withGranted(ws, "invite");                       // absent without Manage people
+action.run(async (ctx) => setUrl((await manage.invite({ name: "Kim", role: "guest" }, ctx)).url));
+
+// a group's page: members, and changes for whoever passes the manager check
+const group = useGroup(kids);                  // Reference<Group> | undefined: info { name, managedBy }, members listOf({ person, name })
+const change = group && withGranted(group, "addMember", "removeMember");
+action.run((ctx) => change.addMember({ person: leo }, ctx));
+```
+
+- **`Workspace.invite({ name, role, uses?, expires?, group? })`** answers `{ url }`; `role` is `"member"` or
+  `"guest"`. Making a group is `Workspace.makeGroup({ name })` (Manage people), managed by that workspace.
+- **`Group`** has `info` (`{ name, managedBy }`), `members` (a list of `{ person, name }`) for those who may see them,
+  and `addMember({ person })`, `removeMember({ person })` for its manager. No group removal in this rework, as on
+  main: a group goes with its manager (a workspace-managed group with its workspace).
+- **Groups** are managed by `people` (the named managers, and owners), a workspace, a share, a sign-in provider or a
+  plugin. One manager check decides every change of members, direct or through an invite: for a workspace-managed
+  group, Manage people in that managing workspace (a person, or a setup agent holding it), not where the group is
+  merely used; for a people-managed group, its own rule; a sign-in provider's group changes only through the provider
+  (company groups from SAML or Radius, built with
+  [ERNDL-706 Sign-in and identity](https://linear.app/earendil/issue/ERNDL-706)). Workspace managers change members
+  only, not the group's name, managers or existence.
+- **A workspace-managed group stays in its subtree:** it may be put in and given ticks only there. The things store
+  enforces this in the put and grant writes (`setGrants` included), not only in the picker.
+- **Invites** are per workspace, `role` `"member"` or `"guest"`, one use or several, with an expiry, optionally joining
+  a group. Creating and redeeming both check that the inviter holds Manage people in the invite's workspace, the
+  manager check for a group, and that a workspace-managed group's subtree holds the invite's workspace.
+- **What people see of people** (picker, Who is here, `WhoMay`, group members) is checked on the server before search,
+  sort and serialization: the picker offers parties by the caller's presence; guests see no other members of a
+  workspace and no group's members; a group's members show to its managers and to members present where it is put in.
+- **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
+  them directly, without approval, through the things layer's tools `people_manage` and `ticks_set` (footgun in
+  section 11).
+- **Signing in:** the owner link signs in the machine's owner; an invite link makes a person (or adds a signed-in one)
+  and signs them in. A person sees and ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
+
+---
+
+## 11. Ticks: who may
+
+How ticks are given and withheld per party, what a cell of the Who may table means, and the forms built on it.
+
+### Parties
+
+| Party | Who | Put in or out? |
+|---|---|---|
+| Everyone here | every person who counts as here (put in, from above, through a group); never an agent, never an outside guest | fixed row |
+| Agents | the agents of every session here and below | fixed row |
+| Person | one person | yes; hidden by a switch |
+| Group | its members | yes; hidden by a switch |
+| A session's agent | one session's agents | yes (a coordinator put into a workspace); labelled under the hidden-names rule |
+
+A share's guests get the share's guest grant, as one row for its guest group, never through Everyone here. It is capped
+per tick: a guest has a tick only if Everyone here has it.
+
+### Cells
+
+Per thing, party and tick, written in a workspace, a cell is **none**, **given** or **withheld**, stored as one row per
+tick and source (decision 112) and shown together.
+
+| Cell shows | Means |
+|---|---|
+| ✓ | given here |
+| ✕ | withheld here |
+| greyed ✓ | none here; another route gives it (the form names it: "Everyone here", "given by Moderate") |
+| empty | none here; no route gives it |
+
+- **None adds up the other routes:** Everyone here, the person's groups, rows above (things linked above), being the
+  maker, being an owner, other ticks that give this flag.
+- **✕ on a person's own row withholds the tick by every route** for that person, here and below, the owner route
+  included (a same-named flag another given tick gives stays, with its note, section 3).
+- **Except the owner's Manage ticks:** they can't be withheld. The cell shows locked, a withholding write is refused,
+  admission always answers it, so an owner can clear any ✕, their own included.
+- **✕ on the Agents row vetoes every agent route** here and below, named session-agent rows and agent makers included.
+- **✕ on Everyone or a group** takes away only that route.
+- **Below the link** (thing linked above) only withholding is allowed.
+- **A click cycles** none → given → withheld → none (below the link: none ↔ withheld). The server computes each cell's
+  look, effective value and the values a click may write; a value that can't take effect (a ✓ under a veto from above)
+  isn't offered. A local ✓ made ineffective by a veto draws ✓ with "withheld for agents" (or "for Leo").
+- **Management ticks go to named parties only** (section 8).
+
+Two footguns, both documented in `thing-practices.md`:
+- **"Leo off"** (✕ on every tick) covers the ticks that exist; a tick a later plugin version adds, given to Everyone,
+  reaches Leo.
+- **Send to a managing agent.** A setup agent's management calls go straight through, so whoever may Send to its
+  session can have it use its management ticks. A setup session should be private. The server computes a warning,
+  never a gate, naming no workspace the viewer isn't present in: when someone gives Send on a session whose agent holds
+  a management tick anywhere ("this session's agent can manage people and ticks; Send lets them ask it to"), and when
+  someone gives a management tick to an agent whose session others may Send to.
+
+### Keeping someone out
+
+| Goal | How |
+|---|---|
+| Leo off one thing | ✕ on every tick in Leo's row |
+| Leo out of a workspace | Manage people: take him out if put in here; hide him if he comes from above or through a group |
+| all agents off a thing | ✕ on every tick in the Agents row (every session below, every agent route) |
+| one session's agent off a thing | in that session, a row for its agent, ✕ |
+| a thing gone from one session for everyone | Hide it in that session |
+
+### The forms, three layers
+
+1. **Data and write:** `WhoMay { workspace, thing }` (live, per party: label, cells),
+   `Workspace.setTick({ thing, party, tick, value })`. `value` is `"none" | "given" | "withheld"`. `thing` may be the
+   workspace itself: its own ticks (Make, Link, Manage people, ...) are set the same way. A row for a party not shown
+   yet (a person, a group, one session's agent) is added by setting a tick for it; the form offers parties through the
+   picker.
+2. **Headless:** `useWhoMay(workspace, thing, { ticks?, parties? })` answers `{ kind: "loading" }`,
+   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, set, toggle }`. A line is `{ party, label, cells }`; a cell
+   `{ local, effective, look, next, canTurn: { on, off }, reason? }`. `local` is the cell's own value; `look` is
+   `"given" | "withheld" | "inherited" | "empty" | "locked"` (✓, ✕, greyed ✓, empty, the owner's Manage ticks); `next`
+   lists the values a click may write, in the cycle's order (none → given → withheld); `reason` says why a change
+   isn't offered.
+3. **Components:** `<ShareAndTicks workspace thing layout="table" | "cards" | "compact" ticks? parties? />`, the Who may
+   table in the Share modal.
+
+Writes:
+- `setTick` / `set(party, tick, value, ctx)`: the one local cell (this workspace, party, tick; manual source); other
+  sources' rows stay.
+- `toggle(party, tick, on, ctx)`: the local cell, set so the effective value becomes `on`. Off withholds when another
+  route gives the tick, else clears; on gives, or clears a local ✕ when another route gives it. Only where `canTurn`
+  allows.
+
+```tsx
+// the robot's own form: one switch per person, "may talk to the robot" = Send on its agent thing
+function RobotTalkers({ robot, agent }: { robot: string; agent: string }) {
+  const form = useWhoMay(robot, agent, { ticks: ["send"], parties: ["person"] });
+  const action = useAction();
+  if (form.kind !== "ready") return null;
+  return form.lines.map((line) => {
+    const cell = line.cells.get("send")!;
+    return <Switch key={partyKey(line.party)} label={line.label} checked={cell.effective} hint={cell.reason}
+      disabled={cell.effective ? !cell.canTurn.off : !cell.canTurn.on}
+      onCheckedChange={(on) => action.run((ctx) => form.toggle(line.party, "send", on, ctx))} />;
+  });
+}
+```
+
+Server code of other plugins reads, never writes: `things.answerOf({ workspace, thing, caller }, ctx)`. The server
+writes (`setTick`, `setGrants`, which replaces every row of one source, all or none) are the things plugin's own.
+
+---
+
+## 12. Approvals: gates before a tool runs
+
+An approval holds one agent tool call until a person answers yes or no. Built in step 5.
+
+**Approvals vs requests.** An approval holds back a call the agent wants to make: "Run `rm -rf build`?" waits for a
+yes from someone with Send. A request (section 13) asks a person to make a thing the agent can't, such as an OAuth
+login, and the agent carries on at once. In both, the caller never picks where the answer goes: it is derived from the
+call or the ask.
+
+```ts
+// a part declares which calls need a person's yes (an example rule); the harness does the rest
+gates: [{
+  rule: "bash", version: 1,
+  tools: ["bash"],
+  needs: (call) => ({ why: `Run ${String(call.arguments.command)}` }),   // undefined: no approval
+}]
+```
+
+1. **At the gate:** one dispatcher hook (a `HarnessPlugins` extension), always selected in every conversation of the
+   session, runs after every other `beforeTool` hook. It takes the arguments as Durable will validate them after the
+   last hook (same validation) and asks the rule. For a yes-needed call it creates an approval record through the
+   worker's trusted path: session, the tool task's id (`HookApi.taskId`), the signal (`ApprovalAnswer`, token
+   `harness.approval`, its version, key: the record's id), rule and version, normalized arguments, the workspace the
+   call acts on, `why`. One active record per task and rule.
+2. **The call parks** (`sleep` on that signal) and holds no invocation; a script's nested call too (for the script,
+   see code mode below).
+3. **The inbox** shows the record to the people who may answer: holders of Send on the session's agent thing. The
+   session is labelled under the hidden-names rule (`useNames`).
+4. **The answer goes to that worker:** the server records it with the responder's identity, holds the worker's
+   `SessionInbox` (on `Session({ id: S })`, admitted for the server only) and calls `deliver({ approval })`; the worker
+   calls `harness.signal(task, ApprovalAnswer, key, { ok, why })`. `duplicate` counts as delivered; `closed` or
+   `not_found` (Stop, task ended) closes the record. A worker that is down gets it when it starts.
+5. **On wake** the dispatcher checks the answer against the call as it stands. Other arguments, another rule version or
+   a responder who lost the right supersede the record, and a new one (new id and key) is raised. A yes passes; a no
+   blocks with `why`. Open records count even when the declaring part is gone: the call is blocked with "the approval
+   rule is not installed", never run unapproved. Stop closes the record.
+
+- **Answer type:** `{ ok: boolean; why?: string }`.
+- **Gates apply everywhere** in the session: top-level conversations, subagents, nested calls.
+- **"Waiting for approval"** (`RunState.waiting`, section 20) comes from the record, not Durable's sleeping slot.
+- **Code mode:** a direct gated call sleeps durably. A script awaiting a parked nested call holds its own invocation:
+  the worker may be killed and replays the script to the waiting call, but doesn't go idle by itself while it waits
+  (earendil-works/pi#12026 item 1; #11981 closed, the work still open).
+- **Not `terminate`:** it ends a run only when every call of the round asks for it, and code mode drops it.
+- **Gates are for specific tool calls only.** Manage people and Manage ticks calls aren't gated: an agent holding those
+  ticks uses them directly, through `people_manage` and `ticks_set` (namespace `things`) or any tool calling
+  `Workspace`. Who may Send to it decides who can ask it to (section 11).
+- **OPEN (Armin, [ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707)):** how
+  approval items look in the inbox and whether they take claims (section 13).
+
+---
+
+## 13. Requests: "make me a thing" (the inbox)
+
+A request asks people for a thing the asker can't make (an OAuth login needs a person). Anyone but a guest may ask; the
+answer goes back where the ask came from.
+
+```ts
+// worker: a part's own tool; replies to the calling conversation
+const { request } = await session.request({ kind: LoginKind, workspace: session.workspace, why: "No model is available" }, api, ctx);
+// server: no reply; one open request per plugin and key, so a retry answers the open one
+await requestThing(things, LoginKind, { workspace: coding, why: "Sign in to start", key: "first-login", by }, ctx);
+// page: the asker follows it in their inbox list
+await ws.request({ kind: LoginKind.name, why }, ctx);
+```
+
+- **The shapes:** `session.request({ kind, familyMember?, workspace?, why }, api, ctx)` (`workspace` defaults to the
+  session) and `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` answer
+  `{ request, status }`. The wire method `Workspace.request({ kind, familyMember?, why })` takes names; `request` is on
+  every present caller's reference but a guest's (section 8). The agent tool `thing_request` takes
+  `{ kind, familyMember?, workspace?, why }` (by name, as its description lists the kinds that may be asked for) and
+  answers `{ request, status: "waiting for a person" }`.
+- **Who may ask where:** a person where present (not guests); an agent only in a workspace on its session's path where
+  it is present (its session, or one above it was put into). The asker shows under the hidden-names rule.
+- **The inbox:** the things plugin raises an item for the people present there with Make for that kind (and family
+  member), wherever they are: a sheet over the open app, the inbox list, a push
+  ([ERNDL-839 Push notifications](https://linear.app/earendil/issue/ERNDL-839)). It draws the kind's (or family
+  member's) `Create` part, never in the transcript.
+- **Completing is bound to the request:**
+  `Workspace.completeRequest({ request, familyMember?, name, input }, ctx) → { thing }` makes the thing in the stored
+  workspace, of the stored kind and (if named) family member, through `make`'s path: the responder present with Make
+  for exactly that pair, the input checked, all again at the commit after `created`. The creation commit consumes the
+  request. One winner: a second completion, or a retry after a restart, is refused ("already done") and makes nothing;
+  its sign-in attempt is discarded. A request naming no family member is completed with one the person picks from
+  `makes`, recorded with it.
+- **Declining:** `Workspace.declineRequest({ request, why? }, ctx)`, with Make there for the stored kind and family
+  member (any family member when none is named). A request closes when its session or workspace goes.
+- **Answer:** `{ kind: "made"; request; thing } | { kind: "declined"; request; why? }`.
+- **The reply** is stored with the request in the completing commit and delivered until acknowledged: to a
+  conversation as a notice with `SubmissionDraft.requestId` set to the request's id (repeats dropped), through the
+  worker's `SessionInbox`. A request from server code gets no reply: the thing it asked for appears where it asked
+  (the coding app's first-login prompt watches the logins there). A gone destination leaves the reply on the request,
+  shown as not delivered; nothing is made again.
+- **The agent's tool** (step 5) **answers at once** (`{ request, status: "waiting for a person" }`), in code mode too;
+  it never parks, so people can keep talking to the agent while a person takes hours.
+- **OPEN (Armin): claims.** A: none, the first to complete wins (two people may both start a sign-in; the second is
+  refused). B: claims (open → claimed "Anna is on it" → done or declined), lapsing when the claimer closes it.
+
+---
+
+## 14. Lists: finding things
+
+The same questions on the page and, where agents need them, on the worker, answered as the caller, live and paged.
+Server code asks only the few questions it has (family members, nearest, the one here, roots):
+
+| Question | Server | Page | Worker |
+|---|---|---|---|
+| family members of a family: `{ familyMember, title, Icon, installed }` | `familyMembersOf(self, Kind)` | `useFamilyMembers(Kind)` | |
+| things linked here or coming down (filter: `kind` as a token, `familyMember`, `from: "here" \| "above"`) | | `useThings(workspace, filter)` | `session.things(Kind)`: the held ones |
+| things the caller may link here | | `useLinkable(workspace, filter)` | |
+| everything here, bare rows too (the management listing) | | `useManagedThings(workspace, filter)` | |
+| workspaces right below (filter: `familyMembers`) | | `useChildren(workspace, filter)` | |
+| the nearest of a kind at or above | `nearestOf(self, Kind, workspace)` | `useNearest(Kind, workspace)` | the held list, nearest last |
+| the one here (fixed and `stacking: "nearest"` kinds) | `hereOf(self, Kind, workspace)` | `useHere(Kind, workspace)` | |
+| one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing)`, `useWorkspace(workspace)` | `HeldThing.ref` |
+| the caller's topmost workspaces | `rootsOf(self, caller)` | `useRoots()` | |
+| what a workspace offers to make | `Workspace.makes` | `useWatch(ws.makes)` | `session.makes` |
+| sessions in a subtree, with run state | | `useSessionRows(workspace, { archived, depth, since })` | |
+
+- **Children and things are separate questions.** A child workspace is listed where it sits, for whoever is present
+  in it; a thing where it is linked or comes down, for whoever is let in on it (and as a bare row for managers).
+- **Paging through the index:** presence, hides and links live in the things layer's access index, not a table, so lists
+  page through it with a cursor and bookmarks the things layer keeps (step 1). Hooks answer
+  `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", rows, moreAfter, more }`, with `more(ctx)` a
+  `Promise<null>` (nothing when nothing follows); `useSessionRows` answers `pinned`, `rows`, `shells`, `count`,
+  `moreAfter` and `more(list, ctx)` (`list`: `"list"` or `"shells"`). Each screen (`useScreenId()`) keeps its own
+  bookmarks. Filters take kind tokens (`{ kind: LoginKind }`); the hook sends the name. Big trees expand on demand: each
+  open node holds its own `useChildren` and `useThings`.
+- **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
+  the caller isn't let in on leaves the server only in the management listing.
+- **Thing row:** `{ thing, kind, familyMember, name, from: Origin, hidden, available, letIn: true }`; `available: false`
+  when its family member's plugin isn't installed. **Child row:** `{ workspace, familyMember, name, seeds }` (its
+  `info.seeds`).
+- **The management listing.** Problem: a manager must hide or set ticks on things they aren't let in on (coding tools,
+  someone else's login). Rule: Hide, Link and Manage ticks holders in a workspace get a bare row for everything linked
+  or coming down there: `{ thing, kind, familyMember, name, from, hidden, available, letIn: false }`, `from` under the
+  hidden-names rule. It is its own read (`useManagedThings`); `useThings` never carries bare rows. Manage ticks holders
+  are admitted to such a thing's `WhoMay { workspace, thing }` (its Who may table, opened from the row) and nothing
+  else: no reference, Settings or private state. `Workspace.setTick` stays the only write.
+- **Linkable:** let in on the thing where it is linked now, Link there (not hidden on the way), Link here. Bare rows
+  never feed the link picker. `AddThing` offers linkable things with Link alone, without Make.
+- **Nearest** answers `{ kind: "found", thing, from: Origin, ref } | { kind: "unavailable" } | { kind: "none" }`,
+  evaluated on the server. It never falls back past a nearer thing: if the caller isn't let in on the nearest, it
+  answers `unavailable` ("set nearer by someone else"), naming nothing. The harness holds the nearest the agent is let
+  in on; a new session's defaults are read as the server.
+- **One here:** a `stacking: "nearest"` kind allows one thing per workspace (a second make or link is refused in the
+  store's commit), so two pages racing to "Override here" make one. `useHere` answers it or a fixed kind's:
+  `{ kind: "loading" } | { kind: "none" } | { kind: "found", thing, ref }`. A `workspaces: "one"` kind may still have
+  several here: use `useThings`.
+
+Pickers use actor projections, not raw rows:
+- **Model picker:** `SessionModels { session }`, the models the session's agent may use, overrides applied, for a caller
+  `SessionAgent` lets in on the agent thing: `models`, one entry per login,
+  `{ login, provider, providerName, models: { id, name, reasoning, contextWindow }[] }` (main's `LoginModels`), and
+  `complete`. `<ModelPicker models value onChange? />` draws it; `useSessionModels(session)` and
+  `useNewSessionModels(workspace)` answer the `models` array, `undefined` while loading or denied. A defaults screen
+  asks `NewSessionModels { workspace }`: what a new session's agents there would get (the Agents party; no session yet).
+  Making the session checks again (`requires`, section 9).
+- **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows
+  `{ machine, name, usable, agentsWork }` (`useMachines(workspace)`); machines they may only edit show as not usable.
+  **The machine rule** (`machineAvailable`, `checkMachine`) is the same in the picker, Files (streamed transfers
+  included), Terminals and a new session's start location (R41): a person needs Use, an agent Work; server code always
+  may.
+- **Launcher:** `useFamilyMembers(WorkspaceKind)` with `mayMake` for "New", `useChildren(pi)` for the tiles.
+
+---
+
+## 15. Secrets: the vault
+
+A vault keeps credentials out of state, input and transcripts. Vaults are a family, `secrets.vault`; we build
+`secrets.file` (sealed on disk), seeded in Pi as its `one` thing. A secret belongs to one thing, its owner, and goes
+with it.
+
+```ts
+// server only, in the owner's `created`: the vault is the nearest one at or above the create's destination
+const secrets = await ctx.get(Secrets, {});
+const token = await secrets.put({ value: credential, owner: thing, workspace }, ctx);
+const value = await secrets.get({ token, owner: thing }, ctx);      // refused when the token isn't this owner's
+await secrets.replace({ token, owner: thing, value: refreshed }, ctx);  // a refreshed credential, same token and vault
+await secrets.remove({ token, owner: thing }, ctx);                  // the owner no longer needs it
+```
+
+`value` is a string (a key, or a provider's JSON credential as text).
+
+- **The vault is chosen once, on `put`:** the nearest at or above the workspace the owner is made in. The token is
+  bound to that vault and owner; `get` resolves by the binding, so relinking the owner or a new nearer vault changes
+  nothing.
+- **A vault in use stays.** `put` records the secret against its vault in the things store, in one transaction with
+  the check that the vault exists, so `put` and the vault's removal are ordered. Unlinking or deleting a vault, or
+  removing a subtree holding one, checks in its commit for secrets of owners that stay (linked elsewhere) and for
+  reservations: an owner whose `created` did `put` but isn't made yet holds one until made, or until its cleanup after
+  a refused make or a throw. Such a removal is refused with "vault in use", naming no owner (the caller may not see
+  them). Owners going in the same removal go first, with their secrets; then the empty vault.
+- **Gone with the owner:** secrets are removed after the owner's `deleted`, and with a make refused or whose `created`
+  threw after `put`.
+- **Never in plain state, input or archives:** the thing keeps the token in its plugin's store. A secret arrives through
+  a one-time attempt handle (a finished sign-in), never in `create.input`, stored hook input or a request. For logins
+  the handle is a finished sign-in attempt of the providers plugin: the login's `created` adopts it (the providers
+  plugin's own `adopt({ attempt, thing })`, owner-bound, once) and puts the credential in the vault. A third-party
+  family member with a secret has no such handle yet.
+- **Agents never get the value.** A worker can't reach `Secrets`. A login gives the worker its request auth through
+  `authorize` (Use, as on main), in memory, for model requests only; no tool result, environment variable, prompt or
+  transcript holds it. Secrets as environment variables are not part of this rework.
+- **OPEN (Caren, [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)): per-person vaults.**
+
+---
+
+## 16. Preferences
+
+Preferences are per person and key, not things. A plugin declares one in shared code and registers it on the server:
+
+```ts
+// chrome/preferences.ts
+export const Theme = definePreference("chrome.theme", {
+  version: 1,
+  schema: oneOf("system", "light", "dark"),
+  default: "system",
+});
+// chrome/server.ts
+self.contribute(Preferences, [Theme]);
+// chrome/web.tsx
+preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
+function ThemePicker() {
+  const [theme, setTheme] = usePreference(Theme);          // the signed-in person's value, live
+  const action = useAction();
+  return <Select value={theme} options={THEMES} onChange={(next) => action.run((ctx) => setTheme(next, ctx))} />;
+}
+```
+
+- **The page** reads and writes through `MyPreferences`, a remote object for the signed-in person (from the principal,
+  never an argument); writes are checked against the registered schema.
+- **Values:** absent means the default; a key no plugin registers is kept and ignored, and counts again when the
+  plugin returns.
+- **`migrate(old, from)`** comes with the first change of meaning: version 2 of a preference declares it, and an older
+  value goes through it when read. Version 1 has none.
+- **`usePreference(P)`** answers `[value, set]`; `set(value, ctx)` returns a promise that rejects with the refusal (a
+  value the schema refuses), so a form calls it through `useAction`.
+- **Where:** `/me` → Preferences, built from `preferenceView` contributions (replaces `MeSections`).
+- **Examples:** theme, language, Start in (`/` opens it; a workspace the person is no longer present in falls back to
+  their first topmost one), the coding sidebar's arrangement (section 20; fixed defaults until step 5), `views` (per
+  workspace, the view id the person chose; gone workspaces' entries dropped; section 21).
+- **No worker part.**
+
+---
+
+## 17. Export and import (to be decided)
+
+[ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238). Decided in its first version,
+not in a step of this rework. Settled is the boundary: two `thingServer` hooks, both or neither (a TypeScript union):
+
+```ts
+exported(thing: string, out: ArchiveOut, ctx: Ctx): Promise<void>;                      // JSON parts and streamed entries
+imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promise<void>;
+```
+
+- **Never copied:** secrets, sign-in attempts, grants and sources. The importer is the maker of what an import makes;
+  `created` doesn't run for it.
+- **References to other things** go through `out.ref(thing)` and `input.ref(ref)`: one in the same archive resolves to
+  its new id (ids are given before references resolve); one that doesn't is dropped and shown.
+- **Transfer over HTTP** (decision 158).
+- **To decide** (section 25): who may export and import (an export policy, Make at the destination), what a workspace
+  export holds, the manifest (family and family member versions), staging so a failed import leaves nothing visible,
+  the endpoints.
+
+---
+
+## 18. Reusing built-ins
+
+The components and hooks a plugin or app can reuse on the page (`/v1/web`). Server and worker entry points are in
+section 2's table.
+
+| Component | What |
+|---|---|
+| `Settings { target }` | the generic Settings view of any workspace or thing |
+| `ThingPart { workspace, thing, part: "Settings" \| view id }` | a kind's own part, embedded |
+| `FamilyMemberCreate { workspace, kind, familyMember, onReady }` | a family member's create step (its `Create`, given `CreateProps<Input>`) |
+| `AddThing { workspace, kinds?, familyMembers?, onAdded, onClose }` | make (what `makes` offers) or link (what `useLinkable` offers) |
+| `WhatIsHere { workspace, kinds? }` | things here and from above, with Hide switches |
+| `WhoIsHere { workspace }` | people here and from above, with switches; Invite |
+| `Invite { workspace, onClose }` | the invite dialog |
+| `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11) |
+| `ManageDialog { workspace, part: "what" \| "share", thing?, onClose }` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
+| `ModelPicker { models, value, onChange? }` | picks a `ModelChoice` from `SessionModels`' or `NewSessionModels`' `models`; read-only without `onChange` |
+| `FromLabel { origin }` | "from Coding" or "from above", an `Origin` under the hidden-names rule |
+| `SettingsButton { workspace }` | opens a workspace's Settings view |
+| `Transcript { session, conversation }` | a conversation's transcript, with tool cards |
+| `FilesBrowser`, `Terminal` | the files' and terminals' views |
+| `SessionMark { row }`, `markOf(row)` | a session's status mark (sessions' web contract, section 20) |
+| `WorkspaceSwitcher`, `AppShell` | the chrome's switcher; a sidebar-and-main layout for apps |
+
+| Hook | What |
+|---|---|
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useFamilyMembers`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useWorkspace(ws)` answers `Reference<Workspace> \| undefined`, whose `info` is `{ workspace, name, familyMember, parent: Origin \| null, seeds }` |
+| `useSessionRows`, `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 |
+| `useWhoMay`, `usePerson`, `useGroup`, `useMe`, `usePreference` | sections 10, 11, 16 |
+| `useWatch`, `useAction`, `useMessages`, `useErrorText`, `useNames` | reading, calls and texts |
+| `useRegistry(Registry)`, `useOpenWorkspace()`, `useScreenId()` | a registry's value; open a workspace (in its app); the screen's id |
+
+### Built-in kinds an app seeds
+
+Imported from `/v1` (section 2), made with `createThing` (server) or `makeIn` (page) where `makers` allows:
+
+| Export | Kind | `makers` | `create.input` | Ticks | Default grants |
+|---|---|---|---|---|---|
+| `InstructionsKind` | `prompt.instructions` | people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Use (agents: its prompt section), Edit (people: `set({ text, language })`) | agents Use |
+| `SkillsKind` | `prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Use (agents: `read`, a skill's text), Edit (people: `setFolder`) | agents Use |
+| `SubagentsKind` | `subagents.subagents` | plugin | `{}` | Use (agents: the `subagent` tool) | agents Use |
+| `CodingToolsKind` | `tools.coding` | plugin | `{}` | Read, Write, Edit, Bash (agents' flags: Durable's tools) | agents all four |
+| `SessionDefaultsKind` | `sessions.defaults` | people | `{ defaults }` | section 20 | section 20 |
+
+Instructions' `text`, `language` and skills' `skills`, `folder` are given by no tick (for everyone let in). Coding
+tools and subagents stack `nearest`; instructions and skills `all`.
+
+### Tool cards
+
+A tool call shows in the transcript as a card. Without a card of its own it gets the generic card (the tool's name, its
+first short string argument; detail: arguments and output), also when the plugin is missing or the call lies outside
+the loaded window. A plugin gives its tools cards from its page facet:
+
+```tsx
+// notes/web.tsx
+toolCard(self, "notes_write", {
+  describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardWrote"),
+    object: call.args.kind === "object" ? String(call.args.value.notebook) : undefined } }),
+  summary: (count) => ({ message: messages.message("cardWroteNotes"), count }),
+  Detail: ({ call }) => <NoteChange call={call} />,
+});
+```
+
+```ts
+type CallStatus = "pending" | "running" | "parked" | "done" | "error" | "interrupted" | "cancelled";
+/** A call's arguments: whole, or only a cut text (a settled script keeps its nested calls' arguments cut). */
+type CardArgs = { kind: "object"; value: JsonObject } | { kind: "cut"; text: string };
+/** What describe, running and failure get, for a call and for a script's nested call alike. */
+type CardCall = { name: string; args: CardArgs; status: CallStatus };
+
+type ToolCall = CardCall & {
+  id: string;
+  parked?: { why: "approval"; approval: string } | { why: "parked" };   // approval: from the approval record only
+  output: string;                       // running output, then the result's text
+  details?: JsonValue;                  // live details(), then the result's
+  images: readonly ShownImage[];
+  diagnostics: readonly ToolDiagnostic[];
+  calls?: readonly NestedCall[];        // a script's nested calls
+  durationMs?: number;
+};
+type NestedCall = CardCall & { id: string; depth: number; output?: string; error?: string; durationMs?: number };
+
+type Label = { kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool"; verb: MessageData; object?: string };
+
+type ToolCard = {
+  describe?(call: CardCall): { label: Label; description?: string };
+  running?(call: CardCall): Label;
+  failure?(call: CardCall): string | undefined;                     // a short word: "exit 1"
+  summary?(count: number): { message: MessageData; count: number }; // "Wrote 2 notes"
+  hasResult?(call: ToolCall): "after" | "inline" | false;
+  Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
+  Detail?: ComponentType<{ call: ToolCall }>;
+  CallInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
+  CallDetail?: ComponentType<{ call: NestedCall }>;
+};
+```
+
+- **Where the fields come from:** live, from Durable's slots (`pending`, `running`, `sleeping` and `waiting` →
+  `parked`, `done`) with their running output and `details()`; settled, from the result entry (its text, `details`,
+  images, diagnostics; a model result stores no `structuredOutput`) and, for a script, its `details.calls` (cut
+  arguments, ok, error or cancelled). A field the producer didn't keep stays absent.
+- **States:** a parked call shows as parked; "waiting for approval" only when an approval record names it.
+  `interrupted` (a restart cut it, not run again) counts as an error.
+- **Code mode's card** ("Ran a script · 4 calls, 1 failed") shows the script and its nested calls; each nested call is
+  described by its own tool's card (`describe`, `CallInput`, `CallDetail`).
+- **Built-in cards:** read, write, edit, bash, terminal, subagent, code mode.
+- **One card per tool name;** the first by plugin name wins, a second is reported.
+
+---
+
+## 19. Registries and extension points per host
+
+The complete list. Each is a Chord registry on its host, and a facet contributes **one value per registry**: an array
+when one facet brings several entries. The helpers (`thingServer`, `thingPage`, `thingHarness`, `toolCard`,
+`workspaceView`, `personView`, `groupView`, `preferenceView`) may be called several times in a facet; each collects its
+calls into the facet's one contribution. **New** marks a registry this rework adds; the last column says what happens
+to main's.
+
+| Host | Registry or helper | What a plugin contributes | From main |
+|---|---|---|---|
+| server | `thingServer` (`things.kinds`, `things.hooks`) | a kind's object for one caller and its hooks | replaces `serveThing` |
+| server | `Family.familyMembers.server` | a family's family members' server parts (new) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | `Preferences` | preferences (new) | |
+| server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
+| server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals | kept, fed by the machine family members' `connect` |
+| server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host | kept, private to environments and terminals |
+| server | `p3.server-commands`, `p3.link-opened`, `p3.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps | kept |
+| server, page | `Translations` | the plugin's messages in every language | kept |
+| page | `thingPage` (views, Settings, Create), `personView`, `groupView` | a kind's views and parts; views of persons and groups | replace `ThingParts`, `Views` |
+| page | `Family.familyMembers.page` | family members' page parts: title, icon, Create, views (new) | |
+| page | `workspaceView` | family-wide workspace views, on every workspace (new; Super Admin is one) | |
+| page | `pluginTitle` | the plugin's heading in the add dialog | replaces `PluginTitles` |
+| page | `preferenceView` | parts in `/me` → Preferences (new) | replaces `MeSections` |
+| page | `defineComponent` / `Components` | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
+| page | `toolCard` | tools' transcript cards (new) | |
+| worker | `thingHarness` | a kind's harness part | replaces `ThingHarnessParts` |
+| worker | `HarnessPlugins` | extensions always installed, opened before resume (new, decision 135) | |
+| worker | `Family.familyMembers.worker` | family members' worker parts: a login's request code, a machine's `env` (new) | replaces `LoginProviders` (`providers.providers`) |
+| worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
+| any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has) | |
+
+Base-internal, not for plugins: `things.access`, `p3.server-runtime`, `p3.page-root`, `p3.page-connection`,
+`p3.worker-runtime` (contributed by the base only; plugins read it as `WorkerRuntime`), `p3.worker-busy`, `HeldThings`.
+
+---
+
+## 20. Writing an app: the coding app
+
+An app is a workspace family member with an app view. The coding app is two family members in one plugin, with
+sessions below:
+
+```
+Pi
+└ Coding (coding.coding)       logins, base instructions, coding tools, subagents, skills, defaults
+  ├ p3 (coding.project)        defaults (folder ~/p3-things), project rules
+  │ ├ Deploy fix (sessions.session)   the agent thing (fixed); notes and terminals made while working
+  │ └ ERNDL-1193 (sessions.session)
+  └ pi-mono (coding.project)
+    └ Hello world (sessions.session)
+```
+
+- **Shared things live in the coding workspace** and reach every session from above: one change applies everywhere.
+  A session differs by hiding something from above or adding its own.
+- **Instructions stack `all`** (base, then project rules); **session defaults stack `nearest`**: the whole nearest
+  defaults thing applies (p3's folder and model, not a mix with Coding's).
+- **The app view is Coding's** (`app: true`). Projects and sessions have none of their own, so opening one lands in the
+  coding app with `open` naming it. The view gets as `workspace` the highest workspace the viewer is present in on the
+  path from Coding down to `open`: Coding itself when they are present there; a guest of one session gets that session,
+  never a name above it; one present only in `open` gets `open` itself; a viewer present in none of them (`open`
+  included) is not let in, and the view shows denied. Which view opens follows section 21's order; a family member that
+  is missing or reloading opens the generic Settings view.
+
+### Session rows: what the rail shows
+
+The sessions plugin serves `SessionRows`: live, paged lists of the sessions in a workspace's subtree that the caller is
+present in. Readers never start a worker.
+
+**Everything the rail reads is public API,** so any plugin can build its own sidebar: `SessionRows` and
+`useSessionRows` (promised in `/v1` and `/v1/web`), `useChildren` for the workspace tree, `useManagedThings` for the
+Context list, `SessionMark`/`markOf` for status marks, and `pin`/`markRead` on the rows. Nothing the coding app's rail
+uses is private to it; only its arrangement (order, collapsed groups) is the coding app's own preference.
+
+**The rail's admission rule.** Problem: being present in a session is not being let in on its agent thing, and a
+rail that sorted or counted every session by activity would leak, through order and counts, the activity of sessions
+the reader may not look into. Example: Leo is present in project p3, where Anna's session withholds Read and Send from
+everyone. Leo sees its name as a shell row, but not its activity, run state or archive flag, and it moves neither his
+sorted list nor its count. Rule: classify by admission on each session's agent thing first; only admitted sessions are
+filtered, ordered, counted, pinned and paged; the rest are shells in a public order.
+
+```ts
+const RunState = union([
+  obj({ kind: lit("busy"), work: opt(Work) }),          // Work: since, rounds, step (thinking | tools{names} | compacting | working)
+  obj({ kind: lit("waiting"), why: lit("approval") }),  // from an open approval record (section 12)
+  obj({ kind: lit("failed"), reason: str(), detail: opt(str()) }),
+  obj({ kind: lit("stopped"), reason: opt(str()) }),
+  obj({ kind: lit("idle") }),
+]);
+
+/** A session whose agent thing the caller is let in on. */
+const SessionRow = obj({
+  session: str(), name: str(),
+  parent: Origin,                  // its workspace, under the hidden-names rule
+  run: RunState,                   // the main conversation's, observed
+  busy: int(),                     // conversations with work in the foreground
+  unread: bool(),                  // a top-level conversation's newest answer is past this person's mark for it
+  pinned: bool(),                  // this person's
+  lastActivity: int(),             // its newest message; its creation time at first
+  archived: bool(), model: ModelChoiceOrNull, location: LocationOrNull,   // from the sessions store
+  agents: arr(obj({ conversation: ConversationKey, name: str(), run: RunState, model: ModelChoiceOrNull, location: LocationOrNull, lastActivity: int() })),
+  moreAgents: int(),               // subagents beyond the 20 newest
+});
+
+/** A session the caller is present in but not let in on its agent thing: name and place only. */
+const ShellRow = obj({ session: str(), name: str(), parent: Origin });
+
+export const SessionRows = remote("sessions.rows", {
+  version: 1,
+  // archived: archived ones or live ones; depth: 1 only right in `workspace`, 0 the whole subtree;
+  // since: a day bucket (0: no window), so the params don't change every minute
+  params: { workspace: str(), view: str(), archived: bool(), depth: int({ min: 0 }), since: int({ min: 0 }) },
+  hostAddress: () => Server(),
+  admission: obj({}),                                    // anyone present in `workspace`
+  state: { pinned: listOf(SessionRow), list: listOf(SessionRow), shells: listOf(ShellRow), count: int() },
+  methods: {
+    more: method(obj({ list: oneOf("list", "shells") })),  // the next page of that list
+    markRead: method(obj({ session: str(), conversation: ConversationKey, through: int() })),
+    pin: method(obj({ session: str(), pinned: bool() })),
+  },
+});
+```
+
+- **Classification:** one probe of the access index gives the session workspaces in the subtree the caller is present
+  in (at most 30,000; past that the lists fail visibly), split at once by current admission on each agent thing. A
+  change of admission moves a session between the lists even when no session row changed.
+- **`list`:** the sessions store's named query `ofIds` over the admitted ids, filtered by `archived` and `since` on the
+  server, ordered by `lastActivity`, then session id, paged with `self.list`. Pinned sessions are left out of it.
+- **`pinned`:** a separate query over this person's pins in the subtree, read whole (a person pins at most 100
+  sessions), filtered by `archived` but not by `since` (a pin shows whatever its age), in the same order, so an old
+  pinned session shows on the first page.
+- **`shells`:** sessions the caller sees but isn't let in on, by a public rule: sorted by name, the same in every
+  filter, with no activity, state or archive flag; paged like `list` (`more({ list: "shells" })`).
+- **`count`:** the filtered number of admitted sessions.
+- **`pin` and `markRead`** check the named session now: in this subtree, the caller present there and let in on its
+  agent thing; `markRead` also needs Read on it.
+- **Observed vs configured:** run states, subagents and newest answers come from worker reports (fenced, section 9);
+  model, location and archived from the sessions store. An offline session keeps its last good values.
+- **Unread** uses per-person read marks per top-level conversation, in the sessions store, on every device. A
+  conversation's transcript calls `markRead` with the newest answer it actually shows; a mark only moves forward, never
+  past that conversation's reported newest answer.
+- **Status marks** come from the sessions web contract: `markOf(row)` answers, in this priority, `failed` (red dot, the
+  reason as tooltip), `waiting` (waiting for approval), `unread` (blue dot, bold name), `working` (pi's dots), `idle`;
+  `<SessionMark row />` draws it.
+- **Groups in the rail:** one `SessionRows` per project (`archived: false`), one for the sessions right in Coding
+  (`depth: 1`), and Archive (`archived: true`: its `count`, and a list page). The rail holds one `useSessionRows` per
+  group, each with its own bookmarks (`view`).
+- **The arrangement** (section order, collapsed groups, time windows) uses fixed defaults in step 4 and becomes the
+  person's preference `coding.sidebar` in step 5.
+- **"+" per project** makes the session in that project.
+
+### The view
+
+`CodingView` (`FamilyMemberViewProps`: `{ workspace, open }`) draws the rail beside what `open` names: a session, a
+project screen, or an empty state. It lists the projects with
+`useChildren(workspace, { familyMembers: [Project.name] })` and keeps the arrangement in local state until the
+`coding.sidebar` preference (step 5).
+
+```tsx
+// "+" on a project: shown only if mayMake(makes, WorkspaceKind, SessionWorkspace). The form prefills from the nearest
+// defaults; what it leaves out the server fills the same way (section 9).
+const { thing } = await makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name: t("newSession"), input }, ctx);
+openWorkspace(thing);                                              // useOpenWorkspace()
+
+// the session header's model chip: what was chosen (desired), not what last ran
+const here = useHere(AgentKind, session);                          // the fixed agent thing
+const agent = here.kind === "found" ? here : undefined;
+const settings = useWatch(agent?.ref.settings);                    // what was chosen (desired), not what last ran
+const sessionModel = useWatch(agent?.ref.model);
+const chosen = settings?.find((c) => c.conversation === MAIN_CONVERSATION)?.model;
+const value = chosen !== undefined ? chosen : sessionModel;
+const steer = agent && withGranted(agent.ref, "setModel");         // absent without "Model & location"
+<ModelPicker models={useSessionModels(session)} value={value}
+  onChange={steer && ((model) => action.run((ctx) => steer.setModel({ conversation: MAIN_CONVERSATION, model }, ctx)))} />
+// below it: <Transcript session={session} conversation={MAIN_CONVERSATION} />, and <SettingsButton workspace={session} />
+```
+
+### Session defaults
+
+```ts
+// sessions/kind.ts: what a new session starts with, the whole nearest thing (stacking "nearest")
+// opensWith: the view a new session opens with (null: its family member's default view)
+export const SessionDefaults = obj({ model: ModelChoiceOrNull, location: LocationOrNull, shared: bool(), opensWith: ViewOrNull });
+export const SessionDefaultsKind = defineThing("sessions.defaults", {
+  version: 1,
+  makers: "people",
+  stacking: "nearest",
+  state: { defaults: SessionDefaults },
+  methods: { set: method(obj({ defaults: SessionDefaults })) },
+  ticks: {
+    read: { label: m("tickRead"), for: "people", gives: ["defaults"] },
+    use: { label: m("tickUse"), for: "agents", gives: ["defaults"] },    // the agent reads them (a coordinator making sessions)
+    edit: { label: m("tickEdit"), for: "people", gives: ["defaults", "set"] },
+  },
+  defaultGrants: { everyone: ["read"], agents: ["use"] },          // edit: the maker and the owner only
+  // A new session's start values are read as the server, whatever the Agents row says.
+  create: { input: obj({ defaults: SessionDefaults }) },
+  one: { name: "Defaults", input: { defaults: { model: null, location: null, shared: true, opensWith: null } } },
+});
+```
+
+### Flat settings screens
+
+The app shows one settings screen per level: Coding, a project, a session. Each control maps to a thing:
+1. **Reading shows the effective value:** the nearest thing of that kind at or above, labelled by its `Origin` ("from
+   Coding", or "from above"). When the nearest is one the person isn't let in on, the control says "set nearer by
+   someone else" and offers nothing.
+2. **Writing goes to the thing at the screen's level.** With none there, "Override here" opens the form prefilled with
+   the values from above and makes one thing with all of them. "Use inherited" unlinks the one here.
+3. **Session defaults are one whole thing,** fully specified or not saved: model, location, shared and opensWith are
+   all set (null is a value each field defines). No per-field mixing.
+4. **Switches on things from above are Hide switches** at that level. "Agent: off" is ✕ in the Agents row.
+5. **Each control needs its tick:** editing needs the thing's `set`, "Override here" needs Make, "Use inherited" needs
+   Link.
+
+```tsx
+// a project's session defaults row
+const nearest = useNearest(SessionDefaultsKind, project);
+if (nearest.kind === "unavailable") return <Row>{t("setNearerBySomeoneElse")}</Row>;      // rule 1
+const here = nearest.kind === "found" && nearest.from.kind === "here" ? nearest : undefined;  // label others with <FromLabel origin={nearest.from} />
+const set = here && withGranted(here.ref, "set");                 // edit: set.set({ defaults }, ctx)
+const override = !here && makes && mayMake(makes, SessionDefaultsKind);   // "Override here": makeIn(project, SessionDefaultsKind, { name, input: { defaults } }, ctx)
+const unlink = here && ws && withGranted(ws, "unlink");           // "Use inherited": unlink.unlink({ thing: here.thing }, ctx)
+
+// a session's Context list: things from above, bare rows included (a Hide holder switches what they can't open)
+const above = useManagedThings(session, { from: "above" });
+const hide = ws && withGranted(ws, "hide");
+<Switch label={row.name} checked={!row.hidden} disabled={hide === undefined}
+  onCheckedChange={(shown) => action.run((ctx) => hide.hide({ thing: row.thing, shown }, ctx))} />
+
+// logins, made or linked from inside the app: login family members, then the family member's sign-in
+<AddThing workspace={coding} kinds={[LoginKind]} onAdded={select} onClose={close} />
+```
+
+By default a screen is generic: the things at its level with their `Settings` parts embedded, the nearest-stacking
+kinds with their `Origin` and "Override here", the Context list of things from above, People. An app imports a kind
+only where it pulls a control out of that kind's form (the model chip in the session header).
+
+### What the agent gets in Deploy fix
+
+| Thing | From | Gives |
+|---|---|---|
+| coding tools | Coding | read, write, edit, bash (direct) |
+| logins | Pi, Coding | model providers |
+| this device | Pi | the execution environment |
+| subagents | Coding | `subagent` (direct) |
+| base instructions, project rules | Coding, p3 | prompt sections |
+| notes made here | Deploy fix | `notes` namespace (code mode) |
+| what it may make | `@make:*` (capped by `makers`) | `notes_create`, `checklist_create`, ... (code mode) |
+| the things layer | always, from step 5 | `thing_request` (code mode) |
+
+---
+
+## 21. Views and Super Admin
+
+Which view a workspace opens in, and the two built-in views every install has.
+
+### Views
+
+A workspace's views come from two places:
+- **Family-wide views** register for the workspace family and are there on every workspace, of any family member, also
+  of ones installed later: `workspaceView(self, { view, title, View })`, `View` getting `FamilyMemberViewProps`
+  (`{ workspace, open? }`) like a family member's views. Super Admin is one.
+- **A family member's views** register with its page part (`views`, section 8).
+
+A **View** menu in the top bar belongs to the workspace open in the address (with the coding app on Coding and
+`open=S`, it is S's). It lists the family-wide views, the family member's own views and the app view S inherits. Which
+view opens, first match wins:
+1. a valid `?view=` in the address;
+2. the person's remembered choice for this workspace (the preference `views`, from step 5; an id that no longer exists
+   is ignored);
+3. the workspace's own `setView`;
+4. the app view it inherits (`app: true` above it);
+5. its family member's first view;
+6. the generic Settings view.
+
+- **Inside an app, navigation keeps the app's view:** clicking a session in the coding rail opens it in the app,
+  whatever is remembered for that session. The View menu is the way out.
+- **Choosing in the menu** writes only the person's `views` preference, never `setView`, and clears a `?view=` the
+  address carried. Before step 5 (no preferences yet) the menu switches by setting `?view=`.
+
+### The launcher and Super Admin
+
+- **Launcher** (the default view of `things.pi`): one tile per workspace below Pi (`useChildren(pi)`), icon and title
+  from each family member's page part. "New" is `AddThing` limited to the workspace family members `makes` offers.
+- **Super Admin** (family-wide, so on every workspace):
+  - On the left, a tree that starts at the caller's topmost workspaces at or below the workspace it is opened on
+    (`useRoots()` on Pi; Pi itself for the owner) and expands on demand (each open node: `useChildren`, `useThings`,
+    its people, and for Hide, Link and Manage ticks holders the management listing, `useManagedThings`, so the owner
+    reaches the coding tools' Who may). Nodes the caller isn't present in are left out.
+  - On the right, the selected node: for a workspace its Settings view (General, What is here, Who is here, Who may);
+    for a thing `ThingPart Settings` and `ShareAndTicks`; for a person or group its view.
+  - A person may change there what their ticks give in each workspace. A guest sees only what section 10's people
+    rules allow (no other members).
+
+The chrome is a shell: a breadcrumb up the tree (stopping at the person's topmost workspace), the workspace switcher,
+the View menu, the account menu, and the panes. `/` opens the person's Start in preference (default: their first
+topmost workspace).
+
+---
+
+## 22. Deleting a thing
+
+What happens when a thing goes, and why a kind writes nothing special for it. This is the things layer's internal
+mechanism; the API a kind uses (its `deleted` hook) doesn't change, and the mechanism can be improved later without
+touching kinds ([ERNDL-1240 Things layer pass: deletion (late writes), performance at scale, simplification](https://linear.app/earendil/issue/ERNDL-1240)
+holds the known limits, the measured alternatives and a later pass over the things layer).
+
+### The problem
+
+Two stores are involved: the things store says whether thing N exists; the kind's store holds N's data. They can't
+commit together. A call on N that is still running when N is removed can write after the kind's `deleted` hook cleared
+N's data, and that row would stay forever.
+
+### What the things layer does
+
+1. **Removal:** the commit that removes N also writes a pending row `{ thing: N, kind }` in the things store.
+2. **First run:** the lifecycle runs the kind's `deleted` hook (it clears N's data; it must be safe to repeat).
+3. **Running calls:** `thingServer` counts the calls currently running on each thing (every method of the thing's
+   objects, for every caller; the things store counts its own hook calls the same way). If calls on N ran while the
+   hook ran, the pending row stays, and the hook runs again when the last of them has ended, until a run had no call
+   beside it. Then the row goes. A late write is therefore removed by the next run.
+4. **Restart:** a pending row left at a start gets one final run there (nothing from before a restart still runs).
+5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, so server code holding
+   an old reference can't start new calls on a removed thing.
+
+Cost: about 120 ns per method call for the counter; one small entry per thing while calls run; normally one hook run
+per delete. The kinds' own gone tables (notes, checklist, canvas) go.
+
+### Rules for kinds (`thing-practices.md`)
+
+- **Await what you start** in a method: work started and not awaited isn't counted, so its write could land after the
+  last run.
+- **Background work only updates rows that still exist** (read the row in the transaction, update it if it's there).
+  A put for a thing happens only in a call on the thing or in its hooks. Writes outside calls (a routine, a job, server
+  code with a stored id) aren't counted; on main they all follow this rule (the credential refresh and worker reports
+  update existing rows).
+- A thing object's own routines write updates only, for the same reason.
+
+---
+
+## 23. Data
+
+- **Until Monday 2026-11-30 stored data may be wiped** (decision 144): tables change in place, no migrations. p3-base
+  starts fresh at its next deploy.
+- **From Monday** (decision 125): a table change bumps its version with `evolveTable`; a contract change bumps its
+  `version`; tick names that change meaning bump `ticksVersion` with `migrateTicks`.
+- **A thing's data lives as long as its thing:** `deleted` clears it, and runs again after calls still running at the
+  delete have ended (section 22).
+
+---
+
+## 24. The notes plugin, end to end
+
+Sections 3 to 6 show the kind, the store's members, the facets and the shape of `implement`. This section adds what
+they don't: the store's tables and a named query, `implement` with the authors' names, and one tool.
+
+The kind's types (`kind.ts`): `NoteText`, 1 to 10,000 characters; `Note { id, text, at, author }`, where `at` is when
+it was written last (ms, unique in its notebook) and `Author` is a person with their name now, a session's agent, or
+the server; `NotesOrder`, `"newest" | "oldest"`; `NotesPage { order, rows, next? }`, whose `next` goes into `after`.
+
+### `notes/store.ts`: tables and a named query
+
+```ts
+/** A note as stored: the author as their admission said (a person's id, not their name). */
+export const StoredNote = obj({ id: str(), text: str(), at: int(), author: Caller });
+
+const Rows = defineTable("notes.rows", {
+  version: 1,
+  columns: { notebook: str(), id: str(), text: str(), at: int(), author: json(Caller, { version: 1 }) },
+  key: ["notebook", "id"],
+  indexes: { by_time: ["notebook", "at"] },
+});
+// Orders ("notes.orders"): { notebook, order }, keyed by notebook.
+
+host.serve(NotesStore, (_params, self) => {
+  const rows = self.table(Rows);
+  return {
+    notes: self.queries(rows, { map: ({ id, text, at, author }) => ({ id, text, at, author }), reads: ["id", "text", "at", "author"] }, {
+      of: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook)).orderBy((n) => n.at, order === "newest" ? "desc" : "asc"),
+    }),
+    clear: ({ notebook }, ctx) => self.tx(async (tx) => {          // `deleted` calls it; safe to repeat (section 22)
+      tx.deleteWhere(rows, (n) => eq(n.notebook, notebook));
+      tx.delete(orders, { notebook });
+      return null;
+    }, ctx),
+    ...
+  };
+});
+```
+
+- `add` and `edit` give the note an `at` of now, or just after the
+  notebook's newest note, so `at` stays unique in a notebook (one row read through `by_time`). `edit` and `remove`
+  refuse a note the notebook doesn't have (removed meanwhile, or another notebook's).
+- `created` adds the first note when the create step gave `text`, with the author `callerOf(by)`: a person or an agent
+  as itself; a thing, a sign-in provider or a plugin as the server. `deleted` calls `clear`.
+
+### `notes/server.ts`: the list with its authors' names
+
+```ts
+const PAGE = 50;          // notes per page
+const AUTHORS = 1_000;    // distinct authors of the loaded notes that get their names; past that a person shows by id
+
+// in implement: `list: () => (loaded = notesList(self, store, people, thing)).value`, people = self.get(People, {})
+/** A `listOf` member: it and every read declared here are followed only while the caller watches `list`. */
+function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
+  const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));   // a new order restarts at page one
+  const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
+  const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));   // each once, sorted
+  const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
+  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => ({ rows: named(rows, found.rows), moreAfter }));
+  return { value, more: (ctx) => list.more(ctx) };
+}
+```
+
+- **`order`** is the stored row, `"newest"` while none was set: an ordinary live read for a caller with Read, watched or
+  not. The list and its names sleep while nobody watches `list`, and `more` then does nothing.
+- **After `setOrder`** the Settings part shows the new order at once; the list follows on its next read, keeping the
+  order it read its rows in.
+- **`page`** is read now, not followed (what an agent's tool pages through), in the order stored now, with names read
+  once. Its `next` names its order; an `after` of another order is refused ("the order changed; read again from the
+  start").
+
+### `notes/worker.ts`: one tool
+
+```ts
+const Change = union([
+  obj({ kind: lit("add"), text: NoteText }),
+  obj({ kind: lit("edit"), id: str(), text: NoteText }),
+  obj({ kind: lit("remove"), id: str() }),
+  obj({ kind: lit("order"), order: NotesOrder }),
+]);
+
+/** notes_write: add, edit or remove a note, or set the order, in a notebook the agent may write. */
+function notesWrite(things: readonly Notebook[]) {
+  return defineTool({
+    name: "notes_write",
+    description: "Changes a notebook you may write (`notebook` from notes_list): `change` adds, edits or removes a note, or sets the order.",
+    parameters: obj({ notebook: str(), change: Change }),
+    structuredOutputSchema: obj({ id: opt(str()) }),
+    execute: async ({ notebook, change }, _api, context) => {
+      const write = withGranted(find(things, notebook).ref, "add", "edit", "remove", "setOrder");   // read at the call
+      if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
+      const result =
+        change.kind === "add" ? { id: await write.add({ text: change.text }, context) }
+        : change.kind === "edit" ? (await write.edit({ id: change.id, text: change.text }, context), {})
+        : change.kind === "remove" ? (await write.remove({ id: change.id }, context), {})
+        : (await write.setOrder({ order: change.order }, context), {});
+      return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
+    },
+  });
+}
+```
+
+- **`find`** answers an id the agent doesn't hold as the model's mistake, an `invalid("args", ...)` that points to
+  `notes_list`.
+- **The other tools:** `notes_list` (each notebook's `id`, `name`, may `read`, may `write`; `replay: "safe"`),
+  `notes_read` (a page via `page`, checked at the call; `next` goes into `after`; `replay: "safe"`; output `NotesPage`),
+  `notes_create` (`session.make(NotesKind, { name, input })`, optional first note `text`; output `{ id }`).
+- **Page side:** the full `NotesView` also wires `more`, `edit`, `remove` and `action.error`; `NotesSettings` shows
+  nothing without Read, the order as text without `setOrder`, else an order picker.
+
+---
+
+## 25. Open points
+
+What is still to decide, with whom, and the problem each decision solves.
+
+1. **Request claims and approval items (Armin,
+   [ERNDL-707 Inbox (questions, approvals, notices)](https://linear.app/earendil/issue/ERNDL-707); sections 12, 13).**
+   Several people may answer one request: Anna and Leo both start the OpenAI sign-in a session asked for, and one of
+   them wastes it. Claims would stop that, at the price of a claim nobody finishes.
+2. **Per-person vaults (Caren, [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092);
+   section 15).** A vault is chosen by where a thing is made, so secrets follow workspaces, not people: Anna's GitHub
+   token stored in the Family vault sits beside Leo's, and Anna can't keep hers in her own keychain.
+3. **Export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238); section
+   17).** Only the hooks and the HTTP transport are settled: who may export, what a workspace export holds and how a
+   failed import is staged are not. Moving the coding workspace to another Pi needs all three.
+
+---
+
+## 26. What changes from main
+
+| Main | Target |
+|---|---|
+| `defineThing` with `settings`, `defineWorkspace` | `defineThing` without settings; `defineThingFamily`; workspaces are family members of `things.workspace` |
+| `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); grantable state as builders |
+| `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `Family.familyMembers.page`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
+| `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace`, `gates` |
+| no code mode in p3's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
+| `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.rename`, `setView` |
+| `@open`, the Access column, `noAccessForAll` | gone: at least one tick lets in; workspaces let in by presence; each kind gives people the tick that means something (machines Use, logins Manage) |
+| Configure, Manage access | Rename, Manage ticks (`setTick`); the owner's Manage ticks can't be withheld; agents holding Manage people or Manage ticks use them directly |
+| cell click: given/withheld → reset | the cycle none → given → withheld, offered transitions only; `toggle` for switches |
+| ✕ on Agents removes one route | ✕ on Agents vetoes every agent route |
+| `MachineTypes`, `LoginProviders`, `LoginCatalogs` registries | family members of their families |
+| machines: `everyone: []` with `@open` | people's Use, `everyone: ["use"]`; Work stays a flag |
+| session kind with Read/Send/Stop/Manage | session family member; the agent thing `harness.agent`, served on the server; the transcript stays on the worker; `Session({ id })` stays |
+| worker-local `local("harness.agent")` | renamed `harness.runtime` |
+| `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `steer`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
+| a session default applied on every submit | applied when a conversation starts |
+| `harness.subagents`; queued subagent messages withdrawn when Use is withheld | `subagents.subagents`; queued messages are delivered whatever happens to the subagents thing; losing Use only stops offering the tool |
+| `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { familyMember?, name, input, without? }) → { thing }`, `makes: { kind, familyMembers }[]`, `created`'s `input`, `requires` and `without` |
+| `Made.workspace` (the parent, for a workspace) | `made({ workspace /* the new one */, parent })`; seed keys; `fixed`; `info.seeds` |
+| `putParty`/`removeParty`, `createInvite`, `makeGroup` spread over `ThingsStore`, `Workspace` | the page's verbs on `Workspace` and `Group` (`invite` with `role`); the server writes behind them internal to the things plugin |
+| `thingsOfKind`, `WorkspaceChildren`, `WorkspaceContents`, `Roots`, `UsableMachines`, unpaged | `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useNearest`, `useHere`, `Machines`; paged through the index |
+| `SessionRow` per session | `SessionRows`: paged, filtered, live, projected by admission, unread and pins per person |
+| one generic tool call view | `toolCard`, a parked state, code mode's card |
+| things with no people tick invisible to their managers | the management listing: bare rows for Hide, Link and Manage ticks holders, Who may for Manage ticks holders |
+| `Views` registered per kind | family-wide workspace views (`workspaceView`) and each family member's; a View menu, the last choice remembered per person and workspace |
+| groups a workspace manages, used anywhere | put in and given ticks only inside that workspace's subtree; its Manage people holders change the members |
+| coding tools seeded in Pi | seeded in the coding workspace |
+| relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
+| no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |
+
+---
+
+## 27. The rework order
+
+0. **Chord:** `listOf` and `whileFollowed` (decisions 138, 141), with the reads declared in a followed member's builder
+   followed only while it is watched; the page base rebuild and worker restarts (decision 139).
+1. **The things layer:**
+   - families and family members (per-host registries, arrays); the `things.pi`, `things.plain` and `sessions.session`
+     family members;
+   - the agent thing on the server with `SessionConfig` and `SessionAgent`, the worker's route checks and fenced
+     `SessionFacts` reports;
+   - workspace views and the View menu; presence rules; the tick rules of section 11 (the Who may table, the Share
+     modal, management ticks for named agents only, the two warnings); the management listing;
+   - private creation, `create.resolved` and `requires`, seeds, `fixed`, `info.seeds`;
+   - the lists of section 14 with paging through the index;
+   - code mode in the harness; the agent tools `people_manage` and `ticks_set`;
+   - the `kind.ts` rebuild and third-party kind packages;
+   - `names.md` and `thing-practices.md` (renamed from `kind-pattern.md`, with the "Leo off" and "Send to a managing
+     agent" footguns) follow the new words.
+2. **The plugins** onto the new API: notes, checklist, canvas, prompt, providers (the login family), environments (the
+   machine family), files, terminals, sessions, harness, subagents, transcript, tools, backup, layout, chrome, sign-in,
+   people pages.
+3. **Super Admin:** the launcher and the admin view (a family-wide workspace view).
+4. **The coding app:** the `coding.coding` and `coding.project` family members, the flat settings screens,
+   `SessionRows`, the rail with fixed arrangement defaults, tool cards.
+5. **The inbox** (requests with `thing_request`, approval gates for specific tool calls), **the vault** (the `file`
+   family member; logins move their credentials into it), **preferences** (replacing `MeSections`; the rail's
+   arrangement becomes `coding.sidebar`). Until then logins keep their credentials as on main and `MeSections` stays.
+
+Export and import have no step yet (section 17).
