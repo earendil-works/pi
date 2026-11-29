@@ -5,6 +5,7 @@
 // named queries, made on first use (slice 15 §5); a facade re-exposing them (decision "A facade re-exposes a
 // reference's named queries"): its member check, reads, moves across restarts, and memory.
 
+import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import {
@@ -957,9 +958,14 @@ const Directory = local("app.directory", {
 	params: {},
 	members: { names: queries(Person, { ofIds: OfIds }) },
 });
+const Twice = local("app.twice", {
+	version: 1,
+	params: {},
+	members: { persons: queries(Person, { ofIds: OfIds }), again: queries(Person, { ofIds: OfIds }) },
+});
 const Names = local("app.names", {
 	version: 1,
-	params: { via: oneOf("store", "people", "directory"), ids: str() },
+	params: { via: oneOf("store", "people", "directory", "twice"), ids: str() },
 	members: {
 		rows: obj({ rows: arr(Person), more: bool() }),
 		count: int(),
@@ -1032,6 +1038,10 @@ function facades(
 				return { persons: store.persons };
 			});
 			h.serve(Directory, (_, self) => ({ names: self.get(People, {}).persons }));
+			h.serve(Twice, (_, self) => {
+				const store = self.get(PersonStore, {});
+				return { persons: store.persons, again: store.persons };
+			});
 		}),
 	};
 }
@@ -1039,7 +1049,7 @@ function facades(
 /** The `ofIds` query a reader reads through `via`, and the reference it reads it through. */
 function readThrough(
 	self: Self,
-	via: "store" | "people" | "directory",
+	via: "store" | "people" | "directory" | "twice",
 ): { readonly named: NamedQuery<{ id: string; name: string }, { ids: string[] }>; readonly reference: object } {
 	switch (via) {
 		case "store": {
@@ -1053,6 +1063,10 @@ function readThrough(
 		case "directory": {
 			const reference = self.get(Directory, {});
 			return { named: reference.names.ofIds, reference };
+		}
+		case "twice": {
+			const reference = self.get(Twice, {});
+			return { named: reference.again.ofIds, reference };
 		}
 	}
 }
@@ -1076,8 +1090,8 @@ const readers = (probe: FacadeProbe): Plugin => ({
 	}),
 });
 
-/** A host with the three plugins and the persons a, b and c. */
-async function facadeHost(): Promise<{
+/** A host with the three plugins and the persons a, b and c; `telemetry` counts its work. */
+async function facadeHost(telemetry?: TelemetryContext): Promise<{
 	readonly host: Host;
 	readonly store: ChordStore;
 	readonly errors: HostError[];
@@ -1089,7 +1103,7 @@ async function facadeHost(): Promise<{
 	const store = await memoryStore();
 	const errors: HostError[] = [];
 	const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
-	const host = createHost({ store, onError: (error) => errors.push(error) });
+	const host = createHost({ store, telemetry, onError: (error) => errors.push(error) });
 	const plugins = { store: personStore(probe), facades: facades(probe), readers: readers(probe) };
 	await host.load([plugins.store, plugins.facades, plugins.readers], context);
 	const persons = await host.get(PersonStore, {}, context);
@@ -1229,7 +1243,7 @@ describe("a facade: reads", () => {
 
 describe("a facade: moves", () => {
 	/** A reader through `via` of a and c, its list loaded through c, and the calls its rows' and list's watches get. */
-	async function watched(host: Host, via: "people" | "directory") {
+	async function watched(host: Host, via: "people" | "directory" | "twice") {
 		const names = await host.get(Names, { via, ids: "a,c" }, context);
 		await names.more(context);
 		const rows = changesOf(await names.rows.watch(context));
@@ -1285,6 +1299,24 @@ describe("a facade: moves", () => {
 		expect(namesOf(facade.names.rows.value.rows)).toEqual(["Ada", "Cleo"]);
 		expect(failures(errors)).toEqual([]);
 		await close();
+	});
+
+	it("a facade re-exposing two members of one reference tells its readers once per restart of the owner", async () => {
+		/** The query runs of a reader through `via` while the store restarts once. */
+		async function runsOfRestart(via: "people" | "twice"): Promise<number> {
+			const meter = await metered();
+			const { host, probe, plugins, close } = await facadeHost(meter.telemetry);
+			await watched(host, via);
+			const before = meter.counts()["chord.query.runs"] ?? 0;
+			await host.reload([personStore(probe), plugins.facades, plugins.readers], context);
+			await flushed();
+			await delivered();
+			const runs = (meter.counts()["chord.query.runs"] ?? 0) - before;
+			await close();
+			return runs;
+		}
+		// Told twice, the list would open its window a second time.
+		expect(await runsOfRestart("twice")).toBe(await runsOfRestart("people"));
 	});
 
 	it("the store and the facades restart in one reload: no failed call, the readers on the successors", async () => {
