@@ -480,8 +480,6 @@ describe("the local runner's stops and exits", () => {
 		assert.deepEqual(t.route, ["suspend a: running", "retry a: none"]);
 	});
 
-	// Opus S3 and Fable S1, review round 3: the case waited for the link's close, which the IPC disconnect brings before
-	// the exit: under load the stop came before the exit was seen and armed the kill.
 	// ERNDL-1293: the route refuses the link of a session stopped while its worker started (still suspended when the
 	// start returned), and tells the runner before it closes the link.
 	it("a refused link stops its worker cleanly: no crash, no failure", async () => {
@@ -494,6 +492,8 @@ describe("the local runner's stops and exits", () => {
 		assert.deepEqual(t.runner.state(), {});
 	});
 
+	// Opus S3 and Fable S1, review round 3: the case waited for the link's close, which the IPC disconnect brings before
+	// the exit: under load the stop came before the exit was seen and armed the kill.
 	it("a stop after the worker exited, while its exit has not counted, arms no kill (Astra S3)", async () => {
 		const { worker } = await ready(t);
 		const pid = pidOf(t.runner, "a");
