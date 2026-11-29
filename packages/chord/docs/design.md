@@ -1776,9 +1776,11 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
     window by (the keys put in are filed; the keys an adopted splice took out are unfiled unless a view still kept,
     the group's not adopted yet, has them; a group's own view of the keys it touched goes when the group is adopted or
     dropped); the list's decoded rows (only the rows put in are decoded; the rows taken out leave them); and the
-    list's frame: within a splice, a row put in where the row of its key went out is replaced where it stands and sent
-    as that row's diff at `["rows", i]` (nothing when it decodes to the same row), and the other rows taken out and
-    put in are splices, `["p", ["rows"], at, removed, rows]`. No whole-value diff.
+    list's frame: within a splice, the rows of keys it takes out and puts back that keep their order relative to each
+    other stay where they stand (the most such rows: a longest increasing run, O(k log k) for the splice's k rows), each
+    sent as its own diff at `["rows", i]` (nothing when it decodes to the same row); the other rows taken out and put
+    in (rows gone, new rows, a row that moved past the ones that stay) are splices, `["p", ["rows"], at, removed,
+    rows]`. No whole-value diff.
   - **The one O(n) term (D70).** Per list and committed batch the run's row array and the value's rows array are each
     one flat copy of the new array (never per row: one copy whatever the splices). The value is a JSON array its
     readers keep (immutable by convention: a watch's `before`, a reader holding the old value); removing the copy would

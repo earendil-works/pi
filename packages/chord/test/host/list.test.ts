@@ -2116,6 +2116,30 @@ describe("the frame of a followed commit", () => {
 		await close();
 	});
 
+	// Round 8: the rows a splice spans that keep their order stay (the most of them); a row moved past rows written again
+	// unchanged sent those rows whole when it moved behind them.
+	it("sends a row moved past rows written again unchanged as one out and one in, nothing for the rows it passed", async () => {
+		const { rows, screen, close } = await hosted(4, 0);
+		await rows.write([put(3, 30), put(2, 20), put(1, 10)], context);
+		const behind = await framed(screen, () => rows.write([put(3, 5), put(2, 20), put(1, 10)], context));
+		expect(behind).toEqual([
+			[
+				["p", ["rows"], 0, 1, []],
+				["p", ["rows"], 2, 0, [{ id: 3, touched: 5 }]],
+			],
+		]);
+		expect(ids(screen.list.value)).toEqual([2, 1, 3]);
+		const front = await framed(screen, () => rows.write([put(3, 40), put(2, 20), put(1, 10)], context));
+		expect(front).toEqual([
+			[
+				["p", ["rows"], 0, 0, [{ id: 3, touched: 40 }]],
+				["p", ["rows"], 3, 1, []],
+			],
+		]);
+		expect(ids(screen.list.value)).toEqual([3, 2, 1]);
+		await close();
+	});
+
 	it("sends a row moved within the rows a splice spans as one out and one in, and the rows next to it as edits", async () => {
 		const { rows, screen, close } = await hosted(4, 0);
 		await rows.write([put(4, 40), put(3, 30), put(2, 20), put(1, 10)], context);

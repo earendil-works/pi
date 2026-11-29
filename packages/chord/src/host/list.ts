@@ -246,14 +246,7 @@ export class List extends FramedSource implements Reading {
 		for (let at = 0; at < splices.length; at++) {
 			const splice = splices[at]!;
 			const put = inserted[at]!;
-			spliceOps(
-				splice,
-				before.slice(splice.at, splice.at + splice.removed.length),
-				put,
-				key,
-				splice.at + shift,
-				ops,
-			);
+			spliceOps(splice, before, put, key, splice.at + shift, ops);
 			shift += put.length - splice.removed.length;
 		}
 		if (moreAfter !== shown.value.moreAfter) ops.push(["s", ["moreAfter"], moreAfter]);
@@ -269,45 +262,78 @@ export class List extends FramedSource implements Reading {
 }
 
 /**
- * The ops of one splice of a list's rows at `index` of its value (`out`: the value's rows it takes out, `put`: the rows
- * it puts in, decoded). A row put in where the row of its key went out is replaced where it stands: its own diff at
- * `["rows", i]`, none when it decodes to the same row. The other rows taken out and put in are splices, the ones next to
- * each other in one op. Taken out and put in are in the list's order: a row that leaves and comes back later in the
- * splice (it moved within it) is taken out, and the rows before its new place are put in, before it comes back.
+ * The ops of one splice of a list's rows at `index` of its value (`before`: the value's rows, `put`: the rows the splice
+ * puts in, decoded). The rows that stay where they stand (`staying`) send their own diff at `["rows", i]`, none when
+ * one decodes to the same row; the other rows taken out and put in (rows gone, new rows, rows that moved past the ones
+ * that stay) are splices, the ones next to each other in one op.
  */
 function spliceOps(
 	splice: WindowSplice,
-	out: readonly JsonValue[],
+	before: readonly JsonValue[],
 	put: readonly JsonValue[],
 	key: readonly string[],
 	index: number,
 	ops: Op[],
 ): void {
-	const { removed, inserted, ids } = splice;
-	const idOf = (at: number) => (ids === undefined ? identity(key, inserted[at]!) : ids[at]);
-	// The keys of the rows still to put in: a row taken out whose key is among them comes back further on.
-	const coming = new Set(inserted.map((_, at) => idOf(at)));
+	const stays = staying(splice, key);
+	const removed = splice.removed.length;
 	let pending: { at: number; removed: number; rows: JsonValue[] } | undefined;
+	const flush = () => {
+		if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
+		pending = undefined;
+	};
 	let [o, i, at] = [0, 0, index];
-	while (o < removed.length || i < inserted.length) {
-		const leaving = o < removed.length ? identity(key, removed[o]!) : undefined;
-		if (i < inserted.length && leaving !== undefined && leaving === idOf(i)) {
-			if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
-			pending = undefined;
-			if (out[o] !== put[i]) for (const op of diffRevisions(out[o]!, put[i]!)) ops.push(opAt(["rows", at], op));
-			coming.delete(leaving);
-			[o, i, at] = [o + 1, i + 1, at + 1];
-			continue;
-		}
-		pending ??= { at, removed: 0, rows: [] };
-		if (leaving !== undefined && !coming.has(leaving)) {
+	while (o < removed || i < put.length) {
+		if (o < removed && stays[o] === GOES) {
+			pending ??= { at, removed: 0, rows: [] };
 			pending.removed++;
 			o++;
-		} else {
-			coming.delete(idOf(i));
+		} else if (o === removed || stays[o] !== i) {
+			// Put in before the next row that stays: rows that stay keep their order, so this one does not stay.
+			pending ??= { at, removed: 0, rows: [] };
 			pending.rows.push(put[i]!);
 			[i, at] = [i + 1, at + 1];
+		} else {
+			flush();
+			const was = before[splice.at + o]!;
+			if (was !== put[i]) for (const op of diffRevisions(was, put[i]!)) ops.push(opAt(["rows", at], op));
+			[o, i, at] = [o + 1, i + 1, at + 1];
 		}
 	}
-	if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
+	flush();
+}
+
+/** A row taken out that does not stay (`staying`). */
+const GOES = -1;
+
+/**
+ * Which rows a splice takes out stay where they stand: for each, the index of the row of its key the splice puts in, or
+ * `GOES`. The most rows that keep their order relative to each other stay: the longest run of rows put in whose places
+ * before rise (patience sorting, O(k log k) for the splice's k rows); a row that moved past them goes and comes back.
+ */
+function staying({ removed, inserted, ids }: WindowSplice, key: readonly string[]): Int32Array {
+	const stays = new Int32Array(removed.length).fill(GOES);
+	if (removed.length === 0 || inserted.length === 0) return stays;
+	const placeOf = new Map<unknown, number>();
+	for (let o = 0; o < removed.length; o++) placeOf.set(identity(key, removed[o]!), o);
+	// Per row put in: its key's place before (or `GOES`), and the row before it in the best run it ends.
+	const from = new Int32Array(inserted.length).fill(GOES);
+	const previous = new Int32Array(inserted.length).fill(GOES);
+	// `ends[n]`: the row put in that ends the best run of n + 1 rows found so far (the one whose place is lowest).
+	const ends: number[] = [];
+	for (let i = 0; i < inserted.length; i++) {
+		const place = placeOf.get(ids === undefined ? identity(key, inserted[i]!) : ids[i]);
+		if (place === undefined) continue;
+		from[i] = place;
+		let [low, high] = [0, ends.length];
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (from[ends[middle]!]! < place) low = middle + 1;
+			else high = middle;
+		}
+		if (low > 0) previous[i] = ends[low - 1]!;
+		ends[low] = i;
+	}
+	for (let i = ends.length === 0 ? GOES : ends[ends.length - 1]!; i !== GOES; i = previous[i]!) stays[from[i]!] = i;
+	return stays;
 }
