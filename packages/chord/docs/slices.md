@@ -332,11 +332,12 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   dictionary mode, about 240 B more per row of two columns than an array of its values. Keeping the values, with one
   column list per statement as a live query's `DecodedRows` does, costs about 11 µs per 50 rows run. Undecided trade
   (`test/bench/list-heap.ts`).
-- **A run's `LIMIT ?` is a bound parameter** (`ReadPlan.select`; found with D61, ERNDL-1177): on slice-14's sidebar
-  conditions SQLite runs a statement with a bound `LIMIT ?` about 10 µs slower than the same statement with its limit
-  in the text (11 against 0.9 µs a keyed lookup). A list window's keyed lookups have it in the text since
-  (`PAIRED_ROWS`); the runs of live queries and of windows still bind it. A limit in the text needs the
-  statement texts kept by limit too (`PlanShape.text` keys them by kind, bounds and columns). Measure the runs first.
+- **A run's `LIMIT ?` is a bound parameter** (`ReadPlan.select`; found with D61, ERNDL-1177; D74: built by ERNDL-1297,
+  sequenced right after ERNDL-1177): on slice-14's sidebar conditions SQLite runs a statement with a bound `LIMIT ?`
+  about 10 µs slower than the same statement with its limit in the text (11 against 0.9 µs a keyed lookup). A list
+  window's keyed lookups have it in the text since (`PAIRED_ROWS`); the runs of live queries and of windows still bind
+  it. A limit in the text needs the statement texts kept by limit too (`PlanShape.text` keys them by kind, bounds and
+  columns). Measure the runs first.
 - **node:sqlite's `setReturnArrays`** in the backend: a select of 100 rows 43 → 30 µs in a micro-bench and no
   dictionary rows at the source, but every row access of the store changes.
 - **`Binding.followInstance`** hands each reader of a named query a release closure (about 40 B per live query); a
