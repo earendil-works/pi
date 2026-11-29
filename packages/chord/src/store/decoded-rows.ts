@@ -69,7 +69,7 @@ export class DecodedRows {
 	 */
 	spliced(splices: readonly WindowSplice[], target: LiveTarget, context: Context): JsonValue[][] {
 		const key = target.spec.query.table.key;
-		const ids = splices.map(({ inserted }) => inserted.map((stored) => identity(key, stored)));
+		const ids = splices.map(({ inserted, ids }) => ids ?? inserted.map((stored) => identity(key, stored)));
 		const entries = splices.map(({ inserted }, at) =>
 			inserted.map((stored, index) => this.#reused(ids[at]![index], stored, target, context)),
 		);

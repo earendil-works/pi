@@ -104,8 +104,8 @@ describe("decoded rows changed by splices (D61)", () => {
 		const same = { id: "2", title: "b" };
 		const put = rows.spliced(
 			[
-				{ at: 0, removed: [], inserted: [{ id: "0", title: "z" }] },
-				{ at: 1, removed: [stored[1]!], inserted: [same] },
+				{ at: 0, removed: [], inserted: [{ id: "0", title: "z" }], ids: undefined },
+				{ at: 1, removed: [stored[1]!], inserted: [same], ids: undefined },
 			],
 			target,
 			context,
@@ -115,6 +115,16 @@ describe("decoded rows changed by splices (D61)", () => {
 		// Row 1 is still known by key: a whole decode reuses it without decoding.
 		expect(rows.decode([stored[0]!, same], target, context)[0]).toBe(shown[0]);
 		expect(decoded).toEqual(["0"]);
+	});
+
+	it("key the rows put in by the identities their splices carry (a composite key's, made once)", () => {
+		const { target, decoded } = counting();
+		const rows = new DecodedRows();
+		const row = { id: "1", title: "a" };
+		const [put] = rows.spliced([{ at: 0, removed: [], inserted: [row], ids: ["made once"] }], target, context);
+		// Found again by the identity the splice carried, not by one made from the row.
+		expect(rows.decode([row], target, context, ["made once"])[0]).toBe(put![0]);
+		expect(decoded).toEqual(["1"]);
 	});
 
 	it("change nothing when a row put in cannot be decoded", () => {
@@ -129,7 +139,7 @@ describe("decoded rows changed by splices (D61)", () => {
 		};
 		const kept = { id: "1", title: "a" };
 		const [shown] = rows.decode([kept], target, context);
-		const splices = [{ at: 0, removed: [kept], inserted: [{ id: "2", title: "bad" }] }];
+		const splices = [{ at: 0, removed: [kept], inserted: [{ id: "2", title: "bad" }], ids: undefined }];
 		expect(() => rows.spliced(splices, target, context)).toThrow("cannot read");
 		expect(rows.decode([kept], target, context)[0]).toBe(shown);
 	});

@@ -26,6 +26,7 @@ import type { Step } from "./step.ts";
 import {
 	type ChangedKeys,
 	GroupRows,
+	identities,
 	spliced,
 	splicesOf,
 	WindowRows,
@@ -51,11 +52,12 @@ export type WindowFrom =
 export type WindowKind = { readonly kind: "window"; readonly first: number; readonly from: WindowFrom };
 
 /**
- * How a window run's rows came from the rows before it: read whole (`held`: them by key and pair), or the rows the
- * run started from (`base`) changed by `splices`.
+ * How a window run's rows came from the rows before it: read whole (`held`: them by key and pair; `ids`: their keys'
+ * identities for a key of several columns, `identities`), or the rows the run started from (`base`) changed by
+ * `splices`.
  */
 export type WindowChange =
-	| { readonly kind: "whole"; readonly held: WindowRows }
+	| { readonly kind: "whole"; readonly held: WindowRows; readonly ids: readonly unknown[] | undefined }
 	| { readonly kind: "spliced"; readonly base: readonly StoredRead[]; readonly splices: readonly WindowSplice[] };
 
 /** A window's run as its read hands it on: its rows in order, where it stands, and how it changed the rows. */
@@ -167,12 +169,15 @@ export class Window {
 		if (transaction === undefined && adopted !== undefined && this.asked) {
 			const base = adopted.rows;
 			const { behind, state } = await loadBehind(plan, first, this.#stood!, this.#mores, reader, metrics);
-			const splices = behind.length === 0 ? NO_SPLICES : [{ at: base.length, removed: NO_ROWS, inserted: behind }];
+			const ids = identities(plan, behind);
+			const splices =
+				behind.length === 0 ? NO_SPLICES : [{ at: base.length, removed: NO_ROWS, inserted: behind, ids }];
 			const rows = spliced(base, splices, () => behind);
 			return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
 		}
 		const { rows, state } = await runWindow(plan, first, this.#before(transaction), this.#mores, reader, metrics);
-		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows) } };
+		const ids = identities(plan, rows);
+		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows, ids), ids } };
 	}
 
 	/**
@@ -407,7 +412,7 @@ async function followWindow(
 		if (row !== undefined) leaving.set(id, row);
 	}
 	if (leaving.size === 0 && entering.size === 0) return undefined;
-	return splicesOf(plan, view.rows, leaving.values(), entering.values());
+	return splicesOf(plan, view.rows, leaving.values(), entering);
 }
 
 /** A written row as a window follows it: the use of its table, what it pairs by, and its write. */

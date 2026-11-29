@@ -683,7 +683,7 @@ describe("a list window's keys (D61)", () => {
 				plan,
 				base,
 				base.filter((each) => out.includes(each.id as number)),
-				rows.map(row),
+				new Map(rows.map((id) => [id, row(id)])),
 			);
 			const state = { end: undefined, mores: 0 };
 			return {

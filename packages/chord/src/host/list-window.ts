@@ -13,8 +13,11 @@ import type { NamedTarget } from "./named-query.ts";
 
 /** Who a window tells: its list. */
 export type WindowOwner = {
-	/** A run was adopted; called inside a batch. */
-	adopted(): void;
+	/**
+	 * A run was adopted, inside a batch: how its rows came from the rows before (`undefined`: it failed). Handed on, not
+	 * kept: a spliced change holds the rows before it.
+	 */
+	adopted(change: WindowChange | undefined): void;
 	/** A binding of its query changed (rows and order may be others): its list reads the target again. */
 	rebound(): void;
 };
@@ -36,8 +39,6 @@ export class ListWindow {
 	readonly #loads: Context;
 	#read: OpenRead | undefined;
 	#rows: readonly StoredRead[] | undefined;
-	/** How its last run's rows came from the rows before: whole, or the rows before changed by splices. */
-	#change: WindowChange | undefined;
 	#end: Position | undefined;
 	#failure: { readonly error: unknown } | undefined;
 	/** Set while a load runs (`#load`): a request or an adoption meanwhile loads again after it, not beside it. */
@@ -101,11 +102,6 @@ export class ListWindow {
 		return this.#rows ?? NO_ROWS;
 	}
 
-	/** How its last good run's rows came from the rows before it (`undefined` before its first). */
-	get change(): WindowChange | undefined {
-		return this.#change;
-	}
-
 	/** Opens the window `from` a first page or a kept end, and resolves once its load settled. */
 	async open(from: WindowFrom): Promise<void> {
 		const sink = { adopt: (run: ReadRun): void => this.#adopt(run) };
@@ -152,11 +148,10 @@ export class ListWindow {
 		const outcome = run as WindowOutcome;
 		if (outcome.kind === "window") {
 			this.#rows = outcome.rows;
-			this.#change = outcome.change;
 			this.#end = outcome.state.end;
 			this.#failure = undefined;
 		} else this.#failure = { error: outcome.error };
-		this.#owner.adopted();
+		this.#owner.adopted(outcome.kind === "window" ? outcome.change : undefined);
 		// A request asked while this run read (a `more` asked of a window still opening): loaded after it.
 		if (outcome.kind === "window" && this.#read?.asked === true) void this.#load();
 	}

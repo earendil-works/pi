@@ -61,7 +61,8 @@ function counted(count: number, visits: { n: number }): StoredRead[] {
 function adopted(plan: ReadPlan, rows: readonly StoredRead[], state: WindowState): Window {
 	const filing = { refile() {}, keysChanged() {} };
 	const window = new Window(plan, { kind: "window", first: 50, from: { kind: "first", asked: 0 } }, filing);
-	window.adopt({ kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows) } });
+	const change = { kind: "whole", held: new WindowRows(plan, rows, undefined), ids: undefined } as const;
+	window.adopt({ kind: "window", rows, state, change });
 	return window;
 }
 
@@ -129,8 +130,8 @@ describe("following a step's writes", () => {
 		if (run === "run" || run === undefined) throw new Error("expected a spliced run");
 		expect(run.rows.map((row) => row.id)).toEqual([1, 3, 2]);
 		expect(run.change.kind === "spliced" && run.change.splices).toEqual([
-			{ at: 0, removed: [], inserted: [moved] },
-			{ at: 2, removed: [rows[2]], inserted: [] },
+			{ at: 0, removed: [], inserted: [moved], ids: undefined },
+			{ at: 2, removed: [rows[2]], inserted: [], ids: undefined },
 		]);
 		window.adopt(run);
 		const second = await window.follow(edit, stepReading([{ ...moved, touched: 10 }]), metrics);

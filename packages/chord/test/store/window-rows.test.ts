@@ -45,6 +45,8 @@ async function plan(gated = false): Promise<ReadPlan> {
 /** Rows of `ids`, touched at their id. */
 const rowsOf = (...ids: number[]): StoredRead[] => ids.map((id) => ({ id, touched: id }));
 const idsOf = (rows: readonly StoredRead[]) => rows.map((row) => row.id);
+/** `rows` by the identity of their key (one column: the id itself). */
+const byId = (rows: readonly StoredRead[]) => new Map(rows.map((row) => [row.id, row]));
 const apply = (rows: readonly StoredRead[], splices: readonly WindowSplice[]) =>
 	spliced(rows, splices, (at) => splices[at]!.inserted);
 
@@ -52,7 +54,7 @@ describe("splices", () => {
 	it("put a row in front, between and behind, each at its place", async () => {
 		const p = await plan();
 		const rows = rowsOf(9, 7, 5);
-		const splices = splicesOf(p, rows, [], rowsOf(10, 6, 1));
+		const splices = splicesOf(p, rows, [], byId(rowsOf(10, 6, 1)));
 		expect(splices.map(({ at, removed, inserted }) => [at, removed.length, idsOf(inserted)])).toEqual([
 			[0, 0, [10]],
 			[2, 0, [6]],
@@ -64,7 +66,7 @@ describe("splices", () => {
 	it("take rows out where they stand; rows next to each other are one splice", async () => {
 		const p = await plan();
 		const rows = rowsOf(9, 7, 5, 3, 1);
-		const splices = splicesOf(p, rows, [rows[1]!, rows[2]!, rows[4]!], []);
+		const splices = splicesOf(p, rows, [rows[1]!, rows[2]!, rows[4]!], new Map());
 		expect(splices.map(({ at, removed }) => [at, idsOf(removed)])).toEqual([
 			[1, [7, 5]],
 			[4, [1]],
@@ -76,10 +78,10 @@ describe("splices", () => {
 		const p = await plan();
 		const rows = rowsOf(9, 7, 5);
 		const edited = { id: 7, touched: 7, title: "new" };
-		const inPlace = splicesOf(p, rows, [rows[1]!], [edited]);
-		expect(inPlace).toEqual([{ at: 1, removed: [rows[1]], inserted: [edited] }]);
+		const inPlace = splicesOf(p, rows, [rows[1]!], byId([edited]));
+		expect(inPlace).toEqual([{ at: 1, removed: [rows[1]], inserted: [edited], ids: undefined }]);
 		const moved = { id: 5, touched: 10 };
-		const move = splicesOf(p, rows, [rows[2]!], [moved]);
+		const move = splicesOf(p, rows, [rows[2]!], byId([moved]));
 		expect(move.map(({ at, removed, inserted }) => [at, idsOf(removed), idsOf(inserted)])).toEqual([
 			[0, [], [5]],
 			[2, [5], []],
@@ -90,7 +92,7 @@ describe("splices", () => {
 	it("rows put in on both sides of a row taken out join its splice, in order", async () => {
 		const p = await plan();
 		const rows = rowsOf(9, 7, 5);
-		const splices = splicesOf(p, rows, [rows[1]!], rowsOf(8, 6));
+		const splices = splicesOf(p, rows, [rows[1]!], byId(rowsOf(8, 6)));
 		expect(splices.map(({ at, removed, inserted }) => [at, idsOf(removed), idsOf(inserted)])).toEqual([
 			[1, [7], [8, 6]],
 		]);
@@ -100,7 +102,7 @@ describe("splices", () => {
 	it("are applied to any array kept beside the rows, with its own rows put in", async () => {
 		const p = await plan();
 		const rows = rowsOf(9, 7, 5);
-		const splices = splicesOf(p, rows, [rows[0]!], rowsOf(6));
+		const splices = splicesOf(p, rows, [rows[0]!], byId(rowsOf(6)));
 		const labels = spliced(["nine", "seven", "five"], splices, (at) => splices[at]!.inserted.map(() => "six"));
 		expect(labels).toEqual(["seven", "six", "five"]);
 	});
@@ -110,9 +112,9 @@ describe("adopted rows", () => {
 	it("change by key with a run of splices, and say which keys left and entered", async () => {
 		const p = await plan();
 		const before = rowsOf(9, 7, 5);
-		const held = new WindowRows(p, before);
+		const held = new WindowRows(p, before, undefined);
 		const replaced = { id: 7, touched: 7, title: "new" };
-		const splices = splicesOf(p, before, [before[1]!, before[2]!], [replaced, ...rowsOf(10)]);
+		const splices = splicesOf(p, before, [before[1]!, before[2]!], byId([replaced, ...rowsOf(10)]));
 		const after = apply(before, splices);
 		expect(held.apply(after, splices)).toEqual({ left: [5], entered: [10, 7] });
 		expect(held.rows).toBe(after);
@@ -124,9 +126,9 @@ describe("adopted rows", () => {
 		const p = await plan(true);
 		const gate = p.uses.find((use) => use.role === "exists")!;
 		const before = rowsOf(9, 7);
-		const held = new WindowRows(p, before);
+		const held = new WindowRows(p, before, undefined);
 		expect([...held.paired(gate, 7)]).toEqual([before[1]]);
-		held.apply([before[0]!], splicesOf(p, before, [before[1]!], []));
+		held.apply([before[0]!], splicesOf(p, before, [before[1]!], new Map()));
 		expect([...held.paired(gate, 7)]).toEqual([]);
 	});
 });
@@ -136,12 +138,12 @@ describe("a commit group's rows", () => {
 		const p = await plan(true);
 		const gate = p.uses.find((use) => use.role === "exists")!;
 		const before = rowsOf(9, 7, 5);
-		const base = new WindowRows(p, before);
+		const base = new WindowRows(p, before, undefined);
 		const group = new GroupRows(p, base);
-		const first = splicesOf(p, before, [before[1]!], rowsOf(10));
+		const first = splicesOf(p, before, [before[1]!], byId(rowsOf(10)));
 		const firstRows = apply(before, first);
 		expect(group.apply(firstRows, first)).toEqual({ left: [7], entered: [10] });
-		const second = splicesOf(p, group.rows, [group.row(10)!], [{ id: 7, touched: 8 }]);
+		const second = splicesOf(p, group.rows, [group.row(10)!], byId([{ id: 7, touched: 8 }]));
 		group.apply(apply(group.rows, second), second);
 		expect(idsOf(group.rows)).toEqual([9, 7, 5]);
 		expect([group.row(10), group.row(7)?.touched, group.row(9)]).toEqual([undefined, 8, before[0]]);

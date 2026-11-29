@@ -11,6 +11,7 @@ import { type FramedOwner, FramedSource } from "../state/internal.ts";
 import { DecodedRows } from "../store/decoded-rows.ts";
 import type { ReadSite } from "../store/open-query.ts";
 import type { StoredRead } from "../store/read-plan.ts";
+import type { WindowChange } from "../store/window.ts";
 import { spliced } from "../store/window-rows.ts";
 import { type KeptEnd, ListRequests, readKeyOf, sameRead } from "./list-requests.ts";
 import { ListWindow } from "./list-window.ts";
@@ -81,7 +82,10 @@ export class List extends FramedSource implements Reading {
 	read(target: NamedTarget, context: Context): Promise<void> {
 		if (this.detached) return Promise.resolve();
 		this.#next?.close();
-		const owner = { adopted: () => this.#adopted(window), rebound: () => this.#rebound(window) };
+		const owner = {
+			adopted: (change: WindowChange | undefined) => this.#adopted(window, change),
+			rebound: () => this.#rebound(window),
+		};
 		// Which query it reads now: its provider is live (a target was built).
 		const read = readKeyOf(target, this.#handle.identity());
 		const window: ListWindow = new ListWindow(this.#site, target, read, this.#first, owner, context);
@@ -166,12 +170,13 @@ export class List extends FramedSource implements Reading {
 	}
 
 	/**
-	 * A run of `window` was adopted, inside a batch. A pending window becomes the current one once it ran: never rows
-	 * of two targets. A failed run of it fails the list at once, and the previous target's window closes: it may not
-	 * heal that failure. The current window's run makes the list's value; while no other window is pending, its end
-	 * is what the object keeps and its requests are served.
+	 * A run of `window` was adopted, inside a batch (`change`: how its rows came from the rows before; `undefined`: it
+	 * failed). A pending window becomes the current one once it ran: never rows of two targets. A failed run of it
+	 * fails the list at once, and the previous target's window closes: it may not heal that failure. The current
+	 * window's run makes the list's value; while no other window is pending, its end is what the object keeps and its
+	 * requests are served.
 	 */
-	#adopted(window: ListWindow): void {
+	#adopted(window: ListWindow, change: WindowChange | undefined): void {
 		if (this.detached) return;
 		if (window === this.#next) {
 			if (window.failure === undefined && !window.complete) return;
@@ -191,7 +196,7 @@ export class List extends FramedSource implements Reading {
 		let value: ListValue;
 		let ops: Op[] | undefined;
 		try {
-			({ value, ops } = this.#valueOf(window));
+			({ value, ops } = this.#valueOf(window, change));
 		} catch (error) {
 			// Rows it cannot show (a mapping that throws on a loaded row): the `more` calls waiting were not served, and
 			// the object keeps the end it showed last (with the requests served then).
@@ -209,16 +214,20 @@ export class List extends FramedSource implements Reading {
 	}
 
 	/**
-	 * Its next value, of `window`'s last run: when that run spliced the rows its value shows, the value changed by the
-	 * splices and the ops that make it of the value shown (only the splices' rows decoded, D61); else the rows decoded
-	 * whole. A row the mapping cannot read throws.
+	 * Its next value, of `window`'s last run: when that run spliced the rows its value shows (`change`), the value
+	 * changed by the splices and the ops that make it of the value shown (only the splices' rows decoded, D61); else
+	 * the rows decoded whole. A row the mapping cannot read throws.
 	 */
-	#valueOf(window: ListWindow): { readonly value: ListValue; readonly ops: Op[] | undefined } {
-		const change = window.change;
+	#valueOf(
+		window: ListWindow,
+		change: WindowChange | undefined,
+	): { readonly value: ListValue; readonly ops: Op[] | undefined } {
 		const shown = this.#shown;
 		const moreAfter = window.moreAfter;
 		if (change?.kind !== "spliced" || shown?.window !== window || shown.stored !== change.base) {
-			const rows = this.#rows.decode(window.rows(), window.target, window.context);
+			// The keys' identities the run made (a key of several columns), shared with the window's maps.
+			const ids = change?.kind === "whole" ? change.ids : undefined;
+			const rows = this.#rows.decode(window.rows(), window.target, window.context, ids);
 			return { value: { rows, moreAfter }, ops: undefined };
 		}
 		const { splices } = change;

@@ -9,11 +9,16 @@ import { compareScalar } from "./evaluate.ts";
 import { identity, type ReadPlan, type StoredRead, type Use } from "./read-plan.ts";
 import type { Scalar } from "./rows.ts";
 
-/** One change of a window's rows at `at` of the rows it was made on: the rows taken out there and the rows put in. */
+/**
+ * One change of a window's rows at `at` of the rows it was made on: the rows taken out there and the rows put in, with
+ * the identities of their keys for a key of several columns (`ids`: made once, for the window's maps and whoever
+ * decodes the rows; `undefined` for a key of one column, whose identity is the value itself).
+ */
 export type WindowSplice = {
 	readonly at: number;
 	readonly removed: readonly StoredRead[];
 	readonly inserted: readonly StoredRead[];
+	readonly ids: readonly unknown[] | undefined;
 };
 
 /** The keys a change of a window's rows took out (none of them put back) and put in. */
@@ -45,13 +50,15 @@ export class WindowRows implements WindowView {
 	/** Per use that pairs with another table, its rows by the identity of their pair values; made by the first. */
 	readonly #byPair: Map<Use, Map<unknown, Pairing>> | undefined;
 
-	constructor(plan: ReadPlan, rows: readonly StoredRead[]) {
+	/** The window's `rows`, with the identities of their keys (`identities`) for a key of several columns. */
+	constructor(plan: ReadPlan, rows: readonly StoredRead[], ids: readonly unknown[] | undefined) {
 		this.#plan = plan;
 		this.#rows = rows;
 		this.#byPair = pairings(plan);
 		const key = plan.query.table.key;
-		for (const row of rows) {
-			this.byKey.set(identity(key, row), row);
+		for (let at = 0; at < rows.length; at++) {
+			const row = rows[at]!;
+			this.byKey.set(ids === undefined ? identity(key, row) : ids[at], row);
 			if (this.#byPair !== undefined) for (const [use, byValue] of this.#byPair) pair(byValue, use, row);
 		}
 	}
@@ -129,29 +136,34 @@ export class GroupRows implements WindowView {
 }
 
 /**
- * The splices that take `leaving` out of `rows` and put `entering` in, each at its place in the order (a binary search
- * per row): sorted by place, none touching another. `leaving` are rows of `rows`; `entering` rows of none of its keys
- * but those leaving.
+ * The splices that take `leaving` out of `rows` and put `entering` (by the identity of its key) in, each at its place
+ * in the order (a binary search per row): sorted by place, none touching another. `leaving` are rows of `rows`;
+ * `entering` rows of none of its keys but those leaving.
  */
 export function splicesOf(
 	plan: ReadPlan,
 	rows: readonly StoredRead[],
 	leaving: Iterable<StoredRead>,
-	entering: Iterable<StoredRead>,
+	entering: ReadonlyMap<unknown, StoredRead>,
 ): WindowSplice[] {
 	// Order columns end with the key: a row's place is unique, and a leaving row is found where it stands.
 	const out = [...leaving].map((row) => placeOf(plan, rows, row)).sort((a, b) => a - b);
-	const ins = [...entering].sort((a, b) => compareRows(plan, a, b));
-	const at = ins.map((row) => placeOf(plan, rows, row));
+	const ins = [...entering].sort(([, a], [, b]) => compareRows(plan, a, b));
+	const at = ins.map(([, row]) => placeOf(plan, rows, row));
+	const keyed = plan.query.table.key.length > 1;
 	const splices: WindowSplice[] = [];
 	let [o, i] = [0, 0];
 	while (o < out.length || i < ins.length) {
 		let cursor = i < ins.length && (o === out.length || at[i]! <= out[o]!) ? at[i]! : out[o]!;
-		const splice = { at: cursor, removed: [] as StoredRead[], inserted: [] as StoredRead[] };
+		const ids: unknown[] | undefined = keyed ? [] : undefined;
+		const splice = { at: cursor, removed: [] as StoredRead[], inserted: [] as StoredRead[], ids };
 		// Rows put in before the row at `cursor`, then that row taken out, as long as they follow one another.
 		for (;;) {
-			if (i < ins.length && at[i] === cursor) splice.inserted.push(ins[i++]!);
-			else if (o < out.length && out[o] === cursor) {
+			if (i < ins.length && at[i] === cursor) {
+				const [id, row] = ins[i++]!;
+				splice.inserted.push(row);
+				ids?.push(id);
+			} else if (o < out.length && out[o] === cursor) {
 				splice.removed.push(rows[cursor]!);
 				o++;
 				cursor++;
@@ -160,6 +172,12 @@ export function splicesOf(
 		splices.push(splice);
 	}
 	return splices;
+}
+
+/** The identities of the keys of `rows` for a key of several columns, made once per row; `undefined` for one column. */
+export function identities(plan: ReadPlan, rows: readonly StoredRead[]): unknown[] | undefined {
+	const key = plan.query.table.key;
+	return key.length === 1 ? undefined : rows.map((row) => identity(key, row));
 }
 
 /**
@@ -228,9 +246,10 @@ function changeBy(
 			if (byPair !== undefined) for (const [use, byValue] of byPair) unpair(byValue, use, row);
 		}
 	}
-	for (const { inserted } of splices) {
-		for (const row of inserted) {
-			const id = identity(key, row);
+	for (const { inserted, ids } of splices) {
+		for (let at = 0; at < inserted.length; at++) {
+			const row = inserted[at]!;
+			const id = ids === undefined ? identity(key, row) : ids[at];
 			take(id, row);
 			left.delete(id);
 			entered.push(id);
