@@ -149,7 +149,8 @@ export interface Workers<K extends KindShape> {
 	/**
 	 * Suspends `address` while it has holders (`RouteHandle.suspend`), then stops its worker: one a start under way forks
 	 * too (the route refuses the link it returns while the address is still suspended), as a stop, never a failure. A
-	 * suspension lifted before that start's link (a `retry`, the last holder's release) drops the stop (D120).
+	 * suspension lifted before that start's link for a holder (a `retry`, the last holder's release followed by a new
+	 * hold) drops the stop (D120); the last release alone keeps it (D131).
 	 */
 	stop(address: Address<K>, context: Context): Promise<void>;
 	/**
@@ -259,17 +260,14 @@ type Child = {
 };
 
 /**
- * A start queued and not settled, and what decides the stops asked while it ran (D120): `stopAsked` makes its child's
- * end before its link that stop, never a failure (whatever the route then does with its rejection, it agrees: still
- * suspended, it served nobody; lifted, the address resolves again); `stopSuspended` whether such a stop suspended the
- * address (it was held); `linked` and `refused` how the route answered its link. `child`: the one it forked, once it
- * did.
+ * A start queued and not settled, and the stop state the route decides for it (D120, D131): `stopAsked`, set only by a
+ * stop whose suspension the route holds, makes its child's end before its link that stop, never a failure (the route
+ * agrees: still suspended, the rejection served nobody; lifted, the address resolves again or goes); `refused` that the
+ * route did not take its link. `child`: the one it forked, once it did.
  */
 type Starting = {
 	readonly started: Promise<Resolved<Principal>>;
 	stopAsked: boolean;
-	stopSuspended: boolean;
-	linked: boolean;
 	refused: boolean;
 	child: Child | undefined;
 };
@@ -399,17 +397,12 @@ class WorkersComponent implements Workers<HostKind> {
 		const starting: Starting = {
 			started: this.#enqueue(routed, () => this.#start(routed, starting, routing)),
 			stopAsked: false,
-			stopSuspended: false,
-			linked: false,
 			refused: false,
 			child: undefined,
 		};
 		routed.starting = starting;
 		void starting.started.then(
-			() => {
-				starting.linked = true;
-				this.#settled(routed, starting);
-			},
+			() => this.#settled(routed, starting),
 			() => this.#settled(routed, starting),
 		);
 		return starting.started;
@@ -419,16 +412,15 @@ class WorkersComponent implements Workers<HostKind> {
 		const suspended = this.route.suspend(address);
 		const routed = this.#addresses.get(address.key);
 		if (routed === undefined) return;
-		const starting = routed.starting;
-		if (starting !== undefined) {
-			starting.stopAsked = true;
-			starting.stopSuspended ||= suspended;
-			if (starting.child !== undefined) starting.child.stopping = true;
+		// Only a suspension the route holds marks the start under way (the route then decides its outcome); a stop of an
+		// address nobody holds stops, at its turn, whatever child that start leaves (D131).
+		const marked = suspended ? routed.starting : undefined;
+		if (marked !== undefined) {
+			marked.stopAsked = true;
+			if (marked.child !== undefined) marked.child.stopping = true;
 		}
 		await awaitWithContext(
-			this.#enqueue(routed, () =>
-				starting === undefined ? this.#stop(routed) : this.#stopStarted(routed, starting),
-			),
+			this.#enqueue(routed, () => (marked === undefined ? this.#stop(routed) : this.#stopMarked(routed, marked))),
 			context,
 		);
 	}
@@ -810,14 +802,18 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * A stop asked while `starting` ran, at its turn (after the start settled and the route answered it): dropped when
-	 * the route took that start's link after the stop's suspension was lifted (a `retry`, the last holder's release:
-	 * D120), so a retried start is not stopped again; the stop otherwise (a refused link's child, already stopping, or a
-	 * stop that suspended nothing because nobody held the address).
+	 * A stop whose suspension marked `starting`, at its turn (after the start settled and the route answered it). A
+	 * refused link: the stop. Otherwise the route took the link because the suspension was lifted for a start (a
+	 * `retry`, the last holder's release followed by a new hold), or the start ended before its link (nothing is left
+	 * to stop): the stop is dropped and the mark cleared, so the child's later end counts as what it is (D120, D131).
 	 */
-	async #stopStarted(routed: Routed, starting: Starting): Promise<void> {
-		if (starting.stopSuspended && starting.linked && !starting.refused) return;
-		await this.#stop(routed);
+	async #stopMarked(routed: Routed, starting: Starting): Promise<void> {
+		if (starting.refused) {
+			await this.#stop(routed);
+			return;
+		}
+		starting.stopAsked = false;
+		if (starting.child !== undefined) starting.child.stopping = false;
 	}
 
 	/** A stop: `shutdown`, the grace, then the tree killed; resolves once its exit was published. */

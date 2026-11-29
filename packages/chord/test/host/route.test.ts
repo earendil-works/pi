@@ -525,6 +525,32 @@ forEachCodec(() => {
 			}
 		});
 
+		// ERNDL-1293 round 3 (Opus M1, D131 (a)): the link was taken with nobody holding the address, so the stop that
+		// suspended it was undone by the last release alone.
+		it("a link of a resolve that ran under a suspension the last release lifted, nobody holding the address now, is refused and the address goes", async () => {
+			const gate = Promise.withResolvers<void>();
+			const seen: string[] = [];
+			const { server, route, resolves } = await relayed({
+				resolve: async (_address, made) => {
+					await gate.promise;
+					return telling(made(), seen);
+				},
+			});
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			notes.release();
+			gate.resolve();
+			await transported();
+			expect(seen).toEqual(["refused", "closed"]);
+			// Nothing kept: a suspension made now has no address to keep; a new hold resolves anew.
+			expect(route.suspend(Session({ id: "S1" }))).toBe(false);
+			const again = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			expect([resolves.length, again.state.value]).toEqual([2, { kind: "live" }]);
+			await server.close(context);
+		});
+
 		it("a rejection after a lifted suspension with nobody holding the address keeps nothing; the next resolve's own rejection is a failure", async () => {
 			const gate = Promise.withResolvers<void>();
 			let attempts = 0;
@@ -947,6 +973,34 @@ forEachCodec(() => {
 				gate.resolve();
 				await transported();
 				expect(errors.server).toEqual([]);
+				return { refs, server };
+			})();
+			await expectCollected(...refs);
+			expect(server).toBeDefined();
+		});
+
+		it("a link refused after a suspension the last release lifted keeps no route state", async () => {
+			const { refs, server } = await (async () => {
+				const refs: WeakRef<object>[] = [];
+				const gate = Promise.withResolvers<void>();
+				const { server, route, routeLinks, workers } = await relayed({
+					authorize: (_principal, address) => {
+						refs.push(new WeakRef(address));
+						return true;
+					},
+					resolve: async (_address, made) => {
+						await gate.promise;
+						return made();
+					},
+				});
+				const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+				await transported();
+				route.suspend(Session({ id: "S1" }));
+				notes.release();
+				gate.resolve();
+				await transported();
+				routeLinks.length = 0;
+				workers.clear();
 				return { refs, server };
 			})();
 			await expectCollected(...refs);

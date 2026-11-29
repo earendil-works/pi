@@ -348,10 +348,12 @@ host.route(Session, {
   A rejection (the started worker died before it returned its link) is no failure of the route: not reported
   (`resolve_failed`), not kept as the address's failure; the holders wait suspended. A starter whose start failed
   for a reason of its own reports that itself (the workers component's `worker_failed`). "Still suspended" is at the
-  moment the `resolve` completes: a suspension ended meanwhile (a `retry`, the last holder's release) takes the link
-  as usual; a rejection of a `resolve` that ran under a suspension lifted since served nobody too, and the address
-  resolves again now if a holder wants it, else it goes (D120: the lift asks for a start; the new `resolve` ran
-  under no suspension of its own, so its rejection is a failure). The `chord.resolve` span of either ends `refused` (no error
+  moment the `resolve` completes. A suspension lifted meanwhile for a holder (a `retry`, or the last holder's release
+  followed by a new hold) takes the link as usual, and a rejection then served nobody too: the address resolves again
+  (D120: such a lift asks for a start; the new `resolve` ran under no suspension of its own, so its rejection is a
+  failure). A suspension the last holder's release lifted with nobody holding the address at completion asked for
+  no start: the link is refused and the address goes, a rejection lets it go (D131), so the stop that suspended it
+  still stops its worker. The `chord.resolve` span of either ends `refused` (no error
   status; a rejection's message in its `error` attribute). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
   `opened(incarnation)`, when returned, is called once at the link's handshake with the incarnation of the host at
   the other end (its calls' `ctx.incarnation`), before anything else that host sent is handled and before this host
@@ -3201,11 +3203,15 @@ draining old holder without polling).
   that start's stop** (ERNDL-1293): the route refuses the link that start returns while the address is still
   suspended, and a child that loses its link before it returned one (also before the stop was asked: the grace
   decides when it ends) is reaped after the grace and its start's rejection served nobody; either ends as the stop
-  (no failure, no `worker_failed`, no `resolve_failed`), never as a failed start. A suspension lifted during that
-  start (a `retry`, the last holder's release; D120) drops the stop queued behind it when the route takes the start's
-  link (it serves the holders; one taken with nobody holding idles out), and a child that dies before its link is
-  followed by a new start (the route resolves again, below). A stop of an address nobody holds suspends nothing
-  (`RouteHandle.suspend` says so) and stops the worker the start makes. A running worker's lost link (killed
+  (no failure, no `worker_failed`, no `resolve_failed`), never as a failed start. The workers keep no stop state the
+  route did not decide (D131): only a stop whose suspension the route holds marks the start, and each queued stop
+  knows its own. A suspension lifted during that start for a holder (a `retry`, the last holder's release followed by
+  a new hold; D120) drops that stop when the route takes the start's link, and clears the mark it set, so the kept
+  child's later crash or lost link counts as it is; a child that dies before its link is followed by a new start (the
+  route resolves again, §3 above). The last holder's release alone keeps the stop: the route refuses the link, and
+  the worker is gone when `stop` resolves. A stop of an address nobody holds suspends nothing (`RouteHandle.suspend`
+  says so), marks no starting child (one that dies before its link is a failure a rollout recovers) and stops, at
+  its turn, the worker the start makes. A running worker's lost link (killed
   after a 5 s grace) is a stop its holders start a new worker after (`worker_link_lost`); a second within a minute of
   the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a

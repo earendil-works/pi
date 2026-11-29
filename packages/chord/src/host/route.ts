@@ -3,8 +3,9 @@
 // on `RouteHandle.retry`, or once after its link dropped while held; a rejected `resolve` (or a link closed before its
 // handshake) fails its holders `failed { waiting }` until then, and a suspended address resolves nothing while held:
 // a `resolve` that completes while the address is still suspended (or once the host closes) serves nobody, its link
-// refused (`refused` told before the close), its rejection no failure; a rejection of one that ran under a suspension
-// lifted since resolves the address again (D120).
+// refused (`refused` told before the close), its rejection no failure; one that ran under a suspension lifted since
+// takes its link, or resolves again after a rejection, only if a holder wants the address, else serves nobody either
+// (D120, D131).
 // Each `resolve` is a `chord.resolve` root span linked to the hold that started it (slice 9). A route with an
 // admission (slice 14 §2.3, `route-admission.ts`) resolves an address only for holds its decisions allow.
 
@@ -34,7 +35,8 @@ export type RouteOptions<P extends Principal, K extends KindShape> = {
 	 * before this host sends on the link, so whoever resolves knows which run of the host its link reaches before that
 	 * host's first call runs; never for a link that closes before its handshake. It must not throw. `refused` is called
 	 * when the route does not take the link, right before it closes it: the address is still suspended when this
-	 * resolve completes (`RouteHandle.suspend`, not lifted since), or this host is closing; never for a link it takes.
+	 * resolve completes (`RouteHandle.suspend`, not lifted since), or it was suspended while this resolve ran and nobody
+	 * holds it now, or this host is closing; never for a link it takes.
 	 * It must not throw, and neither may the link's close listener. A rejection of a resolve that ran under a
 	 * suspension served nobody either: it is not reported (`resolve_failed`) and is no failure of the address; the
 	 * address resolves again if the suspension was lifted meanwhile and a holder wants it.
@@ -84,10 +86,11 @@ export type RouteHandle<K extends KindShape> = {
 	recover(address: Address<K>): void;
 	/**
 	 * Resolves nothing for `address` while it has holders: they wait `failed { waiting }` ("suspended") once its link is
-	 * gone, and a `resolve` running meanwhile serves nobody unless the suspension ended first (its link is refused,
-	 * closed with its `refused` told; its rejection is no failure, and once the suspension was lifted the address
-	 * resolves again); the suspension ends with its last holder or `retry`. Whether it suspended the address (`false`:
-	 * nobody holds it, nothing is kept).
+	 * gone, and a `resolve` running meanwhile serves nobody unless the suspension ended first and a holder wants the
+	 * address (a `retry`, the last holder's release followed by a new hold): its link is refused, closed with its
+	 * `refused` told, and its rejection is no failure (the address resolves again when the suspension was lifted for a
+	 * holder); the suspension ends with its last holder or `retry`. Whether it suspended the address (`false`: nobody
+	 * holds it, nothing is kept).
 	 */
 	suspend(address: Address<K>): boolean;
 };
@@ -109,8 +112,9 @@ type Routed = {
 	failure: ChordError | undefined;
 	suspended: boolean;
 	/**
-	 * A suspension was in force while the running `resolve` ran (reset when one starts): its rejection served nobody
-	 * even once the suspension was lifted (a `retry`, the last holder's release), which asks for a start (D120).
+	 * A suspension was in force while the running `resolve` ran (reset when one starts): its outcome serves nobody but
+	 * a holder that wants the address once the suspension was lifted (a `retry`, the last holder's release followed by a
+	 * new hold, which ask for a start; D120, D131).
 	 */
 	stoppedDuring: boolean;
 };
@@ -341,18 +345,25 @@ export class Route {
 	}
 
 	/**
-	 * A resolve that returned a link. Once the host closes, or while its address is still suspended, the link serves
-	 * nobody: refused (`refused`, then closed). Otherwise it is taken; one closed already fails the holders.
+	 * A resolve that returned a link. Once the host closes, while its address is still suspended, or when it ran under
+	 * a suspension the last holder's release lifted and nobody holds the address now (a stop nothing asked to undo:
+	 * D131), the link serves nobody: refused (`refused`, then closed). Otherwise it is taken; one closed already fails
+	 * the holders.
 	 */
 	#completed(routed: Routed, resolved: Resolved, span: OpenSpan<"chord.resolve"> | undefined): void {
 		const key = routed.address.key;
-		if (this.#host.closing || routed.suspended) {
+		if (this.#host.closing || routed.suspended || (routed.stoppedDuring && !routed.path.held)) {
 			resolveEnded(span, { kind: "refused" });
 			resolved.refused?.();
 			resolved.link.close();
+			if (this.#host.closing) return;
 			// The link's close listener may have lifted the suspension (a `retry` resolving again) or released the last
 			// holder, which forgets this record and its suspension: only a record still suspended has holders to tell.
-			if (routed.suspended && !this.#host.closing) routed.path.unreachable(suspended(routed));
+			// An unheld one with nothing under way goes.
+			if (routed.suspended) routed.path.unreachable(suspended(routed));
+			else if (!routed.path.held && routed.path.link === undefined && !routed.resolving) {
+				this.#addresses.delete(key);
+			}
 			return;
 		}
 		const { link: made, opened, refused: _refused, ...options } = resolved;

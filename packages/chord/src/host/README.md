@@ -368,13 +368,14 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   serves nobody (ERNDL-1293): a link is refused (the route calls `refused()`, then closes the link; neither may throw,
   nor the link's close listener), so the starter stops that worker as a stop; a rejection is not reported and is no
   failure of the address; the holders, if the address is still suspended afterwards, wait `failed { waiting }`
-  "suspended". A suspension lifted before the resolve completes (a `retry`, the last holder's release) takes its link as
-  usual; a rejection of a resolve that ran under a suspension lifted since served nobody too, and the address resolves
-  again now if a holder wants it, else it goes (D120); `refused` is never called for a taken link. A route has no timer
-  (slice 10 R2): a rejection (`resolve_failed`), a link closed already, or a link closing before its handshake fails the
-  address's holders `failed { waiting }` with that error (they stay on its path: its next link binds them); the address
-  resolves again only for a new hold, on `retry`, or once after a link that completed its handshake dropped while held.
-  It returns a `RouteHandle`: `retry(address)` ends the address's failure and suspension and resolves it now if held;
+  "suspended". A suspension lifted before the resolve completes for a holder (a `retry`, the last holder's release
+  followed by a new hold) takes its link as usual, and after a rejection the address resolves again (D120); one the last
+  holder's release lifted with nobody holding the address at completion refuses the link (or lets a rejection go) and
+  the address goes (D131); `refused` is never called for a taken link. A route has no timer (slice 10 R2): a rejection
+  (`resolve_failed`), a link closed already, or a link closing before its handshake fails the address's holders `failed
+  { waiting }` with that error (they stay on its path: its next link binds them); the address resolves again only for a
+  new hold, on `retry`, or once after a link that completed its handshake dropped while held. It returns a
+  `RouteHandle`: `retry(address)` ends the address's failure and suspension and resolves it now if held;
   `recover(address)` is `retry` except that a suspended address is left as it is (a rollout keeps a stopped address
   stopped); `suspend(address)` resolves nothing for it while it has holders (they fail `waiting`, "<key>: suspended",
   once its link is gone), forgotten with its last holder, and says whether it suspended (`false`: nobody holds it). A

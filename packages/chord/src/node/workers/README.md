@@ -133,9 +133,10 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   child that closes its link before it returned one is reaped after the grace (5 s, not the 60 s start timer; the
   grace reads the stop when it ends, so a stop asked after the close counts too) while its start's rejection serves
   nobody; either ends as the stop, no failure (no `worker_failed`, no `resolve_failed`). A suspension lifted during
-  that start (a `retry`, the last holder's release) drops the stop when the route takes the start's link (D120);
-  a child that dies before its link is followed by a new start (the route resolves again). A stop of an address
-  nobody holds suspends nothing and stops the worker the start makes.
+  that start for a holder (a `retry`, the last release followed by a new hold) drops the stop when the route takes
+  the start's link and clears its mark (D120, D131); a child that dies before its link is followed by a new start
+  (the route resolves again). The last release alone keeps the stop (the route refuses the link). A stop of an
+  address nobody holds suspends nothing, marks no starting child and stops the worker the start makes.
 - **`close(ctx)`:** starts waiting in `start(address)` are aborted, the worker base's file removed, every child
   stopped, new starts reject `released/closed`; the host's close (the route's context) closes it too, and no exit
   after that is a failure.

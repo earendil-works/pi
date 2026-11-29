@@ -704,20 +704,104 @@ describe("stop", () => {
 		notes.release();
 	});
 
-	it("the last release during the start drops the stop queued behind it too: the route keeps the link, the worker idles out later", async () => {
+	// ERNDL-1293 round 3 (Opus M1, D131 (a)): the last release during the start dropped the queued stop, and `stop`
+	// resolved while the worker started and ran (stop, then release, kept it; release, then stop, stopped it).
+	it("a stop, then the last release during the start: the route refuses the link, and the worker is gone when the stop resolves", async () => {
+		const telemetry = new InMemoryTelemetryContext();
 		const gated = gatedStart();
-		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start });
+		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start, telemetry });
 		const notes = server.hold(Notes, { id: "S1" }, context);
 		await gated.entered;
 		const stopping = workers.stop(Session({ id: "S1" }), context);
 		notes.release();
 		gated.open();
 		await stopping;
-		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
-		await new Promise((resolve) => setTimeout(resolve, 200));
-		expect([starts, errors, hostErrors]).toEqual([["session|S1"], [], []]);
-		expect(stateOf(workers.state.value, "S1")?.status).toBe("running");
+		expect(stateOf(workers.state.value, "S1")).toBeUndefined();
+		expect([starts, errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([["session|S1"], [], [], ["refused"]]);
 	});
+
+	// ERNDL-1293 round 3 (Astra 1, D131 (c)): a child kept after a stop and a retry stayed marked stopping, so its later
+	// crash restarted it silently, and the heartbeat's cut-off of it shut nothing down.
+	it("a child kept after a stop and a retry during its start counts its later crash as a crash", async () => {
+		const gated = gatedStart();
+		const { server, workers, errors, starts } = await fleet({ start: gated.start });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		await workers.retry(Session({ id: "S1" }), context);
+		gated.open();
+		await stopping;
+		await until(() => notes.state.value.kind === "live");
+		const control = await server.get(Control, { id: "S1" }, context);
+		await control.crash(7, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed" || starts.length > 1);
+		expect(errors.map(({ kind }) => kind)).toEqual(["worker_exited", "worker_failed"]);
+		expect(starts).toEqual(["session|S1"]);
+		control.release();
+		notes.release();
+	});
+
+	it("a child kept after a stop and a retry during its start is shut down when the heartbeat cuts off its link", async () => {
+		const gated = gatedStart();
+		const { server, workers } = await fleet({ start: gated.start, heartbeat: { ping: 100, close: 300 } });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		await workers.retry(Session({ id: "S1" }), context);
+		gated.open();
+		await stopping;
+		await until(() => notes.state.value.kind === "live");
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
+		const control = await server.get(Control, { id: "S1" }, context);
+		await control.block(3_000, context);
+		await until(() => notes.state.value.kind !== "live", 2_500);
+		expect(stateOf(workers.state.value, "S1")?.status).toBe("stopping");
+		control.release();
+		notes.release();
+	}, 20_000);
+
+	// ERNDL-1293 round 3 (Astra 2, D131 (b)): one flag shared by every stop queued behind a start let a held stop's lift
+	// drop a later stop of the address nobody held.
+	it("each stop queued behind a start keeps its own suspension: a held stop lifted for a new hold is dropped, a stop of the address nobody held still stops the child", async () => {
+		const gated = gatedStart();
+		const { server, workers, starts } = await fleet({ start: gated.start });
+		const first = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		const held = workers.stop(Session({ id: "S1" }), context);
+		first.release();
+		const unheld = workers.stop(Session({ id: "S1" }), context);
+		const next = server.hold(Notes, { id: "S1" }, context);
+		gated.open();
+		await until(() => stateOf(workers.state.value, "S1")?.pid !== undefined);
+		const pid = stateOf(workers.state.value, "S1")!.pid!;
+		await Promise.all([held, unheld]);
+		expect(alive(pid)).toBe(false);
+		// The new holder's route resolves again after the stopped child's link dropped.
+		await until(() => next.state.value.kind === "live");
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		next.release();
+	});
+
+	// ERNDL-1293 round 3 (Astra 3, D131 (d)): a stop of the address nobody held marked the starting child, so its exit
+	// before its link was a clean stop while the route failed the new holder, and a rollout recovered nothing.
+	it("a stop of an address nobody holds marks no starting child: one that exits before its link is a failure a rollout recovers", async () => {
+		const gated = gatedStart({ exit: 0 });
+		const { server, workers, errors, starts, plugins } = await fleet({ start: gated.start });
+		const first = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		first.release();
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		const next = server.hold(Notes, { id: "S1" }, context);
+		gated.open();
+		await stopping;
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		expect(errors.map(({ kind }) => kind)).toContain("worker_failed");
+		await until(() => next.state.value.kind === "failed");
+		await plugins.rollout([workers.step("workers")], await plugins.build([], context), context);
+		await until(() => next.state.value.kind === "live");
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		next.release();
+	}, 20_000);
 
 	// ERNDL-1293 round 1 (Opus's repro 2): a stop on an address nobody holds suspends nothing; it still stops the worker
 	// the start makes.
