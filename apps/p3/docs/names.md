@@ -68,6 +68,9 @@ One plugin, one name, carried by everything it owns. The worked example is notes
 | a log or error text | starts with `<plugin>: ` | `plugins/notes/store.ts:178-180` |
 | a test | the `describe` names the mechanism, the `it` the rule; never a review round | `plugins/notes/test/server.test.ts:97` |
 
+In the target API (p4; decisions 172, 173) a kind's file is `contract.ts`, making uses `input`, `making` and
+`makeThing`, and a member is never named like a tick (`target-api.md` wins over this table).
+
 Recorded exceptions (decision 120): the kinds `files.browser` and `terminals.pane` keep their names; the coding tools
 keep Durable's tool names `read`, `write`, `edit`, `bash`; a kind with many actions has one tool with a tagged action
 (`terminal`).

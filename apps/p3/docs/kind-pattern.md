@@ -43,6 +43,12 @@ things](https://linear.app/earendil/issue/ERNDL-1148); decisions are cited by nu
 - **Harness parts with nothing held** (decision 142, ERNDL-1193): section 8.
 - **The Settings form** (`settingsOf`, `settingsForm`; decision 143): section 7.
 - **`useAction`** becomes a shared hook of the web API: section 9.
+- **Kinds in the target API (p4; decisions 172, 173):** a kind's file is `contract.ts`, its ticks are its Chord
+  contract's own (Chord's `grantable(...)` members and flags are gone), one version with `Kind.evolve` replacing
+  `ticksVersion` and `migrateTicks`, built-in kinds only through `/v1`, the make naming (`input`, `making`,
+  `makeThing`), and member names never equal to tick names (`linkThing`, `castVote`). Main's p3 keeps `kind.ts`,
+  `ticksVersion` and the names below until p4 replaces it; p4's guide is `thing-practices.md`
+  ([ERNDL-1255 p4: Guides follow the new words: thing-practices.md and names.md](https://linear.app/earendil/issue/ERNDL-1255)), and `target-api.md` wins.
 
 ## Starting a kind
 

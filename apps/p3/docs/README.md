@@ -70,7 +70,7 @@ last column are under `apps/p3/plugins/`.
 
 Radius artifacts, visible to the Earendil organization. Background reading; the guides above win where they differ.
 
-- [Writing p3 plugins and apps: the target API (v3.3)](https://radius.earendil.com/artifact/01m8fdr05geprsqnmj00jp3azz),
+- [Writing p3 plugins and apps: the target API (v3.4)](https://radius.earendil.com/artifact/01m8fdr05geprsqnmj00jp3azz),
   the HTML version of `target-api.md`; the file in this folder is the reference.
 - [p3 tutorial: building plugins and apps on the target API](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29),
   the rendered `tutorial/` (diagrams and mocks); the Markdown in `tutorial/` is the source.
