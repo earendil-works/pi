@@ -9,6 +9,7 @@ import {
 	defineDoc,
 	defineExtension,
 	defineTask,
+	MemoryStorage,
 	type Observer,
 	type TaskGraph,
 	type TaskId,
@@ -282,6 +283,53 @@ describe("observeConversation and observeTaskGraph", () => {
 		await collect();
 		expect(detached.view.deref()).toBeUndefined();
 		expect(detached.graph.deref()).toBeUndefined();
+		await harness.close(context);
+	});
+
+	// ERNDL-1289 (D92): a follower such as Chord's `self.follow` keeps only an observation's `detach`, so the first
+	// value must not stay reachable through the observer Durable keeps.
+	it("keep no observer's first value once a later one replaced it", async () => {
+		// Every commit a base, and a storage that keeps no admitted batch: only an observer could keep the first value.
+		const Notes = defineDoc<{ text: string }>({
+			checkpointWhen: () => true,
+			kind: "test.observers.first-values",
+			version: 1,
+			scope: "session",
+			initial: () => ({ text: "" }),
+		});
+		const Missing = defineTask<null, Step, null>({
+			name: "test.observers.first-values.missing",
+			version: 1,
+			initial: () => ({ phase: "run" }),
+			phases: { run: (_task, runtime, ctx) => runtime.commit(() => completed(null), ctx) },
+			abort: async () => {},
+		});
+		const { harness } = await openTasks(new MemoryStorage(), []);
+		const root = await harness.root(context);
+		await harness.commit(async (tx) => {
+			(await tx.doc(Notes)).text = "first";
+		}, context);
+		/** Attaches the three observers, keeping of each observation only its `detach` and a weak reference to its value. */
+		const attach = async () => {
+			const observer = { advance: () => {}, end: () => {} };
+			const view = await harness.observeConversation(root.id, observer, context);
+			const graph = await harness.observeTaskGraph(observer, context);
+			const doc = (await harness.observeDoc(Notes, observer, context))!;
+			return {
+				detach: [view.detach, graph.detach, doc.detach],
+				first: [new WeakRef(view.value), new WeakRef(graph.value), new WeakRef(doc.value)],
+			};
+		};
+		const { detach, first } = await attach();
+		// Scheduling is not resumed: the task only changes the graph.
+		await harness.commit(async (tx) => {
+			(await tx.doc(Notes)).text = "second";
+			await tx.appendEntry(root.id, { kind: "note" });
+			await tx.createTask(Missing, null, { ownership: { kind: "conversation" }, conversationId: root.id });
+		}, context);
+		await collect();
+		expect(first.map((value) => value.deref() === undefined)).toEqual([true, true, true]);
+		for (const release of detach) release();
 		await harness.close(context);
 	});
 });

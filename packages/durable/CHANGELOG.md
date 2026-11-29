@@ -5,6 +5,7 @@
 ### Fixed
 
 - `SqliteStorage`'s scans (conversations, entries, tasks, submissions, documents) bind their limit as Chord's `BOUND_LIMIT`, so SQLite no longer compiles them at every call ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
+- Fixed `Harness.observeConversation()` and `Harness.observeTaskGraph()` keeping each observer's first revision for the observer's life (through their release, which closed over the attachment's scope): the mounts keep only each observer's latest revision ([ERNDL-1289](https://linear.app/earendil/issue/ERNDL-1289))
 - Fixed `codemode` silently returning results based on truncated text from schema-less tools. The model now sees a warning without changing the script's return value ([#12594](https://github.com/earendil-works/pi/issues/12594))
 
 ## [1.7.0] - 2026-11-27

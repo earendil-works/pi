@@ -85,13 +85,20 @@ const MOUNTED = [
 const MOUNTED_KINDS: ReadonlySet<string> = new Set(MOUNTED.map((token) => token.definition.kind));
 const SCAN_PAGE_SIZE = 256;
 
-/** One observer of a mount and its window: the bounds and the revision it was last given. */
+/**
+ * One observer of a mount and its window: the bounds and the revision it was last given, from which the next one is
+ * derived (its entries and `before`: a publication's splices are positions in it). Replaced at each revision, so the
+ * mount keeps no earlier one.
+ */
 type Windowed = {
 	readonly min: number;
 	readonly max: number;
 	value: ConversationView;
 	readonly observer: ViewObserver;
 };
+
+/** Where an observer's release finds its `Windowed`: none until it is registered (a release before that drops nothing). */
+type WindowSlot = { windowed: Windowed | undefined };
 
 /**
  * One conversation's mount: the documents it shows, shared by every observer, and the observers, each with its own
@@ -178,14 +185,10 @@ export class ConversationViews {
 		context: Context,
 		window?: ConversationWindow,
 	): Promise<Observation<ConversationView>> {
-		let value!: ConversationView;
 		const attached = await this.attach(
 			id,
 			window,
-			(current, release) => {
-				value = current;
-				return guardObserver(observer, release, (error) => this.report(error));
-			},
+			(_value, release) => guardObserver(observer, release, (error) => this.report(error)),
 			context,
 		);
 		const signal = context.abortSignal;
@@ -193,7 +196,7 @@ export class ConversationViews {
 			attached.detach();
 			throw signal.reason;
 		}
-		return observation(value, attached.observer);
+		return observation(attached.value, attached.observer);
 	}
 
 	/** A serialized watch of the view, an observer of its mount; aborting `context` ends it `aborted`. */
@@ -219,33 +222,43 @@ export class ConversationViews {
 
 	/**
 	 * Register an observer created from its window's first revision, atomically on the Session line: it sees every later
-	 * publication and nothing earlier. `release` drops it, and the mount with its last observer.
+	 * publication and nothing earlier. `release` drops it, and the mount with its last observer. Resolves with the
+	 * observer, its release as `detach`, and that first revision, which the mount stops keeping at the next one.
 	 */
 	async attach<O extends ViewObserver>(
 		id: ConversationId,
 		window: ConversationWindow | undefined,
 		create: (value: ConversationView, release: () => void) => O,
 		context: Context,
-	): Promise<{ observer: O; detach: () => void }> {
+	): Promise<{ observer: O; detach: () => void; value: ConversationView }> {
 		const bounds = resolveWindow(window);
 		return this.#session.readOnLine(async (storage) => {
 			const mount = this.#mounts.get(id) ?? (await this.#build(storage, id, context));
 			const { entries, before } = await loadWindow(storage, id, bounds, context);
 			const value = view(mount.conversation, entries, before, mount.docs);
-			let windowed: Windowed | undefined;
-			const detach = (): void => {
-				if (windowed !== undefined) mount.observers.delete(windowed);
-				if (mount.observers.size === 0 && this.#mounts.get(id) === mount) this.#mounts.delete(id);
-			};
+			const slot: WindowSlot = { windowed: undefined };
+			const detach = this.#release(id, mount, slot);
 			const observer = create(value, detach);
 			// Close or cancellation may begin while the mount hydrates; register nothing then.
 			if (this.#closed) throw closedError(this.#session);
 			context.abortSignal?.throwIfAborted();
-			windowed = { min: bounds.min, max: bounds.max, value, observer };
+			slot.windowed = { min: bounds.min, max: bounds.max, value, observer };
 			this.#mounts.set(id, mount);
-			mount.observers.add(windowed);
-			return { observer, detach };
+			mount.observers.add(slot.windowed);
+			return { observer, detach, value };
 		});
+	}
+
+	/**
+	 * The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Made here,
+	 * not in `attach`: a closure there would keep that scope, and through it the attachment's context and `create`,
+	 * whose caller's scope holds the first revision, for as long as the observer stays (ERNDL-1289).
+	 */
+	#release(id: ConversationId, mount: Mount, slot: WindowSlot): () => void {
+		return () => {
+			if (slot.windowed !== undefined) mount.observers.delete(slot.windowed);
+			if (mount.observers.size === 0 && this.#mounts.get(id) === mount) this.#mounts.delete(id);
+		};
 	}
 
 	/** Hydrate a mount on the line, through the line's `storage`. */
