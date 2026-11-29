@@ -50,6 +50,7 @@ import {
 	expectCollected,
 	failures,
 	flushed,
+	following,
 	memoryStore,
 	metered,
 } from "../support.ts";
@@ -985,7 +986,7 @@ const Names = local("app.names", {
 	members: {
 		rows: obj({ rows: arr(Person), more: bool() }),
 		count: int(),
-		list: obj({ rows: arr(Person), moreAfter: bool() }),
+		list: listOf(Person),
 		more: method(),
 	},
 });
@@ -1262,7 +1263,7 @@ describe("a facade: reads", () => {
 	it("reads the owner's query live, counted, as a list and as pages, with the owner's argument check", async () => {
 		const { host, close } = await facadeHost();
 		for (const via of ["people", "directory"] as const) {
-			const names = await host.get(Names, { via, ids: "a,c" }, context);
+			const names = await following(await host.get(Names, { via, ids: "a,c" }, context), "list");
 			expect(names.rows.value).toEqual({
 				rows: [
 					{ id: "a", name: "Anna" },
@@ -1276,7 +1277,7 @@ describe("a facade: reads", () => {
 			expect(namesOf(names.list.value.rows)).toEqual(["Anna", "Cleo"]);
 		}
 		await rename(host, "c", "Cleo B.");
-		const chained = await host.get(Names, { via: "directory", ids: "a,c" }, context);
+		const chained = await following(await host.get(Names, { via: "directory", ids: "a,c" }, context), "list");
 		expect(namesOf(chained.rows.value.rows)).toEqual(["Anna", "Cleo B."]);
 		expect(namesOf(chained.list.value.rows)).toEqual(["Anna", "Cleo B."]);
 		const people = await host.get(People, {}, context);
@@ -1297,9 +1298,9 @@ describe("a facade: reads", () => {
 
 	it("shares one read with the owner's direct readers of the same arguments", async () => {
 		const { host, store, close } = await facadeHost();
-		const direct = await host.get(Names, { via: "store", ids: "a,b" }, context);
-		const facade = await host.get(Names, { via: "people", ids: "a,b" }, context);
-		const chained = await host.get(Names, { via: "directory", ids: "a,b" }, context);
+		const direct = await following(await host.get(Names, { via: "store", ids: "a,b" }, context), "list");
+		const facade = await following(await host.get(Names, { via: "people", ids: "a,b" }, context), "list");
+		const chained = await following(await host.get(Names, { via: "directory", ids: "a,b" }, context), "list");
 		// One live query and one count shared by all three; each list is its own window (a read of its own).
 		expect(store.reads.on("app.person-store:person-rows")?.size).toBe(2 + 3);
 		const meter = await metered();
@@ -1316,7 +1317,7 @@ describe("a facade: reads", () => {
 describe("a facade: moves", () => {
 	/** A reader through `via` of a and c, its list loaded through c, and the calls its rows' and list's watches get. */
 	async function watched(host: Host, via: "store" | "people" | "directory" | "twice" | "two-refs") {
-		const names = await host.get(Names, { via, ids: "a,c" }, context);
+		const names = await following(await host.get(Names, { via, ids: "a,c" }, context), "list");
 		await names.more(context);
 		const rows = changesOf(await names.rows.watch(context));
 		const list = changesOf(await names.list.watch(context));
@@ -1436,7 +1437,7 @@ describe("a facade: moves", () => {
 		await host.load([source, inner(), mixed, reader], context);
 		const owner = await host.get(PersonStore, {}, context);
 		for (const id of ["a", "b", "c"]) await owner.put({ id, name: id }, context);
-		const screen = await host.get(Names, { via, ids: "a,aa,b,c" }, context);
+		const screen = await following(await host.get(Names, { via, ids: "a,aa,b,c" }, context), "list");
 		// An export holds the commit queue: a row inserted and then a `more` wait there, in that order.
 		const parts = store.export(context);
 		await parts.next();
@@ -1545,9 +1546,9 @@ describe("a facade: moves", () => {
 describe("a facade: a path that stops serving (D115)", () => {
 	it("a removed facade's readers keep their rows; a direct reader of the store goes on", async () => {
 		const { host, errors, plugins, close } = await facadeHost();
-		const facade = await host.get(Names, { via: "people", ids: "a,b" }, context);
-		const chained = await host.get(Names, { via: "directory", ids: "a,b" }, context);
-		const direct = await host.get(Names, { via: "store", ids: "a,b" }, context);
+		const facade = await following(await host.get(Names, { via: "people", ids: "a,b" }, context), "list");
+		const chained = await following(await host.get(Names, { via: "directory", ids: "a,b" }, context), "list");
+		const direct = await following(await host.get(Names, { via: "store", ids: "a,b" }, context), "list");
 		const before = [facade.rows.value, facade.list.value, chained.rows.value, chained.list.value];
 		await host.reload([plugins.store, plugins.readers], context);
 		await flushed();
@@ -1625,11 +1626,11 @@ describe("a facade: a path that stops serving (D115)", () => {
 			await owner.put({ id, name: id }, context);
 			await other.put({ id, name: id }, context);
 		}
-		const screen = await host.get(Names, { via: "directory", ids: "a,b,c" }, context);
+		const screen = await following(await host.get(Names, { via: "directory", ids: "a,b,c" }, context), "list");
 		const reloading = host.reload([source, descending, middle(true), outer, reader], context);
 		await opening.promise;
 		// No People instance serves: the old one is sealed, its successor opens. The store is live all along.
-		const joining = host.get(Names, { via: "directory", ids: "a,c" }, context);
+		const joining = host.get(Names, { via: "directory", ids: "a,c" }, context).then((ref) => following(ref, "list"));
 		let done = false;
 		const more = screen.more(context).then(() => {
 			done = true;
@@ -1686,7 +1687,7 @@ describe("a facade: an attempt that is not its object's instance", () => {
 		await host.load([owner, facade(false), reader], context);
 		const persons = await host.get(PersonStore, {}, context);
 		await persons.put({ id: "a", name: "Anna" }, context);
-		const names = await host.get(Names, { via: "people", ids: "a" }, context);
+		const names = await following(await host.get(Names, { via: "people", ids: "a" }, context), "list");
 		const calls = changesOf(await names.rows.watch(context));
 		const reloading = host.reload([owner, facade(true), reader], context);
 		await opening.promise;
@@ -1744,7 +1745,7 @@ describe("a facade: a gap with a request waiting (review round 3)", () => {
 		const persons = await host.get(PersonStore, {}, context);
 		await persons.put({ id: "a", name: "Anna" }, context);
 		await persons.put({ id: "b", name: "Ben" }, context);
-		const names = await host.get(Names, { via: "people", ids: "a,b" }, context);
+		const names = await following(await host.get(Names, { via: "people", ids: "a,b" }, context), "list");
 		const calls = changesOf(await names.list.watch(context));
 		const reloading = host.reload([owner, facade(true), reader], context);
 		await opening.promise;
@@ -1791,7 +1792,7 @@ describe("a facade: a sealed attempt", () => {
 		const others = readers(probe);
 		await host.load([personStore(probe), gated, others], context);
 		await (await host.get(PersonStore, {}, context)).put({ id: "a", name: "Anna" }, context);
-		const names = await host.get(Names, { via: "people", ids: "a" }, context);
+		const names = await following(await host.get(Names, { via: "people", ids: "a" }, context), "list");
 		const calls = changesOf(await names.rows.watch(context));
 		// The store and the facade restart in one reload; the facade's old attempt is sealed and waits in its teardown,
 		// its reference to the store still bound, while the store's successor goes live.
@@ -1815,7 +1816,7 @@ describe("a facade: a sealed attempt", () => {
 describe("a facade: memory", () => {
 	it("a restarted facade's attempt is collected with its reference to the store; a released reader with its own", async () => {
 		const { host, probe, plugins, close } = await facadeHost();
-		const held = await host.get(Names, { via: "people", ids: "a" }, context);
+		const held = await following(await host.get(Names, { via: "people", ids: "a" }, context), "list");
 		await host.reload([plugins.store, facades(probe), plugins.readers], context);
 		await flushed();
 		// The old attempt followed its reference to the store's instances: nothing of it outlives it.
@@ -1864,8 +1865,8 @@ describe("a facade: memory", () => {
 describe("a facade: a retired list (review round 2)", () => {
 	it("forgets its windows: a store run computed before the facade's removal adopts into nothing", async () => {
 		const { store, host, plugins, close } = await facadeHost();
-		const screen = await host.get(Names, { via: "directory", ids: "a,b" }, context);
-		const direct = await host.get(Names, { via: "store", ids: "a,b" }, context);
+		const screen = await following(await host.get(Names, { via: "directory", ids: "a,b" }, context), "list");
+		const direct = await following(await host.get(Names, { via: "store", ids: "a,b" }, context), "list");
 		const owner = await host.get(PersonStore, {}, context);
 		// The store's next commit pauses in its step, after the list's run was computed and before its adoption.
 		const [entered, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
@@ -1897,7 +1898,7 @@ describe("a facade: a retired list (review round 2)", () => {
 
 	it("keeps nothing of the old store once the facade is removed and the store restarts; its rows stay", async () => {
 		const { host, plugins, probe, close } = await facadeHost();
-		const screen = await host.get(Names, { via: "directory", ids: "a,b" }, context);
+		const screen = await following(await host.get(Names, { via: "directory", ids: "a,b" }, context), "list");
 		await host.reload([plugins.store, plugins.readers], context);
 		await flushed();
 		await host.reload([personStore(probe), plugins.readers], context);
@@ -1913,7 +1914,7 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 	const Screen = local("app.screen", {
 		version: 1,
 		params: { via: oneOf("store", "people") },
-		members: { list: obj({ rows: arr(Person), moreAfter: bool() }), more: method(), show: method(str()) },
+		members: { list: listOf(Person), more: method(), show: method(str()) },
 	});
 
 	/** A screen's list of `ofIds` through `via`, its ids a writable `show` sets (`"bad"`: arguments the schema refuses). */
@@ -1968,7 +1969,7 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 		await host.load([...plugins, screens], context);
 		const owner = await host.get(PersonStore, {}, context);
 		for (const id of ["a", "b", "c"]) await owner.put({ id, name: id }, context);
-		const screen = await host.get(Screen, { via }, context);
+		const screen = await following(await host.get(Screen, { via }, context), "list");
 		const calls = changesOf(await screen.list.watch(context));
 		const kinds = () => calls.map((call) => (call.kind === "failed" ? String(call.error) : call.kind));
 		const close = async (): Promise<void> => {
@@ -2076,7 +2077,7 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 		for (const id of ["a", "b", "c"]) await owner.put({ id, name: id }, context);
 		const middleRef = await host.get(Middle, {}, context);
 		const outerRef = await host.get(Directory, {}, context);
-		const screen = await host.get(Names, { via: "directory", ids: "a,b,c" }, context);
+		const screen = await following(await host.get(Names, { via: "directory", ids: "a,b,c" }, context), "list");
 		const calls = changesOf(await screen.list.watch(context));
 		// The old middle drains a call: the outer's successor passes its dependency check on it, then opens.
 		const call = middleRef.drain(context);

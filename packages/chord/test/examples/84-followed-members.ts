@@ -5,7 +5,7 @@
 // current page, and when it stops, the server's read for it pauses (a list nobody follows has no window) and comes back
 // as a first page. `title`, a plain member, is there for every holder all along.
 // Run from packages/chord:
-//   node --conditions=source --experimental-strip-types test/examples/82-followed-members.ts
+//   node --conditions=source --experimental-strip-types test/examples/84-followed-members.ts
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { hostKind, int, listOf, local, method, obj, queries, remote, str } from "../../src/contracts/index.ts";
