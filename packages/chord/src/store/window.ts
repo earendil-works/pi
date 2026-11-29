@@ -74,11 +74,10 @@ export type WindowOutcome = WindowRun | { readonly kind: "failed"; readonly erro
 export type WindowFiling = {
 	/** The key views (`Window.kept`) changed: filed again by them. */
 	refile(): void;
-	/**
-	 * Keys entered a view it keeps (filed now). A key that left one stays filed until the view that kept it is dropped
-	 * (`refile`: a group's view of the keys it touched keeps it until the group is adopted or dropped).
-	 */
+	/** Keys entered a view it keeps: filed now. */
 	keysEntered(keys: readonly unknown[]): void;
+	/** Keys left its adopted rows: unfiled unless a view it keeps (a group's not adopted yet) still has them. */
+	keysLeft(keys: readonly unknown[]): void;
 };
 
 /**
@@ -221,9 +220,9 @@ export class Window {
 		// Spliced on the view the step followed: the group's, else the adopted rows.
 		const followed = before?.view ?? this.#rows!;
 		const group = followed instanceof GroupRows ? followed : new GroupRows(this.#plan, followed);
-		const keys = group.apply(run.rows, change.splices);
+		const { entered } = group.apply(run.rows, change.splices);
 		this.#tentative = { transaction, run, stood: run.state, view: group };
-		if (group === followed) this.#filing.keysEntered(keys);
+		if (group === followed) this.#filing.keysEntered(entered);
 		else this.#filing.refile();
 	}
 
@@ -256,9 +255,12 @@ export class Window {
 			this.#filing.refile();
 			return;
 		}
-		const keys = this.#rows!.apply(run.rows, change.splices);
+		// The adopted map changes in place: the keys it lost are told, as no view the index walks would show them gone (a
+		// later step of the group that ran whole replaced the group's view of the keys it touched).
+		const { entered, left } = this.#rows!.apply(run.rows, change.splices);
 		this.#filing.refile();
-		this.#filing.keysEntered(keys);
+		this.#filing.keysEntered(entered);
+		this.#filing.keysLeft(left);
 	}
 
 	/** A group's run of another backend transaction is a rolled-back group's: it goes, and the keys filed by it. */

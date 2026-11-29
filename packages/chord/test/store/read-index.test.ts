@@ -29,7 +29,7 @@ import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
 import type { WindowRun } from "../../src/store/window.ts";
 import { spliced, splicesOf } from "../../src/store/window-rows.ts";
-import { expectCollected, memoryStore, metered, tableIn } from "../support.ts";
+import { expectCollected, holdNextCommit, memoryStore, metered, tableIn } from "../support.ts";
 import {
 	closeWorld,
 	commit,
@@ -660,8 +660,11 @@ describe("a list window's keys (D61)", () => {
 		key: ["id"],
 		indexes: { by_kind: ["kind", "at"] },
 	});
+	type Row = { readonly id: number; readonly kind: string; readonly at: number };
+	const row = (id: number): Row => ({ id, kind: "a", at: id });
 
-	it("are filed by the keys its splices put in and unfiled by those they took out, a dropped group's too", async () => {
+	/** A window read of kind "a" filed in an index of its own, adopted at rows 3, 2, 1. */
+	async function filedWindow() {
 		store = await memoryStore();
 		const { table } = (await tableIn(store, Items)).sql;
 		const q = query(Items)
@@ -671,25 +674,17 @@ describe("a list window's keys (D61)", () => {
 		const read = new Read(plan, { kind: "window", first: 10, from: { kind: "first", asked: 0 } }, { adopt() {} }, 0);
 		const index = new ReadIndex();
 		index.add(read);
-		const row = (id: number) => ({ id, kind: "a", at: id });
-		const whole = await read.fetch(
-			{ all: async () => [row(3), row(2), row(1)] as never, get: async () => undefined },
-			BACKGROUND_CONTEXT,
-		);
-		read.adopt(whole);
-		/** The window's run that takes `out` out of its rows and puts `rows` in. */
-		const splicing = (base: readonly ReturnType<typeof row>[], out: number[], rows: number[]): WindowRun => {
-			const splices = splicesOf(
-				plan,
-				base,
-				base.filter((each) => out.includes(each.id as number)),
-				new Map(rows.map((id) => [id, row(id)])),
-			);
-			const state = { end: undefined, mores: 0 };
+		/** A reader whose runs return `rows`. */
+		const reader = (rows: readonly Row[]) => ({ all: async () => rows as never, get: async () => undefined });
+		read.adopt(await read.fetch(reader([row(3), row(2), row(1)]), BACKGROUND_CONTEXT));
+		/** The window's run that takes `out` out of `base` and puts `rows` in. */
+		const splicing = (base: readonly Row[], out: number[], rows: number[]): WindowRun => {
+			const leaving = base.filter((each) => out.includes(each.id));
+			const splices = splicesOf(plan, base, leaving, new Map(rows.map((id) => [id, row(id)])));
 			return {
 				kind: "window",
 				rows: spliced(base, splices, (at) => splices[at]!.inserted),
-				state,
+				state: { end: undefined, mores: 0 },
 				change: { kind: "spliced", base, splices },
 			};
 		};
@@ -704,6 +699,11 @@ describe("a list window's keys (D61)", () => {
 			}
 			return found;
 		};
+		return { read, index, reader, splicing, filed };
+	}
+
+	it("are filed by the keys its splices put in and unfiled by those they took out, a dropped group's too", async () => {
+		const { read, index, splicing, filed } = await filedWindow();
 		expect(await filed(1, 2, 3, 4)).toEqual([1, 2, 3]);
 		const step = {} as never;
 		const first = splicing([row(3), row(2), row(1)], [2], [4]);
@@ -712,16 +712,159 @@ describe("a list window's keys (D61)", () => {
 		expect(await filed(1, 2, 3, 4)).toEqual([1, 2, 3, 4]);
 		read.adopt(first);
 		expect(await filed(1, 2, 3, 4)).toEqual([1, 3, 4]);
-		const dropped = splicing(first.rows as ReturnType<typeof row>[], [], [5]);
+		const dropped = splicing(first.rows as Row[], [], [5]);
 		read.ran({} as never, dropped);
 		expect(await filed(5)).toEqual([5]);
 		read.discard(dropped);
 		expect(await filed(1, 3, 4, 5)).toEqual([1, 3, 4]);
 		// A run of another backend transaction drops a stale group's run, and its keys.
-		read.ran({} as never, splicing(first.rows as ReturnType<typeof row>[], [], [6]));
-		read.ran({} as never, splicing(first.rows as ReturnType<typeof row>[], [], [7]));
+		read.ran({} as never, splicing(first.rows as Row[], [], [6]));
+		read.ran({} as never, splicing(first.rows as Row[], [], [7]));
 		expect(await filed(6, 7)).toEqual([7]);
 		index.delete(read);
 		expect(await filed(1, 3, 4, 7)).toEqual([]);
+	});
+
+	// Round 7 (Opus M1, Fable M1, Astra M1): a group's spliced step took key 2 out, its later step ran the window whole;
+	// adopting the splice changed the adopted rows in place, so no view the index walked showed 2 gone: it stayed filed,
+	// also after the read was deleted (the dead read retained, and a candidate of every later write of 2).
+	it("unfile a key a group's spliced step took out when a later step of the group ran the window whole", async () => {
+		const { read, index, reader, splicing, filed } = await filedWindow();
+		const step = {} as never;
+		const first = splicing([row(3), row(2), row(1)], [2], []);
+		read.ran(step, first);
+		const second = await read.fetch(reader([row(3), row(1)]), BACKGROUND_CONTEXT, step);
+		read.ran(step, second);
+		read.adopt(first);
+		read.adopt(second);
+		expect(await filed(1, 2, 3)).toEqual([1, 3]);
+		index.delete(read);
+		expect(await filed(1, 2, 3)).toEqual([]);
+	});
+
+	it("unfile it too when a failed step comes between and the group heals through a whole run", async () => {
+		const { read, index, reader, splicing, filed } = await filedWindow();
+		const step = {} as never;
+		const first = splicing([row(3), row(2), row(1)], [2], []);
+		read.ran(step, first);
+		const failed = { kind: "failed", error: new Error("step 2") } as const;
+		read.ran(step, failed);
+		const third = await read.fetch(reader([row(3), row(1)]), BACKGROUND_CONTEXT, step);
+		read.ran(step, third);
+		read.adopt(first);
+		read.adopt(failed);
+		read.adopt(third);
+		expect(await filed(1, 2, 3)).toEqual([1, 3]);
+		index.delete(read);
+		expect(await filed(1, 2, 3)).toEqual([]);
+	});
+
+	it("keep a key a group's spliced step took out while a later step's whole run still holds it", async () => {
+		const { read, splicing, reader, filed } = await filedWindow();
+		const step = {} as never;
+		const first = splicing([row(3), row(2), row(1)], [2], []);
+		read.ran(step, first);
+		// The later step put row 2 back: its whole run holds it.
+		const second = await read.fetch(reader([row(3), row(2), row(1)]), BACKGROUND_CONTEXT, step);
+		read.ran(step, second);
+		read.adopt(first);
+		expect(await filed(2)).toEqual([2]);
+		read.adopt(second);
+		expect(await filed(1, 2, 3)).toEqual([1, 2, 3]);
+	});
+
+	/** A store with the items table (rows 1 to 5 of kind "a") and another table, and commits with their reads' refresh. */
+	async function committing() {
+		store = await memoryStore();
+		const s = store;
+		const items = await tableIn(s, Items);
+		const other = await tableIn(s, defineTable("other", { version: 1, columns: { id: int() }, key: ["id"] }));
+		const batch = new Batch(() => {}, undefined);
+		const meter = await metered();
+		const commitOf = (handle: TableHandle, write: (changes: TableChanges) => void): Promise<number> => {
+			const staged: StagedWrite[] = [];
+			const changes = new TableChanges(handle, staged);
+			write(changes);
+			const refresh = new ReadRefresh(s.reads, [handle.sql.table], () => changes.changes(), meter.context);
+			staged.push(refresh.write);
+			const fence = { admit: () => true, adopt: () => batch.commit(() => refresh.adopt(), meter.context) };
+			return s.commit(staged, fence, meter.context);
+		};
+		await commitOf(items, (c) => {
+			for (let id = 1; id <= 5; id++) c.put({ id, kind: "a", at: id });
+		});
+		/** An open query of the items of `kind`, newest first. */
+		const opened = (kind: string) => {
+			const spec = {
+				query: query(Items)
+					.where((i) => eq(i.kind, kind))
+					.orderBy((i) => i.at, "desc"),
+				table: items.sql.table,
+				projection: {},
+				owner: {},
+			};
+			return new OpenQuery({ store: s, batch }, spec, "rows", { rebound: () => {} }, BACKGROUND_CONTEXT);
+		};
+		/** Runs `writes` as one commit group: queued behind a held commit of the other table. */
+		const grouped = async (...writes: ((changes: TableChanges) => void)[]): Promise<void> => {
+			const hold = holdNextCommit(s);
+			const running = commitOf(other, (c) => c.put({ id: 1 }));
+			await hold.entered;
+			const queued = writes.map((write) => commitOf(items, write));
+			hold.release();
+			await Promise.all([running, ...queued]);
+		};
+		return { s, items, meter, commitOf, opened, grouped };
+	}
+
+	// Round 7 (Opus M1, through the store): the same group as real commits, a keyed delete then a bulk write; once the
+	// window's query closed, a later delete of the row still tested the dead read, and its Read was never collected.
+	for (const second of ["a bulk write", "a keyed delete"] as const) {
+		it(`leave no key of a closed window filed after a group of a followed delete and ${second}`, async () => {
+			const { s, items, meter, commitOf, opened, grouped } = await committing();
+			// A plain read of the table keeps the table's index alive after the window closes.
+			const keeper = opened("b");
+			await keeper.read({ kind: "rows", range: { limit: 10 } }, { adopt: () => {} }).load(BACKGROUND_CONTEXT);
+			const query = opened("a");
+			const window = query.read(
+				{ kind: "window", first: 10, from: { kind: "first", asked: 0 } },
+				{ adopt: () => {} },
+			);
+			await window.load(BACKGROUND_CONTEXT);
+			await grouped(
+				(c) => c.delete({ id: 2 }),
+				second === "a bulk write"
+					? (c) => c.deleteWhere((i: typeof Items.refs) => eq(i.kind as never, "none"))
+					: (c) => c.delete({ id: 4 }),
+			);
+			const read = new WeakRef([...s.reads.on(items.sql.table)!].find((each) => each.window !== undefined)!);
+			query.close();
+			const before = meter.counts()["chord.query.skips"] ?? 0;
+			await commitOf(items, (c) => c.delete({ id: 2 }));
+			expect((meter.counts()["chord.query.skips"] ?? 0) - before).toBe(0);
+			await expectCollected(read);
+			keeper.close();
+		});
+	}
+
+	// Round 7 (Opus S1): no test filed the keys a group's later step put in (a no-op of that `keysEntered` passed every
+	// suite); a row put by the second commit of a group and deleted by the third stayed in the window.
+	it("file the keys a group's later step put in for the steps after it", async () => {
+		const { opened, grouped } = await committing();
+		const query = opened("a");
+		let shown: unknown[] = [];
+		const sink = {
+			adopt: (run: ReadRun) => {
+				if (run.kind === "window") shown = run.rows.map((row) => row.id);
+			},
+		};
+		await query.read({ kind: "window", first: 10, from: { kind: "first", asked: 0 } }, sink).load(BACKGROUND_CONTEXT);
+		await grouped(
+			(c) => c.put({ id: 10, kind: "a", at: 10 }),
+			(c) => c.put({ id: 11, kind: "a", at: 11 }),
+			(c) => c.delete({ id: 11 }),
+		);
+		expect(shown).toEqual([10, 5, 4, 3, 2, 1]);
+		query.close();
 	});
 });

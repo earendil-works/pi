@@ -111,15 +111,23 @@ export class ReadIndex implements KeptKeysWatcher {
 				for (const key of keys.keys()) addTo(index.kept, key, read);
 	}
 
-	/**
-	 * Keys entered a view `read` keeps (a list window's, changed by key): each is filed, only they are visited. A key
-	 * that left a view is unfiled when the view that still has it goes (`kept`: a group's view of the keys it touched).
-	 */
+	/** Keys entered a view `read` keeps (a list window's, changed by key): each is filed, only they are visited. */
 	keysEntered(read: Read, keys: readonly unknown[]): void {
 		const filing = this.#filings.get(read)!;
 		// Unindexed meanwhile (no rows, a failed run): it is filed by no key.
 		if (filing.kept === undefined) return;
 		for (const key of keys) addTo(filing.index.kept, key, read);
+	}
+
+	/**
+	 * Keys left a view `read` keeps (a list window's adopted rows, changed in place): each is unfiled unless another of
+	 * its views has it (a group's not adopted yet). Only they are visited.
+	 */
+	keysLeft(read: Read, keys: readonly unknown[]): void {
+		const filing = this.#filings.get(read)!;
+		const { kept } = filing;
+		if (kept === undefined) return;
+		for (const key of keys) if (!keepsKey(kept, key)) removeFrom(filing.index.kept, key, read);
 	}
 
 	/**

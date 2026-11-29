@@ -73,6 +73,8 @@ export type KeptKeysWatcher = {
 	kept(read: Read): void;
 	/** Keys entered a view `read.kept()` gives (a list's window, changed by key). */
 	keysEntered(read: Read, keys: readonly unknown[]): void;
+	/** Keys left a view `read.kept()` gives: unfiled unless another of its views has them. */
+	keysLeft(read: Read, keys: readonly unknown[]): void;
 };
 
 /** What a read is: the rows of a range, the number of rows of its condition, or a list's window (`window.ts`). */
@@ -123,6 +125,11 @@ export class Read implements WindowFiling {
 	/** Keys entered its window's views. */
 	keysEntered(keys: readonly unknown[]): void {
 		this.#watcher?.keysEntered(this, keys);
+	}
+
+	/** Keys left its window's adopted rows. */
+	keysLeft(keys: readonly unknown[]): void {
+		this.#watcher?.keysLeft(this, keys);
 	}
 
 	/**
