@@ -28,6 +28,7 @@ import { memoryLinkPair } from "../../src/link/index.ts";
 import type { Source, Subscriber } from "../../src/state/internal.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
 import { eq, exists } from "../../src/store/expression.ts";
+import { host } from "../../src/store/host-column.ts";
 import { query } from "../../src/store/query.ts";
 import { Read } from "../../src/store/read.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
@@ -43,6 +44,7 @@ import {
 	holdNextCommit,
 	instancesOf,
 	memoryStore,
+	Session,
 	transported,
 } from "../support.ts";
 
@@ -1898,6 +1900,110 @@ describe("requests across windows", () => {
 			expect(shown).toEqual([[11], false, true]);
 		} finally {
 			held.release();
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+});
+
+describe("host data", () => {
+	const Labels = defineTable("labels", {
+		version: 1,
+		columns: { session: host(Session), label: str() },
+		key: ["session", "label"],
+	});
+	const LabelStore = local("app.labels", {
+		version: 1,
+		params: {},
+		members: { labels: queries(str(), { of: obj({ id: str() }) }), add: method(str()) },
+	});
+	const LabelView = local("app.label-view", {
+		version: 1,
+		params: { view: str() },
+		members: { list: obj({ rows: arr(str()), moreAfter: bool() }), show: method(str()) },
+	});
+
+	/** A host whose sessions have labels, and a screen listing one session's (`show` switches it). */
+	async function labelled() {
+		const store = await memoryStore();
+		const h = createHost({ store, onError: () => {} });
+		const facet = defineFacet((f) => {
+			f.serve(LabelStore, (_, self) => {
+				const table = self.table(Labels);
+				return {
+					labels: self.queries(
+						table,
+						{ map: (row) => row.label },
+						{ of: ({ id }: { id: string }) => query(Labels).where((r) => eq(r.session, Session({ id }))) },
+					),
+					add: async (id, ctx) => {
+						await self.tx(async (tx) => tx.put(table, { session: Session({ id }), label: "one" }), ctx);
+						return null;
+					},
+				};
+			});
+			f.serve(LabelView, (_, self) => {
+				const shown = self.writable("s0");
+				const args = self.derive([shown], ([id]) => ({ id }));
+				const list = self.list("labels", [[self.get(LabelStore, {}).labels.of, args]], { first: 2 });
+				return {
+					list: list.value,
+					show: async (id) => {
+						shown.set(id);
+						return null;
+					},
+				};
+			});
+		});
+		await h.load([{ name: "@test/labels", facet }], context);
+		const labels = await h.get(LabelStore, {}, context);
+		await labels.add("s1", context);
+		const view = await h.get(LabelView, { view: "v" }, context);
+		const close = async () => {
+			await h.close(context);
+			await store.close(context);
+		};
+		return { store, h, view, close };
+	}
+
+	// Keeper round 7 (S2): no list test went through a host data change, which runs the window through its end.
+	it("a host data delete runs a list of its rows through its end: the rows go", async () => {
+		const { h, view, close } = await labelled();
+		await view.show("s1", context);
+		await flushed();
+		expect(view.list.value.rows).toEqual(["one"]);
+		expect(await h.deleteHostData(Session({ id: "s1" }), context)).toMatchObject({ rows: 1 });
+		await flushed();
+		expect(view.list.value.rows).toEqual([]);
+		await close();
+	});
+
+	// Round 7 (Astra M2): the delete chose its reads when it was queued; a list switched to the session while the delete
+	// waited behind an export opened its first page outside the queue and kept the deleted row.
+	it("a host data delete queued behind an export also runs a list that switched to its rows meanwhile", async () => {
+		const { store, h, view, close } = await labelled();
+		const parts = store.export(context);
+		const commit = store.commit.bind(store);
+		const queued = Promise.withResolvers<void>();
+		try {
+			await parts.next();
+			store.commit = (...args) => {
+				store.commit = commit;
+				const committed = commit(...args);
+				queued.resolve();
+				return committed;
+			};
+			const deletion = h.deleteHostData(Session({ id: "s1" }), context);
+			await queued.promise;
+			await view.show("s1", context);
+			await flushed();
+			expect(view.list.value.rows).toEqual(["one"]);
+			await parts.return?.(undefined);
+			expect(await deletion).toMatchObject({ rows: 1 });
+			await flushed();
+			expect(view.list.value.rows).toEqual([]);
+		} finally {
+			store.commit = commit;
 			await parts.return?.(undefined);
 			await close();
 		}
