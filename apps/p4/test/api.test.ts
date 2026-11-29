@@ -1,9 +1,11 @@
 // p4's API module (`src/api/v1/index.ts`): `contribute`, an object that only contributes, with what a facet's own
 // `self.contribute` cannot use; `until`, the first value of a watchable that passes; and `reportError`, which describes
-// any value it is given in one line and never throws.
+// any value it is given in one line and never throws. The API's module graphs: `/v1` holds no Node module (a page
+// bundles it), and a session worker's never reaches `/v1/server` (the server's HTTP stack stays out of every worker).
 
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createHost } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import {
@@ -21,6 +23,7 @@ import {
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { build, type Metafile } from "esbuild";
 
 /** A registry of greetings, composed into one list. */
 const Greetings = defineRegistry<string, readonly string[]>("test.greetings", { version: 1 });
@@ -192,6 +195,65 @@ describe("reportError", () => {
 		assert.match(
 			printed({ a: shared, b: [shared], loop }),
 			/\{"a":\{"n":1\},"b":\[\{"n":1\}\],"loop":\{"self":"\[cycle\]"\}\}$/,
+		);
+	});
+});
+
+/** The files `entry`'s bundle for `platform` reads, p4's own followed (its self-imports by the condition `source`). */
+async function inputsOf(entry: string, platform: "browser" | "node"): Promise<Metafile["inputs"]> {
+	const result = await build({
+		entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
+		bundle: true,
+		write: false,
+		metafile: true,
+		platform,
+		format: "esm",
+		conditions: ["source"],
+		logLevel: "silent",
+		// Only p4's own modules are followed: every other package stays an import, read by its specifier.
+		plugins: [
+			{
+				name: "p4-only",
+				setup: (on) =>
+					on.onResolve({ filter: /^[^./]/ }, ({ path }) =>
+						path.startsWith("@earendil-works/p4/") ? undefined : { path, external: true },
+					),
+			},
+		],
+	});
+	return result.metafile.inputs;
+}
+
+/** Every import `inputs` make of a module outside them, by specifier. */
+function externalImports(inputs: Metafile["inputs"]): string[] {
+	return Object.values(inputs).flatMap(({ imports }) =>
+		imports.filter(({ external }) => external).map(({ path }) => path),
+	);
+}
+
+describe("the API's module graphs", () => {
+	it("`/v1` holds no Node module: a page bundles it", async () => {
+		const imports = externalImports(await inputsOf("../src/api/v1/index.ts", "browser"));
+		assert.deepEqual(
+			imports.filter((path) => path.startsWith("node:")),
+			[],
+		);
+		assert.ok(imports.includes("@earendil-works/chord"), "the graph was followed");
+	});
+
+	it("a session worker's modules never reach `/v1/server`", async () => {
+		const inputs = await inputsOf("../src/worker.ts", "node");
+		assert.ok(
+			Object.keys(inputs).some((file) => file.endsWith("src/api/v1/worker.ts")),
+			"the graph was followed",
+		);
+		assert.deepEqual(
+			Object.keys(inputs).filter((file) => file.endsWith("src/api/v1/server.ts") || file.endsWith("src/server.ts")),
+			[],
+		);
+		assert.deepEqual(
+			externalImports(inputs).filter((path) => path.startsWith("@earendil-works/chord/http")),
+			[],
 		);
 	});
 });

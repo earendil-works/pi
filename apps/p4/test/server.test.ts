@@ -1,5 +1,5 @@
 // The server's bootstrap (`src/server.ts`) apart from its workers' processes: the base's registries (`LinkOpened`
-// calls every plugin's hook on its own, `ServerCommands` keeps a name's first command and reports a second), the order
+// calls every plugin's hook on its own and its disposer keeps no request, `ServerCommands` keeps a name's first command and reports a second), the order
 // of its close (the data directory's socket, its lock, last, after the store), its answers on that socket (the control
 // plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the user's root reported, the
 // runner it uses (the one runner, a second reported and not used, the wraps composed over it once) and the route's
@@ -38,7 +38,7 @@ import {
 	usedRunner,
 } from "../src/server.ts";
 import { ANN, constantContract, constantPlugin } from "./support.ts";
-import { eventually, within } from "./until.ts";
+import { collected, eventually, within } from "./until.ts";
 
 /** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
 async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnType<typeof defineFacet>>>) {
@@ -89,6 +89,20 @@ describe("the base's registries", () => {
 		assert.equal(reported.length, 2);
 		assert.match(reported[0]!, /p4: b's link hook: Error: b's hook/);
 		assert.match(reported[1]!, /p4: c's link hook: Error: c's disposer/);
+	});
+
+	// Opus S3 and Fable S2, ERNDL-1295 review round 1: `disposerOf` is made apart from `linkOpened` so an open link's
+	// disposer keeps no request; nothing pinned it.
+	it("`LinkOpened`'s disposer keeps no request while its link stays open", async (t) => {
+		const { host } = await hostWith(t, { a: hooking(() => () => {}) });
+		const opened = (await host.registry(LinkOpened, context)).value;
+		// As far as the hooks read it here: nothing.
+		let request: HttpRequest | undefined = { headers: new Headers() } as unknown as HttpRequest;
+		const ref = new WeakRef(request);
+		const end = opened(request, () => {});
+		request = undefined;
+		assert.ok(await collected([ref]), "the open link's disposer keeps the request");
+		end?.();
 	});
 
 	it("`ServerCommands` keeps a name's first command by plugin name and reports the second", async (t) => {
