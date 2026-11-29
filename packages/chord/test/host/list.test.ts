@@ -21,7 +21,6 @@ import {
 import type { AnyHost } from "../../src/host/internal.ts";
 import { List } from "../../src/host/list.ts";
 import { ListWindow } from "../../src/host/list-window.ts";
-import { ownQueries } from "../../src/host/named-query.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -167,7 +166,7 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 					.where((r) => eq(r.group, "b"))
 					.orderBy((r) => r.touched, direction),
 		});
-		probe.queries?.push(new WeakRef(ownQueries(rows)!.get("ofGroup")!));
+		probe.queries?.push(new WeakRef(rows.ofGroup));
 		return {
 			rows,
 			other: probe.aliased === true ? rows : other,

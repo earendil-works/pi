@@ -506,6 +506,16 @@ export class Binding implements Holder, UnboundRequest {
 		// A live instance is an object (an attempt, a remote object's binding).
 		if (typeof instance !== "object" || instance === null || instance === this.#followedInstance?.deref()) return;
 		this.#followedInstance = new WeakRef(instance);
+		this.queriesMoved();
+	}
+
+	/**
+	 * The readers of its object's named queries read again: its object has another live instance, or re-exposes named
+	 * queries whose provider has (`ChordObject.queriesMoved`).
+	 */
+	queriesMoved(): void {
+		const followers = this.#instanceFollowers;
+		if (followers === undefined || followers.size === 0) return;
 		for (const moved of followers.snapshot()) moved();
 	}
 

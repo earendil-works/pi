@@ -674,6 +674,9 @@ export class Hold implements Holder, UnboundRequest {
 	/** A hold over a link follows its object's instances in `moved` (a fresh `bound` for a new one). */
 	retarget(): void {}
 
+	/** A hold over a link holds a remote object, which has no `queries` member: no reader of its named queries to tell. */
+	queriesMoved(): void {}
+
 	/** It moves nothing in `retarget`. */
 	get following(): false {
 		return false;

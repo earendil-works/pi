@@ -122,6 +122,11 @@ export interface Holder {
 	readonly following: boolean;
 	/** The object's state (`state`) changed: an attempt started after a failure, it went live, or it failed. */
 	moved(): void;
+	/**
+	 * Inside a batch: the object re-exposes named queries whose provider has another live instance
+	 * (`ChordObject.queriesMoved`): a reference's readers of its named queries read again.
+	 */
+	queriesMoved(): void;
 	/** The object ended with `error`. */
 	end(error: ChordError): void;
 	/**
@@ -767,6 +772,16 @@ export class ChordObject implements Target {
 	/** Pins `key` of keyed member `member` on the live instance, as a consumer of `version` reads it (`Attempt.pinKey`). */
 	pinKey(member: string, key: string, version: number, context: Context): Promise<PinnedKey> {
 		return this.#live().pinKey(member, key, version, context);
+	}
+
+	/**
+	 * Its instance `attempt` re-exposes named queries whose provider has another live instance: each holder's readers of
+	 * its named queries read again (they resolve to the new instance's declarations). A sealed attempt is no longer the
+	 * instance: its successor's references tell again.
+	 */
+	queriesMoved(attempt: Attempt): void {
+		if (this.instance !== attempt) return;
+		for (const holder of this.#holders.snapshot()) holder.queriesMoved();
 	}
 
 	/**

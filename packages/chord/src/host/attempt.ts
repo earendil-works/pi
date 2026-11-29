@@ -70,7 +70,7 @@ import {
 	type Members,
 	type Method,
 } from "./members.ts";
-import { NamedQueryHandle, OwnQuery, type QueriesOptions } from "./named-query.ts";
+import { NamedQueryHandle, OwnQuery, type QueriesImplementation, type QueriesOptions } from "./named-query.ts";
 import {
 	type CloseFailed,
 	drained,
@@ -1327,9 +1327,14 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return keyed.kind === "own" ? keyed.slot : keyed.binding.keyedSlot(keyed.member);
 	}
 
-	/** The named query `name` of its `queries` member `member`; an unknown one fails `invalid/member`. */
+	/**
+	 * The named query `name` of its `queries` member `member`: its own declaration, or through a re-exposed member the
+	 * ultimate provider's (through every facade, as `keyedMember`); an unknown one fails `invalid/member`.
+	 */
 	queryMember(member: string, name: string): OwnQuery {
-		const query = this.#members!.queries.get(member)?.get(name);
+		const queries = this.#members!.queries.get(member);
+		if (queries?.kind === "reexposed") return queries.binding.queryMember(queries.member, name);
+		const query = queries?.queries.get(name);
 		if (query === undefined) throw invalid("member", `${this.#object.label} has no query "${member}.${name}"`);
 		return query;
 	}
@@ -1763,6 +1768,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			this.#members = members;
 			// Fed by their references from now on (the object's bindings tap them once it is live).
 			for (const node of members.events.values()) if (node instanceof ReexposedEvents) node.attach();
+			if (members.queries.size > 0) this.#followQueryProviders(members.queries);
 			const declarations = this.#extras?.registryDeclarations;
 			if (declarations !== undefined) declarations.contributions = this.#resolveContributions(declarations);
 			const { host, label } = this.#object;
@@ -1804,6 +1810,20 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			return this.#broken(error);
 		}
 		return this.#abandoned ?? { kind: "live" };
+	}
+
+	/**
+	 * Its holders' readers of the named queries it re-exposes read again whenever a reference it re-exposes them through
+	 * has another live instance (`ChordObject.queriesMoved`): one follow per such reference, not per reader. Each ends
+	 * with its reference, released at this attempt's end; a call after its seal finds it no longer the instance.
+	 */
+	#followQueryProviders(queries: ReadonlyMap<string, QueriesImplementation>): void {
+		let followed: readonly Binding[] = NO_ITEMS;
+		for (const each of queries.values()) {
+			if (each.kind !== "reexposed" || followed.includes(each.binding)) continue;
+			followed = appended(followed, each.binding);
+			each.binding.followInstance(() => this.#object.queriesMoved(this));
+		}
 	}
 
 	/** Its declared contributions, as Chord follows them (its references are live now), by its plugin and type. */

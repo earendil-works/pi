@@ -1,7 +1,9 @@
 // Named queries (slice 14 §3.1): what `self.queries(table, options, builders)` returns, one `OwnQuery` per name, and
 // what a reference shows for a `queries` member, one `ReferenceQuery` per name, each made by its first use (slice 15
 // §5). A reader (`self.liveQuery`, `self.count`, `self.list`, `page`) asks either for the provider's declaration,
-// checks its arguments, builds the query and reads it through the store.
+// checks its arguments, builds the query and reads it through the store. A facade implements its `queries` member
+// with a reference's (decision "A facade re-exposes a reference's named queries"): its readers get the owner's
+// declaration through it.
 
 import type { Context } from "../context/index.ts";
 import type { QueryPage } from "../contracts/index.ts";
@@ -309,6 +311,11 @@ class ReferenceQueries {
 		this.#member = member;
 	}
 
+	/** The reference and the member `queries` shows, re-exposed by a facade (a static, as `make`). */
+	static source(queries: ReferenceQueries): QueriesImplementation {
+		return { kind: "reexposed", binding: queries.#binding, member: queries.#member };
+	}
+
 	/** The query `name` of `queries`, made now and kept as its own property (a static: no name of a query shadows it). */
 	static make(queries: ReferenceQueries, name: string): ReferenceQuery {
 		const query = new ReferenceQuery(queries.#binding, queries.#member, name);
@@ -349,10 +356,19 @@ export class ReferenceQuery extends NamedQueryHandle {
 	}
 }
 
-/** The named queries of `value` when it is what `self.queries` returned: an object of `OwnQuery`s. */
-export function ownQueries(value: unknown): ReadonlyMap<string, OwnQuery> | undefined {
+/**
+ * What implements a `queries` member: what `self.queries` returned (the object's own named queries, by name), or a
+ * reference's `queries` member, re-exposed (a facade: its reads end at that reference's object's declarations).
+ */
+export type QueriesImplementation =
+	| { readonly kind: "own"; readonly queries: ReadonlyMap<string, OwnQuery> }
+	| { readonly kind: "reexposed"; readonly binding: Binding; readonly member: string };
+
+/** What `value` implements a `queries` member with (`QueriesImplementation`); `undefined` for anything else. */
+export function resolveQueries(value: unknown): QueriesImplementation | undefined {
+	if (value instanceof ReferenceQueries) return ReferenceQueries.source(value);
 	if (typeof value !== "object" || value === null) return undefined;
 	const entries = Object.entries(value);
 	if (!entries.every(([, each]) => each instanceof OwnQuery)) return undefined;
-	return new Map(entries as [string, OwnQuery][]);
+	return { kind: "own", queries: new Map(entries as [string, OwnQuery][]) };
 }
