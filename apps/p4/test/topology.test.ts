@@ -7,12 +7,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/p4/v1";
-import { callerKey, ServerCommands } from "@earendil-works/p4/v1/server";
-import { Probe, ProbeAgents } from "./plugins/probe/contract.ts";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+import { Probe } from "./plugins/probe/contract.ts";
+import { ANN, letIn, shut } from "./support.ts";
 import { type Topology, topology } from "./topology.ts";
 import { eventually, within } from "./until.ts";
 
-const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
 const BOB: P4Principal = { kind: "person", id: "bob", name: "Bob" };
 
 let running: Topology | undefined;
@@ -27,17 +27,8 @@ async function withSession(idleMs?: number) {
 	const t = await topology(context, idleMs);
 	running = t;
 	const id = "s1";
-	await letIn(t, id, ANN);
+	await letIn(t.server, id, ANN, context);
 	return { t, id };
-}
-
-/** Lets `principal` in on session `session`'s agent thing (the probe's `SessionAgent`). */
-function letIn(t: Topology, session: string, principal: P4Principal) {
-	return t.server.root(
-		async (ctx) =>
-			(await ctx.get(ProbeAgents, {})).letIn({ session, caller: callerKey(principal), ticks: ["read"] }, ctx),
-		context,
-	);
 }
 
 /** Whether `promise` rejects with a ChordError of `code`. */
@@ -59,19 +50,16 @@ describe("the route's admission", () => {
 	it("cuts a holder off the moment its agent thing lets it out, and lets it in again live", async () => {
 		const { t, id } = await withSession();
 		const probe = await (await t.client(ANN)).get(Probe, { session: id }, context);
-		await t.server.root(
-			async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session: id, caller: callerKey(ANN) }, ctx),
-			context,
-		);
+		await shut(t.server, id, ANN, context);
 		await until(probe.state, (state) => state.kind === "failed", within("Ann cut off", context));
-		await letIn(t, id, ANN);
+		await letIn(t.server, id, ANN, context);
 		const again = await (await t.client(ANN)).get(Probe, { session: id }, context);
 		assert.equal(again.state.value.kind, "live");
 	});
 
 	it("never lets a session's worker reach another session's worker, whatever the other's agent thing says", async () => {
 		const { t, id } = await withSession();
-		await letIn(t, "s2", { kind: "worker", session: id });
+		await letIn(t.server, "s2", { kind: "worker", session: id }, context);
 		const worker = await t.client({ kind: "worker", session: id });
 		await refused(worker.get(Probe, { session: "s2" }, context, { readyTimeout: 1000 }), "forbidden");
 		assert.equal(t.workers.has("s2"), false, "no worker started for a refused principal");
