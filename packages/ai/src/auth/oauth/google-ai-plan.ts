@@ -1,5 +1,5 @@
 /**
- * Google AI Ultra plan sign-in: Google OAuth for a `Desktop app` client with a loopback redirect, PKCE, and
+ * Google AI plan (Pro or Ultra) sign-in: Google OAuth for a `Desktop app` client with a loopback redirect, PKCE, and
  * DPoP (RFC 9449). Google binds the refresh token to a key pair created on this machine; every call to the
  * token endpoint carries a proof signed with that key. Model calls use the access token as a plain Bearer
  * token, without DPoP.
@@ -13,8 +13,8 @@ import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "./callba
 import { generatePKCE } from "./pkce.ts";
 
 /**
- * An app's own Google `Desktop app` OAuth client, approved by Google for the AI Ultra plan. Google approves each
- * app's client separately and does not allow one app to use another's, so pi-ai ships none.
+ * An app's own Google `Desktop app` OAuth client, approved by Google for the AI plan (Pro or Ultra). Google approves
+ * each app's client separately and does not allow one app to use another's, so pi-ai ships none.
  */
 export interface GoogleAiPlanClient {
 	clientId: string;
@@ -28,7 +28,7 @@ const SCOPES = `openid email profile ${QUOTA_SCOPE}`;
 const CALLBACK_PATH = "/oauth2callback";
 // Long enough to finish a plan upgrade checkout in the browser.
 const CALLBACK_TIMEOUT_MS = 10 * 60 * 1000;
-const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.";
+const SIGN_IN_AGAIN = "Your Google AI plan sign-in is no longer valid. Run /login to sign in again.";
 
 /**
  * P-256 private key as stored in the credential. The DPoP header gets only the public fields `kty`, `crv`, `x`, `y`;
@@ -229,7 +229,7 @@ async function finishSignIn(
 		throw describeTokenError("Google sign-in failed", status, body);
 	}
 	if (!(body.scope ?? "").split(" ").includes(QUOTA_SCOPE)) {
-		throw new Error("Google did not grant access to the Google AI Ultra plan. Try signing in again.");
+		throw new Error("Google did not grant access to your Google AI plan. Try signing in again.");
 	}
 	checkIdToken(body.id_token, session.nonce, client.clientId);
 	const credential: GoogleAiPlanCredential = {
@@ -304,12 +304,12 @@ function accessExpiry(body: TokenResponse): number {
 	return Date.now() + (body.expires_in ?? 3599) * 1000;
 }
 
-/** The Google AI Ultra plan sign-in for the app's own Google client. */
+/** The Google AI plan (Pro or Ultra) sign-in for the app's own Google client. */
 export function createGoogleAiPlanOAuth(client: GoogleAiPlanClient): OAuthAuth {
 	return {
-		name: "Google AI Ultra plan",
+		name: "Google AI Pro / Ultra plan",
 		isSubscription: true,
-		loginLabel: "Sign in with Google (AI Ultra)",
+		loginLabel: "Sign in with Google (AI Pro / Ultra)",
 		login: (interaction) => login(client, interaction),
 		refresh: (credential, signal) => refresh(client, credential, signal),
 		async toAuth(credential) {

@@ -38,7 +38,7 @@ async function loginWithPastedUrl(buildUrl: (redirectUri: string, state: string)
 	});
 }
 
-describe("Google AI Ultra plan sign-in with a pasted URL", () => {
+describe("Google AI plan sign-in with a pasted URL", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});
@@ -72,7 +72,7 @@ describe("Google AI Ultra plan sign-in with a pasted URL", () => {
 	});
 });
 
-describe("Google AI Ultra plan token refresh", () => {
+describe("Google AI plan token refresh", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});

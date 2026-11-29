@@ -1,8 +1,10 @@
 import type { Model, ThinkingLevelMap } from "../../src/types.ts";
 import { defineProvider, withInputLimits } from "../define.ts";
 
-// Google AI Ultra plan models, served by the Interactions API on the user's plan quota. The plan has no
+// Google AI plan (Pro or Ultra) models, served by the Interactions API on the user's plan quota. The plan has no
 // model list endpoint, so the partner docs require this fixed list. Usage is covered by the plan: no cost.
+// A model the signed-in account's plan does not include (e.g. Carbon on Pro) is rejected by Google; see
+// api/google-interactions-errors.ts.
 // Thinking levels per the partner docs: Neon and Hydrogen low..xhigh, Carbon low..high, Flash-Lite minimal..high.
 const GEMINI_4_XHIGH: ThinkingLevelMap = {
 	off: null,

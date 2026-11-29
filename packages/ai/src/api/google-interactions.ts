@@ -1,5 +1,5 @@
 /**
- * Google Interactions API on the Google AI Ultra plan: `POST <baseUrl>/interactions:createPerUserQuota`, with
+ * Google Interactions API on the Google AI plan (Pro or Ultra): `POST <baseUrl>/interactions:createPerUserQuota`, with
  * the OAuth access token in the `Authorization` header (set by the provider's auth).
  *
  * Stateless use only: every request sends `store: false` and the full conversation as typed steps

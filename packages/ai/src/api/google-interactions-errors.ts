@@ -1,5 +1,5 @@
 /**
- * Error responses of the Google AI Ultra plan endpoint (`:createPerUserQuota`), turned into messages for the user.
+ * Error responses of the Google AI plan endpoint (`:createPerUserQuota`), turned into messages for the user.
  *
  * The message is always Google's own text, plus a hint where that text does not say what to do (sign in again,
  * upgrade, switch model). Only 429s need a retry decision: a per-minute limit is retried, while a daily limit or a
@@ -84,17 +84,17 @@ function hintFor(status: number, error: ErrorBody, modelId: string): string | un
 		status === 403 &&
 		(error.reason === "SERVICE_DISABLED" || /oauth client is not authorized/i.test(error.message))
 	) {
-		return "The Google AI Ultra plan is currently unavailable in pi.";
+		return "The Google AI plan is currently unavailable in pi.";
 	}
 	if (status === 402 || status === 403) {
-		return `Your Google account does not have an eligible Google AI Ultra plan. Upgrade at ${PLANS_URL}, or use a Gemini API key.`;
+		return `Your Google account does not have an eligible Google AI plan (Pro or Ultra). Subscribe or upgrade at ${PLANS_URL}, or use a Gemini API key.`;
 	}
 	return undefined;
 }
 
-// "is not available on the Google AI Ultra plan" marks the message as not retryable for pi's agent-level retry.
+// "is not available on your Google AI plan" marks the message as not retryable for pi's agent-level retry.
 function notOnPlan(modelId: string): string {
-	return `${modelId} is not available on the Google AI Ultra plan. Choose another model.`;
+	return `${modelId} is not available on your Google AI plan. Choose another model.`;
 }
 
 /** " (resets in 5h 18m)" from `Retry-After` seconds, or "" when absent. */

@@ -33,11 +33,11 @@ const NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN = buildProviderErrorPattern([
 	// reached, sent as HTTP 429. It resets after hours, not seconds (#11537).
 	'"code"\\s*:\\s*"?1308(?![0-9])',
 
-	// Google AI Ultra plan: a model's daily limit, which resets at midnight Pacific time, and a model the plan
-	// does not include (a 429 with a daily limit of zero). api/google-interactions-errors.ts adds these hints to
+	// Google AI plan (Pro or Ultra): a model's daily limit, which resets at midnight Pacific time, and a model the
+	// plan does not include (a 429 with a daily limit of zero). api/google-interactions-errors.ts adds these hints to
 	// Google's text, which may read "429 ... rate limit exceeded".
 	"Daily limit reached for",
-	"is not available on the Google AI Ultra plan",
+	"is not available on your Google AI plan",
 ]);
 
 const RETRYABLE_PROVIDER_ERROR_PATTERN = buildProviderErrorPattern([

@@ -14,6 +14,15 @@ const DAILY_LIMIT_BODY = JSON.stringify({
 	},
 });
 
+// Google labels the quota by plan; a Pro account's daily-limit text must be treated the same way.
+const PRO_DAILY_LIMIT_BODY = JSON.stringify({
+	error: {
+		code: "too_many_requests",
+		message:
+			"You've reached today's AI Pro limit for gemini-4-neon in third-party apps. Your daily limit refreshes in 2 hours. Until then, you can switch to other models.",
+	},
+});
+
 function classify(status: number, body: string, headers: Record<string, string> = {}) {
 	return classifyGoogleInteractionsError({
 		status,
@@ -49,6 +58,21 @@ describe("classifyGoogleInteractionsError", () => {
 		});
 	});
 
+	it("does not retry a Pro account's daily-limit 429 either", () => {
+		expect(
+			classifyGoogleInteractionsError({
+				status: 429,
+				headers: new Headers({ "retry-after": "7200" }),
+				body: PRO_DAILY_LIMIT_BODY,
+				modelId: "gemini-4-neon",
+			}),
+		).toEqual({
+			message:
+				"429 You've reached today's AI Pro limit for gemini-4-neon in third-party apps. Your daily limit refreshes in 2 hours. Until then, you can switch to other models. Daily limit reached for gemini-4-neon: switch to another model, or use a Gemini API key.",
+			final: true,
+		});
+	});
+
 	it("adds the reset time from Retry-After to a per-day quota violation", () => {
 		expect(classify(429, PER_DAY_QUOTA_BODY("1000000"), { "retry-after": "19104" })).toEqual({
 			message:
@@ -61,7 +85,7 @@ describe("classifyGoogleInteractionsError", () => {
 	});
 
 	it("reports a daily limit of zero as a model the plan does not include", () => {
-		const hint = "gemini-4-hydrogen is not available on the Google AI Ultra plan. Choose another model.";
+		const hint = "gemini-4-hydrogen is not available on your Google AI plan. Choose another model.";
 		expect(classify(429, PER_DAY_QUOTA_BODY("0"))).toEqual({
 			message: `429 Resource exhausted. ${hint}`,
 			final: true,
@@ -91,7 +115,7 @@ describe("classifyGoogleInteractionsError", () => {
 			modelId: "gemini-4-argon",
 		});
 		expect(error.message).toBe(
-			"400 Model gemini-4-argon is not supported for per-user quota requests. gemini-4-argon is not available on the Google AI Ultra plan. Choose another model.",
+			"400 Model gemini-4-argon is not supported for per-user quota requests. gemini-4-argon is not available on your Google AI plan. Choose another model.",
 		);
 	});
 
@@ -125,10 +149,10 @@ describe("classifyGoogleInteractionsError", () => {
 				.message,
 		).toBe("403 Request had insufficient authentication scopes. Run /login to sign in again.");
 		expect(classify(403, errorInfo("SERVICE_DISABLED")).message).toBe(
-			"403 Permission denied. The Google AI Ultra plan is currently unavailable in pi.",
+			"403 Permission denied. The Google AI plan is currently unavailable in pi.",
 		);
 		expect(classify(403, JSON.stringify({ error: { message: "Permission denied." } })).message).toBe(
-			"403 Permission denied. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://one.google.com/ai, or use a Gemini API key.",
+			"403 Permission denied. Your Google account does not have an eligible Google AI plan (Pro or Ultra). Subscribe or upgrade at https://one.google.com/ai, or use a Gemini API key.",
 		);
 	});
 
@@ -174,7 +198,7 @@ describe("google-interactions stream errors", () => {
 			new Response(ZERO_LIMIT_BODY, { status: 429 }),
 		]);
 		expect(calls).toBe(1);
-		expect(result.errorMessage).toContain("is not available on the Google AI Ultra plan");
+		expect(result.errorMessage).toContain("is not available on your Google AI plan");
 		expect(isRetryableAssistantError(result)).toBe(false);
 	});
 
