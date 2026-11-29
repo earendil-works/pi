@@ -1861,3 +1861,25 @@ member source.
 | the same, its admission a derive over one reference | 6.77 KiB (client 2.98) | 6.82 KiB (client 3.00) |
 | three state members derived from its document | 5.32 KiB (client 3.03) | 5.37 KiB (client 3.06) |
 | a local object with one live query every object shares | 4.73 KiB | 4.75 KiB |
+
+
+## What a worker runs decides a rollout (2026-11-29; ERNDL-1296, D110)
+
+**`test/bench/workers-rollout.ts`** (new), one `heavy.sh bench` run (CPUs 0-7, peak 1-minute load 3.35), three
+alternating rounds: A is origin/main `c73abdc92`, B the branch (`7c23e1444`). 20 running fixture workers with 20 worker
+plugins each (the fixture's notes and 19 generated ones); 20 rollouts per case, the median (min-max); the heap after 80
+rollouts and two GCs. Node 26.11.1. Values per round, A then B.
+
+| Measurement | A: main (`shipped` key) | B: what the worker runs |
+| --- | --- | --- |
+| rollout of an unchanged set | 0.0 / 0.0 / 0.0 ms (max 0.6-0.7) | 0.1 / 0.0 / 0.1 ms (max 0.8-0.9) |
+| rollout with one changed plugin | 4.6 / 4.4 / 4.4 ms (3.0-13.0) | 4.8 / 4.4 / 4.7 ms (3.3-13.0) |
+| server heap per idle worker | 82.0 / 82.1 / 82.3 KiB | 85.4 / 84.8 / 85.3 KiB |
+| `ready` / `reloaded` at 20 plugins (V8-serialized) | 133 / 129 B | 1,812 / 1,808 B |
+| `ready` / `reloaded` at 1 plugin | 133 / 129 B | 225 / 221 B |
+
+Both rollouts stay within the rounds' spread. An unchanged set now takes one queued turn per worker and a lookup per
+plugin instead of a string comparison: below the printed 0.1 ms resolution either way. Each idle worker costs the
+server about 3 KiB more: its `runs` map, 20 plugin names and 64-character digests as the IPC channel delivered them,
+where main kept one joined key string. The control messages grow by about 84 bytes per plugin, once per worker per
+`ready` and per reload; nothing on the client links changes.
