@@ -7,29 +7,38 @@
 // asks for discovery again, after which the builds that copied a file of a plugin directory gone are marked
 // (`markReaders`). Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly while a file
 // differs from what a running base artifact read (its bytes' hash: the server's own code hashed at start, each base
-// bundle's record), is gone, or is a source file new in a base directory; checked once when its watch starts and again
-// at each event, the reads of one path in order. The marks are a JSON watchable; each plugin mark records the
+// bundle's record), is gone, or is a source file new in a base directory (one the start's inventory lacks); checked
+// once when its watch starts and again at each event, the reads of one path in order; `changedBase` names those files.
+// A file a base read and a plugin uses marks both. The marks are a JSON watchable; each plugin mark records the
 // generation of its latest change (generations only increase), so a change during a build keeps its mark, however
-// late an older build's rollout clears.
+// late an older build's rollout clears. A root under `node_modules` (an installed app's own plugins, which change only
+// by an upgrade), and a plugin it links to, are never watched. Events are not relied on alone: every path it tracks
+// has a fingerprint (`fingerprints.ts`), and an apply first sweeps them (`sweep`), marking what changed as its event
+// would have, so it sees every save completed before it, also one whose event is not delivered yet or was lost.
 
 import {
+	closeSync,
+	constants,
 	type Dirent,
 	existsSync,
 	type FSWatcher,
+	fstatSync,
 	lstatSync,
+	openSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
 	watch,
 } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { BACKGROUND_CONTEXT, type Context } from "../../context/index.ts";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "../../context/index.ts";
 import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import { type BaseInputs, contentHash } from "./base-inputs.ts";
 import { type BuiltFacet, inside } from "./build.ts";
+import { type ContentRead, ContentReads } from "./content-reads.ts";
 import { type Discovery, FACET_EXTENSIONS, facetKey, facetKeys, type Plugin, sameFiles } from "./discover.ts";
+import { Fingerprints, type Look } from "./fingerprints.ts";
 
 /** The marks: plugins to rebuild, plugins to install, whether to discover again, whether base code changed. */
 export type PluginsState = {
@@ -51,8 +60,13 @@ export type WatcherOptions = {
 	/** The server's own base code, files and directories: hashed when the watcher starts, the first base record. */
 	readonly base: readonly string[];
 	readonly kinds: readonly string[];
-	/** The watcher cannot watch (the system's limit): reported once, after which the app builds on demand. */
+	/** The watcher cannot watch (the system's limit): reported once, after which its sweeps alone see changes. */
 	readonly failed: (error: unknown) => void;
+	/**
+	 * Files whose contents could not be read for want of descriptors (the process is out of them elsewhere): their marks
+	 * stay as they were and they are read again at the next sweep or event; once per sweep (or comparison).
+	 */
+	readonly compareFailed: (paths: readonly string[], error: unknown) => void;
 };
 
 /** Directories never watched, and changes under them never marked. */
@@ -72,10 +86,14 @@ export class PluginWatcher extends Source {
 	readonly #baseDirs: readonly string[];
 	/** What each running base artifact read: each file's bytes' hash, by real path (the server's own first). */
 	readonly #records: BaseInputs[] = [];
+	/** The server's own record: `base`'s files and the source files of its directories at start (their inventory). */
+	readonly #own: BaseInputs;
 	/** Every file a record names. */
 	readonly #recorded = new Set<string>();
-	/** The base files that differ now (changed, gone, or new in a base directory): `base` while there is one. */
+	/** The recorded files that differ now (changed or gone): `base` while there is one. */
 	readonly #differing = new Set<string>();
+	/** The source files new in a base directory (not in the start's inventory): `base` while there is one. */
+	readonly #added = new Set<string>();
 	/** Each path's comparison under way: the next one runs after it (the latest read decides). */
 	readonly #comparing = new Map<string, Promise<void>>();
 	/** Where base code lives: the base directories and the directories of recorded files outside them. */
@@ -96,6 +114,20 @@ export class PluginWatcher extends Source {
 	readonly #renamed = new Set<string>();
 	#renewing = false;
 	#closed = false;
+	/** Aborted at the close: a sweep, and a wait for comparisons under way, end there. */
+	readonly #closing = new AbortController();
+	/** `#closing`'s signal as a context. */
+	readonly #closingContext = withAbortSignal(this.#closing.signal, BACKGROUND_CONTEXT);
+	/** Every read of file contents, at most a few descriptors at once. */
+	readonly #reads = new ContentReads();
+	/** The fingerprints of the base paths (recorded files, the base directories' directories). */
+	readonly #baseSeen = new Fingerprints();
+	/** The fingerprints of the plugin paths (files builds used, plugins' `package.json`, the roots' directories). */
+	readonly #pluginSeen = new Fingerprints();
+	/** The `package.json` of each plugin directory of the last discovery (held in `#pluginSeen`). */
+	#manifests: readonly string[] = [];
+	/** The directories of its trees, tracked (fingerprinted) whether or not watching works. */
+	readonly #tracked = new Set<string>();
 	/** The trees it watches: the roots, the base code, and plugin directories linked from outside the roots. */
 	readonly #trees = new Set<string>();
 	/** Its watches, one per directory of its trees. */
@@ -114,8 +146,11 @@ export class PluginWatcher extends Source {
 	#discovery: Discovery = { plugins: [], problems: [] };
 	/** The files each built facet's last successful build used (its inputs and copies), by `facetKey`. */
 	readonly #used = new Map<string, { readonly plugin: string; readonly files: ReadonlySet<string> }>();
-	/** The start of each build under way (`building` to `built`), oldest first: changes since the oldest are kept. */
-	readonly #starts: number[] = [];
+	/**
+	 * Each build under way (`building` to `built`), oldest first: its start's generation (changes since the oldest are
+	 * kept) and wall-clock time (a file it used that changed after that is racy for the sweep).
+	 */
+	readonly #starts: { readonly generation: number; readonly at: number }[] = [];
 	/** The plugin files changed since the oldest build under way started, oldest first, with each change's generation. */
 	readonly #pending: Change[] = [];
 	#value: JsonValue | undefined;
@@ -128,8 +163,8 @@ export class PluginWatcher extends Source {
 		this.#roots = options.roots.map(real);
 		const base = options.base.map(real);
 		this.#baseDirs = base.filter(isDirectory);
-		for (const dir of [...this.#roots, ...this.#baseDirs]) this.#watchTree(dir);
-		this.#recordOwn(base);
+		for (const dir of [...this.#roots.filter((root) => !ignored(root)), ...this.#baseDirs]) this.#watchTree(dir);
+		this.#own = this.#recordOwn(base);
 	}
 
 	get value(): JsonValue {
@@ -137,7 +172,7 @@ export class PluginWatcher extends Source {
 			dirty: [...this.#dirty.keys()].sort(),
 			install: [...this.#install].sort(),
 			set: this.#set > 0,
-			base: this.#differing.size > 0,
+			base: this.#differing.size > 0 || this.#added.size > 0,
 		};
 		return this.#value;
 	}
@@ -167,8 +202,9 @@ export class PluginWatcher extends Source {
 		}
 		// A facet no longer discovered (its plugin gone, or only its file): what its builds used no longer dirties anything.
 		const facets = facetKeys(discovery);
-		for (const key of this.#used.keys()) if (!facets.has(key)) this.#used.delete(key);
+		for (const key of this.#used.keys()) if (!facets.has(key)) this.#forget(key);
 		this.#discovery = discovery;
+		this.#holdManifests(discovery);
 		if (this.#set === seen.set) this.#set = 0;
 		if (this.#manifest === seen.manifest) this.#manifest = 0;
 		// A removed plugin has nothing to install (its directory went, its package.json with it).
@@ -176,7 +212,8 @@ export class PluginWatcher extends Source {
 			if (!discovery.plugins.some((plugin) => plugin.name === name)) this.#install.delete(name);
 		// A plugin directory linked from outside the roots: a tree of its own (a symlink is not followed).
 		const linked = discovery.plugins.filter(
-			({ dir, layout }) => layout === "directory" && !this.#roots.some((root) => inside(root, dir)),
+			({ dir, root, layout }) =>
+				layout === "directory" && !ignored(dir) && !ignored(root) && !this.#roots.some((each) => inside(each, dir)),
 		);
 		for (const { dir } of linked) this.#watchTree(dir);
 		for (const tree of this.#trees) {
@@ -188,12 +225,32 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
+	 * Fingerprints the `package.json` of each plugin directory of `discovery` (with its bytes' hash) but an installed
+	 * root's (never watched, D26); the last ones let go.
+	 */
+	#holdManifests(discovery: Discovery): void {
+		const at = Date.now();
+		const manifests = discovery.plugins.flatMap(({ dir, root, layout }) =>
+			layout === "directory" && !ignored(dir) && !ignored(root) ? [join(dir, "package.json")] : [],
+		);
+		for (const path of manifests) this.#pluginSeen.holdFile(path, MANIFEST, at, hashNow(path));
+		for (const path of this.#manifests) this.#pluginSeen.releaseFile(path, MANIFEST);
+		this.#manifests = manifests;
+	}
+
+	/** Whether plugin `name`'s files are fingerprinted: all but an installed root's (D26: never watched). */
+	#fingerprinted(name: string): boolean {
+		const plugin = this.#discovery.plugins.find((each) => each.name === name);
+		return plugin === undefined || !ignored(plugin.root);
+	}
+
+	/**
 	 * A build starts: from now until it ends (`built`), the changes of plugin files are kept, so that a file it reads
 	 * for the first time and that changes before it registers what it read still dirties it. Returns its start.
 	 */
 	building(): number {
 		// Generations only increase: the starts stay sorted.
-		this.#starts.push(this.#generation);
+		this.#starts.push({ generation: this.#generation, at: Date.now() });
 		return this.#generation;
 	}
 
@@ -209,9 +266,9 @@ export class PluginWatcher extends Source {
 			this.#dirty.set(built.plugin, this.#generation++);
 			this.#changed();
 		}
+		const start = this.#starts.findIndex(({ generation }) => generation === since);
 		if (built?.kind === "script") {
-			const files = new Set([...built.inputs.map(({ file }) => file), ...built.copied]);
-			this.#used.set(facetKey(built.plugin, built.facet), { plugin: built.plugin, files });
+			const files = this.#record(built, this.#starts[start]!.at);
 			let changed = false;
 			for (const change of this.#pending) {
 				const { generation } = change;
@@ -221,12 +278,31 @@ export class PluginWatcher extends Source {
 			}
 			if (changed) this.#changed();
 		}
-		this.#starts.splice(this.#starts.indexOf(since), 1);
+		this.#starts.splice(start, 1);
 		// What no build under way can still need goes: the changes before the oldest one's start.
-		const oldest = this.#starts[0] ?? this.#generation;
+		const oldest = this.#starts[0]?.generation ?? this.#generation;
 		let kept = 0;
 		while (kept < this.#pending.length && this.#pending[kept]!.generation < oldest) kept++;
 		this.#pending.splice(0, kept);
+	}
+
+	/**
+	 * Records the files script `built` used (replacing its facet's record), each fingerprinted as of `at` (when its build
+	 * started: a change since is racy) with the hash of the bytes it read; returns them.
+	 */
+	#record(built: Extract<BuiltFacet, { readonly kind: "script" }>, at: number): ReadonlySet<string> {
+		const key = facetKey(built.plugin, built.facet);
+		const hashes = new Map(built.inputs.map(({ file, hash }) => [file, hash]));
+		const files = new Set([...hashes.keys(), ...built.copied]);
+		const before = this.#used.get(key)?.files;
+		// The facet is the reader of its files, each with the hash its build read: a file the last build read too takes
+		// the new hash; one only the last read is let go. An installed root's plugin is never fingerprinted (D26): a file
+		// it shares with another reader is tracked for that one.
+		if (this.#fingerprinted(built.plugin))
+			for (const file of files) this.#pluginSeen.holdFile(file, key, at, hashes.get(file));
+		for (const file of before ?? []) if (!files.has(file)) this.#pluginSeen.releaseFile(file, key);
+		this.#used.set(key, { plugin: built.plugin, files });
+		return files;
 	}
 
 	/**
@@ -311,56 +387,159 @@ export class PluginWatcher extends Source {
 			if (!ignored(path)) record.set(path, hash);
 		}
 		for (const path of record.keys()) this.#locate(dirname(path));
+		const reader = baseReader(this.#records.length);
 		this.#records.push(record);
 		const compared: Promise<void>[] = [];
-		for (const path of record.keys()) {
+		const at = Date.now();
+		for (const [path, hash] of record) {
 			this.#recorded.add(path);
+			// The record is the file's reader, with the bytes it read: a save of the same bytes marks nothing.
+			this.#baseSeen.holdFile(path, reader, at, hash);
 			compared.push(this.#compare(path));
 		}
 		return Promise.all(compared).then(() => {});
 	}
 
-	/** Marks what a change of the file or directory at `path` (absolute) asks for. */
-	mark(path: string): void {
-		if (ignored(path)) return;
-		if (this.#isBase(path)) {
-			this.#compareAt(path);
-			return;
-		}
-		this.#markPlugin(path, this.#generation++);
-		this.#changed();
+	/**
+	 * The base files that differ now (changed or gone) and the source files new in a base directory, in order, after a
+	 * sweep of the base paths (`sweepBase`: every save completed before the call counts) and the comparisons it and
+	 * events started. Rejects at `context`'s abort; a closed watcher answers what it knew at its close, reading nothing.
+	 */
+	async changedBase(context: Context): Promise<readonly string[]> {
+		context.abortSignal?.throwIfAborted();
+		if (this.#closed) return this.#known();
+		await this.sweepBase(context);
+		return awaitWithContext(this.changedBaseNow(), context);
 	}
 
-	/** Stops watching. */
+	/**
+	 * The base files `changedBase` names, once the comparisons under way ended (or the watcher closed), without a sweep:
+	 * for an apply whose own sweep came first (`Plugins.apply`).
+	 */
+	async changedBaseNow(): Promise<readonly string[]> {
+		if (this.#comparing.size > 0) {
+			// Its wait on the close goes when the comparisons end: nothing stays registered per answer.
+			await awaitWithContext(Promise.all(this.#comparing.values()), this.#closingContext).catch(() => {});
+		}
+		return this.#known();
+	}
+
+	/**
+	 * Stats every path it tracks (base and plugin paths) and marks what changed as the event would have: an apply's
+	 * first step, so it sees every save completed before it whether or not its event was delivered. Rejects at
+	 * `context`'s abort or the close, having marked nothing and consumed nothing (what it saw becomes the baseline only
+	 * with its marks).
+	 */
+	async sweep(context: Context): Promise<void> {
+		const bounded = withAbortSignal(this.#closing.signal, context);
+		await this.#take(await Promise.all([this.#baseSeen.look(bounded), this.#pluginSeen.look(bounded)]));
+	}
+
+	/** `sweep` over the base paths only (`changedBase`). */
+	async sweepBase(context: Context): Promise<void> {
+		await this.#take([await this.#baseSeen.look(withAbortSignal(this.#closing.signal, context))]);
+	}
+
+	/**
+	 * Marks what `looks` saw as the events would have, then makes it the baseline: a directory's entries that came, went
+	 * or are another link now, and a directory replaced, as events in it; a file as an event of it when its bytes are
+	 * not what one of its readers got (a save of the same bytes, or a racy file unchanged, marks nothing). A file whose
+	 * read found no descriptor keeps its marks and its baseline (read again next time) and is reported. Nothing is
+	 * marked or committed once closed.
+	 */
+	async #take(looks: readonly Look[]): Promise<void> {
+		const changedIn = new Set<string>();
+		const files = new Map<string, (string | undefined)[]>();
+		for (const each of looks.flatMap(({ seen }) => seen)) {
+			if (each.kind === "replaced") changedIn.add(each.path);
+			else if (each.kind === "directory") for (const name of each.entries) changedIn.add(join(each.path, name));
+			else files.set(each.path, [...(files.get(each.path) ?? []), ...each.hashes]);
+		}
+		const read = await Promise.all(
+			[...files].map(async ([path, hashes]) => ({ path, hashes, content: await this.#reads.read(path) })),
+		);
+		if (this.#closed) return;
+		const unknown = new Set(looks.flatMap(({ unread }) => unread));
+		let failure = looks.find(({ unread }) => unread.length > 0)?.error;
+		for (const { path, hashes, content } of read) {
+			if (content.kind === "unknown") {
+				unknown.add(path);
+				failure = content.error;
+			} else if (!changedIn.has(path) && differs(content, hashes)) this.mark(path);
+		}
+		for (const path of changedIn) this.#changedIn(path);
+		for (const look of looks) look.commit(unknown);
+		if (unknown.size > 0) this.#options.compareFailed([...unknown].sort(), failure);
+	}
+
+	/**
+	 * Marks what a change of the file or directory at `path` (absolute) asks for: base code is compared, and a plugin
+	 * it is in or a facet used is dirty (a file a base read and a plugin uses marks both).
+	 */
+	mark(path: string): void {
+		if (ignored(path)) return;
+		if (this.#isBase(path)) this.#compareAt(path);
+		if (this.#markPlugin(path, this.#generation++)) this.#changed();
+	}
+
+	/**
+	 * Stops watching; a sweep and a wait for comparisons under way end, what comparisons read later is dropped, and the
+	 * fingerprints go (a closed watcher answers what it knew).
+	 */
 	close(): void {
 		this.#closed = true;
+		this.#closing.abort(new Error("plugins: the watcher closed"));
+		this.#stopWatching();
+		this.#identities.clear();
+		this.#trees.clear();
+		this.#tracked.clear();
+		this.#baseSeen.clear();
+		this.#pluginSeen.clear();
+	}
+
+	/** The base files that set `base` now, in order. */
+	#known(): readonly string[] {
+		return [...new Set([...this.#differing, ...this.#added])].sort();
+	}
+
+	/** How many paths the sweep stats: every file and directory fingerprinted (bounded by what it watches and records). */
+	get tracked(): number {
+		return this.#baseSeen.size + this.#pluginSeen.size;
+	}
+
+	/** Closes every `fs.watch` (the close, or watching failed: the sweeps still see changes). */
+	#stopWatching(): void {
 		for (const watcher of [...this.#watchers.values(), ...this.#baseWatchers.values()]) watcher.close();
 		this.#watchers.clear();
 		this.#baseWatchers.clear();
-		this.#identities.clear();
-		this.#trees.clear();
 	}
 
 	/**
 	 * Records the server's own base code `base` (files and the source files of directories), after their watches: the
 	 * bytes Node loaded, as far as a read now can tell (an edit between Node's load and this read is not seen).
 	 */
-	#recordOwn(base: readonly string[]): void {
+	#recordOwn(base: readonly string[]): BaseInputs {
 		const files = base.flatMap((path) => (this.#baseDirs.includes(path) ? sourceFiles(path) : [path]));
 		for (const dir of this.#baseDirs) this.#locate(dir);
 		for (const file of files) this.#locate(dirname(file));
 		const record = new Map<string, string>();
+		const at = Date.now();
 		for (const file of files) {
 			const hash = hashNow(file);
 			if (hash !== undefined) record.set(file, hash);
 		}
+		const reader = baseReader(this.#records.length);
 		this.#records.push(record);
-		for (const path of record.keys()) this.#recorded.add(path);
+		for (const [path, hash] of record) {
+			this.#recorded.add(path);
+			this.#baseSeen.holdFile(path, reader, at, hash);
+		}
+		return record;
 	}
 
-	/** Whether a change at `path` concerns base code: a recorded or differing file, or anything in a base directory. */
+	/** Whether a change at `path` concerns base code: a recorded file, or anything in a base directory. */
 	#isBase(path: string): boolean {
-		if (this.#recorded.has(path) || this.#differing.has(path) || this.#inBaseDir(path)) return true;
+		if (this.#recorded.has(path) || this.#inBaseDir(path)) return true;
 		for (const file of this.#recorded) if (inside(path, file)) return true;
 		return false;
 	}
@@ -376,9 +555,9 @@ export class PluginWatcher extends Source {
 	 */
 	#compareAt(path: string): void {
 		const paths = new Set<string>();
-		if (this.#recorded.has(path) || this.#differing.has(path)) paths.add(path);
+		if (this.#recorded.has(path) || this.#added.has(path)) paths.add(path);
 		else {
-			for (const file of [...this.#recorded, ...this.#differing]) if (inside(path, file)) paths.add(file);
+			for (const file of [...this.#recorded, ...this.#added]) if (inside(path, file)) paths.add(file);
 			for (const dir of this.#baseDirs) {
 				const scanned = dir === path || inside(path, dir) ? dir : inside(dir, path) ? path : undefined;
 				if (scanned !== undefined) for (const file of sourceFiles(scanned)) paths.add(file);
@@ -398,20 +577,27 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * Reads the file at `path`: it differs while any record has other bytes for it (or it is gone), or, recorded by none,
-	 * while it is a source file in a base directory.
+	 * Reads the file at `path`: it differs while any record has other bytes for it (or it is gone); it is new while it is
+	 * a source file in a base directory the start's inventory lacks, whatever other records name it (a page's base
+	 * reading it does not make it the server's).
 	 */
 	async #compareNow(path: string): Promise<void> {
-		const hash = await hashOf(path);
-		const recorded = this.#records.flatMap((record) => record.get(path) ?? []);
-		const differs =
-			recorded.length > 0
-				? recorded.some((each) => each !== hash)
-				: hash !== undefined && this.#inBaseDir(path) && SOURCE_EXTENSIONS.has(extname(path));
-		if (differs === this.#differing.has(path)) return;
-		if (differs) this.#differing.add(path);
-		else this.#differing.delete(path);
-		this.#changed();
+		const content = await this.#reads.read(path);
+		if (this.#closed) return;
+		// No descriptor to read it with: its marks stay as they are, the next sweep or event reads it again.
+		if (content.kind === "unknown") {
+			this.#options.compareFailed([path], content.error);
+			return;
+		}
+		const hash = content.kind === "bytes" ? content.hash : content.kind === "gone" ? undefined : NOT_A_FILE;
+		const differs = this.#records.some((record) => {
+			const recorded = record.get(path);
+			return recorded !== undefined && recorded !== hash;
+		});
+		const added =
+			hash !== undefined && !this.#own.has(path) && this.#inBaseDir(path) && SOURCE_EXTENSIONS.has(extname(path));
+		const differing = toggle(this.#differing, path, differs);
+		if (toggle(this.#added, path, added) || differing) this.#changed();
 	}
 
 	/**
@@ -419,12 +605,15 @@ export class PluginWatcher extends Source {
 	 * and a new reading of its metadata for its `package.json`, for discovery for a facet file at its top); a single-file
 	 * plugin's file dirties it (and asks for discovery when it is gone); elsewhere under a root (a directory or a
 	 * single-file plugin's file added or removed, a directory that is no plugin yet), discovery; every plugin whose
-	 * facets read the file is dirty too.
+	 * facets read the file is dirty too. Whether it marked anything.
 	 */
-	#markPlugin(path: string, generation: number): void {
+	#markPlugin(path: string, generation: number): boolean {
+		let marked = true;
 		const plugin = this.#discovery.plugins.find((each) => owns(each, path));
 		if (plugin === undefined) {
-			if (this.#roots.some((root) => inside(root, path))) this.#set = generation;
+			// A root itself (made again) or anything under one.
+			if (this.#roots.some((root) => root === path || inside(root, path))) this.#set = generation;
+			else marked = false;
 		} else if (plugin.layout === "file") {
 			if (!existsSync(path)) this.#set = generation;
 			this.#dirty.set(plugin.name, generation);
@@ -437,8 +626,21 @@ export class PluginWatcher extends Source {
 			}
 			this.#dirty.set(plugin.name, generation);
 		}
-		for (const { plugin: user, files } of this.#used.values()) if (files.has(path)) this.#dirty.set(user, generation);
+		for (const { plugin: user, files } of this.#used.values()) {
+			if (!files.has(path)) continue;
+			this.#dirty.set(user, generation);
+			marked = true;
+		}
 		if (this.#starts.length > 0) this.#pending.push({ kind: "file", path, generation });
+		return marked;
+	}
+
+	/** Drops facet `key`'s record of what it used; its files' fingerprints are let go. */
+	#forget(key: string): void {
+		const used = this.#used.get(key);
+		if (used === undefined) return;
+		this.#used.delete(key);
+		for (const file of used.files) this.#pluginSeen.releaseFile(file, key);
 	}
 
 	/** Whether `file` (at a plugin's top) is named as a facet file of one of the app's kinds. */
@@ -487,7 +689,7 @@ export class PluginWatcher extends Source {
 			watcher = watch(dir, (event, file) => {
 				if (file === null) return;
 				const path = join(dir, file);
-				if (this.#recorded.has(path) || this.#differing.has(path)) this.mark(path);
+				if (this.#recorded.has(path)) this.mark(path);
 				else if (event === "rename" && this.#anchored.has(path) && this.#replaced(path))
 					this.#renamedOnTheWay(path);
 			});
@@ -544,6 +746,8 @@ export class PluginWatcher extends Source {
 	#watchTree(dir: string): void {
 		if (this.#trees.has(dir)) return;
 		this.#trees.add(dir);
+		// The tree's own directory stays fingerprinted while it is missing: a sweep sees it come (back).
+		this.#seenOf(dir).holdDirectory(dir);
 		this.#watchDirs(dir);
 	}
 
@@ -551,10 +755,35 @@ export class PluginWatcher extends Source {
 	#unwatchTree(dir: string): void {
 		this.#trees.delete(dir);
 		this.#unwatchDirs(dir);
+		this.#seenOf(dir).releaseDirectory(dir);
 	}
 
-	/** Watches `dir` and, walking down, every directory under it but ignored ones (each not watched yet). */
+	/**
+	 * Tracks `dir` and, walking down, every directory under it but ignored ones (each not tracked yet): each watched
+	 * (unless watching failed) and fingerprinted with its entries (the sweep's view, whether or not events come).
+	 */
 	#watchDirs(dir: string): void {
+		if (this.#tracked.has(dir) || this.#closed) return;
+		this.#watchDir(dir);
+		let entries: Dirent[];
+		try {
+			entries = readdirSync(dir, { withFileTypes: true });
+		} catch {
+			// Missing or removed meanwhile: its parent's event or fingerprint says so.
+			this.#watchers.get(dir)?.close();
+			this.#watchers.delete(dir);
+			return;
+		}
+		this.#tracked.add(dir);
+		this.#identities.set(dir, identityOf(dir));
+		this.#seenOf(dir).holdDirectory(dir);
+		for (const entry of entries) {
+			if (entry.isDirectory() && !IGNORED.has(entry.name)) this.#watchDirs(join(dir, entry.name));
+		}
+	}
+
+	/** Watches tree directory `dir` (once, unless watching failed); a failure other than a missing one is reported. */
+	#watchDir(dir: string): void {
 		if (this.#watchers.has(dir) || this.#reported) return;
 		let watcher: FSWatcher;
 		try {
@@ -567,17 +796,11 @@ export class PluginWatcher extends Source {
 		}
 		watcher.on("error", (error) => this.#failed(error));
 		this.#watchers.set(dir, watcher);
-		this.#identities.set(dir, identityOf(dir));
-		let entries: Dirent[];
-		try {
-			entries = readdirSync(dir, { withFileTypes: true });
-		} catch {
-			// Removed meanwhile: its parent's event says so.
-			return;
-		}
-		for (const entry of entries) {
-			if (entry.isDirectory() && !IGNORED.has(entry.name)) this.#watchDirs(join(dir, entry.name));
-		}
+	}
+
+	/** The fingerprints a tree directory belongs to: the base paths' inside a base directory, else the plugin paths'. */
+	#seenOf(dir: string): Fingerprints {
+		return this.#inBaseDir(dir) ? this.#baseSeen : this.#pluginSeen;
 	}
 
 	/**
@@ -589,12 +812,12 @@ export class PluginWatcher extends Source {
 		const name = basename(path);
 		if (!IGNORED.has(name)) {
 			if (isDirectory(path)) {
-				if (this.#watchers.has(path) && this.#replaced(path)) {
+				if (this.#tracked.has(path) && this.#replaced(path)) {
 					this.#unwatchDirs(path);
 					this.#markBeneath(path);
 				}
 				this.#watchDirs(path);
-			} else if (this.#watchers.has(path)) {
+			} else if (this.#tracked.has(path)) {
 				this.#unwatchDirs(path);
 				this.#markBeneath(path);
 			}
@@ -617,19 +840,27 @@ export class PluginWatcher extends Source {
 		this.#changed();
 	}
 
-	/** Stops watching `dir` and the directories under it (it was removed, or its tree is not watched any more). */
+	/**
+	 * Stops tracking `dir` and the directories under it (it was removed, or its tree is not watched any more): their
+	 * watches close, their fingerprints go.
+	 */
 	#unwatchDirs(dir: string): void {
-		for (const [watched, watcher] of this.#watchers) {
-			if (watched !== dir && !inside(dir, watched)) continue;
-			watcher.close();
-			this.#watchers.delete(watched);
-			this.#identities.delete(watched);
+		for (const tracked of this.#tracked) {
+			if (tracked !== dir && !inside(dir, tracked)) continue;
+			this.#watchers.get(tracked)?.close();
+			this.#watchers.delete(tracked);
+			this.#identities.delete(tracked);
+			this.#seenOf(tracked).releaseDirectory(tracked);
+			this.#tracked.delete(tracked);
 		}
 	}
 
-	/** Watching failed: reported once; every watch stops (the app builds on demand). */
+	/**
+	 * Watching failed: reported once; every watch stops, and changes are seen by the sweeps alone (an apply still finds
+	 * every save before it).
+	 */
 	#failed(error: unknown): void {
-		this.close();
+		this.#stopWatching();
 		if (this.#reported) return;
 		this.#reported = true;
 		this.#options.failed(error);
@@ -664,6 +895,14 @@ function readsIn(files: ReadonlySet<string>, dirs: readonly string[]): boolean {
 /** The directory of `plugin` when it is a directory plugin; `undefined` for a single-file plugin. */
 function directoryOf(plugin: Plugin): string | undefined {
 	return plugin.layout === "directory" ? plugin.dir : undefined;
+}
+
+/** Puts `path` in `set` or takes it out (`present`): whether that changed `set`. */
+function toggle(set: Set<string>, path: string, present: boolean): boolean {
+	if (present === set.has(path)) return false;
+	if (present) set.add(path);
+	else set.delete(path);
+	return true;
 }
 
 /** Whether `path` is `plugin`'s: in its directory, or one of a single-file plugin's files. */
@@ -701,23 +940,40 @@ function sourceFiles(path: string): string[] {
 	return entries.flatMap((entry) => (IGNORED.has(entry.name) ? [] : sourceFiles(join(path, entry.name))));
 }
 
-/** The hash of the bytes of the file at `path` now (synchronously), `undefined` when it cannot be read. */
+/**
+ * What a comparison records for something at a base path whose bytes cannot be what ran (a pipe, a socket, a device, a
+ * directory, no access): a hash no bytes have, so it differs, and it is there (a new one in a base directory counts).
+ */
+const NOT_A_FILE = "not a readable regular file";
+
+/**
+ * The hash of the bytes of the regular file at `path` now (synchronously), `undefined` when there is none: opened
+ * without blocking (a pipe put there does not wait for a writer) and checked to be a regular file on that descriptor.
+ */
 function hashNow(path: string): string | undefined {
+	let fd: number | undefined;
 	try {
-		return contentHash(readFileSync(path));
+		fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+		return fstatSync(fd).isFile() ? contentHash(readFileSync(fd)) : undefined;
 	} catch {
 		return undefined;
+	} finally {
+		if (fd !== undefined) closeSync(fd);
 	}
 }
 
-/** The hash of the bytes of the file at `path`, `undefined` when it cannot be read (gone, a directory, no access). */
-async function hashOf(path: string): Promise<string | undefined> {
-	try {
-		return contentHash(await readFile(path));
-	} catch {
-		return undefined;
-	}
+/** Whether `content` is not the bytes one of `hashes` stands for (a reader with no hash known always differs). */
+function differs(content: ContentRead, hashes: readonly (string | undefined)[]): boolean {
+	return content.kind !== "bytes" || hashes.some((hash) => hash !== content.hash);
 }
+
+/** A base record's reader key, by its place among the records. */
+function baseReader(index: number): string {
+	return `base:${index}`;
+}
+
+/** The reader key of a plugin's `package.json` (its discovery). */
+const MANIFEST = "manifest";
 
 /**
  * The identity of the directory at `path`: its inode and birth time (an inode is reused at once by a directory made

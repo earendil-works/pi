@@ -7,7 +7,13 @@
 
 import { access } from "node:fs/promises";
 import { join } from "node:path";
-import { awaitWithContext, type Context, withCancel, withoutAbortSignal } from "../../context/index.ts";
+import {
+	awaitWithContext,
+	type Context,
+	withAbortSignal,
+	withCancel,
+	withoutAbortSignal,
+} from "../../context/index.ts";
 import type { Principal } from "../../data/index.ts";
 import type { Host, LoadReport, PluginFacet, ReloadReport } from "../../host/index.ts";
 import { Batch, type BatchError } from "../../state/internal.ts";
@@ -64,7 +70,14 @@ export type PluginsOptions = {
 export type KindDefinition = { readonly platform: "node" | "browser"; readonly hostPackages: readonly string[] };
 
 /** What the component reports. */
-export type PluginsError = BatchError | { readonly kind: "watch_failed"; readonly error: unknown };
+export type PluginsError =
+	| BatchError
+	| { readonly kind: "watch_failed"; readonly error: unknown }
+	/**
+	 * Files the watcher could not read for want of descriptors (the process is out of them elsewhere): their marks
+	 * stayed as they were, an apply's answer did not count them, and the next sweep or event reads them again.
+	 */
+	| { readonly kind: "compare_failed"; readonly paths: readonly string[]; readonly error: unknown };
 
 /**
  * A build of some plugins, plain data (a clone of it reloads the same): every facet of each, the plugins as its
@@ -98,6 +111,9 @@ export type RolloutResult = {
 	readonly steps: readonly { readonly name: string; readonly hosts: readonly RolloutHost[] }[];
 	readonly stopped: { readonly step: string; readonly error: unknown } | undefined;
 };
+
+/** What an apply answers: its rollout, and the base files changed since the start (restart needed), in order. */
+export type AppliedChanges = RolloutResult & { readonly restartNeeded: readonly string[] };
 
 /** The plugins component. */
 export interface Plugins {
@@ -150,12 +166,15 @@ export interface Plugins {
 	rollout(steps: readonly RolloutStep[], built: Built, context: Context): Promise<RolloutResult>;
 	/**
 	 * Builds the dirty plugins and rolls them out with `steps`, one apply at a time: a call starts once the previous
-	 * one ended (a later build rolled out before an earlier one would leave the older code deployed, nothing dirty). A
-	 * caller whose context aborts while it waits stops waiting and its build never starts; the next call still waits
-	 * for the one before. A facet of its build that a newer build replaced meanwhile (a worker's first use) is not
-	 * shipped, and its plugin stays dirty while that facet is discovered.
+	 * one ended (a later build rolled out before an earlier one would leave the older code deployed, nothing dirty). It
+	 * first sweeps every path the watcher tracks (`PluginWatcher.sweep`): every save completed before its turn counts,
+	 * whatever events were delivered. A caller whose context aborts while it waits or sweeps stops and its build never
+	 * starts; the next call still waits for the one before. A facet of its build that a newer build replaced meanwhile
+	 * (a worker's first use) is not shipped, and its plugin stays dirty while that facet is discovered. It answers the
+	 * rollout and the base files changed (`restartNeeded`, as `changedBase` names them, after this apply's sweep); once
+	 * the rollout ran it never rejects (the base answer waits for the comparisons under way, or the close).
 	 */
-	apply(steps: readonly RolloutStep[], context: Context): Promise<RolloutResult>;
+	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges>;
 	/** Installs plugin `name`'s dependencies (`installDependencies`): its install mark clears, and it is dirty. */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
@@ -164,6 +183,13 @@ export interface Plugins {
 	 * Files under `node_modules` are never watched.
 	 */
 	watchBase(inputs: BaseInputs): Promise<void>;
+	/**
+	 * The files that set `base` now: a recorded base file that differs from the bytes a running base artifact read (or
+	 * is gone), and a source file new in one of the `base` directories, in order, after a sweep of the base paths
+	 * (every save completed before the call counts) and the comparisons it and events started. What an app answers as
+	 * "restart needed". Rejects at `context`'s abort; at the close it answers what it knows.
+	 */
+	changedBase(context: Context): Promise<readonly string[]>;
 	/**
 	 * Installs new plugins from git or npm into `root`, one of the roots (`installPlugin`), and marks `set`: the next
 	 * build discovers and builds them. Returns their names.
@@ -218,6 +244,7 @@ class PluginsComponent implements Plugins {
 				base: options.base ?? [],
 				kinds: Object.keys(options.kinds),
 				failed: (error) => options.onError({ kind: "watch_failed", error }),
+				compareFailed: (paths, error) => options.onError({ kind: "compare_failed", paths, error }),
 			},
 			batch,
 		);
@@ -379,17 +406,24 @@ class PluginsComponent implements Plugins {
 		return plugins;
 	}
 
-	apply(steps: readonly RolloutStep[], context: Context): Promise<RolloutResult> {
+	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
 		const previous = this.#applying;
 		const applied = awaitWithContext(previous, context)
 			// Aborted as its turn came (the wait resolved first): rejected as a wait is, nothing built.
 			.then(() => awaitWithContext(Promise.resolve(), context))
 			.then(async () => {
-				const built = await this.build(this.state.value.dirty, context);
+				// Until its rollout starts the component's close ends it too: nothing rolls out after the close.
+				// `withCancel` gives its context a signal.
+				const own = this.#own.context.abortSignal!;
+				const live = withAbortSignal(own, context);
+				await this.#watcher.sweep(live);
+				const built = await this.build(this.state.value.dirty, live);
+				own.throwIfAborted();
 				// A facet of this build that a newer build replaced meanwhile (a worker's first use) is not the latest: its
 				// cache entry is the newer one's, or gone with its plugin.
 				const superseded = (facet: BuiltFacet) => this.#built.get(facetKey(facet.plugin, facet.facet)) !== facet;
-				return this.#rollout(steps, built, superseded, context);
+				const result = await this.#rollout(steps, built, superseded, context);
+				return { ...result, restartNeeded: await this.#watcher.changedBaseNow() };
 			});
 		// A caller that stopped waiting ran nothing: the next one waits for the apply before it.
 		this.#applying = Promise.allSettled([previous, applied]).then(() => {});
@@ -398,6 +432,10 @@ class PluginsComponent implements Plugins {
 
 	watchBase(inputs: BaseInputs): Promise<void> {
 		return this.#watcher.recordBase(inputs);
+	}
+
+	changedBase(context: Context): Promise<readonly string[]> {
+		return this.#watcher.changedBase(context);
 	}
 
 	async installDependencies(name: string, context: Context): Promise<void> {

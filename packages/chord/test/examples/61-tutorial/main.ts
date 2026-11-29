@@ -141,7 +141,11 @@ await until(() => app.plugins.state.value.set);
 const added = await app.applyChanges(context);
 console.log("6. harbor added, rolled out to:", added.steps.map(({ name }) => name).join(", "));
 const scripts = await app.host.get(WebScripts, {}, context);
-console.log("   the page's plugins:", scripts.set.value.plugins.map(({ name }) => name).join(", "));
+const shown = scripts.scripts.value;
+console.log(
+	"   the page's plugins:",
+	shown.kind === "built" ? shown.set.plugins.map(({ name }) => name).join(", ") : "(building)",
+);
 scripts.release();
 if (terminal !== undefined) {
 	await until(() => frames.join("").includes("\x1b[38;2;242;166;90mGroceries"));

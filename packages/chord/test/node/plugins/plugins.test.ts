@@ -6,8 +6,9 @@
 // and end to end a server and a worker loading plugin directories, an edit rolled out, a broken edit kept old on both
 // hosts.
 
-import { getEventListeners } from "node:events";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { EventEmitter, getEventListeners } from "node:events";
+import type * as Fs from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -58,10 +59,42 @@ const reads = vi.hoisted(() => ({
 	resume: Promise.withResolvers<void>(),
 }));
 
+/**
+ * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes); an lstat or stat of
+ * a path in `gates` waits until the test releases it (`statGate`).
+ */
+const io = vi.hoisted(() => ({
+	deaf: false,
+	gates: new Map<string, { readonly entered: () => void; readonly wait: Promise<void> }>(),
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof Fs>();
+	return {
+		...actual,
+		watch: (...args: Parameters<typeof Fs.watch>) =>
+			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
+	};
+});
+
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const original = await importOriginal<typeof FsPromises>();
+	const looked = async (path: string) => {
+		const gate = io.gates.get(path);
+		if (gate === undefined) return;
+		gate.entered();
+		await gate.wait;
+	};
 	return {
 		...original,
+		stat: async (path: string) => {
+			await looked(path);
+			return original.stat(path);
+		},
+		lstat: async (path: string) => {
+			await looked(path);
+			return original.lstat(path);
+		},
 		readFile: async (...args: Parameters<typeof FsPromises.readFile>) => {
 			const bytes = await original.readFile(...args);
 			if (args[0] === reads.path) {
@@ -73,6 +106,30 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 		},
 	};
 });
+
+/** Holds the stats of `path` (a sweep's look) until `release`; `entered` resolves once one is held. */
+function statGate(path: string): { readonly entered: Promise<void>; release(): void } {
+	const entered = Promise.withResolvers<void>();
+	const released = Promise.withResolvers<void>();
+	io.gates.set(path, { entered: entered.resolve, wait: released.promise });
+	return {
+		entered: entered.promise,
+		release: () => {
+			io.gates.delete(path);
+			released.resolve();
+		},
+	};
+}
+
+/** Runs `test` with `fs.watch` delivering nothing. */
+async function deaf(test: () => Promise<void>): Promise<void> {
+	io.deaf = true;
+	try {
+		await test();
+	} finally {
+		io.deaf = false;
+	}
+}
 
 /** Holds the next read of `path` (a real path) until `reads.resume` resolves. */
 function holdRead(path: string): void {
@@ -491,6 +548,221 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		expect((await third).stopped).toBeUndefined();
 		expect(build).toHaveBeenCalledTimes(1);
 		plugins.close();
+	});
+});
+
+describe("an apply's sweep and its base answer (D136; ERNDL-1294 round 2)", () => {
+	/** A step of `worker` facets with no running hosts. */
+	const noHosts: RolloutStep = { name: "workers", kinds: ["worker"], reload: async () => ({ hosts: [] }) };
+
+	/** Whether plugin `name`'s current worker script shows `label`. */
+	const shows = (plugins: Plugins, name: string, label: string) => {
+		const built = plugins.current("worker")!.find(({ plugin }) => plugin.name === name)!.built;
+		return built.kind === "script" && built.source.includes(JSON.stringify(label));
+	};
+
+	it("builds a plugin file saved just before the apply, with no event-loop turn between (Astra, round 2, must 1)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins } = await component(root);
+		await plugins.scripts("worker", context);
+		await plugins.apply([noHosts], context);
+		writeFileSync(join(root, "a", "worker.ts"), itemSource("a", "a2"));
+		const rolled = await plugins.apply([noHosts], context);
+		expect(rolled.stopped).toBeUndefined();
+		expect(shows(plugins, "@test/a", "a2")).toBe(true);
+		plugins.close();
+	});
+
+	it("answers a base file saved just before the apply, with no event-loop turn between", async () => {
+		const root = await tempRoot();
+		const base = await realpath(await tempRoot());
+		const file = join(base, "api.ts");
+		await writeFile(file, "export const v = 1;");
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{ roots: [root], base: [base], kinds: kindsOf(HOST_PACKAGES), onError: () => {} },
+			context,
+		);
+		await settleFileEvents();
+		expect((await plugins.apply([noHosts], context)).restartNeeded).toEqual([]);
+		writeFileSync(file, "export const v = 2;");
+		expect((await plugins.apply([noHosts], context)).restartNeeded).toEqual([file]);
+		plugins.close();
+	});
+
+	it("answers once its rollout ran, also when its caller aborted during the last step (round 2, should 1)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins } = await component(root);
+		const controller = new AbortController();
+		const leaving: RolloutStep = {
+			name: "workers",
+			kinds: ["worker"],
+			reload: async () => {
+				controller.abort(new Error("the caller left"));
+				return { hosts: [] };
+			},
+		};
+		const rolled = await plugins.apply([leaving], withAbortSignal(controller.signal, context));
+		expect(rolled).toMatchObject({ stopped: undefined, restartNeeded: [] });
+		plugins.close();
+	});
+
+	/** A step of `web` facets with no running hosts. */
+	const noPages: RolloutStep = { name: "web", kinds: ["web"], reload: async () => ({ hosts: [] }) };
+
+	/** The current web script of the one plugin. */
+	const webOf = async (plugins: Plugins) => {
+		const built = (await plugins.scripts("web", context))[0]!.built;
+		return built.kind === "script" ? built.source : built.errors.join("; ");
+	};
+
+	it("ships no edit of a plugin an installed root links to (D26; Astra, round 3, must 3)", async () => {
+		await deaf(async () => {
+			const dir = await tempRoot();
+			const root = join(dir, "node_modules", "pkg", "plugins");
+			mkdirSync(root, { recursive: true });
+			const outside = await writePlugin(dir, "dev", "@test/p", { "web.ts": 'export default "old_123";' });
+			symlinkSync(outside, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await webOf(plugins)).toContain("old_123");
+				writeFileSync(join(outside, "web.ts"), 'export default "new_456";');
+				await plugins.apply([noPages], context);
+				expect(await webOf(plugins)).toContain("old_123");
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("rebuilds a facet whose shared input another facet already read anew (Astra, round 3, must 2)", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			const dir = await writePlugin(root, "a", "@test/a", {
+				"web.ts": 'export { v as default } from "./common.ts";',
+				"worker.ts": 'export { v as default } from "./common.ts";',
+				"common.ts": 'export const v = "old_123";',
+			});
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: {
+						web: { platform: "browser", hostPackages: [] },
+						worker: { platform: "node", hostPackages: [] },
+					},
+					onError: () => {},
+				},
+				context,
+			);
+			try {
+				expect(await webOf(plugins)).toContain("old_123");
+				writeFileSync(join(dir, "common.ts"), 'export const v = "new_456";');
+				const worker = (await plugins.scripts("worker", context))[0]!.built;
+				expect(worker.kind === "script" && worker.source).toContain("new_456");
+				await plugins.apply([{ ...noPages, kinds: ["web", "worker"] }], context);
+				expect(await webOf(plugins)).toContain("new_456");
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("rediscovers a root's plugin link renamed over by another of the same name (Astra, round 3, must 4)", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			const outside = await tempRoot();
+			const one = await writePlugin(outside, "one", "@test/a", { "web.ts": 'export default "old_123";' });
+			const two = await writePlugin(outside, "two", "@test/a", { "web.ts": 'export default "new_456";' });
+			symlinkSync(one, join(root, "plugin"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await webOf(plugins)).toContain("old_123");
+				symlinkSync(two, join(outside, "link"), "dir");
+				renameSync(join(outside, "link"), join(root, "plugin"));
+				await plugins.apply([noPages], context);
+				expect(await webOf(plugins)).toContain("new_456");
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("runs no rollout step once closed while its build ran (Astra, round 3, must 5)", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "a", "@test/a", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		await plugins.scripts("web", context);
+		await writeFile(join(dir, "web.ts"), "export default 2;");
+		let ran = 0;
+		const counting: RolloutStep = {
+			...noPages,
+			reload: async () => {
+				ran++;
+				return { hosts: [] };
+			},
+		};
+		holdRead(join(dir, "web.ts"));
+		try {
+			const applied = plugins.apply([counting], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(ran).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+
+	it("runs no rollout step once closed while its sweep looked (Astra, round 3, must 5)", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", "@test/a", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		await plugins.scripts("web", context);
+		const gate = statGate(root);
+		let ran = 0;
+		const counting: RolloutStep = {
+			...noPages,
+			reload: async () => {
+				ran++;
+				return { hosts: [] };
+			},
+		};
+		try {
+			const applied = plugins.apply([counting], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await gate.entered;
+			plugins.close();
+			expect(await Promise.race([applied, new Promise((resolve) => setTimeout(() => resolve("held"), 150))])).toBe(
+				"settled",
+			);
+			gate.release();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(ran).toBe(0);
+		} finally {
+			gate.release();
+			plugins.close();
+		}
 	});
 });
 

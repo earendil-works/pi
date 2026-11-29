@@ -74,6 +74,8 @@ export type Fleet = {
 export async function fleet(
 	options: {
 		readonly entry?: string;
+		/** The workers' `baseDir` (none by default: a temporary directory). */
+		readonly baseDir?: string;
 		readonly idleMs?: number;
 		readonly heartbeat?: { readonly ping?: number; readonly close?: number };
 		readonly start?: (address: { readonly key: string }, context: Context) => Promise<JsonValue>;
@@ -122,6 +124,7 @@ export async function fleet(
 		{
 			kind: "worker",
 			entry: options.entry ?? ENTRY,
+			...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
 			execArgv: ["--conditions=source", "--experimental-strip-types", "--no-warnings"],
 			authorize: options.authorize ?? (() => true),
 			...(options.admit === undefined ? {} : { admit: options.admit }),

@@ -44,7 +44,7 @@ export {
 	type RegisteredScript,
 	registeredSource,
 } from "./registered.ts";
-export { type ScriptEntry, ScriptSet, type ScriptsContract, TuiScripts, WebScripts } from "./scripts.ts";
+export { type ScriptEntry, ScriptSet, type ScriptsContract, ScriptsState, TuiScripts, WebScripts } from "./scripts.ts";
 export { ThemeChoice, themeChoiceFacet } from "./theme-choice.ts";
 export {
 	activeTheme,

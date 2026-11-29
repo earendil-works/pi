@@ -291,6 +291,25 @@ describe('the worker base (decision "Workers start from the base code the server
 	});
 });
 
+describe("the close and baseDir (ERNDL-1294 round 1, must 7: a guard)", () => {
+	it("a route closing after its workers closed never touches a later fleet's baseDir (Astra 2)", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "chord-workers-fleets-"));
+		const baseDir = join(dir, "bases");
+		const a = await fleet({ baseDir });
+		(await a.server.get(Notes, { id: "S1" }, context)).release();
+		await a.workers.close(context);
+		const b = await fleet({ baseDir });
+		const held = await b.server.get(Notes, { id: "S1" }, context);
+		const file = join(baseDir, "worker.mjs");
+		expect(existsSync(file)).toBe(true);
+		await a.server.close(context);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(existsSync(file)).toBe(true);
+		held.release();
+		await rm(dir, { recursive: true, force: true });
+	});
+});
+
 describe("failures stay until retry or a rollout (R2)", () => {
 	it("a start that throws fails the address: holders fail waiting with it, a new hold forks nothing; retry starts it", async () => {
 		let fail = true;
