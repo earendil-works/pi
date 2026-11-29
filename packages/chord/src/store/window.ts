@@ -9,7 +9,7 @@
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { type ChordMetrics, chordMetrics } from "../telemetry.ts";
-import type { Keeper, KeptFiling, ReadExecutor, ReadRun, Refreshed } from "./read.ts";
+import type { Keeper, KeptFiling, ReadExecutor, ReadRun, Refreshed, RunAt } from "./read.ts";
 import type { KeyView } from "./read-index.ts";
 import {
 	type Bounds,
@@ -133,13 +133,23 @@ export class Window implements Keeper {
 		this.#mores++;
 	}
 
+	/** How many `more` requests it was asked, those its list had asked of the same read before it included. */
+	get requested(): number {
+		return this.#mores;
+	}
+
 	/**
 	 * Whether it was asked for more than its last good adopted run took. A window without an end has nothing behind
 	 * it: whatever it is asked is taken (no load, no run for it).
 	 */
 	get asked(): boolean {
+		return this.askedUpTo(this.#mores);
+	}
+
+	/** Whether its requests up to the `upTo`-th ask for more than its last good adopted run took (a load's, `RunAt`). */
+	askedUpTo(upTo: number): boolean {
 		const stood = this.#stood;
-		return stood !== undefined && stood.end !== undefined && stood.mores < this.#mores;
+		return stood !== undefined && stood.end !== undefined && stood.mores < upTo;
 	}
 
 	/** How many `more` requests its good adopted runs took: all of them while it has no end. */
@@ -167,27 +177,26 @@ export class Window implements Keeper {
 	}
 
 	/**
-	 * One run on `reader`. A load asked for more (it runs between commits, `transaction` undefined) reads only the rows
-	 * behind the adopted end, appended as one splice; any other run reads whole, from where `#before` says.
+	 * One run on `reader`. A load (in the commit queue, between commits) reads only the rows behind the adopted end for
+	 * the requests it takes (up to its `upTo`), appended as one splice; any other run reads whole, from where `#before`
+	 * says: a load of a window without rows takes its requests up to `upTo`, a first load or a commit's run all of them.
 	 */
-	async fetch(
-		reader: ReadExecutor,
-		metrics: ChordMetrics,
-		transaction: SqliteExecutor | undefined,
-	): Promise<WindowRun> {
+	async fetch(reader: ReadExecutor, metrics: ChordMetrics, at: RunAt): Promise<WindowRun> {
 		const plan = this.#plan;
 		const { first } = this.#what;
 		const adopted = this.#rows;
-		if (transaction === undefined && adopted !== undefined && this.asked) {
+		if (at.kind === "load" && adopted !== undefined && this.askedUpTo(at.upTo)) {
 			const base = adopted.rows;
-			const { behind, state } = await loadBehind(plan, first, this.#stood!, this.#mores, reader, metrics);
+			const { behind, state } = await loadBehind(plan, first, this.#stood!, at.upTo, reader, metrics);
 			const ids = identities(plan, behind);
 			const splices =
 				behind.length === 0 ? NO_SPLICES : [{ at: base.length, removed: NO_ROWS, inserted: behind, ids }];
 			const rows = spliced(base, splices, () => behind);
 			return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
 		}
-		const { rows, state } = await runWindow(plan, first, this.#before(transaction), this.#mores, reader, metrics);
+		const before = this.#before(at.kind === "step" ? at.transaction : undefined);
+		const mores = at.kind === "load" ? at.upTo : this.#mores;
+		const { rows, state } = await runWindow(plan, first, before, mores, reader, metrics);
 		const ids = identities(plan, rows);
 		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows, ids), ids } };
 	}

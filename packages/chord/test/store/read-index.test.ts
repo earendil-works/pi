@@ -733,7 +733,10 @@ describe("a list window's keys (D61)", () => {
 		const step = {} as never;
 		const first = splicing([row(3), row(2), row(1)], [2], []);
 		read.ran(step, first);
-		const second = await read.fetch(reader([row(3), row(1)]), BACKGROUND_CONTEXT, step);
+		const second = await read.fetch(reader([row(3), row(1)]), BACKGROUND_CONTEXT, {
+			kind: "step",
+			transaction: step,
+		});
 		read.ran(step, second);
 		read.adopt(first);
 		read.adopt(second);
@@ -749,7 +752,7 @@ describe("a list window's keys (D61)", () => {
 		read.ran(step, first);
 		const failed = { kind: "failed", error: new Error("step 2") } as const;
 		read.ran(step, failed);
-		const third = await read.fetch(reader([row(3), row(1)]), BACKGROUND_CONTEXT, step);
+		const third = await read.fetch(reader([row(3), row(1)]), BACKGROUND_CONTEXT, { kind: "step", transaction: step });
 		read.ran(step, third);
 		read.adopt(first);
 		read.adopt(failed);
@@ -765,7 +768,10 @@ describe("a list window's keys (D61)", () => {
 		const first = splicing([row(3), row(2), row(1)], [2], []);
 		read.ran(step, first);
 		// The later step put row 2 back: its whole run holds it.
-		const second = await read.fetch(reader([row(3), row(2), row(1)]), BACKGROUND_CONTEXT, step);
+		const second = await read.fetch(reader([row(3), row(2), row(1)]), BACKGROUND_CONTEXT, {
+			kind: "step",
+			transaction: step,
+		});
 		read.ran(step, second);
 		read.adopt(first);
 		expect(await filed(2)).toEqual([2]);

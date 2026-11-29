@@ -512,7 +512,7 @@ describe("arguments that follow a value", () => {
 		let first = true;
 		Read.prototype.fetch = async function (this: Read, ...args) {
 			const run = await fetch.apply(this, args);
-			if (!first || this.what.kind !== "window" || args[2] !== undefined) return run;
+			if (!first || this.what.kind !== "window" || args[2]?.kind === "step") return run;
 			first = false;
 			loading.resolve();
 			await load.promise;
@@ -1045,7 +1045,7 @@ describe("more", () => {
 		};
 		read!.fetch = async (...args) => {
 			const run = await fetch(...args);
-			if (args[2] !== undefined) return run;
+			if (args[2]?.kind === "step") return run;
 			read!.fetch = fetch;
 			healing.resolve();
 			await release.promise;
@@ -1126,7 +1126,7 @@ describe("more", () => {
 		const fetch = Read.prototype.fetch;
 		const release = Promise.withResolvers<void>();
 		Read.prototype.fetch = async function (this: Read, ...args) {
-			if (this.what.kind !== "window" || args[2] !== undefined) return fetch.apply(this, args);
+			if (this.what.kind !== "window" || args[2]?.kind === "step") return fetch.apply(this, args);
 			Read.prototype.fetch = fetch;
 			await release.promise;
 			return { kind: "failed", error: new Error("the new target's first run") };
@@ -1156,7 +1156,7 @@ describe("more", () => {
 		const deliver = Promise.withResolvers<void>();
 		read!.fetch = async (...args) => {
 			const run = await fetch(...args);
-			if (args[2] !== undefined) return run;
+			if (args[2]?.kind === "step") return run;
 			read!.fetch = fetch;
 			read_.resolve();
 			await deliver.promise;
@@ -1712,7 +1712,7 @@ describe("the commit queue", () => {
 			const touched = rows.touch({ id: 10, at: 11 }, context);
 			await queued.promise;
 			Read.prototype.fetch = async function (this: Read, ...args) {
-				if (this.what.kind === "window") fetched.push(args[2] === undefined ? "load" : "step");
+				if (this.what.kind === "window") fetched.push(args[2]?.kind === "step" ? "step" : "load");
 				return fetch.apply(this, args);
 			};
 			await screen.show("b", context);
@@ -1961,6 +1961,203 @@ describe("requests across windows", () => {
 	});
 });
 
+describe("page requests in the commit queue", () => {
+	/** Resolves once the store queued its next commit (the commit's place in the queue is taken). */
+	const nextCommitQueued = (store: ChordStore) => {
+		const commit = store.commit.bind(store);
+		const queued = Promise.withResolvers<void>();
+		store.commit = (...args) => {
+			store.commit = commit;
+			const committed = commit(...args);
+			queued.resolve();
+			return committed;
+		};
+		return queued.promise;
+	};
+
+	/** Counts the loads (a window's runs in the commit queue) that read, until `stop`. */
+	const countLoads = () => {
+		const fetch = Read.prototype.fetch;
+		const counted = { loads: 0, stop: () => {} };
+		Read.prototype.fetch = function (this: Read, ...args) {
+			if (args[2]?.kind === "load") counted.loads++;
+			return fetch.apply(this, args);
+		};
+		counted.stop = () => {
+			Read.prototype.fetch = fetch;
+		};
+		return counted;
+	};
+
+	// Round 8 (Astra M1): the load queued for the first `more` took the second one too, though a delete was queued
+	// between them; it read the second page before the delete (the list kept 3 and lost 2).
+	it("a more asked after a delete was queued behind a waiting load takes its page after the delete", async () => {
+		const { screen, rows, store, close } = await hosted(2, 8);
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			const first = screen.more(context);
+			await flushed();
+			const queued = nextCommitQueued(store);
+			const deletion = rows.drop(4, context);
+			await queued;
+			const second = screen.more(context);
+			await flushed();
+			await parts.return?.(undefined);
+			await Promise.all([first, deletion, second]);
+			// The first page read [6, 5] before the delete; the second, after it, [3, 2].
+			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5, 3, 2]);
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 8 (Astra M1): a `more` asked while the first load read queued nothing; the delete queued after it came
+	// first, and the commit's run read the second page after the delete (an extra row 2).
+	it("a more asked while a load reads takes its page before a delete queued after it", async () => {
+		const { screen, rows, store, close } = await hosted(2, 8);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const fetch = read!.fetch.bind(read);
+		const reading = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		read!.fetch = async (...args) => {
+			read!.fetch = fetch;
+			const run = await fetch(...args);
+			reading.resolve();
+			await release.promise;
+			return run;
+		};
+		try {
+			const first = screen.more(context);
+			await reading.promise;
+			const second = screen.more(context);
+			await flushed();
+			const queued = nextCommitQueued(store);
+			const deletion = rows.drop(4, context);
+			await queued;
+			release.resolve();
+			await Promise.all([first, second, deletion]);
+			// The second page [4, 3] was read before the delete, which then took 4 out.
+			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5, 3]);
+		} finally {
+			release.resolve();
+			await close();
+		}
+	});
+
+	it("two calls with nothing queued between them share one load", async () => {
+		const { screen, store, close } = await hosted(2, 8);
+		const parts = store.export(context);
+		const counted = countLoads();
+		try {
+			await parts.next();
+			const first = screen.more(context);
+			await flushed();
+			const second = screen.more(context);
+			await flushed();
+			await parts.return?.(undefined);
+			await Promise.all([first, second]);
+			expect([ids(screen.list.value), counted.loads]).toEqual([[8, 7, 6, 5, 4, 3], 1]);
+		} finally {
+			counted.stop();
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// D77: anything queued after a waiting load closes it to later requests: the request after it gets a load of its
+	// own behind that entry. After a commit, the commit's run takes it (the first test here); after an export or an
+	// outbox switch its own load does. (Series and replays close it too: store.test.ts.)
+	const between: [string, (store: ChordStore) => Promise<unknown>][] = [
+		["an outbox switch", async (store) => store.setOutbox(true, context)],
+		[
+			"another export",
+			async (store) => {
+				const parts = store.export(context);
+				return parts.next().then(() => parts.return?.(undefined));
+			},
+		],
+	];
+	for (const [what, enqueue] of between) {
+		it(`a more asked after ${what} was queued behind a waiting load gets a load of its own`, async () => {
+			const { screen, store, close } = await hosted(2, 8);
+			const parts = store.export(context);
+			const counted = countLoads();
+			try {
+				await parts.next();
+				const first = screen.more(context);
+				await flushed();
+				const queued = enqueue(store);
+				await flushed();
+				const second = screen.more(context);
+				await flushed();
+				await parts.return?.(undefined);
+				await Promise.all([first, queued, second]);
+				expect([ids(screen.list.value), counted.loads]).toEqual([[8, 7, 6, 5, 4, 3], 2]);
+			} finally {
+				counted.stop();
+				await parts.return?.(undefined);
+				await close();
+			}
+		});
+	}
+
+	// Round 8 (Astra M2): a `more` asked from the failure call while the failed load had not returned joined it and
+	// queued nothing: it never settled.
+	it("a more asked from the watch's failure call gets a load of its own, which loads the failed page too", async () => {
+		const { screen, store, close } = await hosted(2, 8);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const fetch = read!.fetch.bind(read);
+		let runs = 0;
+		read!.fetch = async (...args) =>
+			++runs === 1 ? { kind: "failed", error: new Error("one bad run") } : fetch(...args);
+		const watch = await screen.list.watch(context);
+		const retried = Promise.withResolvers<void>();
+		watch.start(async (call) => {
+			if (call.kind !== "failed") return;
+			await screen.more(context);
+			retried.resolve();
+		});
+		try {
+			await expect(screen.more(context)).rejects.toThrow("one bad run");
+			await retried.promise;
+			expect([ids(screen.list.value), runs]).toEqual([[8, 7, 6, 5, 4, 3], 2]);
+		} finally {
+			watch.stop();
+			await close();
+		}
+	});
+
+	it("keeps no closed window through the loads it queued behind an export", async () => {
+		const { screen, rows, store, close } = await hosted(2, 8);
+		await rows.write([{ put: { id: 20, group: "b", touched: 20 } }], context);
+		const windows = instancesOf(ListWindow, "more");
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			const asked = [screen.more(context)];
+			await flushed();
+			const queued = nextCommitQueued(store);
+			const touched = rows.touch({ id: 1, at: 0 }, context);
+			await queued;
+			asked.push(screen.more(context));
+			await flushed();
+			// Two loads wait behind the export; the switch closes their window.
+			await screen.show("b", context);
+			await Promise.all(asked);
+			// Both calls were the closed window's.
+			expect(windows.map((window) => window.deref())).toEqual([windows[0]!.deref(), windows[0]!.deref()]);
+			await expectCollected(...windows);
+			await parts.return?.(undefined);
+			await touched;
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+});
+
 describe("host data", () => {
 	const Labels = defineTable("labels", {
 		version: 1,
@@ -2084,7 +2281,12 @@ describe("host data", () => {
 			await store.maintain((db) => db.exec("DROP TRIGGER refuse"));
 			expect([store.lastSeq, view.list.value.rows]).toEqual([seq, []]);
 			const table = "app.labels:labels";
-			const change = { table, kind: "delete" as const, key: { session: into.key, label: "one" }, assigned: undefined };
+			const change = {
+				table,
+				kind: "delete" as const,
+				key: { session: into.key, label: "one" },
+				assigned: undefined,
+			};
 			const candidates = await store.reads.candidates([table], [change], {} as never);
 			expect(candidates.has(read!)).toBe(false);
 			expect(read!.kept()?.map((keys) => [...keys.keys()])).toEqual([[]]);
@@ -2187,10 +2389,15 @@ describe("the frame of a followed commit", () => {
 describe("what a failed list keeps", () => {
 	// Round 7 (Astra M5): the value's baseline (the window it was made from, its rows) stayed after the window closed:
 	// refused arguments kept the closed window, a replacement that failed kept the retired provider's query.
-	it("keeps no closed window after refused arguments, only its last value's failure", async () => {
+	// Round 8 (Astra, should): the decoder's rows are the window's stored rows; a list that kept its decoding kept them
+	// after the window went.
+	it("keeps no closed window after refused arguments, nor its rows, only its last value's failure", async () => {
 		const windows = instancesOf(ListWindow, "open");
 		const { screen, store, close } = await hosted(2, 6);
 		const old = windows.at(-1)!;
+		/** A stored row of `window`: taken here, so nothing of the test's frame holds it. */
+		const storedRow = (window: WeakRef<ListWindow>) => new WeakRef(window.deref()!.rows()[0]!);
+		const row = storedRow(old);
 		const parts = store.export(context);
 		try {
 			await parts.next();
@@ -2198,7 +2405,7 @@ describe("what a failed list keeps", () => {
 			await flushed();
 			await screen.show("refused", context);
 			expect(await outcome).toMatch(/args/);
-			await expectCollected(old);
+			await expectCollected(old, row);
 			expect(() => screen.list.value).toThrow(/args/);
 		} finally {
 			await parts.return?.(undefined);

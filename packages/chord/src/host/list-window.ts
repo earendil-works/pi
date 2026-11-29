@@ -43,8 +43,6 @@ export class ListWindow {
 	#rows: readonly StoredRead[] | undefined;
 	#end: Position | undefined;
 	#failure: { readonly error: unknown } | undefined;
-	/** Set while a load runs (`#load`): a request or an adoption meanwhile loads again after it, not beside it. */
-	#loading = false;
 
 	constructor(
 		site: ReadSite,
@@ -112,37 +110,17 @@ export class ListWindow {
 	}
 
 	/**
-	 * Asks for `first` rows behind the end: the next run takes the request, a load now or a commit's run. Its list
-	 * learns that it was taken from `took` once a run with it is adopted.
+	 * Asks for `first` rows behind the end: a load in the commit queue at the point it is asked takes the request, or a
+	 * commit's run before it (`OpenRead.more`). Its list learns that it was taken from `took` once a run with it is
+	 * adopted.
 	 */
 	more(): void {
-		this.#read?.more();
-		void this.#load();
+		this.#read?.more(this.#loads);
 	}
 
 	/** Closes its query (no commit runs it again; its loads are aborted). */
 	close(): void {
 		this.#query.close();
-	}
-
-	/**
-	 * Loads while a request is not taken (each load runs between commits, so only a registration that changed in
-	 * between drops one, and a request asked during a load is taken by the next). It stops at a failed run (the next
-	 * commit's run heals the window and takes the request), while a table it reads is held (its rebound successor
-	 * takes the request) and once closed.
-	 */
-	async #load(): Promise<void> {
-		const read = this.#read;
-		if (this.#loading || read === undefined) return;
-		this.#loading = true;
-		try {
-			while (read.asked && !read.held && !this.retired) {
-				const run = await read.extend(this.#loads);
-				if (run?.kind === "failed") return;
-			}
-		} finally {
-			this.#loading = false;
-		}
 	}
 
 	#adopt(run: ReadRun): void {
@@ -155,6 +133,6 @@ export class ListWindow {
 		} else this.#failure = { error: outcome.error };
 		this.#owner.adopted(outcome.kind === "window" ? outcome.change : undefined);
 		// A request asked while this run read (a `more` asked of a window still opening): loaded after it.
-		if (outcome.kind === "window" && this.#read?.asked === true) void this.#load();
+		if (outcome.kind === "window") this.#read?.loadAsked(this.#loads);
 	}
 }

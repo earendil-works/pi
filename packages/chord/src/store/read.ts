@@ -90,8 +90,8 @@ export interface Keeper {
 	readonly kind: "ranged" | "window";
 	/** The keys the commit index files the read by; `undefined`: no write can be ruled out. */
 	kept(): readonly KeyView[] | undefined;
-	/** One run on `reader`, counted; `transaction`: the commit step's it runs in. A backend error throws. */
-	fetch(reader: ReadExecutor, metrics: ChordMetrics, transaction: SqliteExecutor | undefined): Promise<ReadRun>;
+	/** One run on `reader`, counted, where `at` says. A backend error throws. */
+	fetch(reader: ReadExecutor, metrics: ChordMetrics, at: RunAt): Promise<ReadRun>;
 	/** What a commit step's `changes` make of it: its new run, nothing, or that its read must run. Never throws. */
 	refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed>;
 	/** A step's run, kept for the later steps of its group (in `transaction`) until it is adopted. */
@@ -101,6 +101,19 @@ export interface Keeper {
 	/** Takes `run` as its state. */
 	adopt(run: ReadRun): void;
 }
+
+/**
+ * Where a run reads: between commits (a first load, outside the commit queue), in a window's load in the commit queue
+ * (`upTo`: it takes the `more` requests asked of its window up to that count, design §11), or in a commit step's backend
+ * transaction (a window starts from its group's run in it).
+ */
+export type RunAt =
+	| { readonly kind: "between" }
+	| { readonly kind: "load"; readonly upTo: number }
+	| { readonly kind: "step"; readonly transaction: SqliteExecutor };
+
+/** A run between commits, outside the queue. */
+export const BETWEEN: RunAt = { kind: "between" };
 
 /**
  * What a keeper's refresh gives: a run (a window's follow: its rows changed by splices, or its failure), `unchanged`
@@ -178,20 +191,20 @@ export class Read implements KeptFiling {
 	/** Runs the read inside a commit step, after its writes: the run, or the failure; it never throws. */
 	async run(step: Step, context: Context): Promise<ReadRun> {
 		try {
-			return await this.fetch(step, context, step.executor);
+			return await this.fetch(step, context, { kind: "step", transaction: step.executor });
 		} catch (error) {
 			return { kind: "failed", error };
 		}
 	}
 
 	/**
-	 * One run on `reader`, counted where it happens; a backend error throws (the store's guarded read takes it).
-	 * `transaction`: the commit step's backend transaction it runs in (a window starts from its group's run in it).
+	 * One run on `reader`, counted where it happens, where `at` says (between commits unless said); a backend error
+	 * throws (the store's guarded read takes it).
 	 */
-	fetch(reader: ReadExecutor, context: Context, transaction?: SqliteExecutor): Promise<ReadRun> {
+	fetch(reader: ReadExecutor, context: Context, at: RunAt = BETWEEN): Promise<ReadRun> {
 		const metrics = chordMetrics(context.telemetry.metrics);
 		metrics.counter("chord.query.runs").add(1);
-		return this.keeper.fetch(reader, metrics, transaction);
+		return this.keeper.fetch(reader, metrics, at);
 	}
 
 	/** Its run after a commit step's `changes`: skip-tested, or a window's follow; `undefined` when unchanged. */

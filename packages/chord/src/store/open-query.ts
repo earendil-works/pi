@@ -8,10 +8,10 @@
 import type { Context } from "../context/index.ts";
 import type { Batch } from "../state/internal.ts";
 import type { Query } from "./query.ts";
-import { Read, type ReadKind, type ReadRun, type ReadSink, type RunSink } from "./read.ts";
+import { BETWEEN, Read, type ReadKind, type ReadRun, type ReadSink, type RunAt, type RunSink } from "./read.ts";
 import { type Projection, ReadPlan, type ShapeSlot } from "./read-plan.ts";
 import { setsOf } from "./reads.ts";
-import type { ChordStore } from "./store.ts";
+import type { ChordStore, QueuedWork } from "./store.ts";
 
 /** What an open query reads: a query of the table named `table`, and the columns its mapping gets. */
 export type QuerySpec = {
@@ -134,8 +134,10 @@ export class OpenRead implements RunSink {
 	#read: Read | undefined;
 	/** The last registered read while its plan does not compile: the next one takes over its window's progress. */
 	#last: Read | undefined;
-	/** Its window's `extend` waiting for or in its turn, until it settled or the read closed. */
-	#turn: ExtendTurn | undefined;
+	/** Its window's loads waiting for or in their turn, until each settled or the read closed. */
+	readonly #turns = new Set<LoadTurn>();
+	/** The load it queued last and its place in the queue, while later requests may join it: its turn has not come. */
+	#joinable: { readonly turn: LoadTurn; readonly queued: QueuedWork<void> } | undefined;
 	#closed: boolean;
 	/** Counts its adoptions and registrations: a first run that either overtook is dropped. */
 	#generation = 0;
@@ -189,14 +191,27 @@ export class OpenRead implements RunSink {
 		this.#sink.adopt(run);
 	}
 
-	/** A window takes one page more behind its end at its next run. */
-	more(): void {
-		this.#read?.window?.more();
+	/**
+	 * A window's `more`: one page more behind its end, taken by a load in the commit queue at the point it is asked
+	 * (design §11). The load queued last takes it while nothing was queued after that load and its turn has not come;
+	 * else a load of its own is queued now. A commit before that load which runs the window takes it too.
+	 */
+	more(context: Context): void {
+		const window = this.#read?.window;
+		if (window === undefined) return;
+		window.more();
+		this.#queue(window.requested, context);
 	}
 
-	/** Whether its window was asked for more than its last good adopted run took. */
-	get asked(): boolean {
-		return this.#read?.window?.asked === true;
+	/**
+	 * Loads the requests its window was asked and no run or queued load takes: asked while its first load read (that
+	 * run took the requests asked before it read).
+	 */
+	loadAsked(context: Context): void {
+		const window = this.#read?.window;
+		if (window === undefined || !window.asked) return;
+		for (const turn of this.#turns) if (turn.upTo >= window.requested) return;
+		this.#queue(window.requested, context);
 	}
 
 	/** How many `more` requests its window's good adopted runs took (across its registrations). */
@@ -228,45 +243,54 @@ export class OpenRead implements RunSink {
 			return failed;
 		}
 		if (this.held) return undefined;
-		return this.#run(context);
+		return this.#run(BETWEEN, context);
 	}
 
 	/**
-	 * A window's load of the requests its runs have not taken, in the commit queue, between commits: it reads only the
-	 * rows behind the end, so the rows it extends must be the database's, and no commit's adoption may come between its
-	 * read and its own (a delete behind the end is no candidate of the window). `undefined` (nothing read) when the
-	 * commits before it took them all.
+	 * Queues a load of its window's requests up to `upTo`, or lets the load it queued last take them while it may.
+	 * Nothing when it is closed or a table it reads is held (its rebound successor's runs take the requests).
 	 */
-	extend(context: Context): Promise<ReadRun | undefined> {
-		if (this.#closed || this.held) return Promise.resolve(undefined);
-		// The queued work holds its read only through its turn, which `close` empties and settles: a closed window's turn
-		// still waiting behind an export keeps neither the window nor its rows, nor its context, and its waiter goes on.
-		const turn: ExtendTurn = { read: this, context, done: Promise.withResolvers() };
-		this.#turn = turn;
-		this.#query.site.store
-			.inLine(async () => {
-				const { read, context: under } = turn;
-				turn.done.resolve(read === undefined ? undefined : await read.#extended(turn, under!));
-			})
-			.catch((error: unknown) => turn.done.reject(error));
-		return turn.done.promise;
+	#queue(upTo: number, context: Context): void {
+		const joinable = this.#joinable;
+		if (joinable?.queued.last === true) {
+			joinable.turn.upTo = upTo;
+			return;
+		}
+		if (this.#closed || this.held) return;
+		// The queued work holds its read only through the turn, which `close` empties: a closed window's load still
+		// waiting behind an export keeps neither the window nor its rows, nor its context.
+		const turn: LoadTurn = { read: this, context, upTo };
+		this.#turns.add(turn);
+		const queued = this.#query.site.store.inLine(async () => {
+			const { read, context: under } = turn;
+			if (read !== undefined) await read.#load(turn, under!);
+		});
+		this.#joinable = { turn, queued };
 	}
 
-	/** `turn`'s run, at its turn: only while its window still asks for more than its runs took. */
-	async #extended(turn: ExtendTurn, context: Context): Promise<ReadRun | undefined> {
-		const run = this.#read?.window?.asked === true ? await this.#run(context) : undefined;
-		if (this.#turn === turn) this.#turn = undefined;
-		return run;
+	/**
+	 * `turn`'s load, at its turn, between commits: it reads only the rows behind the end, so the rows it extends are the
+	 * database's and no commit's adoption comes between its read and its own; nothing when the commits before it took
+	 * its requests. A load overtaken (a registration, or a first load's adoption, between its read and its adoption)
+	 * whose requests are still not taken is queued again; a failed one is not (the next commit's run heals the window).
+	 */
+	async #load(turn: LoadTurn, context: Context): Promise<void> {
+		if (this.#joinable?.turn === turn) this.#joinable = undefined;
+		const window = this.#read?.window;
+		const at: RunAt = { kind: "load", upTo: turn.upTo };
+		const run = window?.askedUpTo(turn.upTo) === true ? await this.#run(at, context) : undefined;
+		this.#turns.delete(turn);
+		if (run === undefined && this.#read?.window?.askedUpTo(turn.upTo) === true) this.#queue(turn.upTo, context);
 	}
 
 	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
-	async #run(context: Context): Promise<ReadRun | undefined> {
+	async #run(at: RunAt, context: Context): Promise<ReadRun | undefined> {
 		const read = this.#read;
 		if (read === undefined || this.held) return undefined;
 		const { site } = this.#query;
 		const generation = this.#generation;
 		const run = await site.store
-			.read((executor) => read.fetch(executor, context), context)
+			.read((executor) => read.fetch(executor, context, at), context)
 			.catch((error: unknown): ReadRun => ({ kind: "failed", error }));
 		if (this.#generation !== generation) return undefined;
 		site.batch.within(() => read.adopt(run), context);
@@ -282,21 +306,18 @@ export class OpenRead implements RunSink {
 		this.#read = undefined;
 		this.#last = undefined;
 		this.#query.forget(this);
-		const turn = this.#turn;
-		this.#turn = undefined;
-		if (turn === undefined) return;
-		turn.read = undefined;
-		turn.context = undefined;
-		turn.done.resolve(undefined);
+		for (const turn of this.#turns) {
+			turn.read = undefined;
+			turn.context = undefined;
+		}
+		this.#turns.clear();
+		this.#joinable = undefined;
 	}
 }
 
 /**
- * A window's `extend` waiting for its turn in the commit queue: its read and context until it ran or its read closed
- * (`undefined` then: the turn does nothing), and what its caller awaits.
+ * A window's load waiting for or in its turn in the commit queue (`OpenRead.more`): its read and context until it ran or
+ * its read closed (`undefined` then: the turn does nothing), the requests it takes (its window's up to `upTo`, raised
+ * while later requests join it).
  */
-type ExtendTurn = {
-	read: OpenRead | undefined;
-	context: Context | undefined;
-	readonly done: PromiseWithResolvers<ReadRun | undefined>;
-};
+type LoadTurn = { read: OpenRead | undefined; context: Context | undefined; upTo: number };

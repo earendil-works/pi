@@ -3880,7 +3880,14 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   at the call (two calls at once share one load); within a splice the most rows that keep their order stay where they
   stand (their own diffs, none when unchanged) and the rest are splices; a failed or switched list lets go of its
   window's rows and query; what a read keeps is one interface (`Keeper`: `Ranged` for ranges and counts, `Window`);
-  the follow's two thresholds stay, measured (a keyed lookup costs what 3 to 6 rows of a run do).
+  the follow's two thresholds stay, measured (a keyed lookup costs what 3 to 6 rows of a run do). Round 9 (review round 8; main
+  session for the owner, D77): a request's place among the writes is its call. A load in the commit queue takes the
+  requests asked while it was the last thing queued and its turn had not come; a request asked after anything was
+  queued behind it (a commit, a series, an export, a replay, an outbox switch, another load), or after its turn came,
+  queues a load of its own then (`ChordStore.inLine` says whether its work is still last: one field write per
+  enqueue). Ownership stays decided at the call, and two calls with nothing queued between them share one load and one
+  frame; a load that failed is not retried, a request asked after the failure gets its own load. A refused or
+  rolled-back host data change lets go of its runs.
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

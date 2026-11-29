@@ -1243,10 +1243,49 @@ describe("a turn in line", () => {
 		const held = holdNextCommit(store);
 		const blocker = store.commit([], { admit: () => true, adopt: () => {} }, context);
 		await held.entered;
-		const queued = [commit("A"), store.inLine(async () => void events.push("turn")), commit("B")];
+		const queued = [commit("A"), store.inLine(async () => void events.push("turn")).done, commit("B")];
 		held.release();
 		await Promise.all([blocker, ...queued]);
 		expect(events).toEqual(["step A", "adopt A", "turn", "step B", "adopt B"]);
+		await store.close(context);
+	});
+	// D77 (ERNDL-1177 round 8): a list's load takes the requests asked while it was the last thing queued; anything
+	// queued after it closes it to later requests.
+	it("is the last thing queued until a commit, a series, an export, a replay, an outbox switch or a turn follows it", async () => {
+		const store = await memoryStore();
+		const after: [string, () => Promise<unknown>][] = [
+			["a commit", () => store.commit([], { admit: () => true, adopt: () => {} }, context)],
+			["a series", () => store.commitSeries([], () => {}, context)],
+			[
+				"an export",
+				async () => {
+					const parts = store.export(context);
+					await parts.next();
+					await parts.return?.(undefined);
+				},
+			],
+			[
+				"a replay (refused)",
+				() =>
+					store
+						.replay(
+							async () => Promise.reject(new Error("refused")),
+							() => false,
+						)
+						.catch(() => {}),
+			],
+			["an outbox switch", () => store.setOutbox(true, context)],
+			["another turn", () => store.inLine(async () => {}).done],
+		];
+		const closed: string[] = [];
+		for (const [what, queue] of after) {
+			const work = store.inLine(async () => {});
+			expect(work.last).toBe(true);
+			await queue();
+			if (!work.last) closed.push(what);
+			await work.done;
+		}
+		expect(closed).toEqual(after.map(([what]) => what));
 		await store.close(context);
 	});
 });
