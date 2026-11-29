@@ -383,4 +383,31 @@ describe("a window's read registered anew", () => {
 			query.close();
 		}
 	});
+
+	// Round 10 (Opus S2): the new registration's window takes its predecessor's requests and end: a run of it reads
+	// through the end the window had (not a first page and its pages, which the rows put in front made shorter), and a
+	// `more` after it loads the next page.
+	it("keeps the rows its predecessor loaded and the requests it was asked", async () => {
+		const { notes, tags, commit, query, open, shown, registerAgain, settled } = await windowed();
+		open.more(context);
+		open.more(context);
+		await settled();
+		expect(shown.rows).toEqual([1, 2, 3, 4, 5, 6]);
+		// Rows in front: the end (note 6) is no whole number of pages any more.
+		await commit(notes, (c) => {
+			for (const id of [-1, 0]) c.put({ id, text: `n${id}` });
+		});
+		await commit(tags, (c) => {
+			for (const id of [-1, 0]) c.put({ note: id, tag: "red" });
+		});
+		expect(shown.rows).toEqual([-1, 0, 1, 2, 3, 4, 5, 6]);
+		registerAgain();
+		// Any commit over its tables runs the new read (it has no rows yet): through the end it had.
+		await commit(notes, (c) => c.put({ id: 9, text: "untagged" }));
+		expect(shown.rows).toEqual([-1, 0, 1, 2, 3, 4, 5, 6]);
+		open.more(context);
+		await settled();
+		expect(shown.rows).toEqual([-1, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+		query.close();
+	});
 });
