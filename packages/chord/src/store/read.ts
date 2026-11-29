@@ -81,7 +81,11 @@ export const BETWEEN: RunAt = { kind: "between" };
  * What a keeper's refresh gives: a run (a window's follow: its rows changed by splices, or its failure), `unchanged`
  * (the changes cannot have changed it), or `run` (its read runs in the step).
  */
-export type Refreshed = ReadRun | { readonly kind: "unchanged" } | { readonly kind: "run" };
+export type Refreshed = ReadRun | typeof UNCHANGED | typeof RUN;
+
+/** A refresh's two results that are no run: the changes cannot have changed the read; its read must run. */
+export const UNCHANGED = { kind: "unchanged" } as const;
+export const RUN = { kind: "run" } as const;
 
 /** Who a keeper tells when the keys it keeps change: its read, which tells the commit index. */
 export type KeptFiling = {
@@ -169,7 +173,7 @@ export class Read implements KeptFiling {
 		return this.keeper.fetch(reader, metrics, at);
 	}
 
-	/** Its run after a commit step's `changes`: skip-tested, or a window's follow; `undefined` when unchanged. */
+	/** What a commit step's `changes` make of it (its keeper's refresh): a run, unchanged, or that it must run. */
 	refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed> {
 		return this.keeper.refresh(changes, step, context);
 	}

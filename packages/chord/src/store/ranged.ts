@@ -5,7 +5,16 @@
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor } from "../sqlite/index.ts";
 import type { ChordMetrics } from "../telemetry.ts";
-import type { Keeper, KeptFiling, ReadExecutor, ReadKind, ReadRun, Refreshed } from "./read.ts";
+import {
+	type Keeper,
+	type KeptFiling,
+	type ReadExecutor,
+	type ReadKind,
+	type ReadRun,
+	type Refreshed,
+	RUN,
+	UNCHANGED,
+} from "./read.ts";
 import type { KeyView } from "./read-index.ts";
 import { identity, type Position, type Range, type ReadPlan, type StoredRead, type Use } from "./read-plan.ts";
 import { type Change, skips } from "./skip.ts";
@@ -47,10 +56,6 @@ export type KeptRows = {
 
 /** What a read keeps of an adopted run: its rows' keys, or that it counted. */
 export type Kept = KeptRows | { readonly kind: "count" };
-
-/** A range's or a count's refresh: the changes leave its result as it is, or it runs. */
-const UNCHANGED: Refreshed = { kind: "unchanged" };
-const RUN: Refreshed = { kind: "run" };
 
 /**
  * What a range's or a count's read keeps for the skip test: what it kept of its last adopted run, and of a run a commit

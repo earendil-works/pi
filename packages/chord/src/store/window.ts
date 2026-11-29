@@ -9,7 +9,16 @@
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { type ChordMetrics, chordMetrics } from "../telemetry.ts";
-import type { Keeper, KeptFiling, ReadExecutor, ReadRun, Refreshed, RunAt } from "./read.ts";
+import {
+	type Keeper,
+	type KeptFiling,
+	type ReadExecutor,
+	type ReadRun,
+	type Refreshed,
+	RUN,
+	type RunAt,
+	UNCHANGED,
+} from "./read.ts";
 import type { KeyView } from "./read-index.ts";
 import {
 	type Bounds,
@@ -85,10 +94,6 @@ type Followed =
 	  }
 	| typeof UNCHANGED
 	| typeof RUN;
-
-/** Nothing a step wrote changed the window; or it must run. Shared, as a keeper's refresh results (`Refreshed`). */
-const UNCHANGED = { kind: "unchanged" } as const;
-const RUN = { kind: "run" } as const;
 
 /**
  * A step's run not adopted yet, with the backend transaction it ran in (another transaction's is a rolled-back
@@ -208,14 +213,7 @@ export class Window implements Keeper {
 			return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
 		}
 		const before = this.#before(at.kind === "step" ? at.transaction : undefined);
-		// A step takes the requests no queued load takes (never fewer than the run it starts from took).
-		const mores =
-			at.kind === "load"
-				? at.upTo
-				: at.kind === "step"
-					? Math.max(this.#stepTakes(), before?.mores ?? 0)
-					: this.#mores;
-		const { rows, state } = await runWindow(plan, first, before, mores, reader, metrics);
+		const { rows, state } = await runWindow(plan, first, before, this.#takes(at, before), reader, metrics);
 		const ids = identities(plan, rows);
 		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows, ids), ids } };
 	}
@@ -244,6 +242,19 @@ export class Window implements Keeper {
 		const { base, splices } = followed;
 		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
 		return { kind: "window", rows, state: followed.state, change: { kind: "spliced", base, splices } };
+	}
+
+	/** How many requests a whole run at `at` takes, starting from `before`. */
+	#takes(at: RunAt, before: WindowState | undefined): number {
+		switch (at.kind) {
+			case "load":
+				return at.upTo;
+			case "step":
+				// The requests no queued load takes, never fewer than the run it starts from took.
+				return Math.max(this.#stepTakes(), before?.mores ?? 0);
+			case "between":
+				return this.#mores;
+		}
 	}
 
 	/** The requests a commit's step may take: those before the first a queued load takes, else all of them. */
