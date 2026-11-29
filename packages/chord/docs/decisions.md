@@ -1985,8 +1985,9 @@ validation and copies the v2 kernel added around Delta.
   Spec review round 2 (Fable, Opus, Astra, Sol): (Q1, recommended) holders of a failed worker get `failed { waiting }`
   with the stored error as cause and stay on the address's path: a later link of the address (Retry, a rollout) binds
   them without a re-hold; a `get` waits its `readyTimeout` meanwhile.
-  (Q2, "a") A rollout that reaches workers clears the failures from before it, then calls `RouteHandle.retry` for the
-  cleared addresses that have holders (they start with the new code and are listed in the step); an unheld one starts
+  (Q2, "a"; **changed** by "A link returned while its address is still suspended is refused": `RouteHandle.recover`,
+  so a stopped address stays stopped) A rollout that reaches workers clears the failures from before it, then calls
+  `RouteHandle.retry` for the cleared addresses that have holders (they start with the new code and are listed in the step); an unheld one starts
   at its next hold; a worker that fails during this rollout stays failed (no loop: one start per held failed address per
   rollout a person triggers).
   (Q3, "a"; refines R1) A `stop`'s suspension lasts while the address has holders; they see `failed { waiting }`
@@ -4077,6 +4078,25 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   registries of kinds) follows the same rule: by name, never by the object. Rejected: the npm dependency (the drift
   above); one shared module instance per host (a module map Chord's loader does not have; every plugin script is
   evaluated alone, old generations collected).
+
+- **A link returned while its address is still suspended is refused; a rollout recovers (ERNDL-1293; decided by the
+  main session, reversible; D47, D100):** the problem: a stop asked while an address's worker started (`suspend`
+  while its `resolve` ran) did not stop that start: the link it returned was taken, served the holders until the
+  queued stop closed it, and a starter that saw the close before its own stop counted the worker's exit a crash (p3's
+  runner; a wrap adapting the link made any inference from the close fail). The rule: when a `resolve` completes and
+  its address is still suspended (or the host closes), the route does not take the link: it calls the result's
+  `refused()`, then closes the link; holders of an address still suspended after that close wait `failed { waiting }`
+  "suspended". `refused` is how the starter learns it (a close alone is no sign: the heartbeat closes links too); it
+  is never called for a taken link. A suspension that ended before the resolve completed (a `retry`, the last
+  holder's release) takes the link as before. `RouteHandle.recover(address)` clears a failure and resolves a held,
+  unlinked address unless it is suspended: the workers component's rollout recovers instead of retrying, so it no
+  longer ends a stop's suspension (Q2 of "Slice 10's points", changed); `retry` still ends both. The workers component
+  makes a stop asked while a start runs that start's stop (its child starts, or is marked, stopping), so the refused
+  link, or a child that closes its link before it returned one (reaped after the grace), ends as the stop; it needs
+  no `refused` of its own, since that callback cannot cover the child that dies before a link is returned. A refused
+  resolve's span ends `refused`, not as an error. Options weighed: inferring the refusal from the link's close
+  (breaks under a link-adapting wrap); `refused` only at host close, no behaviour change (leaves the race); the route
+  owning the suspension with `recover` (taken), not a starter's flag that cannot see route changes.
 
 ## Still valid from `target-design.md`
 

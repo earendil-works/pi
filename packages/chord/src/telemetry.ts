@@ -257,7 +257,7 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				kind: { type: "string", required: true, description: "The host kind." },
 				address: { type: "string", required: true, description: "The address key.", cardinality: "high" },
 			},
-			endAttributes: { outcome: outcome(["linked", "failed"]) },
+			endAttributes: { outcome: outcome(["linked", "failed", "refused"]) },
 			status: { default: "ok", errorWhen: ERRORS },
 		},
 		"chord.revoke": {

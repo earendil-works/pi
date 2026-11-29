@@ -44,6 +44,10 @@ export type WorkerBehaviour = {
 	readonly fatal?: string;
 	/** `false`: never connect (the start timer). */
 	readonly connect?: boolean;
+	/** Wait this long before connecting (forked, its start not returned yet). */
+	readonly connectMs?: number;
+	/** Before connecting: close its IPC channel and block, alive (the server must reap it). */
+	readonly disconnectBeforeConnect?: boolean;
 	/** Wait this long after connecting, before the load. */
 	readonly loadMs?: number;
 	/** Never load. */

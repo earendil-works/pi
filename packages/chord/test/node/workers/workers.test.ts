@@ -24,7 +24,7 @@ import type { RolloutHost } from "../../../src/node/plugins/index.ts";
 import type { Workers } from "../../../src/node/workers/index.ts";
 import { constant } from "../../../src/state/index.ts";
 import { expectCollected, holdNextCommit, memoryStore } from "../../support.ts";
-import { Control, Reports } from "../fixtures/workers/control.ts";
+import { Control, Reports, type WorkerBehaviour } from "../fixtures/workers/control.ts";
 import { context, ENTRY, fleet, Notes, Session, type TestPrincipal, until } from "./support.ts";
 
 /** A step's hosts as `[host, what]`. */
@@ -474,6 +474,81 @@ describe("stop", () => {
 		third.release();
 	});
 
+	// ERNDL-1293: the route refuses the link a start returns while its address is still suspended; that close was taken
+	// for a lost link of a starting child, a failed start.
+	it("a stop asked before the start forked: the link the route refuses is that stop, no failure; retry starts it again", async () => {
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		let gated = true;
+		const { server, workers, errors, starts } = await fleet({
+			start: async () => {
+				if (gated) {
+					gated = false;
+					entered.resolve();
+					await gate.promise;
+				}
+				return {};
+			},
+		});
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await entered.promise;
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		gate.resolve();
+		await stopping;
+		await until(() => stateOf(workers.state.value, "S1") === undefined);
+		expect(errors).toEqual([]);
+		expect(notes.state.value).toMatchObject({
+			kind: "failed",
+			cause: { kind: "waiting", error: { message: "session|S1: suspended" } },
+		});
+		await workers.retry(Session({ id: "S1" }), context);
+		await until(() => notes.state.value.kind === "live");
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		notes.release();
+	});
+
+	it("a stop asked after the start forked, before it returned its link: the refused link is that stop, no failure", async () => {
+		const { server, workers, errors, behaviours } = await fleet();
+		behaviours.set("S1", { connectMs: 300 });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "starting");
+		await workers.stop(Session({ id: "S1" }), context);
+		await until(() => stateOf(workers.state.value, "S1") === undefined);
+		expect(errors).toEqual([]);
+		expect(notes.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
+		notes.release();
+	});
+
+	it("a child that drops its link before started while a stop waits on its start is reaped by the grace, as that stop", async () => {
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		let gated = true;
+		const { server, workers, errors } = await fleet({
+			start: async () => {
+				const behaviour: WorkerBehaviour = gated ? { disconnectBeforeConnect: true } : {};
+				if (gated) {
+					gated = false;
+					entered.resolve();
+					await gate.promise;
+				}
+				return behaviour;
+			},
+		});
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await entered.promise;
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		gate.resolve();
+		const started = Date.now();
+		await stopping;
+		// The grace (5 s), not the start timer (60 s).
+		expect(Date.now() - started).toBeLessThan(15_000);
+		await until(() => stateOf(workers.state.value, "S1") === undefined);
+		expect(errors).toEqual([]);
+		await workers.retry(Session({ id: "S1" }), context);
+		await until(() => notes.state.value.kind === "live");
+		notes.release();
+	}, 30_000);
+
 	it("runs the worker's closers in reverse order at its stop", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "chord-workers-log-"));
 		const { server, workers, behaviours } = await fleet();
@@ -538,6 +613,26 @@ describe("the rollout step (§4)", () => {
 		await until(() => one.label.value === "S1 v2" && two.label.value === "S2 v2" && failed.label.value === "S3 v2");
 		expect(plugins.state.value.dirty).toEqual([]);
 		for (const ref of [one, two, failed, control]) ref.release();
+	});
+
+	// ERNDL-1293 (decision 10 of ERNDL-1061): the rollout retried the failed addresses, which ended a stop's suspension.
+	it("recovers a failed address without ending a stop's suspension: it stays stopped until retry", async () => {
+		const { server, workers, plugins, behaviours, starts } = await fleet();
+		behaviours.set("S1", { exit: 3 });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		await workers.stop(Session({ id: "S1" }), context);
+		behaviours.delete("S1");
+		const result = await plugins.rollout([workers.step("workers")], await plugins.build([], context), context);
+		expect(result.steps[0]!.hosts).toEqual([]);
+		expect(stateOf(workers.state.value, "S1")).toBeUndefined();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(starts).toEqual(["session|S1"]);
+		expect(notes.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
+		await workers.retry(Session({ id: "S1" }), context);
+		await until(() => notes.state.value.kind === "live");
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		notes.release();
 	});
 
 	it("lists a worker stopped cleanly during it as stopped and one that crashed with its error (it stays dirty)", async () => {

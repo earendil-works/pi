@@ -8,7 +8,7 @@ import {
 } from "../../src/context/index.ts";
 import { hostKind, int, method, remote, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, type Host, type Reference } from "../../src/host/index.ts";
-import { memoryLinkPair } from "../../src/link/index.ts";
+import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import {
 	addNote,
@@ -22,6 +22,7 @@ import {
 	NOTES_EDITOR,
 	PlacedNotes,
 	type RawPeer,
+	type Resolved,
 	rawWorkers,
 	rejection,
 	relayed,
@@ -31,6 +32,25 @@ import {
 	type TestPrincipal,
 	transported,
 } from "../support.ts";
+
+/**
+ * `resolved` whose `refused` and whose link's close by this host are told to `seen`, in order; `closed` runs right after
+ * that close, as a close listener the resolver hears in the same step.
+ */
+function telling(resolved: Resolved, seen: string[], closed?: () => void): Resolved {
+	const { link } = resolved;
+	const told: Link = {
+		send: (message) => link.send(message),
+		onMessage: (listener) => link.onMessage(listener),
+		onClose: (listener) => link.onClose(listener),
+		close: () => {
+			seen.push("closed");
+			link.close();
+			closed?.();
+		},
+	};
+	return { ...resolved, link: told, refused: () => seen.push("refused") };
+}
 
 /** Advances fake time by `ms`, then lets links and promises settle. */
 async function elapse(ms: number): Promise<void> {
@@ -339,19 +359,188 @@ forEachCodec(() => {
 			await tab.get(PlacedNotes, { session: "S1" }, context);
 			expect(resolves).toEqual(["session|S1", "session|S1"]);
 		});
+
+		// ERNDL-1293: a stop asked while the address's worker started (the suspension) was served by the link its start
+		// returned until the stop closed it.
+		it("refuses the link a resolve returns while its address is still suspended: `refused`, then the close; nothing is served, the holders wait suspended until retry", async () => {
+			const gate = Promise.withResolvers<void>();
+			const seen: string[] = [];
+			const { server, route, resolves, workers } = await relayed({
+				resolve: async (_address, made) => {
+					if (seen.length > 0) return telling(made(), seen);
+					await gate.promise;
+					return telling(made(), seen);
+				},
+			});
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			gate.resolve();
+			await transported();
+			expect(seen).toEqual(["refused", "closed"]);
+			expect(notes.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { code: "unavailable", message: "session|S1: suspended" } },
+			});
+			expect(workers.get("session|S1")!.activity.value.references).toBe(0);
+			route.retry(Session({ id: "S1" }));
+			await transported();
+			expect(resolves).toEqual(["session|S1", "session|S1"]);
+			expect(notes.state.value).toEqual({ kind: "live" });
+			// Never told for a link the route takes.
+			expect(seen).toEqual(["refused", "closed"]);
+			await server.close(context);
+		});
+
+		it("a retry in the refused link's close listener resolves again: the holders wait loading, not suspended, and bind its link", async () => {
+			const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+			const seen: string[] = [];
+			const retry = () => route.retry(Session({ id: "S1" }));
+			const { server, route, resolves } = await relayed({
+				resolve: async (_address, made) => {
+					const first = resolves.length === 0;
+					await gates[first ? 0 : 1]!.promise;
+					return first ? telling(made(), seen, retry) : made();
+				},
+			});
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			gates[0]!.resolve();
+			await transported();
+			expect(seen).toEqual(["refused", "closed"]);
+			expect(notes.state.value).toEqual({ kind: "loading" });
+			gates[1]!.resolve();
+			await transported();
+			expect(resolves).toEqual(["session|S1", "session|S1"]);
+			expect(notes.state.value).toEqual({ kind: "live" });
+			await server.close(context);
+		});
+
+		it("a release and a new hold in the refused link's close listener: the new hold resolves on its own record, untouched by the refusal", async () => {
+			const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+			const seen: string[] = [];
+			let later: Reference<typeof PlacedNotes> | undefined;
+			const { server, route, resolves } = await relayed({
+				resolve: async (_address, made) => {
+					const first = resolves.length === 0;
+					await gates[first ? 0 : 1]!.promise;
+					if (!first) return made();
+					return telling(made(), seen, () => {
+						notes.release();
+						later = server.hold(PlacedNotes, { session: "S1" }, context);
+					});
+				},
+			});
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			gates[0]!.resolve();
+			await transported();
+			expect(seen).toEqual(["refused", "closed"]);
+			expect(later?.state.value).toEqual({ kind: "loading" });
+			gates[1]!.resolve();
+			await transported();
+			expect(resolves).toEqual(["session|S1", "session|S1"]);
+			expect(later?.state.value).toEqual({ kind: "live" });
+			await server.close(context);
+		});
+
+		it("a suspension lifted while the resolve runs takes its link: a retry, or the last holder's release and a new hold (one resolve, its link serves the new holder)", async () => {
+			const gate = Promise.withResolvers<void>();
+			const seen: string[] = [];
+			const { server, route, resolves } = await relayed({
+				resolve: async (_address, made) => {
+					await gate.promise;
+					return telling(made(), seen);
+				},
+			});
+			const retried = server.hold(PlacedNotes, { session: "S1" }, context);
+			const released = server.hold(PlacedNotes, { session: "S2" }, context);
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			route.suspend(Session({ id: "S2" }));
+			route.retry(Session({ id: "S1" }));
+			released.release();
+			const again = server.hold(PlacedNotes, { session: "S2" }, context);
+			gate.resolve();
+			await transported();
+			expect(resolves.sort()).toEqual(["session|S1", "session|S2"]);
+			expect([retried.state.value, again.state.value]).toEqual([{ kind: "live" }, { kind: "live" }]);
+			expect(seen).toEqual([]);
+			await server.close(context);
+		});
+	});
+
+	describe("RouteHandle.recover", () => {
+		it("clears a failure and resolves a held address now; an unheld address keeps nothing", async () => {
+			let fail = true;
+			const { server, route, resolves } = await relayed({
+				resolve: async (_address, worker) => {
+					if (fail) throw new Error("no worker");
+					return worker();
+				},
+			});
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			expect(notes.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+			fail = false;
+			route.recover(Session({ id: "S1" }));
+			route.recover(Session({ id: "S9" }));
+			await transported();
+			expect(notes.state.value).toEqual({ kind: "live" });
+			expect(resolves).toEqual(["session|S1"]);
+			await server.close(context);
+		});
+
+		it("never ends a suspension: a suspended failed address stays suspended, retry lifts it", async () => {
+			let fail = false;
+			const { server, route, resolves, routeLinks } = await relayed({
+				resolve: async (_address, worker) => {
+					if (fail) throw new Error("no worker");
+					return worker();
+				},
+			});
+			const notes = await server.get(PlacedNotes, { session: "S1" }, context);
+			route.suspend(Session({ id: "S1" }));
+			routeLinks[0]!.close();
+			await transported();
+			route.recover(Session({ id: "S1" }));
+			await transported();
+			expect(notes.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { message: "session|S1: suspended" } },
+			});
+			expect(resolves).toEqual(["session|S1"]);
+			// A failure while suspended (a retry's resolve that rejects, then a new suspension): recover clears it, the
+			// suspension stays.
+			fail = true;
+			route.retry(Session({ id: "S1" }));
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			fail = false;
+			route.recover(Session({ id: "S1" }));
+			await transported();
+			expect(notes.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
+			route.retry(Session({ id: "S1" }));
+			await transported();
+			expect(notes.state.value).toEqual({ kind: "live" });
+			await server.close(context);
+		});
 	});
 
 	describe("host.close during a resolve (race 7)", () => {
-		it("aborts the resolve's context and closes a link returned afterwards", async () => {
+		it("aborts the resolve's context and refuses a link returned afterwards: `refused`, then the close", async () => {
 			let routing: AbortSignal | undefined;
 			let finish: () => void = () => {};
+			const seen: string[] = [];
 			const { tab, server, routeLinks } = await relayed({
 				resolve: async (_address, worker, context) => {
 					routing = context.abortSignal;
 					await new Promise<void>((resolve) => {
 						finish = resolve;
 					});
-					return worker();
+					return telling(worker(), seen);
 				},
 			});
 			tab.hold(PlacedNotes, { session: "S1" }, context);
@@ -361,6 +550,7 @@ forEachCodec(() => {
 			expect(routing?.aborted).toBe(true);
 			finish();
 			await transported();
+			expect(seen).toEqual(["refused", "closed"]);
 			let closed = false;
 			routeLinks[0]!.onClose(() => {
 				closed = true;
@@ -547,6 +737,36 @@ forEachCodec(() => {
 			expect(tab).toBeDefined();
 		});
 
+		it("a refused address keeps no route state once its holders are released", async () => {
+			const { refs, server } = await (async () => {
+				const refs: WeakRef<object>[] = [];
+				const gate = Promise.withResolvers<void>();
+				const { server, route, routeLinks, workers } = await relayed({
+					authorize: (_principal, address) => {
+						refs.push(new WeakRef(address));
+						return true;
+					},
+					resolve: async (_address, worker) => {
+						await gate.promise;
+						return worker();
+					},
+				});
+				const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+				await transported();
+				route.suspend(Session({ id: "S1" }));
+				gate.resolve();
+				await transported();
+				expect(notes.state.value).toMatchObject({ kind: "failed" });
+				notes.release();
+				await transported();
+				routeLinks.length = 0;
+				workers.clear();
+				return { refs, server };
+			})();
+			await expectCollected(...refs);
+			expect(server).toBeDefined();
+		});
+
 		it("holds released while their resolve never settles are not kept", async () => {
 			const { refs, server } = await (async () => {
 				const { tab, server } = await relayed({ resolve: () => new Promise<never>(() => {}) });
@@ -592,6 +812,33 @@ describe("resolve spans (slice 9)", () => {
 			error: { name: "relay_failed", message: "session|S1: no worker" },
 		});
 	});
+
+	// ERNDL-1293: a refused link is a stop, not a failure.
+	it("marks a resolve whose link the route refused `refused`, not an error: its address still suspended, or the host closing", async () => {
+		const telemetry = new InMemoryTelemetryContext();
+		const gates = { S1: Promise.withResolvers<void>(), S2: Promise.withResolvers<void>() };
+		const { server, route } = await relayed({
+			telemetry: { server: telemetry },
+			resolve: async (address, made) => {
+				await gates[address.params.id as "S1" | "S2"].promise;
+				return made();
+			},
+		});
+		server.hold(PlacedNotes, { session: "S1" }, context);
+		server.hold(PlacedNotes, { session: "S2" }, context);
+		await transported();
+		route.suspend(Session({ id: "S1" }));
+		gates.S1.resolve();
+		await transported();
+		await server.close(context);
+		gates.S2.resolve();
+		await transported();
+		const resolves = telemetry.getSpans().filter(({ name }) => name === "chord.resolve");
+		expect(resolves.map(({ attributes, status }) => [attributes.address, attributes.outcome, status])).toEqual([
+			["session|S1", "refused", { status: "ok" }],
+			["session|S2", "refused", { status: "ok" }],
+		]);
+	});
 });
 
 describe('routes and references sharing one wire hold (decision "References share one wire hold")', () => {
@@ -620,7 +867,7 @@ describe('routes and references sharing one wire hold (decision "References shar
 
 	it("a suspended address: a held reference stays loading, a new one holds on its own and fails unavailable", async () => {
 		const gate = Promise.withResolvers<void>();
-		const { server, route, workers } = await relayed({
+		const { server, route, workers, resolves } = await relayed({
 			resolve: async (_address, made) => {
 				await gate.promise;
 				return made();
@@ -639,7 +886,15 @@ describe('routes and references sharing one wire hold (decision "References shar
 		]);
 		gate.resolve();
 		await transported();
-		// The running resolve still links the address: both go live, each on its own hold.
+		// The running resolve's link is refused (ERNDL-1293): both wait suspended until a retry links them, each on its
+		// own hold.
+		expect([a.state.value, b.state.value]).toMatchObject([
+			{ kind: "failed", cause: { error: { message: "session|S1: suspended" } } },
+			{ kind: "failed", cause: { error: { message: "session|S1: suspended" } } },
+		]);
+		route.retry(Session({ id: "S1" }));
+		await transported();
+		expect(resolves).toEqual(["session|S1", "session|S1"]);
 		expect([a.state.value.kind, b.state.value.kind]).toEqual(["live", "live"]);
 		expect(workers.get("session|S1")!.activity.value.references).toBe(2);
 		await server.close(context);

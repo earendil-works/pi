@@ -264,7 +264,7 @@ host). The workers component (§23) does this.
 | `reload([{ name, facet }], context)` | the complete new plugin set after `load` (a facet passed as the same object is an unchanged plugin): staging, then one commit, then every object of a changed or removed plugin takes its fate; resolves with a report (a plugin whose new code fails keeps its old code, listed in `failed`); an invalid plugin name throws before anything changes; one at a time (section 21, slice 7b) |
 | `connect(link, { principal, trusted?, codec? }, context)` | the link to the parent, at most one open; once it closed (a drop), `connect` takes the next, and every remote reference over the parent is held again on it. `principal` = who the parent is |
 | `accept(link, { principal, trusted?, codec? }, context)` | a link from a child; holds and calls on it act as `principal` |
-| `route(Kind, { authorize, resolve, admit? }, context)` | how to reach hosts of a kind (below); called before `load`, once per kind; work arriving on its links runs under `context`; returns a `RouteHandle`: `retry(address)` resolves the address again (D10b), `suspend(address)` stops resolving it until `retry` (R1) |
+| `route(Kind, { authorize, resolve, admit? }, context)` | how to reach hosts of a kind (below); called before `load`, once per kind; work arriving on its links runs under `context`; returns a `RouteHandle`: `retry(address)` resolves the address again (D10b), `suspend(address)` stops resolving it until `retry` (R1), `recover(address)` clears its failure without ending a suspension (ERNDL-1293) |
 | `get(Type, params, context, { readyTimeout? })` | a reference once its object is live, waiting through `loading`, `failed { transient }` and `failed { waiting }` up to its `readyTimeout` (section 7); before `load` it rejects `not_ready` at once |
 | `hold(Type, params, context, { readyTimeout? })` | a reference at once that follows its object until released (section 7); before `load` it throws `not_ready` |
 | `close(context)` | closes the links (children, routes, then the parent), then ends every object at once and tears them down, the last to go live first (reason `close`); rejects with an `AggregateError` of the native closes that threw |
@@ -326,7 +326,7 @@ section 21), a job `finish` backs off 1 s to 60 s, provider-side `linger` is per
 host.route(Session, {
   authorize(principal: P, address: Address<typeof Session>): boolean;
   resolve(address: Address<typeof Session>, context: Context):
-    Promise<{ link: Link; principal: P; trusted?: boolean; codec?: Codec; opened?(incarnation: string): void }>;
+    Promise<{ link: Link; principal: P; trusted?: boolean; codec?: Codec; opened?(incarnation: string): void; refused?(): void }>;
   admit?(principal: P, address: Address<typeof Session>, self: AdmitSelf): Watchable<Admission<null>>;   // slice 14
 });
 ```
@@ -335,9 +335,18 @@ host.route(Session, {
   starts; `false` fails the hold broken `forbidden`.
 - **`resolve`** runs at most once at a time per address: the first hold starts it, later holds wait for the same
   link. The returned principal is stamped on that link; `trusted` and `codec` as for `accept`. Its `context` is
-  aborted only when the host closes; a link it returns after that is closed at once. A `resolve` whose holds were all
+  aborted only when the host closes; a link it returns after that is refused. A `resolve` whose holds were all
   released meanwhile finishes and its link is kept (a worker start that produced a link finishes even if its first
-  requester left). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
+  requester left). **A link returned while its address is still suspended is refused** (decision "A link returned
+  while its address is still suspended is refused", ERNDL-1293): a stop asked while a worker starts suspends the
+  address, and the link that start returns serves nobody. Refusing is: `refused()`, when the result has one, then the
+  link closed; the holders, if the address is still suspended after that close (its close listener may `retry`, or
+  release the last holder, which forgets the suspension), wait `failed { waiting }` "suspended". `refused` is how the
+  starter learns it, so it stops that worker as a stop, not a crash (a close alone is no sign: the heartbeat closes
+  links too, and a wrap adapting the link may close it otherwise); it is never called for a link the route takes,
+  and neither it nor the link's close listener may throw. "Still suspended" is at the moment the `resolve` completes:
+  a suspension ended meanwhile (a `retry`, the last holder's release) takes the link as usual. The `chord.resolve`
+  span of a refused link ends `refused` (no error). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
   `opened(incarnation)`, when returned, is called once at the link's handshake with the incarnation of the host at
   the other end (its calls' `ctx.incarnation`), before anything else that host sent is handled and before this host
   sends on the link (the workers component records it in its state, §23); never for a link that closes before its
@@ -349,7 +358,9 @@ host.route(Session, {
   `RouteHandle.retry(address)`, or once after the address's link dropped while holds exist (a drop of a healthy link
   recovers at once; whether a crashed worker comes back is the `resolve`'s answer). `RouteHandle.suspend(address)`
   (R1) stops resolving an address (its holders stay `loading`) until `retry`; a reference made meanwhile holds on its
-  own and fails `unavailable` (it joins no held object, §7). A network route that wants to reconnect
+  own and fails `unavailable` (it joins no held object, §7). `RouteHandle.recover(address)` clears the address's
+  failure and resolves it now if it is held, unlinked and not suspended: unlike `retry` it never ends a suspension
+  (a rollout clearing failures keeps a stopped address stopped). A network route that wants to reconnect
   keeps its own policy in its `resolve`. The workers component answers a failed address's `resolve` with its stored
   failure at once: workers never restart by themselves (§23).
 - **A route's admission** (slice 14, `slice-14.md` §2.3; `host/route-admission.ts`): with `admit`, the route asks
@@ -3178,7 +3189,11 @@ draining old holder without polling).
   also carries the load report); the server stops a worker idle for `idleMs` (5 min).
 - **Never restarted by itself** (R2): a crash, a `fatal` or a failed start leaves the address failed; its holders see
   `failed { waiting }` and stay on the path (Q1); `retry(address)` or a rollout reaching workers clears it and starts
-  the held ones (Q2). `stop` suspends the address while it has holders (R1, Q3). A running worker's lost link (killed
+  the held ones (Q2); a rollout recovers (`RouteHandle.recover`), so an address stopped after it failed stays stopped
+  until `retry`. `stop` suspends the address while it has holders (R1, Q3). **A stop asked while a start runs is
+  that start's stop** (ERNDL-1293): the route refuses the link that start returns while the address is still
+  suspended, and a child that loses its link before it returned one is reaped after the grace; either ends as the
+  stop (no failure, no `worker_failed`), never as a failed start. A running worker's lost link (killed
   after a 5 s grace) is a stop its holders start a new worker after (`worker_link_lost`); a second within a minute of
   the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a

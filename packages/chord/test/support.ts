@@ -982,6 +982,7 @@ export type Resolved = {
 	readonly trusted?: boolean;
 	readonly codec?: Codec;
 	readonly limits?: PartLimits;
+	readonly refused?: () => void;
 };
 
 /** What `relayed` builds: the hosts, the links the server holds, the resolves it ran and the errors per host. */

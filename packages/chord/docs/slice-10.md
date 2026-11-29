@@ -218,7 +218,8 @@ const result = await plugins.rollout([plugins.step("server", server), workers.st
 
 1. replaces the workers' current set (`plugins.scripts(kind)` updated from `built`);
 2. clears the failures recorded before this rollout and calls `RouteHandle.retry` for those addresses that have holders
-   (Q2): they start with the new set and are listed; an unheld one starts at its next hold;
+   (Q2): they start with the new set and are listed; an unheld one starts at its next hold (changed by ERNDL-1293:
+   `RouteHandle.recover`, which never ends a suspension, so an address stopped after it failed stays stopped);
 3. ships the complete set to every running or starting worker whose start message or last reload carried an older one
    (a child queues a reload that arrives before its `ready` until its load is done); workers reload in parallel.
 
@@ -243,7 +244,8 @@ channel component (D6); telemetry spans for requests (slice 9).
   the route's holders `failed { waiting }` with its error (they stay on the address's path, Q1) and resolves nothing
   more; the route resolves again only for a new hold, on `retry`, or once after a link that had completed its handshake
   dropped while holds exist; a suspended address resolves nothing while it has holders and forgets the suspension with
-  the last one.
+  the last one (since ERNDL-1293 also: a link its `resolve` returns while it is still suspended is refused, `refused()`
+  then the close; `RouteHandle.recover` clears a failure without ending a suspension).
 - `host.root(fn, ctx, { principal: undefined })` runs anonymous (`ctx.principal` undefined); only an omitted
   `principal` takes the host's (a public-API change of `RootOptions`: `"principal" in options`).
 - Origins only from relays (decision, 2026-10-31, security audit): `origin` is read only on parent and route links;
