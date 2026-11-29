@@ -8,6 +8,7 @@
 import type { Context } from "../context/index.ts";
 import type { QueryPage } from "../contracts/index.ts";
 import type { QueriesData, Snapshot } from "../contracts/internal.ts";
+import type { ChordError } from "../data/index.ts";
 import { canonicalJsonOnly, check, validatorFor } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import type { ColumnSet } from "../store/column-set.ts";
@@ -54,6 +55,16 @@ export type QueriesChange = { readonly kind: "instance" } | MembersChange;
 /** A change of some of a reference's `queries` members, told by its object (a facade). */
 export type MembersChange = { readonly kind: "moved" | "gone"; readonly members: ReadonlySet<string> };
 
+/**
+ * Where resolving a named query's path stands (D125): the provider's declaration; the path not bound yet (an object
+ * on it is loading: no failure, its error what a caller that cannot wait gets); or an object or reference on it failed
+ * (its error). Told apart by state, never by an error's code.
+ */
+export type ResolvedQuery =
+	| { readonly kind: "query"; readonly query: OwnQuery }
+	| { readonly kind: "loading"; readonly error: ChordError }
+	| { readonly kind: "failed"; readonly error: unknown };
+
 /** Who follows what a reference's named queries read: a reader's given query, a facade's forwarder. */
 export interface QueryFollower {
 	/** What it reads changed; inside or outside a batch, as its reference was told. */
@@ -68,8 +79,15 @@ export abstract class NamedQueryHandle {
 	/** Which query it is, by the path its reader got it through (`QueryIdentity`); asked while the provider is live. */
 	abstract identity(): QueryIdentity;
 
+	/** Where its path stands: the provider's declaration, or why there is none (`ResolvedQuery`). */
+	abstract resolve(): ResolvedQuery;
+
 	/** The provider's declaration; throws while the provider is not live (a reference's state says why). */
-	abstract provided(): OwnQuery;
+	provided(): OwnQuery {
+		const resolved = this.resolve();
+		if (resolved.kind === "query") return resolved.query;
+		throw resolved.error;
+	}
 
 	/** Tells `follower` of what its reference's named queries read from now on, until `unfollow`. */
 	abstract follow(follower: QueryFollower): void;
@@ -101,6 +119,8 @@ export class OwnQuery extends NamedQueryHandle {
 	readonly #builder: (args: unknown) => unknown;
 	readonly #projection: Projection;
 	readonly #map: ((row: unknown, partner: PartnerRow) => unknown) | undefined;
+	/** Its own resolution, made once: it is the declaration. */
+	readonly #resolved: ResolvedQuery = { kind: "query", query: this };
 	/** Where its live reads share their plans' shape (a page, read once, takes none). */
 	readonly #shapes: ShapeSlot = { last: undefined };
 	/** Its open shared reads by shape and arguments: they go with it (with the provider's attempt). */
@@ -142,6 +162,10 @@ export class OwnQuery extends NamedQueryHandle {
 	/** Whether its arguments have a schema: its own, or the contract's. */
 	get checked(): boolean {
 		return this.#args !== undefined;
+	}
+
+	resolve(): ResolvedQuery {
+		return this.#resolved;
 	}
 
 	provided(): OwnQuery {
@@ -373,8 +397,8 @@ export class ReferenceQuery extends NamedQueryHandle {
 		return { provider: this.#binding.label, member: this.#member, name: this.#name };
 	}
 
-	provided(): OwnQuery {
-		return this.#binding.queryMember(this.#member, this.#name);
+	resolve(): ResolvedQuery {
+		return this.#binding.resolveQuery(this.#member, this.#name);
 	}
 
 	follow(follower: QueryFollower): void {

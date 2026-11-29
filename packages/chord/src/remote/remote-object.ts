@@ -490,7 +490,7 @@ export class RemoteObject implements Target {
 	}
 
 	/** `queries` members are only in local contracts, as keyed ones (slice 14 §3.1). */
-	queryMember(member: string): never {
+	resolveQuery(member: string): never {
 		throw invalid("member", `${this.label} has no queries member "${member}": named queries are local`);
 	}
 

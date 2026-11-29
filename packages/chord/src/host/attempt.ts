@@ -70,7 +70,7 @@ import {
 	type Members,
 	type Method,
 } from "./members.ts";
-import { NamedQueryHandle, OwnQuery, type QueriesOptions } from "./named-query.ts";
+import { NamedQueryHandle, OwnQuery, type QueriesOptions, type ResolvedQuery } from "./named-query.ts";
 import {
 	type CloseFailed,
 	drained,
@@ -1333,15 +1333,17 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * The named query `name` of its `queries` member `member`: its own declaration, or through a re-exposed member the
-	 * ultimate provider's (through every facade, as `keyedMember`); an unknown one fails `invalid/member`.
+	 * Where the named query `name` of its `queries` member `member` stands: its own declaration, or through a re-exposed
+	 * member what its reference resolves (through every facade, as `keyedMember`); an unknown one fails `invalid/member`.
 	 */
-	queryMember(member: string, name: string): OwnQuery {
+	resolveQuery(member: string, name: string): ResolvedQuery {
 		const queries = this.#members!.queries.get(member);
-		if (queries?.kind === "reexposed") return queries.binding.queryMember(queries.member, name);
+		if (queries?.kind === "reexposed") return queries.binding.resolveQuery(queries.member, name);
 		const query = queries?.queries.get(name);
-		if (query === undefined) throw invalid("member", `${this.#object.label} has no query "${member}.${name}"`);
-		return query;
+		if (query === undefined) {
+			return { kind: "failed", error: invalid("member", `${this.#object.label} has no query "${member}.${name}"`) };
+		}
+		return query.resolve();
 	}
 
 	/** The keyed members as checked: what each is (`KeyedBinding`), for the keys its object holds across attempts. */

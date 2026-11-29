@@ -997,12 +997,14 @@ type StoreOptions = {
 	readonly failing?: (fail: () => void) => void;
 	/** Holds each attempt's activation in a native's open: `entered` once it opens, live once `release` resolved. */
 	readonly opening?: { readonly entered: () => void; readonly release: Promise<void> };
+	/** Its first native's open reads the second before that one opened: Chord fails the attempt `not_ready`. */
+	readonly earlyNative?: boolean;
 	/** An id its `ofIds` builder throws for, and the error it throws (its message given). */
 	readonly refuses?: { readonly id: string; readonly error: (message: string) => Error };
 };
 
 /** The person store's plugin; a new one per call (a reload restarts its object). */
-function personStore(probe: FacadeProbe, { failing, opening, refuses }: StoreOptions = {}): Plugin {
+function personStore(probe: FacadeProbe, { failing, opening, earlyNative, refuses }: StoreOptions = {}): Plugin {
 	return {
 		name: "@test/person-store",
 		facet: defineFacet((h) => {
@@ -1012,6 +1014,16 @@ function personStore(probe: FacadeProbe, { failing, opening, refuses }: StoreOpt
 						failing(() => observer.end({ kind: "failed", error: new Error("the runtime failed") }));
 						return { value: null, detach: () => {} };
 					});
+				}
+				if (earlyNative === true) {
+					self.open(
+						async () => later.value,
+						() => {},
+					);
+					const later = self.open(
+						async () => 1,
+						() => {},
+					);
 				}
 				if (opening !== undefined) {
 					self.open(
@@ -2159,6 +2171,34 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 		await screen.show("b,c", context);
 		await delivered();
 		expect(kinds()).toEqual([expect.stringContaining("the runtime failed")]);
+		await close();
+	});
+
+	it("a provider on the path failed with Chord's own not_ready is no gap: by its state, a re-read fails", async () => {
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const route = facade();
+		const { host, screen, kinds, close } = await screenHost([personStore(probe), route], "people");
+		const source = await host.get(PersonStore, {}, context);
+		const people = await host.get(People, {}, context);
+		// The store's successor fails: its first native reads the second before that one opened.
+		await host.reload([personStore(probe, { earlyNative: true }), route, screens], context);
+		await flushed();
+		await delivered();
+		const state = source.state.value;
+		if (state.kind !== "failed") throw new Error(`the store is ${state.kind}`);
+		expect([state.cause.error.code, people.state.value.kind]).toEqual(["not_ready", "live"]);
+		expect(state.cause.error.message).toContain("native #2: not open yet");
+		// A page through the facade gets the failure as it is; a re-read of the screen's list fails with it.
+		// (`page` throws at once: its provider has no declaration to page.)
+		await expect(
+			Promise.resolve().then(() => people.persons.ofIds.page({ ids: ["b", "c"] }, 1, context)),
+		).rejects.toMatchObject({
+			code: "not_ready",
+			message: state.cause.error.message,
+		});
+		await screen.show("b,c", context);
+		await delivered();
+		expect(kinds()).toEqual([expect.stringContaining(state.cause.error.message)]);
 		await close();
 	});
 

@@ -4161,7 +4161,11 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   middle is still loading). **Review round 3 (Astra):** only the path's resolution makes a gap (a builder's own
   `not_ready` on a live path fails the reader: the re-read resolves the path, then builds, each with its own catch);
   a failure after a gap ends it (a failed list without an end rejects a `more` at once and asks nothing, §11). The
-  instance guard of the first build went: with D125 no case needed it. A list through a facade keeps its end by the
+  instance guard of the first build went: with D125 no case needed it. **Round 4 (Astra):** the resolution answers
+  by state (`ResolvedQuery`: the declaration, `loading` or `failed`, from `Binding.resolveQuery`,
+  `ChordObject.resolveQuery`, `Attempt.resolveQuery` through every facade), not by the thrown error's code: a provider
+  that failed with Chord's own `not_ready` (a native read before it opened) fails a re-read; `page` and a first open
+  still throw the same errors (`NamedQueryHandle.provided` unwraps the resolution). A list through a facade keeps its end by the
   facade's path (provider, member, name). Bench `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named
   queries").
 

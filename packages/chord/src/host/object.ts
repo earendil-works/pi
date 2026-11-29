@@ -37,7 +37,7 @@ import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
 import type { ListMemory } from "./list.ts";
-import type { MembersChange, OwnQuery } from "./named-query.ts";
+import type { MembersChange, ResolvedQuery } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
 import { OPENING } from "./old-work.ts";
 import { Readiness } from "./readiness.ts";
@@ -180,6 +180,16 @@ type Teardown =
 type Ending =
 	| { readonly kind: "end"; readonly error: ChordError }
 	| { readonly kind: "removed"; readonly error: ChordError; readonly cause: FailureCause };
+
+/**
+ * Which attempt serves an object's members now (`ChordObject.#serving`): the live one (its state itself, no copy) or a
+ * restart's open old attempt; or why none does.
+ */
+type Serving =
+	| { readonly kind: "live"; readonly attempt: Attempt }
+	| { readonly kind: "old"; readonly attempt: Attempt }
+	| { readonly kind: "loading"; readonly error: ChordError }
+	| { readonly kind: "failed"; readonly error: unknown };
 
 const END: NativeCloseReason = { kind: "end" };
 
@@ -760,13 +770,19 @@ export class ChordObject implements Target {
 		return kept;
 	}
 
-	/** The named query `name` of `queries` member `member` of the live object, as a consumer of `contract` sees it. */
-	queryMember(member: string, name: string, contract: Contract): OwnQuery {
+	/**
+	 * Where the named query `name` of `queries` member `member` stands for a consumer of `contract`: the serving
+	 * instance's (`#serving`), loading or failed by this object's state.
+	 */
+	resolveQuery(member: string, name: string, contract: Contract): ResolvedQuery {
 		// A restart's old attempt serves no query to a version it does not serve (`stateFor`): it waits for the successor.
 		if (this.#state.kind === "activating" && !this.oldServes(contract.version, contract.fingerprint)) {
-			throw new ChordError({ code: "not_ready", message: `${this.label}: not live yet` });
+			return { kind: "loading", error: this.#notLiveYet() };
 		}
-		return this.#live().queryMember(member, name);
+		const serving = this.#serving();
+		return serving.kind === "loading" || serving.kind === "failed"
+			? serving
+			: serving.attempt.resolveQuery(member, name);
 	}
 
 	/** Pins `key` of keyed member `member` on the live instance, as a consumer of `version` reads it (`Attempt.pinKey`). */
@@ -1777,13 +1793,28 @@ export class ChordObject implements Target {
 	 * live and while it activates again, the cause while failed, `released` once it ended.
 	 */
 	#live(): Attempt {
+		const serving = this.#serving();
+		if (serving.kind === "live" || serving.kind === "old") return serving.attempt;
+		throw serving.error;
+	}
+
+	/**
+	 * The attempt serving its members, by its state: the live one, or a restart's open old attempt while its successor
+	 * activates; `failed` (ended, or failed with its cause) or `loading` (waiting, activating) when none serves.
+	 */
+	#serving(): Serving {
 		const state = this.#state;
-		if (state.kind === "live") return state.attempt;
+		// The live state itself: calls reach their attempt through here, with nothing made per call.
+		if (state.kind === "live") return state;
 		const old = this.openOldAttempt;
-		if (old !== undefined && state.kind === "activating") return old;
-		if (state.kind === "ended") throw this.ended();
-		if (state.kind === "failed") throw state.failure.cause.error;
-		throw new ChordError({ code: "not_ready", message: `${this.label}: not live yet` });
+		if (old !== undefined && state.kind === "activating") return { kind: "old", attempt: old };
+		if (state.kind === "ended") return { kind: "failed", error: this.ended() };
+		if (state.kind === "failed") return { kind: "failed", error: state.failure.cause.error };
+		return { kind: "loading", error: this.#notLiveYet() };
+	}
+
+	#notLiveYet(): ChordError {
+		return new ChordError({ code: "not_ready", message: `${this.label}: not live yet` });
 	}
 
 	/** The settlement of its first outcome (once): dependents parked on it check their first pass again. */

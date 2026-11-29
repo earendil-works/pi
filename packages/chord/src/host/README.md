@@ -429,8 +429,9 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   take only their member's: a facade's attempt follows the reference of each member it re-exposes (not per reader)
   and passes its source's changes on to its holders as changes of that member; when it ends it tells `gone`, and
   its readers keep their last values (a list lets go of its windows; its `more` is the successor's) until the
-  successor's path is told. A gap in the path (`not_ready` from resolving it while a reader reads again, D125) is no
-  failure: the reader waits for the next move; a builder's own error fails it, and a failure ends the gap.
+  successor's path is told. A gap in the path (resolving it answers `loading` by the states on it while a reader
+  reads again, D125) is no failure: the reader waits for the next move; a failed provider or reference on the path
+  and a builder's own error fail it, and a failure ends the gap.
 - Lists (slice 14, decision "A list is its query's rows through one end"; `list.ts`, `list-window.ts`,
   `store/window.ts`): `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }` for a state
   member of `{ rows, moreAfter }` and a method. A list is the query's rows from the start of its order through one

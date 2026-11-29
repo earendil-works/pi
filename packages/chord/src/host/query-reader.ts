@@ -112,10 +112,10 @@ export class Reader {
 
 	/**
 	 * What it reads moved: the new read replaces the current one once its first run is adopted. Before its first read
-	 * its attempt waits on it and tries again. A path not bound yet (resolving it finds an object on it loading:
-	 * `not_ready`, D125) is a gap, no failure: it keeps its last value and its requests and reads at the next move,
-	 * which that object's going live tells. A failed or ended provider on the path, refused arguments and a builder
-	 * that throws (whatever its error) fail it.
+	 * its attempt waits on it and tries again. A path not bound yet (resolving it finds an object or reference on it
+	 * loading, by its state: D125) is a gap, no failure: it keeps its last value and its requests and reads at the next
+	 * move, which that object's going live tells. A failed or ended provider or reference on the path (whatever its
+	 * error's code), refused arguments and a builder that throws fail it.
 	 */
 	moved(): void {
 		if (this.#closed) return;
@@ -124,17 +124,18 @@ export class Reader {
 			return;
 		}
 		const context = this.#context!;
-		let provided: OwnQuery;
-		try {
-			provided = this.#given.handle.provided();
-		} catch (error) {
-			if (error instanceof ChordError && error.code === "not_ready") this.#reading.retire();
-			else this.#reading.fail(error, context);
+		const resolved = this.#given.handle.resolve();
+		if (resolved.kind === "loading") {
+			this.#reading.retire();
+			return;
+		}
+		if (resolved.kind === "failed") {
+			this.#reading.fail(resolved.error, context);
 			return;
 		}
 		let target: NamedTarget;
 		try {
-			target = this.#given.targetOf(provided, context);
+			target = this.#given.targetOf(resolved.query, context);
 		} catch (error) {
 			this.#reading.fail(error, context);
 			return;

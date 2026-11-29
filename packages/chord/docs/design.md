@@ -1812,8 +1812,9 @@ self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50
   kept end; equal rows send no frame. The owner's restart under a live facade costs facade readers what it costs
   direct ones. A list through a facade keeps its end by the facade's path (the facade, its member, the name).
 - **A gap in the path is no failure** (D125): a reader that reads again (a move, or its arguments changed) while
-  resolving its path finds an object on it not live yet (loading, or activating with no old attempt serving:
-  `not_ready` from the resolution, before any builder runs) keeps its last value and its requests and reads at the
+  resolving its path finds a reference or object on it not live yet (by its state: unbound, waiting with no failure,
+  or activating with no old attempt serving; the resolution answers `loading`, `failed` or the declaration, before
+  any builder runs, never judged by an error's code) keeps its last value and its requests and reads at the
   next move, which that object's going live tells (it is followed by the link before it: the reader's own reference
   or a facade's forwarder). So an outer facade live before its middle one, or arguments changed while a facade's
   successor opens, wait; a direct reader whose arguments change while its provider restarts waits the same way. A
