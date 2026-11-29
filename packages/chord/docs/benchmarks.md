@@ -1589,48 +1589,65 @@ or more written rows in one step than `max(8, rows / 8)`, run the window instead
 of 5,000 rows (one session's, by time), through the store's guarded read: the keyed lookup (`ReadPlan.paired`, limit in
 the text) 2.0 µs; a run through the end 29.6 µs for 50 rows (0.59 µs a row) and 355 µs for 1,000 (0.36 µs a row). So a
 lookup costs what 3 to 6 rows of a run cost, before the list decodes and diffs a run's every row: following up to an
-eighth of the window's rows stays below a run.
+eighth of the window's rows stays below a run. These runs still paid their statement's compile (about 10 µs each);
+without it a lookup costs what about 5 rows of this table cost ("A bound limit, compiled once", below).
 
 ## A bound limit, compiled once (2026-11-29; ERNDL-1297, D83)
 
 A statement with a bare `LIMIT ?` was compiled again by SQLite at every run: the planner reads the bound value, so each
 bind expires the prepared statement. Every Chord statement that binds a limit now writes it as `BOUND_LIMIT`
-(`LIMIT +?`), prepared once. Measured with `heavy.sh bench` (CPUs 0-7, peak 1-minute load 3.47), A = origin/main
-4a5b4a0f0, B = the change, the sides alternating over three rounds; each cell is the median of the three rounds.
+(`LIMIT +?`), prepared once. Measured with `heavy.sh bench` (CPUs 0-7; the machine's 1-minute load 6 to 12.7 from
+other work on CPUs 8-31), A = origin/main 4a5b4a0f0, B = the change (review round 2), the sides alternating over
+three rounds; each cell is the median of the three rounds.
 
 **`test/bench/bound-limit.ts`** (new): one run of each kind of read through the store's guarded read on `:memory:`,
-over 10,000 sessions (slice-14's sidebar condition for the `exists` case); µs per run, the median of seven bursts of
-1,000 runs.
+over 10,000 sessions of six columns (slice-14's sidebar condition for the `exists` case); µs per run, the median of
+seven bursts of 1,000 runs.
 
 | Run | Node 24.4.1 (SQLite 3.50.2), A → B | Node 26.11.1 (SQLite 3.53.4), A → B |
 | --- | --- | --- |
-| a first page of 51, own condition | 45.3 → 36.4 | 46.3 → 38.2 |
-| a first page of 51, the `exists` | 82.3 → 68.3 | 82.2 → 68.4 |
-| a list window's run through its end (51 rows) | 49.3 → 39.1 | 49.8 → 39.4 |
-| a `more`'s load, 51 rows behind the end | 50.1 → 40.5 | 51.7 → 41.3 |
-| a count, 3,334 rows (control: binds no limit) | 67.4 → 69.1 | 63.1 → 65.6 |
-| the documents engine's page of 100 records | 172.9 → 162.5 | 179.4 → 169.6 |
-| the outbox's read of 100 commits | 179.4 → 171.1 | 167.1 → 161.0 |
+| a first page of 51, own condition | 45.2 → 36.7 | 46.1 → 38.4 |
+| a first page of 51, the `exists` | 82.9 → 68.4 | 84.0 → 68.3 |
+| a list window's run through its end, 51 rows | 49.2 → 39.2 | 49.5 → 39.5 |
+| a list window's run through its end, 1,000 rows | 749.9 → 734.7 | 774.4 → 756.8 |
+| a `more`'s load, 51 rows behind the end | 49.7 → 39.3 | 50.1 → 40.1 |
+| a window's keyed lookup (`paired`, limit in the text: control) | 2.50 → 2.46 | 1.93 → 1.93 |
+| a count, 3,334 rows (control: binds no limit) | 68.3 → 69.8 | 62.7 → 62.9 |
+| the documents engine's page of 100 records | 175.6 → 164.5 | 180.4 → 168.4 |
+| the outbox's read of 100 commits | 178.6 → 173.5 | 166.9 → 161.9 |
 
-So 8 to 14 µs a run, the statement's compile: more for a statement with an `exists` (its subquery compiles too).
-The count binds no limit and moves within its rounds' spread (66.8 to 69.1 µs on B, 67.2 to 67.9 on A).
+So 5 to 16 µs a run, the statement's compile: the most for a statement with an `exists` (its subquery compiles too),
+whatever the rows it reads. The two controls stay within their rounds' spread (the count 67.6 to 70.1 µs on B, 67.6 to
+69.9 on A).
 
 **Through the read paths** (Node 24.4.1):
-- `test/bench/live-query.ts`: a commit that runs a live query of 100 rows, 76.1 → 71.9 µs median watched, 72.2 → 68.0
-  unwatched; a commit of no query or of another table unchanged (9.7 → 9.7, 8.3 → 8.3).
-- `test/bench/slice-14.ts`, §9's first reads of a list (one run each): a sidebar's active list 0.214 → 0.166 ms, its
-  recent list 0.221 → 0.171, the guest's 0.103 → 0.079, a sparse guest's 0.051 → 0.028, the team page of 300 0.395 →
-  0.310; a probe 0.005 → 0.005 ms and a touch at the mix 1.26 → 1.22 ms (one run, 87 probes: probes had their limit in
-  the text already); an archive's 21 runs are counts, single-shot (5.58 → 5.67 ms, within its rounds' 5.55 to 5.88).
-- `test/bench/list-heap.ts` (35 lists of 1,000 rows, a message follows each by key, no run): 425 → 435 µs median, within
-  the rounds' spread (A 425 to 430, B 426 to 438); it runs no statement this changes.
-- Durable's `test/storage.bench.ts` (one run each side, mean µs): `SqliteStorage`'s filtered task scan of 50 20.4 →
-  14.6, its fork-depth history scan of 100 119.6 → 105.5, its entry page of 100 97.0 → 94.1; `StoreStorage` (the table
-  adapter's prepared reads) 20.5 → 14.8, 117.9 → 103.9, 96.3 → 91.0. Reads that bind no limit move by single-run noise
-  in both directions (an ancient historical read on the store 149.4 → 160.5, a replay tail of 1,024 1,130.7 → 1,156.7,
-  a reopen 451.0 → 411.6).
+- `test/bench/live-query.ts`: a commit that runs a live query of 100 rows, 77.1 → 72.1 µs median watched, 72.6 → 68.2
+  unwatched; a commit of another table 8.3 → 8.4. A commit of no query, 9.7 → 12.3 (B's rounds 10.0 to 14.4), runs no
+  read: B's rounds ran while the machine's load peaked (round 1 of this bench, at load 3.5: 9.7 → 9.7).
+- `test/bench/slice-14.ts`: §9's first reads of a list (one run each), a sidebar's active list 0.214 → 0.163 ms, its
+  recent list 0.228 → 0.171, the guest's 0.105 → 0.080, a sparse guest's 0.051 → 0.029, the team page of 300 0.397 →
+  0.309; a touch at the mix 1.28 → 1.21 ms (one run, 87 probes); a probe 0.005 → 0.005 ms and a touch of a session
+  nobody shows 0.353 → 0.358 ms median (65 probes, which had their limit in the text already); an archive's 21 runs
+  are counts, single-shot (5.65 → 5.57 ms).
+- `test/bench/store.ts` (each figure taken once per round): a table handle's page of 100 rows in an index's order
+  134 → 131 µs (A's rounds 133 to 181, B's 121 to 169: the first round of each side is the slow one), a migration of
+  10,000 rows 55 → 51 ms with each 100-row chunk's commit 0.22 → 0.22 ms median (a chunk's read is one statement of
+  its about 0.2 ms).
+- `test/bench/list-heap.ts` (35 lists of 1,000 rows, a message follows each by key, no run): 427 → 431 µs median,
+  within the rounds' spread (A 416 to 434, B 422 to 439); it runs no statement this changes.
+- Durable's `test/storage.bench.ts` (one run each side, mean µs): `SqliteStorage`'s filtered task scan of 50 20.2 →
+  14.8 and `StoreStorage`'s 20.5 → 14.8. The entry page of 100 (97.1 → 116.9, the store's 96.5 → 113.8) and the
+  fork-depth history scan (119.6 → 118.5) ran on B as the machine's load peaked; in review round 1's run at load 3.5
+  they were 97.0 → 94.1 and 119.6 → 105.5. One run per side is all this bench takes.
 
-**Plans:** with `LIMIT +?` the planner no longer sees the value. Every statement with a bound limit that Chord's and
-Durable's suites (Chord, Durable with `SqliteStorage` and on the store) and benches above ran was compared, by
-`EXPLAIN QUERY PLAN`, with the same statement with its limit as a literal: 314 statements, 2,502 statement and limit
-pairs, all the same plan (Chord's stores run no `ANALYZE`).
+**What a keyed lookup costs against a run** (design §11): `bound-limit.ts`' lookup takes 2.5 µs and its runs 0.73 to
+0.77 µs a row (39.2 µs for 51 rows, 734.7 for 1,000), so a lookup costs what about 3 rows of a run of six columns
+cost. ERNDL-1177's figures (2.0 µs against 0.36 to 0.59 µs a row, "The follow's two thresholds" above) were taken
+when every run still paid its compile; less that, its 50-row run costs about 0.4 µs a row of its narrower table, so a
+lookup costs what about 5 rows cost there. Following up to an eighth of the window's rows stays below a run in both.
+
+**Plans (D83's condition):** with `LIMIT +?` the planner no longer sees the value. Every statement with a bound limit
+that Chord's and Durable's suites (Chord, Durable with `SqliteStorage` and on the store) and the benches above
+(`bound-limit.ts` included) ran was compared, by `EXPLAIN QUERY PLAN`, with the same statement with its limit as a
+literal: 317 statements, 2,509 statement and limit pairs, all the same plan (Chord's stores run no `ANALYZE`). This is
+the comparison D83 set, not a replay of the old bare `LIMIT ?`, whose plan depends on the bound value's type.

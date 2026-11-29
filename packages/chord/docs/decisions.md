@@ -3907,10 +3907,12 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   Taken: (b), one constant `BOUND_LIMIT` in Chord's SQLite facade (`@earendil-works/chord/sqlite`), used by every Chord
   statement that binds a limit (a read's range, a table's pages, the documents engine's pages, the outbox, export,
   telemetry's trace heads) and by Durable's `SqliteStorage` scans; a limit that is a constant of its statement (a
-  probe's `LIMIT 1`, `PAIRED_ROWS`, a first-row read) stays a literal. The planner no longer sees the value, so a run
-  uses exactly the plan an `EXPLAIN QUERY PLAN` before binding shows (the plan tests' view); checked on the condition
-  D83 set: every statement with a bound limit that Chord's and Durable's suites and benches run, 314 statements and
-  2,502 statement and limit pairs, has the same plan as with its limit as a literal (Chord's stores run no `ANALYZE`).
+  probe's `LIMIT 1`, `PAIRED_ROWS`, a first-row read) stays a literal. The planner no longer sees the value. D83's
+  condition, checked: every statement with a bound limit that Chord's and Durable's suites and benches run, 317
+  statements and 2,509 statement and limit pairs, has the same plan as with its limit as a literal (Chord's stores run
+  no `ANALYZE`). That is the comparison D83 asked for, not a replay of the bare `LIMIT ?`: SQLite looks at a bound
+  limit when it compiles, but a bare `?` bound a JS number (a REAL) does not plan as the integer literal does (Astra,
+  review round 1); the store binds numbers.
   Guarded per read kind by a test counting compiles (`test/sqlite/helpers.ts`' `compileCounting`, where node:sqlite
   has `setAuthorizer`).
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,

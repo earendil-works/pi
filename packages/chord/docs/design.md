@@ -1548,8 +1548,8 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   or delete run every read of the table.
 - **A bound limit is `LIMIT +?` (D83, ERNDL-1297):** a statement whose limit is a parameter (a read's range, a page,
   the engine's and the outbox's pages) writes it as `BOUND_LIMIT` (`@earendil-works/chord/sqlite`). SQLite's planner
-  reads a bare `LIMIT ?`'s value, so each bind expires the prepared statement and every run compiles it again (6 to
-  14 µs a run, the most for a read with an `exists`); the unary plus keeps one prepared statement per text, whatever
+  reads a bare `LIMIT ?`'s value, so each bind expires the prepared statement and every run compiles it again (5 to
+  16 µs a run, about 14 for a read with an `exists`); the unary plus keeps one prepared statement per text, whatever
   the limit, and the planner plans without the limit's value. Every such statement Chord's and Durable's suites and
   benches run has the same plan as with its limit as a literal (`benchmarks.md`, "A bound limit, compiled once"). A
   limit that is a constant of its statement (a probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a
@@ -1770,10 +1770,11 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   more than 8 rows (the statement reads at most 9, `PAIRED_ROWS`), or more written rows in one step than
   `max(8, rows / 8)` run the window through its end instead (all its rows, no limit). These two numbers are no caps
   (past them the window is read whole, as correct): they are where following stops paying. A keyed statement costs
-  about what 3 to 6 rows of a run cost in the store (2.0 µs against 0.36 to 0.59 µs a row, measured with the limit in
-  the text, ERNDL-1177 round 7), and a run of a list also decodes and diffs every row it has; so a step follows up to
-  an eighth of the window's rows, and a written row that pairs with many (a partner row many rows join) is no keyed
-  change of a few rows.
+  about what 3 to 5 rows of a run cost in the store (2.5 µs against 0.73 to 0.77 µs a row of six columns,
+  `bound-limit.ts`, ERNDL-1297; 2.0 µs against about 0.4 µs a row of a narrower table, ERNDL-1177 round 7, less the
+  statement's compile its runs then paid), and a run of a list also decodes and diffs every row it has; so a step
+  follows up to an eighth of the window's rows, and a written row that pairs with many (a partner row many rows join)
+  is no keyed change of a few rows.
 - **Only the changed rows are touched (D61, ERNDL-1177)** (`store/window-rows.ts`):
   - **Rows and splices.** The window keeps its rows in the query's order, by key, and by the value each pairs with in
     another table. The rows a written row changes are found by key (the rows of its key, or that pair with it), their
