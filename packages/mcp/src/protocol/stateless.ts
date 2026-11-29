@@ -48,17 +48,20 @@ export function withStatelessMeta(
 /** A result of a stateless request, by `resultType`. */
 export type StatelessResult =
 	| { kind: "complete"; result: unknown }
-	| { kind: "input_required"; inputRequests: Record<string, InputRequest>; requestState: string | undefined };
+	| { kind: "input_required"; inputRequests: Record<string, InputRequest>; requestState: string | undefined }
+	/** A result type an MCP extension defines (`upload_required`, say); the whole result, unchecked. */
+	| { kind: "extension"; resultType: string; result: Record<string, unknown> };
 
 /**
- * Read the `resultType` of a stateless result (wire input). A result without one is complete; unknown
- * result types are invalid.
+ * Read the `resultType` of a stateless result (wire input). A result without one is complete; other
+ * result types than the base protocol's are left to the caller, which knows the extensions it supports.
  */
 export function readStatelessResult(method: string, value: unknown): StatelessResult {
 	if (!isObject(value)) throw invalid(`Invalid MCP ${method} result`);
 	const { resultType, inputRequests, requestState } = value;
 	if (resultType === undefined || resultType === "complete") return { kind: "complete", result: value };
-	if (resultType !== "input_required") throw invalid(`Unsupported MCP ${method} result type: ${String(resultType)}`);
+	if (typeof resultType !== "string") throw invalid(`Unsupported MCP ${method} result type: ${String(resultType)}`);
+	if (resultType !== "input_required") return { kind: "extension", resultType, result: value };
 	if (inputRequests !== undefined && !isInputRequests(inputRequests)) {
 		throw invalid(`Invalid input requests in MCP ${method} result`);
 	}

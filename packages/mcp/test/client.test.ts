@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	type ClientCapabilities,
 	type JsonRpcMessage,
 	type JsonRpcRequest,
 	LATEST_PROTOCOL_VERSION,
@@ -372,7 +373,14 @@ function requestsOf(server: TestServer): JsonRpcRequest[] {
  * A client connected to {@link createStatelessServer}. `sendsHeaders`: the transport stands in for HTTP
  * and records the headers the client asks for; the in-memory transport carries none.
  */
-async function connectStateless(options: { protocol?: "2026-07-28"; logLevel?: "info"; sendsHeaders?: boolean } = {}) {
+async function connectStateless(
+	options: {
+		protocol?: "2026-07-28";
+		logLevel?: "info";
+		sendsHeaders?: boolean;
+		capabilities?: ClientCapabilities;
+	} = {},
+) {
 	const { clientTransport, server } = await createStatelessServer();
 	const sent: { method: string; headers: Record<string, string> | undefined }[] = [];
 	const transport: McpTransport = {
@@ -393,6 +401,7 @@ async function connectStateless(options: { protocol?: "2026-07-28"; logLevel?: "
 		roots: [{ uri: "file:///workspace", name: "workspace" }],
 		...(options.protocol ? { protocol: options.protocol } : {}),
 		...(options.logLevel ? { logLevel: options.logLevel } : {}),
+		...(options.capabilities ? { capabilities: options.capabilities } : {}),
 	});
 	await client.connect(transport);
 	return { client, server, sent };
@@ -570,6 +579,117 @@ describe("McpClient on the stateless revision (2026-07-28)", () => {
 		await expect(client.listTools()).rejects.toThrow("MCP tools/list result asks for input, which it may not");
 		server.setHandler("tools/list", () => ({ resultType: "task", tools: [] }));
 		await expect(client.listTools()).rejects.toThrow("Unsupported MCP tools/list result type: task");
+		server.setHandler("tools/list", () => ({ resultType: 1, tools: [] }));
+		await expect(client.listTools()).rejects.toThrow("Unsupported MCP tools/list result type: 1");
+		server.setHandler("tools/call", () => ({ resultType: "upload_required", uploads: [], requestState: "s" }));
+		await expect(client.callTool("upload")).rejects.toThrow(
+			"Unsupported MCP tools/call result type: upload_required",
+		);
+		await client.close();
+	});
+
+	it("declares extensions and reads the server's", async () => {
+		const extensions = { "io.modelcontextprotocol/files": { upload: {} } };
+		const { client, server } = await connectStateless({ capabilities: { extensions } });
+		server.setHandler("tools/list", () => ({ tools: [] }));
+		await client.listTools();
+		expect(requestsOf(server).at(-1)?.params).toEqual({
+			_meta: {
+				...STATELESS_META,
+				"io.modelcontextprotocol/clientCapabilities": { extensions, roots: {} },
+			},
+		});
+		await client.close();
+
+		const { clientTransport, server: advertising } = await createStatelessServer();
+		advertising.setHandler("server/discover", () => ({
+			supportedVersions: ["2026-07-28"],
+			capabilities: { tools: {}, extensions: { "io.modelcontextprotocol/files": { maxInlineBytes: 1024 } } },
+		}));
+		const discovering = new McpClient({ name: "test-client", version: "1.0.0", protocol: "2026-07-28" });
+		await discovering.connect(clientTransport);
+		expect(discovering.serverCapabilities?.extensions).toEqual({
+			"io.modelcontextprotocol/files": { maxInlineBytes: 1024 },
+		});
+		await discovering.close();
+	});
+
+	it("answers extension results with onExtensionResult and sends the same request again", async () => {
+		const { client, server, sent } = await connectStateless();
+		server.setHandler("tools/list", () => ({
+			tools: [
+				{
+					name: "save",
+					inputSchema: { type: "object", properties: { folder: { type: "string", "x-mcp-header": "Folder" } } },
+				},
+			],
+		}));
+		await client.listTools();
+		const upload = { resultType: "upload_required", uploads: [{ fileId: "f1" }], requestState: "uploaded" };
+		server.setHandler("tools/call", (request) => {
+			const params = request.params as Record<string, unknown>;
+			if (params.requestState === undefined) return upload;
+			// A later round of the same request may still ask for input.
+			if (params.requestState === "uploaded") {
+				return {
+					resultType: "input_required",
+					inputRequests: { roots: { method: "roots/list" } },
+					requestState: "r",
+				};
+			}
+			return { content: [{ type: "text", text: "saved" }] };
+		});
+		const args = { folder: "docs", file: { id: "f1", mimeType: "text/plain", size: 3 } };
+		const seen: unknown[] = [];
+		const result = await client.callTool("save", args, {
+			onExtensionResult: async (extensionResult) => {
+				seen.push(extensionResult);
+				return { requestState: "uploaded" };
+			},
+		});
+		expect(result.content).toEqual([{ type: "text", text: "saved" }]);
+		expect(seen).toEqual([upload]);
+
+		const calls = requestsOf(server).filter((request) => request.method === "tools/call");
+		expect(calls.map((request) => request.params)).toEqual([
+			{ name: "save", arguments: args, _meta: STATELESS_META },
+			{ name: "save", arguments: args, requestState: "uploaded", _meta: STATELESS_META },
+			{
+				name: "save",
+				arguments: args,
+				inputResponses: { roots: { roots: [{ uri: "file:///workspace", name: "workspace" }] } },
+				requestState: "r",
+				_meta: STATELESS_META,
+			},
+		]);
+		expect(new Set(calls.map((request) => request.id)).size).toBe(3);
+		expect(sent.slice(-3).map((entry) => entry.headers)).toEqual([
+			{ "Mcp-Param-Folder": "docs" },
+			{ "Mcp-Param-Folder": "docs" },
+			{ "Mcp-Param-Folder": "docs" },
+		]);
+		await client.close();
+	});
+
+	it("does not send the request again when the handler throws or the next attempt fails", async () => {
+		const { client, server } = await connectStateless();
+		server.setHandler("tools/call", (request) =>
+			(request.params as Record<string, unknown>).requestState === undefined
+				? { resultType: "upload_required", uploads: [], requestState: "s" }
+				: new Promise(() => {}),
+		);
+		const toolCalls = () => requestsOf(server).filter((request) => request.method === "tools/call").length;
+		await expect(
+			client.callTool("save", {}, { onExtensionResult: () => Promise.reject(new Error("upload failed")) }),
+		).rejects.toThrow("upload failed");
+		expect(toolCalls()).toBe(1);
+
+		// The outcome of an attempt that gets no answer is unknown: the tool may have run.
+		await expect(
+			client.callTool("save", {}, { timeoutMs: 20, onExtensionResult: async () => ({ requestState: "s" }) }),
+		).rejects.toBeInstanceOf(McpTimeoutError);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(toolCalls()).toBe(3);
 		await client.close();
 	});
 

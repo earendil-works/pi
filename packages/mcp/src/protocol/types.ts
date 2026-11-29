@@ -37,6 +37,7 @@ export interface Root {
 
 export interface ClientCapabilities {
 	experimental?: Record<string, unknown>;
+	extensions?: Record<string, Record<string, unknown>>;
 	roots?: { listChanged?: boolean };
 	sampling?: Record<string, unknown>;
 	elicitation?: Record<string, unknown>;
@@ -44,6 +45,7 @@ export interface ClientCapabilities {
 
 export interface ServerCapabilities {
 	experimental?: Record<string, unknown>;
+	extensions?: Record<string, Record<string, unknown>>;
 	logging?: Record<string, unknown>;
 	prompts?: { listChanged?: boolean };
 	resources?: { subscribe?: boolean; listChanged?: boolean };

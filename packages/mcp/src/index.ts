@@ -2,6 +2,7 @@ export type { AuthProvider, McpFetch, UnauthorizedContext } from "./auth-provide
 export {
 	McpClient,
 	type McpClientOptions,
+	type McpExtensionResultHandler,
 	McpInitializeRejectedError,
 	type McpRequestOptions,
 	type McpSubscription,

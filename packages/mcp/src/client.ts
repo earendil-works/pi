@@ -24,6 +24,7 @@ import {
 	readSubscriptionFilter,
 	STATELESS_ERROR_CODES,
 	type StatelessRequestMeta,
+	type StatelessResult,
 	subscriptionIdOf,
 	validateDiscoverResult,
 	withStatelessMeta,
@@ -91,10 +92,21 @@ export interface McpClientOptions extends Implementation {
 	roots?: readonly Root[] | (() => readonly Root[] | Promise<readonly Root[]>);
 }
 
+/**
+ * Answers a result whose `resultType` an MCP extension defines (`upload_required`, say) and returns the
+ * `requestState` to send the request again with. Throwing fails the request without sending it again.
+ */
+export type McpExtensionResultHandler = (
+	/** The whole result, including `resultType`, as the server sent it (unchecked). */
+	result: Record<string, unknown>,
+	context: { signal: AbortSignal },
+) => Promise<{ requestState: string }>;
+
 export interface McpRequestOptions {
 	signal?: AbortSignal;
 	timeoutMs?: number;
 	onProgress?: (progress: ProgressNotification) => void;
+	onExtensionResult?: McpExtensionResultHandler;
 }
 
 /** An open `subscriptions/listen` stream of a server on the stateless revision. */
@@ -663,8 +675,9 @@ export class McpClient {
 
 	/**
 	 * A request on the connection. On the stateless revision, a result that asks for input is answered
-	 * with the handlers of the input requests' methods, and the request is sent again with the answers
-	 * until it completes. Every attempt is a new JSON-RPC request.
+	 * with the handlers of the input requests' methods, and one of an extension result type with
+	 * `onExtensionResult`; the request is sent again with the answers until it completes. Every attempt
+	 * is a new JSON-RPC request.
 	 */
 	private async requestConnected(
 		method: string,
@@ -680,26 +693,41 @@ export class McpClient {
 				await this.requestInternal(method, { ...params, ...input }, options, false, { headers }),
 			);
 			if (result.kind === "complete") return result.result;
-			if (!INPUT_METHODS.has(method)) throw new Error(`MCP ${method} result asks for input, which it may not`);
 			if (round + 1 >= MAX_INPUT_ROUNDS) {
 				throw new Error(`MCP ${method} still asks for input after ${MAX_INPUT_ROUNDS} rounds`);
 			}
-			input = {
-				inputResponses: await this.answerInputRequests(result.inputRequests, options.signal),
-				...(result.requestState === undefined ? {} : { requestState: result.requestState }),
-			};
+			input = await this.answerResult(method, result, options);
 		}
+	}
+
+	/** The params that answer a result asking for more, which the request is sent again with. */
+	private async answerResult(
+		method: string,
+		result: Exclude<StatelessResult, { kind: "complete" }>,
+		options: McpRequestOptions,
+	): Promise<Record<string, unknown>> {
+		const signal = options.signal ?? new AbortController().signal;
+		if (result.kind === "extension") {
+			if (!options.onExtensionResult) throw invalid(`Unsupported MCP ${method} result type: ${result.resultType}`);
+			const { requestState } = await options.onExtensionResult(result.result, { signal });
+			return { requestState };
+		}
+		if (!INPUT_METHODS.has(method)) throw new Error(`MCP ${method} result asks for input, which it may not`);
+		return {
+			inputResponses: await this.answerInputRequests(result.inputRequests, signal),
+			...(result.requestState === undefined ? {} : { requestState: result.requestState }),
+		};
 	}
 
 	private async answerInputRequests(
 		requests: Record<string, InputRequest>,
-		signal: AbortSignal | undefined,
+		signal: AbortSignal,
 	): Promise<Record<string, unknown>> {
 		const responses: Record<string, unknown> = {};
 		for (const [key, request] of Object.entries(requests)) {
 			const handler = this.requestHandlers.get(request.method);
 			if (!handler) throw new Error(`MCP server asked for input this client does not provide: ${request.method}`);
-			responses[key] = (await handler(request.params, { signal: signal ?? new AbortController().signal })) ?? {};
+			responses[key] = (await handler(request.params, { signal })) ?? {};
 		}
 		return responses;
 	}
