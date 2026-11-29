@@ -266,7 +266,7 @@ export class ChordStore implements Store {
 			return Promise.reject(error);
 		}
 		// Nothing joins a group queued before the switch: its commits are recorded as the outbox was.
-		this.#queued();
+		this.#queued(undefined);
 		const turn = this.#tail.then(() => this.#switchOutbox(on));
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return awaitWithContext(turn, context);
@@ -351,7 +351,7 @@ export class ChordStore implements Store {
 			held.resolve();
 		};
 		this.#held.add(end);
-		this.#queued();
+		this.#queued(undefined);
 		const taken = this.#tail.then(() => {
 			// A store closed meanwhile (also before the export's first `next()`) holds nothing: the export ends.
 			if (this.#state.kind === "closed") {
@@ -446,7 +446,7 @@ export class ChordStore implements Store {
 			.catch((error: unknown) => {
 				for (const each of group) each.reject(error);
 			});
-		this.#queued();
+		this.#queued(undefined);
 		this.#open = writes.length > 0 ? group : undefined;
 		return promise;
 	}
@@ -471,7 +471,7 @@ export class ChordStore implements Store {
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		this.#queued();
+		this.#queued(undefined);
 		const series = this.#tail.then(() => this.#series(commits, receive, context));
 		this.#tail = series.then(NOTHING, NOTHING);
 		return series;
@@ -495,8 +495,6 @@ export class ChordStore implements Store {
 	 * requests asked until then, design §11).
 	 */
 	inLine<T>(work: () => Promise<T>): QueuedWork<T> {
-		// A commit queued after it must not run before it by joining a group queued before it.
-		this.#queued();
 		const done = this.#tail.then(work);
 		this.#tail = done.then(NOTHING, NOTHING);
 		const store = this;
@@ -506,17 +504,19 @@ export class ChordStore implements Store {
 				return store.#lastWork === queued;
 			},
 		};
-		this.#lastWork = queued;
+		// A commit queued after it must not run before it by joining a group queued before it.
+		this.#queued(queued);
 		return queued;
 	}
 
 	/**
 	 * Something is queued now: nothing joins the commit group or the work in line queued before it (one field write each,
-	 * at every enqueue: a commit opening a group, a series, an export, a replay, an outbox switch, a turn in line).
+	 * at every enqueue: a commit opening a group, a series, an export, a replay, an outbox switch, a turn in line);
+	 * `last`: the work in line it is, else `undefined`.
 	 */
-	#queued(): void {
+	#queued(last: QueuedWork<unknown> | undefined): void {
 		this.#open = undefined;
-		this.#lastWork = undefined;
+		this.#lastWork = last;
 	}
 
 	/**
@@ -978,7 +978,7 @@ export class ChordStore implements Store {
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		this.#queued();
+		this.#queued(undefined);
 		const turn = this.#tail.then(() => this.#replay(apply, isDivergence));
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return turn;
