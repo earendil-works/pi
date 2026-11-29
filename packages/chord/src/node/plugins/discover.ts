@@ -102,11 +102,16 @@ export async function discoverPackage(dir: string, at: RootContext, context: Con
 /** Where a root's plugins are listed from, and what each records: its root's real path, requiredness, the kinds. */
 export type RootContext = { readonly root: string; readonly required: boolean; readonly kinds: readonly string[] };
 
-/** The facets `discovery` found, each as `plugin\u0000kind` (how builds of a facet are keyed). */
+/** The key of `plugin`'s facet of `kind`, `plugin\u0000kind`: how builds and their records of a facet are keyed. */
+export function facetKey(plugin: string, kind: string): string {
+	return `${plugin}\u0000${kind}`;
+}
+
+/** The facets `discovery` found, each by its `facetKey`. */
 export function facetKeys(discovery: Discovery): Set<string> {
 	const keys = new Set<string>();
 	for (const plugin of discovery.plugins) {
-		for (const kind of Object.keys(plugin.facets)) keys.add(`${plugin.name}\u0000${kind}`);
+		for (const kind of Object.keys(plugin.facets)) keys.add(facetKey(plugin.name, kind));
 	}
 	return keys;
 }

@@ -14,7 +14,15 @@ import { Batch, type BatchError } from "../../state/internal.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
-import { type Discovery, discoverPlugins, facetKeys, type Plugin, type PluginRoot, sameFiles } from "./discover.ts";
+import {
+	type Discovery,
+	discoverPlugins,
+	facetKey,
+	facetKeys,
+	type Plugin,
+	type PluginRoot,
+	sameFiles,
+} from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
 import { createPluginRuntime, PluginError, type PluginRuntime, type PluginScript } from "./runtime.ts";
@@ -181,10 +189,10 @@ class PluginsComponent implements Plugins {
 	readonly #runtime: PluginRuntime;
 	#discovery: Discovery = { plugins: [], problems: [] };
 	#discovered = false;
-	/** The latest build of every (plugin, kind) built so far, by `plugin\u0000kind`. */
+	/** The latest build of every (plugin, kind) built so far, by `facetKey`. */
 	readonly #built = new Map<string, BuiltFacet>();
 	/**
-	 * The latest build started of every (plugin, kind), by `plugin\u0000kind`: only it publishes what it built (the
+	 * The latest build started of every (plugin, kind), by `facetKey`: only it publishes what it built (the
 	 * cache above, the watcher's record), so a late, older build never replaces a newer one's or revives a facet
 	 * discovery forgot (D122).
 	 */
@@ -315,7 +323,8 @@ class PluginsComponent implements Plugins {
 
 	/**
 	 * `rollout`, leaving out at each step the facets `superseded` says a newer build replaced (apply's own builds): they
-	 * are not shipped, and their plugins stay dirty while discovered (a forgotten one is never dirtied again).
+	 * are not shipped, and their plugins stay dirty while discovered, with a retry mark if they had none (a forgotten
+	 * one is never dirtied again).
 	 */
 	async #rollout(
 		steps: readonly RolloutStep[],
@@ -332,7 +341,6 @@ class PluginsComponent implements Plugins {
 			try {
 				const sets = [];
 				for (const kind of step.kinds) sets.push({ kind, set: await this.#set(kind, context) });
-				// Decided once the kinds' sets exist: a first use making one may have built a facet anew meanwhile.
 				const shipping = withoutSuperseded(built, superseded, left);
 				for (const { kind, set } of sets) ship(set, kind, shipping);
 				hosts = (await step.reload(shipping, context)).hosts;
@@ -351,7 +359,10 @@ class PluginsComponent implements Plugins {
 		for (const { plugin, facet } of built.facets) if (!shipped.has(facet)) failed.add(plugin);
 		if (left.size > 0) {
 			const facets = facetKeys(this.#discovery);
-			for (const { plugin, facet } of left) if (facets.has(`${plugin}\u0000${facet}`)) failed.add(plugin);
+			const discovered = [...left].filter(({ plugin, facet }) => facets.has(facetKey(plugin, facet)));
+			for (const { plugin } of discovered) failed.add(plugin);
+			// A plugin first discovered by this build had no mark to keep: it gets one (a newer one is kept).
+			this.#watcher.retry(discovered.map(({ plugin }) => plugin));
 		}
 		const snapshot = this.#snapshots.get(built);
 		if (snapshot !== undefined) {
@@ -372,7 +383,7 @@ class PluginsComponent implements Plugins {
 				const built = await this.build(this.state.value.dirty, context);
 				// A facet of this build that a newer build replaced meanwhile (a worker's first use) is not the latest: its
 				// cache entry is the newer one's, or gone with its plugin.
-				const superseded = (facet: BuiltFacet) => this.#built.get(`${facet.plugin}\u0000${facet.facet}`) !== facet;
+				const superseded = (facet: BuiltFacet) => this.#built.get(facetKey(facet.plugin, facet.facet)) !== facet;
 				return this.#rollout(steps, built, superseded, context);
 			});
 		// A caller that stopped waiting ran nothing: the next one waits for the apply before it.
@@ -457,8 +468,7 @@ class PluginsComponent implements Plugins {
 		const plugins = this.#discovery.plugins.filter((plugin) => plugin.facets[kind] !== undefined);
 		const scripts = await Promise.all(
 			plugins.map(async (plugin): Promise<PluginScript> => {
-				const built =
-					this.#built.get(`${plugin.name}\u0000${kind}`) ?? (await this.#buildOne(plugin, kind, context));
+				const built = this.#built.get(facetKey(plugin.name, kind)) ?? (await this.#buildOne(plugin, kind, context));
 				return { plugin, built };
 			}),
 		);
@@ -486,7 +496,7 @@ class PluginsComponent implements Plugins {
 			...(publicPath === undefined ? {} : { publicPath }),
 			...(shared === undefined ? {} : { shared }),
 		} as const;
-		const key = `${plugin.name}\u0000${kind}`;
+		const key = facetKey(plugin.name, kind);
 		const build = ++this.#builds;
 		this.#latest.set(key, build);
 		const discovery = this.#discovery;

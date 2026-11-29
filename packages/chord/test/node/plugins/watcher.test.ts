@@ -231,6 +231,17 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		watcher.close();
 	});
 
+	it("gives a retry mark to a plugin without one, keeping a newer mark it has", async () => {
+		const { root, watcher } = await watched();
+		watcher.mark(join(root, "b", "server.ts"));
+		const snapshot = watcher.snapshot(["@test/a", "@test/b"]);
+		watcher.retry(["@test/a", "@test/b"]);
+		watcher.applied(["@test/a", "@test/b"], snapshot);
+		// a's new mark outlives the snapshot; b's mark is its own change's, which the snapshot covers.
+		expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
+		watcher.close();
+	});
+
 	it("dirties a facet for a change of a path it probed", async () => {
 		const { root, watcher } = await watched();
 		const probe = join(root, "contracts", "kind.js");

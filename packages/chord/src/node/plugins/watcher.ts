@@ -29,7 +29,7 @@ import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import { type BaseInputs, contentHash } from "./base-inputs.ts";
 import { type BuiltFacet, inside } from "./build.ts";
-import { type Discovery, FACET_EXTENSIONS, facetKeys, type Plugin, sameFiles } from "./discover.ts";
+import { type Discovery, FACET_EXTENSIONS, facetKey, facetKeys, type Plugin, sameFiles } from "./discover.ts";
 
 /** The marks: plugins to rebuild, plugins to install, whether to discover again, whether base code changed. */
 export type PluginsState = {
@@ -112,7 +112,7 @@ export class PluginWatcher extends Source {
 	/** The latest change of a known plugin's `package.json` since the last discovery (0: none). */
 	#manifest = 0;
 	#discovery: Discovery = { plugins: [], problems: [] };
-	/** What each built facet's last successful build used, by plugin and kind (`plugin\u0000kind`). */
+	/** What each built facet's last successful build used, by `facetKey`. */
 	readonly #used = new Map<string, Used>();
 	/** The facets whose last build resolved a package by the shared rule, by package name (keys of `#used`). */
 	readonly #byPackage = new Map<string, Set<string>>();
@@ -233,7 +233,7 @@ export class PluginWatcher extends Source {
 
 	/** Records what script `built` used (replacing its facet's record and package index entries); returns its files. */
 	#record(built: Extract<BuiltFacet, { readonly kind: "script" }>): ReadonlySet<string> {
-		const key = `${built.plugin}\u0000${built.facet}`;
+		const key = facetKey(built.plugin, built.facet);
 		const files = new Set([...built.inputs.map(({ file }) => file), ...built.copied, ...built.probed]);
 		this.#forget(key);
 		this.#used.set(key, {
@@ -294,6 +294,17 @@ export class PluginWatcher extends Source {
 				if (used.resolved.get(name) !== dir) readers.add(used.plugin);
 			}
 		}
+	}
+
+	/** Gives each of `names` a retry mark unless it has one already (a newer mark is kept). */
+	retry(names: readonly string[]): void {
+		let changed = false;
+		for (const name of names) {
+			if (this.#dirty.has(name)) continue;
+			this.#dirty.set(name, this.#generation++);
+			changed = true;
+		}
+		if (changed) this.#changed();
 	}
 
 	/** The marks a build of `names` starts from: each one's latest change. */

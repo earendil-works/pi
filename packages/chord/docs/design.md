@@ -2811,15 +2811,16 @@ rule underneath: a plugin carries what it was written against, never the running
   time still dirties it (the watcher keeps changes while builds run and matches them against what each says it used),
   and a build made against a discovery that changed meanwhile is checked against the new one. Only the latest build
   started of a facet publishes what it used (D122): a late, older one, or one of a plugin discovery forgot meanwhile,
-  only returns its result, and an apply never ships such a facet over the newer one (its plugin stays dirty). A removed
-  plugin's importers build again: a shared import fails naming the missing plugin (or takes the importer's own package
-  of that name), a relative copy names its path. **A plugin whose build fails keeps its loaded facet and stays dirty
-  until an apply ships a successful build** (D122), its first build too and whether or not a host reported it. Plugins
-  never overlap: a plugin inside or around another's directory (a root inside another root's plugin) is a discovery
-  problem, so every path has one owner. **No identity across plugins:** each importer runs its own copy of a shared
-  entry (one module instance per plugin script, a new one at every rebuild), so nothing compares the declarations in it
-  (kinds, family members, contracts, registries, column sets) by object identity across plugins: Chord matches them by
-  name, version and fingerprint, and an app's layer above it (kinds, family members) does the same.
+  only returns its result, and an apply never ships such a facet over the newer one (its plugin stays dirty, with a
+  retry mark if it had none). A removed plugin's importers build again: a shared import fails naming the missing plugin
+  (or takes the importer's own package of that name), a relative copy names its path. **A plugin whose build fails keeps
+  its loaded facet and stays dirty until an apply ships a successful build** (D122), its first build too and whether or
+  not a host reported it. Plugins never overlap: a plugin inside or around another's directory (a root inside another
+  root's plugin) is a discovery problem, so every path has one owner. **No identity across plugins:** each importer runs
+  its own copy of a shared entry (one module instance per plugin script, a new one at every rebuild), so nothing
+  compares the declarations in it (kinds, family members, contracts, registries, column sets) by object identity across
+  plugins: Chord matches them by name, version and fingerprint, and an app's layer above it (kinds, family members) does
+  the same.
 - **Versions:** the app lists the API versions it provides; an unlisted one is a build error naming the available ones.
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.
