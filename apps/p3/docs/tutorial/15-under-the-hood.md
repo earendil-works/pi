@@ -17,8 +17,8 @@ everything keeps running. You write none of this; knowing it explains the rules 
 - **Admission and seals:** how a kind's object learns a caller's ticks (`admitThing`, `Gives`) and loses members at
   once.
 - **Deletion (option R)** and **data and migrations** (`evolveTable`, `ticksVersion`, `migrateTicks`).
-- **Changing code while p3 runs:** a plugin change reloads in place; a base change reloads pages and restarts workers,
-  and Durable resumes them; why p3's code is one shared copy.
+- **Changing code while p3 runs:** a plugin change reloads in place; a base change asks for a restart, after which
+  pages reload and Durable resumes the workers; why p3's code is one shared copy.
 
 ## What Leo sees
 
@@ -332,7 +332,7 @@ one runs on the new. Nothing restarted.
 | Changed | What happens |
 |---|---|
 | a plugin's files | **Live reload, nothing restarts.** The server, every worker and every page load the plugin's new code in place. Its objects switch over: calls already running finish on the old code (old work, at most 5 s), new calls wait and run on the new; tables and stored data stay. A view remounts in place, with its loading state for a moment; no page reloads. A plugin whose new code fails keeps its old code, and the others apply. A third-party plugin's changed `kind.ts` (imported as `<package>/kind`) also rebuilds the plugins that import it. |
-| the base: p3's shared code (`/v1`, `/v1/web`, `/v1/worker`, the things layer, and the built-in plugins' promised declarations they re-export, such as things', sessions' and providers' `kind.ts` and contracts) | **Pages reload, workers restart, Durable resumes.** A change to the page's inputs rebuilds the page base, and open pages reload on the new build. A change to the worker's inputs restarts every session's worker; Durable resumes each session from what it stored: conversations go on, a tool call that was running runs again if it is `replay: "safe"` (chapter 2) and otherwise shows as interrupted, a parked approval stays parked (chapter 14). The server's own base inputs report "restart needed" for now. |
+| the base: p3's shared code (`/v1`, `/v1/web`, `/v1/worker`, the things layer, and the built-in plugins' promised declarations they re-export, such as things', sessions' and providers' `kind.ts` and contracts) | **Restart needed.** The apply changes nothing of the base and answers "restart needed" with the changed files (`p3 apply` prints them). The server's restart applies it: every session's worker starts again and Durable resumes each session from what it stored (conversations go on, a tool call that was running runs again if it is `replay: "safe"`, chapter 2, and otherwise shows as interrupted, a parked approval stays parked, chapter 14); open pages reconnect and reload when the page base changed. |
 
 **Why one shared copy.** Every facet imports p3 only through the four entry points (chapter 1), and each host process
 holds one copy of that code, not one bundled into each plugin. There are two reasons:
@@ -341,12 +341,13 @@ holds one copy of that code, not one bundled into each plugin. There are two rea
   copy of the API than its neighbours.
 - **Size:** a copy per plugin would cost about 0.22 MiB per kind in every worker.
 
-The price is the second row of the table: a change to the shared copy reaches everything that imported it, so the base
-is rebuilt and workers restart instead of reloading in place. Base changes are rare; plugin changes, the common case,
-never restart anything. Nobody has to think about which is which: the apply decides from what changed.
+The price is the second row of the table: a change to the shared copy reaches everything that imported it, so it needs
+a restart instead of reloading in place. Base changes are rare; plugin changes, the common case, never restart
+anything. Nobody has to think about which is which: the apply decides from what changed and names the files when a
+restart is needed.
 
-*Two applies while Leo reads Groceries and Weekly shop's agent works: a plugin change reloads in place; a base change
-restarts the worker, and Durable picks the session up where it was.*
+*Two changes while Leo reads Groceries and Weekly shop's agent works: a plugin change reloads in place; a base change
+asks for a restart, and after it Durable picks the session up where it was.*
 
 ```mermaid
 sequenceDiagram
@@ -361,10 +362,12 @@ sequenceDiagram
   Note over S,L: nothing restarted
   rect rgb(255,244,229)
   A->>S: apply: /v1/worker changed (base)
-  S->>W: restart the session's worker
+  S-->>A: restart needed: src/api/v1/worker.ts
+  A->>S: restart the server
+  S->>W: the session's worker starts again
   W->>W: Durable resumes: conversations go on, safe calls replay
   end
-  Note over L: page base unchanged: no reload
+  Note over L: page base unchanged: reconnects, no reload
 ```
 
 ## What happens when ...
@@ -389,6 +392,6 @@ clears "Milk". No call from before the restart can still be running.
 | `admitThing`, `Gives`, seals | a reference loses members the moment a tick goes; running calls are rejected |
 | option R (pending row, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
 | `evolveTable`, `version`, `ticksVersion` + `migrateTicks` | stored data and grants survive changes from Monday 2026-11-30 on |
-| live reload, base rebuild, worker restart | a plugin change restarts nothing; a base change reloads pages and restarts workers, which Durable resumes |
+| live reload, restart needed | a plugin change restarts nothing; a base change is named by the apply and applied by a restart, after which pages reload and Durable resumes the workers |
 
 Next: [16 · Reference](16-reference.md), every API by host with the chapter that introduces it.

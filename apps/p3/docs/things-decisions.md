@@ -697,6 +697,13 @@ problem and recommendation.
      server: facets import through /v1, /v1/worker, /v1/server too (one shared copy of the things layer per process, not
      one per kind bundle: ~0.22 MiB per kind per worker); an apply touching their inputs restarts the session workers
      (runner) automatically; the server reports "restart needed" for its own base inputs (rare) until a later step.
+     **The rebuild is reversed** (Mario, 2026-11-29, D129: "if the server needs a restart in that case anyways, machinery
+     to restart the pages and workers is kinda pointless, no? the workers don't survive a server restart and pages simply
+     reload"): an apply rebuilds no base and restarts nothing live. Any base change (page, terminal, worker, server) makes
+     the apply answer "restart needed" with the changed files (Chord's `Plugins.changedBase`, ERNDL-1294); the server's
+     restart applies it: workers resume through Durable, pages reload on the new base. A `/v1` change touches all three
+     bases and needs the restart anyway; a page-only or worker-only base change happens only in a source checkout. What
+     stands: every facet imports promised contracts through `/v1`, `/v1/web`, `/v1/worker`, `/v1/server`.
 140. DECIDED (main session, 2026-11-27, ERNDL-1191 round 1; reversible): the `over` form lives in its own file as an
      attach maker (Fable's split); with it a `failed` call on a plain follow fails the member (Durable never sends one).
 141. DECIDED (Mario, 2026-11-27): the marker is named `whileFollowed(schema)` (not `followed`); `listOf(Row)` implies it.

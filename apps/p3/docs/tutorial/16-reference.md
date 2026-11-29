@@ -181,17 +181,17 @@ Registries a facet contributes to (one value per registry, an array for several 
 ## Fine print: bounds and exact rules
 
 What the tables leave out, with the target API's section:
-- **An apply rebuilds what imported a changed input** (§2, decision 139): every plugin, built-in or not, imports p3 only
-  through `/v1`, `/v1/server`, `/v1/web` and `/v1/worker`, never relatively into another plugin. What they load is each
-  host's base, and it includes the built-in plugins' promised declarations they re-export (things', sessions',
-  providers' `kind.ts` and contracts). A changed page base rebuilds the base and open pages reload on its new hash; a
-  changed worker base restarts the session workers (working ones resume where Durable left them, chapter 15); a changed
-  server base answers `restart needed` with the files (`p3 apply` prints it): a restart applies it, until a later step.
-  A built-in declaration that shared `/v1` re-exports is an input of all three bases; a host-only API input (re-exported
-  only by `/v1/web`, `/v1/worker` or `/v1/server`) affects only the bases that read it; a tick-label messages file such
-  a declaration imports counts as a base input too. A plugin file outside the bases normally reloads only its plugin,
-  except a third-party kind imported as `<package>/kind`, which also rebuilds the plugins that import it, on every host
-  (step 1).
+- **An apply rebuilds the plugins that imported a changed input; a base change needs a restart** (§2, decision 139, its
+  rebuild reversed by Mario): every plugin, built-in or not, imports p3 only through `/v1`, `/v1/server`, `/v1/web` and
+  `/v1/worker`, never relatively into another plugin. What they load is each host's base, and it includes the built-in
+  plugins' promised declarations they re-export (things', sessions', providers' `kind.ts` and contracts). A changed
+  input of any base (the page's, the session workers', the server's) is never applied live: the apply answers
+  `restart needed` with the files (`p3 apply` prints them), and the server's restart applies it (session workers resume
+  where Durable left them, chapter 15; open pages reload on a new page base). A built-in declaration that shared `/v1`
+  re-exports is an input of all three bases; a host-only API input (re-exported only by `/v1/web`, `/v1/worker` or
+  `/v1/server`) is an input of the bases that read it; a tick-label messages file such a declaration imports counts as
+  a base input too. A plugin file outside the bases normally reloads only its plugin, except a third-party kind
+  imported as `<package>/kind`, which also rebuilds the plugins that import it, on every host (step 1).
 - **`without`** only subtracts default grants for one link, in its commit: `{ agents: ["write"] }` leaves out the
   agents' Write, `{ everyone: "all" }` every default for Everyone here. No wire caller passes positive grants, `by`,
   `seed` or `fixed` (§8).
@@ -259,7 +259,7 @@ simplification](https://linear.app/earendil/issue/ERNDL-1240)).
 
 ```mermaid
 flowchart TB
-  S0["0 · Chord<br/><small>listOf, whileFollowed, rebuilds</small>"]
+  S0["0 · Chord<br/><small>listOf, whileFollowed, restart needed</small>"]
   S1["1 · things layer<br/><small>families, agent thing, ticks, lists</small>"]
   S2["2 · plugins<br/><small>notes … people pages</small>"]
   S3["3 · Super Admin<br/><small>launcher, admin view</small>"]
@@ -278,7 +278,7 @@ classDef store fill:#f1f3f6,stroke:#9aa3ad,color:#1d2126;
 classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
-0. **Chord:** `listOf` and `whileFollowed`; the page base rebuild and worker restarts when an input changes.
+0. **Chord:** `listOf` and `whileFollowed`; a base change answered as "restart needed", naming the files.
 1. **The things layer:** families and family members; the agent thing on the server with `SessionConfig` and
    `SessionAgent`; workspace views and the View menu; presence and the tick rules (Who may, the Share modal,
    management ticks for named agents only, the two warnings); the management listing; private creation, `requires`,

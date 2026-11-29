@@ -118,9 +118,11 @@ to a worker, sections 12 and 13).
 - **A third-party kind** is imported from its plugin's `kind.ts` only (data, no server or page code):
   `import { PollsKind } from "@acme/p3-polls/kind"`. Its components and server code come through registries
   (`<ThingPart>`, section 18).
-- **An apply rebuilds what imported a changed input** (decision 139): page base inputs rebuild the base and reload open
-  pages; worker inputs restart session workers; a plugin's `kind.ts` rebuilds the plugins importing it (step 1). The
-  server's own base inputs report "restart needed" until a later step.
+- **An apply rebuilds the plugins that imported a changed input; a base change needs a restart** (decision 139, its
+  rebuild reversed by Mario, D129): a plugin's `kind.ts` rebuilds the plugins importing it (step 1). A change of what a
+  base read (the page's, the session workers', the server's own: the API's modules, the base files, Chord) is never
+  applied live: the apply answers "restart needed" with the changed files, and the server's restart applies it (session
+  workers resume through Durable, open pages reload on the new base).
 - **UI texts are messages,** never literals: `messages.message("tickWrite")`, shown in the reader's language with
   `useMessages(messages).t`. Agent-facing text (tool descriptions, prompt sections) is plain English.
 
@@ -2088,7 +2090,8 @@ What is still to decide, with whom, and the problem each decision solves.
 ## 27. The rework order
 
 0. **Chord:** `listOf` and `whileFollowed` (decisions 138, 141), with the reads declared in a followed member's builder
-   followed only while it is watched; the page base rebuild and worker restarts (decision 139).
+   followed only while it is watched; a base change answered as "restart needed" with the files (decision 139, its
+   rebuild reversed by Mario, D129).
 1. **The things layer:**
    - families and family members (per-host registries, arrays); the `things.pi`, `things.plain` and `sessions.session`
      family members;
