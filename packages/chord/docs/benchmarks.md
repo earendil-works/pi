@@ -1784,50 +1784,58 @@ The head's bench with the restart (`query-facade.ts <via> 1000 21`; the facades 
 
 ## Followed members (2026-11-29; ERNDL-1242)
 
-What a holder that never looks at a list costs, and what the follower counts cost every object. A: origin/main
-`4a5b4a0f0` (ERNDL-1177 landed; measured before ERNDL-1297 and ERNDL-1289 landed beside this item, which change
-neither the statements, rows and bytes counted nor the fields measured). B: rw-1242 (`listOf`/`whileFollowed`,
-demand, the `follow` message) on the same base. Same machine
-(slayer, Node 26.11.1), one `heavy.sh bench` run (bench CPUs 0-7), A and B alternating; the bench file is copied into
-A's checkout for its side.
+What a holder that never looks at a list costs, and what followed members cost an object that has none. Review round
+2: A = origin/main `70cfa42bc`, B = rw-1242 `bfff13021` on it. Same machine (slayer, Node 26.11.1), one `heavy.sh bench`
+run (bench CPUs 0-7, peak 1-minute load 15.0), A and B alternating; the unread-list bench file copied into A's checkout
+for its side. Log: `/tmp/rework/1242/bench-r2.log`.
 
 **The unread list** (`apps/p3/bench/notes-unread-list.ts`: one notebook, Ann watching her list and writing; a client
 admitted as session s1's worker holds it without reading `list` (`held`), watches it (`read`) or does not hold it
-(`none`); 50 seed notes, then 1,000 more; each mode its own process; two rounds agree exactly). Since ERNDL-1177 a list
-follows each write by keyed statements, so a list's cost per write shows as statements and rows read, not query runs
-(0 on both sides):
+(`none`); 50 seed notes, then 1,000 more; each mode its own process; round 1's two rounds and this run agree exactly).
+Since ERNDL-1177 a list follows each write by keyed statements, so a list's cost per write shows as statements and rows
+read, not query runs (0 on both sides):
 
 | mode | statements A | statements B | rows read A | rows read B | bytes to the agent A | B | heap growth A | B | agent's rows A | B |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | none | 3,000 | 3,000 | 1,000 | 1,000 | 0 | 0 | 5.58 MiB | 5.58 MiB | none | none |
 | held | 4,000 | 3,000 | 2,000 | 1,000 | 294,914 | 0 | 10.57 MiB | 5.59 MiB | 1,050 | none |
-| read | 4,000 | 4,000 | 2,000 | 2,000 | 294,914 | 294,914 | 10.58 MiB | 10.36 MiB | 1,050 | 1,050 |
+| read | 4,000 | 4,000 | 2,000 | 2,000 | 294,914 | 294,914 | 10.57 MiB | 10.36 MiB | 1,050 | 1,050 |
 
 A holder that never reads the list now costs what no holder costs: the agent's list is no read on the server (its
 1,000 keyed lookups and rows are gone; the 2,000 other statements are the writes), nothing crosses its link, and the
 process grows by Ann's share alone. Watched, it costs what it did (0.2 MiB less heap: the test harness's own watches
 now take their frames).
 
-**The heap per held object** (`test/bench/hold-heap.ts`, as in "Hold memory"): +0.03 to +0.12 KiB per object, the
-follower count of every source (8 B), the attempt's three fields, a reader's demand and arming, a hold's follows and
-fresh count, a remote object's follows.
+**An object without followed members pays nothing (D134)** (`test/bench/hot-paths.ts`, 170 admitted objects over an
+in-memory link, 60 rounds; three runs per side, A B A B A B):
+
+| case | A | B |
+| --- | --- | --- |
+| hold and release, time | 37.6, 47.9, 44.3 µs | 38.1, 45.5, 37.2 µs |
+| hold and release, allocated per object | 50.0, 49.5, 49.7 KiB | 50.0, 50.0, 49.9 KiB |
+| re-read, the same decision | 0.6, 0.9, 0.7 µs; 0.7 KiB | 0.7, 0.8, 0.6 µs; 0.7 KiB |
+| rebuild, another grant | 20.1, 26.7, 22.3 µs; 33.1-33.4 KiB | 23.0, 27.7, 22.8 µs; 32.6-32.9 KiB |
+
+B's hold and release lies inside A's spread in time and in allocation. Round 2's first run (on `0c089ad50`) had
+allocated +0.8 KiB per hold and release (50.6-50.7 against 49.8-49.9); a sampling attribution named the sites, all
+gone: a derive's start allocating a start object (its computed state is now the start), readers' state objects (a tag
+and a field now), the reader step's race closure (only versions with followed members take it), a `sameIndexes`
+closure, iterators over empty follow lists, and per-hold and per-remote-object fields (one `HoldFollows` and one
+`ConsumerFollows` field each, shared or made by the first follow; fresh members in a per-hold map, not a field per
+subscribed member).
+
+**The heap per held object** (`test/bench/hold-heap.ts`, as in "Hold memory"): +0 to +0.05 KiB per object, the
+follower count of every source (8 B, D135's one field per source) and one field per hold, remote object and reference
+member source.
 
 | Case | A | B |
 | --- | --- | --- |
-| a local object with a constant member, with its reference | 2.53 KiB | 2.56 KiB |
-| the same with one derive | 3.15 KiB | 3.18 KiB |
-| the same with a reference to a store | 3.77 KiB | 3.79 KiB |
-| the same with one live query of that store | 7.21 KiB | 7.33 KiB |
-| a remote object held over a link, no admission | 2.33 KiB (client 2.57) | 2.37 KiB (client 2.60) |
-| the same, a constant admission granting two names | 3.16 KiB (client 2.98) | 3.20 KiB (client 3.01) |
-| the same, its admission a derive over one reference | 6.77 KiB (client 2.98) | 6.84 KiB (client 3.01) |
-| three state members derived from its document | 5.32 KiB (client 3.03) | 5.43 KiB (client 3.08) |
-| a local object with one live query every object shares | 4.94 KiB | 5.06 KiB |
-
-**The hot paths** (`test/bench/hot-paths.ts`, 170 admitted objects over an in-memory link, 60 rounds; two runs per
-side): hold and release allocate 50.4 and 50.6 KiB per object (A 49.5, 49.9), a rebuild 32.8 and 33.2 KiB (A 33.3,
-33.4). Times in this run are noisy (the machine's load reached 23.8 of the 24 the bench refuses at; A's own two runs
-differ by 2.5 µs and 5 µs): hold and release 64.6 and 58.5 µs (A 53.4, 55.9), rebuild 38.5 and 27.2 µs (A 41.4, 36.5).
-An earlier run on a quieter machine, before two allocations were removed (a walk of every attempt's members without a
-list to reach, a generator per hold), measured hold and release at 38.5 µs on both B runs against 37.6 and 37.5 on A,
-and 2.9 to 3.1 KiB more allocated per object; the remaining +1 KiB per hold is the members' follower bookkeeping.
+| a local object with a constant member, with its reference | 2.53 KiB | 2.54 KiB |
+| the same with one derive | 3.15 KiB | 3.16 KiB |
+| the same with a reference to a store | 3.77 KiB | 3.77 KiB |
+| the same with one live query of that store | 7.00 KiB | 7.02 KiB |
+| a remote object held over a link, no admission | 2.33 KiB (client 2.57) | 2.34 KiB (client 2.58) |
+| the same, a constant admission granting two names | 3.16 KiB (client 2.98) | 3.18 KiB (client 3.00) |
+| the same, its admission a derive over one reference | 6.77 KiB (client 2.98) | 6.82 KiB (client 3.00) |
+| three state members derived from its document | 5.32 KiB (client 3.03) | 5.37 KiB (client 3.06) |
+| a local object with one live query every object shares | 4.73 KiB | 4.75 KiB |
