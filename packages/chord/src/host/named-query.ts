@@ -60,8 +60,13 @@ export type MembersChange = { readonly kind: "moved" | "gone"; readonly members:
  * on it is loading: no failure, its error what a caller that cannot wait gets); or an object or reference on it failed
  * (its error). Told apart by state, never by an error's code.
  */
-export type ResolvedQuery =
-	| { readonly kind: "query"; readonly query: OwnQuery }
+export type ResolvedQuery = { readonly kind: "query"; readonly query: OwnQuery } | Unserved;
+
+/**
+ * Why nothing serves (a binding, an object, a named query's path), by state: `loading` (not bound or not live yet; its
+ * error what a caller that cannot wait gets) or `failed` (its failure's or end's error).
+ */
+export type Unserved =
 	| { readonly kind: "loading"; readonly error: ChordError }
 	| { readonly kind: "failed"; readonly error: unknown };
 
@@ -166,10 +171,6 @@ export class OwnQuery extends NamedQueryHandle {
 
 	resolve(): ResolvedQuery {
 		return this.#resolved;
-	}
-
-	provided(): OwnQuery {
-		return this;
 	}
 
 	/** Its object's own declaration moves with the reading attempt: nothing to tell. */

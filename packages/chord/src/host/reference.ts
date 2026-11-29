@@ -39,7 +39,13 @@ import type { PinnedKey } from "./attempt.ts";
 import { type Caller, withLinkedAbortSignal } from "./ctx.ts";
 import { type EventListener, type EventNode, type HostEvents, subscribe } from "./events.ts";
 import type { KeyedBinding } from "./members.ts";
-import { type QueriesChange, type QueryFollower, type ResolvedQuery, referenceQueries } from "./named-query.ts";
+import {
+	type QueriesChange,
+	type QueryFollower,
+	type ResolvedQuery,
+	referenceQueries,
+	type Unserved,
+} from "./named-query.ts";
 import type { ChordObject, Holder, Removal } from "./object.ts";
 import { ParkedCalls } from "./parked.ts";
 import { type Ended, type Failed, LOADING, ReferenceState, type RefState } from "./ref-state.ts";
@@ -266,10 +272,7 @@ const DONE: Decision = { kind: "done" };
 type Waiter = { readonly check: () => void; readonly end: (error: ChordError) => void };
 
 /** Where a binding stands for its member reads (`Binding.#bound`): its bound object, or why none serves. */
-type Bound =
-	| { readonly kind: "bound"; readonly target: Target }
-	| { readonly kind: "loading"; readonly error: ChordError }
-	| { readonly kind: "failed"; readonly error: unknown };
+type Bound = { readonly kind: "bound"; readonly target: Target } | Unserved;
 
 /** What a reference tells its named queries' readers when its object has another live instance: shared, never written. */
 const ANOTHER_INSTANCE: QueriesChange = { kind: "instance" };

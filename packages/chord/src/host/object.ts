@@ -37,7 +37,7 @@ import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
 import type { ListMemory } from "./list.ts";
-import type { MembersChange, ResolvedQuery } from "./named-query.ts";
+import type { MembersChange, ResolvedQuery, Unserved } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
 import { OPENING } from "./old-work.ts";
 import { Readiness } from "./readiness.ts";
@@ -185,11 +185,10 @@ type Ending =
  * Which attempt serves an object's members now (`ChordObject.#serving`): the live one (its state itself, no copy) or a
  * restart's open old attempt; or why none does.
  */
-type Serving =
-	| { readonly kind: "live"; readonly attempt: Attempt }
-	| { readonly kind: "old"; readonly attempt: Attempt }
-	| { readonly kind: "loading"; readonly error: ChordError }
-	| { readonly kind: "failed"; readonly error: unknown };
+type Serving = { readonly kind: "live"; readonly attempt: Attempt } | OldAttempt | Unserved;
+
+/** A restart's old attempt, as `#serving` gives it while it is open: made once when the restart sets it. */
+type OldAttempt = { readonly kind: "old"; readonly attempt: Attempt };
 
 const END: NativeCloseReason = { kind: "end" };
 
@@ -275,7 +274,7 @@ type ObjectExtras = {
 	 * A restart's old attempt while it is open (until it stopped changing): old work runs on it, and consumers whose
 	 * version it binds see it live (decision "Reload restarts every affected object", rules 2 and 5).
 	 */
-	old: Attempt | undefined;
+	old: OldAttempt | undefined;
 	/**
 	 * A restart's old attempt without natives whose contributions stay in the tables until its successor is live (F-c),
 	 * replaced there in one batch; they leave if the successor fails, parks on a failure or the object ends.
@@ -448,8 +447,13 @@ export class ChordObject implements Target {
 	 * version it binds see it as the live instance; `undefined` otherwise.
 	 */
 	get openOldAttempt(): Attempt | undefined {
+		return this.#openOld()?.attempt;
+	}
+
+	/** Its restart's old attempt while it is open, as `#serving` gives it. */
+	#openOld(): OldAttempt | undefined {
 		const old = this.#extras?.old;
-		return old?.draining ? old : undefined;
+		return old?.attempt.draining === true ? old : undefined;
 	}
 
 	/** Resolves at its first outcome (the start barrier waits for it); never rejects. */
@@ -1012,7 +1016,7 @@ export class ChordObject implements Target {
 		const state = this.#state;
 		if ((state.kind === "live" || state.kind === "activating") && state.attempt === attempt) {
 			this.#rebuild(attempt, denial);
-		} else if (this.#extras?.old === attempt && attempt.draining) {
+		} else if (this.#extras?.old?.attempt === attempt && attempt.draining) {
 			this.#sealDraining(attempt, denial);
 		} else if (state.kind === "failed" && this.#admissions?.at(-1) === attempt) {
 			this.#followFailed(attempt, verdict);
@@ -1242,7 +1246,7 @@ export class ChordObject implements Target {
 	#restart(requests: readonly Request[]): Attempt {
 		// A restart starts from a live object (`reloadFate`).
 		const old = (this.#state as Extract<ObjectState, { readonly kind: "live" }>).attempt;
-		this.#more().old = old;
+		this.#more().old = { kind: "old", attempt: old };
 		old.beginDrain();
 		old.stopRoutines();
 		if (!old.opensNatives) this.#more().kept = old;
@@ -1634,7 +1638,7 @@ export class ChordObject implements Target {
 	 * reference made later never attached to it: it takes nothing from it).
 	 */
 	#stopFollowing(attempt: Attempt): void {
-		if (this.#extras?.old === attempt) this.#extras.old = undefined;
+		if (this.#extras?.old?.attempt === attempt) this.#extras.old = undefined;
 		if (this.#exposed !== attempt || !this.#following) return;
 		this.#following = false;
 		this.#notify();
@@ -1674,7 +1678,7 @@ export class ChordObject implements Target {
 		// A restart's teardown (its old attempt's end) finishes before this one (they share its documents).
 		const previous = this.host.endingOf(this.identity);
 		// Its ending rejects the callers of a restart's old attempt too, at once; that attempt's end closes it.
-		this.#extras?.old?.seal(error);
+		this.#extras?.old?.attempt.seal(error);
 		this.#dropKept();
 		this.#extras?.readiness?.release();
 		if (this.#extras !== undefined) this.#extras.readiness = undefined;
@@ -1804,10 +1808,11 @@ export class ChordObject implements Target {
 	 */
 	#serving(): Serving {
 		const state = this.#state;
-		// The live state itself: calls reach their attempt through here, with nothing made per call.
+		// The live state itself, or the old attempt's record: calls reach their attempt through here, with nothing made
+		// per call.
 		if (state.kind === "live") return state;
-		const old = this.openOldAttempt;
-		if (old !== undefined && state.kind === "activating") return { kind: "old", attempt: old };
+		const old = this.#openOld();
+		if (old !== undefined && state.kind === "activating") return old;
 		if (state.kind === "ended") return { kind: "failed", error: this.ended() };
 		if (state.kind === "failed") return { kind: "failed", error: state.failure.cause.error };
 		return { kind: "loading", error: this.#notLiveYet() };
