@@ -1549,7 +1549,7 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
 - **A bound limit is `LIMIT +?` (D83, ERNDL-1297):** a statement whose limit is a parameter (a read's range, a page,
   the engine's and the outbox's pages) writes it as `BOUND_LIMIT` (`@earendil-works/chord/sqlite`). SQLite's planner
   reads a bare `LIMIT ?`'s value, so each bind expires the prepared statement and every run compiles it again (5 to
-  16 µs a run, about 14 for a read with an `exists`); the unary plus keeps one prepared statement per text, whatever
+  18 µs a run, about 15 for a first page with an `exists`); the unary plus keeps one prepared statement per text, whatever
   the limit, and the planner plans without the limit's value. Every such statement Chord's and Durable's suites and
   benches run has the same plan as with its limit as a literal (`benchmarks.md`, "A bound limit, compiled once"). A
   limit that is a constant of its statement (a probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a

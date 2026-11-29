@@ -4,7 +4,9 @@
 // of 10,000 rows with slice-14's sidebar condition (an own condition or an `exists` on a share table), and the store's
 // own pages:
 //   - a first page of 51 rows (a live query's or a list's first run), simple and with the `exists`;
-//   - a list window's run through its end (51 rows, limit -1) and a `more`'s load of 51 rows behind it;
+//   - a list window's run through its end (51 and 1,000 rows, limit -1) and a `more`'s load of 51 rows behind it;
+//   - a window's keyed lookup of one written row (`ReadPlan.paired`, its limit in the text: a control, and what a lookup
+//     costs against the rows of a run, design §11);
 //   - a count of the own condition, 3,334 rows (a control: a count binds no limit);
 //   - the documents engine's page of 100 records and the outbox's read of 100 commits.
 // Each case: 500 warm runs, then 7 bursts of 1,000; the median of the bursts' µs per run (min and max beside it).

@@ -1616,14 +1616,14 @@ seven bursts of 1,000 runs.
 | the documents engine's page of 100 records | 175.6 → 164.5 | 180.4 → 168.4 |
 | the outbox's read of 100 commits | 178.6 → 173.5 | 166.9 → 161.9 |
 
-So 5 to 16 µs a run, the statement's compile: the most for a statement with an `exists` (its subquery compiles too),
-whatever the rows it reads. The two controls stay within their rounds' spread (the count 67.6 to 70.1 µs on B, 67.6 to
+So 5 to 18 µs a run, the statement's compile (about 15 for the first page with an `exists`, whose subquery compiles
+too), whatever the rows it reads. The two controls stay within their rounds' spread (the count 67.6 to 70.1 µs on B, 67.6 to
 69.9 on A).
 
 **Through the read paths** (Node 24.4.1):
 - `test/bench/live-query.ts`: a commit that runs a live query of 100 rows, 77.1 → 72.1 µs median watched, 72.6 → 68.2
   unwatched; a commit of another table 8.3 → 8.4. A commit of no query, 9.7 → 12.3 (B's rounds 10.0 to 14.4), runs no
-  read: B's rounds ran while the machine's load peaked (round 1 of this bench, at load 3.5: 9.7 → 9.7).
+  read, so this change cannot slow it (round 1 of this bench: 9.7 → 9.7).
 - `test/bench/slice-14.ts`: §9's first reads of a list (one run each), a sidebar's active list 0.214 → 0.163 ms, its
   recent list 0.228 → 0.171, the guest's 0.105 → 0.080, a sparse guest's 0.051 → 0.029, the team page of 300 0.397 →
   0.309; a touch at the mix 1.28 → 1.21 ms (one run, 87 probes); a probe 0.005 → 0.005 ms and a touch of a session
