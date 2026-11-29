@@ -303,8 +303,9 @@ start (the app's `base` files and directories are hashed during it): the server 
 close does not wait for it.
 
 `applyChanges` builds the dirty plugins (and installed ones) and rolls out to the server, then each worker kind, then
-the clients; nothing is applied by itself. Every save completed before the call counts: the apply first sweeps the
-fingerprints of every path the plugins component tracks (`Plugins.apply`; one stat per path, about 15 ms for 3,000).
+the clients; nothing is applied by itself. Every save completed before the call counts: the apply first reads every
+file the plugins component tracks and lists its directories (`Plugins.apply`; about 23 µs per file, about 70 ms for
+3,000; `docs/benchmarks.md`).
 It answers the rollout's result and `restartNeeded`: the base files that set `base`, in order. An apply made before
 `app.baseWatched` settled waits for it (bounded by its context and the close), so the answer covers the code the
 start records; once its rollout ran it never rejects. A base change is applied by a restart (decision "A base change answers restart needed"): no base is rebuilt, no worker

@@ -4157,34 +4157,44 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   (`self.follow`), so nothing is pushed and a client that holds it during the build gets the first set (a failed push
   left it on its old code until the next apply); a plugin's published files are encoded once and shared by the sets
   kept. Rejected: rebuilding client and worker bases on apply (above); a `PluginsState` list of bases to rebuild.
-  **Every save before an apply counts** (main session, D136, from review round 2): the answer, and an apply's dirty
-  set, came from the watcher's delivered events, so a save completed just before the apply (its event still queued,
-  or lost, or a failed watch) was missed until the next one, on the plugin side as on the base side. Options: (A) wait
-  one libuv poll phase before reading the marks (exact only where the OS queues events in the write, Linux; lost
-  events stay lost); (B) a stat sweep of fingerprints. Taken: (B): the watcher fingerprints every path it tracks
-  (recorded base files, files builds used with the hashes they read, plugins' `package.json`, the directories of its
-  trees with their entry names), held while tracked and let go with it; an apply first stats them all (async) and
-  marks what changed as its event would have, comparing a file's bytes with what its reader got before marking it
-  (a same-bytes save rebuilds nothing); a path whose stats did not move but whose timestamps lie within 50 ms of its
-  fingerprint is checked anyway (git's "racily clean" rule). One sweep serves an apply and its base answer
-  (`Plugins.apply` answers `restartNeeded`); `changedBase` alone sweeps the base paths. Cost: one stat per tracked path
-  per apply (about 5 µs; 3,000 paths about 15 ms), one fingerprint each (~100 B). The limit, beside the latched
-  post-start rule's: a file system clock coarser than the window or skewed from the process's. With it (round 2):
-  `changedBase` rejects an already aborted caller at once; a comparison reads without blocking, so a pipe put where a file was never holds it (it
-  differs), and a wait for comparisons ends at the close, so an apply settles with the kit's close; an apply whose
-  rollout ran answers whatever its caller does; the kit's `applyChanges` waits for `baseWatched` (bounded by its
-  context and the close), so no answer is given before the start recorded its own code.
-  **The sweep's own mechanics** (main session, D154, from review round 3): a file keeps one baseline per reader (each
-  facet's build hash, each base record's, the discovery's `package.json` hash; fields for one reader, a map from two)
-  and is marked when its bytes differ from any reader's; a reader's baseline goes with it. What a sweep saw becomes the
-  baseline only with the marks it implies (an aborted or closed sweep consumes nothing). Contents are read through one
-  limiter per watcher, at most 8 descriptors at once (libuv's threadpool runs 4 reads at once by default: more adds no
-  throughput, only descriptors; every path is still read), opened without blocking and checked to be a regular file on
-  the descriptor; nothing there or something that cannot be what ran differs, no descriptor free is no answer (marks
-  and baseline kept, read again, reported once per sweep as `compare_failed`). An installed root's plugins are not
-  fingerprinted (D26 at admission, as for watches); a tree's own directory stays fingerprinted while missing; a link
-  entry keeps its own inode. The close ends a sweep, an apply closed before its rollout runs no step, the fingerprints
-  go and a closed watcher answers what it knew without reading.
+  **Every save before an apply counts** (main session, D136 and D172, from review rounds 2 and 4): the answer, and an
+  apply's dirty set, came from the watcher's delivered events, so a save completed just before the apply (its event
+  still queued, or lost, or a failed watch) was missed until the next one, on the plugin side as on the base side.
+  Options: (A) wait one libuv poll phase before reading the marks (exact only where the OS queues events in the write,
+  Linux; lost events stay lost); (B) a stat sweep: a fingerprint (inode, size, timestamps) per tracked path, stat at
+  each apply, a file read only when its stats moved or lie within a racy window of the fingerprint (git's "racily
+  clean" rule; about 3.3 µs per path); (C) no timestamps: each apply reads and hashes every tracked file and compares
+  its bytes with each reader's hash (about 23 µs per file). (B) was built first and four review rounds found bugs in
+  its timestamp logic (the racy window's bounds, a stamp taken at registration but read at the build's start, stamps
+  committed before their marks, a revert never cleared, unverified entries committed); each fix added state. Taken:
+  (C) (D172): correct by construction and less code; an apply is a person's action that already builds (3 to 100 ms
+  per plugin), and its cost is stated (the page's 251 base files and 20 plugins about 8 ms, 3,000 files about 70 ms;
+  `benchmarks.md`). Reversible to (B) should that cost matter. What is tracked: each file a build used (with each
+  reader's hash: every facet that read it; a discovery's `package.json` with the hash of the bytes discovery parsed),
+  the recorded base files (each record's hash), and the directories of the watched trees with their entries (a link
+  entry's own inode) and their own inode; nothing under `node_modules` (a build records no package file, a base
+  record drops them; a dependency changes by an install). A file is forgotten with its last reader, a directory with
+  its last hold. One sweep serves an apply and its base answer (`Plugins.apply` answers `restartNeeded`);
+  `changedBase` alone sweeps the base paths. With it (round 2): `changedBase` rejects an already aborted caller at
+  once; a comparison reads without blocking, so a pipe put where a file was never holds it (it differs), and a wait
+  for comparisons ends at the close, so an apply settles with the kit's close; an apply whose rollout ran answers
+  whatever its caller does; the kit's `applyChanges` waits for `baseWatched` (bounded by its context and the close),
+  so no answer is given before the start recorded its own code.
+  **The sweep's own mechanics** (main session, D154 and D172, from review rounds 3 and 4): a file is marked when its
+  bytes differ from any reader's hash (fields for one reader, a map from two); a reader's next build replaces only its
+  own hash. Each path is read once per sweep: a recorded base file's read is its comparison (in order with the
+  comparisons events start), deciding both ways (a revert clears) and checked against the plugins reading it too.
+  A directory's listing becomes the remembered one only after its changes were marked (an aborted or closed sweep
+  consumes nothing); a directory is listed once when it starts being tracked. Reads go through one limiter per
+  watcher, at most 8 descriptors at once (libuv's threadpool runs 4 reads at once by default: more adds no
+  throughput, only descriptors; every path is still read); a read waiting for a descriptor when its context or the
+  watcher ends is dropped. A file is opened without blocking and checked to be a regular file on the descriptor;
+  nothing there or something that cannot be what ran differs; no descriptor free is no answer: its marks stay, it is
+  read again by the next sweep (a new base file too, kept until a read answers) or event, and every such path of a
+  sweep goes into one `compare_failed` report. An installed root's plugins are not tracked (D26 at admission, as for
+  watches); a tree's own directory stays tracked while missing. The close ends a sweep, an apply closed before its
+  rollout runs no step, a build ending after the close registers nothing, everything tracked goes and a closed
+  watcher answers what it knew without reading.
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view
