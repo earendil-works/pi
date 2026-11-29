@@ -4018,19 +4018,26 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   it; its one new rule: a `failed` call fails the member until the next value, which replaces it whole (Durable
   never sends one: it ends its observer). `self.follow(attach)` keeps R4 otherwise.
 - **A followed source keeps only its attachment's detach (ERNDL-1289; main session, D27, reversible before the push;
-  Durable's part D92, D95):** the problem: `FollowSource.attach` kept a closure over the whole attachment
+  Durable's part D92, D95, D118):** the problem: `FollowSource.attach` kept a closure over the whole attachment
   `{ value, detach }` and the form over a changing source stored its current attachment whole, so every followed
   source kept its first value reachable for its attempt's life, however often it changed (p3's things: one answers
   record per workspace and caller; the transcript: its first conversation view). Bounded, one value per follow, but
   held for nothing. Options: keep only `detach`; or leave Chord and accept one stale value per follow. Taken: Chord
   takes the attachment apart and keeps `detach` alone, called on its own (also at a plain follow's end, which called it
   as a method of its state); `FollowAttachment.detach` is `readonly detach: (this: void) => void`, so "called without
-  a receiver" is part of its type (every known runtime passes an arrow: Durable's observations, p3's things and
-  transcript, the follow over a changing source). The runtime must not keep it either: Durable's conversation view and
-  task graph mounts kept each observer's first revision through their release closure (its scope held `create`, whose
-  caller's scope held that revision); they now build the release apart and hand the first revision back with the
-  attachment. GC tests fail on each old closure (`test/host/follow.test.ts` "GC"; Durable's
-  `harness-observers.test.ts`; p3's transcript worker test).
+  a receiver" is part of its type for functions and object literals (every known runtime passes an arrow: Durable's
+  observations, p3's things and transcript, the follow over a changing source, `node/app/folder-views.ts`, p2's
+  runtime; a class method reading `this` would still type-check, so a runtime binds it). The runtime must not keep it
+  either: Durable's `observeConversation()` and `observeTaskGraph()` kept each observer's first revision because
+  `observe()` held it in a local its `create` callback set, and every closure made in that scope (the guard's error
+  report, and `create`, which the release closure's scope kept) kept the scope for the observer's life. `attach` now
+  hands the first revision back, so no scope holds it; the mounts always kept only each observer's latest revision.
+  The release is also built in a method of its own, so an observer no longer keeps the attachment's context and
+  `create` either. GC tests fail on each old closure (`test/host/follow.test.ts` "GC"; Durable's
+  `harness-observers.test.ts`, values and contexts; p3's transcript worker test). Review round 1 (Astra) also fixed,
+  at the same handover: a reader that reused a mount while its window was read put it back after its last observer let
+  it go, missing the publications since (the mount is now looked up after the read), and the transcript follower kept
+  a withdrawn first observation's view while it waited for the next harness.
 
 ## Still valid from `target-design.md`
 

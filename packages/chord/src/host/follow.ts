@@ -27,6 +27,8 @@ export type FollowObserver<T> = {
 /**
  * What attaching gives: the value every later call starts from, and how to detach (Durable's `Observation`). Chord
  * keeps only `detach`, called on its own (`this` is `undefined`), so the first value goes once a later one replaced it.
+ * TypeScript checks that for functions and object literals; a class's `detach` method that reads `this` still
+ * type-checks, so a runtime binds it.
  */
 export type FollowAttachment<T> = { readonly value: T; readonly detach: (this: void) => void };
 
@@ -57,8 +59,8 @@ export type FollowOwner = {
  */
 type FollowState =
 	| { readonly kind: "attaching"; readonly end: WatchEnd | undefined }
-	| { readonly kind: "attached"; readonly detach: (this: void) => void }
-	| { readonly kind: "ended"; readonly detach: (this: void) => void }
+	| { readonly kind: "attached"; readonly detach: FollowAttachment<JsonValue>["detach"] }
+	| { readonly kind: "ended"; readonly detach: FollowAttachment<JsonValue>["detach"] }
 	| { readonly kind: "detached" };
 
 const NO_OPS: readonly Op[] = [];

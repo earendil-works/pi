@@ -1,8 +1,7 @@
 // Tests of `self.follow` (slice 6b §3, D9, R4): a source over another runtime's synchronous observer, attached during
 // activation, its calls marked in the running batch or grouped into one batch outside it, its ends, what it keeps of
-// an attachment (only `detach`, called on its own); and of
-// `self.follow(over, attach)` (ERNDL-1191), attached again to each runtime a registry gives, with the races p3's
-// plugin-side follower met in review (Opus, Astra, Fable).
+// an attachment (only `detach`, called on its own); and of `self.follow(over, attach)` (ERNDL-1191), attached again to
+// each runtime a registry gives, with the races p3's plugin-side follower met in review (Opus, Astra, Fable).
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

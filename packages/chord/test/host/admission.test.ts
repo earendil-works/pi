@@ -3,9 +3,10 @@
 // equal value, a loading source, another value, a denial, a failed source) with calls running; what a denial removes
 // and what stays with application code; dependents of a denied object; presence, linger, `parked_long` and
 // `ref.retry()`; declaration errors and the refusal of jobs; over a link (`failed { denied }`, replicas dropped, a
-// joining reference, revocation, what a regrant releases); and reloads: of an admission's source (equal, changed, denied, parked, removed, a
-// contract bumped with and without `accepts`), of the admitted type itself (rehearsal by fingerprint, an unrehearsed
-// factory's error at its activation, a decision change while its old attempt drains or its successor opens a native).
+// joining reference, revocation, what a regrant releases); and reloads: of an admission's source (equal, changed,
+// denied, parked, removed, a contract bumped with and without `accepts`), of the admitted type itself (rehearsal by
+// fingerprint, an unrehearsed factory's error at its activation, a decision change while its old attempt drains or its
+// successor opens a native).
 
 import { performance } from "node:perf_hooks";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, NOOP_TELEMETRY_METRICS } from "@earendil-works/pi-telemetry";

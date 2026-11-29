@@ -69,8 +69,8 @@ type Attachment = {
 	detach: Detach | undefined;
 };
 
-/** A runtime observation's detach, called on its own (`FollowAttachment`). */
-type Detach = (this: void) => void;
+/** A runtime observation's detach, called on its own. */
+type Detach = FollowAttachment<JsonValue>["detach"];
 
 /**
  * What an attachment's calls gave before it resolved, folded: nothing, a value, or a failure with the last value
