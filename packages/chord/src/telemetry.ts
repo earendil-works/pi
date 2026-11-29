@@ -262,7 +262,7 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				error: {
 					type: "string",
 					description:
-						"A rejection its route refused (its address still suspended): its message, at most 500 characters.",
+						"A rejection its route refused (it ran under a suspension, still in force or lifted since): its message, at most 500 characters.",
 				},
 			},
 			status: { default: "ok", errorWhen: ERRORS },
