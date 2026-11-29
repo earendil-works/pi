@@ -109,6 +109,8 @@ export class List extends FramedSource implements Reading {
 		if (this.detached) return;
 		this.#requests.failed(error);
 		this.#closeWindows();
+		// A failure replaces a gap: a `more` from now on is the failed list's (design §11), not a successor's.
+		this.#retired = false;
 		this.batch.within(() => this.failWith(error), context);
 	}
 

@@ -8,7 +8,7 @@ import { ChordError, invalid } from "../data/index.ts";
 import { canonicalJsonOnly } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { type Batch, type Dependent, type DeriveSource, type FramedSource, Source } from "../state/internal.ts";
-import type { NamedQueryHandle, NamedTarget, QueriesChange, QueryFollower } from "./named-query.ts";
+import type { NamedQueryHandle, NamedTarget, OwnQuery, QueriesChange, QueryFollower } from "./named-query.ts";
 
 /** The arguments a factory gave a reader: a value, or a watchable the arguments follow. */
 export type GivenArguments =
@@ -112,9 +112,10 @@ export class Reader {
 
 	/**
 	 * What it reads moved: the new read replaces the current one once its first run is adopted. Before its first read
-	 * its attempt waits on it and tries again. A path not bound yet (an object on it loading: `not_ready`, D125) is a
-	 * gap, no failure: it keeps its last value and its requests and reads at the next move, which that object's going
-	 * live tells; refused arguments, a throwing builder or a failed provider fail it.
+	 * its attempt waits on it and tries again. A path not bound yet (resolving it finds an object on it loading:
+	 * `not_ready`, D125) is a gap, no failure: it keeps its last value and its requests and reads at the next move,
+	 * which that object's going live tells. A failed or ended provider on the path, refused arguments and a builder
+	 * that throws (whatever its error) fail it.
 	 */
 	moved(): void {
 		if (this.#closed) return;
@@ -123,12 +124,19 @@ export class Reader {
 			return;
 		}
 		const context = this.#context!;
-		let target: NamedTarget;
+		let provided: OwnQuery;
 		try {
-			target = this.#given.target(context);
+			provided = this.#given.handle.provided();
 		} catch (error) {
 			if (error instanceof ChordError && error.code === "not_ready") this.#reading.retire();
 			else this.#reading.fail(error, context);
+			return;
+		}
+		let target: NamedTarget;
+		try {
+			target = this.#given.targetOf(provided, context);
+		} catch (error) {
+			this.#reading.fail(error, context);
 			return;
 		}
 		// A failure of the run is the member's (a failed member with its last value); nothing awaits it.
@@ -178,9 +186,16 @@ export class GivenQuery implements Dependent, QueryFollower {
 	 * is not live or the arguments have no value; arguments the provider refuses throw its `invalid/args`.
 	 */
 	target(context: Context): NamedTarget {
+		return this.targetOf(this.handle.provided(), context);
+	}
+
+	/**
+	 * What reading the provider's declaration `provided` reads for the arguments' value: the arguments checked and the
+	 * builder run (its errors and refused arguments throw).
+	 */
+	targetOf(provided: OwnQuery, context: Context): NamedTarget {
 		this.#read = undefined;
-		const args = this.#value();
-		const target = this.handle.provided().target(args, context);
+		const target = provided.target(this.#value(), context);
 		this.#read = target.sharing.args;
 		return target;
 	}

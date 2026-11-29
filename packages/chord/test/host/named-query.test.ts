@@ -23,6 +23,7 @@ import {
 	str,
 } from "../../src/contracts/index.ts";
 import { currentVersion } from "../../src/contracts/internal.ts";
+import { ChordError } from "../../src/data/index.ts";
 import {
 	createHost,
 	defineFacet,
@@ -996,8 +997,8 @@ type StoreOptions = {
 	readonly failing?: (fail: () => void) => void;
 	/** Holds each attempt's activation in a native's open: `entered` once it opens, live once `release` resolved. */
 	readonly opening?: { readonly entered: () => void; readonly release: Promise<void> };
-	/** An id its `ofIds` builder throws for. */
-	readonly refuses?: string;
+	/** An id its `ofIds` builder throws for, and the error it throws (its message given). */
+	readonly refuses?: { readonly id: string; readonly error: (message: string) => Error };
 };
 
 /** The person store's plugin; a new one per call (a reload restarts its object). */
@@ -1029,7 +1030,8 @@ function personStore(probe: FacadeProbe, { failing, opening, refuses }: StoreOpt
 					{
 						// Runs on the key's index: an `inArray` of keys, ordered by the key.
 						ofIds: ({ ids }: { ids: string[] }) => {
-							if (refuses !== undefined && ids.includes(refuses)) throw new Error(`no query for "${refuses}"`);
+							if (refuses !== undefined && ids.includes(refuses.id))
+								throw refuses.error(`no query for "${refuses.id}"`);
 							return query(PersonRows)
 								.where((r) => inArray(r.id, ids))
 								.orderBy((r) => r.id);
@@ -1690,6 +1692,77 @@ describe("a facade: an attempt that is not its object's instance", () => {
 	});
 });
 
+describe("a facade: a gap with a request waiting (review round 3)", () => {
+	it("a store restarting while a facade's successor opens leaves a waiting more for the successor", async () => {
+		const store = await memoryStore();
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const host = createHost({ store, onError: () => {} });
+		let fail = (): void => {};
+		const owner = personStore(probe, {
+			failing: (each) => {
+				fail = each;
+			},
+		});
+		const [opening, open] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const facade = (successor: boolean): Plugin => ({
+			name: "@test/opening",
+			facet: defineFacet((h) =>
+				h.serve(People, (_, self) => {
+					if (successor) {
+						self.open(
+							async () => {
+								opening.resolve();
+								await open.promise;
+								return null;
+							},
+							async () => {},
+						);
+					}
+					return { persons: self.get(PersonStore, {}).persons };
+				}),
+			),
+		});
+		const reader = readers(probe);
+		await host.load([owner, facade(false), reader], context);
+		const persons = await host.get(PersonStore, {}, context);
+		await persons.put({ id: "a", name: "Anna" }, context);
+		await persons.put({ id: "b", name: "Ben" }, context);
+		const names = await host.get(Names, { via: "people", ids: "a,b" }, context);
+		const calls = changesOf(await names.list.watch(context));
+		const reloading = host.reload([owner, facade(true), reader], context);
+		await opening.promise;
+		let settled = false;
+		const page = names.more(context).then(
+			() => {
+				settled = true;
+				return "shown";
+			},
+			(error: Error) => {
+				settled = true;
+				return error.message;
+			},
+		);
+		fail();
+		await flushed();
+		persons.retry();
+		await host.get(PersonStore, {}, context);
+		await flushed();
+		await delivered();
+		const inGap = [settled, calls.map((call) => call.kind), namesOf(names.list.value.rows)];
+		open.resolve();
+		await reloading;
+		await flushed();
+		await delivered();
+		expect([inGap, await page, namesOf(names.list.value.rows)]).toEqual([
+			[false, [], ["Anna"]],
+			"shown",
+			["Anna", "Ben"],
+		]);
+		await host.close(context);
+		await store.close(context);
+	});
+});
+
 describe("a facade: a sealed attempt", () => {
 	it("a store's restart while a facade's old attempt tears down tells nobody: the successor's binding tells", async () => {
 		const store = await memoryStore();
@@ -2016,6 +2089,63 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 		await store.close(context);
 	});
 
+	it("a failure after a gap ends it: a more on the failed list without an end rejects at once and asks nothing", async () => {
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const source = personStore(probe);
+		const { host, screen, kinds, close } = await screenHost([source, facade()], "people");
+		await screen.show("a", context);
+		await delivered();
+		expect(screen.list.value.moreAfter).toBe(false);
+		const [entered, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const reloading = host.reload(
+			[source, facade({ entered: () => entered.resolve(), release: release.promise }), screens],
+			context,
+		);
+		await entered.promise;
+		// Arguments the schema refuses, set in the gap: the successor's path fails the list.
+		await screen.show("bad", context);
+		await delivered();
+		release.resolve();
+		await reloading;
+		await delivered();
+		expect(kinds().at(-1)).toContain("expected string");
+		let outcome = "pending";
+		const page = screen.more(context).then(
+			() => {
+				outcome = "shown";
+			},
+			(error: Error) => {
+				outcome = error.message;
+			},
+		);
+		await flushed();
+		await delivered();
+		const whileFailed = outcome;
+		await screen.show("b,c", context);
+		await delivered();
+		await page;
+		// It asked nothing: the healed list shows its first page only.
+		expect([whileFailed, namesOf(screen.list.value.rows)]).toEqual([
+			expect.stringContaining("expected string"),
+			["b"],
+		]);
+		await close();
+	});
+
+	it("a builder's own not_ready on a live path is no gap: it fails the list", async () => {
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const notReady = (message: string) => new ChordError({ code: "not_ready", message });
+		const { host, screen, kinds, close } = await screenHost(
+			[personStore(probe, { refuses: { id: "pending", error: notReady } }), facade()],
+			"people",
+		);
+		await screen.show("b,pending", context);
+		await delivered();
+		expect((await host.get(People, {}, context)).state.value.kind).toBe("live");
+		expect(kinds()).toEqual([expect.stringContaining('no query for "pending"')]);
+		await close();
+	});
+
 	it("arguments the schema refuses, or a builder that throws, on a re-read still fail the list", async () => {
 		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
 		const refused = await screenHost([personStore(probe), facade()], "people");
@@ -2023,7 +2153,8 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 		await delivered();
 		expect(refused.kinds()).toEqual([expect.stringContaining("expected string")]);
 		await refused.close();
-		const thrown = await screenHost([personStore(probe, { refuses: "d" }), facade()], "people");
+		const plain = (message: string) => new Error(message);
+		const thrown = await screenHost([personStore(probe, { refuses: { id: "d", error: plain } }), facade()], "people");
 		await thrown.screen.show("b,d", context);
 		await delivered();
 		expect(thrown.kinds()).toEqual([expect.stringContaining('no query for "d"')]);
