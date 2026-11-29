@@ -60,7 +60,10 @@ session workers           one process per session: host at Session({ id }), its 
   (run some sessions elsewhere, count or delay starts), contribute a wrap, never a second runner: a second contribution
   to `WorkerRunners` is a misconfiguration, reported as a conflict naming both plugins and not used (the first by plugin
   name is). A wrap that runs sessions elsewhere answers `pids()` for its own workers plus `inner.pids()`, and keeps
-  what it runs in its object: the base composes it again when the runner or a wrap changes. The `runner` plugin forks
+  what it runs in its object: the base composes it again when the runner or a wrap changes. A start answers a
+  `StartedWorker` (the link and `refused()`): the route calls `refused` when it does not take the link (the session
+  was stopped while it started, or the server closes), and the runner stops that worker as a stop, never a crash; a
+  wrap that adapts the link keeps the inner start's `refused`, called on its own object. The `runner` plugin forks
   one process per session, its directory `<data directory>/workers/<session id>` (ids are the sessions plugin's UUIDs). A worker
   stops itself once it was idle for its idle time (the runner's worker facet: no holds, calls, jobs or lingering
   objects, and every `WorkerBusy` count 0; the harness contributes "a run is active"); its store's commits settle

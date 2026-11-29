@@ -23,7 +23,6 @@ import {
 	type Host,
 	type HostError,
 	keyedEntries,
-	type Link,
 	localeChoiceFacet,
 	type PluginFailure,
 	type RegistryTable,
@@ -50,6 +49,7 @@ import {
 	type LinkOpenedHook,
 	ServerCommands,
 	ServerRuntime,
+	type StartedWorker,
 	type WorkerRunner,
 	WorkerRunners,
 	type WorkerRunnerWrap,
@@ -198,11 +198,16 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				resolve: async (address, routing) => ({
-					link: await startWorker(used, address, routing),
-					principal: workerPrincipal(address.params.id),
-					trusted: true,
-				}),
+				resolve: async (address, routing) => {
+					const started = await startWorker(used, address, routing);
+					return {
+						link: started.link,
+						principal: workerPrincipal(address.params.id),
+						trusted: true,
+						// On the runner's own object: its `refused` may be a method.
+						refused: () => started.refused(),
+					};
+				},
 			},
 			context,
 		);
@@ -267,13 +272,17 @@ function listenFailed(address: ListenAddress, cause: unknown): Error {
 }
 
 /**
- * Starts the worker of `address` with the runner `used` gives now, else the next one. While the runner plugin reloads
- * there is none (the old runner closes, its workers exit, then the new one is contributed), and a start the old runner
- * took before it was withdrawn is refused by its close: neither fails the holders, the worker starts on the next
- * runner. A start that fails while its runner is still the one used is the worker's failure. `context`'s abort
- * rejects. Exported for the base's tests.
+ * Starts the worker of `address` with the runner `used` gives now, else the next one, and gives its `StartedWorker`.
+ * While the runner plugin reloads there is none (the old runner closes, its workers exit, then the new one is
+ * contributed), and a start the old runner took before it was withdrawn is refused by its close: neither fails the
+ * holders, the worker starts on the next runner. A start that fails while its runner is still the one used is the
+ * worker's failure. `context`'s abort rejects. Exported for the base's tests.
  */
-export async function startWorker(used: UsedRunner, address: Address<typeof Session>, context: Context): Promise<Link> {
+export async function startWorker(
+	used: UsedRunner,
+	address: Address<typeof Session>,
+	context: Context,
+): Promise<StartedWorker> {
 	for (;;) {
 		const runner = await used.next(context);
 		try {

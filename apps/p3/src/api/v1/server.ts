@@ -106,10 +106,25 @@ export type ServerRuntime = {
 /** The server's process values (`ServerRuntime`), served by the base. */
 export const ServerRuntime = defineRegistry<never, ServerRuntime>("p3.server-runtime", { version: 1 });
 
+/**
+ * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that
+ * link. `refused` is called, right before the route closes the link, when the session is still suspended when the start
+ * returns (a stop asked while it started: `sessions.suspend`, not lifted since) or the server is closing; never for a
+ * link the route took. The runner stops that worker as a stop, never a crash. It must not throw. A bare close of the
+ * link is no refusal (the heartbeat closes links too).
+ */
+export type StartedWorker = {
+	readonly link: Link;
+	refused(): void;
+};
+
 /** How a session's worker runs: started for the route, and the workers step of an apply, which ships reloads to it. */
 export type WorkerRunner = {
-	/** Starts the worker of `address` (after its previous one exited) and gives the link to its host. */
-	start(address: Address<typeof Session>, context: Context): Promise<Link>;
+	/**
+	 * Starts the worker of `address` (after its previous one exited) and gives the link to its host, with what to do when
+	 * the route refuses it (`StartedWorker`).
+	 */
+	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker>;
 	/** Stops the worker of session `id`, if one runs; resolves once it exited. */
 	stop(id: string): Promise<void>;
 	/** Clears session `id`'s failure: it starts again on its next hold (now, when held). */
@@ -159,7 +174,8 @@ export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefin
  * one), the runner the base uses instead. The base composes it again only when the runner or a wrap changes (a reload
  * of the runner plugin, an apply): what a wrap keeps (the workers it runs elsewhere) lives in its contributing object,
  * not in the runner it returns. A wrap that runs some sessions elsewhere answers `pids()` for its own workers plus
- * `inner.pids()`, and `state()` for both.
+ * `inner.pids()`, and `state()` for both. A wrap that adapts the link its inner runner's start gives keeps that start's
+ * `refused`, called on the inner `StartedWorker` (`refused: () => started.refused()`).
  */
 export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
 
