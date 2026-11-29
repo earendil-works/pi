@@ -72,8 +72,8 @@ function stepReading(read: readonly StoredRead[]): Step {
 
 /** `window`'s run after a step's `changes`: spliced, `undefined` (unchanged), or "run" (it must run). */
 const followed = async (window: Window, changes: readonly Change[], step: Step) => {
-	const run = await window.refresh(changes, step, context, async () => ({ kind: "failed", error: new Error("run") }));
-	return run === undefined ? undefined : run.kind === "window" ? run : ("run" as const);
+	const refreshed = await window.refresh(changes, step, context);
+	return refreshed.kind === "unchanged" ? undefined : refreshed.kind === "window" ? refreshed : ("run" as const);
 };
 
 describe("following a step's writes", () => {

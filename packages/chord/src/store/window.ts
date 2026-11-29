@@ -9,7 +9,7 @@
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
 import { type ChordMetrics, chordMetrics } from "../telemetry.ts";
-import type { Keeper, KeptFiling, ReadExecutor, ReadRun } from "./read.ts";
+import type { Keeper, KeptFiling, ReadExecutor, ReadRun, Refreshed } from "./read.ts";
 import type { KeyView } from "./read-index.ts";
 import {
 	type Bounds,
@@ -194,23 +194,17 @@ export class Window implements Keeper {
 
 	/**
 	 * Its run after a step's `changes`, from the window as the step finds it (its group's run in the step's transaction,
-	 * else its adopted rows): the written rows read again by key, as splices; `undefined` when no change can have
-	 * changed it; `run()` (its read's run in the step) when it must run. Never throws.
+	 * else its adopted rows): the written rows read again by key, as splices; unchanged when no change can have changed
+	 * it; to run when it must run. Never throws.
 	 */
-	async refresh(
-		changes: readonly Change[],
-		step: Step,
-		context: Context,
-		run: () => Promise<ReadRun>,
-	): Promise<ReadRun | undefined> {
+	async refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed> {
 		let followed: Followed;
 		try {
 			followed = await this.#follow(changes, step, chordMetrics(context.telemetry.metrics));
 		} catch (error) {
 			return { kind: "failed", error };
 		}
-		if (followed.kind === "run") return run();
-		if (followed.kind === "unchanged") return undefined;
+		if (followed.kind !== "spliced") return followed;
 		const { base, state, splices } = followed;
 		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
 		return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };

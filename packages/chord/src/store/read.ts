@@ -92,16 +92,8 @@ export interface Keeper {
 	kept(): readonly KeyView[] | undefined;
 	/** One run on `reader`, counted; `transaction`: the commit step's it runs in. A backend error throws. */
 	fetch(reader: ReadExecutor, metrics: ChordMetrics, transaction: SqliteExecutor | undefined): Promise<ReadRun>;
-	/**
-	 * Its run after a commit step's `changes`, or `undefined` when they cannot have changed it (`run`: the read's run
-	 * in the step, for when it must run). Never throws.
-	 */
-	refresh(
-		changes: readonly Change[],
-		step: Step,
-		context: Context,
-		run: () => Promise<ReadRun>,
-	): Promise<ReadRun | undefined>;
+	/** What a commit step's `changes` make of it: its new run, nothing, or that its read must run. Never throws. */
+	refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed>;
 	/** A step's run, kept for the later steps of its group (in `transaction`) until it is adopted. */
 	ran(transaction: SqliteExecutor, run: ReadRun): void;
 	/** The step that ran `run` rolled back or was refused: its run goes, unless a later step's replaced it. */
@@ -109,6 +101,12 @@ export interface Keeper {
 	/** Takes `run` as its state. */
 	adopt(run: ReadRun): void;
 }
+
+/**
+ * What a keeper's refresh gives: a run (a window's follow: its rows changed by splices, or its failure), `unchanged`
+ * (the changes cannot have changed it), or `run` (its read runs in the step).
+ */
+export type Refreshed = ReadRun | { readonly kind: "unchanged" } | { readonly kind: "run" };
 
 /** Who a keeper tells when the keys it keeps change: its read, which tells the commit index. */
 export type KeptFiling = {
@@ -197,8 +195,10 @@ export class Read implements KeptFiling {
 	}
 
 	/** Its run after a commit step's `changes`: skip-tested, or a window's follow; `undefined` when unchanged. */
-	refresh(changes: readonly Change[], step: Step, context: Context): Promise<ReadRun | undefined> {
-		return this.keeper.refresh(changes, step, context, () => this.run(step, context));
+	async refresh(changes: readonly Change[], step: Step, context: Context): Promise<ReadRun | undefined> {
+		const refreshed = await this.keeper.refresh(changes, step, context);
+		if (refreshed.kind === "unchanged") return undefined;
+		return refreshed.kind === "run" ? this.run(step, context) : refreshed;
 	}
 
 	/** A step's run, kept for the later steps of its group until it is adopted. */
@@ -220,6 +220,10 @@ export class Read implements KeptFiling {
 		this.sink.adopt(run, this);
 	}
 }
+
+/** A range's or a count's refresh: the changes leave its result as it is, or it runs. */
+const UNCHANGED: Refreshed = { kind: "unchanged" };
+const RUN: Refreshed = { kind: "run" };
 
 /**
  * What a range's or a count's read keeps for the skip test: what it kept of its last adopted run, and of a run a commit
@@ -283,15 +287,9 @@ export class Ranged implements Keeper {
 		return { kind: "rows", result: this.#result(stored, what.range) };
 	}
 
-	/** Skip-tested (`skip.ts`): `undefined` when the changes leave its result as it is, else its run. */
-	async refresh(
-		changes: readonly Change[],
-		step: Step,
-		context: Context,
-		run: () => Promise<ReadRun>,
-	): Promise<ReadRun | undefined> {
-		if (await skips(this, changes, step, context)) return undefined;
-		return run();
+	/** Skip-tested (`skip.ts`): unchanged when the changes leave its result as it is, else it runs. */
+	async refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed> {
+		return (await skips(this, changes, step, context)) ? UNCHANGED : RUN;
 	}
 
 	ran(transaction: SqliteExecutor, run: ReadRun): void {

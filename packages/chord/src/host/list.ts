@@ -270,19 +270,26 @@ export class List extends FramedSource implements Reading {
 function spliceOps(
 	splice: WindowSplice,
 	before: readonly JsonValue[],
-	put: readonly JsonValue[],
+	put: JsonValue[],
 	key: readonly string[],
 	index: number,
 	ops: Op[],
 ): void {
-	const stays = staying(splice, key);
 	const removed = splice.removed.length;
+	if (removed === 0 || put.length === 0) {
+		// Only rows gone or only new rows (most splices): nothing stays.
+		ops.push(["p", ["rows"], index, removed, put]);
+		return;
+	}
+	const stays = staying(splice, key);
 	let pending: { at: number; removed: number; rows: JsonValue[] } | undefined;
 	const flush = () => {
 		if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
 		pending = undefined;
 	};
-	let [o, i, at] = [0, 0, index];
+	let o = 0;
+	let i = 0;
+	let at = index;
 	while (o < removed || i < put.length) {
 		if (o < removed && stays[o] === GOES) {
 			pending ??= { at, removed: 0, rows: [] };
@@ -292,12 +299,15 @@ function spliceOps(
 			// Put in before the next row that stays: rows that stay keep their order, so this one does not stay.
 			pending ??= { at, removed: 0, rows: [] };
 			pending.rows.push(put[i]!);
-			[i, at] = [i + 1, at + 1];
+			i++;
+			at++;
 		} else {
 			flush();
 			const was = before[splice.at + o]!;
 			if (was !== put[i]) for (const op of diffRevisions(was, put[i]!)) ops.push(opAt(["rows", at], op));
-			[o, i, at] = [o + 1, i + 1, at + 1];
+			o++;
+			i++;
+			at++;
 		}
 	}
 	flush();
@@ -313,7 +323,6 @@ const GOES = -1;
  */
 function staying({ removed, inserted, ids }: WindowSplice, key: readonly string[]): Int32Array {
 	const stays = new Int32Array(removed.length).fill(GOES);
-	if (removed.length === 0 || inserted.length === 0) return stays;
 	const placeOf = new Map<unknown, number>();
 	for (let o = 0; o < removed.length; o++) placeOf.set(identity(key, removed[o]!), o);
 	// Per row put in: its key's place before (or `GOES`), and the row before it in the best run it ends.
@@ -325,7 +334,8 @@ function staying({ removed, inserted, ids }: WindowSplice, key: readonly string[
 		const place = placeOf.get(ids === undefined ? identity(key, inserted[i]!) : ids[i]);
 		if (place === undefined) continue;
 		from[i] = place;
-		let [low, high] = [0, ends.length];
+		let low = 0;
+		let high = ends.length;
 		while (low < high) {
 			const middle = (low + high) >> 1;
 			if (from[ends[middle]!]! < place) low = middle + 1;
