@@ -108,22 +108,43 @@ const spliceOf = (op: readonly unknown[]): string =>
 	op[0] === "p"
 		? `at ${op[2]}: -${op[3]} +[${(op[4] as { id: number }[]).map((child) => child.id)}]`
 		: (op[0] as string);
+// The value the watcher has: the one it acquired, then each frame's.
+let seen = watch.value;
+let arrived = () => {};
 watch.start(async (call) => {
-	if (call.kind === "value")
-		console.log("3. one frame:     ", shown(), "| its ops:", call.ops.map(spliceOf).join(", "));
+	if (call.kind !== "value") return;
+	console.log("3. one frame:     ", shown(), "| its ops:", call.ops.map(spliceOf).join(", "));
+	seen = call.value;
+	arrived();
 });
+/** Resolves once the watcher has the list's value: the frames of the writes made so far have arrived. */
+const caughtUp = async () => {
+	while (seen !== screen.list.value)
+		await new Promise<void>((resolve) => {
+			arrived = resolve;
+		});
+};
 await children.message(5, context);
-await new Promise((resolve) => setTimeout(resolve, 5));
+await caughtUp();
 
 //    A child nobody loaded yet gets a message: it enters the first page too. A new child appears at the top.
 await children.message(1, context);
 await children.spawn({ session: "s1", count: 1 }, context);
-await new Promise((resolve) => setTimeout(resolve, 5));
+await caughtUp();
 watch.stop();
 
 // 4. A reload of the list's plugin: the successor opens the rows the list had (its end is the object's).
+//    The reload resolves before the restarted screen is live again (its old attempt drains first): the screen's state,
+//    watched from before the reload, says when its successor is live.
+const state = await screen.state.watch(context);
+const successor = new Promise<void>((resolve) =>
+	state.start(async (call) => {
+		if (call.kind === "value" && call.value.kind === "live") resolve();
+	}),
+);
 await host.reload([storePlugin, { name: "@example/list", facet: listFacet() }], context);
-await new Promise((resolve) => setTimeout(resolve, 5));
+await successor;
+state.stop();
 console.log("4. after a reload:", shown());
 
 // 5. To the end: a list without an end shows everything, so a child spawned later appears by itself.

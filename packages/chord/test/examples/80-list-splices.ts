@@ -102,8 +102,15 @@ for (let id = 1; id <= 10_000; id++) await feed.post({ id, title: `post ${id}` }
 const screen = await host.get(Screen, { view: "tab-1" }, context);
 while (screen.list.value.rows.length < 5_000) await screen.more(context);
 const frames: (readonly Op[])[] = [];
-(await screen.list.watch(context)).start(async (call) => {
-	if (call.kind === "value") frames.push(call.ops);
+const watch = await screen.list.watch(context);
+// The value the watcher has: the one it acquired, then each frame's.
+let seen = watch.value;
+let arrived = () => {};
+watch.start(async (call) => {
+	if (call.kind !== "value") return;
+	frames.push(call.ops);
+	seen = call.value;
+	arrived();
 });
 console.log("1. loaded:", screen.list.value.rows.length, "of 10,000 posts, more after:", screen.list.value.moreAfter);
 
@@ -113,11 +120,20 @@ const describe = (op: Op): string => {
 	return op[0] === "r" ? "replace" : `${op[0]} ${op[1].join(".")}`;
 };
 
+/** Resolves once the watcher has the list's value: every frame of the writes made so far has arrived. */
+const caughtUp = async () => {
+	while (seen !== screen.list.value)
+		await new Promise<void>((resolve) => {
+			arrived = resolve;
+		});
+};
+
 /** Runs `write` and prints what the list made of it: the frame's ops, and how many rows were decoded. */
 const shown = async (what: string, write: () => Promise<unknown>) => {
 	[frames.length, decoded] = [0, 0];
 	await write();
-	await new Promise((resolve) => setTimeout(resolve, 5));
+	// The write's commit changed the list's value before it resolved; a write that changed nothing sends no frame.
+	await caughtUp();
 	const ops = frames.flat().map(describe);
 	console.log(`${what}: ${decoded} ${decoded === 1 ? "row" : "rows"} decoded, frame [${ops.join(", ")}]`);
 };
@@ -132,6 +148,7 @@ await shown("4. a bump       ", () => feed.bump(middle, context));
 // 5. A post behind the list's end changes: the list has nothing to show, so no frame and nothing decoded.
 await shown("5. behind the end", () => feed.retitle({ id: 1, title: "old" }, context));
 
+watch.stop();
 screen.release();
 feed.release();
 await host.close(context);

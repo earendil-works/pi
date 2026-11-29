@@ -414,7 +414,7 @@ async function opened(
 			{ name: "@earendil-works/p3-sessions", facet: sessionsServer },
 			{ name: "@earendil-works/p3-backup", facet: backupServer },
 		],
-		path,
+		{ at: path },
 	);
 	try {
 		await fn(await now.host.get(BackupStore, {}, context));

@@ -483,7 +483,7 @@ async function opened(path: string, fn: (now: World) => Promise<void>): Promise<
 			{ name: "@earendil-works/p3-environments", facet: environmentsServer },
 			{ name: "@earendil-works/p3-sessions", facet: sessionsServer },
 		],
-		path,
+		{ at: path },
 	);
 	try {
 		await fn(now);

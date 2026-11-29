@@ -80,15 +80,19 @@ export type World = {
 export type Recording = "recorded" | "none";
 
 /**
+ * Where a test host's store lives (`at`: the file of a store an older version wrote, which the caller removes; else a
+ * file of its own) and how it records telemetry (`recorded` unless said).
+ */
+export type WorldOptions = { readonly at?: string; readonly recording?: Recording };
+
+/**
  * A host at `Server()` with the things plugin, the base's runtime (`RUNTIME`, unless `more` brings one), the test kind
- * and `more` loaded, on a store in a file of its own, or in the file at `at` (a store an older version wrote: the
- * caller removes it); its telemetry `recorded` (default) or `none`.
+ * and `more` loaded, on its store (`options.at`), recording as `options.recording` says.
  */
 export async function world(
 	context: Context,
 	more: readonly PluginFacet<P3Principal>[] = [],
-	at?: string,
-	recording: Recording = "recorded",
+	{ at, recording = "recorded" }: WorldOptions = {},
 ): Promise<World> {
 	const dir = await mkdtemp(join(tmpdir(), "p3-things-"));
 	const path = at ?? join(dir, "store.sqlite");

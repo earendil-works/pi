@@ -105,7 +105,7 @@ export async function kindServer<C extends Contract>(
 	beside: readonly PluginFacet<P3Principal>[] = [],
 	recording: Recording = "recorded",
 ): Promise<KindServer<C>> {
-	const w = await world(context, [...beside, { name: plugin.name, facet: plugin.server }], undefined, recording);
+	const w = await world(context, [...beside, { name: plugin.name, facet: plugin.server }], { recording });
 	const { host } = w;
 	const things = await host.get(ThingsStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;

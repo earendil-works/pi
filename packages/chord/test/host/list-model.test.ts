@@ -848,9 +848,17 @@ describe("the bugs found so far", () => {
 		// The screen's new attempt shows team "t": three times the rows between two of team "u"'s bookmarks.
 		w.plugins.owners = owners();
 		w.plugins.screens = screens(2);
+		// Watched from before the reload (it resolves before the restarted screen is live): the successor goes live; a
+		// screen left `loading` fails the test by its timeout.
+		const state = await screen.state.watch(context);
+		const live = new Promise<void>((resolve) =>
+			state.start(async (call) => {
+				if (call.kind === "value" && call.value.kind === "live") resolve();
+			}),
+		);
 		await w.host.reload([w.plugins.owners, w.plugins.screens], context);
-		for (let turn = 0; turn < 300; turn++) await flushed();
-		await new Promise((resolve) => setTimeout(resolve, 300));
+		await live;
+		state.stop();
 		expect(screen.state.value.kind).toBe("live");
 		await w.close();
 	});
