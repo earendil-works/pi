@@ -377,7 +377,9 @@ async function clientWith(
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
 	const client = createHost<P4Principal>({
-		readyTimeout: 10_000,
+		// A first hold may wait for the worker plugins' first build and a fork: 30 s covers four suites at once on a busy
+		// machine (10 s did not, at a load of 40 on 32 threads).
+		readyTimeout: 30_000,
 		onError: (error) => console.error("client:", error),
 	});
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
