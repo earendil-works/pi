@@ -51,8 +51,8 @@ export function workerPrincipal(id: string): P4Principal {
 }
 
 /**
- * A caller as a params value (params are flat strings): `server`, `person:<id>`, `worker:<session>`. The
- * sessions plugin's access answer is asked by it; nothing else turns a principal into data.
+ * A caller as a params value (params are flat strings): `server`, `person:<id>`, `worker:<session>`. The route's
+ * admission asks `SessionAgent` with it (target-api.md §9); nothing else turns a principal into data.
  */
 export function callerKey(principal: P4Principal): string {
 	switch (principal.kind) {

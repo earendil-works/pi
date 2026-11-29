@@ -127,7 +127,7 @@ export function useComponent<Props>(token: ComponentToken<Props>): ComponentType
 
 /**
  * What is displayed (decision 70): a workspace, or a thing, a person or a group as seen from a workspace (a thing's
- * ticks are per place, so a thing is always named with one). The things plugin's `TargetView` draws it.
+ * ticks are per place, so a thing is always named with one). The chrome's view draws it (ERNDL-1271).
  */
 export type Target =
 	| { readonly kind: "workspace"; readonly workspace: string }

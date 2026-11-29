@@ -55,8 +55,8 @@ export type TestedFacet =
 			readonly stubs?: readonly PluginFacet<P4Principal>[];
 			/**
 			 * The facets of a stand-in server the worker's host is linked to, as a real worker is to its server (the
-			 * worker's principal on that link): what serves the server contracts the facet holds (`SessionFacts`,
-			 * `MyAnswer` behind `followSession`). Without it the worker has no server.
+			 * worker's principal on that link): what serves the server contracts the facet holds (stand-ins of the plugins
+			 * it uses there). Without it the worker has no server.
 			 */
 			readonly server?: readonly PluginFacet<P4Principal>[];
 	  };

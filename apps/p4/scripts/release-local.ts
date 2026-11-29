@@ -1,6 +1,6 @@
-// A local release of p4 (`docs/slices/26-release.md`): builds p4 and the workspace packages it depends on, directly or
-// through another of them (Chord, pi-ai, Durable, pi-telemetry and theirs: their published versions do
-// not have what p4 uses yet), packs them and installs p4's tarball, the others as overrides, into a directory outside
+// A local release of p4 (as p3's `apps/p3/docs/slices/26-release.md` designed it): builds p4 and the workspace
+// packages it depends on, directly or through another of them (Chord, pi-ai, Durable, pi-telemetry and theirs: their
+// published versions do not have what p4 uses yet), packs them and installs p4's tarball, the others as overrides, into a directory outside
 // the repository, as a user installing from npm would (no lifecycle script of a dependency runs), so nothing there
 // resolves a workspace source. Its other dependencies (React, Elanor, esbuild, ws) come from the registry as p4 pins
 // them. Then the release test runs against the install, and with `--bench` the bench.

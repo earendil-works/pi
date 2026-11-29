@@ -61,13 +61,13 @@
 		"@earendil-works/elanor-react": "0.1.2",
 		"@earendil-works/pi-ai": "1.7.0",
 		"@earendil-works/pi-durable": "1.7.0",
-		"@earendil-works/pi-telemetry": "1.7.0",
 		"esbuild": "0.28.2",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"ws": "8.21.0"
 	},
 	"devDependencies": {
+		"@earendil-works/pi-telemetry": "1.7.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3"
 	}

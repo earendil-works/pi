@@ -96,7 +96,8 @@ function runWorker(): void {
 		// Node writes its compile cache only at exit otherwise: the next workers start from this one's, warm.
 		flushCompileCache();
 		const runs = runtime.runs(started.host);
-		// The load as a reload report, as Chord's workers send it: every plugin that loaded is added.
+		// The load as a reload report, as Chord's workers send it: every plugin that loaded is added. The runner reads its
+		// failures; the rest keeps `ready` in Chord's shape, so a runner that knows Chord's reads it as it is.
 		const loaded = {
 			plugins: { added: [...runs.keys()], changed: [], removed: [] },
 			failed: report.failed,

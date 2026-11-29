@@ -2,7 +2,8 @@
 // Chord's whole plugin surface, `/v1/server` Chord's HTTP surface and `/v1/web` Chord's React bindings, each beside
 // p4's own names listed here exactly. An item that adds a name to an entry point (the things layer's `defineThing`, a
 // built-in plugin's kind) adds it to this list in the same change, so every promise the API makes is a deliberate one.
-// Types leave no trace at run time; the bases' file lists (`bases.test.ts`) pin what the entry points import.
+// Types leave no trace at run time. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never
+// reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
