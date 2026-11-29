@@ -1,153 +1,110 @@
-// Tests of the fingerprints a watcher sweeps (`fingerprints.ts`; decision "A base change answers restart needed",
-// D136, D154): a changed or gone file is reported with every reader's hash, a file saved within the timestamp
-// granularity of its fingerprint is reported though its stats are the same (racily clean) and one stamped far in the
-// future is not re-read at every look, a look's view is the baseline only once committed (an abandoned look consumes
-// nothing; committed but for the paths left out), a directory reports the entries that came, went or are another link,
-// and is reported replaced when it is another one, readers are held and released one by one (the last forgets the
-// path; a second reader is a map, one again is fields), and a look rejects at its context's abort.
+// Tests of what the watcher's readers read (`fingerprints.ts`; decision "A base change answers restart needed", D154,
+// D172): a look reads every tracked file and gives its readers' hashes beside what it read (a file read elsewhere is
+// left to its taker, its hashes given back), readers are held and released one by one (the last forgets the path; a
+// second reader is a map, one again is fields), a directory reports the entries that came, went or are another link,
+// and is reported replaced when it is gone, back or another one, its listing remembered only once committed, and a
+// look rejects at its context's abort.
 
-import { mkdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
-import { Fingerprints, type Seen } from "../../../src/node/plugins/fingerprints.ts";
+import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
+import { ContentReads } from "../../../src/node/plugins/content-reads.ts";
+import { Fingerprints, type Look } from "../../../src/node/plugins/fingerprints.ts";
 import { tempRoot } from "./support.ts";
 
-/** Waits past the racy window (50 ms) and a timestamp tick. */
-const pastRacy = () => new Promise((resolve) => setTimeout(resolve, 120));
+/** The hash of a file holding `text`. */
+const hashOf = (text: string) => contentHash(new TextEncoder().encode(text));
 
-/** Looks and commits everything: what changed. */
-async function sweep(seen: Fingerprints): Promise<readonly Seen[]> {
-	const look = await seen.look(context);
-	look.commit(new Set());
-	return look.seen;
+/** Looks (nothing read elsewhere) and commits the listings. */
+async function look(seen: Fingerprints): Promise<Look> {
+	const looked = await seen.look(new ContentReads(), () => false, context);
+	looked.commit();
+	return looked;
 }
 
 describe("files", () => {
-	it("reports a changed or gone file with its readers' hashes; an unchanged one past the racy window not", async () => {
+	it("reads every tracked file, giving each reader's hash beside what it read; a gone file reads gone", async () => {
 		const dir = await tempRoot();
 		const file = join(dir, "a.ts");
 		await writeFile(file, "one");
-		await pastRacy();
 		const seen = new Fingerprints();
-		seen.holdFile(file, "facet a", Date.now(), "h1");
-		seen.holdFile(file, "facet b", Date.now(), "h2");
-		expect(await sweep(seen)).toEqual([]);
-		await writeFile(file, "two, longer");
-		await pastRacy();
-		expect(await sweep(seen)).toEqual([{ kind: "file", path: file, hashes: ["h1", "h2"] }]);
-		expect(await sweep(seen)).toEqual([]);
-		await rm(file);
-		expect(await sweep(seen)).toEqual([{ kind: "file", path: file, hashes: ["h1", "h2"] }]);
-	});
-
-	it("reports a file whose stats are the same but which changed within the racy window of its fingerprint", async () => {
-		const dir = await tempRoot();
-		const file = join(dir, "a.ts");
-		await writeFile(file, "one");
-		// Fingerprinted right after the save: a same-size save in the same timestamp tick would leave these stats.
-		const seen = new Fingerprints();
-		seen.holdFile(file, "facet", Date.now());
-		expect(await sweep(seen)).toEqual([{ kind: "file", path: file, hashes: [undefined] }]);
-		// Once older than the window, the same stats mean the same file.
-		await pastRacy();
-		await sweep(seen);
-		expect(await sweep(seen)).toEqual([]);
-	});
-
-	it("does not re-read a file stamped far in the future at every look (Opus, round 3)", async () => {
-		const dir = await tempRoot();
-		const file = join(dir, "a.ts");
-		await writeFile(file, "one");
-		const future = new Date(Date.now() + 3_600_000);
-		await utimes(file, future, future);
-		const seen = new Fingerprints();
-		seen.holdFile(file, "facet", Date.now());
-		expect(await sweep(seen)).toEqual([]);
-	});
-
-	it("takes a file as of its reader's read: a save after that is racy for the first look", async () => {
-		const dir = await tempRoot();
-		const file = join(dir, "a.ts");
-		await writeFile(file, "one");
-		await pastRacy();
-		const read = Date.now();
+		seen.holdFile(file, "facet a", hashOf("one"));
+		seen.holdFile(file, "facet b");
+		expect((await look(seen)).files).toEqual([
+			{ path: file, hashes: [hashOf("one"), undefined], read: { kind: "bytes", hash: hashOf("one") } },
+		]);
 		await writeFile(file, "two");
-		const seen = new Fingerprints();
-		// Held only now (a build's end), as of its read before the save.
-		seen.holdFile(file, "facet", read, "hash of one");
-		expect(await sweep(seen)).toEqual([{ kind: "file", path: file, hashes: ["hash of one"] }]);
+		expect((await look(seen)).files[0]?.read).toEqual({ kind: "bytes", hash: hashOf("two") });
+		await rm(file);
+		expect((await look(seen)).files[0]?.read).toEqual({ kind: "gone" });
 	});
-});
 
-describe("a look's view becomes the baseline only when committed (round 3, must 1)", () => {
-	it("an abandoned look consumes nothing; a commit leaves out the paths it is told to", async () => {
+	it("leaves a file read elsewhere to its taker, giving its readers' hashes back", async () => {
 		const dir = await tempRoot();
-		const [a, b] = [join(dir, "a.ts"), join(dir, "b.ts")];
-		await writeFile(a, "one");
-		await writeFile(b, "one");
-		await pastRacy();
+		const [base, other] = [join(dir, "base.ts"), join(dir, "other.ts")];
+		await writeFile(base, "b");
+		await writeFile(other, "o");
 		const seen = new Fingerprints();
-		seen.holdFile(a, "facet", Date.now(), "h");
-		seen.holdFile(b, "facet", Date.now(), "h");
-		await writeFile(a, "two, longer");
-		await writeFile(b, "two, longer");
-		await pastRacy();
-		// Looked at, never committed: the next look sees both again.
-		expect((await seen.look(context)).seen).toHaveLength(2);
-		const look = await seen.look(context);
-		expect(look.seen).toHaveLength(2);
-		look.commit(new Set([b]));
-		expect((await seen.look(context)).seen).toEqual([{ kind: "file", path: b, hashes: ["h"] }]);
+		seen.holdFile(base, "facet", "h");
+		seen.holdFile(other, "facet", "h");
+		const looked = await seen.look(new ContentReads(), (path) => path === base, context);
+		expect(looked.files.map(({ path }) => path)).toEqual([other]);
+		expect([...looked.elsewhere]).toEqual([[base, ["h"]]]);
 	});
 });
 
 describe("directories", () => {
-	it("reports the entries that came or went; an unchanged directory past the racy window not", async () => {
+	it("reports the entries that came or went; the listing remembered only once committed", async () => {
 		const dir = await tempRoot();
 		await writeFile(join(dir, "kept.ts"), "");
 		await writeFile(join(dir, "gone.ts"), "");
-		await pastRacy();
 		const seen = new Fingerprints();
 		seen.holdDirectory(dir);
-		expect(await sweep(seen)).toEqual([]);
+		// Held without a listing (as a missing directory is): its first look finds it there, another one.
+		expect((await look(seen)).replaced).toEqual([dir]);
+		expect((await look(seen)).directories).toEqual([]);
 		await rm(join(dir, "gone.ts"));
 		await writeFile(join(dir, "new.ts"), "");
-		const [change] = await sweep(seen);
-		expect(change?.kind === "directory" ? [...change.entries].sort() : change).toEqual(["gone.ts", "new.ts"]);
-		await pastRacy();
-		expect(await sweep(seen)).toEqual([]);
+		// Looked at, never committed: the next look reports the same.
+		const first = await seen.look(new ContentReads(), () => false, context);
+		expect(first.directories.map(({ entries }) => [...entries].sort())).toEqual([["gone.ts", "new.ts"]]);
+		const [change] = (await look(seen)).directories;
+		expect([...(change?.entries ?? [])].sort()).toEqual(["gone.ts", "new.ts"]);
+		expect((await look(seen)).directories).toEqual([]);
 	});
 
 	it("reports a link renamed over another of the same name as a changed entry (Astra, round 3, must 4)", async () => {
 		const dir = await tempRoot();
-		const [one, two] = [join(dir, "one"), join(dir, "two")];
-		await mkdir(join(dir, "root"));
+		const [one, two, root] = [join(dir, "one"), join(dir, "two"), join(dir, "root")];
+		await mkdir(root);
 		await mkdir(one);
 		await mkdir(two);
-		await symlink(one, join(dir, "root", "plugin"), "dir");
-		await pastRacy();
+		await symlink(one, join(root, "plugin"), "dir");
 		const seen = new Fingerprints();
-		seen.holdDirectory(join(dir, "root"));
+		seen.holdDirectory(root);
+		await look(seen);
 		await symlink(two, join(dir, "next"), "dir");
-		await rename(join(dir, "next"), join(dir, "root", "plugin"));
-		expect(await sweep(seen)).toEqual([{ kind: "directory", path: join(dir, "root"), entries: ["plugin"] }]);
+		await rename(join(dir, "next"), join(root, "plugin"));
+		expect((await look(seen)).directories).toEqual([{ path: root, entries: ["plugin"] }]);
 	});
 
 	it("reports a directory replaced by another, gone, or back as replaced", async () => {
 		const root = await tempRoot();
 		const dir = join(root, "d");
 		await mkdir(dir);
-		await pastRacy();
 		const seen = new Fingerprints();
 		seen.holdDirectory(dir);
+		await look(seen);
 		await rename(dir, join(root, "aside"));
 		await mkdir(dir);
-		expect(await sweep(seen)).toEqual([{ kind: "replaced", path: dir }]);
+		expect((await look(seen)).replaced).toEqual([dir]);
 		await rm(dir, { recursive: true });
-		expect(await sweep(seen)).toEqual([{ kind: "replaced", path: dir }]);
+		expect((await look(seen)).replaced).toEqual([dir]);
+		expect((await look(seen)).replaced).toEqual([]);
 		await mkdir(dir);
-		expect(await sweep(seen)).toEqual([{ kind: "replaced", path: dir }]);
+		expect((await look(seen)).replaced).toEqual([dir]);
 	});
 });
 
@@ -156,19 +113,16 @@ describe("readers and holds", () => {
 		const dir = await tempRoot();
 		const file = join(dir, "shared.ts");
 		await writeFile(file, "one");
-		await pastRacy();
 		const seen = new Fingerprints();
-		seen.holdFile(file, "a", Date.now(), "old");
-		seen.holdFile(file, "b", Date.now(), "old");
+		seen.holdFile(file, "a", "old");
+		seen.holdFile(file, "b", "old");
 		// b reads newer bytes at its next build: a keeps its own hash.
-		seen.holdFile(file, "b", Date.now(), "new");
-		await writeFile(file, "two, longer");
-		await pastRacy();
-		expect(await sweep(seen)).toEqual([{ kind: "file", path: file, hashes: ["old", "new"] }]);
+		seen.holdFile(file, "b", "new");
+		expect((await look(seen)).files[0]?.hashes).toEqual(["old", "new"]);
 		seen.releaseFile(file, "a");
-		await writeFile(file, "three, longer");
-		await pastRacy();
-		expect(await sweep(seen)).toEqual([{ kind: "file", path: file, hashes: ["new"] }]);
+		expect((await look(seen)).files[0]?.hashes).toEqual(["new"]);
+		seen.releaseFile(file, "nobody");
+		expect(seen.size).toBe(1);
 		seen.releaseFile(file, "b");
 		expect(seen.size).toBe(0);
 	});
@@ -177,9 +131,8 @@ describe("readers and holds", () => {
 		const dir = await tempRoot();
 		const seen = new Fingerprints();
 		const files = Array.from({ length: 200 }, (_, index) => join(dir, `f${index}.ts`));
-		for (const file of files) await writeFile(file, "x");
-		for (const file of files) seen.holdFile(file, "a", Date.now());
-		for (const file of files.slice(0, 100)) seen.holdFile(file, "b", Date.now());
+		for (const file of files) seen.holdFile(file, "a");
+		for (const file of files.slice(0, 100)) seen.holdFile(file, "b");
 		seen.holdDirectory(dir);
 		seen.holdDirectory(dir);
 		expect(seen.size).toBe(201);
@@ -189,13 +142,7 @@ describe("readers and holds", () => {
 		for (const file of files.slice(0, 100)) seen.releaseFile(file, "b");
 		seen.releaseDirectory(dir);
 		expect(seen.size).toBe(0);
-		// A file let go meanwhile is not reported by a look under way.
-		seen.holdFile(files[0]!, "a", Date.now());
-		const looking = seen.look(context);
-		seen.releaseFile(files[0]!, "a");
-		await writeFile(files[0]!, "changed");
-		expect((await looking).seen).toEqual([]);
-		seen.holdFile(files[0]!, "a", Date.now());
+		seen.holdFile(files[0]!, "a");
 		seen.clear();
 		expect(seen.size).toBe(0);
 	});
@@ -203,9 +150,13 @@ describe("readers and holds", () => {
 
 describe("cancellation", () => {
 	it("rejects at the context's abort, also an already aborted one", async () => {
+		const dir = await tempRoot();
 		const seen = new Fingerprints();
+		seen.holdFile(join(dir, "a.ts"), "a");
 		const controller = new AbortController();
 		controller.abort(new Error("cancel Apply"));
-		await expect(seen.look(withAbortSignal(controller.signal, context))).rejects.toThrow("cancel Apply");
+		await expect(
+			seen.look(new ContentReads(), () => false, withAbortSignal(controller.signal, context)),
+		).rejects.toThrow("cancel Apply");
 	});
 });

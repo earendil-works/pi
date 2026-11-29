@@ -2,15 +2,17 @@
 // directories reported (no or an invalid package.json, an invalid name, two files of one kind), contracts-only plugins,
 // symlinks, required roots, checkouts of several plugins, packages' chord.plugins manifests, single-file plugins.
 
+import { readFileSync } from "node:fs";
 import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
+import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
 describe("discovery", () => {
-	it("names a plugin by its package.json, lists its facet files by kind, its dependencies and externals", async () => {
+	it("names a plugin by its package.json, lists its facet files by kind, its dependencies, externals and the hash of the package.json bytes it parsed", async () => {
 		const root = await tempRoot(["contracts", "notes"]);
 		const dir = await writePlugin(
 			root,
@@ -26,8 +28,17 @@ describe("discovery", () => {
 		expect(problems).toEqual([]);
 		const real = await realpath(root);
 		const of = { root: real, required: false, layout: "directory" } as const;
+		const manifest = (dir: string) => contentHash(readFileSync(join(dir, "package.json")));
 		expect(plugins).toEqual([
-			{ name: "@test/contracts", dir: join(real, "contracts"), ...of, facets: {}, dependencies: [], external: [] },
+			{
+				name: "@test/contracts",
+				dir: join(real, "contracts"),
+				...of,
+				facets: {},
+				dependencies: [],
+				external: [],
+				manifest: manifest(join(real, "contracts")),
+			},
 			{
 				name: "@test/deps",
 				dir: await realpath(dir),
@@ -35,6 +46,7 @@ describe("discovery", () => {
 				facets: { worker: join(real, "deps-dir", "worker.ts") },
 				dependencies: ["marked"],
 				external: ["better-sqlite3"],
+				manifest: manifest(dir),
 			},
 			{
 				name: "@test/notes",
@@ -43,6 +55,7 @@ describe("discovery", () => {
 				facets: { server: join(real, "notes", "server.ts"), worker: join(real, "notes", "worker.ts") },
 				dependencies: [],
 				external: [],
+				manifest: manifest(join(real, "notes")),
 			},
 		]);
 	});

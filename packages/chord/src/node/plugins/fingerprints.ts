@@ -1,81 +1,53 @@
-// What the watcher last saw of each path it tracks (decision "A base change answers restart needed", D136, D154): a
-// file's identity, size and timestamps with, for each reader of it, the hash of the bytes that reader got (a facet's
-// build, a base record, a discovery's `package.json`), and a directory's identity, timestamps and entries (a symbolic
-// link entry with its own identity), each with the time it was taken. A look stats every path again and tells what
-// changed since, also what is "racily clean" (the same stats, but changed within the timestamp granularity of the time
-// they were taken, where a later save can leave the same stats); what it saw becomes the baseline only when its taker
-// commits it, after it marked what it saw, so a look that is abandoned consumes nothing. A file is tracked while a
-// reader holds it and forgotten with its last reader; a directory while held: the map is bounded by what is watched.
+// What the watcher's readers read of the paths it tracks (decision "A base change answers restart needed", D136, D154,
+// D172): for a file, each reader's hash of the bytes it got (a facet's build, a discovery's `package.json`), the
+// reader's own baseline until it reads again; for a directory, its entries (a link entry with its own inode) and its
+// own inode. No timestamps: an apply reads every tracked file and compares its bytes with each reader's hash, and lists
+// every tracked directory and compares its entries with the remembered ones. A file is tracked while a reader holds
+// it and forgotten with its last reader; a directory while held: the map is bounded by what is watched.
 
-import { type Dirent, lstatSync, readdirSync, type Stats, statSync } from "node:fs";
-import { lstat, stat } from "node:fs/promises";
-import { join } from "node:path";
+import type { Dirent } from "node:fs";
 import { awaitWithContext, type Context } from "../../context/index.ts";
+import { type ContentRead, type ContentReads, entriesOf, type Listing } from "./content-reads.ts";
 
-/** What a look found changed at a path: a file with its readers' hashes, a directory's entries, a directory replaced. */
-export type Seen =
-	| { readonly kind: "file"; readonly path: string; readonly hashes: readonly (string | undefined)[] }
-	| { readonly kind: "directory"; readonly path: string; readonly entries: readonly string[] }
-	| { readonly kind: "replaced"; readonly path: string };
-
-/**
- * A look's findings: what changed, the directories it could not list for want of descriptors (no answer: left as they
- * were, looked at again next time) with the error, and how to take what it saw as the baseline (`commit`, but the
- * paths it is told to leave out, to look at again).
- */
-export type Look = {
-	readonly seen: readonly Seen[];
-	readonly unread: readonly string[];
-	readonly error: unknown;
-	commit(except: ReadonlySet<string>): void;
+/** A tracked file's readers' hashes, and what a look's read of it gave (`unknown`: no descriptor). */
+export type FileLook = {
+	readonly path: string;
+	readonly hashes: readonly (string | undefined)[];
+	readonly read: ContentRead;
 };
 
-/** The identity and timestamps a stat gives: an inode of -1 for nothing there. */
-type Stamp = { ino: number; size: number; mtimeMs: number; ctimeMs: number };
+/** What a look found: every tracked file read, and each directory whose entries changed or that was replaced. */
+export type Look = {
+	/** Every tracked file it read, with its readers' hashes. */
+	readonly files: readonly FileLook[];
+	/** The tracked files read elsewhere (`look`'s `elsewhere`), with their readers' hashes. */
+	readonly elsewhere: ReadonlyMap<string, readonly (string | undefined)[]>;
+	/** The directories whose entries came, went or are another link now. */
+	readonly directories: readonly { readonly path: string; readonly entries: readonly string[] }[];
+	/** The directories gone or another one now (another inode). */
+	readonly replaced: readonly string[];
+	/** The directories that could not be listed for want of descriptors (left as they were), and the error. */
+	readonly unlisted: readonly string[];
+	readonly error: unknown;
+	/** Makes the listings this look saw the remembered ones (after their changes were marked). */
+	commit(): void;
+};
 
-/** A tracked file: its stamp, its readers (one as fields, several in a map), when its stamp was taken. */
-type FileEntry = Stamp & {
+/** A tracked file: its readers, one as fields, several in a map. */
+type FileEntry = {
 	readonly kind: "file";
 	/** The only reader, while there is one (`undefined` with several, in `readers`). */
 	reader: string | undefined;
-	/** The hash of the bytes the only reader got (`undefined`: none known). */
+	/** The hash of the bytes the only reader got (`undefined`: none known: any read differs). */
 	hash: string | undefined;
 	/** Every reader's hash, from the second reader on. */
 	readers: Map<string, string | undefined> | undefined;
-	takenAt: number;
 };
 
-/** A tracked directory: its stamp, its entries (a link's identity by name, 0 for no link), its holds, when taken. */
-type DirectoryEntry = Stamp & {
-	readonly kind: "directory";
-	holds: number;
-	entries: Map<string, number>;
-	takenAt: number;
-};
+/** A tracked directory: its own inode (-1 while it is missing), its entries, its holds. */
+type DirectoryEntry = { readonly kind: "directory"; holds: number; ino: number; entries: Map<string, number> };
 
-/** What a look saw of one changed path, kept until it is committed. */
-type Looked =
-	| { readonly kind: "file"; readonly entry: FileEntry; readonly stamp: Stamp }
-	| {
-			readonly kind: "directory";
-			readonly entry: DirectoryEntry;
-			readonly stamp: Stamp;
-			readonly entries: Map<string, number> | undefined;
-	  };
-
-/** The stamp of a path that is not there. */
-const NOTHING: Stamp = { ino: -1, size: 0, mtimeMs: 0, ctimeMs: 0 };
-
-/**
- * How close to the time a stat was taken a change may lie and still leave the same stats behind it: a timestamp tick
- * (Linux stamps files from a coarse clock, a few milliseconds) with room to spare, on either side (a timestamp beyond
- * it in the future is no save in that tick: a skewed clock or an archive, its file not read again at every look). A
- * file system with coarser timestamps (FAT's 2 s) or a clock skewed from this process's (a network file system) can
- * hide a save in that window.
- */
-const RACY_MS = 50;
-
-/** The paths a watcher tracks and what it last saw of each. */
+/** The readers of the tracked paths, and the listings of the tracked directories. */
 export class Fingerprints {
 	readonly #entries = new Map<string, FileEntry | DirectoryEntry>();
 
@@ -85,18 +57,15 @@ export class Fingerprints {
 	}
 
 	/**
-	 * Holds the file at `path` for `reader`, which read it as of `since` (a change after that is racy) and got bytes of
-	 * `hash` (`undefined`: none known, a change is reported as is). A reader that holds it already takes its new hash.
-	 * The file is seen as it is now when first held, else as last seen.
+	 * Holds the file at `path` for `reader`, which got bytes of `hash` (`undefined`: none known, any read differs). A
+	 * reader that holds it already takes its new hash; the others keep theirs.
 	 */
-	holdFile(path: string, reader: string, since: number, hash?: string): void {
+	holdFile(path: string, reader: string, hash?: string): void {
 		const entry = this.#entries.get(path);
 		if (entry === undefined || entry.kind === "directory") {
-			const stamp = stampNow(path, statSync);
-			this.#entries.set(path, { kind: "file", ...stamp, reader, hash, readers: undefined, takenAt: since });
+			this.#entries.set(path, { kind: "file", reader, hash, readers: undefined });
 			return;
 		}
-		entry.takenAt = Math.min(entry.takenAt, since);
 		if (entry.readers !== undefined) entry.readers.set(reader, hash);
 		else if (entry.reader === reader) entry.hash = hash;
 		else {
@@ -117,6 +86,7 @@ export class Fingerprints {
 			if (entry.reader === reader) this.#entries.delete(path);
 			return;
 		}
+		// A reader that does not hold the file changes nothing: a map always holds two readers or more.
 		entry.readers.delete(reader);
 		if (entry.readers.size > 1) return;
 		// One reader left: back to fields.
@@ -126,18 +96,18 @@ export class Fingerprints {
 		entry.readers = undefined;
 	}
 
-	/** Holds the directory at `path` (once more if held), its entries as they are now when first held. */
-	holdDirectory(path: string): void {
+	/**
+	 * Holds the directory at `path` (once more if held); when first held, `listed` is its listing as read now (with its
+	 * inode), or none for a directory missing now (seen when it comes).
+	 */
+	holdDirectory(path: string, listed?: { readonly ino: number; readonly read: readonly Dirent[] }): void {
 		const entry = this.#entries.get(path);
 		if (entry?.kind === "directory") {
 			entry.holds++;
 			return;
 		}
-		const takenAt = Date.now();
-		const stamp = stampNow(path, lstatSync);
-		const listed = entriesOf(path);
-		const entries = listed.kind === "listed" ? listed.entries : new Map<string, number>();
-		this.#entries.set(path, { kind: "directory", ...stamp, holds: 1, entries, takenAt });
+		const entries = listed === undefined ? new Map<string, number>() : entriesOf(path, listed.read);
+		this.#entries.set(path, { kind: "directory", holds: 1, ino: listed?.ino ?? -1, entries });
 	}
 
 	/** Lets go of one hold of the directory at `path`; forgotten with its last. */
@@ -152,63 +122,63 @@ export class Fingerprints {
 	}
 
 	/**
-	 * Stats every tracked path again and returns what changed since it was seen, in no particular order, and the commit
-	 * that makes what this look saw the baseline (the taker calls it once it marked what it took: an abandoned look
-	 * changes nothing). A file changed or racy is reported with its readers' hashes (the taker compares the bytes); a
-	 * directory changed or racy is listed again and reported with the entries that came, went or are another link now;
-	 * one that is gone or another directory now (another inode) is reported replaced. Rejects at `context`'s abort.
+	 * Reads every tracked file (but those `elsewhere` reads: their readers' hashes are given back) and lists every
+	 * tracked directory through `reads` (at most a few at once), and tells what it found: each file with its readers'
+	 * hashes (the taker compares), each directory whose entries changed, each one replaced, each one it could not list.
+	 * The listings become the remembered ones only through `commit`. Rejects at `context`'s abort, reads still waiting
+	 * dropped.
 	 */
-	async look(context: Context): Promise<Look> {
-		const takenAt = Date.now();
-		const stated = await awaitWithContext(
+	async look(reads: ContentReads, elsewhere: (path: string) => boolean, context: Context): Promise<Look> {
+		const others = new Map<string, readonly (string | undefined)[]>();
+		const tracked: [string, FileEntry | DirectoryEntry][] = [];
+		for (const [path, entry] of this.#entries) {
+			if (entry.kind === "file" && elsewhere(path)) others.set(path, hashesOf(entry));
+			else tracked.push([path, entry]);
+		}
+		const results = await awaitWithContext(
 			Promise.all(
-				[...this.#entries].map(async ([path, entry]) => ({ path, entry, stats: await statsOf(path, entry) })),
+				tracked.map(([path, entry]) =>
+					entry.kind === "file" ? reads.read(path, context) : reads.list(path, context),
+				),
 			),
 			context,
 		);
-		const seen: Seen[] = [];
-		const unread: string[] = [];
+		// A read that ended with the context answers nothing: the look is rejected as a whole.
+		context.abortSignal?.throwIfAborted();
+		const files: FileLook[] = [];
+		const directories: { path: string; entries: readonly string[] }[] = [];
+		const replaced: string[] = [];
+		const unlisted: string[] = [];
+		const listed = new Map<DirectoryEntry, Extract<Listing, { readonly kind: "listed" }> | undefined>();
 		let error: unknown;
-		const looked = new Map<string, Looked>();
-		for (const { path, entry, stats } of stated) {
-			// Let go of meanwhile (or held again as another entry), or a later look's view already taken.
-			if (this.#entries.get(path) !== entry || entry.takenAt > takenAt) continue;
-			// Compared with the stats as they come: a stamp is made only for a path that changed.
-			if (sameStamp(entry, stats) && !racy(stats, entry.takenAt)) continue;
-			const stamp = stats === undefined ? NOTHING : stampFrom(stats);
+		for (const [index, [path, entry]] of tracked.entries()) {
+			// Defined: a read answers nothing only once the context ended, which rejected above.
+			const result = results[index]!;
 			if (entry.kind === "file") {
-				looked.set(path, { kind: "file", entry, stamp });
-				seen.push({ kind: "file", path, hashes: hashesOf(entry) });
+				files.push({ path, hashes: hashesOf(entry), read: result as ContentRead });
 				continue;
 			}
-			const listed = stamp.ino === -1 ? undefined : entriesOf(path);
-			if (listed?.kind === "unknown") {
-				unread.push(path);
-				error = listed.error;
+			const listing = result as Listing;
+			if (listing.kind === "unknown") {
+				unlisted.push(path);
+				error = listing.error;
 				continue;
 			}
-			const entries = listed?.kind === "listed" ? listed.entries : undefined;
-			looked.set(path, { kind: "directory", entry, stamp, entries });
-			if (entries === undefined || stamp.ino !== entry.ino) seen.push({ kind: "replaced", path });
-			else {
-				const changed = changedEntries(entry.entries, entries);
-				if (changed.length > 0) seen.push({ kind: "directory", path, entries: changed });
+			listed.set(entry, listing.kind === "listed" ? listing : undefined);
+			if (listing.kind === "gone" ? entry.ino !== -1 : listing.ino !== entry.ino) replaced.push(path);
+			else if (listing.kind === "listed") {
+				const changed = changedEntries(entry.entries, listing.entries);
+				if (changed.length > 0) directories.push({ path, entries: changed });
 			}
 		}
-		return { seen, unread, error, commit: (except) => this.#commit(looked, takenAt, except) };
+		return { files, elsewhere: others, directories, replaced, unlisted, error, commit: () => this.#commit(listed) };
 	}
 
-	/** Makes what a look taken at `takenAt` saw the baseline, but for the paths in `except` and entries changed since. */
-	#commit(looked: ReadonlyMap<string, Looked>, takenAt: number, except: ReadonlySet<string>): void {
-		for (const [path, each] of looked) {
-			const { entry, stamp } = each;
-			if (except.has(path) || this.#entries.get(path) !== entry || entry.takenAt > takenAt) continue;
-			entry.ino = stamp.ino;
-			entry.size = stamp.size;
-			entry.mtimeMs = stamp.mtimeMs;
-			entry.ctimeMs = stamp.ctimeMs;
-			entry.takenAt = takenAt;
-			if (each.kind === "directory") each.entry.entries = each.entries ?? new Map<string, number>();
+	/** Makes the listings a look saw the remembered ones, for the directories still tracked. */
+	#commit(listed: ReadonlyMap<DirectoryEntry, Extract<Listing, { readonly kind: "listed" }> | undefined>): void {
+		for (const [entry, listing] of listed) {
+			entry.ino = listing?.ino ?? -1;
+			entry.entries = listing?.entries ?? new Map<string, number>();
 		}
 	}
 }
@@ -224,81 +194,4 @@ function changedEntries(before: ReadonlyMap<string, number>, now: ReadonlyMap<st
 	for (const [name, link] of now) if (before.get(name) !== link) changed.push(name);
 	for (const name of before.keys()) if (!now.has(name)) changed.push(name);
 	return changed;
-}
-
-/**
- * Whether `stats` show a change within `RACY_MS` of `takenAt` (before or after it): the same stats may hide a save in
- * that tick.
- */
-function racy(stats: Stats | undefined, takenAt: number): boolean {
-	if (stats === undefined) return false;
-	const changed = Math.max(stats.mtimeMs, stats.ctimeMs);
-	return changed >= takenAt - RACY_MS && changed <= takenAt + RACY_MS;
-}
-
-/** Whether a tracked path's stamp is what `stats` say now (`undefined`: nothing there). */
-function sameStamp(entry: Stamp, stats: Stats | undefined): boolean {
-	if (stats === undefined) return entry.ino === -1;
-	return (
-		entry.ino === stats.ino &&
-		entry.size === stats.size &&
-		entry.mtimeMs === stats.mtimeMs &&
-		entry.ctimeMs === stats.ctimeMs
-	);
-}
-
-/** The stats of `path` now, a directory not followed through a link; `undefined` for nothing there. */
-async function statsOf(path: string, entry: FileEntry | DirectoryEntry): Promise<Stats | undefined> {
-	try {
-		return await (entry.kind === "directory" ? lstat(path) : stat(path));
-	} catch {
-		return undefined;
-	}
-}
-
-/** The stamp of `path` now, synchronously, by `look` (`statSync`, or `lstatSync` for a directory). */
-function stampNow(path: string, look: (path: string) => Stats): Stamp {
-	try {
-		return stampFrom(look(path));
-	} catch {
-		return NOTHING;
-	}
-}
-
-/** A stat's stamp. */
-function stampFrom({ ino, size, mtimeMs, ctimeMs }: Stats): Stamp {
-	return { ino, size, mtimeMs, ctimeMs };
-}
-
-/**
- * The entries of the directory at `path` by name, each a link's own inode (a link replaced by another one of the same
- * name is another entry: a plugin root's link retargeted) or 0; `gone` when it cannot be read, `unknown` when no
- * descriptor was free to list it (no answer).
- */
-function entriesOf(
-	path: string,
-):
-	| { readonly kind: "listed"; readonly entries: Map<string, number> }
-	| { readonly kind: "gone" }
-	| { readonly kind: "unknown"; readonly error: unknown } {
-	let read: Dirent[];
-	try {
-		read = readdirSync(path, { withFileTypes: true });
-	} catch (error) {
-		// A trust boundary of a kind: Node's errors carry their `code`.
-		const code = (error as NodeJS.ErrnoException).code;
-		return code === "EMFILE" || code === "ENFILE" ? { kind: "unknown", error } : { kind: "gone" };
-	}
-	const entries = new Map<string, number>();
-	for (const entry of read) entries.set(entry.name, entry.isSymbolicLink() ? linkIdentity(join(path, entry.name)) : 0);
-	return { kind: "listed", entries };
-}
-
-/** The inode of the link at `path` itself (not its target); 0 when it is gone meanwhile. */
-function linkIdentity(path: string): number {
-	try {
-		return lstatSync(path).ino;
-	} catch {
-		return 0;
-	}
 }

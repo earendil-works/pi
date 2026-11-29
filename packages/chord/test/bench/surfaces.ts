@@ -1,10 +1,11 @@
 // Benchmark of applies on a server with a page (decision "A base change answers restart needed": the files named,
-// nothing is rebuilt; D136: an apply first sweeps the fingerprints of every path the watcher tracks): an apply with
+// nothing is rebuilt; D172: an apply first reads every file the watcher tracks and lists every directory): an apply with
 // nothing changed; an apply after an edit of one of 20 web plugins, from the request to the published set (a set's
 // plugin files are encoded once and shared by the sets kept); an apply after an edit of a file the page's base read
 // (this side answers the files, `restartNeeded`); the server's heap after a GC and `arrayBuffers` after 1, 10 and 50
-// plugin edits; an apply with nothing changed while 1,000 and 3,000 base files are recorded (this side's sweep stats
-// each, and `changedBase` alone sweeps them); and the scan of a Node entry's static graph (`nodeBaseInputs` of example
+// plugin edits; an apply with nothing changed while 1,000 and 3,000 base files are recorded (this side's sweep reads
+// and hashes each, and `changedBase` alone sweeps them); the heap the watcher keeps per file a build used (10,000
+// files, and after the facet is forgotten); and the scan of a Node entry's static graph (`nodeBaseInputs` of example
 // 53's start script, the app kit's record of the server's own code, once per start): its time and the server's
 // resident memory after one scan and after five (this side scans in the base child, killable at the close; the other
 // in the server's process). The page base is example 56's page entry (React, react-dom, Chord's page), kept by using
@@ -24,9 +25,11 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { hostKind } from "../../src/contracts/index.ts";
 import { createHost } from "../../src/host/index.ts";
 import { contentHash } from "../../src/node/plugins/base-inputs.ts";
-import { createPlugins, type Plugins } from "../../src/node/plugins/index.ts";
+import { type BuiltFacet, createPlugins, type Plugins } from "../../src/node/plugins/index.ts";
+import { PluginWatcher } from "../../src/node/plugins/watcher.ts";
 import * as surfaces from "../../src/node/surfaces/index.ts";
 import * as workers from "../../src/node/workers/index.ts";
+import { Batch } from "../../src/state/internal.ts";
 import * as clientSurfaces from "../../src/surfaces/index.ts";
 
 /** What one side measured. */
@@ -43,6 +46,8 @@ type Side = {
 		readonly apply: readonly number[];
 		readonly changedBase: readonly number[];
 	}[];
+	/** The heap after a GC the watcher keeps per file of a facet's build of `HELD` files, and once it is forgotten. */
+	readonly held: { readonly perFile: number; readonly afterForget: number };
 	readonly scan: {
 		readonly cold: number;
 		readonly warm: readonly number[];
@@ -61,6 +66,7 @@ const NOOPS = 50;
 const SCANS = 5;
 const SWEPT = [1_000, 3_000];
 const SWEEPS = 20;
+const HELD = 10_000;
 const PAGE = fileURLToPath(new URL("../examples/56-web/web/main.ts", import.meta.url));
 const START = fileURLToPath(new URL("../examples/53-app/start.ts", import.meta.url));
 const args = process.argv.slice(2);
@@ -154,6 +160,7 @@ async function measure(): Promise<Side> {
 	await rm(dir, { recursive: true, force: true });
 	const sweeps = [];
 	for (const files of SWEPT) sweeps.push(await sweep(files, restartNeeded));
+	const held = await hold();
 	return {
 		restartNeeded,
 		noop,
@@ -161,13 +168,57 @@ async function measure(): Promise<Side> {
 		baseEdit: { cold: baseEdits[0]!, warm: baseEdits.slice(1) },
 		memory,
 		sweeps,
+		held,
 		scan,
 	};
 }
 
 /**
+ * The heap (after a GC) a watcher keeps for a facet built from `HELD` files (its record of what the build used, and on
+ * this side each file's reader and hash), per file, and once a discovery without the plugin forgot the facet. The
+ * build's inputs stay alive throughout, as the plugins component keeps its latest build: their paths and hashes are
+ * the build's, not the watcher's.
+ */
+async function hold(): Promise<Side["held"]> {
+	const watcher = new PluginWatcher(
+		{ roots: [], base: [], kinds: ["web"], failed: () => {}, compareFailed: () => {} },
+		new Batch(() => {}, undefined),
+	);
+	const settled = async () => {
+		for (let round = 0; round < 5; round++) {
+			await new Promise((resolve) => setImmediate(resolve));
+			(globalThis as { gc?: () => void }).gc!();
+		}
+		return process.memoryUsage().heapUsed;
+	};
+	const inputs = Array.from({ length: HELD }, (_, index) => ({
+		file: `/home/user/app/plugins/p/src/module-${index}.ts`,
+		hash: contentHash(new TextEncoder().encode(String(index))),
+	}));
+	const built: BuiltFacet = {
+		kind: "script",
+		plugin: "@bench/p",
+		facet: "web",
+		source: "",
+		digest: "",
+		inputs,
+		copied: [],
+		assets: [],
+	};
+	const before = await settled();
+	watcher.built(built, watcher.building());
+	const kept = await settled();
+	watcher.know({ plugins: [], problems: [] }, watcher.discoverySnapshot());
+	const forgotten = await settled();
+	watcher.close();
+	// Alive until here.
+	if (inputs.length !== HELD) throw new Error("the build's inputs changed");
+	return { perFile: (kept - before) / HELD, afterForget: (forgotten - before) / HELD };
+}
+
+/**
  * No-op applies with `count` base files recorded (in 20 directories), and, on this side, `changedBase` calls: the cost
- * of sweeping their fingerprints.
+ * of reading and hashing each at every apply.
  */
 async function sweep(count: number, restartNeeded: boolean): Promise<Side["sweeps"][number]> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "chord-bench-sweep-")));
@@ -186,8 +237,6 @@ async function sweep(count: number, restartNeeded: boolean): Promise<Side["sweep
 		context,
 	);
 	await plugins.watchBase(inputs);
-	// Past the racy window: the files' fingerprints are settled, as in a server that runs.
-	await new Promise((resolve) => setTimeout(resolve, 200));
 	const apply: number[] = [];
 	const changedBase: number[] = [];
 	for (let index = 0; index < SWEEPS; index++) {
@@ -303,6 +352,7 @@ function compareSides(other: string, rounds: number): void {
 	const ms = (value: number) => `${value.toFixed(3)} ms`;
 	const mib = (value: number) => `${(value / 2 ** 20).toFixed(2)} MiB`;
 	const count = (value: number) => `${value}`;
+	const bytes = (value: number) => `${value.toFixed(0)} B`;
 	const warm = (values: readonly number[]) => median([...values].sort((a, b) => a - b));
 	console.log(`| Measurement (${rounds} processes each) | A (${here}) | B (${other}) |`);
 	console.log("| --- | --- | --- |");
@@ -322,6 +372,8 @@ function compareSides(other: string, rounds: number): void {
 		row(`apply, nothing changed, ${files} base files recorded`, (side) => warm(side.sweeps[index]!.apply), ms);
 		row(`changedBase alone, ${files} base files (A only)`, (side) => warm(side.sweeps[index]!.changedBase), ms);
 	}
+	row(`heap kept per file of a facet's build (${HELD} files)`, (side) => side.held.perFile, bytes);
+	row("heap kept per file once the facet is forgotten", (side) => side.held.afterForget, bytes);
 	row("files the scan records", (side) => side.scan.files, count);
 	row("server RSS growth after 1 scan (the kit's one per start)", (side) => side.scan.rssFirst, mib);
 	row(`server RSS growth after ${SCANS} scans`, (side) => side.scan.rss, mib);

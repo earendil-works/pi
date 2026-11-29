@@ -11,6 +11,7 @@ import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
+import { contentHash } from "./base-inputs.ts";
 
 /** A root plugins are listed in: a path, or a path marked `required` (a plugin of it failing at `load` is fatal). */
 export type PluginRoot = string | { readonly path: string; readonly required?: boolean };
@@ -32,6 +33,11 @@ export type Plugin = {
 	readonly dependencies: readonly string[];
 	/** The packages in its `chord.external`: kept external in Node builds, loaded from its `node_modules`. */
 	readonly external: readonly string[];
+	/**
+	 * The hash of the bytes of its `package.json` as this discovery parsed them (a directory plugin's): what the watcher
+	 * compares a later read with (a change asks for an install).
+	 */
+	readonly manifest?: string;
 };
 
 /**
@@ -253,12 +259,13 @@ async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[
 type Manifest =
 	| { readonly kind: "missing" }
 	| { readonly kind: "invalid"; readonly error: string }
-	| { readonly kind: "read"; readonly value: unknown };
+	| { readonly kind: "read"; readonly value: unknown; readonly hash: string };
 
-/** The `package.json` of `dir`. */
+/** The `package.json` of `dir`, with the hash of the bytes parsed. */
 async function manifestOf(dir: string): Promise<Manifest> {
 	try {
-		return { kind: "read", value: JSON.parse(await readFile(join(dir, "package.json"), "utf8")) };
+		const bytes = await readFile(join(dir, "package.json"));
+		return { kind: "read", value: JSON.parse(bytes.toString("utf8")), hash: contentHash(bytes) };
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing" };
 		return { kind: "invalid", error: `package.json: ${(error as Error).message}` };
@@ -437,6 +444,7 @@ async function pluginAt(dir: string, manifest: Manifest, at: RootContext): Promi
 		facets,
 		dependencies: packages,
 		external,
+		manifest: manifest.hash,
 	};
 	return { kind: "plugin", plugin };
 }

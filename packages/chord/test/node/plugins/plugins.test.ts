@@ -51,12 +51,14 @@ import {
 
 /**
  * The next read of a file held after its bytes arrived until `resume` resolves (`reached` says it got there): a save
- * or a discovery made during a build, between its read of a file and its end (`holdRead`).
+ * or a discovery made during a build, between its read of a file and its end (`holdRead`); `counts` counts the reads
+ * of each path.
  */
 const reads = vi.hoisted(() => ({
 	path: "",
 	reached: Promise.withResolvers<void>(),
 	resume: Promise.withResolvers<void>(),
+	counts: new Map<string, number>(),
 }));
 
 /**
@@ -97,6 +99,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 		},
 		readFile: async (...args: Parameters<typeof FsPromises.readFile>) => {
 			const bytes = await original.readFile(...args);
+			reads.counts.set(String(args[0]), (reads.counts.get(String(args[0])) ?? 0) + 1);
 			if (args[0] === reads.path) {
 				reads.path = "";
 				reads.reached.resolve();
@@ -551,7 +554,7 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 	});
 });
 
-describe("an apply's sweep and its base answer (D136; ERNDL-1294 round 2)", () => {
+describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 to 4)", () => {
 	/** A step of `worker` facets with no running hosts. */
 	const noHosts: RolloutStep = { name: "workers", kinds: ["worker"], reload: async () => ({ hosts: [] }) };
 
@@ -761,6 +764,137 @@ describe("an apply's sweep and its base answer (D136; ERNDL-1294 round 2)", () =
 			expect(ran).toBe(0);
 		} finally {
 			gate.release();
+			plugins.close();
+		}
+	});
+
+	it("rebuilds at the next apply a file saved during a slow first build, after the build read it (Opus, Astra 3, round 4)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", {
+				"web.ts": 'export { v as default } from "./data.ts";',
+				"data.ts": 'export const v = "old_123";',
+			});
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			holdRead(join(dir, "data.ts"));
+			try {
+				const first = webOf(plugins);
+				await reads.reached.promise;
+				writeFileSync(join(dir, "data.ts"), 'export const v = "new_456";');
+				reads.resume.resolve();
+				expect(await first).toContain("old_123");
+				await plugins.apply([noPages], context);
+				expect(await webOf(plugins)).toContain("new_456");
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a plugin renamed in its package.json after another plugin came (Astra 2, round 4)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name).sort();
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				await writePlugin(root, "q", "@test/q", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p", "@test/q"]);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/q", "@test/renamed"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("takes a package.json saved while discovery read it for a change: the hash is of the bytes parsed (Astra 2, round 4)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			holdRead(join(dir, "package.json"));
+			try {
+				const first = plugins.scripts("web", context);
+				await reads.reached.promise;
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
+				reads.resume.resolve();
+				expect((await first)[0]!.plugin.name).toBe("@test/p");
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context))[0]!.plugin.name).toBe("@test/renamed");
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("starts no build once closed while its discovery ran (round 4)", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", "@test/a", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		await plugins.scripts("web", context);
+		const added = await writePlugin(root, "b", "@test/b", { "web.ts": "export default 2;" });
+		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
+		holdRead(join(added, "package.json"));
+		try {
+			const applied = plugins.apply([noPages], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(reads.counts.get(join(added, "web.ts")) ?? 0).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+
+	it("registers nothing from a build that ends after the close (Astra 6, round 4)", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "p", "@test/p", {
+			"web.ts": 'export { v as default } from "./data.ts";',
+			"data.ts": "export const v = 1;",
+		});
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		// The component's marks are its watcher's.
+		const watcher = plugins.state as unknown as PluginWatcher;
+		holdRead(join(dir, "data.ts"));
+		try {
+			const applied = plugins.apply([noPages], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			expect(watcher.tracked).toBe(0);
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(watcher.tracked).toBe(0);
+		} finally {
+			reads.resume.resolve();
 			plugins.close();
 		}
 	});
