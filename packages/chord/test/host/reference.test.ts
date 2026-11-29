@@ -8,6 +8,7 @@ import {
 } from "../../src/context/index.ts";
 import {
 	arr,
+	event,
 	evolve,
 	grantable,
 	int,
@@ -1170,6 +1171,80 @@ describe("a reference's followed member (ERNDL-1242)", () => {
 			await world.close();
 		}
 	});
+
+	it.each([
+		["before", "before"],
+		["after", "after"],
+	] as const)(
+		"of an older contract gets its events once hydrated, its listener taken %s it is live",
+		async (_case, when) => {
+			const V1 = local("app.pinged", { version: 1, params: {}, members: { n: int(), ping: event(int()) } });
+			const V2 = evolve(V1, (e) => e.state("n", whileFollowed(int())));
+			const world = await followedWorld();
+			let emitter: { emit(value: number): void } | undefined;
+			await world.server.reload(
+				[
+					{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+					{
+						name: "@test/pinged",
+						facet: defineFacet<TestPrincipal>((h) =>
+							h.serve(
+								V2,
+								(_params, self) => {
+									const ping = self.events<number>();
+									emitter = ping;
+									return { n: self.count(self.get(FollowedStore, {}).notes.of, { board: "b" }), ping };
+								},
+								{ accepts: { 1: { state: { n: (n) => n } } } },
+							),
+						),
+					},
+				],
+				context,
+			);
+			await world.server.get(FollowedStore, {}, context);
+			const current = await world.server.get(V2, {}, context);
+			const entered = Promise.withResolvers<void>();
+			const held = Promise.withResolvers<void>();
+			const fetch = Read.prototype.fetch;
+			Read.prototype.fetch = async function (...args) {
+				const run = await fetch.apply(this, args);
+				entered.resolve();
+				await held.promise;
+				return run;
+			};
+			try {
+				const older = world.server.hold(V1, {}, context);
+				await entered.promise;
+				expect(older.state.value.kind).toBe("loading");
+				const seen: number[] = [];
+				const control: number[] = [];
+				await current.ping.on(({ value }) => {
+					control.push(value);
+				}, context);
+				const listen = () =>
+					older.ping.on(({ value }) => {
+						seen.push(value);
+					}, context);
+				if (when === "before") await listen();
+				// Before it is live: no event of its binding.
+				emitter!.emit(1);
+				await flushed();
+				held.resolve();
+				await until(() => older.state.value.kind === "live");
+				if (when === "after") await listen();
+				emitter!.emit(2);
+				await flushed();
+				expect([control, seen]).toEqual([[1, 2], [2]]);
+				older.release();
+			} finally {
+				held.resolve();
+				Read.prototype.fetch = fetch;
+				current.release();
+				await world.close();
+			}
+		},
+	);
 
 	it("of an older contract that has it plain is followed for the reference's life: hydrated once it has a value", async () => {
 		const V1 = remote("app.older", { version: 1, params: {}, hostAddress: () => Server(), state: { n: int() } });

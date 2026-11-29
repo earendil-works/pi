@@ -190,10 +190,10 @@ export class Hold implements Holder, UnboundRequest {
 	/** The members the current batch changed, with their ops, in order. */
 	#changes: readonly (readonly [Followed, readonly Op[]])[] = NO_ITEMS;
 	/**
-	 * The members that failed since the last message that carried this hold: the shared empty list while none did (most
-	 * holds never have one), built by `appended`.
+	 * The members that failed since the last message that carried this hold, by member in the order they first failed;
+	 * made by the first (most holds never have one).
 	 */
-	#failed: readonly FailedMember[] = NO_ITEMS;
+	#failed: Map<number, FailedMember> | undefined;
 	/** The members whose document was retired since the last message that carried this hold (ORed while it waits). */
 	#retired: readonly number[] = NO_RETIRED;
 	#touched = false;
@@ -432,16 +432,15 @@ export class Hold implements Holder, UnboundRequest {
 	/** Member `followed` failed with `error`: its failure waits to be sent, replacing one still waiting. */
 	#memberFailed(followed: Followed, error: unknown): void {
 		followed.pending?.take();
-		const failure = { member: followed.index, error: wireError(error) };
-		const at = this.#failed.findIndex(({ member }) => member === followed.index);
-		// A new list when one is replaced (rare): a list handed to an entry is never written to.
-		if (at === -1) this.#failed = appended(this.#failed, failure);
-		else this.#failed = this.#failed.map((pending, i) => (i === at ? failure : pending));
+		// By member, in the order they first failed: a later failure replaces the one waiting in its place (a `Map`
+		// keeps a replaced key's position), and none is searched for.
+		this.#failed ??= new Map();
+		this.#failed.set(followed.index, { member: followed.index, error: wireError(error) });
 	}
 
 	/** Member `index` has a value again: a failure of it still waiting to be sent (rare) is not sent. */
 	#memberHealed(index: number): void {
-		if (this.#failed.length > 0) this.#failed = this.#failed.filter(({ member }) => member !== index);
+		this.#failed?.delete(index);
 	}
 
 	/**
@@ -457,7 +456,7 @@ export class Hold implements Holder, UnboundRequest {
 		const state = this.#state;
 		if (state.kind === "bound") this.#unfollow(state);
 		this.#changes = NO_ITEMS;
-		this.#failed = NO_ITEMS;
+		this.#failed = undefined;
 		this.#retired = NO_RETIRED;
 		this.#touched = false;
 		if (cause !== undefined) {
@@ -616,7 +615,7 @@ export class Hold implements Holder, UnboundRequest {
 		// A binding without event members taps nothing (no cost per binding for contracts without events).
 		if (state.names.events.length > 0) this.#tapEvents(state, instance, version);
 		this.#changes = NO_ITEMS;
-		this.#failed = NO_ITEMS;
+		this.#failed = undefined;
 		this.#retired = NO_RETIRED;
 		chordMetrics(context.telemetry.metrics).counter("chord.link.encodes").add(1);
 		const granted = grantIndexes(versionAt(contract, version), instance.granted);
@@ -904,7 +903,7 @@ export class Hold implements Holder, UnboundRequest {
 		if (state.kind === "released" || this.#object === undefined) return;
 		if (state.kind === "bound") this.#unfollow(state);
 		this.#changes = NO_ITEMS;
-		this.#failed = NO_ITEMS;
+		this.#failed = undefined;
 		this.#retired = NO_RETIRED;
 		this.#touched = false;
 		this.#provider.unbound(this, removal.cause.error);
@@ -952,20 +951,21 @@ export class Hold implements Holder, UnboundRequest {
 
 	/** A state entry with `members` and the failures and retirements since the last one; counts one encode. */
 	#entry(members: StateEntry["members"], context: Context): StateEntry {
-		// A message's lists are its own (`Message` types them mutable): a fresh empty list, as before, or the hold's own
-		// list built by `appended`, handed off here and never written again (the hold starts from the shared one).
-		const failed = this.#failed.length === 0 ? [] : (this.#failed as FailedMember[]);
+		// A message's lists are its own (`Message` types them mutable): a fresh list, of the failures in the order they
+		// first failed.
+		const failures = this.#failed;
+		const failed = failures === undefined ? [] : [...failures.values()];
 		const waiting = this.#follows.fresh;
 		const fresh = waiting === undefined || waiting.size === 0 ? NO_FRESH : this.#takeFresh(waiting, members, failed);
 		let retired = this.#retired;
-		this.#failed = NO_ITEMS;
+		this.#failed = undefined;
 		this.#retired = NO_RETIRED;
-		if (retired.length > 0 && failed.length > 0) {
+		if (retired.length > 0 && failures !== undefined && failures.size > 0) {
 			// A failed member's retirement travels with its next value, never with its failure.
-			const kept = retired.filter((index) => failed.some(({ member }) => member === index));
+			const kept = retired.filter((index) => failures.has(index));
 			if (kept.length > 0) {
 				this.#retired = kept;
-				retired = retired.filter((index) => !kept.includes(index));
+				retired = retired.filter((index) => !failures.has(index));
 			}
 		}
 		chordMetrics(context.telemetry.metrics).counter("chord.link.encodes").add(1);

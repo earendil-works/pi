@@ -665,6 +665,11 @@ export class Binding implements Holder, UnboundRequest {
 	 */
 	moved(): void {
 		this.#refState?.moved();
+		const bound = this.#state;
+		// Its events follow what it shows: an older version's reference goes live once its implied members have their
+		// first outcome (ERNDL-1242), which no retarget tells; its taps start there, from the counter then.
+		if (this.#events !== undefined && bound.kind === "bound")
+			this.#retargetEvents(this.#events, bound.target.attachable);
 		const state = this.refState;
 		this.#settled(state);
 		if (state.kind === "live") {

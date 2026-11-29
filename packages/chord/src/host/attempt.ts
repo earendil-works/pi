@@ -626,7 +626,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// A table's rows hold its columns' values: scalars and JSON.
 			decode: (stored, context) => rows.decode(stored, context) as JsonValue,
 		};
-		this.#queries = appended(this.#queries, new OwnLiveQuery(live, target));
+		this.#queries = appended(this.#queries, new OwnLiveQuery(live, target, owner));
 		// Its rows are the table's, typed by `C`.
 		return live as unknown as Watchable<RowOf<C>[]>;
 	}
@@ -1746,6 +1746,57 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
+	 * Computes its derives, the last of its own steps: one whose compute throws breaks the attempt; one over a followed
+	 * member nothing follows yet (its start `none`, ERNDL-1242) computes once that has a value.
+	 */
+	#computeDerives(): NotLive | undefined {
+		for (const derive of this.#derives) {
+			const start = derive.start();
+			if (start.kind === "failed") return this.#broken(start.error);
+		}
+		return undefined;
+	}
+
+	/** Whether its version has followed members (ERNDL-1242). */
+	#followsMembers(): boolean {
+		return currentVersion(this.#object.served.contract).followed.size > 0;
+	}
+
+	/**
+	 * Its own steps before the natives in a version with followed members (ERNDL-1242): its own queries something follows
+	 * now load (a load its holders let go of meanwhile is not waited for; one still wanted that fails breaks the
+	 * attempt), the readers something follows now are waited for while something still does, then both are armed: from
+	 * then on each reads only while something follows it.
+	 */
+	async #followedSteps(deadline: Deadline): Promise<NotLive | undefined> {
+		for (const query of this.#queries) {
+			if (query.live.followers === 0) continue;
+			const loading = query.load(this.#opening);
+			try {
+				for (;;) {
+					const loaded = await this.#whileDemanded(loading);
+					if (loaded !== DROPPED) break;
+					if (query.live.followers > 0) continue;
+					// Let go of: a failure it still meets is reported (nobody awaits it to report it).
+					query.abandon(loading);
+					break;
+				}
+			} catch (error) {
+				return this.#broken(error);
+			}
+		}
+		for (const query of this.#queries) query.arm(this.#opening);
+		if (this.#readers.length === 0) return undefined;
+		const wanted = this.#wantedReaders();
+		if (wanted.length > 0) {
+			const reading = await this.#awaitReaders(wanted, "followed", deadline);
+			if (reading !== undefined) return reading;
+		}
+		for (const reader of this.#readers) reader.arm(this.#opening);
+		return undefined;
+	}
+
+	/**
 	 * The member check's walks (ERNDL-1242), each only where it can find something: the list rule when the attempt
 	 * declared a list or got a reference to a contract with followed members (decision 138: a plain member reaches
 	 * neither); with followed members of its own, what it follows for its life (`#followMembers`). The graph's nodes are
@@ -1838,8 +1889,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Opens `readers` (named queries something follows now; with followed members of its version, at each check those
-	 * something still follows) and waits until each has a value (slice 14 §3.2), after its
+	 * Opens `readers` (named queries something follows now; in `step` "followed", a version with followed members, at
+	 * each check those something still follows) and waits until each has a value (slice 14 §3.2), after its
 	 * derives are attached (the ones computing arguments are computed here) and before the others are computed (they
 	 * may read a live query). A reader that cannot read yet, or whose first run failed, parks the attempt on it
 	 * (`loading`, or `failed { waiting }`): its next adoption or a move of what it reads checks again. Arguments its
@@ -1848,14 +1899,14 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 */
 	async #awaitReaders(
 		readers: readonly Reader[],
-		followed: ReadonlySet<string>,
+		step: "every" | "followed",
 		deadline: Deadline,
 	): Promise<NotLive | undefined> {
 		const label = `${this.#object.label}: a live query`;
 		// Follows a reader this attempt is parked on: its next adoption (a good run heals it) checks again.
 		const wake: Dependent = { invalidate: () => this.dependencyMoved(), sourceRetired: () => {} };
 		const open =
-			followed.size === 0
+			step === "every"
 				? (long: ParkedLong) => openReaders(readers, wake, long, label, this.#opening)
 				: (long: ParkedLong) => this.#openFollowedReaders(readers, wake, long, label);
 		try {
@@ -1882,15 +1933,20 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			const reader = readers[at]!;
 			if (reader.source.followers === 0) reader.pause();
 		}
+		// Given up on at a drop: it then opens no further reader (the next check decides who is still wanted).
+		const check = { current: true };
 		const opening = openReaders(
 			readers.filter((reader) => reader.source.followers > 0),
 			wake,
 			long,
 			label,
 			this.#opening,
+			() => check.current,
 		);
 		const opened = await this.#whileDemanded(opening);
-		return opened === DROPPED ? RECHECK : opened;
+		if (opened !== DROPPED) return opened;
+		check.current = false;
+		return RECHECK;
 	}
 
 	/**
@@ -1958,7 +2014,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 */
 	async #ownSteps(implementation: unknown, deadline: Deadline): Promise<Activation> {
 		let members: Members;
-		let followed: ReadonlySet<string>;
 		try {
 			members = checkImplementation(
 				this.#object.served.contract,
@@ -1981,42 +2036,20 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				if (!this.#isLive) return;
 				host.report({ kind: "derive_failed", object: label, ...(member === undefined ? {} : { member }), error });
 			});
-			followed = currentVersion(this.#object.served.contract).followed;
-			this.#checkMembers(members.state, followed);
+			this.#checkMembers(members.state, currentVersion(this.#object.served.contract).followed);
 		} catch (error) {
 			return this.#broken(error);
 		}
-		// With followed members (ERNDL-1242): its own queries something follows now load here, the others when followed.
-		if (followed.size > 0 && this.#queries.length > 0) {
-			for (const query of this.#queries) {
-				if (query.live.followers === 0) continue;
-				const loading = query.load(this.#opening);
-				// A load its holders let go of meanwhile is not waited for (its rows go at its pause, once armed).
-				try {
-					for (;;) {
-						const loaded = await this.#whileDemanded(loading);
-						if (loaded !== DROPPED || query.live.followers === 0) break;
-					}
-				} catch (error) {
-					return this.#broken(error);
-				}
-			}
-			for (const query of this.#queries) query.arm(this.#opening);
-		}
 		// Before the natives: an attempt that waits on a reader holds none (design §6), as one parked on a dependency.
 		// Awaited only with readers something follows now: an attempt without any takes no extra turn before its natives.
-		if (this.#readers.length > 0) {
-			// Without followed members every reader reads for the attempt's life (nothing pauses there, ERNDL-1242). With
-			// some, the readers something follows now are waited for while something still does (a holder that leaves
-			// while it activates takes its demand along).
-			const wanted = followed.size === 0 ? this.#readers : this.#wantedReaders();
-			if (wanted.length > 0) {
-				const reading = await this.#awaitReaders(wanted, followed, deadline);
-				if (reading !== undefined) return reading;
-			}
-			// From now on each reads only while something follows it.
-			if (followed.size > 0) for (const reader of this.#readers) reader.arm(this.#opening);
-		}
+		// With followed members (ERNDL-1242) its own steps of their own (`#followedSteps`); without, every reader reads
+		// for the attempt's life, as before (this frame keeps no more than it did: no cost, D134).
+		const reading = this.#followsMembers()
+			? await this.#followedSteps(deadline)
+			: this.#readers.length > 0
+				? await this.#awaitReaders(this.#readers, "every", deadline)
+				: undefined;
+		if (reading !== undefined) return reading;
 		for (const native of this.#natives) {
 			// An attempt abandoned before this open (ended while it waited) closed its natives already: none opens late.
 			if (this.#abandoned !== undefined) return this.#abandoned;
@@ -2035,11 +2068,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				return this.#abandoned ?? { kind: "failed", cause };
 			}
 		}
-		for (const derive of this.#derives) {
-			const start = derive.start();
-			// None: over a followed member nothing follows yet (ERNDL-1242); it computes once that has a value.
-			if (start.kind === "failed") return this.#broken(start.error);
-		}
+		const failed = this.#computeDerives();
+		if (failed !== undefined) return failed;
 		return this.#abandoned ?? { kind: "live" };
 	}
 

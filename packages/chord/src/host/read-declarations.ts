@@ -24,6 +24,9 @@ import { resolveWatchable } from "./reference.ts";
 /** Every reader has a value: the shared answer. */
 const READY: Parking = { kind: "ready" };
 
+/** What a check its attempt gave up on ends with: nobody reads it (the attempt checks again). */
+const SUPERSEDED: Parking = { kind: "parked", shown: LOADING, firstPass: false, cause: undefined };
+
 /**
  * Opens each of `readers` in turn (slice 14 §3.2), named to `long` as `label` while its first run is awaited, as one
  * step of a parked attempt (or of an admission): ready once all have values; else parked on the first that is not,
@@ -31,7 +34,8 @@ const READY: Parking = { kind: "ready" };
  * a read it waits on; or broken (its own code). Parked, it says why (`cause`), as a parked dependency does: an
  * admission parked on a read is its attempt's first check, which a reload's report waits for. A reader that is not
  * ready is followed by `wake` from then on: its next adoption (its table ready, a good run after a failed one)
- * checks again.
+ * checks again. A check whose `current` says it was given up on (its attempt's holders let go meanwhile) stops before
+ * the next reader.
  */
 export async function openReaders(
 	readers: readonly Reader[],
@@ -39,10 +43,13 @@ export async function openReaders(
 	long: Blocked,
 	label: string,
 	context: Context,
+	current?: () => boolean,
 ): Promise<Parking> {
 	for (const reader of readers) {
 		long.blockedBy({ label, state: "loading" });
 		const opened = await reader.open(context);
+		// A check its attempt gave up on meanwhile (`current`) installs no wake and opens no further reader.
+		if (current?.() === false) return SUPERSEDED;
 		if (opened.kind === "ready") continue;
 		reader.source.dependents.add(wake);
 		if (opened.kind === "loading") {

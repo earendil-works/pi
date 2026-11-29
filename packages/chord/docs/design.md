@@ -1994,7 +1994,8 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   would start at, when nothing follows it); a reference's member follows the instance member it is bound to (a move
   moves the follow); a reader follows its arguments' source while it reads; an admission follows its decision for the
   decision's life (a decision over a followed member with no value yet loads, keeping the last decision). Only 0↔1
-  changes travel. In a version with followed members the object follows its plain members and the readers (own
+  changes travel (an admission's decision is followed only when it got a reference to a contract with followed
+  members: any other follows nothing). In a version with followed members the object follows its plain members and the readers (own
   queries included) no followed member alone reads for the attempt's life (section 6), so everything unmarked runs as
   before. A version without followed members follows nothing at all and arms no reader (D134): with decision 138's
   rule (below) nothing of it can reach a list or a followed member.
@@ -2017,8 +2018,10 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   is `declared`, `opening` (its attempt waits on it), `reading`, `paused`, `waiting` (followed, it cannot read yet:
   arguments that read a followed member with no value yet, a path not bound yet, a target that failed; a move tries
   again) or `closed`; a pause from reading, waiting or opening always vacates its source. Whether it waits or fails
-  is decided by its path's resolution (D125: only an unresolved path is a gap), never by an error's code: a live
-  provider's builder that throws fails its member, whatever it throws. The owner's own `self.query` of such
+  is decided by where it stops (D125: only an unresolved path is a gap), never by an error's code: a live provider's
+  builder that throws, or arguments the provider refuses, fail its member (or, opened at activation, break the
+  attempt) whatever it throws; arguments that cannot be computed stay as before (refused or read from what has no
+  value then: its own code; a failed dependency: waited for). The owner's own `self.query` of such
   a version loads at the reader step when something follows it then (a failure of that first load fails the
   activation `broken`, as before), else when followed.
 - **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it:
@@ -2027,10 +2030,12 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   Whichever attempt the object runs follows the member's source while its count is above 0: a restart's successor
   opens what its holders read before they move (a hold waiting for a window slot keeps a list's loaded end), and lets
   go when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own
-  query's first load included, and a reader its holders let go of during the reader step lets go of its arguments too,
-  so a reader that only those arguments read is let go of with it (calls behind the gate go on). A holder of such an
+  query's first load included (a failure it still meets is reported), and a reader its holders let go of during the
+  reader step lets go of its arguments too, so a reader that only those arguments read is let go of with it; a check
+  given up on opens no further reader (calls behind the gate go on). A holder of such an
   older version is hydrated once those members have their first outcome: until then its reference shows `loading`
-  (`ref.state`, getters, the dependencies of the objects that declared it) and a hold sends no `bound`. Waiting for
+  (`ref.state`, getters, the dependencies of the objects that declared it) and a hold sends no `bound`; its event
+  members tap the instance when it goes live, from the counter then (nothing emitted before is replayed). Waiting for
   that outcome observes the member (as a dependent) and follows nothing, so a getter cancelled meanwhile leaves the
   member with no follower.
 - **A source with no value yet.** `watch` on a source whose start is `none` (a paused reader, a derive over one, a

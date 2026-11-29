@@ -12,6 +12,7 @@ import {
 	method,
 	obj,
 	opt,
+	queries,
 	remote,
 	str,
 	whileFollowed,
@@ -27,6 +28,7 @@ import {
 	type Self,
 	type StoreSelf,
 } from "../../src/host/index.ts";
+import { OwnQuery } from "../../src/host/named-query.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
@@ -1522,6 +1524,131 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 				Read.prototype.fetch = fetch;
 				await world.close();
 			}
+		},
+	);
+
+	it("lets a restart's reader step open no reader its holders let go of meanwhile: a superseded check stops", async () => {
+		const Pair = local("app.pair", {
+			version: 1,
+			params: {},
+			members: { a: whileFollowed(int()), b: whileFollowed(int()), revision: method(undefined, str()) },
+		});
+		const world = await followedWorld();
+		const provider = {
+			name: "@test/followed",
+			facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)),
+		};
+		const pair = (revision: string) => ({
+			name: "@test/pair",
+			facet: defineFacet<TestPrincipal>((h) =>
+				h.serve(Pair, (_params, self) => {
+					const notes = self.get(FollowedStore, {}).notes.of;
+					return {
+						a: self.count(notes, { board: `a${revision}` }),
+						b: self.count(notes, { board: `b${revision}` }),
+						revision: async () => revision,
+					};
+				}),
+			),
+		});
+		await world.server.reload([provider, pair("1")], context);
+		await world.server.get(FollowedStore, {}, context);
+		const ref = await world.server.get(Pair, {}, context);
+		const a = await ref.a.watch(context);
+		const b = await ref.b.watch(context);
+		// The boards each reader's builder was asked for, and the successor's first read held in flight.
+		const asked: string[] = [];
+		const target = OwnQuery.prototype.target;
+		OwnQuery.prototype.target = function (args, ctx) {
+			asked.push((args as { board: string }).board);
+			return target.call(this, args, ctx);
+		};
+		const entered = Promise.withResolvers<void>();
+		const held = Promise.withResolvers<void>();
+		const fetch = Read.prototype.fetch;
+		Read.prototype.fetch = async function (...args) {
+			const result = await fetch.apply(this, args);
+			entered.resolve();
+			await held.promise;
+			return result;
+		};
+		try {
+			const reload = world.server.reload([provider, pair("2")], context);
+			await entered.promise;
+			expect(asked).toEqual(["a2"]);
+			// Its holder lets go of b while a's read is held: the check that waits on a must not go on to b.
+			await b.stop();
+			await flushed();
+			held.resolve();
+			await reload;
+			await flushed();
+			expect(await ref.revision(context)).toBe("2");
+			expect(asked).toEqual(["a2"]);
+			await a.stop();
+		} finally {
+			held.resolve();
+			OwnQuery.prototype.target = target;
+			Read.prototype.fetch = fetch;
+			await world.close();
+		}
+	});
+
+	it.each([
+		["a plain error", "error"],
+		["Chord's own not_ready", "not_ready"],
+	] as const)(
+		"breaks a restart whose still-followed reader's live provider builder throws %s",
+		async (_case, thrown) => {
+			const Rows = defineTable("restart_rows", { version: 1, columns: { id: int() }, key: ["id"] });
+			const Provider = local("app.provider", {
+				version: 1,
+				params: {},
+				members: { rows: queries(obj({ id: int() }), { all: obj({}) }) },
+			});
+			const Counter = local("app.counted", {
+				version: 1,
+				params: {},
+				members: { n: whileFollowed(int()), revision: method(undefined, str()) },
+			});
+			const world = await followedWorld();
+			const probe = { failing: false };
+			const provider = {
+				name: "@test/provider",
+				facet: defineFacet<TestPrincipal>((h) =>
+					h.serve(Provider, (_params, self) => ({
+						rows: self.queries(
+							self.table(Rows),
+							{ map: (row) => ({ id: row.id }), reads: ["id"] },
+							{
+								all: (_args: Record<string, never>) => {
+									if (!probe.failing) return query(Rows);
+									if (thrown === "error") throw new Error("the builder failed");
+									throw new ChordError({ code: "not_ready", message: "the builder failed" });
+								},
+							},
+						),
+					})),
+				),
+			};
+			const counter = (revision: string) => ({
+				name: "@test/counter",
+				facet: defineFacet<TestPrincipal>((h) =>
+					h.serve(Counter, (_params, self) => ({
+						n: self.count(self.get(Provider, {}).rows.all, {}),
+						revision: async () => revision,
+					})),
+				),
+			});
+			await world.server.reload([provider, counter("a")], context);
+			await world.server.get(Provider, {}, context);
+			const ref = await world.server.get(Counter, {}, context);
+			expect((await ref.n.watch(context)).value).toBe(0);
+			probe.failing = true;
+			// The provider is unchanged and live: its builder's throw is the reader's own code, by where it happened.
+			await world.server.reload([provider, counter("b")], context);
+			await flushed();
+			expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } });
+			await world.close();
 		},
 	);
 

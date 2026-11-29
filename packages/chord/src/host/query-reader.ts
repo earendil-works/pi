@@ -124,21 +124,37 @@ export class Reader implements Demand, GivenFollower {
 		if (this.#state === "declared") this.#begin(context);
 		else if (this.#state === "paused") this.#reopen();
 		if (this.#state === "opening") {
-			let target: NamedTarget;
-			try {
-				target = this.#given.target(context);
-			} catch (error) {
-				// Refused arguments and a throwing builder are the reader's own code (`invalid`, a plain error); a provider
-				// or arguments not ready yet are waited for.
-				return { kind: isOwnCode(error) ? "broken" : "waiting", error };
-			}
+			const target = this.#openingTarget(context);
+			if (target.kind !== "target") return target;
 			this.#state = "reading";
-			await this.#reading.read(target, context);
+			await this.#reading.read(target.target, context);
 		}
 		const source = this.#reading;
 		if (source.ready) return { kind: "ready" };
 		const failure = source.failure;
 		return failure === undefined ? { kind: "loading" } : { kind: "waiting", error: failure.error };
+	}
+
+	/**
+	 * What an opening reader reads, decided by where it stops: a path not bound yet or failed (its resolution's state,
+	 * D125) is waited for; arguments that cannot be computed are its own code when refused or computed from what has
+	 * no value then (`invalid`), else waited for (a failed dependency); a builder that throws, or arguments the provider
+	 * refuses, break it whatever the error's code.
+	 */
+	#openingTarget(context: Context): { readonly kind: "target"; readonly target: NamedTarget } | Opened {
+		const resolved = this.#given.handle.resolve();
+		if (resolved.kind !== "query") return { kind: "waiting", error: resolved.error };
+		let args: JsonValue;
+		try {
+			args = this.#given.argumentsValue();
+		} catch (error) {
+			return { kind: isOwnCode(error) ? "broken" : "waiting", error };
+		}
+		try {
+			return { kind: "target", target: this.#given.targetAt(resolved.query, args, context) };
+		} catch (error) {
+			return { kind: "broken", error };
+		}
 	}
 
 	/**
@@ -326,20 +342,20 @@ export class GivenQuery implements Dependent, QueryFollower {
 	}
 
 	/**
-	 * What reading the query reads now: the provider's declaration for the arguments' value. Throws while the provider
-	 * is not live or the arguments have no value; arguments the provider refuses throw its `invalid/args`.
-	 */
-	target(context: Context): NamedTarget {
-		return this.targetOf(this.handle.provided(), context);
-	}
-
-	/**
 	 * What reading the provider's declaration `provided` reads for the arguments' value: the arguments checked and the
 	 * builder run (its errors and refused arguments throw).
 	 */
 	targetOf(provided: OwnQuery, context: Context): NamedTarget {
+		return this.targetAt(provided, this.argumentsValue(), context);
+	}
+
+	/**
+	 * What reading `provided` reads for arguments `args` (their value, `argumentsValue`): the arguments checked and the
+	 * builder run (its errors and refused arguments throw).
+	 */
+	targetAt(provided: OwnQuery, args: JsonValue, context: Context): NamedTarget {
 		this.#read = undefined;
-		const target = provided.target(this.#value(), context);
+		const target = provided.target(args, context);
 		this.#read = target.sharing.args;
 		return target;
 	}
@@ -414,7 +430,7 @@ export class GivenQuery implements Dependent, QueryFollower {
 			if (this.#source === undefined) return;
 			let now: string | undefined;
 			try {
-				now = canonicalJsonOnly(this.#value(), context);
+				now = canonicalJsonOnly(this.argumentsValue(), context);
 			} catch {
 				// Arguments that cannot be computed, or are no JSON: the reader tries to read and shows that failure.
 				now = undefined;
@@ -430,7 +446,7 @@ export class GivenQuery implements Dependent, QueryFollower {
 	 * waiting on a read holds none): arguments computed from one have no value then and would get none while the
 	 * attempt waits. That is the reader's own code, refused as such, not waited for.
 	 */
-	#value(): JsonValue {
+	argumentsValue(): JsonValue {
 		const args = this.#args;
 		if (args.kind === "fixed") return args.value;
 		try {

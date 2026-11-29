@@ -2561,6 +2561,56 @@ describe("a hold's follows (ERNDL-1242)", () => {
 		expect(bound.holds[0]).toMatchObject({ follows: 4, members: [{ member: 0 }, { member: 1 }] });
 	});
 
+	it("costs O(members) to start a wide follow of failed members: its list inspections grow with the members", async () => {
+		/** The array elements inspected (searches' callbacks, `includes`/`indexOf` scans) while one follow starts `width` failed members. */
+		const inspections = async (width: number): Promise<number> => {
+			const names = Array.from({ length: width }, (_, at) => `f${String(at).padStart(3, "0")}`);
+			const Wide = remote(`app.failing${width}`, {
+				version: 1,
+				params: {},
+				hostAddress: () => Server(),
+				state: Object.fromEntries(names.map((name) => [name, whileFollowed(int())])),
+			});
+			let fail = (): void => {};
+			const { server, peer } = await rawLinked((h) =>
+				h.serve(Wide, (_params, _principal, self) => {
+					const failing = self.writable(false);
+					fail = () => failing.set(true);
+					const shared = self.derive([failing], ([fails]) => {
+						if (fails) throw new Error("upstream failed");
+						return 0;
+					});
+					return Object.fromEntries(names.map((name) => [name, shared]));
+				}),
+			);
+			peer.send({
+				kind: "hold",
+				hold: 0,
+				type: Wide.name,
+				version: Wide.version,
+				fingerprint: Wide.fingerprint,
+				params: jsonPart({}),
+				address: SERVER_ADDRESS,
+			});
+			await peer.next("bound");
+			fail();
+			await flushed();
+			const counted = countingInspections();
+			try {
+				peer.send({ kind: "follow", hold: 0, members: names.map((_name, at) => at), n: 1 });
+				const state = await peer.next("state");
+				expect([state.holds[0]!.failed.length, state.holds[0]!.fresh.length]).toEqual([width, width]);
+				return counted.count();
+			} finally {
+				counted.restore();
+				await server.close(context);
+			}
+		};
+		const narrow = await inspections(48);
+		const wide = await inspections(96);
+		expect(wide, `${narrow} inspections at 48 members, ${wide} at 96`).toBeLessThanOrEqual(2 * narrow + 96);
+	});
+
 	it("an unfollow drops the member's ops waiting for a slot: the next state carries none of them", async () => {
 		const Counter = remote("app.counter", {
 			version: 1,
@@ -2614,3 +2664,40 @@ describe("a hold's follows (ERNDL-1242)", () => {
 		await server.close(context);
 	});
 });
+
+/**
+ * Counts the array elements inspected from now until `restore`: each call of a search's callback (`find`, `findIndex`,
+ * `some`, `every`, `filter`) and each element an `includes` or `indexOf` passes, anywhere in the process. A cost guard
+ * for nested scans: counted work must grow with its input, not its square.
+ */
+function countingInspections(): { count(): number; restore(): void } {
+	let inspected = 0;
+	const prototype = Array.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+	const originals = new Map<string, (...args: unknown[]) => unknown>();
+	for (const name of ["find", "findIndex", "some", "every", "filter"]) {
+		const original = prototype[name]!;
+		originals.set(name, original);
+		prototype[name] = function (this: unknown[], callback: unknown, thisArg: unknown) {
+			const counted = (...args: unknown[]) => {
+				inspected++;
+				return (callback as (...args: unknown[]) => unknown).apply(thisArg, args);
+			};
+			return original.call(this, counted);
+		};
+	}
+	for (const name of ["includes", "indexOf"]) {
+		const original = prototype[name]!;
+		originals.set(name, original);
+		prototype[name] = function (this: unknown[], ...args: unknown[]) {
+			const found = original.apply(this, args) as number | boolean;
+			inspected += typeof found === "number" && found >= 0 ? found + 1 : this.length;
+			return found;
+		};
+	}
+	return {
+		count: () => inspected,
+		restore: () => {
+			for (const [name, original] of originals) prototype[name] = original;
+		},
+	};
+}

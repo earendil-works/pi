@@ -4259,6 +4259,11 @@ Everything else from earlier lists is decided (see the entries above and `packag
   holders let go of (an own query's first load, a reader chain's arguments); a state entry's fresh starts are indexed
   once (taking an entry is O(members)). The fence keeps "that set or later" (confirmed with a relay's re-hold in both
   codecs).
+- **Review round 3's corrections:** a reader check its attempt gave up on opens no further reader; a reader opened at
+  activation is decided by where it stops too (a live provider's builder that throws breaks the attempt); an older
+  version's reference taps its events when it goes live after hydration; a hold's waiting failures are kept by member
+  (a follow of N failed members is O(N)); an abandoned own load's failure is reported; an admission's decision is
+  followed only when it got a reference to a contract with followed members.
 - **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
   when something follows it, and then reads only while something does. Admission readers run for their decision's
   life (a decision always runs).
