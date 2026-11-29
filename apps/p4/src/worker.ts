@@ -1,9 +1,10 @@
 // A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load. It
 // takes the session's lock (Chord's `processLock`, named by the runner) before it opens the session's store, so a
 // previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
-// host, serves `WorkerRuntime` and `WorkerBusy`, loads the shipped plugins, says `ready` and applies reloads. It stops on
-// `WorkerRuntime.close` (saying `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes its host,
-// then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish in 3 s.
+// host, serves `WorkerRuntime` and `WorkerBusy`, loads the shipped plugins, says `ready` with what it runs and applies
+// reloads, each answered with what it runs then (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying
+// `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes its host, then its store (which settles
+// the queued commits), and exits 0, non-zero when a close failed or did not finish in 3 s.
 // Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
 
 import { flushCompileCache } from "node:module";
@@ -11,7 +12,7 @@ import { join } from "node:path";
 import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
-import { processLock } from "@earendil-works/chord/workers/child";
+import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
 import * as v1 from "@earendil-works/p4/v1";
 import { reportError, Session } from "@earendil-works/p4/v1";
 import * as v1worker from "@earendil-works/p4/v1/worker";
@@ -94,16 +95,23 @@ function runWorker(): void {
 		);
 		// Node writes its compile cache only at exit otherwise: the next workers start from this one's, warm.
 		flushCompileCache();
-		void sent({ kind: "ready", failed: report.failed.map(({ plugin }) => plugin) });
+		const runs = runtime.runs(started.host);
+		// The load as a reload report, as Chord's workers send it: every plugin that loaded is added.
+		const loaded = {
+			plugins: { added: [...runs.keys()], changed: [], removed: [] },
+			failed: report.failed,
+			objects: [],
+		};
+		void sent({ kind: "ready", report: crossedReport(loaded), runs });
 	};
 	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
 	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
 		if (started === undefined || stopping) return;
 		try {
 			const report = await runtime.reload(started.host, scripts, context);
-			void sent({ kind: "reloaded", failed: report.failed.map(({ plugin }) => plugin) });
+			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });
 		} catch (error) {
-			void sent({ kind: "reload_failed", error: error instanceof Error ? error.message : String(error) });
+			void sent({ kind: "reload_failed", error: crossed(error), runs: runtime.runs(started.host) });
 		}
 	};
 	process.on("message", (message) => {

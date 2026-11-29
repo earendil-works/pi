@@ -1,7 +1,19 @@
-// The control messages between the server and a session worker: JSON messages beside the link's frames on one IPC
-// channel (`{ p4: message }`; the IPC link takes only its frames). The base's worker speaks them, a runner sends them.
+// The control messages between the server and a session worker: messages beside the link's frames on one IPC channel
+// (`{ p4: message }`, V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames). The base's
+// worker speaks them, a runner sends them; reports and errors cross as Chord's workers cross them.
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
+import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";
+
+export {
+	type CrossedError,
+	type CrossedReport,
+	crossed,
+	crossedReport,
+	type Runs,
+	uncrossed,
+	uncrossedReport,
+} from "@earendil-works/chord/workers/child";
 
 /** What the server sends a worker. */
 export type ToWorker =
@@ -21,14 +33,15 @@ export type ToWorker =
 
 /**
  * What a worker sends the server: `locked` once it holds its session's lock (a previous worker of the session exited);
- * `failed` names the plugins that did not load; `closed`: it stops itself (it was idle for its idle time) and exits
- * now, 0 once its host and store closed (a clean exit).
+ * `ready`, `reloaded` and `reload_failed` with what it runs then (`PluginRuntime.runs`) and its report or error crossed
+ * as Chord's workers cross them; `closed`: it stops itself (it was idle for its idle time) and exits now, 0 once its
+ * host and store closed (a clean exit).
  */
 export type FromWorker =
 	| { readonly kind: "locked" }
-	| { readonly kind: "ready"; readonly failed: readonly string[] }
-	| { readonly kind: "reloaded"; readonly failed: readonly string[] }
-	| { readonly kind: "reload_failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly report: CrossedReport; readonly runs: Runs }
+	| { readonly kind: "reloaded"; readonly report: CrossedReport; readonly runs: Runs }
+	| { readonly kind: "reload_failed"; readonly error: CrossedError; readonly runs: Runs }
 	| { readonly kind: "closed" };
 
 /** A control message in its envelope, as it goes over the IPC channel. */

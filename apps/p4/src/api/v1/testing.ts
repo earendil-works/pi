@@ -2,7 +2,7 @@
 // way, in the plugin's own `test/` folder, and no plugin test imports p4's base. `testPlugin`: one facet built as
 // production builds it, on a host of its own beside the base's facet. `testServer`: p4's real server in the test's
 // process with the built-in plugins and the plugins under test, its session workers as real processes, clients signed
-// in as the owner.
+// in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own).
 
 import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -25,13 +25,12 @@ import {
 } from "@earendil-works/chord/plugins";
 import { Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
-import { SignIns } from "../../../plugins/sign-in/contract.ts";
 import { API, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { PLUGINS, WORKER } from "../../install.ts";
-import { ASK_MS, askServer } from "../../local-socket.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import { admitRoute, IDLE_MS, SERVER_MODULES, type ServerError, serverCoreFacet, startServer } from "../../server.ts";
 import { WORKER_MODULES, workerCoreFacet } from "../../worker.ts";
+import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
@@ -159,8 +158,6 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		sessions,
 		worker: { entry: "", execArgv: [] },
 		workerIdleMs: IDLE_MS,
-		// No catalog request leaves a plugin's test.
-		catalogBaseUrl: undefined,
 		workerScripts: async () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
@@ -220,13 +217,10 @@ export type TestServer = {
 	readonly errors: readonly ServerError[];
 	/** How long its workers idle before they stop themselves. */
 	readonly idleMs: number;
-	/**
-	 * A new client over WebSocket, as a browser's page is (closed with the server): signed in as the owner, or as
-	 * `principal` (a person, with a sign-in issued for them as an invite link's page gets one).
-	 */
-	client(context: Context, principal?: P4Principal): Promise<Host<P4Principal>>;
-	/** A fresh owner's sign-in cookie (`name=value`), as a browser gets it from an owner link. */
-	cookie(context: Context): Promise<string>;
+	/** A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`. */
+	client(principal: P4Principal, context: Context): Promise<Host<P4Principal>>;
+	/** A new token signed in as `principal`, for a request's `Authorization: Bearer <token>` (an HTTP route's test). */
+	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
 	/** Builds the changed plugins and rolls them out, as `p4 apply` does. */
@@ -268,6 +262,7 @@ async function startTestServer(
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
 	const errors: ServerError[] = [];
+	const signIns = testSignIns();
 	try {
 		for (const plugin of options.plugins ?? []) {
 			const dir = await pluginDirectory(plugin);
@@ -286,6 +281,7 @@ async function startTestServer(
 				version: "test",
 				worker: WORKER,
 				workerIdleMs: idleMs,
+				facets: [{ name: "p4.test-sign-in", facet: signIns.facet }],
 				onStop: () => {},
 				onError: (error) => errors.push(error),
 			},
@@ -323,15 +319,12 @@ async function startTestServer(
 			plugins: server.plugins,
 			errors,
 			idleMs,
-			client: async (ctx, principal) => {
-				const client =
-					principal === undefined
-						? await ownerClient(dataDir, server.port, ctx)
-						: await signedInClient(host, server.port, principal, ctx);
+			client: async (principal, ctx) => {
+				const client = await clientWith({ authorization: `Bearer ${signIns.issue(principal)}` }, server.port, ctx);
 				clients.push(client);
 				return client;
 			},
-			cookie: (ctx) => ownerCookie(dataDir, server.port, ctx),
+			token: (principal) => signIns.issue(principal),
 			workers: async (ctx) => (await server.runner.now(ctx))?.state() ?? {},
 			apply: (ctx) => server.runtime.apply(ctx),
 			restart: async (ctx) => {
@@ -374,67 +367,20 @@ async function pluginDirectory(plugin: string): Promise<string> {
 /** How long a test server's worker idles before it stops itself, by default. */
 const TEST_IDLE_MS = 300;
 
-/**
- * A client host connected over WebSocket to the server of `dataDir` (any running p4 server, a launched `p4 server`
- * too) on `port`, signed in as the owner with a fresh owner link's cookie, loaded with no plugins; a call waits
- * `readyTimeout` ms at most for its object.
- */
-export async function ownerClient(
-	dataDir: string,
-	port: number,
-	context: Context,
-	readyTimeout = 10_000,
-): Promise<Host<P4Principal>> {
-	return clientWith({ cookie: await ownerCookie(dataDir, port, context) }, port, context, readyTimeout);
-}
-
-/** A client host connected over WebSocket to the server `host` on `port`, signed in as `principal` with a new sign-in. */
-async function signedInClient(
-	host: Host<P4Principal>,
-	port: number,
-	principal: P4Principal,
-	context: Context,
-): Promise<Host<P4Principal>> {
-	const issued = await host.root(
-		async (ctx) => (await ctx.get(SignIns, {})).issue({ principal, label: "test", kind: "device" }, ctx),
-		context,
-	);
-	return clientWith({ authorization: `Bearer ${issued.token}` }, port, context, 10_000);
-}
-
 /** A client host connected over WebSocket on `port` with `headers`, loaded with no plugins. */
 async function clientWith(
 	headers: Readonly<Record<string, string>>,
 	port: number,
 	context: Context,
-	readyTimeout: number,
 ): Promise<Host<P4Principal>> {
 	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
-	const client = createHost<P4Principal>({ readyTimeout, onError: (error) => console.error("client:", error) });
+	const client = createHost<P4Principal>({
+		readyTimeout: 10_000,
+		onError: (error) => console.error("client:", error),
+	});
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;
-}
-
-/**
- * A fresh owner's sign-in cookie (`name=value`) from the server of `dataDir` on `port`, as `p4` and a browser get it:
- * the command `owner-link` over the data directory's socket, then the link's token posted as the link's page posts it.
- */
-export async function ownerCookie(dataDir: string, port: number, context: Context): Promise<string> {
-	const reply = await askServer(dataDir, { kind: "command", name: "owner-link" }, ASK_MS);
-	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
-		throw new Error(`ownerCookie: no owner link: ${JSON.stringify(reply)}`);
-	}
-	const token = new URL(String(reply.answer.value)).hash.slice(1);
-	const signedIn = await fetch(`http://127.0.0.1:${port}/_p4/owner`, {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ token }),
-		signal: context.abortSignal,
-	});
-	const cookie = signedIn.headers.get("set-cookie")?.split(";")[0];
-	if (!signedIn.ok || cookie === undefined) throw new Error(`ownerCookie: the sign-in failed: ${signedIn.status}`);
-	return cookie;
 }

@@ -1,8 +1,8 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
 // (`defineComponent`, `Components`, `useComponent`), the page's route (`Target`, `Route`, `useRoute`, `targetPath`,
-// `navigate`, `redirect`), and the icons p4 offers. The built-in plugins' web contracts p4 promises are re-exported
-// here (the layout plugin's pane layout and the things plugin's views among them). Browser only.
+// `navigate`, `redirect`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md §2, §18) are
+// added here by the items that build them. Browser only.
 
 /// <reference path="./css.d.ts" />
 
@@ -25,7 +25,9 @@ export {
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	CloseIcon,
+	CloudIcon,
 	CodeIcon,
+	ComputerIcon,
 	ContentCopyIcon,
 	DarkModeIcon,
 	DeleteIcon,
@@ -37,9 +39,11 @@ export {
 	FolderIcon,
 	GroupIcon,
 	HistoryIcon,
+	HowToVoteIcon,
 	InfoIcon,
 	KeyboardArrowDownIcon,
 	KeyboardArrowUpIcon,
+	KeyIcon,
 	LightModeIcon,
 	LinkIcon,
 	LogoutIcon,
@@ -60,10 +64,9 @@ export {
 	WarningIcon,
 } from "@earendil-works/elanor-icons-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
-export type { AssistantMessage, ToolCall, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+// pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
+export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
-export * from "../../../plugins/layout/contract.web.tsx";
-export * from "../../../plugins/things/contract.web.tsx";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the

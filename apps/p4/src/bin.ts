@@ -41,7 +41,8 @@ const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--
 A Pi is its data directory: ~/.pi/p4/<name> (--pi; without it the Pi named "default") or any directory (--dir).
 
 Commands:
-  (none)     Start the Pi's server in the background unless it runs; print its port and an owner link (also: start)
+  (none)     Start the Pi's server in the background unless it runs; print its port and, with a sign-in plugin, an
+             owner link (also: start)
   server     Run the Pi's server in the foreground
   status     Say whether the Pi's server runs: its port, pid, supervisor, data directory, version and start time
   stop       Stop the Pi's server; returns once it is gone
@@ -66,12 +67,6 @@ const STOP_MS = 10_000;
 
 /** How long an apply may take: it builds every changed plugin and reloads every running worker. */
 const APPLY_MS = 5 * 60_000;
-
-/**
- * Where the providers' types request their model catalogs: pi.dev, unless `P4_CATALOG_URL` names another place, or
- * is empty or `off` (no catalog request leaves the server: the shipped models only).
- */
-const CATALOG_URL = "https://pi.dev";
 
 /** No holder of a socket (also for a data directory that does not exist). */
 const NONE = { kind: "none" } as const;
@@ -168,7 +163,6 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			port: port ?? kept.port,
 			version: version(),
 			worker: WORKER,
-			catalogBaseUrl: catalogUrlOf(process.env.P4_CATALOG_URL),
 			onStop: (why) => end(why.kind === "stopped" ? 0 : 1),
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
@@ -180,15 +174,9 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 	else await keepConfig(dataDir);
 	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
 	const supervised = process.send !== undefined;
-	const link = supervised ? "" : `. Open ${await ownerLink(dataDir)}`;
+	const link = supervised ? "" : await opening(dataDir);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
-}
-
-/** The catalog address `P4_CATALOG_URL` names (`value`): pi.dev when unset, none when empty or `off`. */
-function catalogUrlOf(value: string | undefined): string | undefined {
-	if (value === undefined) return CATALOG_URL;
-	return value === "" || value === "off" ? undefined : value;
 }
 
 /** Starts the server in the background under its supervisor unless it runs, and prints its port and an owner link. */
@@ -207,7 +195,7 @@ async function start(path: string, port: number | undefined): Promise<void> {
 		supervisor.unref();
 	}
 	const running = await untilRunning(dataDir, supervisor);
-	console.log(`p4 on ${dataDir}, port ${running.port}. Open ${await ownerLink(dataDir)}`);
+	console.log(`p4 on ${dataDir}, port ${running.port}${await opening(dataDir)}`);
 }
 
 /**
@@ -410,11 +398,15 @@ async function supervisorOn(dataDir: string, ms = ASK_MS): Promise<Supervising |
 	throw new Error(`p4: the supervisor on ${dataDir} answered its status with ${described(reply)}`);
 }
 
-/** A fresh owner link from the server on `dataDir` (the sign-in plugin's command `owner-link`). */
-async function ownerLink(dataDir: string): Promise<string> {
+/**
+ * What the start line adds after the port: ". Open <link>" with a fresh owner link from the server on `dataDir` (a
+ * sign-in plugin's command `owner-link`), or nothing while no plugin offers that command: the base runs without one.
+ */
+async function opening(dataDir: string): Promise<string> {
 	const reply = await askServer(dataDir, { kind: "command", name: "owner-link" }, ASK_MS);
+	if (reply.kind === "answered" && reply.answer.kind === "unknown") return "";
 	if (reply.kind === "answered" && reply.answer.kind === "answer" && typeof reply.answer.value === "string") {
-		return reply.answer.value;
+		return `. Open ${reply.answer.value}`;
 	}
 	throw new Error(`p4: the server on ${dataDir} gave no owner link (${described(reply)})`);
 }

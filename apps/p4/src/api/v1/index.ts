@@ -1,8 +1,9 @@
 // p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once (so a
-// plugin that needs one more of Chord's exports never forces an API change), `defineFacet` typed with p4's
-// principals, p4's host kinds, and the helpers for plugins: `forward` (`forward.ts`), `withGranted` (`granted.ts`),
-// `contribute`, `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes its own
-// instance in. Browser-safe: no Node module.
+// plugin that needs one more of Chord's exports never forces an API change), pi-ai's types of providers, `defineFacet`
+// typed with p4's principals, p4's host kinds, and the helpers for plugins: `withGranted` (`granted.ts`), `contribute`,
+// `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process
+// passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md
+// §2) are added here by the items that build those plugins.
 
 import {
 	defineFacet as chordFacet,
@@ -11,17 +12,15 @@ import {
 	hostKind,
 	isChordError,
 	local,
-	type Schema,
 	type StoreSelf,
 	str,
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
-import { compile, type JsonSchema, type Validator } from "@earendil-works/pi-schema";
 import type { P4Principal } from "../../app.ts";
 
-// Everything of Chord's root; the names this module defines itself (`defineFacet`, `Server`, `Session`) win over a
-// same-named export of Chord's.
+// Everything of Chord's root; the names this module defines itself (`defineFacet`) win over a same-named export of
+// Chord's.
 export * from "@earendil-works/chord";
 export {
 	BACKGROUND_CONTEXT,
@@ -34,8 +33,7 @@ export {
 export type { JsonValue } from "@earendil-works/chord/json";
 /** What `until` follows: a reference's state, a member, any watchable. */
 export type { NativeWatchable } from "@earendil-works/chord/watch";
-// pi-ai's types of providers and their auth, for every kind's facets (a value of them comes from `/v1/server` or
-// `/v1/worker`).
+// pi-ai's types of providers and their auth, for every kind's facets (types only: nothing loads).
 export type {
 	Api,
 	AuthContext,
@@ -49,59 +47,7 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
-// The contracts p4 promises to third-party plugins (Chord decision "The app kit, point 5"): the built-in plugins'
-// own files, re-exported; a plugin built against `/v1` keeps v1's contracts.
-export * from "../../../plugins/environments/contract.ts";
-export { LoginProviders } from "../../../plugins/providers/login-providers.ts";
-// The sessions plugin's: what a session is as data, its kinds, the admission of a session's objects on its worker;
-// what only its own facets use (`AgentThings`, `SessionStart`) stays out.
-export {
-	Location,
-	ModelChoice,
-	SessionDefaults,
-	SessionDefaultsHere,
-	SessionDetail,
-	SessionFacts,
-	SessionRow,
-	SessionState,
-	type SessionTick,
-	SessionWorker,
-	ThinkingLevel,
-} from "../../../plugins/sessions/contract.ts";
-export { followSession } from "../../../plugins/sessions/follow.ts";
-export { SessionDefaultsKind, SessionKind, SessionObject } from "../../../plugins/sessions/kind.ts";
-// The things plugin's: declaring a kind, whom a grant names, a caller's answer off the server, and what a page and an
-// agent hold of a workspace, who the caller is and the owners' admission; its internals (the index's keys, the kinds'
-// views) stay out.
-export {
-	admitOwner,
-	Caller,
-	Group,
-	Item,
-	MAKE_ANY,
-	Me,
-	MyAnswer,
-	makeTick,
-	OPEN,
-	OwnerAccess,
-	OwnerAdmission,
-	Party,
-	Source,
-} from "../../../plugins/things/contract.ts";
-export {
-	type DefaultGrants,
-	defineThing,
-	defineWorkspace,
-	type Makers,
-	type Stacking,
-	type ThingKind,
-	TickFor,
-	type Workspaces,
-} from "../../../plugins/things/kind.ts";
-export * from "../../../plugins/things/workspace.ts";
-export * from "../../../plugins/transcript/contract.ts";
-export { callerKey, P4Principal } from "../../app.ts";
-export { forward } from "./forward.ts";
+export { P4Principal } from "../../app.ts";
 export { type With, withGranted } from "./granted.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */
@@ -160,27 +106,6 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
 		await watch.stop();
 	}
 }
-
-/**
- * Why `value` does not have `schema`'s shape (its first error, with the JSON Pointer path), or `undefined` when it
- * does: for a trust boundary of a plugin's own (options a page sent, checked against a kind's schema). The schema's
- * validator is compiled at its first check and kept while the schema lives.
- */
-export function checkValue(schema: Schema, value: unknown): string | undefined {
-	let validator = validators.get(schema);
-	if (validator === undefined) {
-		// A Chord schema is a JSON Schema.
-		validator = compile(schema as JsonSchema);
-		validators.set(schema, validator);
-	}
-	if (validator.check(value)) return undefined;
-	// A value that failed the check has at least one error.
-	const error = validator.errors(value)[0]!;
-	return `${error.path || "/"}: ${error.message}`;
-}
-
-/** The compiled validators of the schemas checked so far, by schema. */
-const validators = new WeakMap<Schema, Validator>();
 
 /**
  * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that

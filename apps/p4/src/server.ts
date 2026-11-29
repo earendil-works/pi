@@ -42,13 +42,14 @@ import {
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
-import { MyAnswer, reportError, Server, Session, SessionKind, until } from "@earendil-works/p4/v1";
+import { reportError, Server, Session, until } from "@earendil-works/p4/v1";
 import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
 	ServerCommands,
 	ServerRuntime,
+	SessionAgent,
 	type StartedWorker,
 	type WorkerRunner,
 	WorkerRunners,
@@ -73,8 +74,6 @@ export type ServerOptions = {
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
 	/** How long a worker idles before it stops itself: 5 minutes by default. */
 	readonly workerIdleMs?: number;
-	/** Where the providers' types request their model catalogs; left out: nowhere. */
-	readonly catalogBaseUrl?: string;
 	/** p4's version, for the command's `status`. */
 	readonly version: string;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
@@ -230,7 +229,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			sessions,
 			worker: options.worker,
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
-			catalogBaseUrl: options.catalogBaseUrl,
 			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),
 			listening: () => listening,
 			// One build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
@@ -489,17 +487,18 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 }
 
 /**
- * The route's admission: a caller reaches a session's worker only if the session's workspace (of the session kind)
- * gives them anything, as the things plugin answers it live (`MyAnswer` on the session's own thing): no worker starts
- * for a caller who would be denied, and one who loses it is cut off. A worker never reaches another session's worker.
+ * The route's admission: a caller reaches a session's worker only while it is let in on the session's agent thing
+ * (`SessionAgent`, the contract the base declares and the harness plugin serves; target-api.md §9), followed live: no
+ * worker starts for a caller who would be denied, and one who loses it is cut off. Until a plugin serves it, nobody is
+ * admitted. A worker never reaches another session's worker. The server's own holds (its waker, its deliveries) are
+ * admitted without asking.
  */
 export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
+	if (principal.kind === "server") return constant(allow(null));
 	if (principal.kind === "worker") return constant(deny("a worker reaches no other session's worker"));
-	const session = address.params.id;
-	const mine = self.get(MyAnswer, { workspace: session, thing: session, caller: callerKey(principal) });
-	// A plain workspace answers on itself too: only a session workspace has a worker.
-	return self.derive([mine.answer], ([answer]) =>
-		answer === null || answer.kind !== SessionKind.name ? deny("no access to this session") : allow(null),
+	const agent = self.get(SessionAgent, { session: address.params.id, caller: callerKey(principal) });
+	return self.derive([agent.answer], ([answer]) =>
+		answer === null ? deny("no access to this session") : allow(null),
 	);
 }
 

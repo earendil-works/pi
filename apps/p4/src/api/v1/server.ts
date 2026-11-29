@@ -1,6 +1,7 @@
 // p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
-// serves, what a runner needs (the worker's control messages, Chord's process locks), and the built-in plugins' server
-// contracts p4 promises (the sessions' store, the things store and `serveThing`, a kind's server side).
+// serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
+// workers holds (`SessionAgent`), and the token helpers sign-ins use. The built-in plugins' server contracts
+// (target-api.md §2) are added here by the items that build them.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -15,7 +16,6 @@ import type { Context } from "@earendil-works/chord/context";
 import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
-import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
 import type { P4Principal } from "../../app.ts";
 import type { Session } from "./index.ts";
 
@@ -36,32 +36,9 @@ export {
 	/** Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it. */
 	processLock,
 } from "@earendil-works/chord/workers/child";
-// A machine's files and commands, for the machine plugins' server facets (this device's host) and Files.
-export type { BinaryReader, ExecutionEnv, Result } from "@earendil-works/pi-durable/env";
-export { FileError } from "@earendil-works/pi-durable/env";
-export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-// pi-env's daemon and its terminals, for the machine types' (this device's). `Connection` is a name of Chord's HTTP
-// surface's too (an HTTP connection's info).
-export { Connection as DaemonConnection, openTerminal, RemoteError } from "@earendil-works/pi-env";
-// YAML, for the prompt plugin's server facet: a skill's front matter, read as pi reads it (its `yaml` pin). A built-in
-// plugin's own npm dependency would have to be installed in its folder; through the API it is the server's one copy.
-export { parse as parseYaml } from "yaml";
-export * from "../../../plugins/environments/contract.server.ts";
-export * from "../../../plugins/sessions/contract.server.ts";
-// The things plugin's store and what a kind's server side needs; the index's handles stay out.
-export {
-	type CreateAnswer,
-	Gives,
-	type Made,
-	OneThing,
-	type ThingHook,
-	ThingRow,
-	ThingsStore,
-	WorkspaceRow,
-} from "../../../plugins/things/contract.server.ts";
-export { serveThing, type ThingCaller, type ThingImplementation } from "../../../plugins/things/serve.ts";
+export { callerKey } from "../../app.ts";
 export * from "./control.ts";
-export { terminalDaemon } from "./terminal-daemon.ts";
+export { SessionAgent } from "./session-agent.ts";
 
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
@@ -82,13 +59,6 @@ export type ServerRuntime = {
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
 	/** How long a worker idles before it stops itself. */
 	readonly workerIdleMs: number;
-	/**
-	 * Where the providers' types request their model catalogs (pi.dev unless `P4_CATALOG_URL` names another place;
-	 * empty or `off`: none); `undefined`: nowhere, no catalog request leaves the server (a test's host unless it sets
-	 * its own). The catalog server is trusted with model metadata only (names, limits, prices, new models): a model's
-	 * endpoint, headers and API stay the shipped provider's, so it never chooses where a login's key is sent.
-	 */
-	readonly catalogBaseUrl: string | undefined;
 	/** The worker plugins' current scripts: what a worker starts with, and what a reload ships. */
 	workerScripts(context: Context): Promise<readonly PluginScript[]>;
 	/** Where the server listens, once it does. */
@@ -227,21 +197,3 @@ export function matchesHash(token: string, hash: string): boolean {
 	const kept = Buffer.from(hash, "hex");
 	return given.length === kept.length && timingSafeEqual(given, kept);
 }
-// pi-ai for the providers plugin's server facet: the built-in providers people sign in to, their sign-in flows and
-// the request auth a login's credential resolves to (refreshed on the server only); `makeLogin`, `setCredential` and
-// `ensureLogin` for server code making logins of its own (a deployment's at every start, a key found at start).
-// pi-ai's types are `/v1`'s.
-export {
-	createModels,
-	// pi-ai's faux provider, for plugins' tests: a provider people sign in to without a network.
-	fauxProvider,
-	// The `User-Agent` of pi-ai's own version: what a catalog is requested as.
-	formatUserAgent,
-	ModelsError,
-} from "@earendil-works/pi-ai";
-export { builtinProviders, getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/all";
-export { ensureLogin, makeLogin, type ServerLogin, setCredential } from "../../../plugins/providers/logins.ts";
-
-// The OAuth flows inside the server's bundle, each loaded on its first use: without it pi-ai imports them through a
-// variable specifier, which a bundle cannot follow (a sign-in or a refresh fails on its first use).
-registerLazyOAuthFlows();
