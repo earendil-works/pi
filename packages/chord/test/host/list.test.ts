@@ -2543,6 +2543,131 @@ describe("a page request asked after two queued commits", () => {
 	});
 });
 
+// Round 10 (Astra): a binding change or a ready table registers the displayed window's read anew while another target
+// is pending (its join's table held): the old window keeps making the list's value, and its new registration must keep
+// the queued load's place (the window carry), or the next commit's run takes the page early. D88 concerns the new window
+// only; this is the old, still displayed one.
+describe("a displayed window registered anew while another target waits", () => {
+	const SetA = defineColumns("survivor.a", { columns: { id: int() }, key: ["id"] });
+	const SetB = defineColumns("survivor.b", { columns: { id: int() }, key: ["id"] });
+	const TableA = defineTable("survivor-a", { version: 1, columns: { id: int() }, key: ["id"], exposes: SetA });
+	const TableB = defineTable("survivor-b", { version: 1, columns: { id: int() }, key: ["id"], exposes: SetB });
+	const Data = defineTable("survivor-data", {
+		version: 1,
+		columns: { id: int(), title: str(), touched: int() },
+		key: ["id"],
+	});
+	const Entry = obj({ id: int(), title: str() });
+	const Owner = local("survivor.owner", {
+		version: 1,
+		params: {},
+		members: {
+			rows: queries(Entry, { of: obj({ team: str() }) }),
+			seed: method(int()),
+			rename: method(obj({ id: int(), title: str() })),
+		},
+	});
+	const View = local("survivor.view", {
+		version: 1,
+		params: { view: str() },
+		members: { list: obj({ rows: arr(Entry), moreAfter: bool() }), more: method(), show: method(str()) },
+	});
+	const facet = defineFacet((h) => {
+		h.serve(Owner, (_, self) => {
+			const data = self.table(Data);
+			const [a, b] = [self.table(TableA), self.table(TableB)];
+			return {
+				rows: self.queries(
+					data,
+					{ map: (row) => ({ id: row.id, title: row.title }) },
+					{
+						// Team "t" joins table A's set, team "u" table B's.
+						of: ({ team }: { team: string }) =>
+							query(Data)
+								.where((r) => exists(team === "t" ? SetA : SetB, { id: r.id }))
+								.orderBy((r) => r.touched, "desc"),
+					},
+				),
+				seed: async (count, ctx) => {
+					await self.tx(async (tx) => {
+						for (let id = 1; id <= count; id++) {
+							tx.put(data, { id, title: "old", touched: id });
+							tx.put(a, { id });
+							tx.put(b, { id });
+						}
+					}, ctx);
+					return null;
+				},
+				rename: async ({ id, title }, ctx) => {
+					await self.tx(async (tx) => tx.update(data, { id }, { title }), ctx);
+					return null;
+				},
+			};
+		});
+		h.serve(View, (_, self) => {
+			const team = self.writable("t");
+			const args = self.derive([team], ([name]) => ({ team: name }));
+			const list = self.list("rows", [[self.get(Owner, {}).rows.of, args]], { first: 2 });
+			return {
+				list: list.value,
+				more: (ctx) => list.more(ctx),
+				show: async (name) => {
+					team.set(name);
+					return null;
+				},
+			};
+		});
+	});
+
+	it("keeps the queued page out of a commit's run of its new registration", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		await host.load([{ name: "@test/survivor", facet }], context);
+		const owner = await host.get(Owner, {}, context);
+		await owner.seed(8, context);
+		const view = await host.get(View, { view: "v" }, context);
+		const shown = () => view.list.value.rows.map((row) => `${row.id}/${row.title}`);
+		expect(shown()).toEqual(["8/old", "7/old"]);
+		const [a, b] = [store.reads.get(SetA.name)!.table, store.reads.get(SetB.name)!.table];
+		const first = store.export(context);
+		const second = store.export(context);
+		try {
+			await first.next();
+			// C: a rename of a shown row; then a barrier export; then a `more`, its load queued behind the barrier.
+			const queued = nextCommitQueued(store);
+			const renamed = owner.rename({ id: 8, title: "renamed" }, context);
+			await queued;
+			const barrier = second.next();
+			await flushed();
+			const more = view.more(context);
+			await flushed();
+			// Team "u"'s window waits: its join's table is held (a migration). Team "t"'s window stays displayed.
+			store.reads.hold(b);
+			await view.show("u", context);
+			await flushed();
+			expect(shown()).toEqual(["8/old", "7/old"]);
+			// Table A ready again: the displayed window's read is registered anew (its rebound leaves it: "u" is pending).
+			store.reads.hold(a);
+			store.reads.ready(a);
+			await first.return?.(undefined);
+			await barrier;
+			await renamed;
+			// C ran on the new registration: the rename shows, the page waits behind the barrier for its load.
+			expect(shown()).toEqual(["8/renamed", "7/old"]);
+			await second.return?.(undefined);
+			store.reads.ready(b);
+			await more;
+		} finally {
+			store.reads.ready(a);
+			store.reads.ready(b);
+			await first.return?.(undefined);
+			await second.return?.(undefined);
+			await host.close(context);
+			await store.close(context);
+		}
+	});
+});
+
 describe("host data", () => {
 	const Labels = defineTable("labels", {
 		version: 1,
