@@ -2482,6 +2482,65 @@ describe("a page request asked after two queued commits", () => {
 			}
 		});
 	}
+
+	// Round 10 (D88): a request carried into a new window (here by a binding change of the query's column set) is read at
+	// that window's first run, wherever it falls: the switch reads the target again. The pending window's read is
+	// registered at the rebind; the first commit after it (C) runs it whole, with the carried page, before D.
+	it("after a rebind, the carried request is read at the new window's first run, wherever it falls", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		await host.load([{ name: "@test/gated", facet }], context);
+		const owner = await host.get(Owner, {}, context);
+		const gates = await host.get(Gates, {}, context);
+		const all = [1, 2, 3, 4, 5, 6, 7, 8];
+		await owner.put(all, context);
+		await gates.gate(all, context);
+		const screen = await host.get(Shown, { view: "v" }, context);
+		const parts = store.export(context);
+		const fetch = Read.prototype.fetch;
+		const opened = Promise.withResolvers<void>();
+		const open = Promise.withResolvers<void>();
+		try {
+			await parts.next();
+			// C: a gate write the window runs at while a request is not taken; D: a delete inside the next page.
+			let queued = nextCommitQueued(store);
+			const gated = gates.gate([100], context);
+			await queued;
+			queued = nextCommitQueued(store);
+			const deletion = owner.drop(5, context);
+			await queued;
+			// Asked after D was queued: its load is queued after D.
+			const more = screen.more(context);
+			await flushed();
+			// The pending window's first load (outside the queue) waits, so a commit's run is its first run.
+			Read.prototype.fetch = async function (this: Read, ...args) {
+				if (this.what.kind === "window" && args[2].kind === "between") {
+					Read.prototype.fetch = fetch;
+					opened.resolve();
+					await open.promise;
+				}
+				return fetch.apply(this, args);
+			};
+			// The set bound again (a successor owner of the same table): the query compiles again, its read is registered
+			// anew, and the list opens a pending window.
+			store.reads.bind(GateSet.name, store.reads.get(GateSet.name)!, {});
+			await opened.promise;
+			await parts.return?.(undefined);
+			await Promise.all([gated, deletion]);
+			await store.inLine(async () => {}).done;
+			// C ran the new window first: it read the carried page [6, 5] at C, and D then took 5 out.
+			expect(screen.list.value.rows.map((row) => row.id)).toEqual([8, 7, 6]);
+			open.resolve();
+			await more;
+			expect(screen.list.value.rows.map((row) => row.id)).toEqual([8, 7, 6]);
+		} finally {
+			Read.prototype.fetch = fetch;
+			open.resolve();
+			await parts.return?.(undefined);
+			await host.close(context);
+			await store.close(context);
+		}
+	});
 });
 
 describe("host data", () => {
