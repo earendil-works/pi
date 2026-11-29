@@ -48,11 +48,6 @@ export type TestPluginOptions<P extends Principal = Principal> = {
 	readonly kinds?: readonly string[];
 	/** Where the kind's builds run (`node` by default). */
 	readonly platform?: "node" | "browser";
-	/**
-	 * The entries plugins import from each other by package name, as the app's `createPlugins` shares them (`["kind"]`):
-	 * a shared entry of a plugin of the tested plugin's root is inlined as in production.
-	 */
-	readonly shared?: readonly string[];
 	/** Facets serving what the plugin uses (other plugins' contracts, core objects, registries it reads), loaded beside it. */
 	readonly stubs?: readonly PluginFacet<P>[];
 	/**
@@ -118,7 +113,6 @@ export async function testPlugin<P extends Principal = Principal>(
 			kinds,
 			plugins: plugin.plugins,
 			...(options.api === undefined ? {} : { api: options.api }),
-			...(options.shared === undefined ? {} : { shared: options.shared }),
 		},
 		context,
 	);

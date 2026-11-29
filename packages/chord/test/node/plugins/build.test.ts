@@ -3,7 +3,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath, symlink } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import {
@@ -326,7 +326,12 @@ describe("building a facet: the import table", () => {
 			"worker.ts": `import { name } from ${JSON.stringify(join(second, "elsewhere", "contract.ts"))};\nexport default { setup: () => name };`,
 		});
 		await writePlugin(first, "named", "@test/named", {
-			"worker.ts": 'import { name } from "@test/contracts/contract";\nexport default { setup: () => name };',
+			"worker.ts": [
+				'import { name } from "@test/contracts/contract";',
+				// A loaded plugin of another root is no package either (ERNDL-1305: no resolution of plugins by name).
+				'import { far } from "@test/elsewhere/contract";',
+				"export default { setup: () => [name, far] };",
+			].join("\n"),
 		});
 		const { plugins } = await discoverPlugins([first, second], { kinds: KINDS }, context);
 		const build = (name: string) =>
@@ -343,6 +348,7 @@ describe("building a facet: the import table", () => {
 		]);
 		expect(errors(await build("@test/named"))).toEqual([
 			'worker.ts:1:22: "@test/contracts/contract": neither a host package nor in the dependencies of plugin "@test/named"',
+			'worker.ts:2:21: "@test/elsewhere/contract": neither a host package nor in the dependencies of plugin "@test/named"',
 		]);
 	});
 
@@ -374,306 +380,6 @@ function apiKind(kind: string): BuildOptions {
 		kinds: KINDS,
 	};
 }
-
-describe("building a facet: shared entries by package name (ERNDL-1292, D5)", () => {
-	/**
-	 * Root A with the polls plugin (`kind.ts` importing `./rules.ts`), root B with the voter plugin whose worker facet is
-	 * `importer(a)`; both discovered, and a build of the voter.
-	 */
-	async function twoRoots(importer: (a: string) => string, manifest: Readonly<Record<string, unknown>> = {}) {
-		const a = await realpath(await tempRoot());
-		const b = await realpath(await tempRoot());
-		await writePlugin(a, "polls", "@a/polls", {
-			"kind.ts": 'import { rule } from "./rules.ts";\nexport const PollsKind = { name: "polls.poll", rule };',
-			"rules.ts": 'export const rule = "one vote";',
-			"secret.ts": "export const secret = 1;",
-		});
-		const dir = await writePlugin(b, "voter", "@b/voter", { "worker.ts": importer(a) }, manifest);
-		const { plugins } = await discoverPlugins([a, b], { kinds: KINDS }, context);
-		const voter = plugins.find(({ name }) => name === "@b/voter")!;
-		const build = (options: BuildOptions = { ...NODE, plugins, shared: ["kind"] }) =>
-			buildFacet(voter, "worker", options, context);
-		return { a, b, dir, plugins, build };
-	}
-
-	const importsKind = () => 'import { PollsKind } from "@a/polls/kind";\nexport default { setup: () => PollsKind };';
-
-	it("inlines the loaded plugin's kind file of another root, and the file it imports relatively, as copies", async () => {
-		const { a, b, build } = await twoRoots(importsKind);
-		const built = script(await build());
-		expect(built.source).toContain('"one vote"');
-		expect(built.copied).toEqual([join(a, "polls", "kind.ts"), join(a, "polls", "rules.ts")]);
-		expect(built.inputs.map(({ file }) => file)).toEqual(
-			[join(a, "polls", "kind.ts"), join(a, "polls", "rules.ts"), join(b, "voter", "worker.ts")].sort(),
-		);
-	});
-
-	it("resolves nothing by package name without shared entries: the import is refused as before", async () => {
-		const { plugins, build } = await twoRoots(importsKind);
-		expect(errors(await build({ ...NODE, plugins }))).toEqual([
-			'worker.ts:1:27: "@a/polls/kind": neither a host package nor in the dependencies of plugin "@b/voter"',
-		]);
-	});
-
-	it("refuses any other subpath and the bare name of a loaded plugin", async () => {
-		const { build } = await twoRoots(() =>
-			[
-				'import { secret } from "@a/polls/secret";',
-				'import * as all from "@a/polls";',
-				"export default { setup: () => [secret, all] };",
-			].join("\n"),
-		);
-		expect(errors(await build())).toEqual([
-			'worker.ts:1:24: "@a/polls/secret": a loaded plugin is imported only by its shared entries ("@a/polls/kind")',
-			'worker.ts:2:22: "@a/polls": a loaded plugin is imported only by its shared entries ("@a/polls/kind")',
-		]);
-	});
-
-	it("prefers the loaded plugin to a dependency of the same name; takes the package when none is loaded", async () => {
-		const manifest = {
-			dependencies: { "@a/polls": "1.0.0", "@a/gone": "1.0.0" },
-			chord: { external: ["@a/native"] },
-		};
-		const { a, dir, build } = await twoRoots(
-			() =>
-				[
-					'import { PollsKind } from "@a/polls/kind";',
-					'import { gone } from "@a/gone/kind";',
-					'import { native } from "@a/native/kind";',
-					"export default { setup: () => [PollsKind, gone, native] };",
-				].join("\n"),
-			manifest,
-		);
-		await writePackage(dir, "@a/polls", { "kind.js": 'exports.PollsKind = "installed copy";' });
-		await writePackage(dir, "@a/gone", { "kind.js": 'exports.gone = "installed gone";' });
-		const built = script(await build());
-		expect(built.source).toContain('"one vote"');
-		expect(built.source).not.toContain("installed copy");
-		expect(built.source).toContain('"installed gone"');
-		expect(built.source).toContain('require("@a/native/kind")');
-		expect(built.copied).toEqual([join(a, "polls", "kind.ts"), join(a, "polls", "rules.ts")]);
-	});
-
-	it("refuses a missing plugin, a missing, doubled or dangling entry file, naming them; facet files' extensions only", async () => {
-		const a = await tempRoot();
-		// `.mts` is no facet file's extension: no kind file either.
-		await writePlugin(a, "bare", "@a/bare", { "other.ts": "export const x = 1;", "kind.mts": "export const k = 1;" });
-		await writePlugin(a, "twice", "@a/twice", { "kind.ts": "export const k = 1;", "kind.js": "export const k = 2;" });
-		const dangling = await writePlugin(a, "dangling", "@a/dangling", {});
-		await symlink(join(dangling, "gone.ts"), join(dangling, "kind.ts"));
-		await writePlugin(a, "user", "@a/user", {
-			"worker.ts": [
-				'import { a } from "@a/gone/kind";',
-				'import { b } from "@a/bare/kind";',
-				'import { c } from "@a/twice/kind";',
-				'import { d } from "@a/dangling/kind";',
-				"export default { setup: () => [a, b, c, d] };",
-			].join("\n"),
-		});
-		const { plugins, plugin } = await discovered(a, "@a/user");
-		expect(errors(await buildFacet(plugin, "worker", { ...NODE, plugins, shared: ["kind"] }, context))).toEqual([
-			'worker.ts:1:19: "@a/gone/kind": no plugin "@a/gone" is loaded',
-			'worker.ts:2:19: "@a/bare/kind": plugin "@a/bare" has no kind file',
-			'worker.ts:3:19: "@a/twice/kind": plugin "@a/twice" has two kind files: kind.js, kind.ts',
-			'worker.ts:4:19: "@a/dangling/kind": the kind file of plugin "@a/dangling" links to nothing',
-		]);
-	});
-
-	it("records the packages it resolved by the shared rule, with the plugin taken, and the entry's candidate files", async () => {
-		const { a, dir, build } = await twoRoots(
-			() =>
-				[
-					'import { PollsKind } from "@a/polls/kind";',
-					'import { pad } from "pad-dep";',
-					"export default { setup: () => [PollsKind, pad] };",
-				].join("\n"),
-			{ dependencies: { "pad-dep": "1.0.0" } },
-		);
-		await writePackage(dir, "pad-dep", { "index.js": "exports.pad = 1;" });
-		const built = script(await build());
-		expect(built.resolved).toEqual([
-			{ name: "@a/polls", dir: join(a, "polls") },
-			{ name: "pad-dep", dir: undefined },
-		]);
-		expect(built.probed).toEqual(
-			[".ts", ".tsx", ".js", ".mjs"].map((extension) => join(a, "polls", `kind${extension}`)).sort(),
-		);
-		expect(built.inputs.map(({ file }) => file)).not.toContain(join(a, "polls", "kind.js"));
-	});
-
-	it("follows a chain of shared entries, a kind importing another plugin's kind, cycles included", async () => {
-		const a = await realpath(await tempRoot());
-		const b = await realpath(await tempRoot());
-		await writePlugin(a, "notes", "@a/notes", {
-			"kind.ts":
-				'import { coding } from "@a/coding/kind";\nexport const notes = "notes"; export const back = () => coding;',
-		});
-		await writePlugin(a, "coding", "@a/coding", {
-			"kind.ts": 'import { notes } from "@a/notes/kind";\nexport const coding = "coding:" + notes;',
-			"worker.ts": 'import { coding } from "./kind.ts";\nexport default { setup: () => coding };',
-		});
-		await writePlugin(b, "launcher", "@b/launcher", {
-			"worker.ts": 'import { coding } from "@a/coding/kind";\nexport default { setup: () => coding };',
-		});
-		const { plugins } = await discoverPlugins([a, b], { kinds: KINDS }, context);
-		const build = (name: string) =>
-			buildFacet(
-				plugins.find((each) => each.name === name)!,
-				"worker",
-				{ ...NODE, plugins, shared: ["kind"] },
-				context,
-			);
-		expect(script(await build("@b/launcher")).copied).toEqual([
-			join(a, "coding", "kind.ts"),
-			join(a, "notes", "kind.ts"),
-		]);
-		// Inside coding, notes' kind imports coding's own kind back: its own file, no copy.
-		expect(script(await build("@a/coding")).copied).toEqual([join(a, "notes", "kind.ts")]);
-	});
-
-	it("refuses a copied file's shared import of a plugin not loaded, whatever the importer has installed", async () => {
-		const manifest = { dependencies: { "@a/gone": "1.0.0" } };
-		const a = await realpath(await tempRoot());
-		const b = await realpath(await tempRoot());
-		await writePlugin(a, "polls", "@a/polls", { "kind.ts": 'export { gone } from "@a/gone/kind";' });
-		const dir = await writePlugin(
-			b,
-			"voter",
-			"@b/voter",
-			{ "worker.ts": 'import { gone } from "@a/polls/kind";\nexport default { setup: () => gone };' },
-			manifest,
-		);
-		await writePackage(dir, "@a/gone", { "kind.js": "exports.gone = 1;" });
-		const { plugins } = await discoverPlugins([a, b], { kinds: KINDS }, context);
-		const voter = plugins.find((each) => each.name === "@b/voter")!;
-		const built = await buildFacet(voter, "worker", { ...NODE, plugins, shared: ["kind"] }, context);
-		expect(errors(built)).toEqual([
-			`${relative(join(b, "voter"), join(a, "polls", "kind.ts"))}:1:22: "@a/gone/kind": no plugin "@a/gone" is loaded`,
-		]);
-	});
-
-	it("takes its own kind by its own package name: one module, no copy; its other subpaths refused", async () => {
-		const a = await realpath(await tempRoot());
-		await writePlugin(a, "polls", "@a/polls", {
-			"kind.ts": "export const k = { n: 1 };",
-			"rules.ts": "export const r = 1;",
-			"worker.ts": [
-				'import { k } from "@a/polls/kind";',
-				'import { k as same } from "./kind.ts";',
-				"export default { setup: () => k === same };",
-			].join("\n"),
-		});
-		const { plugins, plugin } = await discovered(a, "@a/polls");
-		const built = script(await buildFacet(plugin, "worker", { ...NODE, plugins, shared: ["kind"] }, context));
-		expect(built.copied).toEqual([]);
-		expect(built.resolved).toEqual([{ name: "@a/polls", dir: join(a, "polls") }]);
-		await writeFiles(join(a, "polls"), { "worker.ts": 'import { r } from "@a/polls/rules";\nexport default r;' });
-		expect(errors(await buildFacet(plugin, "worker", { ...NODE, plugins, shared: ["kind"] }, context))).toEqual([
-			'worker.ts:1:19: "@a/polls/rules": a loaded plugin is imported only by its shared entries ("@a/polls/kind")',
-		]);
-	});
-
-	it("checks a shared entry and what it imports by kind, naming the chain from the importing facet", async () => {
-		const a = await realpath(await tempRoot());
-		const b = await realpath(await tempRoot());
-		await writePlugin(a, "polls", "@a/polls", {
-			"web.tsx": "export default {};",
-			"kind.ts": 'import { w } from "./rules.web.ts";\nexport const k = w;',
-			"rules.web.ts": "export const w = 1;",
-		});
-		await writePlugin(b, "voter", "@b/voter", {
-			"worker.ts": 'import web from "@a/polls/web";\nexport default { setup: () => web };',
-		});
-		await writePlugin(b, "user", "@b/user", {
-			"worker.ts": 'import { k } from "@a/polls/kind";\nexport default { setup: () => k };',
-		});
-		const { plugins } = await discoverPlugins([a, b], { kinds: KINDS }, context);
-		const build = (name: string, shared: readonly string[]) =>
-			buildFacet(
-				plugins.find((each) => each.name === name)!,
-				"worker",
-				{ ...NODE, plugins, kinds: KINDS, shared },
-				context,
-			);
-		const polls = relative(join(b, "voter"), join(a, "polls"));
-		// An app sharing an entry named like a facet kind: the per-kind rule still holds.
-		expect(errors(await build("@b/voter", ["web"]))).toEqual([
-			`worker.ts:1:17: "@a/polls/web": a web file, imported into a worker facet (worker.ts → ${polls}/web.tsx)`,
-		]);
-		expect(errors(await build("@b/user", ["kind"]))).toEqual([
-			`${polls}/kind.ts:1:19: "./rules.web.ts": a web file, imported into a worker facet (worker.ts → ${polls}/kind.ts → ${polls}/rules.web.ts)`,
-		]);
-	});
-
-	it("refuses an entry reaching out of its plugin: by a path, a package, a builtin, a link", async () => {
-		const a = await realpath(await tempRoot());
-		const b = await realpath(await tempRoot());
-		await writePlugin(a, "other", "@a/other", { "x.ts": "export const x = 1;" });
-		await writePlugin(a, "reaching", "@a/reaching", {
-			"kind.ts": [
-				'import { x } from "../other/x.ts";',
-				'import { join } from "node:path";',
-				'import pad from "pad-dep";',
-				"export const k = [x, join, pad];",
-			].join("\n"),
-		});
-		await writeFiles(a, { "loose.ts": "export const k = 1;" });
-		const linked = await writePlugin(a, "linked", "@a/linked", {});
-		await symlink(join(a, "loose.ts"), join(linked, "kind.ts"));
-		await writePlugin(b, "user", "@b/user", {
-			"worker.ts": 'import { k } from "@a/reaching/kind";\nexport default { setup: () => k };',
-		});
-		await writePlugin(b, "user2", "@b/user2", {
-			"worker.ts": 'import { k } from "@a/linked/kind";\nexport default { setup: () => k };',
-		});
-		const { plugins } = await discoverPlugins([a, b], { kinds: KINDS }, context);
-		const build = (name: string) =>
-			buildFacet(
-				plugins.find((each) => each.name === name)!,
-				"worker",
-				{ ...NODE, plugins, shared: ["kind"] },
-				context,
-			);
-		const kind = relative(join(b, "user"), join(a, "reaching", "kind.ts"));
-		const rule =
-			'a file copied from plugin "@a/reaching" may import only host packages, files of its own plugin and shared entries of loaded plugins';
-		expect(errors(await build("@b/user"))).toEqual([
-			`${kind}:1:19: "../other/x.ts": ${rule}`,
-			`${kind}:2:22: "node:path": ${rule}`,
-			`${kind}:3:17: "pad-dep": ${rule}`,
-		]);
-		expect(errors(await build("@b/user2"))).toEqual([
-			'worker.ts:1:19: "@a/linked/kind": the kind file of plugin "@a/linked" links out of it',
-		]);
-	});
-
-	it("keeps a relative path into another root refused, also into a plugin whose entry the build imports", async () => {
-		const { a, build } = await twoRoots((a) =>
-			[
-				'import { PollsKind } from "@a/polls/kind";',
-				`import { rule } from ${JSON.stringify(join(a, "polls", "rules.ts"))};`,
-				"export default { setup: () => [PollsKind, rule] };",
-			].join("\n"),
-		);
-		expect(errors(await build())).toEqual([
-			`worker.ts:2:22: ${JSON.stringify(join(a, "polls", "rules.ts"))}: a file of plugin "@a/polls" of another root (import its shared entries by package name: "@a/polls/kind")`,
-		]);
-	});
-
-	it("refuses a shared entry in a single-file plugin, which imports host packages only", async () => {
-		const a = await tempRoot();
-		await writePlugin(a, "polls", "@a/polls", { "kind.ts": "export const k = 1;" });
-		await writeFiles(a, {
-			"hello.worker.ts": 'import { k } from "@a/polls/kind";\nexport default { setup: () => k };',
-		});
-		const { plugins, plugin } = await discovered(a, "hello");
-		expect(errors(await buildFacet(plugin, "worker", { ...NODE, plugins, shared: ["kind"] }, context))).toEqual([
-			expect.stringMatching(
-				/^hello\.worker\.ts:1:19: "@a\/polls\/kind": a single-file plugin imports only host packages/,
-			),
-		]);
-	});
-});
 
 describe("building a facet: the app's API (slice 12 §1)", () => {
 	it("keeps a listed version and the kind's module external, and the plugins component's pluginFile", async () => {

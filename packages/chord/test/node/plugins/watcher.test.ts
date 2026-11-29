@@ -10,12 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import {
-	type BuiltFacet,
-	discoverPlugins,
-	type PackageResolution,
-	type Plugin,
-} from "../../../src/node/plugins/index.ts";
+import { type BuiltFacet, discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered } from "../../support.ts";
@@ -44,8 +39,6 @@ async function watched() {
 		digest: "",
 		inputs: files.map((file) => ({ file, hash: "" })),
 		copied: [contract],
-		probed: [],
-		resolved: [],
 		assets: [],
 	});
 	watcher.built(used("@test/a", "worker", [join(root, "a", "worker.ts"), contract]), watcher.building());
@@ -154,13 +147,9 @@ describe("the watcher's marks", () => {
 	});
 });
 
-describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () => {
-	/** A built script of `plugin`'s worker facet: `inputs`, its probed paths and the packages it resolved. */
-	const script = (
-		plugin: string,
-		inputs: readonly string[],
-		extra: { probed?: readonly string[]; resolved?: readonly PackageResolution[] } = {},
-	): BuiltFacet => ({
+describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL-1305)", () => {
+	/** A built script of `plugin`'s worker facet that read `inputs`. */
+	const script = (plugin: string, inputs: readonly string[]): BuiltFacet => ({
 		kind: "script",
 		plugin,
 		facet: "worker",
@@ -168,8 +157,6 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		digest: "",
 		inputs: inputs.map((file) => ({ file, hash: "" })),
 		copied: [],
-		probed: extra.probed ?? [],
-		resolved: extra.resolved ?? [],
 		assets: [],
 	});
 
@@ -177,40 +164,20 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		const { root, watcher } = await watched();
 		await writeFiles(root, { "hello.worker.ts": "" });
 		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-		const before = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		// A single-file plugin's directory is its root: the files of every plugin there lie in it.
 		const withoutHello = discovery.plugins.filter(({ name }) => name !== "hello");
-		expect(watcher.markReaders(before, withoutHello)).toEqual([]);
+		expect(watcher.markReaders(discovery.plugins, withoutHello)).toEqual([]);
 		expect(watcher.value).toMatchObject({ dirty: [] });
 		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "@test/contracts");
-		expect(watcher.markReaders(before, withoutContracts)).toEqual(["@test/a", "@test/b"]);
+		expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["@test/a", "@test/b"]);
 		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b"] });
-		watcher.close();
-	});
-
-	it("marks the readers whose package now resolves to another loaded plugin or none, not those already on it", async () => {
-		const { root, watcher } = await watched();
-		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-		const before = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
-		const contracts = before.get("@test/contracts")!;
-		watcher.built(script("@test/a", [], { resolved: [{ name: "@x/polls", dir: undefined }] }), watcher.building());
-		watcher.built(script("@test/b", [], { resolved: [{ name: "@x/polls", dir: "/far/polls" }] }), watcher.building());
-		const polls = { ...contracts, name: "@x/polls", dir: "/far/polls" };
-		// Appeared over a's npm package; b already took it.
-		expect(watcher.markReaders(before, [...discovery.plugins, polls])).toEqual(["@test/a"]);
-		// Another root's plugin of that name won: both are stale.
-		const after = new Map([...before, ["@x/polls", polls]]);
-		const moved = { ...polls, dir: "/near/polls" };
-		watcher.built(script("@test/a", [], { resolved: [{ name: "@x/polls", dir: "/far/polls" }] }), watcher.building());
-		expect(watcher.markReaders(after, [...discovery.plugins, moved])).toEqual(["@test/a", "@test/b"]);
 		watcher.close();
 	});
 
 	it("forgets what a facet used once discovery no longer has it, its plugin's other facets kept", async () => {
 		const { root, watcher } = await watched();
 		const contract = join(root, "contracts", "contract.ts");
-		const b = script("@test/b", [contract], { resolved: [{ name: "@x/polls", dir: undefined }] });
-		watcher.built({ ...b, facet: "server" } as BuiltFacet, watcher.building());
+		watcher.built({ ...script("@test/b", [contract]), facet: "server" } as BuiltFacet, watcher.building());
 		const found = await discoverPlugins([root], { kinds: KINDS }, context);
 		// a's worker facet went (a stays, with no facet), b's server facet stays.
 		const discovery = {
@@ -221,13 +188,6 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		watcher.applied(["@test/a", "@test/b"], watcher.snapshot(["@test/a", "@test/b"]));
 		watcher.mark(contract);
 		expect(watcher.value).toMatchObject({ dirty: ["@test/b", "@test/contracts"] });
-		const polls = {
-			...found.plugins.find(({ name }) => name === "@test/contracts")!,
-			name: "@x/polls",
-			dir: "/far/polls",
-		};
-		const before = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
-		expect(watcher.markReaders(before, [...discovery.plugins, polls])).toEqual(["@test/b"]);
 		watcher.close();
 	});
 
@@ -242,15 +202,6 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		watcher.close();
 	});
 
-	it("dirties a facet for a change of a path it probed", async () => {
-		const { root, watcher } = await watched();
-		const probe = join(root, "contracts", "kind.js");
-		watcher.built(script("@test/b", [], { probed: [probe] }), watcher.building());
-		watcher.mark(probe);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/b", "@test/contracts"] });
-		watcher.close();
-	});
-
 	it("never marks a build with a change made before it started, while another build ran (Fable FB4)", async () => {
 		const { root, watcher } = await watched();
 		const contract = join(root, "contracts", "contract.ts");
@@ -261,24 +212,6 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		watcher.applied(["@test/d"], later);
 		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["@test/d"]) });
 		watcher.built(undefined, running);
-		watcher.close();
-	});
-
-	it("forgets the packages a facet no longer resolves: a plugin of that name appearing marks nothing (Fable FB1)", async () => {
-		const { watcher } = await watched();
-		watcher.built(script("@test/e", [], { resolved: [{ name: "@x/gone", dir: undefined }] }), watcher.building());
-		watcher.built(script("@test/e", []), watcher.building());
-		const gone: Plugin = {
-			name: "@x/gone",
-			dir: "/far/gone",
-			root: "/far",
-			required: false,
-			layout: "directory",
-			facets: {},
-			dependencies: [],
-			external: [],
-		};
-		expect(watcher.markReaders(new Map(), [gone])).toEqual([]);
 		watcher.close();
 	});
 

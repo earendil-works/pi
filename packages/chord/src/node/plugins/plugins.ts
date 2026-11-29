@@ -54,11 +54,6 @@ export type PluginsOptions = {
 	readonly base?: readonly string[];
 	/** Where the app serves browser builds' assets: the URL prefix their imports evaluate to. */
 	readonly publicPath?: string;
-	/**
-	 * The entries plugins import from each other by package name (`["kind"]`: `@acme/polls/kind` is the loaded plugin
-	 * `@acme/polls`'s `kind.ts`, in any root), inlined as copies: an edit of one dirties its importers. None by default.
-	 */
-	readonly shared?: readonly string[];
 	/** How `installDependencies` runs npm. */
 	readonly install?: InstallOptions;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
@@ -113,8 +108,8 @@ export interface Plugins {
 	/**
 	 * Builds every facet of `names` (and of plugins discovered since the last build; discovery runs again first when
 	 * the plugin set changed, or when a named plugin is unknown to it or its files are gone before the watcher said
-	 * so): plain data. It changes no current set: a rollout ships it. A plugin whose last build read a file of a plugin
-	 * no longer discovered is marked dirty and built too: it fails naming the missing plugin and keeps its loaded facet.
+	 * so): plain data. It changes no current set: a rollout ships it. A plugin whose last build copied a file of a plugin
+	 * no longer discovered is marked dirty and built too: it fails naming the file and keeps its loaded facet.
 	 */
 	build(names: readonly string[], context: Context): Promise<Built>;
 	/**
@@ -243,9 +238,9 @@ class PluginsComponent implements Plugins {
 		if (rediscover) await this.#discover(context);
 		const now = this.#discovery.plugins;
 		const removed = [...before.keys()].filter((name) => !now.some((plugin) => plugin.name === name));
-		// What a discovery made stale builds again (a package it resolved now another plugin or none, a removed plugin's
-		// file it copied): else it keeps running code the app no longer has, its mark latched until someone named it.
-		const readers = rediscover ? this.#watcher.markReaders(before, now) : [];
+		// What copied a file of a removed plugin builds again: else it keeps running code the app no longer has, its mark
+		// latched until someone named it.
+		const readers = rediscover ? this.#watcher.markReaders(before.values(), now) : [];
 		// A plugin whose files moved (a single file became a directory, a facet file came or went) is built again too.
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
@@ -491,10 +486,11 @@ class PluginsComponent implements Plugins {
 	/**
 	 * Builds `plugin`'s facet of `kind`. While it is the latest build started of that facet (D122), it is kept as the
 	 * latest and the watcher learns what it used; built against a discovery that changed meanwhile, it is marked dirty
-	 * when a package it resolved now resolves elsewhere. A superseded or forgotten build only returns its result.
+	 * when it copied a file of a plugin that discovery no longer has. A superseded or forgotten build only returns its
+	 * result.
 	 */
 	async #buildOne(plugin: Plugin, kind: string, context: Context): Promise<BuiltFacet> {
-		const { kinds, publicPath, api, shared } = this.#options;
+		const { kinds, publicPath, api } = this.#options;
 		// Discovery finds facet files of the app's kinds only.
 		const { platform, hostPackages } = kinds[kind]!;
 		const options = {
@@ -504,7 +500,6 @@ class PluginsComponent implements Plugins {
 			plugins: this.#discovery.plugins,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
-			...(shared === undefined ? {} : { shared }),
 		} as const;
 		const key = facetKey(plugin.name, kind);
 		const build = ++this.#builds;
@@ -520,9 +515,9 @@ class PluginsComponent implements Plugins {
 			if (latest && built !== undefined) this.#built.set(key, built);
 		}
 		if (this.#latest.get(key) === build && discovery !== this.#discovery) {
-			// A discovery ran while it built: what it resolved may be stale already (a plugin appeared over its package).
-			const before = new Map(discovery.plugins.map((each) => [each.name, each]));
-			this.#watcher.markReaders(before, this.#discovery.plugins);
+			// A discovery ran while it built: a plugin it copied a file of may be gone already (`build`'s own check ran
+			// before this build said what it used).
+			this.#watcher.markReaders(discovery.plugins, this.#discovery.plugins);
 		}
 		return built;
 	}

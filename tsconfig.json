@@ -36,7 +36,6 @@
 			"@board/app/*": ["./packages/chord/test/examples/56-web/app/*.ts"],
 			"@chat/app/*": ["./packages/chord/test/examples/59-chat/app/*.ts"],
 			"@tally/app/*": ["./packages/chord/test/examples/62-telemetry/app/*.ts"],
-			"@example/polls/*": ["./packages/chord/test/examples/81-shared-kind/app/polls/*.ts"],
 			"@earendil-works/pi-telemetry": ["./packages/telemetry/src/index.ts"],
 			"@earendil-works/pi-telemetry/testing": ["./packages/telemetry/src/testing/index.ts"],
 			"@earendil-works/pi-telemetry/render": ["./packages/telemetry/src/render.ts"],

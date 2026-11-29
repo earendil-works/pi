@@ -1,14 +1,14 @@
 // The watcher and its marks (slice 7c §5, slice 12 §4): `fs.watch` on every directory of the plugin roots and the app's
 // base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed and
-// never applies it. A changed file dirties every plugin whose facets used it (read, copied, or probed as a shared
-// entry's candidate; changes during a build are matched against what it then says it used), whose directory contains
-// it or which is a single-file plugin of it; a changed `package.json` asks for an install (and for its metadata to be
-// read again); a plugin directory, a facet file or a single-file plugin's file added or removed asks for discovery
-// again, after which the builds a discovery made stale are marked (`markReaders`: a package now another plugin or none,
-// a file of a plugin gone). Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly
-// while a file differs from what a running base artifact read (its bytes' hash: the server's own code hashed at start,
-// each base bundle's record), is gone, or is a source file new in a base directory; checked once when its watch starts
-// and again at each event, the reads of one path in order. The marks are a JSON watchable; each plugin mark records the
+// never applies it. A changed file dirties every plugin whose facets used it (read or copied; changes during a build
+// are matched against what it then says it used; a directory removed or replaced dirties what was used beneath it),
+// whose directory contains it or which is a single-file plugin of it; a changed `package.json` asks for an install (and
+// for its metadata to be read again); a plugin directory, a facet file or a single-file plugin's file added or removed
+// asks for discovery again, after which the builds that copied a file of a plugin directory gone are marked
+// (`markReaders`). Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly while a file
+// differs from what a running base artifact read (its bytes' hash: the server's own code hashed at start, each base
+// bundle's record), is gone, or is a source file new in a base directory; checked once when its watch starts and again
+// at each event, the reads of one path in order. The marks are a JSON watchable; each plugin mark records the
 // generation of its latest change (generations only increase), so a change during a build keeps its mark, however
 // late an older build's rollout clears.
 
@@ -112,10 +112,8 @@ export class PluginWatcher extends Source {
 	/** The latest change of a known plugin's `package.json` since the last discovery (0: none). */
 	#manifest = 0;
 	#discovery: Discovery = { plugins: [], problems: [] };
-	/** What each built facet's last successful build used, by `facetKey`. */
-	readonly #used = new Map<string, Used>();
-	/** The facets whose last build resolved a package by the shared rule, by package name (keys of `#used`). */
-	readonly #byPackage = new Map<string, Set<string>>();
+	/** The files each built facet's last successful build used (its inputs and copies), by `facetKey`. */
+	readonly #used = new Map<string, { readonly plugin: string; readonly files: ReadonlySet<string> }>();
 	/** The start of each build under way (`building` to `built`), oldest first: changes since the oldest are kept. */
 	readonly #starts: number[] = [];
 	/** The plugin files changed since the oldest build under way started, oldest first, with each change's generation. */
@@ -169,7 +167,7 @@ export class PluginWatcher extends Source {
 		}
 		// A facet no longer discovered (its plugin gone, or only its file): what its builds used no longer dirties anything.
 		const facets = facetKeys(discovery);
-		for (const key of this.#used.keys()) if (!facets.has(key)) this.#forget(key);
+		for (const key of this.#used.keys()) if (!facets.has(key)) this.#used.delete(key);
 		this.#discovery = discovery;
 		if (this.#set === seen.set) this.#set = 0;
 		if (this.#manifest === seen.manifest) this.#manifest = 0;
@@ -201,10 +199,9 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * The build that started at `since` ended with `built` (`undefined`: it threw, or a newer build of its facet
-	 * started, or its plugin was forgotten): a script's files (inputs, copies, probed paths) and resolved packages
-	 * replace its facet's, and a change of one of its files since it started dirties its plugin at that change's
-	 * generation; a failed build keeps the last successful one's record and marks its plugin dirty. The changes no build
-	 * under way can still need go.
+	 * started, or its plugin was forgotten): a script's files (inputs and copies) replace its facet's, and a change of
+	 * one of its files since it started dirties its plugin at that change's generation; a failed build keeps the last
+	 * successful one's record and marks its plugin dirty. The changes no build under way can still need go.
 	 */
 	built(built: BuiltFacet | undefined, since: number): void {
 		// A failed build holds a retry mark until an apply ships a successful one, also a new plugin's first (D122).
@@ -213,7 +210,8 @@ export class PluginWatcher extends Source {
 			this.#changed();
 		}
 		if (built?.kind === "script") {
-			const files = this.#record(built);
+			const files = new Set([...built.inputs.map(({ file }) => file), ...built.copied]);
+			this.#used.set(facetKey(built.plugin, built.facet), { plugin: built.plugin, files });
 			let changed = false;
 			for (const change of this.#pending) {
 				const { generation } = change;
@@ -231,69 +229,28 @@ export class PluginWatcher extends Source {
 		this.#pending.splice(0, kept);
 	}
 
-	/** Records what script `built` used (replacing its facet's record and package index entries); returns its files. */
-	#record(built: Extract<BuiltFacet, { readonly kind: "script" }>): ReadonlySet<string> {
-		const key = facetKey(built.plugin, built.facet);
-		const files = new Set([...built.inputs.map(({ file }) => file), ...built.copied, ...built.probed]);
-		this.#forget(key);
-		this.#used.set(key, {
-			plugin: built.plugin,
-			files,
-			resolved: new Map(built.resolved.map(({ name, dir }) => [name, dir])),
-		});
-		for (const { name } of built.resolved) {
-			let keys = this.#byPackage.get(name);
-			if (keys === undefined) {
-				keys = new Set();
-				this.#byPackage.set(name, keys);
-			}
-			keys.add(key);
-		}
-		return files;
-	}
-
 	/**
-	 * After a discovery, marks dirty and returns the plugins whose last successful build is stale because of it: a
-	 * package it resolved by the shared rule is now another loaded plugin or none (one appeared over its npm package,
-	 * another root's won, it went), or it read a file of a plugin directory no longer discovered (a copied contract).
-	 * `before` is the previous discovery by name.
+	 * After a discovery, marks dirty and returns the plugins whose last successful build copied a file of a plugin
+	 * directory `before` had and `now` has not (a contract copied by relative path, its plugin gone): their code is no
+	 * longer the app's. A single-file plugin has no directory of its own.
 	 */
-	markReaders(before: ReadonlyMap<string, Plugin>, now: readonly Plugin[]): string[] {
-		const readers = new Set<string>();
-		this.#packageReaders(before, new Map(now.map((plugin) => [plugin.name, plugin])), readers);
+	markReaders(before: Iterable<Plugin>, now: readonly Plugin[]): string[] {
 		const dirs = new Set(now.map(directoryOf));
 		const gone: string[] = [];
-		for (const plugin of before.values()) {
+		for (const plugin of before) {
 			const dir = directoryOf(plugin);
 			if (dir !== undefined && !dirs.has(dir)) gone.push(dir);
 		}
+		if (gone.length === 0) return [];
 		// Only when a plugin directory went: a walk of what every facet read.
-		if (gone.length > 0) {
-			for (const { plugin, files } of this.#used.values()) {
-				if (!readers.has(plugin) && readsIn(files, gone)) readers.add(plugin);
-			}
-		}
+		const readers = new Set<string>();
+		for (const { plugin, files } of this.#used.values()) if (readsIn(files, gone)) readers.add(plugin);
 		if (readers.size > 0) {
 			const generation = this.#generation++;
 			for (const name of readers) this.#dirty.set(name, generation);
 			this.#changed();
 		}
 		return [...readers].sort();
-	}
-
-	/**
-	 * Adds to `readers` the plugins that resolved a package whose loaded directory plugin differs between `before` and
-	 * `now` (by name) to something else than it is now: through the package index, never a walk of every build.
-	 */
-	#packageReaders(before: ReadonlyMap<string, Plugin>, now: ReadonlyMap<string, Plugin>, readers: Set<string>): void {
-		for (const name of new Set([...before.keys(), ...now.keys()])) {
-			const dir = directoryOf(now.get(name));
-			if (directoryOf(before.get(name)) === dir) continue;
-			for (const key of this.#byPackage.get(name) ?? []) {
-				const used = this.#used.get(key)!;
-				if (used.resolved.get(name) !== dir) readers.add(used.plugin);
-			}
-		}
 	}
 
 	/** Gives each of `names` a retry mark unless it has one already (a newer mark is kept). */
@@ -479,18 +436,6 @@ export class PluginWatcher extends Source {
 		}
 		for (const { plugin: user, files } of this.#used.values()) if (files.has(path)) this.#dirty.set(user, generation);
 		if (this.#starts.length > 0) this.#pending.push({ kind: "file", path, generation });
-	}
-
-	/** Drops facet `key`'s record of what it used, and its entries in the package index. */
-	#forget(key: string): void {
-		const used = this.#used.get(key);
-		if (used === undefined) return;
-		this.#used.delete(key);
-		for (const name of used.resolved.keys()) {
-			const keys = this.#byPackage.get(name)!;
-			keys.delete(key);
-			if (keys.size === 0) this.#byPackage.delete(name);
-		}
 	}
 
 	/** Whether `file` (at a plugin's top) is named as a facet file of one of the app's kinds. */
@@ -698,14 +643,6 @@ export class PluginWatcher extends Source {
 		});
 	}
 }
-
-/** What a facet's last successful build used: the files whose change dirties it, the packages it resolved. */
-type Used = {
-	readonly plugin: string;
-	readonly files: ReadonlySet<string>;
-	/** The directory of the loaded plugin each package resolved by the shared rule took, by name (`undefined`: none). */
-	readonly resolved: ReadonlyMap<string, string | undefined>;
-};
 
 /** A change of a plugin file at `path`, or of everything beneath the directory at `path`, at `generation`. */
 type Change = { readonly kind: "file" | "beneath"; readonly path: string; readonly generation: number };

@@ -6,14 +6,7 @@
 
 export { esbuildBuild } from "../esbuild.ts";
 export type { BaseInputs } from "./base-inputs.ts";
-export {
-	type AppApi,
-	type BuildInput,
-	type BuildOptions,
-	type BuiltFacet,
-	buildFacet,
-	type PackageResolution,
-} from "./build.ts";
+export { type AppApi, type BuildInput, type BuildOptions, type BuiltFacet, buildFacet } from "./build.ts";
 export {
 	type Discovery,
 	type DiscoveryOptions,
