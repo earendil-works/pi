@@ -26,7 +26,7 @@ import { MAX_SOCKET_PATH_BYTES } from "../src/local-socket.ts";
 let home: string;
 
 before(async () => {
-	home = await realpath(await mkdtemp(join(tmpdir(), "p3-files-")));
+	home = await realpath(await mkdtemp(join(tmpdir(), "p4-files-")));
 	process.env.HOME = home;
 });
 
@@ -40,9 +40,9 @@ async function modeOf(path: string): Promise<number> {
 }
 
 describe("a Pi", () => {
-	it("is the default one in ~/.pi/p3/default, a named one beside it, or any directory", () => {
-		assert.equal(dataDirOf({}), join(home, ".pi", "p3", "default"));
-		assert.equal(dataDirOf({ pi: "work" }), join(home, ".pi", "p3", "work"));
+	it("is the default one in ~/.pi/p4/default, a named one beside it, or any directory", () => {
+		assert.equal(dataDirOf({}), join(home, ".pi", "p4", "default"));
+		assert.equal(dataDirOf({ pi: "work" }), join(home, ".pi", "p4", "work"));
 		assert.equal(dataDirOf({ dir: "/somewhere/else" }), "/somewhere/else");
 		assert.equal(dataDirOf({ dir: "relative" }), join(process.cwd(), "relative"));
 	});
@@ -54,8 +54,8 @@ describe("a Pi", () => {
 		}
 	});
 
-	it("are listed by name: the directories of ~/.pi/p3 that can name one", async () => {
-		const root = join(home, ".pi", "p3");
+	it("are listed by name: the directories of ~/.pi/p4 that can name one", async () => {
+		const root = join(home, ".pi", "p4");
 		for (const name of ["work", "b", "Not A Name"]) await mkdir(join(root, name), { recursive: true });
 		await writeFile(join(root, "file"), "");
 		const names = (await pis()).map(({ name, dataDir }) => [name, dataDir]);
@@ -68,11 +68,11 @@ describe("a Pi", () => {
 		);
 	});
 
-	it("takes 8789 at its first start when it is the default one, else a free one, then keeps its own", async () => {
+	it("takes 8799 at its first start when it is the default one, else a free one, then keeps its own", async () => {
 		const defaultDir = await openDataDir(dataDirOf({}));
 		const work = await openDataDir(dataDirOf({ pi: "work" }));
-		assert.equal(DEFAULT_PORT, 8789);
-		assert.deepEqual(await keptPort(defaultDir), { port: 8789, kept: false });
+		assert.equal(DEFAULT_PORT, 8799);
+		assert.deepEqual(await keptPort(defaultDir), { port: 8799, kept: false });
 		assert.deepEqual(await keptPort(work), { port: 0, kept: false });
 		await keepPort(work, 41_000);
 		assert.deepEqual(await keptPort(work), { port: 41_000, kept: true });
@@ -81,12 +81,12 @@ describe("a Pi", () => {
 	// Opus (N1) and Fable (S10), review round 2: with `HOME` reached through a link, the default Pi was not known
 	// and took a free port at its first start, kept for ever.
 	it("is the default one by its real path, also when HOME is a link", async () => {
-		const linked = join(await realpath(await mkdtemp(join(tmpdir(), "p3-link-"))), "home");
+		const linked = join(await realpath(await mkdtemp(join(tmpdir(), "p4-link-"))), "home");
 		await symlink(home, linked);
 		process.env.HOME = linked;
 		try {
 			const dataDir = await openDataDir(dataDirOf({}));
-			assert.equal(dataDir, join(home, ".pi", "p3", "default"));
+			assert.equal(dataDir, join(home, ".pi", "p4", "default"));
 			assert.deepEqual(await keptPort(dataDir), { port: DEFAULT_PORT, kept: false });
 		} finally {
 			process.env.HOME = home;
@@ -119,11 +119,11 @@ describe("a data directory", () => {
 
 	// Opus, review round 2 (B1, M10).
 	it("refuses the home directory, a file system's root and another user's directory, also through a link", async () => {
-		await assert.rejects(openDataDir(home), /must be a directory of p3's own/);
-		await assert.rejects(openDataDir("/"), /must be a directory of p3's own/);
+		await assert.rejects(openDataDir(home), /must be a directory of p4's own/);
+		await assert.rejects(openDataDir("/"), /must be a directory of p4's own/);
 		const link = join(home, "home-link");
 		await symlink(home, link);
-		await assert.rejects(openDataDir(link), /must be a directory of p3's own/);
+		await assert.rejects(openDataDir(link), /must be a directory of p4's own/);
 		if (process.getuid?.() !== 0) await assert.rejects(openDataDir("/usr"), /belongs to another user/);
 	});
 
@@ -156,7 +156,7 @@ describe("a data directory", () => {
 		assert.equal(await existingDataDir(path), path);
 		await chmod(path, 0o755);
 		await assert.rejects(existingDataDir(path), /is not private \(mode 755/);
-		await assert.rejects(existingDataDir(home), /must be a directory of p3's own/);
+		await assert.rejects(existingDataDir(home), /must be a directory of p4's own/);
 		if (process.getuid?.() !== 0) await assert.rejects(existingDataDir("/usr"), /belongs to another user/);
 	});
 });

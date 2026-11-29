@@ -1,8 +1,8 @@
 // The probe on a session's worker (see `contract.ts`): a plugin under test of the end-to-end tests (`testServer`'s
-// `plugins`), of a root of its own, so it reaches the sessions plugin's contracts through p3's API as a third party's.
+// `plugins`), of a root of its own, so it reaches the sessions plugin's contracts through p4's API as a third party's.
 
-import { admitOwner, constant, contribute, defineFacet, SessionFacts, type Writable } from "@earendil-works/p3/v1";
-import { WorkerBusy, WorkerRuntime } from "@earendil-works/p3/v1/worker";
+import { admitOwner, constant, contribute, defineFacet, SessionFacts, type Writable } from "@earendil-works/p4/v1";
+import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { Probe } from "./contract.ts";
 
 export default defineFacet((host) => {

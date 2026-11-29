@@ -1,4 +1,4 @@
-// The p3 server's bootstrap: everything that must exist before plugins can load, and nothing else. The data
+// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else. The data
 // directory's socket (`server.sock`, `local-socket.ts`) is taken first: it is the server's lock, and it answers the
 // command (what the server is, with its workers' pids, and the plugins' `ServerCommands`). Then the store, the host,
 // Chord's HTTP and plugins components, the route to session workers, the base's registries and the runner it uses (the
@@ -41,9 +41,9 @@ import {
 } from "@earendil-works/chord/http";
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
-import * as v1 from "@earendil-works/p3/v1";
-import { MyAnswer, reportError, Server, Session, SessionKind, until } from "@earendil-works/p3/v1";
-import * as v1server from "@earendil-works/p3/v1/server";
+import * as v1 from "@earendil-works/p4/v1";
+import { MyAnswer, reportError, Server, Session, SessionKind, until } from "@earendil-works/p4/v1";
+import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
@@ -54,8 +54,8 @@ import {
 	WorkerRunners,
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
-} from "@earendil-works/p3/v1/server";
-import { API, callerKey, KINDS, type P3Principal, SERVER, workerPrincipal } from "./app.ts";
+} from "@earendil-works/p4/v1/server";
+import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -63,9 +63,9 @@ import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "
 /** What the server's start takes. */
 export type ServerOptions = {
 	readonly dataDir: string;
-	/** Where sessions work by default (`<workRoot>/<Pi's id>/<session id>`); `~/p3-work` unless given. */
+	/** Where sessions work by default (`<workRoot>/<Pi's id>/<session id>`); `~/p4-work` unless given. */
 	readonly workRoot?: string;
-	/** The plugin roots: p3's built-in one first (`required`: a plugin of it failing fails the start). */
+	/** The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start). */
 	readonly roots: readonly { readonly path: string; readonly required: boolean }[];
 	/** Where it listens: `127.0.0.1` and this port (0: a free one). */
 	readonly port: number;
@@ -75,10 +75,10 @@ export type ServerOptions = {
 	readonly workerIdleMs?: number;
 	/** Where the providers' types request their model catalogs; left out: nowhere. */
 	readonly catalogBaseUrl?: string;
-	/** p3's version, for the command's `status`. */
+	/** p4's version, for the command's `status`. */
 	readonly version: string;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
-	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P3Principal> }[];
+	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P4Principal> }[];
 	/**
 	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), or a failed store (`failed`: close,
 	 * exit non-zero, so a supervisor starts it again). Also asked while the server starts.
@@ -119,7 +119,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	const dataDir = await openDataDir(options.dataDir);
 	const answering: Answering = { status: { kind: "starting" }, host: undefined, runner: undefined };
 	const taken = await takeSocket(serverSocket(dataDir), context, (request) => answer(request, answering, context));
-	if (taken.kind === "held") throw new Error(`p3: another server runs on ${dataDir}`);
+	if (taken.kind === "held") throw new Error(`p4: another server runs on ${dataDir}`);
 	const closers: ((context: Context) => Promise<void> | void)[] = [() => taken.socket.release()];
 	let closing: Promise<void> | undefined;
 	const close = (ctx: Context): Promise<void> => {
@@ -137,7 +137,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const unheard = Promise.withResolvers<never>();
 		unheard.promise.catch(() => {});
 		let starting = true;
-		const host = createHost<P3Principal>({
+		const host = createHost<P4Principal>({
 			address: Server(),
 			principal: SERVER,
 			store,
@@ -223,7 +223,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			dataDir,
-			workRoot: options.workRoot ?? join(homedir(), "p3-work"),
+			workRoot: options.workRoot ?? join(homedir(), "p4-work"),
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,
 			store,
@@ -242,9 +242,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "chord.web", facet: web.facet },
 			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
 			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
-			{ name: "chord.locale.choice", facet: localeChoiceFacet<P3Principal>() },
-			{ name: "p3.page", facet: pageFacet(await elanorAssets()) },
-			{ name: "p3.server", facet: serverCoreFacet(runtime) },
+			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
+			{ name: "p4.page", facet: pageFacet(await elanorAssets()) },
+			{ name: "p4.server", facet: serverCoreFacet(runtime) },
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
@@ -268,7 +268,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 function listenFailed(address: ListenAddress, cause: unknown): Error {
 	const code = (cause as NodeJS.ErrnoException | undefined)?.code;
 	const why = code === "EADDRINUSE" ? "the port is in use" : cause instanceof Error ? cause.message : String(cause);
-	return new Error(`p3: cannot listen on ${address.host}:${address.port}: ${why}`, { cause });
+	return new Error(`p4: cannot listen on ${address.host}:${address.port}: ${why}`, { cause });
 }
 
 /**
@@ -303,7 +303,7 @@ export type UsedRunner = {
 	now(context: Context): Promise<WorkerRunner | undefined>;
 	/**
 	 * The composed runner now, else the last one composed: a runner withdrawn by a reload of its plugin still stops its
-	 * workers, and the status names them (`p3 stop` kills them when the server does not stop).
+	 * workers, and the status names them (`p4 stop` kills them when the server does not stop).
 	 */
 	last(context: Context): Promise<WorkerRunner | undefined>;
 	/** The composed runner now, or once a runner is contributed; `context`'s abort rejects. */
@@ -318,7 +318,7 @@ type RunnerRegistries = readonly [RegistryValue<WorkerRunner | undefined>, Regis
  * object from one start to the next. The registries are read in `context` (the server's), at the first use. Exported
  * for the base's tests.
  */
-export function usedRunner(host: Host<P3Principal>, context: Context): UsedRunner {
+export function usedRunner(host: Host<P4Principal>, context: Context): UsedRunner {
 	const read = registriesOf(host, context);
 	let composed:
 		| { readonly runner: WorkerRunner; readonly wraps: readonly WorkerRunnerWrap[]; readonly value: WorkerRunner }
@@ -350,7 +350,7 @@ export function usedRunner(host: Host<P3Principal>, context: Context): UsedRunne
  * The registries of the used runner on `host`, read in `context` at the first call and kept (each caller waits in its
  * own context): `host.registry` refuses once the host closes, and the status still names the workers then.
  */
-function registriesOf(host: Host<P3Principal>, context: Context): (caller: Context) => Promise<RunnerRegistries> {
+function registriesOf(host: Host<P4Principal>, context: Context): (caller: Context) => Promise<RunnerRegistries> {
 	let registries: Promise<RunnerRegistries> | undefined;
 	return (caller) => {
 		if (registries === undefined) {
@@ -379,7 +379,7 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 			failed.push(error);
 		}
 	}
-	if (failed.length > 0) throw new AggregateError(failed, "p3: the server's close failed");
+	if (failed.length > 0) throw new AggregateError(failed, "p4: the server's close failed");
 }
 
 /**
@@ -391,7 +391,7 @@ type Answering = {
 	status:
 		| { readonly kind: "starting" }
 		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: number };
-	host: Host<P3Principal> | undefined;
+	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 };
 
@@ -402,7 +402,7 @@ async function answer(request: unknown, answering: Answering, context: Context):
 		readonly kind?: unknown;
 		readonly name?: unknown;
 	};
-	// Asked at each status: `p3 stop` kills the workers by the pids it gets right before.
+	// Asked at each status: `p4 stop` kills the workers by the pids it gets right before.
 	const status = async (): Promise<ServerStatus> => {
 		const own = { pid: process.pid, workers: (await answering.runner?.last(context))?.pids() ?? [] };
 		return answering.status.kind === "starting" ? { kind: "starting", ...own } : { ...answering.status, ...own };
@@ -417,7 +417,7 @@ async function answer(request: unknown, answering: Answering, context: Context):
 }
 
 /** The API's modules the server evaluates its plugins' server facets with: this process's instances, by specifier. */
-export const SERVER_MODULES = { "@earendil-works/p3/v1": v1, "@earendil-works/p3/v1/server": v1server };
+export const SERVER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/server": v1server };
 
 /**
  * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by
@@ -425,8 +425,8 @@ export const SERVER_MODULES = { "@earendil-works/p3/v1": v1, "@earendil-works/p3
  * called, in plugin order) and `ServerCommands` (each name's first command by plugin name; a second one of a name is
  * reported as a conflict).
  */
-export function serverCoreFacet(runtime: ServerRuntime): Facet<P3Principal> {
-	return defineFacet<P3Principal>((host) => {
+export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
+	return defineFacet<P4Principal>((host) => {
 		host.serve(ServerRuntime, { compose: () => runtime });
 		host.serve(WorkerRunners, {
 			compose: ([first, ...others], { report }) => {
@@ -483,7 +483,7 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 	try {
 		return run();
 	} catch (error) {
-		reportError(`p3: ${plugin}'s link hook`, error, BACKGROUND_CONTEXT);
+		reportError(`p4: ${plugin}'s link hook`, error, BACKGROUND_CONTEXT);
 		return undefined;
 	}
 }
@@ -493,7 +493,7 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
  * gives them anything, as the things plugin answers it live (`MyAnswer` on the session's own thing): no worker starts
  * for a caller who would be denied, and one who loses it is cut off. A worker never reaches another session's worker.
  */
-export function admitRoute(principal: P3Principal, address: Address<typeof Session>, self: AdmitSelf) {
+export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
 	if (principal.kind === "worker") return constant(deny("a worker reaches no other session's worker"));
 	const session = address.params.id;
 	const mine = self.get(MyAnswer, { workspace: session, thing: session, caller: callerKey(principal) });
@@ -523,7 +523,7 @@ function pageHtml(nonce: string, assets: PageAssets): string {
 	].join("\n");
 }
 
-/** The stylesheets every page of p3 links before its own: Elanor's fonts and the `pi` brand's tokens. */
+/** The stylesheets every page of p4 links before its own: Elanor's fonts and the `pi` brand's tokens. */
 export const ELANOR_STYLESHEETS = ["/fonts/elanor/mallos-serif.css", "/fonts/elanor/commit-mono.css", "/tokens.css"];
 
 /** The content types of Elanor's files the server serves. */
@@ -557,11 +557,11 @@ export async function elanorAssets(): Promise<ReadonlyMap<string, { readonly mim
 }
 
 /** The base's page facet: Elanor's files (`elanorAssets`) as public routes. */
-function pageFacet(assets: Awaited<ReturnType<typeof elanorAssets>>): Facet<P3Principal> {
-	return defineFacet<P3Principal>((_host, self) => self.contribute(Http, { routes: assetRoutes(assets) }));
+function pageFacet(assets: Awaited<ReturnType<typeof elanorAssets>>): Facet<P4Principal> {
+	return defineFacet<P4Principal>((_host, self) => self.contribute(Http, { routes: assetRoutes(assets) }));
 }
 
-/** `assets` as public `GET` routes, cached for a day (they change only with an update of p3). */
+/** `assets` as public `GET` routes, cached for a day (they change only with an update of p4). */
 function assetRoutes(assets: ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>) {
 	const routes: Record<string, { readonly public: true; readonly handler: () => Promise<HttpResponse> }> = {};
 	for (const [path, { mime, bytes }] of assets) {

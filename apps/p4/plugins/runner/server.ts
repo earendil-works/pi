@@ -2,8 +2,8 @@
 // lifetime is a native of its object, so its end (a reload of this plugin, the server's close) closes the runner and
 // stops every worker, and a successor's runner is contributed only after that close finished.
 
-import { contribute, defineFacet } from "@earendil-works/p3/v1";
-import { ServerRuntime, WorkerRunners } from "@earendil-works/p3/v1/server";
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { LocalRunner } from "./local-runner.ts";
 
 export default defineFacet((host) => {

@@ -12,12 +12,12 @@ import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@ear
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import { processLock } from "@earendil-works/chord/workers/child";
-import * as v1 from "@earendil-works/p3/v1";
-import { reportError, Session } from "@earendil-works/p3/v1";
-import * as v1worker from "@earendil-works/p3/v1/worker";
-import { WorkerBusy, WorkerRuntime } from "@earendil-works/p3/v1/worker";
+import * as v1 from "@earendil-works/p4/v1";
+import { reportError, Session } from "@earendil-works/p4/v1";
+import * as v1worker from "@earendil-works/p4/v1/worker";
+import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
-import { type P3Principal, SERVER, workerPrincipal } from "./app.ts";
+import { type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
@@ -47,7 +47,7 @@ function runWorker(): void {
 		if (stopping) return false;
 		stopping = true;
 		setTimeout(() => {
-			reportError("p3 worker", new Error(`its close did not finish within ${FORCED_EXIT_MS / 1000} s`), context);
+			reportError("p4 worker", new Error(`its close did not finish within ${FORCED_EXIT_MS / 1000} s`), context);
 			process.exit(1);
 		}, FORCED_EXIT_MS).unref();
 		return true;
@@ -62,7 +62,7 @@ function runWorker(): void {
 				failed.push(error);
 			}
 		}
-		if (failed.length > 0) reportError("p3 worker: its close failed", failed, context);
+		if (failed.length > 0) reportError("p4 worker: its close failed", failed, context);
 		process.exit(failed.length === 0 ? 0 : 1);
 	};
 	/** Stops the worker (`shutdown`, a disconnect, a signal). */
@@ -86,7 +86,7 @@ function runWorker(): void {
 			started.host,
 			{
 				kind: "worker",
-				core: [{ name: "p3.worker", facet: workerCoreFacet(started) }],
+				core: [{ name: "p4.worker", facet: workerCoreFacet(started) }],
 				scripts: message.scripts,
 				modules: WORKER_MODULES,
 			},
@@ -126,11 +126,11 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// The store's outbox keeps its persisted setting: the backup plugin switches it (`store.setOutbox`) as backup is
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
-	const host = createHost<P3Principal>({
+	const host = createHost<P4Principal>({
 		address: Session({ id: message.session }),
 		principal: workerPrincipal(message.session),
 		store,
-		onError: (error) => reportError(`p3 worker ${message.session}`, error, context),
+		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);
 	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, close };
@@ -138,7 +138,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 
 /** An error nothing handles: printed (the server's log gets it), and the worker exits 1. */
 function fatal(error: unknown): void {
-	reportError("p3 worker: fatal", error, context);
+	reportError("p4 worker: fatal", error, context);
 	process.exit(1);
 }
 
@@ -146,11 +146,11 @@ function fatal(error: unknown): void {
  * The API's modules a session worker evaluates its plugins' worker facets with: this process's instances, by
  * specifier; never the server's module, which holds the HTTP stack.
  */
-export const WORKER_MODULES = { "@earendil-works/p3/v1": v1, "@earendil-works/p3/v1/worker": v1worker };
+export const WORKER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/worker": v1worker };
 
 /** The base's facet on a worker: it serves `WorkerRuntime` (the process values) and `WorkerBusy` (the counts' sum). */
-export function workerCoreFacet(runtime: WorkerRuntime): Facet<P3Principal> {
-	return defineFacet<P3Principal>((host) => {
+export function workerCoreFacet(runtime: WorkerRuntime): Facet<P4Principal> {
+	return defineFacet<P4Principal>((host) => {
 		host.serve(WorkerRuntime, { compose: () => runtime });
 		host.serve(WorkerBusy, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
 	});

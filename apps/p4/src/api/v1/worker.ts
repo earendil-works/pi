@@ -1,12 +1,12 @@
-// p3's API v1 for worker facets (`@earendil-works/p3/v1/worker`): the worker's process values (`WorkerRuntime`) and
-// what keeps it alive (`WorkerBusy`), both served by the base; the built-in plugins' worker contracts p3 promises; and
-// the parts of Durable and pi-ai worker plugins build on (one instance per worker, the versions p3 ships: a plugin
-// inlines neither). `Harness`, `StoreStorage`, `createRegistry` and `createModels` are for p3's own harness plugin and
+// p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
+// what keeps it alive (`WorkerBusy`), both served by the base; the built-in plugins' worker contracts p4 promises; and
+// the parts of Durable and pi-ai worker plugins build on (one instance per worker, the versions p4 ships: a plugin
+// inlines neither). `Harness`, `StoreStorage`, `createRegistry` and `createModels` are for p4's own harness plugin and
 // outside v1's promise: a plugin gives the agent tools only through a thing (the things plugin's `ThingHarnessParts`).
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
-import type { P3Principal } from "../../app.ts";
+import type { P4Principal } from "../../app.ts";
 
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
@@ -85,7 +85,7 @@ registerLazyBedrockProvider();
 export type WorkerRuntime = {
 	/** The session's id. */
 	readonly session: string;
-	readonly host: Host<P3Principal>;
+	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
 	/** The worker's private directory (its store lives in it). */
 	readonly dir: string;
@@ -99,11 +99,11 @@ export type WorkerRuntime = {
 };
 
 /** The worker's process values (`WorkerRuntime`), served by the base. */
-export const WorkerRuntime = defineRegistry<never, WorkerRuntime>("p3.worker-runtime", { version: 1 });
+export const WorkerRuntime = defineRegistry<never, WorkerRuntime>("p4.worker-runtime", { version: 1 });
 
 /**
  * Work that keeps the worker alive besides holds, calls and jobs: each plugin contributes a count, fixed or a
  * watchable (the harness: 1 while a run is active). The runner's worker facet stops the worker once every count and
  * its host's activity stayed 0 for its idle time. The composed value is the sum.
  */
-export const WorkerBusy = defineRegistry<number, number>("p3.worker-busy", { version: 1 });
+export const WorkerBusy = defineRegistry<number, number>("p4.worker-busy", { version: 1 });

@@ -1,4 +1,4 @@
-// The runner plugin on p3's real server (ERNDL-954, `testServer` of `/v1/testing`), reloaded and asked to stop. Its
+// The runner plugin on p4's real server (ERNDL-954, `testServer` of `/v1/testing`), reloaded and asked to stop. Its
 // built-in plugins are copied into a root of the test's own, so the test edits the runner's server facet and applies it
 // once the edit is marked, as an owner editing a plugin does. The old runner stops every worker, and the sessions
 // plugin's waker starts the workers of the `working` sessions again on the new runner (an unheld session's run, a
@@ -14,9 +14,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p3/v1";
-import { type PluginScript, processLock, ServerRuntime, WorkerRunners } from "@earendil-works/p3/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p3/v1/testing";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { type PluginScript, processLock, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import {
 	alive,
@@ -33,7 +33,7 @@ import {
 import { eventually, within } from "../../../test/until.ts";
 
 /** The runner plugin's name, as its dirty mark names it. */
-const RUNNER = "@earendil-works/p3-runner";
+const RUNNER = "@earendil-works/p4-runner";
 
 /** The worker plugin a test writes (`constantPlugin`) and its contract. */
 const MARKED = "marked";
@@ -60,7 +60,7 @@ afterEach(async () => {
 
 /** Starts a test's server (with the probe) on a new data directory with a copy of the built-in plugins (no tests). */
 async function editableServer(): Promise<EditableServer> {
-	const dataDir = await mkdtemp(join(tmpdir(), "p3-e2e-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "p4-e2e-"));
 	const builtIn = join(dataDir, "builtin");
 	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
 	running = await testServer({ dataDir, builtIn, plugins: [PROBE, FAUX] }, context);
@@ -79,7 +79,7 @@ async function oneSession(t: TestServer) {
  * harness's own report of what Durable does.
  */
 async function workingSession(t: TestServer): Promise<{ readonly id: string; readonly pid: number }> {
-	const folder = await mkdtemp(join(tmpdir(), "p3-e2e-run-"));
+	const folder = await mkdtemp(join(tmpdir(), "p4-e2e-run-"));
 	folders.push(folder);
 	const client = await t.client(context);
 	const id = await gatedSession(t.host, client, "one", folder, context);
@@ -185,7 +185,7 @@ describe("a reload of the runner plugin", () => {
 		const { t } = editable;
 		const { client, id } = await oneSession(t);
 		// The session's lock held (the runner names it): its worker forks and waits for it, before it greets the server.
-		const lock = await processLock(`p3-session:${join(t.dataDir, "workers", id)}`, context);
+		const lock = await processLock(`p4-session:${join(t.dataDir, "workers", id)}`, context);
 		const holding = client.get(Probe, { session: id }, context);
 		holding.catch(() => {});
 		try {

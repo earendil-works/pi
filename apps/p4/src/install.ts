@@ -1,14 +1,14 @@
-// Where p3's own files are. p3 runs from a source checkout (TypeScript, with the condition `source`: development,
+// Where p4's own files are. p4 runs from a source checkout (TypeScript, with the condition `source`: development,
 // the tests) or from its built package (JavaScript: the release). This module lies in one of three places: `src/` of
 // a checkout, `dist/main.js` (the command's bundle), or `dist/src/` (compiled one by one with the API, which
-// `/v1/testing` imports); `filesOf` finds p3's root from each.
+// `/v1/testing` imports); `filesOf` finds p4's root from each.
 
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-/** p3's files. */
+/** p4's files. */
 export type Files = {
-	/** p3's root: `apps/p3` of a checkout, or the installed package. */
+	/** p4's root: `apps/p4` of a checkout, or the installed package. */
 	readonly root: string;
 	/** The built-in plugins root: plugins are source in both layouts (the server builds them when it starts). */
 	readonly plugins: string;
@@ -16,13 +16,13 @@ export type Files = {
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
 	/** The page's entry: the web surface builds the page's base bundle from it (source in both layouts). */
 	readonly web: string;
-	/** Node's arguments that run the `p3` command. */
+	/** Node's arguments that run the `p4` command. */
 	readonly command: readonly string[];
 	/** Node's arguments that run the background server's supervisor (`supervisor.ts`). */
 	readonly supervisor: readonly string[];
 };
 
-/** p3's files as this module finds them from `file`, its own path: a TypeScript file is a source checkout's. */
+/** p4's files as this module finds them from `file`, its own path: a TypeScript file is a source checkout's. */
 export function filesOf(file: string): Files {
 	const dir = dirname(file);
 	const root = basename(dir) === "src" && basename(dirname(dir)) === "dist" ? dirname(dirname(dir)) : dirname(dir);
@@ -42,7 +42,7 @@ export function filesOf(file: string): Files {
 		plugins: join(root, "plugins"),
 		worker: { entry: join(dist, "worker.js"), execArgv: [BUILT_FLAG, ...WORKER_V8_FLAGS] },
 		web: join(root, "src", "web", "page.tsx"),
-		command: [join(dist, "p3.js")],
+		command: [join(dist, "p4.js")],
 		supervisor: [join(dist, "supervisor.js")],
 	};
 }
@@ -81,13 +81,13 @@ export const WORKER = FILES.worker;
 /** The page's entry of this install. */
 export const WEB_ENTRY = FILES.web;
 
-/** Node's arguments that run the `p3` command of this install. */
+/** Node's arguments that run the `p4` command of this install. */
 export const COMMAND = FILES.command;
 
 /** Node's arguments that run the background server's supervisor. */
 export const SUPERVISOR = FILES.supervisor;
 
-/** p3's version: its `package.json`'s. */
+/** p4's version: its `package.json`'s. */
 export function version(): string {
 	return (JSON.parse(readFileSync(join(FILES.root, "package.json"), "utf8")) as { version: string }).version;
 }

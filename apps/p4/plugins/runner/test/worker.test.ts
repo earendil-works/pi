@@ -11,10 +11,10 @@ import {
 	defineFacet,
 	local,
 	method,
-	type P3Principal,
+	type P4Principal,
 	str,
-} from "@earendil-works/p3/v1";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p3/v1/testing";
+} from "@earendil-works/p4/v1";
+import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 
 /** The worker's idle time in the test. */
 const IDLE_MS = 1000;
@@ -47,7 +47,7 @@ async function turns(): Promise<void> {
 }
 
 describe("the runner plugin on a worker", () => {
-	let t: TestedPlugin<P3Principal>;
+	let t: TestedPlugin<P4Principal>;
 	/** How often the worker's `close` was called. */
 	let closes = 0;
 	let entered = Promise.withResolvers<void>();

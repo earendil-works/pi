@@ -1,5 +1,5 @@
-// The `p3` command as a user runs it: launched from source as processes of its own, on a temporary home (a Pi lives
-// in `~/.pi/p3/<name>/`, the default one is `default`), each case with its own Pi. The command asks the server and its
+// The `p4` command as a user runs it: launched from source as processes of its own, on a temporary home (a Pi lives
+// in `~/.pi/p4/<name>/`, the default one is `default`), each case with its own Pi. The command asks the server and its
 // supervisor over their sockets in the data directory; the cases include what a crash leaves behind, a server or a
 // session worker that does not stop (each holder killed right after its own answer), a server or supervisor that does
 // not answer, a stop during a start, the stop's answer on the socket, a held take guard (the supervisor's named in the
@@ -17,7 +17,7 @@ import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { ownerClient } from "@earendil-works/p3/v1/testing";
+import { ownerClient } from "@earendil-works/p4/v1/testing";
 import { SessionWorker } from "../plugins/sessions/contract.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
@@ -26,18 +26,18 @@ import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
 
-/** What `p3` printed and its exit code. */
+/** What `p4` printed and its exit code. */
 type Ran = { readonly code: number; readonly out: string };
 
 /**
- * A temporary home for the case `t`, removed after it with every Pi the case left running stopped: `p3(...args)` runs
- * the command with it, `pids()` reads the default Pi's server, supervisor and worker pids from `p3 status`. Every
+ * A temporary home for the case `t`, removed after it with every Pi the case left running stopped: `p4(...args)` runs
+ * the command with it, `pids()` reads the default Pi's server, supervisor and worker pids from `p4 status`. Every
  * process `pids()` named is killed after the case too, if it is still the same process (its start time): a case that
- * failed (or a mutated server that does not obey `p3 stop`) leaves nothing behind, and no other process is hit.
+ * failed (or a mutated server that does not obey `p4 stop`) leaves nothing behind, and no other process is hit.
  */
 async function homeOf(t: TestContext) {
-	const home = await mkdtemp(join(tmpdir(), "p3-home-"));
-	const p3 = async (...args: string[]): Promise<Ran> => {
+	const home = await mkdtemp(join(tmpdir(), "p4-home-"));
+	const p4 = async (...args: string[]): Promise<Ran> => {
 		try {
 			const env = offline({ ...process.env, HOME: home });
 			const { stdout } = await run(process.execPath, [...COMMAND, ...args], { env, timeout: 60_000 });
@@ -50,8 +50,8 @@ async function homeOf(t: TestContext) {
 	/** Each process `pids()` named, by pid, with its start time then. */
 	const seen = new Map<number, string>();
 	t.after(async () => {
-		await p3("stop", "--wait", "1");
-		await p3("stop", "--pi", "two", "--wait", "1");
+		await p4("stop", "--wait", "1");
+		await p4("stop", "--pi", "two", "--wait", "1");
 		for (const [pid, started] of seen) {
 			if ((await startOf(pid)) !== started) continue;
 			process.kill(pid, "SIGCONT");
@@ -60,7 +60,7 @@ async function homeOf(t: TestContext) {
 		await rm(home, { recursive: true, force: true });
 	});
 	const pids = async () => {
-		const { out } = await p3("status");
+		const { out } = await p4("status");
 		const pid = /^\s+pid\s+(\d+)$/m.exec(out)?.[1];
 		assert.ok(pid !== undefined, out);
 		const supervisor = /^\s+supervisor\s+(\d+)$/m.exec(out)?.[1];
@@ -76,10 +76,10 @@ async function homeOf(t: TestContext) {
 		}
 		return found;
 	};
-	return { home, p3, pids, env: offline({ ...process.env, HOME: home }), dataDir: join(home, ".pi", "p3", "default") };
+	return { home, p4, pids, env: offline({ ...process.env, HOME: home }), dataDir: join(home, ".pi", "p4", "default") };
 }
 
-/** A foreground `p3 server` on the default Pi of `home`, killed after the case `t` (continued first if stopped). */
+/** A foreground `p4 server` on the default Pi of `home`, killed after the case `t` (continued first if stopped). */
 async function foreground(t: TestContext, home: { readonly env: NodeJS.ProcessEnv; readonly dataDir: string }) {
 	const launched = await launch(COMMAND, home.dataDir, home.env);
 	t.after(() => {
@@ -90,7 +90,7 @@ async function foreground(t: TestContext, home: { readonly env: NodeJS.ProcessEn
 }
 
 /**
- * Runs a supervisor whose server's first start crashes after it listened (the next ones run until a `SIGTERM`, as p3's
+ * Runs a supervisor whose server's first start crashes after it listened (the next ones run until a `SIGTERM`, as p4's
  * server does), asks it to stop once its log matches `seen`, and checks the end state whichever way the stop and the
  * restart interleaved: the supervisor exits 0, every server it started is gone, both sockets are free, and no server
  * started after the stop was answered.
@@ -134,70 +134,70 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 	}
 }
 
-describe("the p3 command", { concurrency: true }, () => {
+describe("the p4 command", { concurrency: true }, () => {
 	it("starts a Pi in the background once, prints an owner link, says it runs, and stops it", async (t) => {
-		const { p3 } = await homeOf(t);
-		const first = await p3("--port", "0");
+		const { p4 } = await homeOf(t);
+		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
-		const port = /port (\d+)\. Open http:\/\/127\.0\.0\.1:(\d+)\/_p3\/owner#/.exec(first.out);
+		const port = /port (\d+)\. Open http:\/\/127\.0\.0\.1:(\d+)\/_p4\/owner#/.exec(first.out);
 		assert.ok(port !== null && port[1] === port[2], first.out);
 		// A second start finds it running: the same port, a fresh link.
-		const second = await p3();
+		const second = await p4();
 		assert.match(second.out, new RegExp(`port ${port[1]}\\.`));
 		assert.notEqual(second.out, first.out);
-		const status = await p3("status", "--pi", "default");
+		const status = await p4("status", "--pi", "default");
 		assert.equal(status.code, 0);
 		assert.match(status.out, /running/);
 		assert.match(status.out, new RegExp(`port\\s+${port[1]}`));
 		assert.match(status.out, /version\s+\d/);
 		// A Pi first started with `--port` is listed (its config is made, without the port).
-		assert.match((await p3("list")).out, new RegExp(`default\\s+running\\s+${port[1]}`));
-		assert.equal((await p3("stop")).out.trim(), "stopped");
-		const after = await p3("status");
+		assert.match((await p4("list")).out, new RegExp(`default\\s+running\\s+${port[1]}`));
+		assert.equal((await p4("stop")).out.trim(), "stopped");
+		const after = await p4("status");
 		assert.equal(after.code, 1);
 		assert.match(after.out, /not running/);
 	});
 
 	it("keeps a named Pi's port across starts, lists the Pis and restarts one", async (t) => {
-		const { home, p3 } = await homeOf(t);
-		const started = await p3("--pi", "two");
+		const { home, p4 } = await homeOf(t);
+		const started = await p4("--pi", "two");
 		assert.equal(started.code, 0, started.out);
 		const port = /port (\d+)\./.exec(started.out)?.[1];
 		assert.ok(port !== undefined);
 		// The server keeps its port a moment after it answers that it runs.
 		const kept = await eventually(
-			async () => JSON.parse(await readFile(join(home, ".pi", "p3", "two", "pi.json"), "utf8")) as { port?: number },
+			async () => JSON.parse(await readFile(join(home, ".pi", "p4", "two", "pi.json"), "utf8")) as { port?: number },
 			({ port }) => port !== undefined,
 		);
 		assert.equal(String(kept.port), port);
-		const list = await p3("list");
+		const list = await p4("list");
 		assert.match(list.out, new RegExp(`two\\s+running\\s+${port}`));
-		const restarted = await p3("restart", "--pi", "two");
+		const restarted = await p4("restart", "--pi", "two");
 		assert.equal(restarted.code, 0, restarted.out);
 		assert.match(restarted.out, new RegExp(`port ${port}\\.`));
-		await p3("stop", "--pi", "two");
-		assert.match((await p3("list")).out, new RegExp(`two\\s+stopped\\s+${port}`));
+		await p4("stop", "--pi", "two");
+		assert.match((await p4("list")).out, new RegExp(`two\\s+stopped\\s+${port}`));
 	});
 
 	it("refuses a command line it does not understand", async (t) => {
-		const { p3 } = await homeOf(t);
-		assert.equal((await p3("bogus")).code, 2);
-		assert.equal((await p3("--pi", "Not A Name")).code, 2);
-		assert.equal((await p3("status", "--port", "1")).code, 2);
-		assert.equal((await p3("status", "--wait", "1")).code, 2);
+		const { p4 } = await homeOf(t);
+		assert.equal((await p4("bogus")).code, 2);
+		assert.equal((await p4("--pi", "Not A Name")).code, 2);
+		assert.equal((await p4("status", "--port", "1")).code, 2);
+		assert.equal((await p4("status", "--wait", "1")).code, 2);
 	});
 
 	it("refuses a second server on a data directory that has one", async (t) => {
-		const { p3 } = await homeOf(t);
-		assert.equal((await p3("--port", "0")).code, 0);
-		const second = await p3("server", "--port", "0");
+		const { p4 } = await homeOf(t);
+		assert.equal((await p4("--port", "0")).code, 0);
+		const second = await p4("server", "--port", "0");
 		assert.equal(second.code, 1);
 		assert.match(second.out, /another server runs/);
 	});
 
 	it("starts a crashed server again under its supervisor", async (t) => {
-		const { p3, pids } = await homeOf(t);
-		assert.equal((await p3("--port", "0")).code, 0);
+		const { p4, pids } = await homeOf(t);
+		assert.equal((await p4("--port", "0")).code, 0);
 		const { pid, supervisor } = await pids();
 		process.kill(pid, "SIGKILL");
 		const after = await eventually(
@@ -208,8 +208,8 @@ describe("the p3 command", { concurrency: true }, () => {
 	});
 
 	it("clears the sockets a killed server and supervisor left, at the next start", async (t) => {
-		const { home, p3, pids } = await homeOf(t);
-		assert.equal((await p3("--port", "0")).code, 0);
+		const { home, p4, pids } = await homeOf(t);
+		assert.equal((await p4("--port", "0")).code, 0);
 		const { pid, supervisor } = await pids();
 		process.kill(supervisor!, "SIGKILL");
 		process.kill(pid, "SIGKILL");
@@ -217,19 +217,19 @@ describe("the p3 command", { concurrency: true }, () => {
 			async () => alive(pid) || alive(supervisor!),
 			(lives) => !lives,
 		);
-		await access(join(home, ".pi", "p3", "default", "server.sock"));
-		assert.match((await p3("status")).out, /not running/);
-		const again = await p3("--port", "0");
+		await access(join(home, ".pi", "p4", "default", "server.sock"));
+		assert.match((await p4("status")).out, /not running/);
+		const again = await p4("--port", "0");
 		assert.equal(again.code, 0, again.out);
 	});
 
 	// Opus, review round 2 (N8): a kill was reported as "stopped".
 	it("kills a server that does not stop, with its supervisor, and says so", async (t) => {
-		const { p3, pids } = await homeOf(t);
-		assert.equal((await p3("--port", "0")).code, 0);
+		const { p4, pids } = await homeOf(t);
+		assert.equal((await p4("--port", "0")).code, 0);
 		const { pid, supervisor } = await pids();
 		process.kill(pid, "SIGSTOP");
-		const stopped = await p3("stop", "--wait", "1");
+		const stopped = await p4("stop", "--wait", "1");
 		assert.equal(stopped.out.trim(), "killed", stopped.out);
 		assert.ok(!alive(pid) && !alive(supervisor!));
 	});
@@ -239,7 +239,7 @@ describe("the p3 command", { concurrency: true }, () => {
 		const home = await homeOf(t);
 		const server = await foreground(t, home);
 		// Not "killed": the server stopped on its own within the wait.
-		const stopped = await home.p3("stop", "--wait", "5");
+		const stopped = await home.p4("stop", "--wait", "5");
 		assert.equal(stopped.out.trim(), "stopped", stopped.out);
 		await eventually(
 			() => alive(server.pid),
@@ -261,16 +261,16 @@ describe("the p3 command", { concurrency: true }, () => {
 	});
 
 	// Sol (S1), Astra (S1) and Opus (S5), review round 2: a foreground server that did not answer was reported "not
-	// running" with exit 0 while it still held the data directory, and `p3 list` threw on it.
+	// running" with exit 0 while it still held the data directory, and `p4 list` threw on it.
 	it("says a hung foreground server does not answer, never that it is gone: stop and start fail, status and list say so", async (t) => {
 		const home = await homeOf(t);
 		const server = await foreground(t, home);
 		process.kill(server.pid, "SIGSTOP");
-		const stopped = await home.p3("stop", "--wait", "1");
+		const stopped = await home.p4("stop", "--wait", "1");
 		assert.equal(stopped.code, 1, stopped.out);
 		assert.match(stopped.out, /does not answer.*it was not stopped/);
 		assert.ok(alive(server.pid));
-		const [status, list, start] = await Promise.all([home.p3("status"), home.p3("list"), home.p3()]);
+		const [status, list, start] = await Promise.all([home.p4("status"), home.p4("list"), home.p4()]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "not answering"]);
 		assert.match(list.out, /^default\s+not answering\s/m);
 		// A start says so at once, not after its start time with "see the log" (Opus N4, Fable nit 3, review round 3).
@@ -278,17 +278,17 @@ describe("the p3 command", { concurrency: true }, () => {
 		assert.match(start.out, /the server on .* does not answer/);
 		// `--wait 0` would disable the asks' timeouts, and a wait under 1 s kill a healthy server unasked (Opus, review
 		// round 3, N8): refused.
-		assert.equal((await home.p3("stop", "--wait", "0")).code, 2);
-		assert.equal((await home.p3("stop", "--wait", "0.5")).code, 2);
+		assert.equal((await home.p4("stop", "--wait", "0")).code, 2);
+		assert.equal((await home.p4("stop", "--wait", "0.5")).code, 2);
 		process.kill(server.pid, "SIGCONT");
-		assert.equal((await home.p3("stop")).out.trim(), "stopped");
+		assert.equal((await home.p4("stop")).out.trim(), "stopped");
 	});
 
 	// Astra, review round 3 (B1): workers lead process groups of their own, so the kill of the supervisor's group left a
-	// stuck worker alive, holding its store and its session's lock, after `p3 stop` said "killed".
+	// stuck worker alive, holding its store and its session's lock, after `p4 stop` said "killed".
 	it("kills a session worker that does not stop along with its server, by the pids the server answers", async (t) => {
-		const { p3, pids, dataDir } = await homeOf(t);
-		const first = await p3("--port", "0");
+		const { p4, pids, dataDir } = await homeOf(t);
+		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
 		const port = Number(/port (\d+)\./.exec(first.out)?.[1]);
 		const client = await ownerClient(dataDir, port, context);
@@ -300,7 +300,7 @@ describe("the p3 command", { concurrency: true }, () => {
 		const worker = workers[0]!;
 		process.kill(worker, "SIGSTOP");
 		// The server's close waits 5 s for the stuck worker: longer than the wait.
-		const stopped = await p3("stop", "--wait", "1");
+		const stopped = await p4("stop", "--wait", "1");
 		assert.equal(stopped.out.trim(), "killed", stopped.out);
 		await eventually(
 			() => alive(worker),
@@ -311,7 +311,7 @@ describe("the p3 command", { concurrency: true }, () => {
 	// Astra (S2) and Fable (S5), review round 3: a foreground server still starting answered the stop with its status;
 	// nobody asked again, and the wait ended in a kill. A stand-in on the socket answers as such a server does.
 	it("asks a server that starts again to stop until it runs its commands, and kills nothing", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
+		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
 		// The pid the stand-in names: a process the kill would hit, never this one.
 		const named = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
@@ -336,7 +336,7 @@ describe("the p3 command", { concurrency: true }, () => {
 			return { kind: "answer", value: "stopping" };
 		});
 		t.after(() => (taken?.kind === "taken" ? taken.socket.release() : undefined));
-		const stopped = await p3("stop", "--wait", "3");
+		const stopped = await p4("stop", "--wait", "3");
 		assert.equal(stopped.out.trim(), "stopped", stopped.out);
 		assert.equal(stops, 2);
 		assert.ok(alive(named.pid!));
@@ -344,26 +344,26 @@ describe("the p3 command", { concurrency: true }, () => {
 
 	// Astra, review round 3 (nit): with no server, a supervisor that did not answer read as "starting".
 	it("says a supervisor that does not answer does not, instead of starting", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
+		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
 		await writeFile(join(dataDir, "pi.json"), "{}");
 		// Held, answering nothing: as a hung supervisor.
 		const silent = await takeSocket(supervisorSocket(dataDir), context);
 		t.after(() => (silent.kind === "taken" ? silent.socket.release() : undefined));
-		const [status, list] = await Promise.all([p3("status"), p3("list")]);
+		const [status, list] = await Promise.all([p4("status"), p4("list")]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "supervisor not answering"]);
 		assert.match(list.out, /^default\s+supervisor not answering\s/m);
 	});
 
 	// Opus, review round 3 (S2): on Linux any local user can hold the abstract socket that guards a take; a start then
-	// waited for ever, silently, and every `p3` left a supervisor behind.
+	// waited for ever, silently, and every `p4` left a supervisor behind.
 	it("fails a start whose take guard stays held, naming the guard", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
+		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
-		const guard = await processLock(`p3-socket:${serverSocket(dataDir)}`, context);
+		const guard = await processLock(`p4-socket:${serverSocket(dataDir)}`, context);
 		t.after(() => guard.release());
 		const started = Date.now();
-		const failed = await p3("server", "--port", "0");
+		const failed = await p4("server", "--port", "0");
 		assert.equal(failed.code, 1, failed.out);
 		assert.match(failed.out, /take guard of .*server\.sock stayed held for 10 s/);
 		assert.ok(Date.now() - started < 30_000, `took ${Date.now() - started} ms`);
@@ -372,11 +372,11 @@ describe("the p3 command", { concurrency: true }, () => {
 	// Astra, review round 4 (S3): a background start whose supervisor could not take its socket said "see the log", and
 	// the log said nothing: the supervisor's stderr goes nowhere.
 	it("fails a background start whose supervisor's take guard stays held, its log naming the guard", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
+		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
-		const guard = await processLock(`p3-socket:${supervisorSocket(dataDir)}`, context);
+		const guard = await processLock(`p4-socket:${supervisorSocket(dataDir)}`, context);
 		t.after(() => guard.release());
-		const failed = await p3("--port", "0");
+		const failed = await p4("--port", "0");
 		assert.equal(failed.code, 1, failed.out);
 		assert.match(failed.out, /did not start; see .*server\.log/);
 		assert.match(
@@ -389,7 +389,7 @@ describe("the p3 command", { concurrency: true }, () => {
 	// had answered: with a server that did not answer, the supervisor's pid was 5 s old by then. The stand-in supervisor
 	// names one process while an ask of the server is under way and another once none is: only the second may die.
 	it("kills each holder by the pid it answered after the other's ask ended, never by one answered meanwhile", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
+		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
 		// Leaders of process groups of their own, as a supervisor is.
 		const [stale, fresh] = [0, 1].map(() => {
@@ -425,17 +425,17 @@ describe("the p3 command", { concurrency: true }, () => {
 		t.after(() => (server.listening ? release() : undefined));
 		// Killed, both holders go: the stop ends.
 		void died.then(release);
-		const stopped = await p3("stop", "--wait", "1");
+		const stopped = await p4("stop", "--wait", "1");
 		assert.equal(stopped.out.trim(), "killed", stopped.out);
 		await died;
 		assert.ok(alive(stale.pid!), "the pid answered while the server's ask was under way was not signalled");
 	});
 
-	// Astra, review round 2 (S2): of two `p3` started at once on an empty Pi, the one whose supervisor lost the
+	// Astra, review round 2 (S2): of two `p4` started at once on an empty Pi, the one whose supervisor lost the
 	// socket to the other's said "the server did not start".
-	it("starts once when two `p3` start the Pi at once; both print its port", async (t) => {
-		const { p3 } = await homeOf(t);
-		const both = await Promise.all([p3("--port", "0"), p3("--port", "0")]);
+	it("starts once when two `p4` start the Pi at once; both print its port", async (t) => {
+		const { p4 } = await homeOf(t);
+		const both = await Promise.all([p4("--port", "0"), p4("--port", "0")]);
 		const ports = both.map(({ code, out }) => {
 			assert.equal(code, 0, out);
 			return /port (\d+)\./.exec(out)?.[1];
@@ -457,7 +457,7 @@ describe("the p3 command", { concurrency: true }, () => {
 		];
 		// Holding the guard of the supervisor's socket keeps it before its socket is in place, listening on its
 		// temporary name (`local-socket.ts`): the stop reaches it there, at the earliest moment it can.
-		const guard = await processLock(`p3-socket:${supervisorSocket(dataDir)}`, context);
+		const guard = await processLock(`p4-socket:${supervisorSocket(dataDir)}`, context);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
 		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
@@ -494,8 +494,8 @@ describe("the p3 command", { concurrency: true }, () => {
 	// Opus, review round 2 (B1, M23; N7): the supervisor's wait after a crash, doubled for each crash in a row. Read
 	// from the supervisor's log, whose times are the supervisor's own: the test's polling adds nothing to them.
 	it("waits 1 s before starting a crashed server again, then 2 s after the next crash", async (t) => {
-		const { p3, pids, dataDir } = await homeOf(t);
-		assert.equal((await p3("--port", "0")).code, 0);
+		const { p4, pids, dataDir } = await homeOf(t);
+		assert.equal((await p4("--port", "0")).code, 0);
 		let { pid } = await pids();
 		for (const _ of [1, 2]) {
 			process.kill(pid, "SIGKILL");
@@ -525,8 +525,8 @@ describe("the p3 command", { concurrency: true }, () => {
 
 	// Sol, review round 2 (S2; D10): a failed store left the server answering "running" on a closed host.
 	it("ends a server whose store failed, and its supervisor starts it again", async (t) => {
-		const { p3, pids, dataDir } = await homeOf(t);
-		const first = await p3("--port", "0");
+		const { p4, pids, dataDir } = await homeOf(t);
+		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
 		const link = new URL(/Open (\S+)/.exec(first.out)![1]!);
 		const { pid, supervisor } = await pids();
@@ -535,7 +535,7 @@ describe("the p3 command", { concurrency: true }, () => {
 		blocker.exec("BEGIN IMMEDIATE");
 		try {
 			// A sign-in commits.
-			await fetch(`${link.origin}/_p3/owner`, {
+			await fetch(`${link.origin}/_p4/owner`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ token: link.hash.slice(1) }),
@@ -554,11 +554,11 @@ describe("the p3 command", { concurrency: true }, () => {
 	// Opus (N10) and Astra (S6), review round 2: `stop` and `status` asked the sockets of a data directory others could
 	// have written to, and `stop` signalled the pids their answers named.
 	it("refuses to ask the sockets of a data directory that is not private", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
-		assert.equal((await p3("--port", "0")).code, 0);
+		const { p4, dataDir } = await homeOf(t);
+		assert.equal((await p4("--port", "0")).code, 0);
 		await chmod(dataDir, 0o755);
 		for (const command of ["status", "stop", "apply"]) {
-			const refused = await p3(command);
+			const refused = await p4(command);
 			assert.equal(refused.code, 1, command);
 			assert.match(refused.out, /is not private/, command);
 		}
@@ -566,33 +566,33 @@ describe("the p3 command", { concurrency: true }, () => {
 	});
 
 	// D11: an apply is the control plugin's command over the socket.
-	it("applies the changed plugins with `p3 apply`, and fails on a Pi that does not run", async (t) => {
-		const { p3 } = await homeOf(t);
-		assert.equal((await p3("apply")).code, 1);
-		assert.equal((await p3("--port", "0")).code, 0);
-		const applied = await p3("apply");
+	it("applies the changed plugins with `p4 apply`, and fails on a Pi that does not run", async (t) => {
+		const { p4 } = await homeOf(t);
+		assert.equal((await p4("apply")).code, 1);
+		assert.equal((await p4("--port", "0")).code, 0);
+		const applied = await p4("apply");
 		assert.equal(applied.code, 0, applied.out);
 		assert.match(applied.out, /^applied$/m);
 	});
 
 	// Opus, review round 2 (N12): the server's log kept a looser mode it had.
 	it("keeps the server's log private, also when it existed looser", async (t) => {
-		const { p3, dataDir } = await homeOf(t);
+		const { p4, dataDir } = await homeOf(t);
 		await mkdir(join(dataDir, "logs"), { recursive: true });
 		await writeFile(join(dataDir, "logs", "server.log"), "");
 		await chmod(join(dataDir, "logs", "server.log"), 0o644);
-		assert.equal((await p3("--port", "0")).code, 0);
+		assert.equal((await p4("--port", "0")).code, 0);
 		assert.equal((await stat(join(dataDir, "logs", "server.log"))).mode & 0o777, 0o600);
 	});
 
 	it("fails at once when the server cannot start, without waiting out its start time", async (t) => {
-		const { p3 } = await homeOf(t);
+		const { p4 } = await homeOf(t);
 		const busy = createServer();
 		await new Promise<void>((resolve) => busy.listen(0, "127.0.0.1", resolve));
 		try {
 			const port = (busy.address() as { readonly port: number }).port;
 			const started = Date.now();
-			const failed = await p3("--port", String(port));
+			const failed = await p4("--port", String(port));
 			assert.equal(failed.code, 1);
 			assert.match(failed.out, /did not start/);
 			assert.ok(Date.now() - started < 15_000, `took ${Date.now() - started} ms`);

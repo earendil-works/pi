@@ -7,7 +7,7 @@
 // none for one that exited; an exit counts only once the server's store settled, as a crash when the worker's close
 // failed; `pids` lists every worker process not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks
 // the control messages and is steered by the test over a socket; the session's lock and the worker's close fork the
-// real worker (`WORKER`, the one import of p3's base) with worker plugins written here, which tell the test over the
+// real worker (`WORKER`, the one import of p4's base) with worker plugins written here, which tell the test over the
 // same socket (or a marker file) where they are: no test reads a process's state from `/proc`.
 
 import assert from "node:assert/strict";
@@ -20,8 +20,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Context, BACKGROUND_CONTEXT as context, type Link, Session } from "@earendil-works/p3/v1";
-import type { PluginScript, ServerRuntime } from "@earendil-works/p3/v1/server";
+import { type Context, BACKGROUND_CONTEXT as context, type Link, Session } from "@earendil-works/p4/v1";
+import type { PluginScript, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { WORKER } from "../../../src/install.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import { LocalRunner } from "../local-runner.ts";
@@ -63,8 +63,8 @@ function workerPlugin(t: Rig, name: string, onLive: string): PluginScript {
 	return scriptOf(
 		t,
 		name,
-		`const { contribute, defineFacet } = require("@earendil-works/p3/v1");
-	const { WorkerRuntime } = require("@earendil-works/p3/v1/worker");
+		`const { contribute, defineFacet } = require("@earendil-works/p4/v1");
+	const { WorkerRuntime } = require("@earendil-works/p4/v1/worker");
 	module.exports = { default: defineFacet((host) => contribute(host, "${name}", (self) => {
 		const registry = self.registry(WorkerRuntime);
 		self.onLive(async () => { const runtime = registry.value; ${onLive} });
@@ -120,7 +120,7 @@ type Rig = {
 
 /** A rig whose workers are stand-ins (or `worker`'s processes). */
 async function rig(worker?: ServerRuntime["worker"]): Promise<Rig> {
-	const dataDir = await mkdtemp(join(tmpdir(), "p3-runner-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "p4-runner-"));
 	const arrivals: Socket[] = [];
 	const waiting: ((socket: Socket) => void)[] = [];
 	const gate: Server = createServer((socket) => {
@@ -558,7 +558,7 @@ describe("the local runner's stops and exits", () => {
 		assert.ok(await collected([link]), "the link is not kept by the session's queue");
 	});
 
-	// Astra B1, review round 3: `p3 stop` kills the workers of a server that does not stop, by these pids.
+	// Astra B1, review round 3: `p4 stop` kills the workers of a server that does not stop, by these pids.
 	it("lists the pid of every worker process not exited: running, leaving, also while it closes; none once exited", async () => {
 		const a = await ready(t, "a");
 		const b = await ready(t, "b");
@@ -694,7 +694,7 @@ describe("the local runner with the real worker", () => {
 			waiting.push(socket);
 			reached.resolve();
 		});
-		await new Promise<void>((resolve) => holder.listen(`\0${lockName(`p3-session:${dir}`)}`, resolve));
+		await new Promise<void>((resolve) => holder.listen(`\0${lockName(`p4-session:${dir}`)}`, resolve));
 		try {
 			await t.runner.start(Session({ id: "a" }), context);
 			await reached.promise;
@@ -710,7 +710,7 @@ describe("the local runner with the real worker", () => {
 	});
 
 	it("clears a lock file a killed worker left where the lock is a file (macOS, the BSDs) before it forks", async (c) => {
-		const name = `p3-session:${join(t.runtime.dataDir, "workers", "a")}`;
+		const name = `p4-session:${join(t.runtime.dataDir, "workers", "a")}`;
 		// Chord's file lock for `name`, left by a holder killed at once.
 		const file = join(tmpdir(), `${lockName(name)}.sock`);
 		const holder = spawn(process.execPath, [

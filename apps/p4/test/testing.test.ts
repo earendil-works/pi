@@ -1,4 +1,4 @@
-// The helpers of a plugin's tests (`@earendil-works/p3/v1/testing`). `testPlugin`: a tested facet gets the base's facet
+// The helpers of a plugin's tests (`@earendil-works/p4/v1/testing`). `testPlugin`: a tested facet gets the base's facet
 // as its real host has it, and a directory of its own: a new temporary one per test (two tests of one session share
 // nothing), removed at its close. `testServer`: the plugins under test load beside the built-in ones (one that is
 // missing or fails fails the start, a relative one is the working directory's); `stop` keeps the data directory, runs
@@ -10,9 +10,9 @@ import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, local, Roots, str } from "@earendil-works/p3/v1";
-import { ServerCommands } from "@earendil-works/p3/v1/server";
-import { testPlugin, testServer } from "@earendil-works/p3/v1/testing";
+import { BACKGROUND_CONTEXT as context, local, Roots, str } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+import { testPlugin, testServer } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { within } from "./until.ts";
 
@@ -23,16 +23,16 @@ const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } }
 const PLUGIN = {
 	"package.json": JSON.stringify({ name: "dir", private: true, type: "module" }),
 	"server.ts": [
-		'import { constant, defineFacet, local, str } from "@earendil-works/p3/v1";',
-		'import { ServerRuntime } from "@earendil-works/p3/v1/server";',
+		'import { constant, defineFacet, local, str } from "@earendil-works/p4/v1";',
+		'import { ServerRuntime } from "@earendil-works/p4/v1/server";',
 		'const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(ServerRuntime).value.dataDir) })),",
 		");",
 	].join("\n"),
 	"worker.ts": [
-		'import { constant, defineFacet, local, str } from "@earendil-works/p3/v1";',
-		'import { WorkerRuntime } from "@earendil-works/p3/v1/worker";',
+		'import { constant, defineFacet, local, str } from "@earendil-works/p4/v1";',
+		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
 		'const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(WorkerRuntime).value.dir) })),",
@@ -40,7 +40,7 @@ const PLUGIN = {
 	].join("\n"),
 };
 
-const root = await mkdtemp(join(tmpdir(), "p3-testing-"));
+const root = await mkdtemp(join(tmpdir(), "p4-testing-"));
 after(() => rm(root, { recursive: true, force: true }));
 const plugin = join(root, "dir");
 await mkdir(plugin);

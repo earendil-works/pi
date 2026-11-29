@@ -1,11 +1,11 @@
 {
-	"name": "@earendil-works/p3",
+	"name": "@earendil-works/p4",
 	"version": "0.0.1",
 	"private": true,
-	"description": "p3: one Pi per person (the server, its command `p3`, and the API plugins import)",
+	"description": "p4: one Pi per person (the server, its command `p4`, and the API plugins import)",
 	"type": "module",
 	"bin": {
-		"p3": "dist/p3.js"
+		"p4": "dist/p4.js"
 	},
 	"exports": {
 		"./v1": {

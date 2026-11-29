@@ -1,7 +1,7 @@
-// The background server's supervisor (`p3` and `p3 restart` start it, detached: it leads a process group, which its
+// The background server's supervisor (`p4` and `p4 restart` start it, detached: it leads a process group, which its
 // server joins; session workers lead groups of their own): it runs the server as its child, starts it again after a
 // crash, and ends with it when it stops. One per data directory: it holds the data directory's `supervisor.sock`
-// (`local-socket.ts`), which answers the command (its pid, its server's, a stop), so `p3 stop` finds it also while no
+// (`local-socket.ts`), which answers the command (its pid, its server's, a stop), so `p4 stop` finds it also while no
 // server runs between two starts.
 // Run: supervisor.ts <dataDir> <node's arguments of the server's command...>
 //
@@ -54,7 +54,7 @@ async function supervise(dataDir: string, command: readonly string[]): Promise<v
 			return { kind: "stopping" };
 		},
 	).catch(async (error: unknown) => {
-		// Its stderr goes nowhere (`p3` spawns it detached): the log, which `p3` names, says why it did not start.
+		// Its stderr goes nowhere (`p4` spawns it detached): the log, which `p4` names, says why it did not start.
 		(await logOf(dataDir)).say(`could not take ${supervisorSocket(dataDir)}: ${String(error)}`);
 		process.exit(1);
 	});

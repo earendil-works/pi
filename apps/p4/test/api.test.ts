@@ -1,4 +1,4 @@
-// p3's API module (`src/api/v1/index.ts`): `contribute`, an object that only contributes, with what a facet's own
+// p4's API module (`src/api/v1/index.ts`): `contribute`, an object that only contributes, with what a facet's own
 // `self.contribute` cannot use; `until`, the first value of a watchable that passes; and `reportError`, which describes
 // any value it is given in one line and never throws.
 
@@ -13,14 +13,14 @@ import {
 	defineFacet,
 	defineRegistry,
 	local,
-	type P3Principal,
+	type P4Principal,
 	reportError,
 	str,
 	until,
 	type Writable,
 	withAbortSignal,
 	withCancel,
-} from "@earendil-works/p3/v1";
+} from "@earendil-works/p4/v1";
 
 /** A registry of greetings, composed into one list. */
 const Greetings = defineRegistry<string, readonly string[]>("test.greetings", { version: 1 });
@@ -42,7 +42,7 @@ const facet = defineFacet((host) => {
 
 describe("contribute", () => {
 	it("contributes from a host-lifetime object with no members", async () => {
-		const host = createHost<P3Principal>({ onError: () => {} });
+		const host = createHost<P4Principal>({ onError: () => {} });
 		await host.load([{ name: "@test/contribute", facet }], context);
 		const greetings = await host.registry(Greetings, context);
 		assert.deepEqual(greetings.value, ["hello Pi"]);
@@ -56,7 +56,7 @@ const Counts = defineRegistry<number, number>("test.counts", { version: 1 });
 /** A host serving `Counts` with one contributed count, and that count. */
 async function counted() {
 	let count: Writable<number> | undefined;
-	const host = createHost<P3Principal>({ onError: () => {} });
+	const host = createHost<P4Principal>({ onError: () => {} });
 	const counting = defineFacet((host) => {
 		host.serve(Counts, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
 		contribute(host, "test.count", (self) => {
@@ -126,7 +126,7 @@ describe("reportError", () => {
 		const lines: string[] = [];
 		const spy = mock.method(console, "error", (line: string) => void lines.push(line));
 		try {
-			reportError("p3 test", error, context);
+			reportError("p4 test", error, context);
 		} finally {
 			spy.mock.restore();
 		}
@@ -139,9 +139,9 @@ describe("reportError", () => {
 			{ code: "unavailable", reason: "storage_failed", message: "store: storage failed" },
 			{ cause: new Error("disk full") },
 		);
-		assert.match(printed(chord), /p3 test: unavailable: store: storage failed \(cause: disk full\)$/);
-		assert.match(printed(new TypeError("bad")), /p3 test: TypeError: bad\n\s+at /);
-		assert.match(printed("plain"), /p3 test: plain$/);
+		assert.match(printed(chord), /p4 test: unavailable: store: storage failed \(cause: disk full\)$/);
+		assert.match(printed(new TypeError("bad")), /p4 test: TypeError: bad\n\s+at /);
+		assert.match(printed("plain"), /p4 test: plain$/);
 	});
 
 	it("prints a report object as JSON, its errors described", () => {
@@ -162,10 +162,10 @@ describe("reportError", () => {
 			},
 		};
 		assert.match(printed({ records: 1n }), /\{"records":"1n"\}$/);
-		assert.match(printed(1n), /p3 test: 1$/);
+		assert.match(printed(1n), /p4 test: 1$/);
 		assert.match(printed(cyclic), /\{"name":"loop","self":"\[cycle\]"\}$/);
-		assert.match(printed(throwing), /p3 test: \[an unprintable object\]$/);
-		assert.match(printed(Object.create(null)), /p3 test: \{\}$/);
+		assert.match(printed(throwing), /p4 test: \[an unprintable object\]$/);
+		assert.match(printed(Object.create(null)), /p4 test: \{\}$/);
 		const chord = new ChordError({ code: "invalid", reason: "args", message: "no" }, { cause: 2n });
 		assert.match(printed(chord), /invalid: no \(cause: 2\)$/);
 	});
@@ -181,7 +181,7 @@ describe("reportError", () => {
 				throw new Error("tag");
 			},
 		};
-		assert.match(printed(hostile), /p3 test: \[an unprintable object\]$/);
+		assert.match(printed(hostile), /p4 test: \[an unprintable object\]$/);
 	});
 
 	// Opus, review round 3 (N6): a value referenced twice was shown as a cycle.

@@ -1,6 +1,6 @@
-// p3's API, version 1, for every host kind (`@earendil-works/p3/v1`): Chord's plugin surface re-exported once (so a
-// plugin that needs one more of Chord's exports never forces an API change), `defineFacet` typed with p3's
-// principals, p3's host kinds, and the helpers for plugins: `forward` (`forward.ts`), `withGranted` (`granted.ts`),
+// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once (so a
+// plugin that needs one more of Chord's exports never forces an API change), `defineFacet` typed with p4's
+// principals, p4's host kinds, and the helpers for plugins: `forward` (`forward.ts`), `withGranted` (`granted.ts`),
 // `contribute`, `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes its own
 // instance in. Browser-safe: no Node module.
 
@@ -18,7 +18,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
 import { compile, type JsonSchema, type Validator } from "@earendil-works/pi-schema";
-import type { P3Principal } from "../../app.ts";
+import type { P4Principal } from "../../app.ts";
 
 // Everything of Chord's root; the names this module defines itself (`defineFacet`, `Server`, `Session`) win over a
 // same-named export of Chord's.
@@ -49,7 +49,7 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
-// The contracts p3 promises to third-party plugins (Chord decision "The app kit, point 5"): the built-in plugins'
+// The contracts p4 promises to third-party plugins (Chord decision "The app kit, point 5"): the built-in plugins'
 // own files, re-exported; a plugin built against `/v1` keeps v1's contracts.
 export * from "../../../plugins/environments/contract.ts";
 export { LoginProviders } from "../../../plugins/providers/login-providers.ts";
@@ -100,13 +100,13 @@ export {
 } from "../../../plugins/things/kind.ts";
 export * from "../../../plugins/things/workspace.ts";
 export * from "../../../plugins/transcript/contract.ts";
-export { callerKey, P3Principal } from "../../app.ts";
+export { callerKey, P4Principal } from "../../app.ts";
 export { forward } from "./forward.ts";
 export { type With, withGranted } from "./granted.ts";
 
-/** Defines a facet of p3: its factories get p3's principals. */
-export function defineFacet(setup: (host: FacetHost<P3Principal>, self: FacetSelf) => void) {
-	return chordFacet<P3Principal>(setup);
+/** Defines a facet of p4: its factories get p4's principals. */
+export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {
+	return chordFacet<P4Principal>(setup);
 }
 
 /** The server: one per Pi. */
@@ -122,9 +122,9 @@ export const Session = hostKind("session", { id: str() });
  * derive, a writable or a native needs an object to declare them in, and this is that object.
  */
 export function contribute(
-	host: FacetHost<P3Principal>,
+	host: FacetHost<P4Principal>,
 	name: string,
-	register: (self: StoreSelf<P3Principal>) => void,
+	register: (self: StoreSelf<P4Principal>) => void,
 ): void {
 	host.serve(local(name, { version: 1, params: {}, members: {} }), (_params, self) => {
 		register(self);
@@ -183,7 +183,7 @@ export function checkValue(schema: Schema, value: unknown): string | undefined {
 const validators = new WeakMap<Schema, Validator>();
 
 /**
- * Reports `error` of `what` (who failed doing what: "p3 runner: s1: worker"), a failure nobody awaits (a worker that
+ * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that
  * crashed, a start the waker could not make), in `context`'s work. For now one line on stderr, which reaches
  * `logs/server.log` for a background server (a worker's stderr is the server's); with the telemetry package
  * (ERNDL-715) it records the failure on `context`'s telemetry instead, and call sites stay as they are. It never

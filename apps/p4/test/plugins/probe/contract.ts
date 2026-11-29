@@ -1,6 +1,6 @@
 // The probe's contract: what the end-to-end tests drive a session's worker with.
 
-import { arr, bool, method, num, OwnerAdmission, obj, remote, Session, SessionState, str } from "@earendil-works/p3/v1";
+import { arr, bool, method, num, OwnerAdmission, obj, remote, Session, SessionState, str } from "@earendil-works/p4/v1";
 
 /** The probe on a session's worker, for the owner. */
 export const Probe = remote("probe.probe", {

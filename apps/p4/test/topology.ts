@@ -1,4 +1,4 @@
-// The test topology: p3's server and its session workers as hosts in one process, linked in memory, each with its
+// The test topology: p4's server and its session workers as hosts in one process, linked in memory, each with its
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
 // runner it contributes is asked by the waker alone. `reload` renews a plugin's facet object on the server or a
@@ -22,9 +22,9 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import { type P3Principal, Server, Session } from "@earendil-works/p3/v1";
-import { type ServerRuntime, ThingsStore } from "@earendil-works/p3/v1/server";
-import type { WorkerRuntime } from "@earendil-works/p3/v1/worker";
+import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
+import { type ServerRuntime, ThingsStore } from "@earendil-works/p4/v1/server";
+import type { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import controlServer from "../plugins/control/server.ts";
 import environmentsServer from "../plugins/environments/server.ts";
@@ -47,36 +47,36 @@ import probeWorker from "./plugins/probe/worker.ts";
 const READY = 5000;
 
 /** A plugin as a host loads it. */
-type Plugin = { readonly name: string; readonly facet: Facet<P3Principal> };
+type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
 /** The server's plugins, by name. */
 const SERVER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p3-control", facet: controlServer },
-	{ name: "@earendil-works/p3-environments", facet: environmentsServer },
-	{ name: "@earendil-works/p3-files", facet: filesServer },
-	{ name: "@earendil-works/p3-runner", facet: runnerServer },
-	{ name: "@earendil-works/p3-sessions", facet: sessionsServer },
-	{ name: "@earendil-works/p3-sign-in", facet: signInServer },
-	{ name: "@earendil-works/p3-terminals", facet: terminalsServer },
+	{ name: "@earendil-works/p4-control", facet: controlServer },
+	{ name: "@earendil-works/p4-environments", facet: environmentsServer },
+	{ name: "@earendil-works/p4-files", facet: filesServer },
+	{ name: "@earendil-works/p4-runner", facet: runnerServer },
+	{ name: "@earendil-works/p4-sessions", facet: sessionsServer },
+	{ name: "@earendil-works/p4-sign-in", facet: signInServer },
+	{ name: "@earendil-works/p4-terminals", facet: terminalsServer },
 	// The things plugin: the persons and the owner (`Me`, the owners' admission), the owner link's person.
-	{ name: "@earendil-works/p3-things", facet: thingsServer },
+	{ name: "@earendil-works/p4-things", facet: thingsServer },
 ];
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p3-environments", facet: environmentsWorker },
-	{ name: "@earendil-works/p3-runner", facet: runnerWorker },
-	{ name: "@earendil-works/p3-sessions", facet: sessionsWorker },
-	{ name: "@earendil-works/p3-things", facet: thingsWorker },
-	{ name: "p3-test-probe", facet: probeWorker },
+	{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+	{ name: "@earendil-works/p4-runner", facet: runnerWorker },
+	{ name: "@earendil-works/p4-sessions", facet: sessionsWorker },
+	{ name: "@earendil-works/p4-things", facet: thingsWorker },
+	{ name: "p4-test-probe", facet: probeWorker },
 ];
 
 /** One session's worker in the topology. */
-type Worker = { readonly host: Host<P3Principal>; readonly store: ChordStore; facets: readonly Plugin[] };
+type Worker = { readonly host: Host<P4Principal>; readonly store: ChordStore; facets: readonly Plugin[] };
 
 /** A running topology. */
 export type Topology = {
-	readonly server: Host<P3Principal>;
+	readonly server: Host<P4Principal>;
 	/** The session workers started so far, by session id. */
 	readonly workers: ReadonlyMap<string, Worker>;
 	/** What the hosts reported in the background, and the workers whose `close` was called (idle). */
@@ -87,11 +87,11 @@ export type Topology = {
 	)[];
 	readonly closed: readonly string[];
 	/** The owner's person (the things store made it at the first start), as a principal. */
-	readonly owner: P3Principal;
+	readonly owner: P4Principal;
 	/** The sum of the server's metric `name` so far (`chord.query.runs`, `chord.query.probes`, ...). */
 	count(name: string): number;
 	/** A client host connected to the server as `principal`, loaded with no plugins. */
-	client(principal: P3Principal): Promise<Host<P3Principal>>;
+	client(principal: P4Principal): Promise<Host<P4Principal>>;
 	/** Reloads plugin `name` on the server (or on session `session`'s worker): every object of it restarts. */
 	reload(name: string, session?: string): Promise<void>;
 	close(): Promise<void>;
@@ -100,16 +100,16 @@ export type Topology = {
 /** Starts a topology: the server loaded, with its route to session workers; `idleMs` is each worker's idle time. */
 export async function topology(context: Context, idleMs = 60_000): Promise<Topology> {
 	// The topology's own root: the data and work roots inside, so its close removes only what it made.
-	const root = await mkdtemp(join(tmpdir(), "p3-topology-"));
+	const root = await mkdtemp(join(tmpdir(), "p4-topology-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const errors: Topology["errors"][number][] = [];
 	const closed: string[] = [];
 	const workers = new Map<string, Worker>();
-	const clients: Host<P3Principal>[] = [];
+	const clients: Host<P4Principal>[] = [];
 	const store = await storeAt(context);
 	const telemetry = new InMemoryTelemetryContext();
-	const server = createHost<P3Principal>({
+	const server = createHost<P4Principal>({
 		address: Server(),
 		principal: SERVER,
 		store,
@@ -120,7 +120,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 	const startWorker = async (address: Address<typeof Session>) => {
 		const session = address.params.id;
 		const workerStore = await storeAt(context);
-		const host = createHost<P3Principal>({
+		const host = createHost<P4Principal>({
 			address,
 			principal: workerPrincipal(session),
 			store: workerStore,
@@ -135,7 +135,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 			idleMs,
 			close: () => void closed.push(session),
 		};
-		const facets = [{ name: "p3.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
+		const facets = [{ name: "p4.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
 		workers.set(session, { host, store: workerStore, facets });
 		const [up, down] = memoryLinkPair();
 		host.connect(up, { principal: SERVER, trusted: true }, context);
@@ -167,7 +167,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);
 	let serverFacets: readonly Plugin[] = [
 		{ name: "chord.http", facet: http.facet },
-		{ name: "p3.server", facet: serverCoreFacet(runtime) },
+		{ name: "p4.server", facet: serverCoreFacet(runtime) },
 		...SERVER_PLUGINS,
 	];
 	throwFailed(await server.load(serverFacets, context));
@@ -187,7 +187,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 				.reduce((sum, metric) => sum + metric.value, 0),
 		client: async (principal) => {
 			const [toServer, fromClient] = memoryLinkPair();
-			const client = createHost<P3Principal>({ readyTimeout: READY, onError: (error) => errors.push(error) });
+			const client = createHost<P4Principal>({ readyTimeout: READY, onError: (error) => errors.push(error) });
 			server.accept(fromClient, { principal }, context);
 			client.connect(toServer, { principal: SERVER }, context);
 			await client.load([], context);

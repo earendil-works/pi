@@ -1,5 +1,5 @@
 // The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
-// p3's web modules (the icons p3 offers among them), React and Elanor as the host packages web facets import, and the
+// p4's web modules (the icons p4 offers among them), React and Elanor as the host packages web facets import, and the
 // base's page facet, which serves the registries every page has (`PageRoot`, `PageConnection`, `Components`). It
 // renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light and
 // dark follow the system through Elanor's tokens, so Chord's own themes are off.
@@ -7,10 +7,10 @@
 import "./page.css";
 import { startPage } from "@earendil-works/chord/web";
 import * as Elanor from "@earendil-works/elanor-react";
-import * as v1 from "@earendil-works/p3/v1";
-import { type ConnectionState, contribute, defineFacet, keyedEntries, type P3Principal } from "@earendil-works/p3/v1";
-import * as v1web from "@earendil-works/p3/v1/web";
-import { Components, HostProvider, PageConnection, PageRoot, useRegistry } from "@earendil-works/p3/v1/web";
+import * as v1 from "@earendil-works/p4/v1";
+import { type ConnectionState, contribute, defineFacet, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
+import * as v1web from "@earendil-works/p4/v1/web";
+import { Components, HostProvider, PageConnection, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
@@ -41,7 +41,7 @@ const pageFacet = defineFacet((host) => {
 			),
 	});
 	host.serve(PageConnection, { compose: ([first]) => first?.value ?? "connecting" });
-	contribute(host, "p3.page-connection", (self) => {
+	contribute(host, "p4.page-connection", (self) => {
 		const state = self.writable(connection);
 		setConnection = (next) => state.set(next);
 		self.contribute(PageConnection, state);
@@ -54,16 +54,16 @@ function Root() {
 	return Page === undefined ? null : <Page />;
 }
 
-void startPage<P3Principal>({
+void startPage<P4Principal>({
 	connect: () => new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`),
 	modules: {
-		"@earendil-works/p3/v1": v1,
-		"@earendil-works/p3/v1/web": v1web,
+		"@earendil-works/p4/v1": v1,
+		"@earendil-works/p4/v1/web": v1web,
 		react: React,
 		"react/jsx-runtime": jsx,
 		"@earendil-works/elanor-react": Elanor,
 	},
-	core: [{ name: "p3.page", facet: pageFacet }],
+	core: [{ name: "p4.page", facet: pageFacet }],
 	themes: false,
 	onConnection: (state) => {
 		connection = state;

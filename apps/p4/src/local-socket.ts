@@ -3,7 +3,7 @@
 //
 // The trust boundary is the OS user: the directory is 0700 (`files.ts`), so only the owner's user can make a socket
 // file in it or connect to one; whoever answers is a process of the owner's, and every process of that user may ask.
-// No token travels. POSIX only: p3 refuses to run on Windows (ERNDL-1059).
+// No token travels. POSIX only: p4 refuses to run on Windows (ERNDL-1059).
 //
 // Taking a socket file (D8): the taker listens on a temporary name in the same directory, then, under a short guard
 // (Chord's `processLock`), renames it into place unless a live holder answers at the path: two takers of a killed
@@ -40,7 +40,7 @@ export type ServerRequest = { readonly kind: "status" } | { readonly kind: "comm
 
 /**
  * What the server answers its `status`: still starting (no port yet), or running. `workers`: the pids of its session
- * workers' processes, each the leader of a process group of its own (`p3 stop`'s kill ends them too).
+ * workers' processes, each the leader of a process group of its own (`p4 stop`'s kill ends them too).
  */
 export type ServerStatus =
 	| { readonly kind: "starting"; readonly pid: number; readonly workers: readonly number[] }
@@ -123,12 +123,12 @@ export const GUARD_MS = 10_000;
 /** How long a holder gets to answer by default. */
 export const ASK_MS = 5000;
 
-/** Asks the server on `dataDir`; an answer of a shape p3 does not know rejects. */
+/** Asks the server on `dataDir`; an answer of a shape p4 does not know rejects. */
 export function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
 	return known(serverSocket(dataDir), request, ms, isServerAnswer);
 }
 
-/** Asks the supervisor on `dataDir`; an answer of a shape p3 does not know rejects. */
+/** Asks the supervisor on `dataDir`; an answer of a shape p4 does not know rejects. */
 export function askSupervisor(
 	dataDir: string,
 	request: SupervisorRequest,
@@ -157,7 +157,7 @@ export function checkSocketPaths(dataDir: string): void {
 	const bytes = Buffer.byteLength(path);
 	if (bytes <= MAX_SOCKET_PATH_BYTES) return;
 	throw new Error(
-		`p3: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows; use a data directory with a shorter path`,
+		`p4: the socket path ${path} is ${bytes} bytes, longer than the ${MAX_SOCKET_PATH_BYTES} this system allows; use a data directory with a shorter path`,
 	);
 }
 
@@ -189,7 +189,7 @@ export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<R
 			try {
 				resolve({ kind: "answered", answer: JSON.parse(text.slice(0, end)) });
 			} catch {
-				reject(new Error(`p3: ${path} answered no JSON`));
+				reject(new Error(`p4: ${path} answered no JSON`));
 			}
 		});
 		socket.once("error", (error: NodeJS.ErrnoException) => {
@@ -220,7 +220,7 @@ async function known<A>(
 	const reply = await exchange(path, request, ms);
 	if (reply.kind !== "answered") return reply;
 	if (is(reply.answer)) return { kind: "answered", answer: reply.answer };
-	throw new Error(`p3: ${path} answered ${JSON.stringify(reply.answer).slice(0, 200)}`);
+	throw new Error(`p4: ${path} answered ${JSON.stringify(reply.answer).slice(0, 200)}`);
 }
 
 /**
@@ -262,11 +262,11 @@ async function placed(
 async function guardOf(path: string, context: Context) {
 	const deadline = AbortSignal.timeout(GUARD_MS);
 	try {
-		return await processLock(`p3-socket:${path}`, withAbortSignal(deadline, context));
+		return await processLock(`p4-socket:${path}`, withAbortSignal(deadline, context));
 	} catch (error) {
 		if (!deadline.aborted || context.abortSignal?.aborted === true) throw error;
 		throw new Error(
-			`p3: the take guard of ${path} stayed held for ${GUARD_MS / 1000} s: another process holds it (on Linux and Android any local user can)`,
+			`p4: the take guard of ${path} stayed held for ${GUARD_MS / 1000} s: another process holds it (on Linux and Android any local user can)`,
 		);
 	}
 }
@@ -278,7 +278,7 @@ async function heldAt(path: string): Promise<boolean> {
 		throw error;
 	});
 	if (found === undefined) return false;
-	if (!found.isSocket()) throw new Error(`p3: ${path} is not a socket; remove it if no p3 runs there`);
+	if (!found.isSocket()) throw new Error(`p4: ${path} is not a socket; remove it if no p4 runs there`);
 	return new Promise<boolean>((resolve, reject) => {
 		const socket = connect(path);
 		socket.once("connect", () => {

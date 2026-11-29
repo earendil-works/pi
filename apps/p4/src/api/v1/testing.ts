@@ -1,6 +1,6 @@
-// p3's API v1 for plugin tests (`@earendil-works/p3/v1/testing`), so a built-in and a third-party plugin test the same
-// way, in the plugin's own `test/` folder, and no plugin test imports p3's base. `testPlugin`: one facet built as
-// production builds it, on a host of its own beside the base's facet. `testServer`: p3's real server in the test's
+// p4's API v1 for plugin tests (`@earendil-works/p4/v1/testing`), so a built-in and a third-party plugin test the same
+// way, in the plugin's own `test/` folder, and no plugin test imports p4's base. `testPlugin`: one facet built as
+// production builds it, on a host of its own beside the base's facet. `testServer`: p4's real server in the test's
 // process with the built-in plugins and the plugins under test, its session workers as real processes, clients signed
 // in as the owner.
 
@@ -23,10 +23,10 @@ import {
 	type RolloutResult,
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
-import { Server, Session } from "@earendil-works/p3/v1";
-import type { ServerRuntime, WorkerState } from "@earendil-works/p3/v1/server";
+import { Server, Session } from "@earendil-works/p4/v1";
+import type { ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { SignIns } from "../../../plugins/sign-in/contract.ts";
-import { API, KINDS, type P3Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { API, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { PLUGINS, WORKER } from "../../install.ts";
 import { ASK_MS, askServer } from "../../local-socket.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
@@ -44,19 +44,19 @@ export type { ServerError } from "../../server.ts";
  * `WorkerRuntime.close` does (nothing by default; a real worker exits).
  */
 export type TestedFacet =
-	| { readonly kind: "server"; readonly stubs?: readonly PluginFacet<P3Principal>[] }
+	| { readonly kind: "server"; readonly stubs?: readonly PluginFacet<P4Principal>[] }
 	| {
 			readonly kind: "worker";
 			readonly session: string;
 			readonly idleMs?: number;
 			readonly close?: () => void;
-			readonly stubs?: readonly PluginFacet<P3Principal>[];
+			readonly stubs?: readonly PluginFacet<P4Principal>[];
 			/**
 			 * The facets of a stand-in server the worker's host is linked to, as a real worker is to its server (the
 			 * worker's principal on that link): what serves the server contracts the facet holds (`SessionFacts`,
 			 * `MyAnswer` behind `followSession`). Without it the worker has no server.
 			 */
-			readonly server?: readonly PluginFacet<P3Principal>[];
+			readonly server?: readonly PluginFacet<P4Principal>[];
 	  };
 
 /**
@@ -68,12 +68,12 @@ export async function testPlugin(
 	root: string,
 	facet: TestedFacet,
 	context: Context,
-): Promise<TestedPlugin<P3Principal>> {
+): Promise<TestedPlugin<P4Principal>> {
 	// The test's own folder: its directory and its work root inside, so its close removes only what it made.
-	const own = await mkdtemp(join(tmpdir(), "p3-test-plugin-"));
+	const own = await mkdtemp(join(tmpdir(), "p4-test-plugin-"));
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
-	let server: Host<P3Principal> | undefined;
+	let server: Host<P4Principal> | undefined;
 	const host =
 		facet.kind === "server"
 			? { principal: SERVER, address: Server(), modules: SERVER_MODULES }
@@ -83,7 +83,7 @@ export async function testPlugin(
 					modules: WORKER_MODULES,
 				};
 	try {
-		const tested = await chordTestPlugin<P3Principal>(
+		const tested = await chordTestPlugin<P4Principal>(
 			root,
 			{
 				kind: facet.kind,
@@ -119,12 +119,12 @@ export async function testPlugin(
  * worker's does) and linked to `worker`, session `session`'s worker host, as the server's route links a worker.
  */
 function standInServer(
-	worker: Host<P3Principal>,
+	worker: Host<P4Principal>,
 	session: string,
-	facets: readonly PluginFacet<P3Principal>[],
+	facets: readonly PluginFacet<P4Principal>[],
 	context: Context,
-): Host<P3Principal> {
-	const server = createHost<P3Principal>({
+): Host<P4Principal> {
+	const server = createHost<P4Principal>({
 		address: Server(),
 		principal: SERVER,
 		onError: (error) => console.error("testPlugin: the stand-in server:", error),
@@ -140,7 +140,7 @@ function standInServer(
 }
 
 /** The base's facet of the server on the test's host, with a runtime whose server does not listen. */
-function serverStubs(host: Host<P3Principal>, store: ChordStore, dataDir: string, workRoot: string, context: Context) {
+function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string, workRoot: string, context: Context) {
 	const sessions = host.route(
 		Session,
 		{
@@ -166,13 +166,13 @@ function serverStubs(host: Host<P3Principal>, store: ChordStore, dataDir: string
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
 		stop: () => {},
 	};
-	return [{ name: "p3.server", facet: serverCoreFacet(runtime) }];
+	return [{ name: "p4.server", facet: serverCoreFacet(runtime) }];
 }
 
 /** The base's facet of a worker on the test's host, as a real worker loads it. */
 function workerStubs(
 	facet: Extract<TestedFacet, { readonly kind: "worker" }>,
-	host: Host<P3Principal>,
+	host: Host<P4Principal>,
 	store: ChordStore,
 	dir: string,
 ) {
@@ -184,7 +184,7 @@ function workerStubs(
 		idleMs: facet.idleMs ?? IDLE_MS,
 		close: facet.close ?? (() => {}),
 	};
-	return [{ name: "p3.worker", facet: workerCoreFacet(runtime) }];
+	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
 }
 
 /** What a test's server starts with. */
@@ -194,7 +194,7 @@ export type TestServerOptions = {
 	 * plugins from a root of their own; one that is missing or fails to load fails the start.
 	 */
 	readonly plugins?: readonly string[];
-	/** A copy of the built-in plugins that the test edits and applies; p3's own by default. */
+	/** A copy of the built-in plugins that the test edits and applies; p4's own by default. */
 	readonly builtIn?: string;
 	/**
 	 * A data directory a stopped test server left, to start on again (the new server owns it: its close removes it);
@@ -205,13 +205,13 @@ export type TestServerOptions = {
 	readonly idleMs?: number;
 };
 
-/** A test's server: p3's real one, on its own data directory. */
+/** A test's server: p4's real one, on its own data directory. */
 export type TestServer = {
 	readonly dataDir: string;
 	/** Where it listens on `127.0.0.1`. */
 	readonly port: number;
 	/** The server's host: `host.root` runs code as the server; its registries are the base's (`ServerRuntime`, ...). */
-	readonly host: Host<P3Principal>;
+	readonly host: Host<P4Principal>;
 	/** The data directory's user root (`<data directory>/plugins`), where a test writes plugins of its own to apply. */
 	readonly userRoot: string;
 	/** The plugins' marks: what an apply would build (`dirty`); a test waits on them before it applies an edit. */
@@ -224,12 +224,12 @@ export type TestServer = {
 	 * A new client over WebSocket, as a browser's page is (closed with the server): signed in as the owner, or as
 	 * `principal` (a person, with a sign-in issued for them as an invite link's page gets one).
 	 */
-	client(context: Context, principal?: P3Principal): Promise<Host<P3Principal>>;
+	client(context: Context, principal?: P4Principal): Promise<Host<P4Principal>>;
 	/** A fresh owner's sign-in cookie (`name=value`), as a browser gets it from an owner link. */
 	cookie(context: Context): Promise<string>;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
-	/** Builds the changed plugins and rolls them out, as `p3 apply` does. */
+	/** Builds the changed plugins and rolls them out, as `p4 apply` does. */
 	apply(context: Context): Promise<RolloutResult>;
 	/**
 	 * Stops the server, then starts a new one on the same data directory with the same options: the new one owns the
@@ -246,7 +246,7 @@ export type TestServer = {
 };
 
 /**
- * Starts p3's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
+ * Starts p4's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
  * forked as real processes. Its sessions work in a work root inside a temporary root of its own (kept across a
  * restart); its close removes that root and the data directory, nothing beside them.
@@ -261,10 +261,10 @@ async function startTestServer(
 	owned: string | undefined,
 	context: Context,
 ): Promise<TestServer> {
-	const root = owned ?? (await mkdtemp(join(tmpdir(), "p3-test-")));
+	const root = owned ?? (await mkdtemp(join(tmpdir(), "p4-test-")));
 	const dataDir = options.dataDir ?? join(root, "data");
 	const workRoot = join(root, "work");
-	const tested = await mkdtemp(join(tmpdir(), "p3-tested-"));
+	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
 	const errors: ServerError[] = [];
@@ -292,7 +292,7 @@ async function startTestServer(
 			context,
 		);
 		const host = server.runtime.host;
-		const clients: Host<P3Principal>[] = [];
+		const clients: Host<P4Principal>[] = [];
 		/** Set once the server closed: only then may its data directory go. */
 		let closed = false;
 		/** Set once a restart's server runs: the data directory is its own from then on. */
@@ -375,7 +375,7 @@ async function pluginDirectory(plugin: string): Promise<string> {
 const TEST_IDLE_MS = 300;
 
 /**
- * A client host connected over WebSocket to the server of `dataDir` (any running p3 server, a launched `p3 server`
+ * A client host connected over WebSocket to the server of `dataDir` (any running p4 server, a launched `p4 server`
  * too) on `port`, signed in as the owner with a fresh owner link's cookie, loaded with no plugins; a call waits
  * `readyTimeout` ms at most for its object.
  */
@@ -384,17 +384,17 @@ export async function ownerClient(
 	port: number,
 	context: Context,
 	readyTimeout = 10_000,
-): Promise<Host<P3Principal>> {
+): Promise<Host<P4Principal>> {
 	return clientWith({ cookie: await ownerCookie(dataDir, port, context) }, port, context, readyTimeout);
 }
 
 /** A client host connected over WebSocket to the server `host` on `port`, signed in as `principal` with a new sign-in. */
 async function signedInClient(
-	host: Host<P3Principal>,
+	host: Host<P4Principal>,
 	port: number,
-	principal: P3Principal,
+	principal: P4Principal,
 	context: Context,
-): Promise<Host<P3Principal>> {
+): Promise<Host<P4Principal>> {
 	const issued = await host.root(
 		async (ctx) => (await ctx.get(SignIns, {})).issue({ principal, label: "test", kind: "device" }, ctx),
 		context,
@@ -408,18 +408,18 @@ async function clientWith(
 	port: number,
 	context: Context,
 	readyTimeout: number,
-): Promise<Host<P3Principal>> {
+): Promise<Host<P4Principal>> {
 	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
-	const client = createHost<P3Principal>({ readyTimeout, onError: (error) => console.error("client:", error) });
+	const client = createHost<P4Principal>({ readyTimeout, onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;
 }
 
 /**
- * A fresh owner's sign-in cookie (`name=value`) from the server of `dataDir` on `port`, as `p3` and a browser get it:
+ * A fresh owner's sign-in cookie (`name=value`) from the server of `dataDir` on `port`, as `p4` and a browser get it:
  * the command `owner-link` over the data directory's socket, then the link's token posted as the link's page posts it.
  */
 export async function ownerCookie(dataDir: string, port: number, context: Context): Promise<string> {
@@ -428,7 +428,7 @@ export async function ownerCookie(dataDir: string, port: number, context: Contex
 		throw new Error(`ownerCookie: no owner link: ${JSON.stringify(reply)}`);
 	}
 	const token = new URL(String(reply.answer.value)).hash.slice(1);
-	const signedIn = await fetch(`http://127.0.0.1:${port}/_p3/owner`, {
+	const signedIn = await fetch(`http://127.0.0.1:${port}/_p4/owner`, {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ token }),

@@ -1,10 +1,10 @@
-// Builds what p3 ships besides its sources (`docs/slices/26-release.md`), into `dist/`: the base code bundled, one
+// Builds what p4 ships besides its sources (`docs/slices/26-release.md`), into `dist/`: the base code bundled, one
 // bundle per process (`main.js`, the command and the server; `worker.js`, a session worker; `supervisor.js`; the base,
 // Chord and `ws` inlined where used, so no process loads TypeScript, and a worker or the supervisor none of the
-// server's code), the launcher `p3.js`, and the API modules compiled one by one with their declarations
+// server's code), the launcher `p4.js`, and the API modules compiled one by one with their declarations
 // (`api/v1/`, and what they import of the base), which import Chord from the package's dependency: what a plugin's type
 // check and editor resolve. `package.json` names the rest that ships (`files`).
-// Run: npm run build (in apps/p3)
+// Run: npm run build (in apps/p4)
 
 import { execFileSync } from "node:child_process";
 import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -13,11 +13,11 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BuildOptions, build, type Metafile } from "esbuild";
 
-/** p3's directory in the checkout. */
-export const P3 = fileURLToPath(new URL("../", import.meta.url));
+/** p4's directory in the checkout. */
+export const P4 = fileURLToPath(new URL("../", import.meta.url));
 
 /** The repository's root: where esbuild, TypeScript and the workspace packages resolve from. */
-export const REPOSITORY = join(P3, "..", "..");
+export const REPOSITORY = join(P4, "..", "..");
 
 /** The package the bundle leaves to `node_modules`: esbuild runs a binary of its own. */
 const EXTERNAL = ["esbuild"];
@@ -38,9 +38,9 @@ export type Built = {
 	readonly bytes: number;
 };
 
-/** Builds p3's `dist` into `dist` (emptied first): `apps/p3/dist` unless a test names another. */
-export async function buildRelease(dist: string = join(P3, "dist")): Promise<Built> {
-	const manifest = JSON.parse(await readFile(join(P3, "package.json"), "utf8")) as Manifest;
+/** Builds p4's `dist` into `dist` (emptied first): `apps/p4/dist` unless a test names another. */
+export async function buildRelease(dist: string = join(P4, "dist")): Promise<Built> {
+	const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as Manifest;
 	checkVersions(manifest, await workspaceVersions(Object.keys(manifest.dependencies)));
 	await rm(dist, { recursive: true, force: true });
 	await mkdir(dist, { recursive: true });
@@ -48,13 +48,13 @@ export async function buildRelease(dist: string = join(P3, "dist")): Promise<Bui
 	// One build per process, no chunk shared between them: a chunk the worker shared with the server would bring it esbuild's JS API,
 	// `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
 	const bundle = async (name: string, entry: string) =>
-		(await build({ ...options, entryPoints: { [name]: join(P3, entry) } })).metafile;
+		(await build({ ...options, entryPoints: { [name]: join(P4, entry) } })).metafile;
 	const [main, worker, supervisor, minimum] = await Promise.all([
 		bundle("main", "src/bin.ts"),
 		bundle("worker", "src/worker.ts"),
 		bundle("supervisor", "src/supervisor.ts"),
 		// No banner: the launcher loads it on any Node, before anything else, and it imports nothing.
-		build({ ...options, banner: {}, entryPoints: { "minimum-node": join(P3, "src", "minimum-node.ts") } }).then(
+		build({ ...options, banner: {}, entryPoints: { "minimum-node": join(P4, "src", "minimum-node.ts") } }).then(
 			(built) => built.metafile,
 		),
 	]);
@@ -63,12 +63,12 @@ export async function buildRelease(dist: string = join(P3, "dist")): Promise<Bui
 	checkPlacement({ outputs }, "src/install.ts", "main.js");
 	checkLean(worker, "worker.js");
 	checkLean(supervisor, "supervisor.js");
-	await writeFile(join(dist, "p3.js"), LAUNCHER);
-	await chmod(join(dist, "p3.js"), 0o755);
+	await writeFile(join(dist, "p4.js"), LAUNCHER);
+	await chmod(join(dist, "p4.js"), 0o755);
 	// The API modules, compiled against the workspace's sources: their declarations name Chord's types through the
 	// package (`import("@earendil-works/chord")`), as an install resolves them.
 	const tsc = join(REPOSITORY, "node_modules", "typescript", "bin", "tsc");
-	execFileSync(process.execPath, [tsc, "-p", join(P3, "tsconfig.build.json"), "--outDir", dist], { stdio: "inherit" });
+	execFileSync(process.execPath, [tsc, "-p", join(P4, "tsconfig.build.json"), "--outDir", dist], { stdio: "inherit" });
 	await copyImportedStyles(dist);
 	const files = await readdir(dist, { recursive: true, withFileTypes: true });
 	return {
@@ -101,7 +101,7 @@ export async function copyImportedStyles(dist: string): Promise<void> {
 		const file = join(entry.parentPath, entry.name);
 		for (const [, path] of (await readFile(file, "utf8")).matchAll(STYLE_IMPORT)) {
 			const target = join(entry.parentPath, path!);
-			await copyFile(join(P3, relative(dist, target)), target);
+			await copyFile(join(P4, relative(dist, target)), target);
 		}
 	}
 }
@@ -109,7 +109,7 @@ export async function copyImportedStyles(dist: string): Promise<void> {
 /** The esbuild options of one process's bundle in `dist`. */
 export function bundleOptions(dist: string) {
 	return {
-		absWorkingDir: P3,
+		absWorkingDir: P4,
 		outdir: dist,
 		bundle: true,
 		// Within one process's build only: what an entry imports lazily (`import()`) stays a chunk of its own, loaded
@@ -126,7 +126,7 @@ export function bundleOptions(dist: string) {
 		external: [...EXTERNAL, ...OPTIONAL],
 		// `ws` is CommonJS: its `require` of Node's builtins needs one in an ES module.
 		banner: {
-			js: 'import { createRequire as __p3CreateRequire } from "node:module"; const require = __p3CreateRequire(import.meta.url);',
+			js: 'import { createRequire as __p4CreateRequire } from "node:module"; const require = __p4CreateRequire(import.meta.url);',
 		},
 		minifySyntax: true,
 		minifyWhitespace: true,
@@ -138,11 +138,11 @@ export function bundleOptions(dist: string) {
 }
 
 /**
- * The launcher, `dist/p3.js`. No static import: ES modules are linked before any of them runs, so on a Node too old
- * for p3 a builtin it lacks (`node:sqlite` before 22.13, `enableCompileCache` before 22.1) would fail the whole graph
+ * The launcher, `dist/p4.js`. No static import: ES modules are linked before any of them runs, so on a Node too old
+ * for p4 a builtin it lacks (`node:sqlite` before 22.13, `enableCompileCache` before 22.1) would fail the whole graph
  * before a check could speak. It loads everything with `import()`: first the minimum-Node check (`minimum-node.js`,
  * a bundle of no imports), then Node's compile cache, so the bundle is compiled once and read from the cache
- * afterwards. Node's warning that `node:sqlite` is experimental is not for p3's users: experimental warnings are
+ * afterwards. Node's warning that `node:sqlite` is experimental is not for p4's users: experimental warnings are
  * dropped where they are emitted, and every other warning goes Node's own way (its printer, `--no-warnings`,
  * `--redirect-warnings`, the listeners others added). The source path passes `--disable-warning=ExperimentalWarning`
  * instead; a command's `#!` line takes no flags portably.
@@ -160,7 +160,7 @@ process.emitWarning = function (warning, ...rest) {
 await import("./main.js");
 `;
 
-/** What the build reads of p3's `package.json`. */
+/** What the build reads of p4's `package.json`. */
 export type Manifest = { readonly version: string; readonly dependencies: Readonly<Record<string, string>> };
 
 /**
@@ -224,7 +224,7 @@ export function checkExternals(metafile: Pick<Metafile, "inputs">): void {
 }
 
 /**
- * Fails unless the module `input` is in the output `output` of `dist/` and in no other: `src/install.ts` finds p3's
+ * Fails unless the module `input` is in the output `output` of `dist/` and in no other: `src/install.ts` finds p4's
  * files relative to its own file, so it must stay in `dist/main.js`, not move to a chunk or another bundle.
  */
 export function checkPlacement(metafile: Pick<Metafile, "outputs">, input: string, output: string): void {

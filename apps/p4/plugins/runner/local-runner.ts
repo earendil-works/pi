@@ -6,7 +6,7 @@
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { type Address, type Context, invalid, reportError, Session } from "@earendil-works/p3/v1";
+import { type Address, type Context, invalid, reportError, Session } from "@earendil-works/p4/v1";
 import {
 	clearStaleLock,
 	type PluginScript,
@@ -15,7 +15,7 @@ import {
 	type StartedWorker,
 	type WorkerRunner,
 	type WorkerState,
-} from "@earendil-works/p3/v1/server";
+} from "@earendil-works/p4/v1/server";
 import { WorkerProcess } from "./worker-process.ts";
 
 /**
@@ -60,7 +60,7 @@ export class LocalRunner implements WorkerRunner {
 		const queue = this.#queueOf(id);
 		return this.#enqueue(queue, async () => {
 			if (queue.worker !== undefined) await queue.worker.gone;
-			if (queue.failed !== undefined) throw new Error(`p3: session ${id}: worker ${queue.failed}`);
+			if (queue.failed !== undefined) throw new Error(`p4: session ${id}: worker ${queue.failed}`);
 			const forking = this.#fork(queue, context);
 			queue.forking = forking.catch(() => undefined);
 			try {
@@ -97,7 +97,7 @@ export class LocalRunner implements WorkerRunner {
 		// before anything stops or touches the file system: one directory below `workers/`, never `workers/` itself.
 		const dir = this.#dirOf(id);
 		if (!SESSION_ID.test(id) || dirname(resolve(dir)) !== resolve(this.#workers())) {
-			throw invalid("args", `p3 runner: ${JSON.stringify(id)} is no session id`);
+			throw invalid("args", `p4 runner: ${JSON.stringify(id)} is no session id`);
 		}
 		await this.stop(id);
 		// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
@@ -160,7 +160,7 @@ export class LocalRunner implements WorkerRunner {
 		const { id } = queue;
 		const runtime = this.#runtime();
 		const dir = this.#dirOf(id);
-		const lock = `p3-session:${dir}`;
+		const lock = `p4-session:${dir}`;
 		// Where the lock is a file (macOS, the BSDs), one a killed worker left fails closed: the runner, the one starter of
 		// a session's workers, one start at a time, clears it.
 		await clearStaleLock(lock, context);
@@ -174,7 +174,7 @@ export class LocalRunner implements WorkerRunner {
 			if (queue.worker === worker) queue.worker = undefined;
 			if (exit.kind === "crash") {
 				queue.failed = exit.reason;
-				reportError(`p3 runner: ${id}: worker`, exit.reason, context);
+				reportError(`p4 runner: ${id}: worker`, exit.reason, context);
 			}
 			this.#forget(queue);
 		});
@@ -251,5 +251,5 @@ function stateOf(worker: WorkerProcess): WorkerState {
 
 /** What a start rejects with once the runner closes. */
 function closed(): Error {
-	return new Error("p3: the runner closed");
+	return new Error("p4: the runner closed");
 }

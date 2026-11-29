@@ -35,7 +35,7 @@ const failed = (): string[] => {
 	return names;
 };
 const send = (message: unknown, sent?: () => void): void => {
-	process.send?.({ p3: message }, undefined, undefined, sent);
+	process.send?.({ p4: message }, undefined, undefined, sent);
 };
 const report = (event: string, scripts: Scripts | string): void => {
 	const shown = typeof scripts === "string" ? scripts : scripts.map(({ built }) => built.digest).join(",");
@@ -77,8 +77,8 @@ const commands: Record<string, () => void> = {
 	},
 	unclosed: () => send({ kind: "closed" }, () => process.exit(1)),
 };
-process.on("message", (message: { readonly p3?: Control }) => {
-	const control = message.p3;
+process.on("message", (message: { readonly p4?: Control }) => {
+	const control = message.p4;
 	if (control?.kind === "start") {
 		gate = connect(join(control.dir, "..", "..", "gate.sock"));
 		gate.setEncoding("utf8");

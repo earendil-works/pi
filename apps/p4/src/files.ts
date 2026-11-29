@@ -18,7 +18,7 @@ export type PiChoice = { readonly pi?: string; readonly dir?: string };
 export const DEFAULT_PI = "default";
 
 /** The default Pi's port (p2 keeps 8788). Every other Pi takes a free one at its first start and keeps it. */
-export const DEFAULT_PORT = 8789;
+export const DEFAULT_PORT = 8799;
 
 /** Whether `name` can name a Pi: lower case letters, digits, `-` and `_`, at most 32. */
 export function isPiName(name: string): boolean {
@@ -30,7 +30,7 @@ export function dataDirOf(choice: PiChoice): string {
 	return choice.dir !== undefined ? resolve(choice.dir) : join(pisRoot(), choice.pi ?? DEFAULT_PI);
 }
 
-/** The Pis of `~/.pi/p3/`: every directory there with a Pi's name, by name. */
+/** The Pis of `~/.pi/p4/`: every directory there with a Pi's name, by name. */
 export async function pis(): Promise<{ readonly name: string; readonly dataDir: string }[]> {
 	const root = pisRoot();
 	const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
@@ -41,7 +41,7 @@ export async function pis(): Promise<{ readonly name: string; readonly dataDir: 
 }
 
 /**
- * The port the Pi on the real path `dataDir` keeps: its `pi.json`'s, else 8789 for the default Pi and 0 (a free one)
+ * The port the Pi on the real path `dataDir` keeps: its `pi.json`'s, else 8799 for the default Pi and 0 (a free one)
  * for others. The default Pi is known by its real path: a home reached through a link is still the home.
  */
 export async function keptPort(dataDir: string): Promise<{ readonly port: number; readonly kept: boolean }> {
@@ -80,7 +80,7 @@ function configFile(dataDir: string): string {
 
 /** Where the Pis live. */
 function pisRoot(): string {
-	return join(homedir(), ".pi", "p3");
+	return join(homedir(), ".pi", "p4");
 }
 
 /**
@@ -111,7 +111,7 @@ export async function existingDataDir(path: string): Promise<string | undefined>
 	if ((mode & 0o077) !== 0) {
 		const shown = (mode & 0o777).toString(8);
 		throw new Error(
-			`p3: the data directory ${dataDir} is not private (mode ${shown}; p3 makes it 0700 at every start)`,
+			`p4: the data directory ${dataDir} is not private (mode ${shown}; p4 makes it 0700 at every start)`,
 		);
 	}
 	return dataDir;
@@ -121,12 +121,12 @@ export async function existingDataDir(path: string): Promise<string | undefined>
 async function checkDataDir(dataDir: string): Promise<{ readonly mode: number }> {
 	const home = await realpath(homedir());
 	if (dataDir === home || dataDir === parse(dataDir).root) {
-		throw new Error(`p3: the data directory ${dataDir} must be a directory of p3's own`);
+		throw new Error(`p4: the data directory ${dataDir} must be a directory of p4's own`);
 	}
 	const { uid, mode } = await stat(dataDir);
-	// POSIX: `p3` refuses Windows (`bin.ts`).
+	// POSIX: `p4` refuses Windows (`bin.ts`).
 	const own = process.getuid!();
-	if (uid !== own) throw new Error(`p3: the data directory ${dataDir} belongs to another user (uid ${uid})`);
+	if (uid !== own) throw new Error(`p4: the data directory ${dataDir} belongs to another user (uid ${uid})`);
 	await checkParent(dataDir, own);
 	checkSocketPaths(dataDir);
 	return { mode };
@@ -143,7 +143,7 @@ async function checkParent(dataDir: string, own: number): Promise<void> {
 	const { uid, mode } = await stat(parent);
 	const othersWrite = (mode & 0o002) !== 0 && (mode & 0o1000) === 0;
 	if ((uid === own || uid === 0) && !othersWrite) return;
-	throw new Error(`p3: the data directory ${dataDir} is in ${parent}, which other users may change; choose another`);
+	throw new Error(`p4: the data directory ${dataDir} is in ${parent}, which other users may change; choose another`);
 }
 
 /** Makes `dir` (and missing parents) with mode 0700, and sets 0700 on it when it existed. */

@@ -1,7 +1,7 @@
-// p3's API v1 for web facets (`@earendil-works/p3/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
+// p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
 // (`defineComponent`, `Components`, `useComponent`), the page's route (`Target`, `Route`, `useRoute`, `targetPath`,
-// `navigate`, `redirect`), and the icons p3 offers. The built-in plugins' web contracts p3 promises are re-exported
+// `navigate`, `redirect`), and the icons p4 offers. The built-in plugins' web contracts p4 promises are re-exported
 // here (the layout plugin's pane layout and the things plugin's views among them). Browser only.
 
 /// <reference path="./css.d.ts" />
@@ -12,7 +12,7 @@ import { type ComponentType, useEffect, useMemo, useSyncExternalStore } from "re
 import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
 
 export * from "@earendil-works/chord/react";
-// The icons p3 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
+// The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
 	AddIcon,
@@ -69,10 +69,10 @@ export * from "../../../plugins/things/contract.web.tsx";
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
  * navigator and the route's view). The first by plugin name is used; a second is reported.
  */
-export const PageRoot = defineRegistry<ComponentType, ComponentType | undefined>("p3.page-root", { version: 1 });
+export const PageRoot = defineRegistry<ComponentType, ComponentType | undefined>("p4.page-root", { version: 1 });
 
 /** The page's connection to its server, as the base follows it: connecting, connected, or waiting to retry. */
-export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("p3.page-connection", { version: 1 });
+export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("p4.page-connection", { version: 1 });
 
 /** A component a plugin offers others to place, named once, with the props it takes (`defineComponent`). */
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
@@ -96,7 +96,7 @@ export function componentOf<Props>(token: ComponentToken<Props>, component: Comp
  * name.
  */
 export const Components = defineRegistry<readonly ComponentEntry[], ReadonlyMap<string, TableItem<ComponentEntry>>>(
-	"p3.components",
+	"p4.components",
 	{ version: 1 },
 );
 
@@ -112,7 +112,7 @@ export function useComponent<Props>(token: ComponentToken<Props>): ComponentType
 	useEffect(() => {
 		if (missing)
 			reportError(
-				"p3 web: a component this page's base does not have (restart the server)",
+				"p4 web: a component this page's base does not have (restart the server)",
 				undefined,
 				BACKGROUND_CONTEXT,
 			);
@@ -203,7 +203,7 @@ function targetSegments(target: Target): string[] {
 }
 
 /** The event `navigate` dispatches; `popstate` covers back and forward. */
-const NAVIGATED = "p3:navigate";
+const NAVIGATED = "p4:navigate";
 
 /** Subscribes `changed` to the route's changes. */
 function subscribe(changed: () => void): () => void {

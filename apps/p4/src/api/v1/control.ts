@@ -1,5 +1,5 @@
 // The control messages between the server and a session worker: JSON messages beside the link's frames on one IPC
-// channel (`{ p3: message }`; the IPC link takes only its frames). The base's worker speaks them, a runner sends them.
+// channel (`{ p4: message }`; the IPC link takes only its frames). The base's worker speaks them, a runner sends them.
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
 
@@ -32,11 +32,11 @@ export type FromWorker =
 	| { readonly kind: "closed" };
 
 /** A control message in its envelope, as it goes over the IPC channel. */
-export function workerMessage(message: ToWorker | FromWorker): { readonly p3: ToWorker | FromWorker } {
-	return { p3: message };
+export function workerMessage(message: ToWorker | FromWorker): { readonly p4: ToWorker | FromWorker } {
+	return { p4: message };
 }
 
-/** The control message in an IPC message, or `undefined` for a link frame. Both ends are p3's own processes. */
+/** The control message in an IPC message, or `undefined` for a link frame. Both ends are p4's own processes. */
 export function workerControl<M extends ToWorker | FromWorker>(message: unknown): M | undefined {
-	return typeof message === "object" && message !== null && "p3" in message ? (message as { p3: M }).p3 : undefined;
+	return typeof message === "object" && message !== null && "p4" in message ? (message as { p4: M }).p4 : undefined;
 }

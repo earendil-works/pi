@@ -31,7 +31,7 @@ describe("the build's guards", () => {
 		);
 	});
 
-	it("refuse `src/install.ts` anywhere but in `main.js` alone: it finds p3's files from its own place", () => {
+	it("refuse `src/install.ts` anywhere but in `main.js` alone: it finds p4's files from its own place", () => {
 		const output = (...inputs: string[]) => ({
 			bytes: 1,
 			imports: [],
@@ -68,7 +68,7 @@ describe("the build's guards", () => {
 	// specifier unless the API registers them, and a bundle cannot follow it: the first sign-in or refresh failed with
 	// ERR_MODULE_NOT_FOUND.
 	it("bundle pi-ai's providers so their OAuth flows and Bedrock's SDK load on first use", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p3-providers-"));
+		const dir = await mkdtemp(join(tmpdir(), "p4-providers-"));
 		try {
 			const api = (module: string) => fileURLToPath(new URL(`../src/api/v1/${module}.ts`, import.meta.url));
 			const entry = [
@@ -96,7 +96,7 @@ describe("the build's guards", () => {
 	});
 
 	it("keep what an entry imports lazily in a chunk of its own, out of the entry", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p3-split-"));
+		const dir = await mkdtemp(join(tmpdir(), "p4-split-"));
 		try {
 			await writeFile(join(dir, "eager.ts"), 'export const eager = "the eager module";\n');
 			await writeFile(join(dir, "lazy.ts"), 'export const lazy = "the lazy module";\n');

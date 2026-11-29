@@ -1,6 +1,6 @@
-// p3's API v1 for server facets (`@earendil-works/p3/v1/server`): Chord's HTTP surface, the registries the base
+// p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
 // serves, what a runner needs (the worker's control messages, Chord's process locks), and the built-in plugins' server
-// contracts p3 promises (the sessions' store, the things store and `serveThing`, a kind's server side).
+// contracts p4 promises (the sessions' store, the things store and `serveThing`, a kind's server side).
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -16,7 +16,7 @@ import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
 import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
-import type { P3Principal } from "../../app.ts";
+import type { P4Principal } from "../../app.ts";
 import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
@@ -74,7 +74,7 @@ export type ServerRuntime = {
 	readonly workRoot: string;
 	/** The machine the server runs on: its OS user's name and its host name (what the owner and this device are first named). */
 	readonly machine: { readonly user: string; readonly hostname: string };
-	readonly host: Host<P3Principal>;
+	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
 	/** The route to session workers: `retry` and `suspend` an address. */
 	readonly sessions: RouteHandle<typeof Session>;
@@ -83,7 +83,7 @@ export type ServerRuntime = {
 	/** How long a worker idles before it stops itself. */
 	readonly workerIdleMs: number;
 	/**
-	 * Where the providers' types request their model catalogs (pi.dev unless `P3_CATALOG_URL` names another place;
+	 * Where the providers' types request their model catalogs (pi.dev unless `P4_CATALOG_URL` names another place;
 	 * empty or `off`: none); `undefined`: nowhere, no catalog request leaves the server (a test's host unless it sets
 	 * its own). The catalog server is trusted with model metadata only (names, limits, prices, new models): a model's
 	 * endpoint, headers and API stay the shipped provider's, so it never chooses where a login's key is sent.
@@ -104,7 +104,7 @@ export type ServerRuntime = {
 };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("p3.server-runtime", { version: 1 });
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("p4.server-runtime", { version: 1 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that
@@ -144,7 +144,7 @@ export type WorkerRunner = {
 	state(): Readonly<Record<string, WorkerState>>;
 	/**
 	 * The process ids of every worker process it started that has not exited yet (starting, running, stopping, one that
-	 * said it leaves), also while it closes: what `p3 stop` kills when the server does not stop.
+	 * said it leaves), also while it closes: what `p4 stop` kills when the server does not stop.
 	 */
 	pids(): readonly number[];
 	/** The workers step of an apply (the base names it and runs it after the server step): ships the changed scripts. */
@@ -165,7 +165,7 @@ export type WorkerState =
  * contribution is a misconfiguration: reported as a conflict naming both plugins, and not used (the first by plugin
  * name is). To change how workers run, contribute a wrap, never a second runner.
  */
-export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefined>("p3.worker-runners", {
+export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefined>("p4.worker-runners", {
 	version: 1,
 });
 
@@ -181,10 +181,10 @@ export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
 
 /**
  * The wraps of the one runner, in plugin order: the first wraps the runner, the next wraps that. The route, the
- * status's pids (`p3 stop`) and the apply's workers step use the composed runner.
+ * status's pids (`p4 stop`) and the apply's workers step use the composed runner.
  */
 export const WorkerRunnerWraps = defineRegistry<WorkerRunnerWrap, readonly WorkerRunnerWrap[]>(
-	"p3.worker-runner-wraps",
+	"p4.worker-runner-wraps",
 	{ version: 1 },
 );
 
@@ -196,10 +196,10 @@ export const WorkerRunnerWraps = defineRegistry<WorkerRunnerWrap, readonly Worke
 export type LinkOpenedHook = (request: HttpRequest, close: () => void) => (() => void) | undefined;
 
 /** The hooks on accepted links, every contribution called. */
-export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("p3.link-opened", { version: 1 });
+export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("p4.link-opened", { version: 1 });
 
 /**
- * A command the owner's `p3` runs on the server over the data directory's socket (`server.sock`: the control plugin's
+ * A command the owner's `p4` runs on the server over the data directory's socket (`server.sock`: the control plugin's
  * `stop` and `apply`, the sign-in plugin's `owner-link`). Only the owner's OS user can reach that socket (the directory
  * is private; POSIX only, Windows: ERNDL-1059): a command runs for the owner, without a sign-in, for every process of
  * that user (an agent's tools included). Its answer is sent as JSON.
@@ -207,7 +207,7 @@ export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("p3.lin
 export type ServerCommand = { readonly name: string; run(context: Context): Promise<JsonValue> };
 
 /** The server's commands by name: the first contribution of a name by plugin name; a second is reported. */
-export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, ServerCommand>>("p3.server-commands", {
+export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, ServerCommand>>("p4.server-commands", {
 	version: 1,
 });
 

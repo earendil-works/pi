@@ -1,6 +1,6 @@
-// The skeleton's numbers (ERNDL-954), with p3 launched as its owner starts it, each phase timed at the boundary its
+// The skeleton's numbers (ERNDL-954), with p4 launched as its owner starts it, each phase timed at the boundary its
 // label names, in the order a Pi meets them:
-// - the server's launch to ready: `p3 server` spawned until it printed its port and owner link; the first launch cold
+// - the server's launch to ready: `p4 server` spawned until it printed its port and owner link; the first launch cold
 //   (the release: an empty Node compile cache), then warm;
 // - a session worker's start: a hold of its `SessionWorker` until the object is there (admission, fork, load,
 //   handshake); the first after the start, before any apply, also builds the worker plugins (their first need);
@@ -9,8 +9,8 @@
 //   plugins (the rollout's set of every kind), and with the workers running, where it builds nothing;
 // - memory: USS of the server and of idle workers, each read settled (`performance.md`).
 // Times are medians of 20 runs with min and max, the first (cold) run apart.
-// Run from apps/p3, with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/skeleton.ts
-// [--release <dir>]: with it, the release `npm run release:p3:local -- --out <dir>` installed in `<dir>/install` runs.
+// Run from apps/p4, with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/skeleton.ts
+// [--release <dir>]: with it, the release `npm run release:p4:local -- --out <dir>` installed in `<dir>/install` runs.
 // Every launched server is stopped however the bench ends (`launched.ts`).
 
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -19,27 +19,27 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { ownerClient } from "@earendil-works/p3/v1/testing";
+import { ownerClient } from "@earendil-works/p4/v1/testing";
 import { SessionWorker } from "../plugins/sessions/contract.ts";
 import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, newSession, TMP } from "../test/support.ts";
 import { launchTracked, withServer } from "./launched.ts";
 
-/** Node's arguments that run the `p3` command: the release installed in `--release`, else this checkout's source. */
+/** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
-const P3 =
+const P4 =
 	release === undefined
 		? COMMAND
-		: [join(release, "install", "node_modules", "@earendil-works", "p3", "dist", "p3.js")];
-console.log(`p3 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
+		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
+console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
 
 /** How many warm launches and worker starts are measured (the cold first comes on top). */
 const RUNS = 20;
 
-const root = await mkdtemp(join(tmpdir(), "p3-bench-"));
+const root = await mkdtemp(join(tmpdir(), "p4-bench-"));
 // The release enables Node's compile cache: a directory of the bench's own, empty for the cold launch. A source run
-// has none (as a checkout's `p3`), whatever this shell set.
+// has none (as a checkout's `p4`), whatever this shell set.
 const env =
 	release === undefined
 		? { ...process.env, NODE_COMPILE_CACHE: undefined }
@@ -49,7 +49,7 @@ try {
 	const firstApplies: number[] = [];
 	for (let i = 0; i <= RUNS; i++) {
 		const started = performance.now();
-		const server = await launchTracked(P3, join(root, `launch-${i % 2}`), env);
+		const server = await launchTracked(P4, join(root, `launch-${i % 2}`), env);
 		launches.push(performance.now() - started);
 		await withServer(server, async () => firstApplies.push(await apply(server.dataDir)));
 	}
@@ -57,7 +57,7 @@ try {
 	line("server: launch to ready, warm", stats(launches.slice(1)));
 	line("apply after the start, no worker (builds)", stats(firstApplies.slice(1), 1));
 
-	const server = await launchTracked(P3, join(root, "pi"), env);
+	const server = await launchTracked(P4, join(root, "pi"), env);
 	try {
 		const client = await ownerClient(server.dataDir, server.port, context, 30_000);
 		const starts: number[] = [];
@@ -89,7 +89,7 @@ try {
 	await rm(root, { recursive: true, force: true });
 }
 
-/** The time of an apply over `dataDir`'s socket, as `p3 apply` asks it; throws unless it rolled out to every host. */
+/** The time of an apply over `dataDir`'s socket, as `p4 apply` asks it; throws unless it rolled out to every host. */
 async function apply(dataDir: string): Promise<number> {
 	const started = performance.now();
 	const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 60_000);

@@ -9,7 +9,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	Environments,
 	Me,
-	type P3Principal,
+	type P4Principal,
 	SessionFacts,
 	SessionObject,
 	SessionWorker,
@@ -17,8 +17,8 @@ import {
 	Workspace,
 	WorkspaceChildren,
 	withGranted,
-} from "@earendil-works/p3/v1";
-import { Http, type Router, ServerCommands, SessionsStore, ThingsStore } from "@earendil-works/p3/v1/server";
+} from "@earendil-works/p4/v1";
+import { Http, type Router, ServerCommands, SessionsStore, ThingsStore } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "../plugins/environments/contract.server.ts";
 import { TerminalHosts } from "../plugins/environments/contract.terminal-host.server.ts";
 import { MACHINE_KIND } from "../plugins/environments/contract.ts";
@@ -35,7 +35,7 @@ import { newSession, piOf, thisDevice } from "./support.ts";
 import { type Topology, topology } from "./topology.ts";
 import { collected, eventually, within } from "./until.ts";
 
-const PERSON: P3Principal = { kind: "person", id: "p1", name: "Ann" };
+const PERSON: P4Principal = { kind: "person", id: "p1", name: "Ann" };
 
 let running: Topology | undefined;
 
@@ -96,7 +96,7 @@ describe("reloads while in use", () => {
 		const session = await owner.get(SessionObject, { workspace: id, thing: id }, context);
 		const worker = await owner.get(SessionWorker, { session: id }, context);
 		assert.equal(worker.state.value.kind, "live");
-		await t.reload("@earendil-works/p3-sessions");
+		await t.reload("@earendil-works/p4-sessions");
 		const second = await make("two");
 		await until(
 			list.list,
@@ -121,7 +121,7 @@ describe("reloads while in use", () => {
 			(detail) => Object.keys(detail.locations).length === 0,
 			within("the detail", context),
 		);
-		await t.reload("@earendil-works/p3-sessions");
+		await t.reload("@earendil-works/p4-sessions");
 		await facts.moveLocation({ conversation: "1", location: { machine, folder: "/srv" } }, context);
 		const moved = { "1": { machine, folder: "/srv" } };
 		await until(
@@ -137,7 +137,7 @@ describe("reloads while in use", () => {
 	it("the sessions plugin on a worker: its row still follows the server", async () => {
 		const { t, owner, archive, id } = await withSession();
 		const worker = await owner.get(SessionWorker, { session: id }, context);
-		await t.reload("@earendil-works/p3-sessions", id);
+		await t.reload("@earendil-works/p4-sessions", id);
 		await archive(id);
 		await until(worker.session, (row) => row?.archivedAt !== null, within("the archived row", context));
 		assert.deepEqual(t.errors, []);
@@ -151,11 +151,11 @@ describe("reloads while in use", () => {
 		const browser = await person.get(Files, { workspace: pi, thing: files }, context);
 		const panes = await person.get(Terminals, { workspace: pi, thing: terminals }, context);
 		await browser.entries!({ machine, path: tmpdir() }, context);
-		await t.reload("@earendil-works/p3-files");
+		await t.reload("@earendil-works/p4-files");
 		await until(browser.state, (state) => state.kind === "live", within("Files again", context));
 		await browser.entries!({ machine, path: tmpdir() }, context);
 		const shell = await panes.open!({ machine, folder: tmpdir(), columns: 80, rows: 24 }, context);
-		await t.reload("@earendil-works/p3-terminals");
+		await t.reload("@earendil-works/p4-terminals");
 		await until(panes.state, (state) => state.kind === "live", within("Terminals again", context));
 		// This device's shell runs in pi-env's daemon, on the environments plugin's host: the reload ends none.
 		await until(panes.terminals!, (list) => list.some((row) => row.id === shell), within("the list", context));
@@ -188,7 +188,7 @@ describe("reloads while in use", () => {
 			...routes(registries.http.value).map((route) => new WeakRef(route)),
 		];
 		const before = marked();
-		for (const plugin of ["environments", "files", "terminals"]) await t.reload(`@earendil-works/p3-${plugin}`);
+		for (const plugin of ["environments", "files", "terminals"]) await t.reload(`@earendil-works/p4-${plugin}`);
 		await until(browser.state, (state) => state.kind === "live", within("Files again", context));
 		await until(panes.state, (state) => state.kind === "live", within("Terminals again", context));
 		await until(held.state, (state) => state.kind === "live", within("the machine again", context));
@@ -223,7 +223,7 @@ describe("reloads while in use", () => {
 		const me = await person.get(Me, {}, context);
 		const session = await person.get(SessionObject, { workspace: id, thing: id }, context);
 		const environments = await owner.get(Environments, {}, context);
-		for (const plugin of ["environments", "things", "sessions"]) await t.reload(`@earendil-works/p3-${plugin}`);
+		for (const plugin of ["environments", "things", "sessions"]) await t.reload(`@earendil-works/p4-${plugin}`);
 		await t.server.root(
 			async (ctx) => (await ctx.get(ThingsStore, {})).renamePerson({ person: ann, name: "Anna" }, ctx),
 			context,
@@ -250,7 +250,7 @@ describe("reloads while in use", () => {
 		it(name, async () => {
 			const { t, owner } = await withSession();
 			const me = await owner.get(Me, {}, context);
-			for (const plugin of order) await t.reload(`@earendil-works/p3-${plugin}`);
+			for (const plugin of order) await t.reload(`@earendil-works/p4-${plugin}`);
 			await until(me.me, (value) => value.kind === "person" && value.owner, within("still the owner", context));
 			assert.deepEqual(t.errors, []);
 		});
@@ -262,7 +262,7 @@ describe("reloads while in use", () => {
 			const signIns = await ctx.get(SignIns, {});
 			return signIns.issue({ principal: t.owner, label: "test", kind: "device" }, ctx);
 		}, context);
-		await t.reload("@earendil-works/p3-sign-in");
+		await t.reload("@earendil-works/p4-sign-in");
 		const verified = await t.server.root(
 			async (ctx) => (await ctx.get(SignIns, {})).verify(issued.token, ctx),
 			context,
@@ -277,7 +277,7 @@ describe("reloads while in use", () => {
 			context,
 		);
 		assert.equal(t.workers.has(id), false);
-		await t.reload("@earendil-works/p3-sessions");
+		await t.reload("@earendil-works/p4-sessions");
 		await eventually(
 			async () => t.workers.has(id),
 			(started) => started,
@@ -292,7 +292,7 @@ describe("reloads while in use", () => {
 			return ["stop", "apply"].map((name) => served.get(name) !== undefined);
 		};
 		assert.deepEqual(await commands(), [true, true]);
-		await t.reload("@earendil-works/p3-control");
+		await t.reload("@earendil-works/p4-control");
 		assert.deepEqual(await commands(), [true, true]);
 		assert.deepEqual(t.errors, []);
 	});
@@ -300,7 +300,7 @@ describe("reloads while in use", () => {
 	it("the runner's worker facet: a worker still stops itself once idle", async () => {
 		const { t, owner, id } = await withSession(200);
 		const probe = await owner.get(Probe, { session: id }, context);
-		await t.reload("@earendil-works/p3-runner", id);
+		await t.reload("@earendil-works/p4-runner", id);
 		probe.release();
 		await eventually(
 			async () => t.closed,

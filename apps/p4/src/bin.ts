@@ -1,15 +1,15 @@
-// The `p3` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
+// The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
 // (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
 // hung, never taken for gone.
 
-// First: a Node too old for p3 ends here, before any other module runs.
+// First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { reportError } from "@earendil-works/p3/v1";
+import { reportError } from "@earendil-works/p4/v1";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -36,9 +36,9 @@ import {
 } from "./local-socket.ts";
 import { type RunningServer, startServer } from "./server.ts";
 
-const USAGE = `Usage: p3 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>]
+const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>]
 
-A Pi is its data directory: ~/.pi/p3/<name> (--pi; without it the Pi named "default") or any directory (--dir).
+A Pi is its data directory: ~/.pi/p4/<name> (--pi; without it the Pi named "default") or any directory (--dir).
 
 Commands:
   (none)     Start the Pi's server in the background unless it runs; print its port and an owner link (also: start)
@@ -55,7 +55,7 @@ Options:
   --port <n>    The port for this start, on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
-  --version     Print p3's version
+  --version     Print p4's version
   --help        Print this help`;
 
 /** How long a background start may take. */
@@ -68,7 +68,7 @@ const STOP_MS = 10_000;
 const APPLY_MS = 5 * 60_000;
 
 /**
- * Where the providers' types request their model catalogs: pi.dev, unless `P3_CATALOG_URL` names another place, or
+ * Where the providers' types request their model catalogs: pi.dev, unless `P4_CATALOG_URL` names another place, or
  * is empty or `off` (no catalog request leaves the server: the shipped models only).
  */
 const CATALOG_URL = "https://pi.dev";
@@ -103,11 +103,11 @@ function commandLine() {
 	}
 }
 
-/** Runs `command` (plain `p3` is `start`) on the Pi `flags` names; a failure is one line and exit 1. */
+/** Runs `command` (plain `p4` is `start`) on the Pi `flags` names; a failure is one line and exit 1. */
 async function run([command = "start", ...rest]: readonly string[], flags: Flags): Promise<void> {
 	// The data directory's sockets would be named pipes there, which authenticate nobody.
 	if (process.platform === "win32") {
-		console.error("p3 does not run on Windows yet (ERNDL-1059)");
+		console.error("p4 does not run on Windows yet (ERNDL-1059)");
 		process.exit(1);
 	}
 	// A trust boundary: the command line.
@@ -152,7 +152,7 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			.then(
 				() => process.exit(code),
 				(error: unknown) => {
-					reportError("p3: the close failed", error, context);
+					reportError("p4: the close failed", error, context);
 					process.exit(1);
 				},
 			);
@@ -168,24 +168,24 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			port: port ?? kept.port,
 			version: version(),
 			worker: WORKER,
-			catalogBaseUrl: catalogUrlOf(process.env.P3_CATALOG_URL),
+			catalogBaseUrl: catalogUrlOf(process.env.P4_CATALOG_URL),
 			onStop: (why) => end(why.kind === "stopped" ? 0 : 1),
-			onError: (error) => reportError(`p3: ${error.kind}`, error.error, context),
+			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
 	);
 	started.resolve(server);
-	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p3 list`).
+	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p4 list`).
 	if (port === undefined && !kept.kept) await keepPort(dataDir, server.port);
 	else await keepConfig(dataDir);
-	// A supervisor hears that the server listens; its log gets no owner link (`p3` prints a fresh one).
+	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
 	const supervised = process.send !== undefined;
 	const link = supervised ? "" : `. Open ${await ownerLink(dataDir)}`;
-	console.log(`p3 on ${server.dataDir}, port ${server.port}${link}`);
+	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
 }
 
-/** The catalog address `P3_CATALOG_URL` names (`value`): pi.dev when unset, none when empty or `off`. */
+/** The catalog address `P4_CATALOG_URL` names (`value`): pi.dev when unset, none when empty or `off`. */
 function catalogUrlOf(value: string | undefined): string | undefined {
 	if (value === undefined) return CATALOG_URL;
 	return value === "" || value === "off" ? undefined : value;
@@ -196,7 +196,7 @@ async function start(path: string, port: number | undefined): Promise<void> {
 	const dataDir = await openDataDir(path);
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
-	if (server.kind === "silent") throw new Error(`p3: the server on ${dataDir} does not answer`);
+	if (server.kind === "silent") throw new Error(`p4: the server on ${dataDir} does not answer`);
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 		const command = [...COMMAND, "server", "--dir", dataDir, ...(port === undefined ? [] : ["--port", String(port)])];
 		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, ...command], {
@@ -207,13 +207,13 @@ async function start(path: string, port: number | undefined): Promise<void> {
 		supervisor.unref();
 	}
 	const running = await untilRunning(dataDir, supervisor);
-	console.log(`p3 on ${dataDir}, port ${running.port}. Open ${await ownerLink(dataDir)}`);
+	console.log(`p4 on ${dataDir}, port ${running.port}. Open ${await ownerLink(dataDir)}`);
 }
 
 /**
  * The server on `dataDir` once it runs. Fails at once when nothing holds the data directory's sockets while no
  * supervisor of this command's can still take them: none was spawned, or it exited (a busy port, another server). A
- * supervisor of another `p3` started at the same moment may hold them instead of ours: that one is waited for. Else
+ * supervisor of another `p4` started at the same moment may hold them instead of ours: that one is waited for. Else
  * fails after 30 s.
  */
 async function untilRunning(dataDir: string, spawned: ChildProcess | undefined): Promise<Running> {
@@ -229,7 +229,7 @@ async function untilRunning(dataDir: string, spawned: ChildProcess | undefined):
 		if (Date.now() > deadline) break;
 		await sleep(50);
 	}
-	throw new Error(`p3: the server did not start; see ${join(dataDir, "logs", "server.log")}`);
+	throw new Error(`p4: the server did not start; see ${join(dataDir, "logs", "server.log")}`);
 }
 
 /**
@@ -254,7 +254,7 @@ async function stop(path: string, waitMs: number): Promise<void> {
 		return;
 	}
 	await kill(dataDir);
-	if (!(await gone(dataDir, Date.now() + STOP_MS))) throw new Error(`p3: the server on ${dataDir} did not stop`);
+	if (!(await gone(dataDir, Date.now() + STOP_MS))) throw new Error(`p4: the server on ${dataDir} did not stop`);
 	console.log("killed");
 }
 
@@ -289,7 +289,7 @@ async function kill(dataDir: string): Promise<void> {
 	if (supervisor.kind === "silent" || (server.kind === "silent" && supervisor.kind !== "supervising")) {
 		const who = supervisor.kind === "silent" ? "supervisor" : "server";
 		throw new Error(
-			`p3: the ${who} on ${dataDir} does not answer, and nothing names its process; it was not stopped`,
+			`p4: the ${who} on ${dataDir} does not answer, and nothing names its process; it was not stopped`,
 		);
 	}
 }
@@ -337,16 +337,16 @@ async function apply(path: string): Promise<void> {
 	const dataDir = await existingDataDir(path);
 	const reply = dataDir === undefined ? NONE : await askServer(dataDir, { kind: "command", name: "apply" }, APPLY_MS);
 	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
-		throw new Error(`p3: no apply on ${dataDir ?? path}: ${described(reply)}`);
+		throw new Error(`p4: no apply on ${dataDir ?? path}: ${described(reply)}`);
 	}
 	// The control plugin's own answer (`plugins/control/server.ts`), printed as it says.
 	const applied = reply.answer.value as { readonly lines: readonly string[]; readonly stopped: string | null };
 	for (const line of applied.lines) console.log(line);
-	if (applied.stopped !== null) throw new Error(`p3: the apply stopped at its ${applied.stopped} step`);
+	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped} step`);
 	console.log("applied");
 }
 
-/** Lists the Pis of `~/.pi/p3/` that started once, each with its state, port and data directory. */
+/** Lists the Pis of `~/.pi/p4/` that started once, each with its state, port and data directory. */
 async function list(): Promise<void> {
 	const rows: string[][] = [];
 	for (const pi of await pis()) {
@@ -358,14 +358,14 @@ async function list(): Promise<void> {
 		]);
 		if (row !== undefined) rows.push(row);
 	}
-	if (rows.length === 0) console.log(`no Pi yet: \`p3\` starts the default one (${DEFAULT_PI})`);
+	if (rows.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
 	const width = (column: number): number => Math.max(...rows.map((row) => row[column]!.length));
 	for (const [name, state, port, dir] of rows) {
 		console.log(`${name!.padEnd(width(0))}  ${state!.padEnd(width(1))}  ${port!.padEnd(width(2))}  ${dir}`);
 	}
 }
 
-/** The Pi `name`'s row of `p3 list`: name, state, port, data directory; `undefined` before its first start. */
+/** The Pi `name`'s row of `p4 list`: name, state, port, data directory; `undefined` before its first start. */
 async function rowOf(name: string, path: string): Promise<string[] | undefined> {
 	const dataDir = await existingDataDir(path);
 	// A Pi is there once it started: it has its config then.
@@ -399,7 +399,7 @@ async function serverOn(dataDir: string, ms = ASK_MS): Promise<ServerStatus | No
 	const reply = await askServer(dataDir, { kind: "status" }, ms);
 	if (reply.kind !== "answered") return reply;
 	if (reply.answer.kind === "starting" || reply.answer.kind === "running") return reply.answer;
-	throw new Error(`p3: the server on ${dataDir} answered its status with ${described(reply)}`);
+	throw new Error(`p4: the server on ${dataDir} answered its status with ${described(reply)}`);
 }
 
 /** The supervisor on `dataDir` (its pid, its server's), none, or hung (no answer within `ms`). */
@@ -407,7 +407,7 @@ async function supervisorOn(dataDir: string, ms = ASK_MS): Promise<Supervising |
 	const reply = await askSupervisor(dataDir, { kind: "status" }, ms);
 	if (reply.kind !== "answered") return reply;
 	if (reply.answer.kind === "supervising") return reply.answer;
-	throw new Error(`p3: the supervisor on ${dataDir} answered its status with ${described(reply)}`);
+	throw new Error(`p4: the supervisor on ${dataDir} answered its status with ${described(reply)}`);
 }
 
 /** A fresh owner link from the server on `dataDir` (the sign-in plugin's command `owner-link`). */
@@ -416,7 +416,7 @@ async function ownerLink(dataDir: string): Promise<string> {
 	if (reply.kind === "answered" && reply.answer.kind === "answer" && typeof reply.answer.value === "string") {
 		return reply.answer.value;
 	}
-	throw new Error(`p3: the server on ${dataDir} gave no owner link (${described(reply)})`);
+	throw new Error(`p4: the server on ${dataDir} gave no owner link (${described(reply)})`);
 }
 
 /** A reply for an error message: the answer, or that nobody or a hung holder answered. */
@@ -440,7 +440,7 @@ function signal(pid: number, name: NodeJS.Signals): void {
 	}
 }
 
-/** A command line p3 does not understand: the usage, exit code 2. */
+/** A command line p4 does not understand: the usage, exit code 2. */
 function usage(): never {
 	console.error(USAGE);
 	process.exit(2);

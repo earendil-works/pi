@@ -25,7 +25,7 @@ import {
 let dir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p3-socket-"));
+	dir = await mkdtemp(join(tmpdir(), "p4-socket-"));
 });
 
 /** What a case opened, closed after it also when it failed: a holder left open would keep the runner from ending. */
@@ -102,7 +102,7 @@ describe("a local socket", () => {
 	// temporary socket listening in the private directory.
 	it("ends a take waiting for its guard when its context aborts, leaving nothing behind", async () => {
 		const path = join(dir, "server.sock");
-		const guard = await processLock(`p3-socket:${path}`, context);
+		const guard = await processLock(`p4-socket:${path}`, context);
 		try {
 			const { context: cancellable, cancel } = withCancel(context);
 			const taking = takeSocket(path, cancellable);
@@ -202,7 +202,7 @@ describe("asking a holder", () => {
 	});
 
 	// Astra, review round 2 (S6): the command signalled whatever pid an answer named.
-	it("refuses an answer of a shape p3 does not know, and pids that name no single process", async () => {
+	it("refuses an answer of a shape p4 does not know, and pids that name no single process", async () => {
 		const shapes = [
 			{ kind: "running", pid: 1, workers: [], port: 1, version: "v", startedAt: 0 },
 			{ kind: "running", pid: 0, workers: [], port: 1, version: "v", startedAt: 0 },
@@ -230,7 +230,7 @@ describe("asking a holder", () => {
 			await assert.rejects(askSupervisor(dir, { kind: "status" }, 1000), /answered/, JSON.stringify(shape));
 			if (taken.kind === "taken") await taken.socket.release();
 		}
-		const running = { kind: "running", pid: 1234, workers: [4321], port: 8789, version: "v", startedAt: 0 };
+		const running = { kind: "running", pid: 1234, workers: [4321], port: 8799, version: "v", startedAt: 0 };
 		const taken = releasedAfter(await takeSocket(join(dir, "server.sock"), context, async () => running));
 		assert.deepEqual(await askServer(dir, { kind: "status" }, 1000), { kind: "answered", answer: running });
 		if (taken.kind === "taken") await taken.socket.release();

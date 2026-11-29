@@ -16,12 +16,12 @@ import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@e
 import {
 	contribute,
 	defineFacet,
-	type P3Principal,
+	type P4Principal,
 	Session,
 	SessionWorker,
 	until,
 	WebScripts,
-} from "@earendil-works/p3/v1";
+} from "@earendil-works/p4/v1";
 import {
 	type HttpRequest,
 	LinkOpened,
@@ -33,8 +33,8 @@ import {
 	type WorkerRunner,
 	WorkerRunners,
 	WorkerRunnerWraps,
-} from "@earendil-works/p3/v1/server";
-import { testServer } from "@earendil-works/p3/v1/testing";
+} from "@earendil-works/p4/v1/server";
+import { testServer } from "@earendil-works/p4/v1/testing";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import {
@@ -52,12 +52,12 @@ import { eventually, within } from "./until.ts";
 /** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
 async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnType<typeof defineFacet>>>) {
 	const errors: HostError[] = [];
-	const host = createHost<P3Principal>({ onError: (error) => errors.push(error) });
+	const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
 	t.after(() => host.close(context));
 	// The base's facet reads nothing of the runtime here.
 	const core = serverCoreFacet({} as ServerRuntime);
 	const facets = Object.entries(plugins).map(([name, facet]) => ({ name, facet }));
-	await host.load([{ name: "p3.server", facet: core }, ...facets], context);
+	await host.load([{ name: "p4.server", facet: core }, ...facets], context);
 	return { host, errors };
 }
 
@@ -96,8 +96,8 @@ describe("the base's registries", () => {
 		}
 		assert.deepEqual(seen, ["c opened", "a ended", "d ended"]);
 		assert.equal(reported.length, 2);
-		assert.match(reported[0]!, /p3: b's link hook: Error: b's hook/);
-		assert.match(reported[1]!, /p3: c's link hook: Error: c's disposer/);
+		assert.match(reported[0]!, /p4: b's link hook: Error: b's hook/);
+		assert.match(reported[1]!, /p4: c's link hook: Error: c's disposer/);
 	});
 
 	it("`ServerCommands` keeps a name's first command by plugin name and reports the second", async (t) => {
@@ -132,7 +132,7 @@ type Facets = readonly { name: string; facet: ReturnType<typeof defineFacet> }[]
  * (`plugins`, not required) holding `plugins`' files; what its `onStop` and `onError` heard.
  */
 async function starting(t: TestContext, facets: Facets = [], plugins: Readonly<Record<string, string>> = {}) {
-	const dataDir = await mkdtemp(join(tmpdir(), "p3-server-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
 	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
@@ -272,7 +272,7 @@ describe("the server", () => {
 		assert.equal(applied.value.stopped, null);
 		// Nothing changed: the server's own host reloaded, no worker runs, the page's first set was published.
 		assert.deepEqual(applied.value.lines, ["server  server  reloaded", "web  web  reloaded"]);
-		for (const path of ["/_p3/stop", "/_p3/apply", "/_p3/owner/link"]) {
+		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link"]) {
 			const answer = await fetch(`http://127.0.0.1:${running.port}${path}`, { method: "POST" });
 			assert.equal(answer.status, 404, path);
 		}
@@ -288,7 +288,7 @@ describe("the server", () => {
 	});
 
 	// Astra, review round 4 (open point b of round 3): a command while the plugins load answers `starting`, the answer
-	// `p3 stop` asks again on; only a stand-in pinned that side.
+	// `p4 stop` asks again on; only a stand-in pinned that side.
 	it("answers a command while its plugins load with `starting`, and runs it once they did", async (t) => {
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -327,7 +327,7 @@ describe("the server", () => {
 	it("reports a plugin of a root that is not required that fails at the start, and starts without it", async (t) => {
 		const { errors } = await server(t, [], {
 			"broken.server.ts":
-				'import { defineFacet } from "@earendil-works/p3/v1";\nexport default defineFacet(() => { throw new Error("broken setup"); });\n',
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("broken setup"); });\n',
 			"syntax.server.ts": "export default ((\n",
 		});
 		const failed = errors.flatMap((error) => (error.kind === "plugin_failed" ? [error.error.plugin] : []));
@@ -450,7 +450,7 @@ describe("the runner the server uses", () => {
 		);
 		assert.equal(conflicts.length, 1);
 		assert.equal(conflicts[0]?.registry, WorkerRunners.name);
-		assert.deepEqual(conflicts[0]?.plugins, ["@earendil-works/p3-runner", "test.runner"]);
+		assert.deepEqual(conflicts[0]?.plugins, ["@earendil-works/p4-runner", "test.runner"]);
 	});
 });
 

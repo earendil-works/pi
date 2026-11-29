@@ -1,4 +1,4 @@
-// Where p3's files are (`src/install.ts`): p3's root from each of the module's three places; and the session worker's
+// Where p4's files are (`src/install.ts`): p4's root from each of the module's three places; and the session worker's
 // V8 flags, which a Node that does not know one of them refuses at the worker's start, checked on this Node.
 
 import assert from "node:assert/strict";
@@ -16,8 +16,8 @@ function node(args: readonly string[]): Promise<{ code: number; stdout: string; 
 	});
 }
 
-describe("p3's files", () => {
-	const root = join("/", "x", "p3");
+describe("p4's files", () => {
+	const root = join("/", "x", "p4");
 	const dist = join(root, "dist");
 	it("are found from a checkout's `src/`, the command's bundle and the API compiled into `dist/src/`", () => {
 		const source = filesOf(join(root, "src", "install.ts"));
@@ -35,7 +35,7 @@ describe("p3's files", () => {
 					root,
 					join(root, "plugins"),
 					join(dist, "worker.js"),
-					[join(dist, "p3.js")],
+					[join(dist, "p4.js")],
 					[join(dist, "supervisor.js")],
 				],
 				file,
@@ -53,7 +53,7 @@ describe("a session worker's V8 flags", () => {
 		}
 		assert.deepEqual(await node([...WORKER_V8_FLAGS, "-e", "0"]), { code: 0, stdout: "", stderr: "" });
 		// The check would see a flag this Node does not know.
-		const unknown = await node(["--no-such-v8-flag-p3", "-e", "0"]);
+		const unknown = await node(["--no-such-v8-flag-p4", "-e", "0"]);
 		assert.notEqual(unknown.code, 0);
 	});
 

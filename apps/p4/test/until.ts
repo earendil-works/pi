@@ -2,7 +2,7 @@
 // aborts after a deadline, naming the wait: `until(member, done, within("the rename", ctx))` (`until` of `/v1`: after a
 // call on the same reference the value is there already, design §3). `eventually(probe, done)` polls what no
 // watchable shows (a process's exit, a file). `collected(refs)` collects garbage until weakly held values are gone (a
-// cache's GC test). It imports nothing of p3, so a built-in plugin's own tests use it too.
+// cache's GC test). It imports nothing of p4, so a built-in plugin's own tests use it too.
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";

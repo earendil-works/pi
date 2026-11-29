@@ -1,4 +1,4 @@
-// The benches' launched servers, each stopped whatever ends the bench: `launch` of `test/support.ts` spawns `p3 server`
+// The benches' launched servers, each stopped whatever ends the bench: `launch` of `test/support.ts` spawns `p4 server`
 // as a child that outlives its parent, so a bench that threw past its `finally`, crashed on an uncaught error or was
 // interrupted used to leave its servers running. A launch here is stopped by the caller's `finally`; what is still
 // running when the process exits (any exit: an uncaught error, `process.exit`) or gets SIGINT, SIGTERM or SIGHUP gets
@@ -9,7 +9,7 @@ import { type Launched, launch } from "../test/support.ts";
 /** The servers launched and not yet stopped. */
 const running = new Set<Launched>();
 
-/** `p3 server` of `command` on `dataDir` launched as `launch` does, tracked until stopped. */
+/** `p4 server` of `command` on `dataDir` launched as `launch` does, tracked until stopped. */
 export async function launchTracked(
 	command: readonly string[],
 	dataDir: string,

@@ -1,7 +1,7 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
 // that drives a session's worker), the faux login's, its script in a session (`scriptFaux`) and a session whose agent
 // works until the test opens its gate (`gatedSession`, `startRun`, `openGate`), a single-file worker plugin serving one value (`constantPlugin`), and for launched
-// processes (the command's and the release's tests, the bench) a foreground `p3 server` (`launch`), a process's
+// processes (the command's and the release's tests, the bench) a foreground `p4 server` (`launch`), a process's
 // children (`childrenOf`), whether a process lives (`alive`) and when it started (`startOf`, to kill only that one).
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -14,7 +14,7 @@ import {
 	type Ctx,
 	type Host,
 	type Location,
-	type P3Principal,
+	type P4Principal,
 	Roots,
 	remote,
 	Session,
@@ -26,7 +26,7 @@ import {
 	until,
 	Workspace,
 	withGranted,
-} from "@earendil-works/p3/v1";
+} from "@earendil-works/p4/v1";
 import { ensureLogin, setCredential } from "../plugins/providers/logins.ts";
 import { FAUX_PROVIDER, FauxScript, keyOf, type Step } from "./plugins/faux-login/contract.ts";
 import { Probe } from "./plugins/probe/contract.ts";
@@ -38,7 +38,7 @@ export const PROBE = fileURLToPath(new URL("./plugins/probe/", import.meta.url))
  * What session `session`'s worker reported since its start (a failed object, a failure nobody awaited), read through
  * the probe as `client`'s owner: a worker's reports go to its stderr, never to the test server's `errors`.
  */
-export function workerReports(client: Host<P3Principal>, session: string, context: Context): Promise<string[]> {
+export function workerReports(client: Host<P4Principal>, session: string, context: Context): Promise<string[]> {
 	return client.root(async (ctx) => (await ctx.get(Probe, { session })).reported({}, ctx), context);
 }
 
@@ -54,13 +54,13 @@ const UNTIL_GATE = "until [ -e gate ]; do sleep 0.05; done; echo opened";
  * test server's host (`testServer`'s `host`); answers the login's thing id.
  */
 export async function scriptFaux(
-	server: Host<P3Principal>,
+	server: Host<P4Principal>,
 	workspace: string,
 	script: readonly Step[],
 	context: Context,
 ): Promise<string> {
 	const credential = { type: "api_key", key: keyOf(script) };
-	const by = { kind: "plugin", plugin: "p3-test-faux-login" } as const;
+	const by = { kind: "plugin", plugin: "p4-test-faux-login" } as const;
 	return server.root(async (ctx) => {
 		const thing = await ensureLogin({ name: "Faux", workspace, by, provider: FAUX_PROVIDER, credential }, ctx);
 		await setCredential(thing, { provider: FAUX_PROVIDER, credential }, ctx);
@@ -73,7 +73,7 @@ export async function scriptFaux(
  * the server (Astra, round 1); the faux login plugin's `FauxScript` does it there. Answers the login's thing id.
  */
 export async function scriptFauxAs(
-	client: Host<P3Principal>,
+	client: Host<P4Principal>,
 	workspace: string,
 	script: readonly Step[],
 	context: Context,
@@ -92,8 +92,8 @@ export async function scriptFauxAs(
  * state the harness owns.
  */
 export async function gatedSession(
-	server: Host<P3Principal>,
-	client: Host<P3Principal>,
+	server: Host<P4Principal>,
+	client: Host<P4Principal>,
 	title: string,
 	folder: string,
 	context: Context,
@@ -117,7 +117,7 @@ export function openGate(folder: string): Promise<void> {
  * Starts the agent's run in `session` (the owner's send through its transcript) and waits until the session's row
  * says `working`; holds nothing afterwards.
  */
-export async function startRun(client: Host<P3Principal>, session: string, context: Context): Promise<void> {
+export async function startRun(client: Host<P4Principal>, session: string, context: Context): Promise<void> {
 	await client.root(async (ctx) => {
 		const transcript = withGranted(await ctx.get(Transcript, { session }), "send")!;
 		await transcript.send({ text: "go", requestId: "go" }, ctx);
@@ -134,7 +134,7 @@ export type TestLocation = { readonly machine?: string; readonly folder: string 
  * `location` (left out: this device, in a folder of its own); answers its id.
  */
 export function newSession(
-	client: Host<P3Principal>,
+	client: Host<P4Principal>,
 	title: string,
 	context: Context,
 	location?: TestLocation,
@@ -143,7 +143,7 @@ export function newSession(
 }
 
 /** As `newSession`, as the caller of `ctx` (the owner, or anyone with Make of sessions in Pi). */
-export async function makeSession(ctx: Ctx<P3Principal>, title: string, location?: TestLocation): Promise<string> {
+export async function makeSession(ctx: Ctx<P4Principal>, title: string, location?: TestLocation): Promise<string> {
 	const workspace = withGranted(await ctx.get(Workspace, { workspace: await piIn(ctx) }), "make")!;
 	const at: Location | undefined =
 		location === undefined
@@ -153,22 +153,22 @@ export async function makeSession(ctx: Ctx<P3Principal>, title: string, location
 }
 
 /** This device's machine (what a location on it names), as `client` reads it. */
-export function thisDevice(client: Host<P3Principal>, context: Context): Promise<string> {
+export function thisDevice(client: Host<P4Principal>, context: Context): Promise<string> {
 	return client.root(thisDeviceIn, context);
 }
 
 /** This device's machine, as the caller of `ctx` reads it (once the store seeded it). */
-async function thisDeviceIn(ctx: Ctx<P3Principal>): Promise<string> {
+async function thisDeviceIn(ctx: Ctx<P4Principal>): Promise<string> {
 	return until((await ctx.get(ThisDevice, {})).machine, (machine) => machine !== "", ctx);
 }
 
 /** Pi, the root workspace, as `client` (the owner) sees it. */
-export function piOf(client: Host<P3Principal>, context: Context): Promise<string> {
+export function piOf(client: Host<P4Principal>, context: Context): Promise<string> {
 	return client.root(piIn, context);
 }
 
 /** Pi, as the caller of `ctx` sees it (their topmost workspace). */
-async function piIn(ctx: Ctx<P3Principal>): Promise<string> {
+async function piIn(ctx: Ctx<P4Principal>): Promise<string> {
 	const roots = await ctx.get(Roots, { view: "test-pi" });
 	return (await until(roots.list, (value) => value.rows.length > 0, ctx)).rows[0]!.workspace;
 }
@@ -186,7 +186,7 @@ export function alive(pid: number): boolean {
 	}
 }
 
-/** A `p3 server` launched in the foreground: its pid and port, once it printed its owner link. */
+/** A `p4 server` launched in the foreground: its pid and port, once it printed its owner link. */
 export type Launched = {
 	readonly pid: number;
 	readonly port: number;
@@ -199,16 +199,16 @@ export type Launched = {
 };
 
 /**
- * `env` with the providers' catalog requests off (`P3_CATALOG_URL=off`), whatever the shell set: a test's p3 never
+ * `env` with the providers' catalog requests off (`P4_CATALOG_URL=off`), whatever the shell set: a test's p4 never
  * reaches pi.dev (Astra, round 2 of the catalog).
  */
 export function offline(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-	return { ...env, P3_CATALOG_URL: "off" };
+	return { ...env, P4_CATALOG_URL: "off" };
 }
 
 /**
- * Launches `p3 server` on `dataDir` on a free port, `command` being Node's arguments that run `p3` (a checkout's
- * `COMMAND`, or an installed release's `p3.js`), with `env` (this process's by default) and its catalog requests off,
+ * Launches `p4 server` on `dataDir` on a free port, `command` being Node's arguments that run `p4` (a checkout's
+ * `COMMAND`, or an installed release's `p4.js`), with `env` (this process's by default) and its catalog requests off,
  * or at `catalog` (a test's fake); resolves once it printed its port and owner link. `stderr` gets its standard error
  * (this process's by default).
  */
@@ -221,7 +221,7 @@ export async function launch(
 	const catalog = options.catalog ?? "off";
 	const child = spawn(process.execPath, [...command, "server", "--dir", dataDir, "--port", "0"], {
 		stdio: ["ignore", "pipe", options.stderr === undefined ? "inherit" : "pipe"],
-		env: { ...env, P3_CATALOG_URL: catalog },
+		env: { ...env, P4_CATALOG_URL: catalog },
 	});
 	child.stderr?.on("data", (chunk: Buffer) => options.stderr?.(chunk.toString()));
 	const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
@@ -232,7 +232,7 @@ export async function launch(
 			const found = /port (\d+)\. Open/.exec(out);
 			if (found !== null) resolve(Number(found[1]));
 		});
-		child.once("exit", (code) => reject(new Error(`p3 server exited with ${code}`)));
+		child.once("exit", (code) => reject(new Error(`p4 server exited with ${code}`)));
 	});
 	// Node signals a child only until it reaped its exit.
 	return {
@@ -255,7 +255,7 @@ async function stop(child: ChildProcess): Promise<void> {
 
 /**
  * When process `pid` started (its start time in `/proc/<pid>/stat`), which a later process given the same pid does not
- * share; `undefined` when it is gone or the system has no `/proc` (a cleanup then leaves it to `p3 stop`).
+ * share; `undefined` when it is gone or the system has no `/proc` (a cleanup then leaves it to `p4 stop`).
  */
 export async function startOf(pid: number): Promise<string | undefined> {
 	const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => undefined);
@@ -292,7 +292,7 @@ export function constantContract(name: string) {
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
-	return `import { constant, defineFacet, remote, Session, str } from "@earendil-works/p3/v1";
+	return `import { constant, defineFacet, remote, Session, str } from "@earendil-works/p4/v1";
 const Constant = remote(${JSON.stringify(`${name}.${name}`)}, {
 	version: 1,
 	params: { session: str() },
