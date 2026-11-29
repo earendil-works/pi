@@ -581,7 +581,9 @@ console.log("\nslice 14, §9: a touch of a club session at the mix");
 	const times: number[] = [];
 	for (let run = 0; run < 400; run++) times.push(await probing(run));
 	const [probeRuns, probes] = delta(mix, probed);
-	console.log(`  a touch of a session nobody shows: ${probeRuns! / 400} runs and ${probes! / 400} probes per touch`);
+	console.log(
+		`  a touch of a session nobody shows: ${probeRuns! / 400} runs and ${probes! / 400} probes per touch, ${median(times.slice(100)).toFixed(3)} ms median`,
+	);
 	expectAtMost("a probe", (median(times.slice(100)) - baseline) / (probes! / 400), 0.02, "ms");
 
 	// A write to another session: the worker following its own session runs nothing.

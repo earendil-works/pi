@@ -379,6 +379,20 @@ describe("uses and the probe", () => {
 		expect(behind.params).toEqual(["club", 10, "s1", 3]);
 	});
 
+	it("probes with `LIMIT 1` in the text: no limit parameter", async () => {
+		const tables = await seeded();
+		const q = query(Sessions)
+			.where((s) => eq(s.app, "club"))
+			.orderBy((s) => s.lastTouch, "desc");
+		const probe = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads).probe(
+			{ through: [10, "s1"], limit: 1 },
+			["id"],
+			["s1"],
+		);
+		expect(probe.sql).toMatch(/t\."id" = \? LIMIT 1$/);
+		expect(probe.params).toEqual(["club", 10, "s1", "s1"]);
+	});
+
 	it("has no keyed probe where the own table has no index for the match", async () => {
 		const tables = await seeded();
 		const q = query(Notes).join(SessionColumns, (n) => ({ id: n.session }));

@@ -1191,7 +1191,8 @@ export const ArchiveTables = (() => {
  * A store holding a bit of everything an archive carries: `app.store:edits` at version 2 with 150 rows (two
  * export pages; some written at version 1, `NULL` and `json(...)` cells, an index), `app.store:notes` left
  * `migrating` at version 2 after one committed chunk, and documents: a singleton, keyed ones with deltas after their
- * base, and a retired one. On a fresh `:memory:` store, or on `on`.
+ * base, and a retired one. On a fresh `:memory:` store opened with `options`, or on `on` as it was opened (`options`
+ * then do nothing).
  */
 export async function archiveStore(options?: { readonly outbox?: boolean }, on?: ChordStore): Promise<ChordStore> {
 	const { EditsV1, EditsV2, NotesV1, NotesV2 } = ArchiveTables;

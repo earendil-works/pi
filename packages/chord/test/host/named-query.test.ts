@@ -208,7 +208,7 @@ describe("a joined named query", () => {
 	});
 });
 
-describe("statements compiled per page (D83)", () => {
+describe("statements compiled per page and per run (D83)", () => {
 	// A bound `LIMIT ?` made SQLite compile a page's statement at every call.
 	it.skipIf(!COUNTS_COMPILES)(
 		"a page of another size compiles nothing once its statement is prepared (skipped where node:sqlite has no setAuthorizer)",
@@ -222,6 +222,23 @@ describe("statements compiled per page (D83)", () => {
 			const all = await club.teams.ofTeam.page({ team: "u12" }, 5, context);
 			const rest = await club.teams.ofTeam.page({ team: "u12" }, 3, context, { after: first.next! });
 			expect([all.items.length, rest.items.length, compiles() - before]).toEqual([2, 1, 0]);
+			await host.close(context);
+			await store.close(context);
+		},
+	);
+
+	// A named live query runs in its provider's commit step: its statement too is prepared once (review round 1).
+	it.skipIf(!COUNTS_COMPILES)(
+		"a named live query compiles nothing on a second write by its joined owner (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { store, compiles } = await compileCountingStore();
+			const { host } = await hosted(store);
+			const page = await host.get(TeamPage, { team: "u12" }, context);
+			const sessions = await host.get(Sessions, {}, context);
+			await sessions.touch({ id: "s0", at: 9 }, context);
+			const before = compiles();
+			await sessions.touch({ id: "s0", at: 10 }, context);
+			expect([page.sessions.value.rows[0]?.touched, compiles() - before]).toEqual([10, 0]);
 			await host.close(context);
 			await store.close(context);
 		},

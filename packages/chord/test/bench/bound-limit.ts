@@ -126,12 +126,19 @@ const counted = new ReadPlan(
 	"count",
 	store.reads,
 );
-const firstPage = simple.select({ limit: PAGE });
-const last = (await all(firstPage.sql, firstPage.params)).at(-1) as { readonly lastTouch: number; readonly id: string };
 /** The seq before the 100 commits of one document each (the seeding commit's 13,334 rows are not read). */
 const documentsFrom = store.lastSeq - 100;
-/** The position of the first page's last row: a window's end. */
-const end = [last.lastTouch, last.id];
+/** The last of the first `rows` rows of `simple`'s order. */
+const lastOf = async (rows: number) => {
+	const page = simple.select({ limit: rows });
+	return (await all(page.sql, page.params)).at(-1) as { readonly lastTouch: number; readonly id: string };
+};
+const [first, long] = [await lastOf(PAGE), await lastOf(1_000)];
+/** The end of a window of the first page, and of one of 1,000 rows: their last rows' positions. */
+const end = [first.lastTouch, first.id];
+const longEnd = [long.lastTouch, long.id];
+/** A row inside the first page (its 25th): what a written row the window follows pairs with. */
+const written = await lastOf(25);
 
 const cases: [string, () => Promise<unknown>][] = [
 	[
@@ -149,9 +156,23 @@ const cases: [string, () => Promise<unknown>][] = [
 		},
 	],
 	[
-		"window run through its end",
+		"window run through its end, 51 rows",
 		() => {
 			const statement = simple.select({ through: end, limit: -1 });
+			return all(statement.sql, statement.params);
+		},
+	],
+	[
+		"window run through its end, 1,000 rows",
+		() => {
+			const statement = simple.select({ through: longEnd, limit: -1 });
+			return all(statement.sql, statement.params);
+		},
+	],
+	[
+		"a keyed lookup (paired, control)",
+		() => {
+			const statement = simple.paired({ through: end }, ["id"], [written.id]);
 			return all(statement.sql, statement.params);
 		},
 	],
