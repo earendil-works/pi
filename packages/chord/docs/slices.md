@@ -68,7 +68,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   and the keyed probe (`read.ts`, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
   them; the `queries` member kind and `self.queries`, `self.liveQuery`, `self.count`, `page` (`host/named-query.ts`,
   `host/query-reader.ts`, `host/read-declarations.ts`); lists over one source, `self.list` (`host/list.ts`,
-  `host/list.ts`, `host/list-window.ts` and `store/window.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71 and 72; `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
+  `host/list-window.ts`, `host/list-requests.ts`, `store/window.ts` and `store/window-rows.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71 and 72; `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
 - **Slice 14, second part** (built 2026-11-15, `slice-14.md` §2, §6; not committed): admission with a typed value
   (`admission` in a remote contract, `host.serve(Type, factory, { admit })`, `host/admission.ts`: the decision an
   attempt parks on, hands its factory and follows; the seal on a change in `host/object.ts`; staging's rehearsal by
@@ -331,6 +331,11 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   dictionary mode, about 240 B more per row of two columns than an array of its values. Keeping the values, with one
   column list per statement as a live query's `DecodedRows` does, costs about 11 µs per 50 rows run. Undecided trade
   (`test/bench/list-heap.ts`).
+- **A run's `LIMIT ?` is a bound parameter** (`ReadPlan.select`; found with D61, ERNDL-1177): on slice-14's sidebar
+  conditions SQLite runs a statement with a bound `LIMIT ?` about 10 µs slower than the same statement with its limit
+  in the text (11 against 0.9 µs a keyed lookup). A list window's keyed lookups have it in the text since
+  (`PAIRED_ROWS`); the runs of live queries and of windows still bind it. A limit in the text needs the
+  statement texts kept by limit too (`PlanShape.text` keys them by kind, bounds and columns). Measure the runs first.
 - **node:sqlite's `setReturnArrays`** in the backend: a select of 100 rows 43 → 30 µs in a micro-bench and no
   dictionary rows at the source, but every row access of the store changes.
 - **`Binding.followInstance`** hands each reader of a named query a release closure (about 40 B per live query); a
@@ -459,8 +464,7 @@ Left by the first part itself:
   watchers, `ReadRefresh`): to split into `reads.ts`, `set-bindings.ts` and `read-refresh.ts` with the next change
   there. Not done in code review round 2: `store.reads` is the name the reviews' reproductions use.
 - **Small leftovers of code review round 1:** `QueryPage` (contracts) and `Page` (store) are one shape with two
-  names; a list decodes every loaded row's identity on each page adoption (0.6 ms a message at 20 pages); a list's
-  method is `more` beside the values `more` and `moreAfter`, as the spec has it.
+  names; a list's method is `more` beside the values `more` and `moreAfter`, as the spec has it.
 - **A shared read holds its subscribers strongly** (`store/shared-read.ts`; ERNDL-1176, Opus's explainer check): a
   reader leaves it only through its attempt's end (`detach`), its failure or another read; an object dropped without
   its attempt ending would stay subscribed. Every way an object ends today detaches (tested: release, failure, reload,
@@ -469,13 +473,8 @@ Left by the first part itself:
   its query's rows through one end"; ERNDL-1176, ERNDL-1177): live queries and counts share one read per (provider
   instance, query, arguments, shape); two lists of one query with equal arguments are still two windows. Next (D6's
   second step): one window per target (provider instance, query, arguments) through the deepest reader's end, each
-  reader an end and its own `more`, a new reader its own first page; frames built from the applied rows instead of a
-  whole-value diff; the window's kept keys updated by key instead of rebuilt per run; a commit that follows by key
-  copies the window's row array once (a flat copy of `n` references), to measure before a persistent structure.
-- **A window's progress lives in its `Read`** (ERNDL-1177 reviews, rounds 3 and 4: Opus, Fable): its requests, where
-  its last good run left it, its adopted rows and its group's last good state are fields of the generic `Read` beside
-  the registration and skip-test state. With that one window per target, its own class (the window's progress)
-  beside `Read`, taken along across registrations.
+  reader an end and its own `more`, a new reader its own first page. (A window followed by key changes only its
+  changed rows since D61: splices, kept keys by key, frames of the splices' ops.)
 - **An object's own named query is known by its name** (ERNDL-1177 rounds 4 and 5): a list keeps its end by the path
   its reader got its query through (provider, reference member, name); a query its own object reads has no member,
   so two of one name in one object (two `self.queries` calls) share an end. The case: such a pair read by lists.

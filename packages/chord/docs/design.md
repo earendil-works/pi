@@ -1752,18 +1752,30 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   moving the row it was taken from changes nothing.
 - **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
   query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
-  with (`ReadPlan.paired`: `t.key = ?`, or the joined columns) through the end, applied to the rows the window has
-  (dropped where they were, placed by the order); nothing for a delete or an update of no used column outside the
-  window, nothing for a row of another bucket. A write that names no row (`updateWhere`, `deleteWhere`, host data),
-  a pairing that is not keyed or not stable, or too many written or paired rows run the window through its end
-  instead (all its rows, no limit). A key written twice in a transaction is asked once: the database says what the
-  writes left. The written rows' old rows leave and the rows read again enter in one pass over the window, however
-  many rows one transaction wrote (4,096 deletes: about one visit per row, not one filter per delete). In a commit
-  group a later step starts from the window's result of the earlier ones in the same backend transaction (a
-  rolled-back group's results are never used, and a refused step's run is released at once), so adoption is
-  assignment and no step decides on half a commit. Cost per written row: one keyed statement returning its paired
-  rows, never the list's length except the fallbacks; a step asks about at most `max(8, rows / 8)` written rows
-  before it runs the window instead.
+  with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, at most 9 rows, no order), applied to
+  the rows the window has as splices; nothing for a delete or an update of no used column outside the window,
+  nothing for a row of another bucket. A write that names no row (`updateWhere`, `deleteWhere`, host data), a pairing
+  that is not keyed or not stable, or too many written or paired rows run the window through its end instead (all
+  its rows, no limit). A key written twice in a transaction is asked once: the database says what the writes left.
+  Cost per written row: one keyed statement returning its paired rows, never the list's length except the fallbacks;
+  a step asks about at most `max(8, rows / 8)` written rows before it runs the window instead.
+- **Only the changed rows are touched (D61, ERNDL-1177)** (`store/window-rows.ts`): the window keeps its rows in the
+  query's order, by key, and by the value each pairs with in another table. The rows a written row changes are found
+  by key (the rows of its key, or that pair with it), their places by a binary search in the order, and the change
+  is a list of splices (at a place: the rows taken out, the rows put in). The splices alone change the adopted rows'
+  maps, the keys the commit index files the window by (only the keys that left or entered), the list's decoded rows
+  (only the rows put in are decoded) and its frame: the splices' ops, `["p", ["rows"], at, removed, rows]`, and a row
+  replaced where it stands as the diff of that row at `["rows", i]` (none when it decodes to the same row); no
+  whole-value diff. A run (a first page, a restore, a fallback) reads whole and the list decodes and diffs whole. A
+  `more`'s load appends its rows as one splice. **The one O(n) term (D70):** per list and committed batch the run's
+  row array and the value's rows array are each one flat copy of the new array (never per row: one copy whatever
+  the splices). The value is a JSON array its readers keep (immutable by convention: a watch's `before`, a reader
+  holding the old value); removing the copy would change the list's value type, an API change. Measured
+  (`test/bench/list-heap.ts`, `benchmarks.md` "Lists through one end"): 3 to 4.5 µs per 1,000 loaded rows per list
+  and commit (one list: 65 µs a message at 10,000 loaded rows, 33 µs at 50; 35 lists of 10,000: 1.7 ms). In a commit group a later step reads
+  the window as the group's earlier steps left it: their changes laid over the rows before the group, kept with the
+  group's backend transaction, so the adopted rows change only when a run is adopted (in commit order), a
+  rolled-back group's changes are dropped with it, and a refused step's run is released at once.
 - **`more`** asks the window for `first` rows behind its end; the request lives above the read's registration and the
   window it was asked of (a binding that changes, a table that is held while a migration runs: the next window is
   opened with it). A `more`'s load runs in the store's commit queue, between commits (`ChordStore.inLine`): after
@@ -1800,7 +1812,7 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   again.
 - One list object per screen (a remote object with the screen's own id in its params); a re-hold sends everything it
   has loaded. A keyed document's keys still have no live list. Lists over several named queries merged into one,
-  windows shared by readers of the same target (ERNDL-1176) and frames built from the applied rows are carry-over
+  and windows shared by readers of the same target (ERNDL-1176) are carry-over
   (`slices.md`).
 
 ### Watchables (owner, 2026-10-21; log "Watchable and one watch API", W1-W4)
@@ -3767,6 +3779,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | contracts without events | nothing per binding: no event record on a reference, no event nodes on a remote binding, no taps on a hold, shared empty event names (measured against the commit before events, `benchmarks.md`: equal time, a few dozen bytes per binding for the added fields) |
 | a commit writing a table nothing reads live | one map lookup per written table |
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
+| a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.4 ms a run) |
 | a count | every row matching its condition, on each run |
