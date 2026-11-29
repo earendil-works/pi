@@ -1,9 +1,10 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 166, newest last, with who decided and why. Later
-items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
-RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
-review notes and scratch files of the time are kept as names only; those files are not in the repo.
+The decisions behind the target API (`target-api.md`), items 1 to 173 (171 is reserved for the families item), newest
+last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
+old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
+overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
+the repo.
 
 # Decisions and directions of 2026-11-24 (with Mario, Armin in the morning)
 
@@ -903,3 +904,44 @@ problem and recommendation.
      - **(d) AffrescoUI's ideas** (generated `<kind>_<method>` tools, tool results as state diffs) are not part of this
        rework; parked under
        [ERNDL-1175 Map every Pi next feature onto the target API](https://linear.app/earendil/issue/ERNDL-1175).
+
+## Kinds as Chord contracts (Mario and the main session, 2026-11-29)
+
+172. DECIDED (Mario, 2026-11-29, D149 in the p4 decision log; the main session's answers D161 and D163): **a kind's
+     ticks are part of its Chord contract.**
+     - **Ticks in Chord:** Chord's remote contracts declare `ticks` (each a `label` and what it `gives`: members and
+       other ticks), replacing Chord's grantable members and flags
+       ([ERNDL-1304 Chord: ticks in remote contracts](https://linear.app/earendil/issue/ERNDL-1304)). A member some tick gives exists for a caller only
+       if a granted tick gives it; a tick may give ticks (Chord takes the closure, cycles refused); a tick that gives
+       nothing is granted by its own name. An admission grants ticks; `granted` is the ticks granted, their closure
+       and the members they give, one set. 97's rule ("a tick without `gives` is a right of its own; ticks in
+       `gives`") is now Chord's, and 95's flags declared on the kind are moot.
+     - **One version:** a kind holds its Chord contract (`Kind.contract`; kind APIs take the kind, Chord APIs the
+       contract), fingerprinted and versioned by its one `version`. `ticksVersion` and `migrateTicks` go (105
+       superseded). A kind's next version is `Kind.evolve(editor, data?)`, the editor taking Chord's `evolve` edits,
+       tick edits included (`addTick`, `removeTick`, `renameTick`, `changeTick`, `splitTick`); `data` overrides the
+       things layer's own data. Grant rows record the version they were written at (112's `ticksVersion` column
+       becomes `version`) and are read through Chord's `tickMapping(Kind.contract, version)`: renamed ticks under
+       their new name, a split tick as each target, removed ones as nothing, a version the history lacks counted for
+       nothing and reported. Whether a member is given is fixed over a history: a plain member becoming given starts
+       a new history base, and rows written before it count for nothing (documented as is, D161 Q5: decide what each
+       tick gives in version 1). The things layer reads ticks, labels and gives from the contract (`ticksOf`); `for`,
+       default grants, makers, workspaces, stacking, input and `one` are its own data, read live from the registered
+       kind.
+     - **Files and sharing:** a kind lives in its plugin's `contract.ts` (main session, reversible), per-host pieces in
+       `contract.<host>.ts(x)`. `/v1` promises every built-in kind (Mario: "all of them, we can remove later"), so
+       other plugins import built-in kinds only from there; a third-party kind is a dependency of its importer, pinned
+       to a version (`@acme/p3-polls/contract`), served at older versions through `accepts`. Chord's shared entries
+       go ([ERNDL-1292 Chord: `<package>/kind` resolves to the loaded plugin across roots](https://linear.app/earendil/issue/ERNDL-1292) reversed in part by
+       [ERNDL-1305 Chord: remove shared entries](https://linear.app/earendil/issue/ERNDL-1305)). Cost: a built-in kind re-exported by `/v1` is a
+       base input, so editing its `contract.ts` needs a restart.
+     - **Make naming:** `input` and `resolved` (was `create.input`, `create.resolved`), the hook `making` (was
+       `created`), `makeThing` (was `createThing`), the page part `Make` with `MakeProps` and `FamilyMemberMake`,
+       `Things.make`, the pending make's phase `making`; agent tools keep `<kind>_create` (149, model-facing English).
+173. DECIDED (main session, 2026-11-29, D153 Q5, D161, D163; reversible): **a name is one member or one tick, never
+     both, over a contract's whole history**, because one `granted` set holds both. Methods that collided are renamed
+     and the ticks keep their names, as 170 did for skills' `readSkill`: the `Workspace` methods `linkThing`,
+     `unlinkThing`, `hideThing`, `renameThing` (ticks Link, Hide, Rename) and `makeThing`, `requestThing` (given by the
+     contract's internal ticks `make`, granted while `makes` is not empty, and `request`, everyone present but guests;
+     neither is stored or shown in Who may, whose Make column stands for the `@make:` rows); polls' method
+     `castVote` (tick Vote). The page's `makeIn` and the server's `makeThing(things, Kind, ...)` keep their names.
