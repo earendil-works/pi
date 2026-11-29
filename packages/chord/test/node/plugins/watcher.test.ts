@@ -1571,7 +1571,8 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 			watcher.close();
 			expect(await answer).toBe("settled");
 			gate.release();
-			await new Promise((resolve) => setImmediate(resolve));
+			// Long past the identity read's end: a listing that went on would have started by then.
+			await new Promise((resolve) => setTimeout(resolve, 100));
 			expect(reads.lists.get(dir) ?? 0).toBe(0);
 		} finally {
 			gate.release();
