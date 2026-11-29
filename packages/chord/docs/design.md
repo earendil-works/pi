@@ -1827,9 +1827,12 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
     loads queued for the calls a failure rejected take nothing while the list stays failed, and still cover their
     requests; a commit's run that heals the list before their turn lets them read at their place (so a failure and its
     healing commit give the same list in one commit group or in two: a group's later step cannot know an earlier step's
-    adoption will fail). A request no queued load covers is the next commit's run's, or the load of a request asked
-    after the failure, which takes it too (a `more` after a rejected one loads both pages). A call on a failed list that has an end asks too (rejecting only if the list is
-    still failed when its page would be shown); one on a failed list without an end rejects at once and asks nothing.
+    adoption will fail). A request asked while those loads are suspended gets a load of its own (it never joins a
+    suspended one); once a heal resumes them, the load queued last takes the next request again (D77's rule). A request
+    no queued load covers is the next commit's run's, or the load of a request asked after the failure, which takes it
+    too (a `more` after a rejected one loads both pages). A call on a failed list that has an end asks too (rejecting
+    only if the list is still failed when its page would be shown); one on a failed list without an end rejects at once
+    and asks nothing.
   - **The checkpoint.** The end the object keeps and the requests served by it are one checkpoint, taken once the list
     shows the rows (a page whose rows cannot be mapped moves neither). A window's loads end with it, also when its
     provider retires (its query's close): a load that fails late is aborted, no failure of the store.
