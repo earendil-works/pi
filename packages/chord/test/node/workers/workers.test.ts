@@ -528,7 +528,9 @@ describe("stop", () => {
 		const stopping = workers.stop(Session({ id: "S1" }), context);
 		gated.open();
 		await stopping;
-		// The stop resolves once the refused child's exit was published (its turn knew the route refused the link).
+		// The stop resolves once the refused child's exit was published: its turn knew the route refused the link. The
+		// route's answer comes before the queued stop's turn (both follow the start's promise, the stop one step later);
+		// this pins that order (D120).
 		expect(stateOf(workers.state.value, "S1")).toBeUndefined();
 		expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
 		expect(notes.state.value).toMatchObject({
@@ -683,9 +685,7 @@ describe("stop", () => {
 	}, 30_000);
 
 	// ERNDL-1293 round 2 (keeper's note 1, D120): after a retry during a start the route took the healthy child's link,
-	// then the stop queued behind the start stopped it and the route started another (start, stop, start). The route's
-	// answer to the start comes before the queued stop's turn (both follow the start's promise, the stop one step
-	// later): this case pins that order.
+	// then the stop queued behind the start stopped it and the route started another (start, stop, start).
 	it("a retry during the start drops the stop queued behind it: the healthy child it started keeps serving, one start", async () => {
 		const gated = gatedStart();
 		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start });
