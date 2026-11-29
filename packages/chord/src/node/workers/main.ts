@@ -146,7 +146,7 @@ class Worker {
 		const added = message.scripts.map(({ plugin }) => plugin.name).filter((name) => !failed.has(name));
 		const loaded: ReloadReport = { plugins: { added, changed: [], removed: [] }, failed: report.failed, objects: [] };
 		this.#idle = this.#isIdle();
-		this.#send({ kind: "ready", idle: this.#idle, report: crossedReport(loaded) });
+		this.#send({ kind: "ready", idle: this.#idle, report: crossedReport(loaded), runs: this.#runs() });
 		void this.#applyReloads();
 	}
 
@@ -208,18 +208,26 @@ class Worker {
 			scripts = this.#reloads.shift()
 		) {
 			if (loaded === undefined) {
-				this.#send({ kind: "reload_failed", error: { message: "worker: plugins.load was never called" } });
+				const error = { message: "worker: plugins.load was never called" };
+				this.#send({ kind: "reload_failed", error, runs: this.#runs() });
 				continue;
 			}
 			try {
 				const report = await loaded.runtime.reload(loaded.host, scripts, this.#context);
-				this.#send({ kind: "reloaded", report: crossedReport(report) });
+				this.#send({ kind: "reloaded", report: crossedReport(report), runs: this.#runs() });
 			} catch (error) {
-				this.#send({ kind: "reload_failed", error: crossed(error) });
+				// What the runtime committed stands: what it ran before, or what a reload aborted past its commit applied.
+				this.#send({ kind: "reload_failed", error: crossed(error), runs: this.#runs() });
 			}
 		}
 		this.#reloading = false;
 		this.#flip();
+	}
+
+	/** What this worker runs: its loaded host's plugins and their digests; none before `plugins.load`. */
+	#runs(): ReadonlyMap<string, string> {
+		const loaded = this.#loaded;
+		return loaded === undefined ? new Map() : loaded.runtime.runs(loaded.host);
 	}
 
 	/** Aborts the context, runs the closers in reverse order and exits (forced after 3 s). */

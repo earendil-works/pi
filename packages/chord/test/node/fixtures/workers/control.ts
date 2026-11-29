@@ -48,6 +48,8 @@ export type WorkerBehaviour = {
 	readonly connectMs?: number;
 	/** Before connecting: close its IPC channel and block, alive (the server must reap it). */
 	readonly disconnectBeforeConnect?: boolean;
+	/** Every reload of its host rejects ("reload rejected") before it commits anything. */
+	readonly rejectReload?: boolean;
 	/** Wait this long after connecting, before the load. */
 	readonly loadMs?: number;
 	/** Never load. */

@@ -1,8 +1,9 @@
 // Fixture worker (slice 10): `workerMain` with a host at its address, the shipped plugins, and a core facet serving
 // `Control` (crash, fatal, block, busy, local calls) and `Busy` (the app's keep-alive counts). Its start data picks a
 // behaviour for the tests: exit or throw before connecting, never connect, connect late, drop its channel before
-// connecting or after its load, a slow or endless load, slow closers that log their order to a file, a closer importing
-// a lazy module, a report to the server during its startup, a process that keeps its IPC channel open after its exit.
+// connecting or after its load, reloads that reject, a slow or endless load, slow closers that log their order to a
+// file, a closer importing a lazy module, a report to the server during its startup, a process that keeps its IPC
+// channel open after its exit.
 
 import { spawn } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
@@ -129,6 +130,11 @@ workerMain(
 		if (behaviour.fatal !== undefined) throw new Error(behaviour.fatal);
 		const worker = createHost({ address, principal: { kind: "worker" }, onError: () => {} });
 		host = worker;
+		if (behaviour.rejectReload === true) {
+			worker.reload = async () => {
+				throw new Error("reload rejected");
+			};
+		}
 		onClose(async () => {
 			if (behaviour.log !== undefined) appendFileSync(behaviour.log, "host\n");
 			await worker.close(BACKGROUND_CONTEXT);

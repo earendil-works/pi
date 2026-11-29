@@ -221,7 +221,8 @@ const result = await plugins.rollout([plugins.step("server", server), workers.st
    (Q2): they start with the new set and are listed; an unheld one starts at its next hold (changed by ERNDL-1293:
    `RouteHandle.recover`, which never ends a suspension, so an address stopped after it failed stays stopped);
 3. ships the complete set to every running or starting worker whose start message or last reload carried an older one
-   (a child queues a reload that arrives before its `ready` until its load is done); workers reload in parallel.
+   (a child queues a reload that arrives before its `ready` until its load is done); workers reload in parallel
+   (changed by ERNDL-1296: decided at each worker's turn, after its `ready`, from what it says it runs).
 
 A worker's entry settles on its `reloaded` or on its exit or link loss, whichever comes first. A worker stopped cleanly
 during the step (idle, `stop`) is listed `stopped` and dirties nothing (its next start gets the current set); one that

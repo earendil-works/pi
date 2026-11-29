@@ -26,7 +26,7 @@ import type { Workers } from "../../../src/node/workers/index.ts";
 import { constant } from "../../../src/state/index.ts";
 import { expectCollected, holdNextCommit, memoryStore } from "../../support.ts";
 import { Control, Reports, type WorkerBehaviour } from "../fixtures/workers/control.ts";
-import { context, ENTRY, fleet, Notes, Session, type TestPrincipal, until } from "./support.ts";
+import { context, ENTRY, type Fleet, fleet, Notes, Session, type TestPrincipal, until } from "./support.ts";
 
 /** A step's hosts as `[host, what]`. */
 function listed(hosts: readonly RolloutHost[]) {
@@ -994,6 +994,131 @@ describe("the rollout step (§4)", () => {
 		control.release();
 		notes.release();
 	});
+});
+
+/** A worker plugin `@test/tags` serving `test.tags` with the label of its `label.ts` (written as `label`). */
+const tagsPlugin = (label: string) => ({
+	"worker.ts": [
+		'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+		'import { label } from "./label.ts";',
+		'const Tags = local("test.tags", { version: 1, params: {}, members: { label: str() } });',
+		"export default defineFacet((host) => host.serve(Tags, () => ({ label: constant(label) })));",
+	].join("\n"),
+	"label.ts": label,
+});
+
+/** A worker plugin `@test/broken` whose facet's setup throws: its host leaves it out. */
+const BROKEN = {
+	"worker.ts": [
+		'import { defineFacet } from "@earendil-works/chord";',
+		'export default defineFacet(() => { throw new Error("setup failed"); });',
+	].join("\n"),
+};
+
+/** The hosts a rollout of `plugins`' changes (an apply of the workers step) listed, each with its kind. */
+async function applied(plugins: Fleet["plugins"], workers: Fleet["workers"]): Promise<[string, string][]> {
+	const result = await plugins.apply([workers.step("workers")], context);
+	return result.steps[0]!.hosts.map((host) => [host.host, host.kind]);
+}
+
+/** The plugins that failed in a rollout's one entry, or its kind when it is no report. */
+function failedIn(hosts: readonly RolloutHost[]): unknown {
+	const [entry] = hosts;
+	return entry?.kind === "reloaded" ? entry.report.failed.map(({ plugin }) => plugin) : entry?.kind;
+}
+
+// ERNDL-1296 (ERNDL-1196, D110): the component guessed what a worker ran from the set its start or its last reload
+// without failures carried (`shipped`); a worker now says what it runs (`PluginRuntime.runs`) with `ready`, `reloaded`
+// and `reload_failed`, and each rollout decides at the worker's turn.
+describe("what a worker runs decides what a rollout ships", () => {
+	it("an unchanged set ships nothing, to a running worker and to one still starting once it is ready", async () => {
+		const { server, workers, plugins, behaviours } = await fleet();
+		const running = await server.get(Notes, { id: "S1" }, context);
+		behaviours.set("S2", { loadMs: 500 });
+		const starting = server.hold(Notes, { id: "S2" }, context);
+		await until(() => stateOf(workers.state.value, "S2")?.status === "starting");
+		expect(await applied(plugins, workers)).toEqual([]);
+		expect(stateOf(workers.state.value, "S2")?.status).toBe("running");
+		running.release();
+		starting.release();
+	});
+
+	it("after a start in part the same set ships again (the failed plugin tried again), a set without it ships nothing, the empty set ships", async () => {
+		const { server, workers, plugins, root } = await fleet({ plugins: { broken: BROKEN } });
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		const again = await plugins.apply([workers.step("workers")], context);
+		expect(failedIn(again.steps[0]!.hosts)).toEqual(["@test/broken"]);
+		await rm(join(root, "broken"), { recursive: true });
+		await until(() => plugins.state.value.set);
+		expect(await applied(plugins, workers)).toEqual([]);
+		notes.release();
+		await rm(join(root, "notes"), { recursive: true });
+		await until(() => plugins.state.value.set);
+		expect(await applied(plugins, workers)).toEqual([["session|S1", "reloaded"]]);
+	});
+
+	it("after a reload in part a rollout back to the earlier set ships it (the partial-failure rollback)", async () => {
+		const { server, workers, plugins, root, label } = await fleet({
+			plugins: { tags: tagsPlugin('export const label = "t1";\n') },
+		});
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		await label("v2");
+		await writeFile(join(root, "tags", "label.ts"), 'throw new Error("evaluation failed");\n');
+		await until(() => plugins.state.value.dirty.length === 2);
+		const partly = await plugins.apply([workers.step("workers")], context);
+		expect(failedIn(partly.steps[0]!.hosts)).toEqual(["@test/tags"]);
+		await until(() => notes.label.value === "S1 v2");
+		// Back to the earlier set: the worker runs notes v2 and tags t1, which is not it.
+		await label("v1");
+		await writeFile(join(root, "tags", "label.ts"), 'export const label = "t1";\n');
+		await until(() => plugins.state.value.dirty.length === 2);
+		expect(await applied(plugins, workers)).toEqual([["session|S1", "reloaded"]]);
+		await until(() => notes.label.value === "S1 v1");
+		notes.release();
+	});
+
+	it("after a reload that threw (rejectReload) the worker still runs the earlier set: back to it ships nothing, the new set ships again", async () => {
+		const { server, workers, plugins, behaviours, label } = await fleet();
+		behaviours.set("S1", { rejectReload: true });
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		await label("v2");
+		await until(() => plugins.state.value.dirty.length > 0);
+		const rejected = await plugins.apply([workers.step("workers")], context);
+		expect(rejected.steps[0]!.hosts).toMatchObject([
+			{ kind: "failed", host: "session|S1", error: { message: "reload rejected" } },
+		]);
+		await label("v1");
+		await until(() => plugins.state.value.dirty.length > 0);
+		expect(await applied(plugins, workers)).toEqual([]);
+		await label("v2");
+		await until(() => plugins.state.value.dirty.length > 0);
+		expect(await applied(plugins, workers)).toEqual([["session|S1", "failed"]]);
+		expect(notes.label.value).toBe("S1 v1");
+		notes.release();
+	});
+
+	it("a child that loses its link before ready ends its reload's turn at the loss, not at its exit; a retried address keeps its start's error", async () => {
+		const { server, workers, plugins, behaviours, label } = await fleet();
+		behaviours.set("S1", { disconnectBeforeConnect: true });
+		const lost = server.hold(Notes, { id: "S1" }, context);
+		behaviours.set("S2", { exit: 3 });
+		const failed = server.hold(Notes, { id: "S2" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "starting");
+		await until(() => stateOf(workers.state.value, "S2")?.status === "failed");
+		await label("v2");
+		await until(() => plugins.state.value.dirty.length > 0);
+		const result = await plugins.apply([workers.step("workers")], context);
+		const byHost = new Map(result.steps[0]!.hosts.map((host) => [host.host, host]));
+		expect(byHost.get("session|S1")).toMatchObject({
+			kind: "failed",
+			error: { message: "worker: its link is gone" },
+		});
+		// Settled at the loss: the child is still there (its exit comes after the grace).
+		expect(stateOf(workers.state.value, "S1")?.status).toBe("starting");
+		expect(byHost.get("session|S2")).toMatchObject({ kind: "failed", error: { message: "worker failed to start" } });
+		lost.release();
+		failed.release();
+	}, 20_000);
 });
 
 describe("GC", () => {

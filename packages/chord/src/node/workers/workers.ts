@@ -25,7 +25,14 @@ import type { BaseInputs } from "../plugins/base-inputs.ts";
 import type { Plugins, RolloutHost, RolloutStep } from "../plugins/plugins.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
 import { buildWorkerBase, type WorkerBase } from "./base.ts";
-import { type CrossedError, type CrossedReport, type FromWorker, uncrossed, uncrossedReport } from "./control.ts";
+import {
+	type CrossedError,
+	type CrossedReport,
+	type FromWorker,
+	type Runs,
+	uncrossed,
+	uncrossedReport,
+} from "./control.ts";
 import { clearStaleLock } from "./lock.ts";
 import { type Exit, WorkerProcess } from "./process.ts";
 
@@ -235,8 +242,13 @@ type Child = {
 	cause: Cause | undefined;
 	/** `started`: the app's host listens on its link. */
 	readonly started: PromiseWithResolvers<void>;
-	/** `ready`: its load report; rejected when it exits before. */
+	/** `ready`: its load report; rejected when it exits before, with its exit's public error. */
 	readonly ready: PromiseWithResolvers<CrossedReport>;
+	/**
+	 * Resolved at `ready` or once its link is gone, whichever comes first: its first reload's turn, which decides from
+	 * what it runs (`runs`, known from `ready`) or settles with its end, never waiting for its exit.
+	 */
+	readonly readyOrEnded: PromiseWithResolvers<void>;
 	/** Its exit was published (`#left`): its address's next start may go on. */
 	readonly gone: PromiseWithResolvers<void>;
 	/** Its host's incarnation, from its link's handshake on (`resolve`'s `opened`). */
@@ -245,9 +257,12 @@ type Child = {
 	idleSince: number | undefined;
 	/** An idle stop is queued (checked again when it runs). */
 	idleStop: boolean;
-	/** The set its start message or its last reload that applied without failures carried. */
-	shipped: string;
-	/** Its reloads, one outstanding at a time; settles to nothing (a report kept as its value would stay alive). */
+	/** What it runs, as it last said (`ready`, `reloaded`, `reload_failed`); `undefined` before `ready`. */
+	runs: Runs | undefined;
+	/**
+	 * Its reloads, one outstanding at a time, the first after `readyOrEnded`; settles to nothing (a report kept as its
+	 * value would stay alive).
+	 */
 	reloading: Promise<void>;
 	/** The waiter of its outstanding reload. */
 	reloaded: ((reply: Extract<FromWorker, { readonly kind: "reloaded" | "reload_failed" }>) => void) | undefined;
@@ -556,7 +571,6 @@ class WorkersComponent implements Workers<HostKind> {
 		// `state` get the fixed public message (Astra's recheck R3: `principal` threw through to a guest).
 		try {
 			const scripts = await this.#options.plugins.scripts(this.#options.kind, context);
-			child.shipped = keyOf(scripts);
 			const lock = this.#options.lock(address);
 			// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails
 			// its successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one
@@ -612,6 +626,7 @@ class WorkersComponent implements Workers<HostKind> {
 				exited: (exit) => this.#exited(routed, child, exit),
 			},
 		);
+		const readyOrEnded = Promise.withResolvers<void>();
 		child = {
 			process,
 			status: "starting",
@@ -620,12 +635,13 @@ class WorkersComponent implements Workers<HostKind> {
 			cause: undefined,
 			started: Promise.withResolvers(),
 			ready: Promise.withResolvers(),
+			readyOrEnded,
 			gone: Promise.withResolvers(),
 			incarnation: undefined,
 			idleSince: undefined,
 			idleStop: false,
-			shipped: "",
-			reloading: Promise.resolve(),
+			runs: undefined,
+			reloading: readyOrEnded.promise,
 			reloaded: undefined,
 			ended: undefined,
 			grace: undefined,
@@ -659,7 +675,9 @@ class WorkersComponent implements Workers<HostKind> {
 			case "ready":
 				child.status = "running";
 				child.idleSince = message.idle ? Date.now() : undefined;
+				child.runs = message.runs;
 				child.ready.resolve(message.report);
+				child.readyOrEnded.resolve();
 				if (routed.child === child) this.#state.refresh();
 				return;
 			case "idle":
@@ -673,6 +691,7 @@ class WorkersComponent implements Workers<HostKind> {
 				return;
 			case "reloaded":
 			case "reload_failed":
+				child.runs = message.runs;
 				child.reloaded?.(message);
 		}
 	}
@@ -774,7 +793,7 @@ class WorkersComponent implements Workers<HostKind> {
 
 	/**
 	 * `child`'s link is gone or it exited (the first of these): its outstanding reload and every one queued behind it
-	 * settle, `stopped` when a stop asked for it, else failed.
+	 * settle, `stopped` when a stop asked for it, else failed; a first reload waiting for `ready` takes its turn now.
 	 */
 	#ended(child: Child): void {
 		if (child.ended !== undefined) return;
@@ -782,7 +801,12 @@ class WorkersComponent implements Workers<HostKind> {
 			child.stopping && child.cause === undefined
 				? { kind: "stopped" }
 				: { kind: "failed", error: new ChordError({ code: "unavailable", message: "worker: its link is gone" }) };
-		child.reloaded?.({ kind: "reload_failed", error: { message: "worker: its link is gone" } });
+		child.readyOrEnded.resolve();
+		child.reloaded?.({
+			kind: "reload_failed",
+			error: { message: "worker: its link is gone" },
+			runs: child.runs ?? new Map(),
+		});
 	}
 
 	/**
@@ -877,14 +901,14 @@ class WorkersComponent implements Workers<HostKind> {
 	/**
 	 * The rollout step (§4): the set as this rollout applied it, read now (before another rollout changes it); the
 	 * failures recorded before it cleared and the held ones recovered (`RouteHandle.recover`: a stopped address stays
-	 * suspended; listed once ready or failed); the set shipped to every worker whose last applied set differs, in
-	 * parallel. `context`'s abort ends only this wait: the entries still waiting are listed with its error.
+	 * suspended; listed once ready or failed); the set shipped, in parallel, to every worker that does not run it, decided
+	 * at each one's turn (listed only when shipped). `context`'s abort ends only this wait: the entries still waiting
+	 * are listed with its error.
 	 */
 	async #rollout(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
 		const { kind, plugins } = this.#options;
 		const scripts = plugins.current(kind) ?? (await plugins.scripts(kind, context));
-		const key = keyOf(scripts);
-		const entries: { readonly host: string; readonly entry: Promise<RolloutHost> }[] = [];
+		const entries: { readonly host: string; readonly entry: Promise<RolloutHost | undefined> }[] = [];
 		for (const routed of [...this.#addresses.values()]) {
 			if (routed.failure === undefined) continue;
 			routed.failure = undefined;
@@ -896,10 +920,11 @@ class WorkersComponent implements Workers<HostKind> {
 		}
 		for (const routed of this.#addresses.values()) {
 			const child = routed.child;
-			if (child === undefined || child.status === "stopping" || child.shipped === key) continue;
-			entries.push({ host: routed.address.key, entry: this.#reload(routed.address.key, child, scripts, key) });
+			if (child === undefined || child.status === "stopping") continue;
+			entries.push({ host: routed.address.key, entry: this.#reload(routed.address.key, child, scripts) });
 		}
-		return { hosts: await Promise.all(entries.map(({ host, entry }) => bounded(host, entry, context))) };
+		const hosts = await Promise.all(entries.map(({ host, entry }) => bounded(host, entry, context)));
+		return { hosts: hosts.filter((host) => host !== undefined) };
 	}
 
 	/** A retried address's entry: its start's load report once ready, or its error. */
@@ -916,13 +941,15 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * Ships `scripts` to `child` after its outstanding reload; settles on `reloaded`, its link's loss or its exit. Only a
-	 * reload that applied without failures marks the set shipped (a failed plugin is shipped again next time).
+	 * At `child`'s turn (after `ready` or its link's loss, and after its earlier reloads): nothing when it runs `scripts`
+	 * already, else ships them and settles on `reloaded`, its link's loss or its exit. Decided from what it last said it
+	 * runs, so a set it runs only in part (a plugin that failed at its start or a reload) ships again, and a set it runs
+	 * ships nothing.
 	 */
-	#reload(host: string, child: Child, scripts: readonly PluginScript[], key: string): Promise<RolloutHost> {
+	#reload(host: string, child: Child, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
 		const reload = child.reloading.then(
 			() =>
-				new Promise<RolloutHost>((resolve) => {
+				new Promise<RolloutHost | undefined>((resolve) => {
 					const settle = (ended: Ended): void => {
 						resolve(
 							ended.kind === "stopped"
@@ -934,10 +961,14 @@ class WorkersComponent implements Workers<HostKind> {
 						settle(child.ended);
 						return;
 					}
+					// Known from `ready` on: the turn comes after `readyOrEnded`, and an end settled above.
+					if (child.runs !== undefined && runsAll(child.runs, scripts)) {
+						resolve(undefined);
+						return;
+					}
 					child.reloaded = (reply) => {
 						child.reloaded = undefined;
 						if (reply.kind === "reloaded") {
-							if (reply.report.failed.length === 0) child.shipped = key;
 							resolve({ kind: "reloaded", host, report: uncrossedReport(reply.report) });
 						} else if (child.ended !== undefined) {
 							settle(child.ended);
@@ -986,16 +1017,26 @@ function publicExit({ code, signal }: Exit, child: Child): CrossedError {
 	return { message: `worker exited (${signal ?? `code ${code}`})`, code: "unavailable" };
 }
 
-/** A set's identity: its plugins and digests. */
-function keyOf(scripts: readonly PluginScript[]): string {
-	return scripts
-		.map(({ plugin, built }) => `${plugin.name}@${built.kind === "script" ? built.digest : "failed"}`)
-		.sort()
-		.join("\n");
+/**
+ * Whether a worker that runs `runs` runs exactly `scripts`: the same plugins, each at its script's digest. A plugin
+ * whose build failed is never run: its set ships every time (a fixed build ships at once).
+ */
+function runsAll(runs: Runs, scripts: readonly PluginScript[]): boolean {
+	return (
+		runs.size === scripts.length &&
+		scripts.every(({ plugin, built }) => built.kind === "script" && runs.get(plugin.name) === built.digest)
+	);
 }
 
-/** `entry`, or `host` listed with the abort's error once `context` aborts first (the entry goes on). */
-async function bounded(host: string, entry: Promise<RolloutHost>, context: Context): Promise<RolloutHost> {
+/**
+ * `entry` (`undefined`: nothing shipped), or `host` listed with the abort's error once `context` aborts first (the entry
+ * goes on).
+ */
+async function bounded(
+	host: string,
+	entry: Promise<RolloutHost | undefined>,
+	context: Context,
+): Promise<RolloutHost | undefined> {
 	try {
 		return await awaitWithContext(entry, context);
 	} catch (error) {

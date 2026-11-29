@@ -4183,6 +4183,26 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   facade's path (provider, member, name). Bench `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named
   queries").
 
+- **A worker says what it runs; the rollout decides at its turn (ERNDL-1296, closes ERNDL-1196; decided by the main
+  session, reversible; D110):** the problem: the workers component guessed what a worker ran from the set its start
+  message or its last reload without failures carried (`shipped`, compared as a joined key). After a reload in part
+  the guess stayed the earlier set, so a rollout back to it shipped nothing while the worker ran the newer code of the
+  plugins that applied; after a start in part the guess was the whole start set, so a plugin that failed at the start
+  was never tried again until the set changed. The rule: `PluginRuntime.runs(host)` gives each loaded plugin's name and
+  its script's digest (what `LoadedFacets` committed: a failed plugin keeps its loaded digest, one never loaded has
+  none, a reload aborted past its commit gives what the commit applied); `workerMain` sends it with `ready`,
+  `reloaded` and `reload_failed`; the component decides at each worker's reload turn (after `ready` or the link's
+  loss, then after its earlier reloads) whether the worker runs exactly the set, field by field, and ships it
+  otherwise. `shipped` and its key go. A reload that threw before its commit leaves the worker on the earlier set,
+  which it says, so a rollout back to it ships nothing (ERNDL-1196's second case, turned around now that what the
+  worker runs is known). The first turn waits for `ready` or the link's loss (`readyOrEnded`), never for the exit;
+  `ready` itself still rejects only at the exit, so a retried address's entry keeps its start's own error (decision
+  15 of ERNDL-1061). A rollout therefore waits for a starting worker's `ready`, bounded by its context. The crossing of
+  errors and reports is exported from `workers/child` (the same functions, not copies) for an app's own runner.
+  Options weighed: keeping `shipped` as a fast path beside `runs` (two sources of the same fact); rejecting `ready` at
+  the link's loss (the start's error lost); skipping a starting worker whose start set equals the rollout's (wrong
+  after a start in part).
+
 ## Still valid from `target-design.md`
 
 Documents and the store (async `tx.draft`, keys, tags, eviction, Durable's transaction rule), job sandwich, routines

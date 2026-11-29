@@ -3372,7 +3372,9 @@ draining old holder without polling).
   that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
   The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
   them), removed at `close`. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
-  `processLock`): a worker entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's
+  `processLock`, and the crossing of errors and reports over the control channel, `crossed`, `uncrossed`,
+  `crossedReport`, `uncrossedReport`, which an app's own runner uses to cross them as the component does): a worker
+  entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's
   built scripts. Cost: a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of
   code); a fork then loads the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source,
   p2's 350 ms instead of 760 ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded
@@ -3415,8 +3417,20 @@ draining old holder without polling).
   inside that boundary; a throwing `authorize` refuses the hold and is reported `authorize_failed`. `worker_exited` is
   reported only for an exit nobody asked for.
 - **Workers never build** (D11): the server's plugins component builds every plugin; workers evaluate shipped
-  complete sets (`createPluginRuntime`, no esbuild); `workers.step(name)` ships a rollout's set to every worker (D12:
-  `{ kind: "reloaded", host, report } | { kind: "stopped", host } | { kind: "failed", host, error }` per worker).
+  complete sets (`createPluginRuntime`, no esbuild); `workers.step(name)` ships a rollout's set to every worker that
+  does not run it (D12: `{ kind: "reloaded", host, report } | { kind: "stopped", host } | { kind: "failed", host,
+  error }` per worker shipped to). **What a worker runs decides** (decision "A worker says what it runs; the rollout
+  decides at its turn", ERNDL-1296): the runtime's `runs(host)` is each loaded plugin's name and the digest of the
+  script its facet came from (a plugin whose new code failed keeps its loaded digest, one never loaded has none, a
+  reload aborted past its commit gives what the commit applied); `workerMain` sends it with `ready`, `reloaded` and
+  `reload_failed`, so it is known also after a reload that threw. A worker's reload turn (after `ready` or its link's
+  loss, whichever comes first, and after its earlier reloads) ships the set unless the worker runs exactly it (the same
+  plugins at the same digests; a plugin whose build failed is never run, so its set ships every time): a set it runs
+  only in part (a plugin that failed at its start or at a reload) ships again, a rollout back to an earlier set after a
+  reload in part ships it, and a set it runs ships nothing and lists nothing. A first turn waits for `ready`, so a
+  rollout reaching a starting worker decides once it loaded (bounded by the rollout's context); a worker that loses its
+  link first ends its turn at the loss (`failed`, "its link is gone"), not at its exit, and a retried address's entry
+  keeps its start's own error.
 
 ### The app kit (`chord/app`; slice 13)
 

@@ -1,13 +1,15 @@
 // Tests of the plugin runtime (slice 10 §3, D11): loading and reloading hosts with complete sets of shipped scripts
 // (unchanged digests kept as the same facet, removed = loaded minus shipped, failed builds and evaluations kept old),
-// a required root's failed plugin rejecting `load`, and that importing it loads no esbuild.
+// what a loaded host runs (`runs`), a required root's failed plugin rejecting `load`, and that importing it loads no
+// esbuild.
 
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
+import { describe, expect, it, vi } from "vitest";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { local, str } from "../../../src/contracts/index.ts";
 import { createHost } from "../../../src/host/index.ts";
+import type { ChordHost } from "../../../src/host/internal.ts";
 import {
 	buildFacet,
 	createPluginRuntime,
@@ -101,6 +103,82 @@ describe("loading and reloading with complete sets", () => {
 		expect(report.plugins).toEqual({ added: [], changed: [], removed: [] });
 		expect(await label(host, "a")).toBe("a1");
 		await host.close(context);
+	});
+});
+
+/** Each plugin of `scripts` by name with its script's digest (a failed build has none). */
+function digestsOf(scripts: readonly PluginScript[]): Map<string, string | undefined> {
+	return new Map(
+		scripts.map(({ plugin, built }) => [plugin.name, built.kind === "script" ? built.digest : undefined]),
+	);
+}
+
+// ERNDL-1296 (ERNDL-1196): what a loaded host runs, which a worker sends with `ready`, `reloaded` and `reload_failed`.
+describe("runs", () => {
+	it("is each loaded plugin's script digest: none for one left out at load, the new one after a reload, the loaded one kept when the new code fails", async () => {
+		const root = await tempRoot();
+		await plugin(root, "a", "a1");
+		await plugin(root, "b", "b1");
+		await plugin(root, "throws", "", 'throw new Error("at import");');
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const first = await shipped(root);
+		await runtime.load(host, { kind: "worker", core: [], scripts: first, modules: HOST_PACKAGES }, context);
+		const at = digestsOf(first);
+		expect(runtime.runs(host)).toEqual(
+			new Map([
+				["@test/a", at.get("@test/a")],
+				["@test/b", at.get("@test/b")],
+			]),
+		);
+		await plugin(root, "a", "a2");
+		await plugin(root, "b", "", "export const = ;");
+		const second = await shipped(root);
+		await runtime.reload(host, second, context);
+		expect(runtime.runs(host)).toEqual(
+			new Map([
+				["@test/a", digestsOf(second).get("@test/a")],
+				["@test/b", at.get("@test/b")],
+			]),
+		);
+		await host.close(context);
+	});
+
+	it("after a reload aborted past its commit, is what the commit applied; after one that threw before it, what ran before", async () => {
+		const root = await tempRoot();
+		await plugin(root, "a", "a1");
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const first = await shipped(root);
+		await runtime.load(host, { kind: "worker", core: [], scripts: first, modules: HOST_PACKAGES }, context);
+		await plugin(root, "a", "a2");
+		const second = await shipped(root);
+		// The abort lands right after the reload's commit (its publication batch), while it waits for its report.
+		const { batch } = host as ChordHost;
+		const commit = batch.commit.bind(batch);
+		const controller = new AbortController();
+		const aborting = withAbortSignal(controller.signal, context);
+		const hook = vi.spyOn(batch, "commit").mockImplementation((adopt, ctx) => {
+			commit(adopt, ctx);
+			if (ctx === aborting) controller.abort();
+		});
+		expect(await rejection(runtime.reload(host, second, aborting))).toMatchObject({ code: "aborted" });
+		hook.mockRestore();
+		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		await plugin(root, "a", "a3");
+		const reload = vi.spyOn(host, "reload").mockRejectedValueOnce(new Error("reload rejected"));
+		expect(await rejection(runtime.reload(host, await shipped(root), context))).toMatchObject({
+			message: "reload rejected",
+		});
+		reload.mockRestore();
+		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		await host.close(context);
+	});
+
+	it("throws for a host the runtime never loaded", () => {
+		expect(() => createPluginRuntime().runs(createHost({ onError: () => {} }))).toThrow(
+			"plugins.runs: the host was not loaded by this runtime",
+		);
 	});
 });
 
