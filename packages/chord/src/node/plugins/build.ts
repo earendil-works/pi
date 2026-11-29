@@ -9,6 +9,7 @@
 // a failed build is a result, never a throw.
 
 import { createHash } from "node:crypto";
+import type { Dirent } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
@@ -16,7 +17,7 @@ import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResu
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
-import { discoverPackage, type Plugin } from "./discover.ts";
+import { discoverPackage, FACET_EXTENSIONS, type Plugin } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
 import { inlineSourceMap } from "./stack.ts";
 
@@ -54,6 +55,13 @@ export type BuildOptions = {
 /** A file a build read, with the hash of the bytes it handed esbuild (the watcher's inputs). */
 export type BuildInput = { readonly file: string; readonly hash: string };
 
+/**
+ * A package name a build's bare import resolved by the shared rule, with the directory of the loaded plugin it took
+ * (`undefined`: no plugin of that name was loaded; the plugin's own package was used, or the import refused). A build
+ * whose packages now resolve to another plugin, or to none, is stale.
+ */
+export type PackageResolution = { readonly name: string; readonly dir: string | undefined };
+
 /** A built facet: its script and what it used, or the build's errors. Plain data. */
 export type BuiltFacet =
 	| {
@@ -68,6 +76,13 @@ export type BuiltFacet =
 			readonly inputs: readonly BuildInput[];
 			/** The files of other plugins inlined into it, absolute paths. */
 			readonly copied: readonly string[];
+			/**
+			 * The paths it looked up without reading them: a shared entry's candidate files (`<dir>/kind.<ext>`), so
+			 * that a file appearing beside it or a link retargeted rebuilds it.
+			 */
+			readonly probed: readonly string[];
+			/** The packages its bare imports resolved by the shared rule, each with the loaded plugin it took. */
+			readonly resolved: readonly PackageResolution[];
 			/** A browser build's stylesheet, when it imports CSS. */
 			readonly css?: { readonly name: string; readonly text: string };
 			/** A browser build's assets, by content-hashed file name. */
@@ -168,6 +183,8 @@ export async function buildFacet(
 		digest: createHash("sha256").update(source).digest("hex"),
 		inputs: rules.inputs(),
 		copied: rules.copied(),
+		probed: rules.probed(),
+		resolved: rules.resolved(),
 		...(css === undefined ? {} : { css: { name: basename(css.path), text: css.text } }),
 		assets: files
 			.filter((file) => file !== script && file !== css)
@@ -229,9 +246,6 @@ type Resolution =
 /** A shared entry's file as the rules found it: its real path, or why it may not be imported. */
 type SharedEntry = { readonly kind: "file"; readonly path: string } | { readonly kind: "error"; readonly text: string };
 
-/** The extensions of a shared entry's file (`kind.ts`), in no order of preference: two files of one entry are refused. */
-const SHARED_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".mts", ".js", ".mjs", ".jsx"];
-
 /** What only a browser build imports: stylesheets and wasm assets. */
 const BROWSER_ONLY = new Set([".css", ".wasm"]);
 
@@ -288,8 +302,14 @@ class ImportRules {
 	readonly #manifests = new Map<string, Promise<"chord" | "plain" | "none">>();
 	/** The plugin folders a `chord` package lists, by its directory. */
 	readonly #listed = new Map<string, Promise<ReadonlySet<string>>>();
+	/** The entries a loaded plugin is imported by (`BuildOptions.shared`). */
+	readonly #shared: readonly string[];
 	/** The real file of each shared entry imported, or why there is none, by the entry's specifier (once per build). */
 	readonly #entries = new Map<string, Promise<SharedEntry>>();
+	/** The candidate files of every shared entry looked up. */
+	readonly #probed = new Set<string>();
+	/** The directory of the loaded plugin each package resolved by the shared rule took, by name (`undefined`: none). */
+	readonly #resolved = new Map<string, string | undefined>();
 	readonly #context: Context;
 
 	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions, context: Context) {
@@ -300,6 +320,7 @@ class ImportRules {
 		this.#modules = join(own.dir, "node_modules");
 		this.#others = (options.plugins ?? []).filter((each) => each.dir !== own.dir && each.layout === "directory");
 		this.#options = options;
+		this.#shared = options.shared ?? [];
 		this.#hostPackages = new Set(options.hostPackages);
 		this.plugin = {
 			name: "chord-plugin-imports",
@@ -397,6 +418,18 @@ class ImportRules {
 		return [...this.#copied].sort();
 	}
 
+	/** The candidate files of the shared entries looked up, sorted. */
+	probed(): string[] {
+		return [...this.#probed].sort();
+	}
+
+	/** The packages resolved by the shared rule, by name. */
+	resolved(): PackageResolution[] {
+		return [...this.#resolved]
+			.map(([name, dir]) => ({ name, dir }))
+			.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	}
+
 	/** The API version the script imports, if it imports one (one version: `mixedVersions` refuses two). */
 	version(): string | undefined {
 		return [...this.#versions.keys()][0];
@@ -448,9 +481,10 @@ class ImportRules {
 			};
 		}
 		const from = this.#place(importer);
-		// A copied file (another plugin's) imports host packages and its own plugin's files only: no builtins either.
+		// A copied file (another plugin's) imports host packages, its own plugin's files and shared entries only: no
+		// builtins or packages either.
 		if (from.kind === "copied" && !specifier.startsWith(".") && !isAbsolute(specifier)) {
-			return { kind: "error", text: `"${specifier}": ${copiedRule(from.plugin)}` };
+			return this.#copiedImport(specifier, from.plugin);
 		}
 		if (isBuiltin(specifier)) {
 			if (!browser) return { kind: "external" };
@@ -517,21 +551,58 @@ class ImportRules {
 	 * below decide.
 	 */
 	#sharedImport(specifier: string, name: string): Resolution | undefined {
-		const shared = this.#options.shared ?? [];
-		if (shared.length === 0) return undefined;
+		if (this.#shared.length === 0) return undefined;
 		const entry = specifier.slice(name.length + 1);
-		const plugin = this.#own.name === name ? this.#own : this.#others.find((each) => each.name === name);
+		const plugin = this.#loaded(name);
 		if (plugin === undefined) {
 			const installed = this.#own.dependencies.includes(name) || this.#own.external.includes(name);
-			if (!shared.includes(entry) || installed) return undefined;
+			if (!this.#shared.includes(entry) || installed) return undefined;
 			return { kind: "error", text: `"${specifier}": no plugin "${name}" is loaded` };
 		}
-		if (shared.includes(entry)) return { kind: "shared", plugin, entry };
-		const entries = shared.map((each) => `"${name}/${each}"`).join(", ");
+		if (this.#shared.includes(entry)) return { kind: "shared", plugin, entry };
 		return {
 			kind: "error",
-			text: `"${specifier}": a loaded plugin is imported only by its shared entries (${entries})`,
+			text: `"${specifier}": a loaded plugin is imported only by its shared entries (${this.#entriesOf(name)})`,
 		};
+	}
+
+	/**
+	 * A bare import of `specifier` from a file copied from plugin `from`: a shared entry of a loaded plugin (a chain of
+	 * kinds), refused when none of that name is loaded (the importer's own packages are not the copied file's); anything
+	 * else breaks the copied-file rule.
+	 */
+	#copiedImport(specifier: string, from: Plugin): Resolution {
+		const name = packageName(specifier);
+		if (!this.#shared.includes(specifier.slice(name.length + 1))) {
+			return { kind: "error", text: `"${specifier}": ${this.#copiedRule(from)}` };
+		}
+		const plugin = this.#loaded(name);
+		if (plugin === undefined) return { kind: "error", text: `"${specifier}": no plugin "${name}" is loaded` };
+		return { kind: "shared", plugin, entry: specifier.slice(name.length + 1) };
+	}
+
+	/**
+	 * The loaded directory plugin named `name` (this one included), recorded as what the build's import of that
+	 * package resolved to: if it later resolves to another plugin or none, the build is stale.
+	 */
+	#loaded(name: string): Plugin | undefined {
+		const plugin = this.#own.name === name ? this.#own : this.#others.find((each) => each.name === name);
+		this.#resolved.set(name, plugin?.dir);
+		return plugin;
+	}
+
+	/** The rule a file copied from `plugin` broke. */
+	#copiedRule(plugin: Plugin): string {
+		const what =
+			this.#shared.length === 0
+				? "host packages and files of its own plugin"
+				: "host packages, files of its own plugin and shared entries of loaded plugins";
+		return `a file copied from plugin "${plugin.name}" may import only ${what}`;
+	}
+
+	/** The shared entries of package `name` as an error lists them: `"@acme/polls/kind"`. */
+	#entriesOf(name: string): string {
+		return this.#shared.map((each) => `"${name}/${each}"`).join(", ");
 	}
 
 	/**
@@ -540,6 +611,7 @@ class ImportRules {
 	 * or when its real file lies outside the plugin.
 	 */
 	async #sharedEntry(specifier: string, importer: string, plugin: Plugin, entry: string): Promise<OnResolveResult> {
+		for (const extension of FACET_EXTENSIONS) this.#probed.add(join(plugin.dir, `${entry}${extension}`));
 		let found = this.#entries.get(specifier);
 		if (found === undefined) {
 			found = sharedEntryFile(plugin, entry, specifier);
@@ -622,10 +694,9 @@ class ImportRules {
 				return undefined;
 			}
 		}
-		if (from.kind === "copied") return `"${specifier}": ${copiedRule(from.plugin)}`;
-		const shared = this.#options.shared ?? [];
-		if (to.kind === "copied" && shared.length > 0) {
-			const entries = shared.map((each) => `"${to.plugin.name}/${each}"`).join(", ");
+		if (from.kind === "copied") return `"${specifier}": ${this.#copiedRule(from.plugin)}`;
+		if (to.kind === "copied" && this.#shared.length > 0) {
+			const entries = this.#entriesOf(to.plugin.name);
 			return `"${specifier}": a file of plugin "${to.plugin.name}" of another root (import its shared entries by package name: ${entries})`;
 		}
 		if (to.kind === "outside" && inside(this.#own.root, path)) {
@@ -704,12 +775,19 @@ class ImportRules {
 }
 
 /**
- * The real file of shared entry `entry` of `plugin` (imported as `specifier`): the one `<entry>.<ext>` at its top; none
- * and two are refused.
+ * The real file of shared entry `entry` of `plugin` (imported as `specifier`): the one `<entry>.<ext>` at its top, its
+ * extensions those of facet files; none, two and a link to nothing are refused.
  */
 async function sharedEntryFile(plugin: Plugin, entry: string, specifier: string): Promise<SharedEntry> {
-	const names = SHARED_EXTENSIONS.map((extension) => `${entry}${extension}`);
-	const files = (await readdir(plugin.dir, { withFileTypes: true }))
+	const names = FACET_EXTENSIONS.map((extension) => `${entry}${extension}`);
+	let entries: Dirent[];
+	try {
+		entries = await readdir(plugin.dir, { withFileTypes: true });
+	} catch {
+		// A trust boundary: the plugin's directory went after discovery saw it.
+		return { kind: "error", text: `"${specifier}": no plugin "${plugin.name}" is loaded` };
+	}
+	const files = entries
 		.filter((each) => !each.isDirectory() && names.includes(each.name))
 		.map((each) => each.name)
 		.sort();
@@ -722,17 +800,17 @@ async function sharedEntryFile(plugin: Plugin, entry: string, specifier: string)
 			text: `"${specifier}": plugin "${plugin.name}" has two ${entry} files: ${files.join(", ")}`,
 		};
 	}
-	return { kind: "file", path: await realpath(join(plugin.dir, files[0]!)) };
+	try {
+		return { kind: "file", path: await realpath(join(plugin.dir, files[0]!)) };
+	} catch {
+		// A trust boundary: a link to a file that does not exist (or went meanwhile).
+		return { kind: "error", text: `"${specifier}": the ${entry} file of plugin "${plugin.name}" links to nothing` };
+	}
 }
 
 /** Whether two kind names are the same kind: compared without case (`contract.Web.ts` is a web file). */
 function sameKind(a: string, b: string): boolean {
 	return a.toLowerCase() === b.toLowerCase();
-}
-
-/** The rule a copied file broke. */
-function copiedRule(plugin: Plugin): string {
-	return `a file copied from plugin "${plugin.name}" may import only host packages and files of its own plugin`;
 }
 
 /** Whether `path` lies inside directory `dir` (both absolute). */

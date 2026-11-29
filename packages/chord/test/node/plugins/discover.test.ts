@@ -126,6 +126,32 @@ describe("discovery: roots and checkouts (slice 12)", () => {
 	});
 });
 
+describe("discovery: overlapping roots (ERNDL-1292, D113)", () => {
+	it("keeps the earlier root's plugin when another lies inside or around its directory, single-file plugins too", async () => {
+		const a = await realpath(await tempRoot());
+		const outer = await writePlugin(a, "outer", "a-outer", { "server.ts": "" });
+		const nested = join(outer, "user-plugins");
+		const inner = await writePlugin(nested, "polls", "z-polls", { "kind.ts": "" });
+		await writeFiles(nested, { "hello.server.ts": "" });
+		const outerFirst = await discoverPlugins([a, nested], { kinds: KINDS }, context);
+		expect(outerFirst.plugins.map(({ name }) => name)).toEqual(["a-outer"]);
+		const overlaps = (name: string, other: string, at: string) =>
+			`plugin "${name}" overlaps plugin "${other}" (${at}): plugins never lie inside one another`;
+		expect(outerFirst.problems.map(({ path, error }) => [path, error])).toEqual([
+			[inner, overlaps("z-polls", "a-outer", outer)],
+			[join(nested, "hello.server.ts"), overlaps("hello", "a-outer", outer)],
+		]);
+		const innerFirst = await discoverPlugins([nested, a], { kinds: KINDS }, context);
+		expect(innerFirst.plugins.map(({ name }) => name)).toEqual(["hello", "z-polls"]);
+		expect(innerFirst.problems.map(({ error }) => error)).toEqual([overlaps("a-outer", "z-polls", inner)]);
+		// Single-file plugins of one root share it, and a directory plugin beside them is no overlap.
+		const b = await realpath(await tempRoot());
+		await writeFiles(b, { "one.server.ts": "", "two.server.ts": "" });
+		await writePlugin(b, "three", "three", { "server.ts": "" });
+		expect((await discoverPlugins([b], { kinds: KINDS }, context)).problems).toEqual([]);
+	});
+});
+
 describe("discovery: packages and their chord.plugins manifests (slice 12 §2)", () => {
 	it("lists the folders chord.plugins names: paths, globs and exclusions", async () => {
 		const root = await tempRoot();

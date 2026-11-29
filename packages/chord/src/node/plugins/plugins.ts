@@ -222,14 +222,13 @@ class PluginsComponent implements Plugins {
 
 	async build(names: readonly string[], context: Context): Promise<Built> {
 		const before = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
-		if (!this.#discovered || this.#watcher.needsDiscovery || (await unseen(names, before)))
-			await this.#discover(context);
+		const rediscover = !this.#discovered || this.#watcher.needsDiscovery || (await unseen(names, before));
+		if (rediscover) await this.#discover(context);
 		const now = this.#discovery.plugins;
 		const removed = [...before.keys()].filter((name) => !now.some((plugin) => plugin.name === name));
-		// What read a removed plugin's files (its shared entry, a contract copied by relative path) builds again: else it
-		// would keep running a copy of code the app no longer has, its mark latched until someone named it.
-		const readers = this.#watcher.readersOf(removed.map((name) => before.get(name)!));
-		this.#watcher.markDirty(readers);
+		// What a discovery made stale builds again (a package it resolved now another plugin or none, a removed plugin's
+		// file it copied): else it keeps running code the app no longer has, its mark latched until someone named it.
+		const readers = rediscover ? this.#watcher.markReaders(before, now) : [];
 		// A plugin whose files moved (a single file became a directory, a facet file came or went) is built again too.
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
@@ -320,8 +319,11 @@ class PluginsComponent implements Plugins {
 			}
 			done.push({ name: step.name, hosts });
 		}
-		// A plugin with a built kind no step shipped is not applied everywhere it runs: it stays dirty.
-		for (const { plugin, facet } of built.facets) if (!shipped.has(facet)) failed.add(plugin);
+		// A plugin with a built kind no step shipped is not applied everywhere it runs, and one whose build failed keeps
+		// its old code wherever it runs (also where no host reported it: a step without running hosts): it stays dirty.
+		for (const { plugin, facet, kind } of built.facets) {
+			if (!shipped.has(facet) || kind === "failed") failed.add(plugin);
+		}
 		const snapshot = this.#snapshots.get(built);
 		if (snapshot !== undefined) {
 			this.#watcher.applied(
@@ -440,9 +442,14 @@ class PluginsComponent implements Plugins {
 			...(publicPath === undefined ? {} : { publicPath }),
 			...(shared === undefined ? {} : { shared }),
 		} as const;
-		const built = await buildFacet(plugin, kind, options, context);
+		const since = this.#watcher.building();
+		let built: BuiltFacet | undefined;
+		try {
+			built = await buildFacet(plugin, kind, options, context);
+		} finally {
+			this.#watcher.built(built, since);
+		}
 		this.#built.set(`${plugin.name}\u0000${kind}`, built);
-		this.#watcher.used([built]);
 		return built;
 	}
 }

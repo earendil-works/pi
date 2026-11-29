@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { type BuiltFacet, discoverPlugins } from "../../../src/node/plugins/index.ts";
+import { type BuiltFacet, discoverPlugins, type PackageResolution } from "../../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered } from "../../support.ts";
@@ -39,12 +39,12 @@ async function watched() {
 		digest: "",
 		inputs: files.map((file) => ({ file, hash: "" })),
 		copied: [contract],
+		probed: [],
+		resolved: [],
 		assets: [],
 	});
-	watcher.used([
-		used("@test/a", "worker", [join(root, "a", "worker.ts"), contract]),
-		used("@test/b", "server", [join(root, "b", "server.ts"), contract]),
-	]);
+	watcher.built(used("@test/a", "worker", [join(root, "a", "worker.ts"), contract]), watcher.building());
+	watcher.built(used("@test/b", "server", [join(root, "b", "server.ts"), contract]), watcher.building());
 	await settleFileEvents();
 	return { root, base, watcher, failures };
 }
@@ -149,21 +149,82 @@ describe("the watcher's marks", () => {
 	});
 });
 
-describe("the readers of removed plugins (ERNDL-1292)", () => {
-	it("names the plugins whose last build read a file of a removed plugin; marks them dirty", async () => {
+describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () => {
+	/** A built script of `plugin`'s worker facet: `inputs`, its probed paths and the packages it resolved. */
+	const script = (
+		plugin: string,
+		inputs: readonly string[],
+		extra: { probed?: readonly string[]; resolved?: readonly PackageResolution[] } = {},
+	): BuiltFacet => ({
+		kind: "script",
+		plugin,
+		facet: "worker",
+		source: "",
+		digest: "",
+		inputs: inputs.map((file) => ({ file, hash: "" })),
+		copied: [],
+		probed: extra.probed ?? [],
+		resolved: extra.resolved ?? [],
+		assets: [],
+	});
+
+	it("marks the readers of a plugin directory no longer discovered; never for a single-file plugin's", async () => {
+		const { root, watcher } = await watched();
+		await writeFiles(root, { "hello.worker.ts": "" });
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		const before = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
+		// A single-file plugin's directory is its root: the files of every plugin there lie in it.
+		const withoutHello = discovery.plugins.filter(({ name }) => name !== "hello");
+		expect(watcher.markReaders(before, withoutHello)).toEqual([]);
+		expect(watcher.value).toMatchObject({ dirty: [] });
+		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "@test/contracts");
+		expect(watcher.markReaders(before, withoutContracts)).toEqual(["@test/a", "@test/b"]);
+		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b"] });
+		watcher.close();
+	});
+
+	it("marks the readers whose package now resolves to another loaded plugin or none, not those already on it", async () => {
 		const { root, watcher } = await watched();
 		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-		const contracts = discovery.plugins.find(({ name }) => name === "@test/contracts")!;
-		const a = discovery.plugins.find(({ name }) => name === "@test/a")!;
-		expect(watcher.readersOf([contracts])).toEqual(["@test/a", "@test/b"]);
-		// Only a read its own files (its record still here: `know` drops a removed plugin's own before a build asks).
-		expect(watcher.readersOf([a])).toEqual(["@test/a"]);
-		expect(watcher.readersOf([])).toEqual([]);
-		watcher.markDirty(["@test/b"]);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/b"] });
-		const snapshot = watcher.snapshot(["@test/b"]);
-		watcher.applied(["@test/b"], snapshot);
-		expect(watcher.value).toMatchObject({ dirty: [] });
+		const before = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
+		const contracts = before.get("@test/contracts")!;
+		watcher.built(script("@test/a", [], { resolved: [{ name: "@x/polls", dir: undefined }] }), watcher.building());
+		watcher.built(script("@test/b", [], { resolved: [{ name: "@x/polls", dir: "/far/polls" }] }), watcher.building());
+		const polls = { ...contracts, name: "@x/polls", dir: "/far/polls" };
+		// Appeared over a's npm package; b already took it.
+		expect(watcher.markReaders(before, [...discovery.plugins, polls])).toEqual(["@test/a"]);
+		// Another root's plugin of that name won: both are stale.
+		const after = new Map([...before, ["@x/polls", polls]]);
+		const moved = { ...polls, dir: "/near/polls" };
+		watcher.built(script("@test/a", [], { resolved: [{ name: "@x/polls", dir: "/far/polls" }] }), watcher.building());
+		expect(watcher.markReaders(after, [...discovery.plugins, moved])).toEqual(["@test/a", "@test/b"]);
+		watcher.close();
+	});
+
+	it("dirties a facet for a change of a path it probed", async () => {
+		const { root, watcher } = await watched();
+		const probe = join(root, "contracts", "kind.js");
+		watcher.built(script("@test/b", [], { probed: [probe] }), watcher.building());
+		watcher.mark(probe);
+		expect(watcher.value).toMatchObject({ dirty: ["@test/b", "@test/contracts"] });
+		watcher.close();
+	});
+
+	it("keeps a change made during a build to a file the build reads first: its mark outlives the build's snapshot", async () => {
+		const { root, watcher } = await watched();
+		const contract = join(root, "contracts", "contract.ts");
+		const snapshot = watcher.snapshot(["@test/c"]);
+		const since = watcher.building();
+		// Saved after the build read it, before the build said what it read.
+		watcher.mark(contract);
+		watcher.built(script("@test/c", [contract]), since);
+		watcher.applied(["@test/c"], snapshot);
+		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b", "@test/c", "@test/contracts"] });
+		// Kept only while a build is under way: a later build is not marked by it.
+		const later = watcher.snapshot(["@test/d"]);
+		watcher.built(script("@test/d", [contract]), watcher.building());
+		watcher.applied(["@test/d"], later);
+		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["@test/d"]) });
 		watcher.close();
 	});
 });

@@ -3,11 +3,12 @@
 // lists (decision "`chord.plugins` is a package's manifest of plugins"), else by convention itself when its top has
 // facet files, else its subfolders with a `package.json` (a checkout of several), else itself (contracts only). Files
 // named `<name>.<kind>.<ext>` at a root's top are single-file plugins grouped by name. Facet files are the ones named
-// after the app's facet kinds. Nothing parses or runs plugin code.
+// after the app's facet kinds. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin
+// is kept. Nothing parses or runs plugin code.
 
 import type { Dirent } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
 
@@ -53,8 +54,9 @@ export type DiscoveryOptions = { readonly kinds: readonly string[] };
 /**
  * Lists every root: its packages' plugins (by their manifests or by convention) and its single-file plugins. Reported,
  * not plugins: a directory without any `package.json`, an invalid one, name or manifest, two files of one facet kind,
- * a name an earlier root (or an earlier entry of the same root) has already; a single-file plugin named like a
- * directory plugin of its root loses to it; a required root that does not exist. A missing root that is not required
+ * a name an earlier root (or an earlier entry of the same root) has already, a plugin inside or around an earlier
+ * one's directory (or files); a single-file plugin named like a directory plugin of its root loses to it; a required root that does not
+ * exist. A missing root that is not required
  * is empty. Plugins sorted by name.
  */
 export async function discoverPlugins(
@@ -64,18 +66,19 @@ export async function discoverPlugins(
 ): Promise<Discovery> {
 	const plugins = new Map<string, Plugin>();
 	const problems: DiscoveryProblem[] = [];
+	const owners = new PathOwners();
 	for (const each of roots) {
 		const { path, required } = typeof each === "string" ? { path: each, required: false } : each;
 		const listed = await listRoot(path, required === true, options.kinds, context);
 		problems.push(...listed.problems);
 		for (const plugin of listed.plugins) {
-			const other = plugins.get(plugin.name);
-			if (other !== undefined) {
-				const error = `plugin "${plugin.name}" is in ${other.dir} already`;
+			const error = duplicate(plugin, plugins, owners);
+			if (error !== undefined) {
 				problems.push({ path: pathOf(plugin), error, root: plugin.root, required: plugin.required });
 				continue;
 			}
 			plugins.set(plugin.name, plugin);
+			owners.add(plugin);
 		}
 	}
 	const sorted = [...plugins.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -147,6 +150,61 @@ async function listRoot(
 type Found =
 	| { readonly kind: "plugin"; readonly plugin: Plugin }
 	| { readonly kind: "problem"; readonly path: string; readonly error: string };
+
+/**
+ * Why `plugin` loses to one kept already (`plugins` by name, `owners` by path), or `undefined`: its name is taken, or
+ * its directory (a single-file plugin: its files) lies inside or around a kept plugin's (overlapping roots). Plugins
+ * never overlap, so every path has one owner, for builds and the watcher alike.
+ */
+function duplicate(plugin: Plugin, plugins: ReadonlyMap<string, Plugin>, owners: PathOwners): string | undefined {
+	const other = plugins.get(plugin.name);
+	if (other !== undefined) return `plugin "${plugin.name}" is in ${other.dir} already`;
+	const overlapped = owners.overlapping(plugin);
+	if (overlapped === undefined) return undefined;
+	return `plugin "${plugin.name}" overlaps plugin "${overlapped.name}" (${pathOf(overlapped)}): plugins never lie inside one another`;
+}
+
+/**
+ * The paths of the plugins kept so far: a directory plugin's directory, a single-file plugin's files (single-file
+ * plugins share their root, never a file). A check walks the new plugin's paths' ancestors, never the plugins.
+ */
+class PathOwners {
+	/** The kept directory plugins by directory. */
+	readonly #directories = new Map<string, Plugin>();
+	/** Every proper ancestor of a kept path, with a plugin below it. */
+	readonly #above = new Map<string, Plugin>();
+
+	/** A kept plugin one of whose paths lies inside or around one of `plugin`'s (or is it), if any. */
+	overlapping(plugin: Plugin): Plugin | undefined {
+		for (const path of pathsOf(plugin)) {
+			const below = plugin.layout === "directory" ? this.#above.get(path) : undefined;
+			if (below !== undefined) return below;
+			for (let at = path; ; at = dirname(at)) {
+				const owner = this.#directories.get(at);
+				if (owner !== undefined) return owner;
+				if (at === dirname(at)) break;
+			}
+		}
+		return undefined;
+	}
+
+	/** Keeps `plugin`'s paths. */
+	add(plugin: Plugin): void {
+		if (plugin.layout === "directory") this.#directories.set(plugin.dir, plugin);
+		for (const path of pathsOf(plugin)) {
+			// An ancestor known already has its own ancestors known too.
+			for (let at = dirname(path); !this.#above.has(at); at = dirname(at)) {
+				this.#above.set(at, plugin);
+				if (at === dirname(at)) break;
+			}
+		}
+	}
+}
+
+/** The paths `plugin` owns: its directory, or a single-file plugin's files. */
+function pathsOf(plugin: Plugin): readonly string[] {
+	return plugin.layout === "directory" ? [plugin.dir] : Object.values(plugin.facets);
+}
 
 /** The plugin's path to report: its directory, or a single-file plugin's first facet file. */
 function pathOf(plugin: Plugin): string {

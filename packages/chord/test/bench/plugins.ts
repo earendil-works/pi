@@ -230,31 +230,18 @@ const timed = async (fn: () => Promise<unknown>): Promise<number> => {
 };
 
 // (a) A build of a facet importing an npm dependency by bare specifier (the resolver's path for every bare import).
+/** Builds `name`'s worker facet with the shared entries; a failed build ends the bench (no sample of a failure). */
+const buildShared = async (name: string): Promise<void> => {
+	const built = await buildFacet(named(name), "worker", { ...NODE, plugins: discovered, ...shared }, context);
+	if (built.kind === "failed") throw new Error(built.errors.join("\n"));
+};
 const npmBuilds: number[] = [];
-for (let run = 0; run < SHARED_RUNS; run++) {
-	npmBuilds.push(
-		await timed(() =>
-			buildFacet(named("@bench/deps"), "worker", { ...NODE, plugins: discovered, ...shared }, context),
-		),
-	);
-}
+for (let run = 0; run < SHARED_RUNS; run++) npmBuilds.push(await timed(() => buildShared("@bench/deps")));
 console.log(`shared (a) build with an npm bare import: ${spread(npmBuilds)}`);
 
 // (b) A build of a facet importing the polls kind (and, through it, its title file).
 const kindBuilds: number[] = [];
-for (let run = 0; run < SHARED_RUNS; run++) {
-	kindBuilds.push(
-		await timed(async () => {
-			const built = await buildFacet(
-				named("@bench/importer1"),
-				"worker",
-				{ ...NODE, plugins: discovered, ...shared },
-				context,
-			);
-			if (built.kind === "failed") throw new Error(built.errors.join("\n"));
-		}),
-	);
-}
+for (let run = 0; run < SHARED_RUNS; run++) kindBuilds.push(await timed(() => buildShared("@bench/importer1")));
 console.log(
 	`shared (b) build importing a kind (${byPackage ? "package name, another root" : "relative path, one root"}): ${spread(kindBuilds)}`,
 );
