@@ -261,6 +261,19 @@ async function hosted(first: number, seed: number, probe?: Probe, storeProbe?: S
 
 const ids = (list: { readonly rows: readonly { readonly id: number }[] }): number[] => list.rows.map((row) => row.id);
 
+/** Resolves once the store queued its next commit (the commit's place in the queue is taken). */
+function nextCommitQueued(store: ChordStore): Promise<void> {
+	const commit = store.commit.bind(store);
+	const queued = Promise.withResolvers<void>();
+	store.commit = (...args) => {
+		store.commit = commit;
+		const committed = commit(...args);
+		queued.resolve();
+		return committed;
+	};
+	return queued.promise;
+}
+
 /** A small deterministic generator (mulberry32). */
 function random(seed: number): { int(below: number): number; chance(p: number): boolean } {
 	let state = seed >>> 0;
@@ -811,15 +824,21 @@ describe("a failed run", () => {
 			};
 			return store.commit([write, refresh.write], { admit: () => true, adopt }, context);
 		};
-		// Held in its step: the three commits behind it form one group; the `more` is asked before they run.
+		// A request no queued load takes (its load failed: D86), so the group's first step takes it (D77).
+		const fetch = read!.fetch.bind(read);
+		read!.fetch = async () => {
+			read!.fetch = fetch;
+			return { kind: "failed", error: new Error("a failed load") };
+		};
+		await expect(screen.more(context)).rejects.toThrow("a failed load");
+		// Held in its step: the three commits behind it form one group.
 		const blocker = holdNextCommit(store);
 		const blocked = store.commit([], { admit: () => true, adopt: () => {} }, context);
 		await blocker.entered;
 		const steps = [commit(8, 9, false), commit(8, 10, true), commit(1, 6, false)];
-		const more = screen.more(context);
 		await flushed();
 		blocker.release();
-		await Promise.all([blocked, ...steps, more]);
+		await Promise.all([blocked, ...steps]);
 		await flushed();
 		expect(transactions.size).toBe(1);
 		expect(frames).toEqual([[8, 7, 6, 5], "failed", [8, 7, 6, 1, 5]]);
@@ -1031,55 +1050,43 @@ describe("more", () => {
 	});
 
 	// Round 5 (Astra 4): a `more` asked again while the list healed from a failed commit's run rejected with that old
-	// failure (the list was failed when it was asked) and never asked for its page.
-	it("asked again while the list heals from a failed run waits for its page", async () => {
+	// failure (the list was failed when it was asked) and never asked for its page. Round 9 (D86): the load queued for the
+	// rejected call takes nothing; the next commit's run heals the list and takes its request.
+	it("asked again while a commit heals the list from a failed run waits for its page", async () => {
 		const { rows, screen, store, close } = await hosted(2, 8);
 		const [read] = [...store.reads.on("app.rows:rows")!];
 		const paired = read!.plan.paired.bind(read!.plan);
-		const fetch = read!.fetch.bind(read);
-		const healing = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
 		read!.plan.paired = () => {
 			read!.plan.paired = paired;
 			return { sql: "SELECT * FROM missing_once", params: [] };
 		};
-		read!.fetch = async (...args) => {
-			const run = await fetch(...args);
-			if (args[2]?.kind === "step") return run;
-			read!.fetch = fetch;
-			healing.resolve();
-			await release.promise;
-			return run;
-		};
-		const held = holdNextCommit(store);
-		try {
-			const touched = rows.touch({ id: 8, at: 10 }, context);
-			await held.entered;
-			const first = screen.more(context).then(
-				() => "shown",
-				(error: unknown) => (error as Error).message,
-			);
-			await flushed();
-			held.release();
-			await touched;
-			expect(await first).toContain("missing_once");
-			await healing.promise;
-			const again = screen.more(context).then(
-				() => "shown",
-				(error: unknown) => (error as Error).message,
-			);
-			await flushed();
-			release.resolve();
-			expect(await again).toBe("shown");
-			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5, 4, 3]);
-		} finally {
-			held.release();
-			release.resolve();
-			await close();
-		}
+		const failing = holdNextCommit(store);
+		const touched = rows.touch({ id: 8, at: 10 }, context);
+		await failing.entered;
+		const first = screen.more(context).then(
+			() => "shown",
+			(error: unknown) => (error as Error).message,
+		);
+		await flushed();
+		failing.release();
+		await touched;
+		expect(await first).toContain("missing_once");
+		expect(() => screen.list.value).toThrow("missing_once");
+		const healing = holdNextCommit(store);
+		const healed = rows.touch({ id: 1, at: 1 }, context);
+		await healing.entered;
+		const again = screen.more(context).then(
+			() => "shown",
+			(error: unknown) => (error as Error).message,
+		);
+		await flushed();
+		healing.release();
+		await healed;
+		expect(await again).toBe("shown");
+		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5, 4, 3]);
+		await close();
 	});
 
-	// Round 5 (Opus): arguments the provider refuses failed the list, and the waiting `more` resolved (a later one too).
 	it("waiting while the arguments switch to ones the provider refuses rejects, and so does a later one", async () => {
 		const { screen, store, close } = await hosted(2, 6);
 		const parts = store.export(context);
@@ -1232,6 +1239,10 @@ describe("more", () => {
 		held.release();
 		await touched;
 		expect(await more).toBe("a failed run");
+		await flushed();
+		// D86: the load queued for the rejected call takes nothing; the list stays failed until a new trigger.
+		expect(() => screen.list.value).toThrow("a failed run");
+		await rows.touch({ id: 1, at: 1 }, context);
 		await flushed();
 		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
 		await close();
@@ -1962,19 +1973,6 @@ describe("requests across windows", () => {
 });
 
 describe("page requests in the commit queue", () => {
-	/** Resolves once the store queued its next commit (the commit's place in the queue is taken). */
-	const nextCommitQueued = (store: ChordStore) => {
-		const commit = store.commit.bind(store);
-		const queued = Promise.withResolvers<void>();
-		store.commit = (...args) => {
-			store.commit = commit;
-			const committed = commit(...args);
-			queued.resolve();
-			return committed;
-		};
-		return queued.promise;
-	};
-
 	/** Counts the loads (a window's runs in the commit queue) that read, until `stop`. */
 	const countLoads = () => {
 		const fetch = Read.prototype.fetch;
@@ -2129,6 +2127,145 @@ describe("page requests in the commit queue", () => {
 		}
 	});
 
+	// Round 9 (Astra M1): the call asked after an export queued behind a commit resolved while that export still held the
+	// queue: the commit's run took its request.
+	it("a more asked after an export queued behind a commit waits for that export", async () => {
+		const { screen, rows, store, close } = await hosted(2, 8);
+		const first = store.export(context);
+		const second = store.export(context);
+		try {
+			await first.next();
+			const queued = nextCommitQueued(store);
+			const edited = rows.touch({ id: 8, at: 9 }, context);
+			await queued;
+			const holding = second.next();
+			await flushed();
+			let done = false;
+			const more = screen.more(context).then(() => {
+				done = true;
+			});
+			await flushed();
+			await first.return?.(undefined);
+			await edited;
+			await holding;
+			await flushed();
+			expect([done, ids(screen.list.value)]).toEqual([false, [8, 7]]);
+			await second.return?.(undefined);
+			await more;
+			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		} finally {
+			await first.return?.(undefined);
+			await second.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 9 (Astra M2, D86): a load queued before a failure ran after it rejected its call and healed the list with no
+	// new request and no commit.
+	it("a load queued for a call a failed load rejected takes nothing", async () => {
+		const { screen, store, close } = await hosted(2, 8);
+		const parts = store.export(context);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const fetch = read!.fetch.bind(read);
+		let runs = 0;
+		read!.fetch = async (...args) =>
+			++runs === 1 ? { kind: "failed", error: new Error("one bad page") } : fetch(...args);
+		try {
+			await parts.next();
+			const rejected = (call: Promise<null>) =>
+				call.then(
+					() => false,
+					() => true,
+				);
+			const first = rejected(screen.more(context));
+			await flushed();
+			const switched = store.setOutbox(true, context);
+			const second = rejected(screen.more(context));
+			await flushed();
+			await parts.return?.(undefined);
+			expect(await Promise.all([first, second])).toEqual([true, true]);
+			await switched;
+			// Every load queued before has had its turn.
+			await store.inLine(async () => {}).done;
+			expect(runs).toBe(1);
+			expect(() => screen.list.value).toThrow("one bad page");
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	it("a load queued for a call rejected by rows the mapping cannot read takes nothing", async () => {
+		const probe: StoreProbe = { unmapped: 6 };
+		const { screen, store, close } = await hosted(2, 8, undefined, probe);
+		const parts = store.export(context);
+		const watch = await screen.list.watch(context);
+		// The failure's watcher makes the rows readable again, and asks for nothing.
+		watch.start(async (call) => {
+			if (call.kind === "failed") probe.unmapped = undefined;
+		});
+		try {
+			await parts.next();
+			const rejected = (call: Promise<null>) =>
+				call.then(
+					() => false,
+					() => true,
+				);
+			const first = rejected(screen.more(context));
+			await flushed();
+			const switched = store.setOutbox(true, context);
+			const second = rejected(screen.more(context));
+			await flushed();
+			await parts.return?.(undefined);
+			expect(await Promise.all([first, second])).toEqual([true, true]);
+			await switched;
+			await store.inLine(async () => {}).done;
+			expect(() => screen.list.value).toThrow("a row the mapping cannot read");
+		} finally {
+			watch.stop();
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 9 (Astra, should): a window's adoption looked for a queued load covering its requests by walking every queued
+	// load: quadratic with two screens' interleaved loads. The newest queued load says it.
+	for (const n of [8, 16]) {
+		it(`finds whether a queued load covers its requests without walking two screens' ${n} queued loads`, async () => {
+			const { screen, store, host, close } = await hosted(1, 2 * n);
+			const other = await host.get(Screen, { view: "second" }, context);
+			const parts = store.export(context);
+			const calls: Promise<unknown>[] = [];
+			const iterate = Set.prototype[Symbol.iterator];
+			try {
+				await parts.next();
+				for (let i = 0; i < n; i++) {
+					calls.push(screen.more(context));
+					await flushed();
+					calls.push(other.more(context));
+					await flushed();
+				}
+				// Counts the queued loads visited through a set's iteration.
+				let visits = 0;
+				Set.prototype[Symbol.iterator] = function* (this: Set<unknown>) {
+					for (const value of iterate.call(this)) {
+						if (typeof value === "object" && value !== null && "upTo" in value && "from" in value) visits++;
+						yield value;
+					}
+				} as typeof iterate;
+				await parts.return?.(undefined);
+				await Promise.all(calls);
+				Set.prototype[Symbol.iterator] = iterate;
+				expect([ids(screen.list.value).length, ids(other.list.value).length]).toEqual([n + 1, n + 1]);
+				expect(visits).toBeLessThanOrEqual(2 * n);
+			} finally {
+				Set.prototype[Symbol.iterator] = iterate;
+				await parts.return?.(undefined);
+				await close();
+			}
+		});
+	}
+
 	it("keeps no closed window through the loads it queued behind an export", async () => {
 		const { screen, rows, store, close } = await hosted(2, 8);
 		await rows.write([{ put: { id: 20, group: "b", touched: 20 } }], context);
@@ -2156,6 +2293,120 @@ describe("page requests in the commit queue", () => {
 			await close();
 		}
 	});
+});
+
+// Round 9 (Opus M1): a commit that runs the window (a gate write: the window runs at every write of its `exists` table
+// while a `more` is asked), queued before a delete of another owner, took a `more` asked after the delete was queued and
+// read its page before the delete: the page lost a row (D77: a request asked after a commit was queued is read after it).
+describe("a page request asked after two queued commits", () => {
+	const GateSet = defineColumns("gated.columns", { columns: { id: int() }, key: ["id"] });
+	const Gate = defineTable("gated.gate", {
+		version: 1,
+		columns: { ...GateSet.columns },
+		key: ["id"],
+		exposes: GateSet,
+	});
+	const Data = defineTable("gated.data", { version: 1, columns: { id: int(), touched: int() }, key: ["id"] });
+	const Entry = obj({ id: int() });
+	const Owner = local("gated.owner", {
+		version: 1,
+		params: {},
+		members: {
+			rows: queries(Entry, { all: obj({}) }),
+			put: method(arr(int())),
+			drop: method(int()),
+		},
+	});
+	const Gates = local("gated.gates", { version: 1, params: {}, members: { gate: method(arr(int())) } });
+	const Shown = local("gated.shown", {
+		version: 1,
+		params: { view: str() },
+		members: { list: obj({ rows: arr(Entry), moreAfter: bool() }), more: method() },
+	});
+	const facet = defineFacet((h) => {
+		h.serve(Owner, (_, self) => {
+			const data = self.table(Data);
+			return {
+				rows: self.queries(
+					data,
+					{ map: (row) => ({ id: row.id }) },
+					{
+						all: (_args: Record<string, never>) =>
+							query(Data)
+								.where((r) => exists(GateSet, { id: r.id }))
+								.orderBy((r) => r.touched, "desc"),
+					},
+				),
+				put: async (ids, ctx) => {
+					await self.tx(async (tx) => {
+						for (const id of ids) tx.put(data, { id, touched: id });
+					}, ctx);
+					return null;
+				},
+				drop: async (id, ctx) => {
+					await self.tx(async (tx) => tx.delete(data, { id }), ctx);
+					return null;
+				},
+			};
+		});
+		h.serve(Gates, (_, self) => {
+			const gates = self.table(Gate);
+			return {
+				gate: async (ids, ctx) => {
+					await self.tx(async (tx) => {
+						for (const id of ids) tx.put(gates, { id });
+					}, ctx);
+					return null;
+				},
+			};
+		});
+		h.serve(Shown, (_, self) => {
+			const list = self.list("rows", [[self.get(Owner, {}).rows.all, {}]], { first: 2 });
+			return { list: list.value, more: (ctx) => list.more(ctx) };
+		});
+	});
+	for (const grouped of [true, false]) {
+		it(`is read after the later commit (${grouped ? "one group" : "two groups"})`, async () => {
+			const store = await memoryStore();
+			const host = createHost({ store, onError: () => {} });
+			await host.load([{ name: "@test/gated", facet }], context);
+			const owner = await host.get(Owner, {}, context);
+			const gates = await host.get(Gates, {}, context);
+			const all = [1, 2, 3, 4, 5, 6, 7, 8];
+			await owner.put(all, context);
+			await gates.gate(all, context);
+			const screen = await host.get(Shown, { view: "v" }, context);
+			expect(screen.list.value.rows.map((row) => row.id)).toEqual([8, 7]);
+			const parts = store.export(context);
+			try {
+				await parts.next();
+				const first = screen.more(context);
+				await flushed();
+				// C: a gate write, which the window follows by running (a more was asked than its runs took).
+				let queued = nextCommitQueued(store);
+				const gated = gates.gate([100], context);
+				await queued;
+				if (!grouped) {
+					store.setOutbox(true, context).catch(() => {});
+					await flushed();
+				}
+				// D: a delete of a row behind the end, queued after C.
+				queued = nextCommitQueued(store);
+				const deletion = owner.drop(4, context);
+				await queued;
+				// Asked after D was queued: its page must be read after D.
+				const second = screen.more(context);
+				await flushed();
+				await parts.return?.(undefined);
+				await Promise.all([first, gated, deletion, second]);
+				expect(screen.list.value.rows.map((row) => row.id)).toEqual([8, 7, 6, 5, 3, 2]);
+			} finally {
+				await parts.return?.(undefined);
+				await host.close(context);
+				await store.close(context);
+			}
+		});
+	}
 });
 
 describe("host data", () => {

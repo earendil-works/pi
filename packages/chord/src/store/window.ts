@@ -83,11 +83,12 @@ type Followed =
 			readonly state: WindowState;
 			readonly splices: readonly WindowSplice[];
 	  }
-	| { readonly kind: "unchanged" }
-	| { readonly kind: "run" };
+	| typeof UNCHANGED
+	| typeof RUN;
 
-const UNCHANGED: Followed = { kind: "unchanged" };
-const RUN: Followed = { kind: "run" };
+/** Nothing a step wrote changed the window; or it must run. Shared, as a keeper's refresh results (`Refreshed`). */
+const UNCHANGED = { kind: "unchanged" } as const;
+const RUN = { kind: "run" } as const;
 
 /**
  * A step's run not adopted yet, with the backend transaction it ran in (another transaction's is a rolled-back
@@ -116,6 +117,11 @@ export class Window implements Keeper {
 	#mores: number;
 	/** Where its last good adopted run left it: a failed run moves no end and takes no `more`. */
 	#stood: WindowState | undefined;
+	/**
+	 * The first request a load queued in the commit queue takes, while one is queued (`OpenRead`): a commit's step takes
+	 * only the requests before it, the queued load's are read at their place among the writes (design §11).
+	 */
+	#queuedFrom: number | undefined;
 	/** Its adopted rows, standing at `#stood`; `undefined` before its first run and after a failed one. */
 	#rows: WindowRows | undefined;
 	#tentative: Tentative | undefined;
@@ -126,6 +132,7 @@ export class Window implements Keeper {
 		this.#filing = filing;
 		this.#mores = previous === undefined ? what.from.asked : previous.#mores;
 		this.#stood = previous === undefined ? undefined : previous.#stood;
+		this.#queuedFrom = previous === undefined ? undefined : previous.#queuedFrom;
 	}
 
 	/** It takes `first` rows more behind its end at its next run (a load, or a commit's: it runs then). */
@@ -144,6 +151,11 @@ export class Window implements Keeper {
 	 */
 	get asked(): boolean {
 		return this.askedUpTo(this.#mores);
+	}
+
+	/** The first request a queued load takes (`undefined`: none is queued); a commit's step takes the ones before it. */
+	loadQueuedFrom(from: number | undefined): void {
+		this.#queuedFrom = from;
 	}
 
 	/** Whether its requests up to the `upTo`-th ask for more than its last good adopted run took (a load's, `RunAt`). */
@@ -179,7 +191,8 @@ export class Window implements Keeper {
 	/**
 	 * One run on `reader`. A load (in the commit queue, between commits) reads only the rows behind the adopted end for
 	 * the requests it takes (up to its `upTo`), appended as one splice; any other run reads whole, from where `#before`
-	 * says: a load of a window without rows takes its requests up to `upTo`, a first load or a commit's run all of them.
+	 * says: a load of a window without rows takes its requests up to `upTo`, a commit's run those no queued load takes, a
+	 * first load all of them.
 	 */
 	async fetch(reader: ReadExecutor, metrics: ChordMetrics, at: RunAt): Promise<WindowRun> {
 		const plan = this.#plan;
@@ -195,7 +208,13 @@ export class Window implements Keeper {
 			return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
 		}
 		const before = this.#before(at.kind === "step" ? at.transaction : undefined);
-		const mores = at.kind === "load" ? at.upTo : this.#mores;
+		// A step takes the requests no queued load takes (never fewer than the run it starts from took).
+		const mores =
+			at.kind === "load"
+				? at.upTo
+				: at.kind === "step"
+					? Math.max(this.#stepTakes(), before?.mores ?? 0)
+					: this.#mores;
 		const { rows, state } = await runWindow(plan, first, before, mores, reader, metrics);
 		const ids = identities(plan, rows);
 		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows, ids), ids } };
@@ -207,28 +226,29 @@ export class Window implements Keeper {
 	 * it; to run when it must run. Never throws.
 	 */
 	async refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed> {
-		let followed: Followed;
-		try {
-			followed = await this.#follow(changes, step, chordMetrics(context.telemetry.metrics));
-		} catch (error) {
-			return { kind: "failed", error };
-		}
-		if (followed.kind !== "spliced") return followed;
-		const { base, state, splices } = followed;
-		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
-		return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
-	}
-
-	/** The follow of a step's `changes`: splices of the window as the step finds it, or what keeps it from following. */
-	async #follow(changes: readonly Change[], step: Step, metrics: ChordMetrics): Promise<Followed> {
 		this.#dropStale(step.executor);
 		const tentative = this.#tentative;
 		const view = tentative === undefined ? this.#rows : tentative.view;
 		const state = tentative === undefined ? this.#stood : tentative.stood;
-		// Asked for more than it took: it runs (a window without an end has nothing behind it to load).
-		if (view === undefined || state === undefined || (state.end !== undefined && state.mores < this.#mores))
+		// Asked for more than it took, and no queued load takes those requests: it runs (a window without an end has
+		// nothing behind it to load).
+		if (view === undefined || state === undefined || (state.end !== undefined && state.mores < this.#stepTakes()))
 			return RUN;
-		return followWindow(this.#plan, changes, view, state, step, metrics);
+		let followed: Followed;
+		try {
+			followed = await followWindow(this.#plan, changes, view, state, step, chordMetrics(context.telemetry.metrics));
+		} catch (error) {
+			return { kind: "failed", error };
+		}
+		if (followed.kind !== "spliced") return followed;
+		const { base, splices } = followed;
+		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
+		return { kind: "window", rows, state: followed.state, change: { kind: "spliced", base, splices } };
+	}
+
+	/** The requests a commit's step may take: those before the first a queued load takes, else all of them. */
+	#stepTakes(): number {
+		return this.#queuedFrom === undefined ? this.#mores : this.#queuedFrom - 1;
 	}
 
 	/** A step's `run`, kept for the later steps of its group (in `transaction`) until it is adopted. */

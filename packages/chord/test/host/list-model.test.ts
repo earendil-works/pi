@@ -862,4 +862,48 @@ describe("the bugs found so far", () => {
 		expect(screen.state.value.kind).toBe("live");
 		await w.close();
 	});
+
+	// Round 9 (Astra M1): a commit queued before a `more` ran the window and took its request, reading the page before a
+	// later commit (the membership removal), which then left the page a row short (D77: the page is read after both).
+	for (const split of [false, true]) {
+		it(`a page asked after two queued commits (${split ? "two groups" : "one group"}) is read after both`, async () => {
+			const w = await world(2, 8, {});
+			w.probe.frames = false;
+			const hold = w.store.export(context);
+			const shown = () => w.screen.list.value.rows.map((row) => row.id);
+			try {
+				await hold.next();
+				expect(shown()).toEqual(["s8", "s7"]);
+				// Two owners of the joined tables: a rename of a shown row, then a membership removed behind the end.
+				let queued = commitQueued(w.store);
+				const edit = w.sessions.tx([{ rename: { id: "s8", title: "new title" } }], context);
+				await queued;
+				if (split) void w.store.setOutbox(true, context);
+				queued = commitQueued(w.store);
+				const remove = w.club.tx([{ remove: { team: "t", session: "s6" } }], context);
+				await queued;
+				const more = w.screen.more(context);
+				await flushed();
+				await hold.return?.(undefined);
+				await Promise.all([edit, remove, more]);
+				expect(shown()).toEqual(["s8", "s7", "s5", "s4"]);
+			} finally {
+				await hold.return?.(undefined);
+				await w.close();
+			}
+		});
+	}
 });
+
+/** Resolves once `store` queued its next commit. */
+function commitQueued(store: ChordStore): Promise<void> {
+	const commit = store.commit.bind(store);
+	const queued = Promise.withResolvers<void>();
+	store.commit = (...args) => {
+		store.commit = commit;
+		const committed = commit(...args);
+		queued.resolve();
+		return committed;
+	};
+	return queued.promise;
+}

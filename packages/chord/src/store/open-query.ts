@@ -134,8 +134,10 @@ export class OpenRead implements RunSink {
 	#read: Read | undefined;
 	/** The last registered read while its plan does not compile: the next one takes over its window's progress. */
 	#last: Read | undefined;
-	/** Its window's loads waiting for or in their turn, until each settled or the read closed. */
+	/** Its window's loads waiting for or in their turn, oldest first, until each settled or was released. */
 	readonly #turns = new Set<LoadTurn>();
+	/** The load it queued last while that one has not settled: its `upTo` is the furthest a queued load takes. */
+	#newest: LoadTurn | undefined;
 	/** The load it queued last and its place in the queue, while later requests may join it: its turn has not come. */
 	#joinable: { readonly turn: LoadTurn; readonly queued: QueuedWork<void> } | undefined;
 	#closed: boolean;
@@ -200,7 +202,7 @@ export class OpenRead implements RunSink {
 		const window = this.#read?.window;
 		if (window === undefined) return;
 		window.more();
-		this.#queue(window.requested, context);
+		this.#queue(window.requested, window.requested, context);
 	}
 
 	/**
@@ -209,9 +211,17 @@ export class OpenRead implements RunSink {
 	 */
 	loadAsked(context: Context): void {
 		const window = this.#read?.window;
-		if (window === undefined || !window.asked) return;
-		for (const turn of this.#turns) if (turn.upTo >= window.requested) return;
-		this.#queue(window.requested, context);
+		if (window === undefined || !window.asked || (this.#newest?.upTo ?? 0) >= window.requested) return;
+		this.#queue(window.took + 1, window.requested, context);
+	}
+
+	/**
+	 * Its list published a failure: the loads queued for the calls it rejected take nothing; their requests stay for the
+	 * next commit's run or a request asked after the failure (design §11).
+	 */
+	dropLoads(): void {
+		this.#release();
+		this.#told();
 	}
 
 	/** How many `more` requests its window's good adopted runs took (across its registrations). */
@@ -247,10 +257,10 @@ export class OpenRead implements RunSink {
 	}
 
 	/**
-	 * Queues a load of its window's requests up to `upTo`, or lets the load it queued last take them while it may.
-	 * Nothing when it is closed or a table it reads is held (its rebound successor's runs take the requests).
+	 * Queues a load of its window's requests `from` through `upTo`, or lets the load it queued last take them while it
+	 * may. Nothing when it is closed or a table it reads is held (its rebound successor's runs take the requests).
 	 */
-	#queue(upTo: number, context: Context): void {
+	#queue(from: number, upTo: number, context: Context): void {
 		const joinable = this.#joinable;
 		if (joinable?.queued.last === true) {
 			joinable.turn.upTo = upTo;
@@ -259,8 +269,10 @@ export class OpenRead implements RunSink {
 		if (this.#closed || this.held) return;
 		// The queued work holds its read only through the turn, which `close` empties: a closed window's load still
 		// waiting behind an export keeps neither the window nor its rows, nor its context.
-		const turn: LoadTurn = { read: this, context, upTo };
+		const turn: LoadTurn = { read: this, context, from, upTo };
 		this.#turns.add(turn);
+		this.#newest = turn;
+		if (this.#turns.size === 1) this.#told();
 		const queued = this.#query.site.store.inLine(async () => {
 			const { read, context: under } = turn;
 			if (read !== undefined) await read.#load(turn, under!);
@@ -279,7 +291,26 @@ export class OpenRead implements RunSink {
 		if (this.#joinable?.turn === turn) this.#joinable = undefined;
 		if (this.#read?.window?.askedUpTo(turn.upTo) === true)
 			await this.#run({ kind: "load", upTo: turn.upTo }, context);
-		this.#turns.delete(turn);
+		if (!this.#turns.delete(turn)) return;
+		if (this.#newest === turn) this.#newest = undefined;
+		this.#told();
+	}
+
+	/** Tells its window the first request its oldest queued load takes (none queued: `undefined`). */
+	#told(): void {
+		const oldest: LoadTurn | undefined = this.#turns.values().next().value;
+		(this.#read ?? this.#last)?.window?.loadQueuedFrom(oldest?.from);
+	}
+
+	/** Its queued loads do nothing when their turn comes, and keep neither this read nor their context. */
+	#release(): void {
+		for (const turn of this.#turns) {
+			turn.read = undefined;
+			turn.context = undefined;
+		}
+		this.#turns.clear();
+		this.#joinable = undefined;
+		this.#newest = undefined;
 	}
 
 	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
@@ -305,18 +336,13 @@ export class OpenRead implements RunSink {
 		this.#read = undefined;
 		this.#last = undefined;
 		this.#query.forget(this);
-		for (const turn of this.#turns) {
-			turn.read = undefined;
-			turn.context = undefined;
-		}
-		this.#turns.clear();
-		this.#joinable = undefined;
+		this.#release();
 	}
 }
 
 /**
  * A window's load waiting for or in its turn in the commit queue (`OpenRead.more`): its read and context until it ran or
- * its read closed (`undefined` then: the turn does nothing), the requests it takes (its window's up to `upTo`, raised
- * while later requests join it).
+ * its read closed or its list failed (`undefined` then: the turn does nothing), and the requests it takes (its window's
+ * `from` through `upTo`, raised while later requests join it).
  */
-type LoadTurn = { read: OpenRead | undefined; context: Context | undefined; upTo: number };
+type LoadTurn = { read: OpenRead | undefined; context: Context | undefined; readonly from: number; upTo: number };

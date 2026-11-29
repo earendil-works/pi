@@ -196,7 +196,7 @@ export class List extends FramedSource implements Reading {
 		const latest = this.#next === undefined;
 		const failure = window.failure;
 		if (failure !== undefined) {
-			if (latest) this.#requests.failed(failure.error);
+			if (latest) this.#failed(window, failure.error);
 			this.failWith(failure.error);
 			return;
 		}
@@ -207,7 +207,7 @@ export class List extends FramedSource implements Reading {
 		} catch (error) {
 			// Rows it cannot show (a mapping that throws on a loaded row): the `more` calls waiting were not served, and
 			// the object keeps the end it showed last (with the requests served then).
-			if (latest) this.#requests.failed(error);
+			if (latest) this.#failed(window, error);
 			this.failWith(error);
 			return;
 		}
@@ -251,6 +251,16 @@ export class List extends FramedSource implements Reading {
 		}
 		if (moreAfter !== shown.value.moreAfter) ops.push(["s", ["moreAfter"], moreAfter]);
 		return { value: { rows: spliced(before, splices, (at) => inserted[at]!), moreAfter }, ops };
+	}
+
+	/**
+	 * `window`'s run or its rows failed while its requests are the list's: the waiting calls reject (their requests
+	 * stay), and the loads queued for them take nothing (design §11: nothing loads again until the next commit's run or a
+	 * `more` asked after the failure).
+	 */
+	#failed(window: ListWindow, error: unknown): void {
+		this.#requests.failed(error);
+		window.dropLoads();
 	}
 
 	/** Keeps `window`'s end as what the object restores; a new memory only when it changed (most runs keep the end). */

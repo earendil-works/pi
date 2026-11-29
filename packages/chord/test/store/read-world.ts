@@ -23,7 +23,7 @@ import {
 } from "../../src/store/expression.ts";
 import { OpenQuery, type OpenRead } from "../../src/store/open-query.ts";
 import { type Query, query } from "../../src/store/query.ts";
-import type { ReadKind, ReadRun } from "../../src/store/read.ts";
+import { BETWEEN, type ReadKind, type ReadRun } from "../../src/store/read.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -398,7 +398,7 @@ export function shown(run: ReadRun | undefined): unknown {
 /** Compares every read's adopted run with a fresh run of its statement. */
 export async function expectFresh(w: World, context: Context, step: string): Promise<void> {
 	for (const { name, open, latest } of w.reads) {
-		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context), context);
+		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context, BETWEEN), context);
 		expect(shown(latest), `${step}: ${name}`).toEqual(shown(fresh));
 	}
 }
@@ -407,7 +407,7 @@ export async function expectFresh(w: World, context: Context, step: string): Pro
 export async function staleReads(w: World, context: Context): Promise<string[]> {
 	const stale: string[] = [];
 	for (const { name, open, latest } of w.reads) {
-		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context), context);
+		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context, BETWEEN), context);
 		if (!isDeepStrictEqual(shown(latest), shown(fresh))) stale.push(name);
 	}
 	return stale;

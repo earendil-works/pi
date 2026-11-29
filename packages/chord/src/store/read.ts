@@ -160,20 +160,18 @@ export class Read implements KeptFiling {
 	}
 
 	/**
-	 * One run on `reader`, counted where it happens, where `at` says (between commits unless said); a backend error
-	 * throws (the store's guarded read takes it).
+	 * One run on `reader`, counted where it happens, where `at` says; a backend error throws (the store's guarded read
+	 * takes it).
 	 */
-	fetch(reader: ReadExecutor, context: Context, at: RunAt = BETWEEN): Promise<ReadRun> {
+	fetch(reader: ReadExecutor, context: Context, at: RunAt): Promise<ReadRun> {
 		const metrics = chordMetrics(context.telemetry.metrics);
 		metrics.counter("chord.query.runs").add(1);
 		return this.keeper.fetch(reader, metrics, at);
 	}
 
 	/** Its run after a commit step's `changes`: skip-tested, or a window's follow; `undefined` when unchanged. */
-	async refresh(changes: readonly Change[], step: Step, context: Context): Promise<ReadRun | undefined> {
-		const refreshed = await this.keeper.refresh(changes, step, context);
-		if (refreshed.kind === "unchanged") return undefined;
-		return refreshed.kind === "run" ? this.run(step, context) : refreshed;
+	refresh(changes: readonly Change[], step: Step, context: Context): Promise<Refreshed> {
+		return this.keeper.refresh(changes, step, context);
 	}
 
 	/** A step's run, kept for the later steps of its group until it is adopted. */

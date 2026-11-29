@@ -1794,36 +1794,40 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   - **What a list keeps.** Its value, and while it has a window, the rows the value was made from: a list that failed
     or switched lets go of the window it was made from (its rows, their decoding, its provider's query) and keeps its
     last value alone.
-- **`more`** asks the window for `first` rows behind its end; the request lives above the read's registration and the
-  window it was asked of (a binding that changes, a table that is held while a migration runs: the next window is opened
-  with it). A window's first load (a first page, a restore through a kept end) extends nothing and runs outside the
-  queue, as other reads do: until it has a result, every commit over the window's tables runs the window, and that run's
-  adoption drops a load that read before it. `more` resolves once the list shows the rows it asked for (or switched to
-  other arguments or ended). A request is asked of the window the list reads (or is about to) when `more` is called, not
-  when an earlier call's load is done: two calls on A are A's, whatever the list reads by then. **Its place among the
-  writes is its call:** a load in the store's commit queue, between commits (`ChordStore.inLine`), takes it, queued at
-  the point it is asked. The load the window queued last takes it while nothing was queued after that load (a commit, a
-  series, an export, a replay, an outbox switch, another load) and its turn has not come; else a load of its own is
-  queued then. So two calls with nothing queued between them share one load and one frame; a request asked after a
-  commit was queued is read after that commit; one asked while a load reads is read before any commit queued after it.
-  A load runs after every commit queued before it was adopted, so it extends rows that are the database's and no commit
-  comes between its read and its adoption (it waits as a commit does, also behind an export that holds the queue); it
-  reads only the rows behind the end for the requests it takes, and one witness, appended to the rows the window has. A
-  commit queued before a load that runs the window takes the requests it finds and leaves the load nothing to read. A
-  load and the commits queued after it keep their order: a turn in line starts a new commit group. A failed load takes
-  nothing (its calls reject, their requests stay, below); nothing is loaded again for them until the next commit's run or
-  a request asked after the failure, whose load takes them too. A request belongs to the read it was asked of
-  (`host/list-requests.ts`): a new window of the same read (a binding that changed, a provider restarted with the same
-  query and order) takes it over and its first run reads a first page and a page per such request, a window of another
-  read drops it, and one asked while the provider restarts (no successor bound) is the successor's, whatever it reads. A
-  request asked of a window that shows everything is taken when it shows its rows (nothing to load: no turn in the
-  queue). When the list fails while a call waits (a failed run, a row the mapping cannot read, a new target's failed
-  first run, arguments the provider refuses), the call rejects with the failure and its request stays: the run that
-  heals the list takes it, and a `more` after a rejected one loads both pages. A call on a failed list that has an end
-  asks too (rejecting only if the list is still failed when its page would be shown); one on a failed list without an
-  end rejects at once and asks nothing. The end the object keeps and the requests served by it are one checkpoint, taken
-  once the list shows the rows (a page whose rows cannot be mapped moves neither). A window's loads end with it, also when
-  its provider retires (its query's close): a load that fails late is aborted, no failure of the store.
+- **`more`** asks the window for `first` rows behind its end and resolves once the list shows the rows it asked for (or
+  switched to other arguments or ended).
+  - **Whose request.** A request is asked of the window the list reads (or is about to) when `more` is called, not when
+    an earlier call's load is done: two calls on A are A's, whatever the list reads by then. It belongs to the read it
+    was asked of (`host/list-requests.ts`) and lives above the read's registration and the window (a binding that
+    changes, a table that is held while a migration runs: the next window is opened with it): a new window of the same
+    read (a binding that changed, a provider restarted with the same query and order) takes it over and its first run
+    reads a first page and a page per such request, a window of another read drops it, and one asked while the provider
+    restarts (no successor bound) is the successor's, whatever it reads. A request asked of a window that shows
+    everything is taken when it shows its rows (nothing to load: no turn in the queue).
+  - **Its place among the writes is its call.** A load in the store's commit queue, between commits
+    (`ChordStore.inLine`), takes it, queued at the point it is asked. The load the window queued last takes it while
+    nothing was queued after that load (a commit, a series, an export, a replay, an outbox switch, another load) and its
+    turn has not come; else a load of its own is queued then. So two calls with nothing queued between them share one
+    load and one frame; a request asked after a commit was queued is read after that commit; one asked while a load
+    reads is read before any commit queued after it. A load runs after every commit queued before it was adopted, so it
+    extends rows that are the database's and no commit comes between its read and its adoption (it waits as a commit
+    does, also behind an export that holds the queue); it reads only the rows behind the end for the requests it takes,
+    and one witness, appended to the rows the window has. A commit's step takes only the requests no queued load takes
+    (asked while the window's first load read, or left by a failed load or a failure of the list): a request with a
+    queued load is that load's, read at its place (the step follows the window, or runs it through the requests before
+    that load's). A load and the commits queued after it keep their order: a turn in line starts a new commit group.
+  - **First loads.** A window's first load (a first page, a restore through a kept end) extends nothing and runs outside
+    the queue, as other reads do: until it has a result, every commit over the window's tables runs the window, and that
+    run's adoption drops a load that read before it; a request asked while it read is loaded after it.
+  - **When the list fails** while a call waits (a failed run or load, a row the mapping cannot read, a new target's
+    failed first run, arguments the provider refuses), the call rejects with the failure and its request stays; the
+    loads queued for the calls it rejected take nothing. Nothing is loaded again for those requests until the next
+    commit's run, which takes them, or a request asked after the failure, whose load takes them too (a `more` after a
+    rejected one loads both pages). A call on a failed list that has an end asks too (rejecting only if the list is
+    still failed when its page would be shown); one on a failed list without an end rejects at once and asks nothing.
+  - **The checkpoint.** The end the object keeps and the requests served by it are one checkpoint, taken once the list
+    shows the rows (a page whose rows cannot be mapped moves neither). A window's loads end with it, also when its
+    provider retires (its query's close): a load that fails late is aborted, no failure of the store.
 - **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
   old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
   (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's object,

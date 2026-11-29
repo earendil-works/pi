@@ -272,11 +272,12 @@ export class ReadRefresh {
 			// Held: a table it reads is being created or migrated; it runs once when the table is ready.
 			if (read.plan.uses.some((use) => this.#reads.isHeld(use.table))) continue;
 			// Skip-tested, or a window's follow of the written rows (`window.ts`); a window that changed nothing counts too.
-			const run = await read.refresh(changes, step, this.#context);
-			if (run === undefined) {
+			const refreshed = await read.refresh(changes, step, this.#context);
+			if (refreshed.kind === "unchanged") {
 				metrics.counter("chord.query.skips").add(1);
 				continue;
 			}
+			const run = refreshed.kind === "run" ? await read.run(step, this.#context) : refreshed;
 			read.ran(step.executor, run);
 			this.#runs.push({ read, run });
 		}

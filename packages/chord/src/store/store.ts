@@ -266,8 +266,7 @@ export class ChordStore implements Store {
 			return Promise.reject(error);
 		}
 		// Nothing joins a group queued before the switch: its commits are recorded as the outbox was.
-		this.#open = undefined;
-		this.#lastWork = undefined;
+		this.#queued();
 		const turn = this.#tail.then(() => this.#switchOutbox(on));
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return awaitWithContext(turn, context);
@@ -352,8 +351,7 @@ export class ChordStore implements Store {
 			held.resolve();
 		};
 		this.#held.add(end);
-		this.#open = undefined;
-		this.#lastWork = undefined;
+		this.#queued();
 		const taken = this.#tail.then(() => {
 			// A store closed meanwhile (also before the export's first `next()`) holds nothing: the export ends.
 			if (this.#state.kind === "closed") {
@@ -448,8 +446,8 @@ export class ChordStore implements Store {
 			.catch((error: unknown) => {
 				for (const each of group) each.reject(error);
 			});
+		this.#queued();
 		this.#open = writes.length > 0 ? group : undefined;
-		this.#lastWork = undefined;
 		return promise;
 	}
 
@@ -473,8 +471,7 @@ export class ChordStore implements Store {
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		this.#open = undefined;
-		this.#lastWork = undefined;
+		this.#queued();
 		const series = this.#tail.then(() => this.#series(commits, receive, context));
 		this.#tail = series.then(NOTHING, NOTHING);
 		return series;
@@ -499,7 +496,7 @@ export class ChordStore implements Store {
 	 */
 	inLine<T>(work: () => Promise<T>): QueuedWork<T> {
 		// A commit queued after it must not run before it by joining a group queued before it.
-		this.#open = undefined;
+		this.#queued();
 		const done = this.#tail.then(work);
 		this.#tail = done.then(NOTHING, NOTHING);
 		const store = this;
@@ -511,6 +508,15 @@ export class ChordStore implements Store {
 		};
 		this.#lastWork = queued;
 		return queued;
+	}
+
+	/**
+	 * Something is queued now: nothing joins the commit group or the work in line queued before it (one field write each,
+	 * at every enqueue: a commit opening a group, a series, an export, a replay, an outbox switch, a turn in line).
+	 */
+	#queued(): void {
+		this.#open = undefined;
+		this.#lastWork = undefined;
 	}
 
 	/**
@@ -972,8 +978,7 @@ export class ChordStore implements Store {
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		this.#open = undefined;
-		this.#lastWork = undefined;
+		this.#queued();
 		const turn = this.#tail.then(() => this.#replay(apply, isDivergence));
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return turn;

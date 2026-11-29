@@ -118,6 +118,14 @@ export class ListWindow {
 		this.#read?.more(this.#loads);
 	}
 
+	/**
+	 * Its list failed (its calls rejected): the loads queued for them take nothing; the requests stay for the next
+	 * commit's run or a `more` asked after the failure.
+	 */
+	dropLoads(): void {
+		this.#read?.dropLoads();
+	}
+
 	/** Closes its query (no commit runs it again; its loads are aborted). */
 	close(): void {
 		this.#query.close();
@@ -130,8 +138,9 @@ export class ListWindow {
 			this.#end = outcome.state.end;
 			this.#failure = undefined;
 		} else this.#failure = { error: outcome.error };
-		this.#owner.adopted(outcome.kind === "window" ? outcome.change : undefined);
-		// A request asked while this run read (a `more` asked of a window still opening): loaded after it.
+		// A request asked while this run read (a `more` asked of a window still opening): loaded after it. Queued before
+		// the list takes the run, so a failure of its rows drops that load too (`dropLoads`).
 		if (outcome.kind === "window") this.#read?.loadAsked(this.#loads);
+		this.#owner.adopted(outcome.kind === "window" ? outcome.change : undefined);
 	}
 }

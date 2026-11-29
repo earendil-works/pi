@@ -16,7 +16,7 @@ import { sqliteBackend } from "../../src/store/backend.ts";
 import { and, eq, inArray } from "../../src/store/expression.ts";
 import { OpenQuery, type OpenRead } from "../../src/store/open-query.ts";
 import { type Query, query } from "../../src/store/query.ts";
-import { Read, type ReadKind, type ReadRun } from "../../src/store/read.ts";
+import { BETWEEN, Read, type ReadKind, type ReadRun } from "../../src/store/read.ts";
 import { ReadIndex } from "../../src/store/read-index.ts";
 import { identityOf, ReadPlan } from "../../src/store/read-plan.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
@@ -588,7 +588,7 @@ describe("composite keys, compared by the base's identity (hot-path review)", ()
 				);
 				await commit(w, BACKGROUND_CONTEXT, (changes) => changes(Points).delete({ session: "room", id: 17 }));
 				const fresh = await store.read(
-					(executor) => read.open.read!.fetch(executor, BACKGROUND_CONTEXT),
+					(executor) => read.open.read!.fetch(executor, BACKGROUND_CONTEXT, BETWEEN),
 					BACKGROUND_CONTEXT,
 				);
 				expect(fresh).toMatchObject({ kind: "rows", result: { rows: [] } });
@@ -631,6 +631,7 @@ describe("composite keys, compared by the base's identity (hot-path review)", ()
 				const run = await read.fetch(
 					{ all: async () => rows as never, get: async () => undefined },
 					BACKGROUND_CONTEXT,
+					BETWEEN,
 				);
 				const before = heapNow();
 				index.add(read);
@@ -676,7 +677,7 @@ describe("a list window's keys (D61)", () => {
 		index.add(read);
 		/** A reader whose runs return `rows`. */
 		const reader = (rows: readonly Row[]) => ({ all: async () => rows as never, get: async () => undefined });
-		read.adopt(await read.fetch(reader([row(3), row(2), row(1)]), BACKGROUND_CONTEXT));
+		read.adopt(await read.fetch(reader([row(3), row(2), row(1)]), BACKGROUND_CONTEXT, BETWEEN));
 		/** The window's run that takes `out` out of `base` and puts `rows` in. */
 		const splicing = (base: readonly Row[], out: number[], rows: number[]): WindowRun => {
 			const leaving = base.filter((each) => out.includes(each.id));
