@@ -270,7 +270,7 @@ describe("applying changes one after another", () => {
 		const echo = await app.host.get(Echo, {}, context);
 		const component = app.plugins.component;
 		const build = component.build.bind(component);
-		const rollout = component.rollout.bind(component);
+		const reload = component.reload.bind(component);
 		const events: string[] = [];
 		const built = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -285,9 +285,10 @@ describe("applying changes one after another", () => {
 			}
 			return result;
 		};
-		component.rollout = async (steps, result, ctx) => {
+		// The server's rollout step reloads its host through the component: a rollout reaching the server.
+		component.reload = async (host, result, ctx) => {
 			events.push("rollout");
-			return rollout(steps, result, ctx);
+			return reload(host, result, ctx);
 		};
 		const marks = changesOf(await app.plugins.state.watch(context));
 		const edit = async (text: string): Promise<void> => {
