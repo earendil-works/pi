@@ -40,7 +40,7 @@ describe("the notes end to end", () => {
 		const bens = await (await e.client(ben)).get(Notes, notebook, context);
 		// Ben's page shows the list: it follows them for the whole test (ERNDL-1242: a `listOf` member runs while followed).
 		(await bens.list.watch(context)).start(async () => {});
-		assert.deepEqual([anns.name.value, [...anns.granted].sort()], ["Plan", ["add", "edit", "remove"]]);
+		assert.deepEqual([anns.name.value, [...anns.granted].sort()], ["Plan", ["add", "edit", "remove", "write"]]);
 		assert.deepEqual([bens.name.value, bens.add, bens.granted.size], ["Plan", undefined, 0]);
 		await anns.add!({ text: "before the reload" }, context);
 		await shows(bens, "before the reload", "Ann");

@@ -1,6 +1,5 @@
 import { arr, bool, num, obj, opt, type Static, str } from "@earendil-works/pi-schema";
 import {
-	grantable,
 	type Location,
 	LocationSchema,
 	literal,
@@ -115,8 +114,9 @@ export const Subagents = remote("p2.subagents", {
 	version: 4,
 	params: {},
 	hostAddress: serverHost,
-	state: { children: grantable(ChildrenSchema) },
-	methods: { report: grantable(method(obj({ children: arr(ChildSchema) }))) },
+	state: { children: ChildrenSchema },
+	methods: { report: method(obj({ children: arr(ChildSchema) })) },
+	ticks: { worker: { gives: ["report"] }, viewer: { gives: ["children"] } },
 });
 
 /** Changing a session's subagents from the browser (worker): the owner and read/write guests. */

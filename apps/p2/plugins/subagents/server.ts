@@ -80,6 +80,6 @@ export default defineFacet((host) => {
 			if (!isOwner(principal)) throw forbidden("owners and guests only");
 			return { children: () => store.children, report: notGranted };
 		},
-		{ admit: grantBy((principal) => (isWorker(principal) ? ["report"] : ["children"])) },
+		{ admit: grantBy((principal) => (isWorker(principal) ? ["worker"] : ["viewer"])) },
 	);
 });

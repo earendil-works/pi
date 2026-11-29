@@ -20,27 +20,30 @@ export const FAIL = { create: false };
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** The test kind: one member per tick, and a plain one. */
+/**
+ * The test kind: one method per tick (`doRead` for Read, ...: a name is a member or a tick, Chord D149), a state member
+ * Moderate gives, and a plain one.
+ */
 export const Board = defineThing("test.board", {
 	version: 1,
 	makers: "anyone",
 	// `notes` is given by Moderate: a grantable state member (its type must stay nameable when exported).
 	state: { title: str(), notes: obj({ text: str() }) },
 	methods: {
-		read: method(undefined, str()),
-		write: method(),
-		draw: method(),
-		moderate: method(),
-		bash: method(),
-		look: method(),
+		doRead: method(undefined, str()),
+		doWrite: method(),
+		doDraw: method(),
+		doModerate: method(),
+		doBash: method(),
+		doLook: method(),
 	},
 	ticks: {
-		read: { label: label("read"), gives: ["read"] },
-		write: { label: label("write"), gives: ["write"] },
-		draw: { label: label("draw"), gives: ["draw"] },
-		moderate: { label: label("moderate"), gives: ["moderate", "notes"] },
-		bash: { label: label("bash"), for: "agents", gives: ["bash"] },
-		look: { label: label("look"), for: "people", gives: ["look"] },
+		read: { label: label("read"), gives: ["doRead"] },
+		write: { label: label("write"), gives: ["doWrite"] },
+		draw: { label: label("draw"), gives: ["doDraw"] },
+		moderate: { label: label("moderate"), gives: ["doModerate", "notes"] },
+		bash: { label: label("bash"), for: "agents", gives: ["doBash"] },
+		look: { label: label("look"), for: "people", gives: ["doLook"] },
 	},
 	defaultGrants: { everyone: ["read"], agents: ["read"] },
 });
@@ -56,12 +59,12 @@ export const boardFacet = defineFacet((host) => {
 			return {
 				title: constant(thing),
 				notes: () => constant({ text: "" }),
-				read: async () => `${caller.kind}`,
-				write: async () => null,
-				draw: async () => null,
-				moderate: async () => null,
-				bash: async () => null,
-				look: async () => null,
+				doRead: async () => `${caller.kind}`,
+				doWrite: async () => null,
+				doDraw: async () => null,
+				doModerate: async () => null,
+				doBash: async () => null,
+				doLook: async () => null,
 			};
 		},
 		create: async ({ thing }) => {

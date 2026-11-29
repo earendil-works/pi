@@ -6,7 +6,6 @@ import {
 	type Ctx,
 	EntriesPageSchema,
 	EntriesQuerySchema,
-	grantable,
 	keyedRegistry,
 	literal,
 	local,
@@ -220,6 +219,20 @@ export const Conversation = local("p2.conversation", {
 	},
 });
 
+/** What people who may send in the session are granted on `Chat`. */
+export const CHAT_PARTICIPANT = [
+	"send",
+	"stop",
+	"dequeue",
+	"configure",
+	"compact",
+	"abortCompaction",
+	"reset",
+	"dequeueOwn",
+	"shell",
+	"abortShell",
+] as const;
+
 /**
  * A conversation as a principal sees it: viewers read, participants also send, stop and configure (owner), compact,
  * abort compaction, restore their own queued inputs and (owner) reset the context.
@@ -240,52 +253,37 @@ export const Chat = remote("p2.chat", {
 	/** Everyone who views reads; people who may send in the session are granted the rest (`CHAT_PARTICIPANT`). */
 	methods: {
 		entries: method(EntriesQuerySchema, EntriesPageSchema),
-		send: grantable(method(SendSchema, obj({ submissionId: num() }))),
+		send: method(SendSchema, obj({ submissionId: num() })),
 		/**
 		 * Aborts the current run; queued inputs are withdrawn and the caller's own come back as text. Messages from
 		 * subagents and peer sessions stay queued for the next input.
 		 */
-		stop: grantable(method(undefined, obj({ restored: arr(str()) }))),
+		stop: method(undefined, obj({ restored: arr(str()) })),
 		/** Withdraws a queued input; with `restore`, returns its text if the caller wrote it. */
-		dequeue: grantable(
-			method(obj({ submissionId: num(), restore: opt(bool()) }), obj({ text: union([str(), nul()]) })),
-		),
-		configure: grantable(method(ConfigureSchema)),
+		dequeue: method(obj({ submissionId: num(), restore: opt(bool()) }), obj({ text: union([str(), nul()]) })),
+		configure: method(ConfigureSchema),
 		/** Summarizes earlier context now (pi's `/compact [instructions]`); returns the compaction task. */
-		compact: grantable(method(CompactSchema, obj({ taskId: num() }))),
+		compact: method(CompactSchema, obj({ taskId: num() })),
 		/** Aborts running compactions (pi: Escape while compacting); returns how many were marked. */
-		abortCompaction: grantable(method(undefined, obj({ aborted: int({ minimum: 0 }) }))),
+		abortCompaction: method(undefined, obj({ aborted: int({ minimum: 0 }) })),
 		/** Starts a new context with an optional handoff (owner only: it changes the context for everyone). */
-		reset: grantable(method(ResetSchema)),
+		reset: method(ResetSchema),
 		/**
 		 * Withdraws the caller's own queued inputs (by the server-stamped author, in submission order) and returns
 		 * their texts; other authors' stay queued. Inputs placed or withdrawn concurrently are counted as skipped.
 		 */
-		dequeueOwn: grantable(method(undefined, DequeueOwnResultSchema)),
+		dequeueOwn: method(undefined, DequeueOwnResultSchema),
 		/**
 		 * Runs a shell command in this conversation's working directory on the session's environment (pi's `!cmd`;
 		 * `!!cmd` without context). It never starts a run: the finished command becomes a `p2.shell` entry. One
 		 * command at a time per conversation.
 		 */
-		shell: grantable(method(ShellSchema, obj({ shellId: str() }))),
+		shell: method(ShellSchema, obj({ shellId: str() })),
 		/** Cancels the running command (its author or the owner). */
-		abortShell: grantable(method(obj({ shellId: str() }), obj({ aborted: bool() }))),
+		abortShell: method(obj({ shellId: str() }), obj({ aborted: bool() })),
 	},
+	ticks: { participant: { gives: CHAT_PARTICIPANT } },
 });
-
-/** What people who may send in the session are granted on `Chat`. */
-export const CHAT_PARTICIPANT = [
-	"send",
-	"stop",
-	"dequeue",
-	"configure",
-	"compact",
-	"abortCompaction",
-	"reset",
-	"dequeueOwn",
-	"shell",
-	"abortShell",
-] as const;
 
 /** A reference to a conversation that may send there. */
 export type ChatParticipant = RefWith<typeof Chat, (typeof CHAT_PARTICIPANT)[number]>;

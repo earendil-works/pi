@@ -185,7 +185,7 @@ describe("a set of skills", () => {
 		await writeSkill("other", "secret", "Not this set's");
 		const thing = await setIn("coding");
 		await n.holding(AGENT, s1, thing, async (skills, ctx) => {
-			assert.deepEqual([...skills.granted], ["read"]);
+			assert.deepEqual([...skills.granted].sort(), ["read", "use"]);
 			await until(skills.skills, (list) => list.length === 1, within("the folder's skills", ctx, WATCHED));
 			assert.deepEqual(skills.skills.value, [{ name: "release", description: "Cut a release" }]);
 			assert.equal(skills.folder.value, "coding");

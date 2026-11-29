@@ -1,10 +1,10 @@
 // Kinds of things: `defineThing` declares a kind (its members and ticks, flag ticks among them, who makes its things,
 // where they may be linked, how several reaching one workspace combine, what a new link starts with, which state
 // members are its settings, how older ticks read) and makes its remote contract, params `{ workspace, thing }`, on the
-// server: a member no tick gives is there for everyone admitted, the others are grantable. `expand` turns tick names
-// into the members and flags they give. `ThingKinds` is the server's registry of every kind's data, which the things
-// plugin's index reads; `ThingKindsView` hands the same data (without code) to workers and pages. Data only: kinds'
-// contract files import it.
+// server, with the kind's ticks as the contract's (Chord D149): a member no tick gives is there for everyone admitted,
+// the others for a caller granted a tick that gives them. `ownTicks` keeps the names a kind has. `ThingKinds` is the
+// server's registry of every kind's data, which the things plugin's index reads; `ThingKindsView` hands the same data
+// (without code) to workers and pages. Data only: kinds' contract files import it.
 
 import {
 	arr,
@@ -12,9 +12,6 @@ import {
 	type Contract,
 	defineRegistry,
 	Followed,
-	type Grantable,
-	type GrantableName,
-	grantable,
 	lit,
 	type MessageData,
 	type Method,
@@ -30,6 +27,8 @@ import {
 	type Static,
 	str,
 	type TableItem,
+	type TickName,
+	type TicksOf,
 	union,
 } from "@earendil-works/p3/v1";
 import { kindOfMakeTick, RESERVED, THING_PARAMS, ThingAdmission } from "./contract.ts";
@@ -44,7 +43,7 @@ export type TickFor = Static<typeof TickFor>;
 
 /**
  * A tick as a kind declares it: its label, whom it is for, and the members and flag ticks it gives; without `gives` it
- * is a flag tick, a right of its own (a Chord flag of its name, decision 97).
+ * is a flag tick, a right of its own (decision 97). The label and `gives` are the contract's tick (Chord D149).
  */
 export type TickDeclaration<G extends string> = {
 	readonly label: MessageData;
@@ -189,8 +188,8 @@ export function kindView(info: KindInfo, plugin: string): KindView {
 }
 
 /**
- * A kind: its data, its remote contract, its ticks as the names of members and flags they give, the names of its
- * settings (`St`) and the schema of what its create step hands over (`I`; none: no input).
+ * A kind: its data, its remote contract (with the kind's ticks), the names of its settings (`St`) and the schema of what
+ * its create step hands over (`I`; none: no input).
  */
 export type ThingKind<C extends Contract = Contract, St extends string = string, I = unknown> = {
 	readonly name: string;
@@ -200,10 +199,8 @@ export type ThingKind<C extends Contract = Contract, St extends string = string,
 	readonly settings: readonly St[];
 	/** The schema of a new thing's input (`create.input`): what `ThingsStore.create` checks it against. */
 	readonly input: Schema<I> | undefined;
-	/** Every member and flag a tick gives: what the server and an owner are granted. */
-	readonly all: readonly GrantableName<C>[];
-	/** Each tick's members and flags (a flag tick's: itself). */
-	readonly gives: ReadonlyMap<string, readonly GrantableName<C>[]>;
+	/** Every tick: what the server and an owner are granted (Chord adds the members they give). */
+	readonly all: readonly TickName<C>[];
 };
 
 /** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched (ERNDL-1242). */
@@ -213,21 +210,13 @@ type Events = { readonly [member: string]: Schema };
 type Methods = { readonly [member: string]: Method };
 type Ticks = { readonly [tick: string]: TickDeclaration<string> };
 
-/** The flag ticks of `T`: those without `gives`, each a flag of its own name (decision 97). */
+/** The flag ticks of `T`: those without `gives`, a right of their own (decision 97); other ticks may give them. */
 type FlagTicks<T extends Ticks> = {
 	[K in keyof T]: T[K] extends { readonly gives: readonly string[] } ? never : K;
 }[keyof T] &
 	string;
 
-/** The member and flag names the ticks `T` give (a flag tick gives itself). */
-type GivenBy<T extends Ticks> =
-	| { [K in keyof T]: T[K] extends { readonly gives: readonly (infer G)[] } ? G : never }[keyof T]
-	| FlagTicks<T>;
-
-/** Members `D` with those named in `G` marked grantable. */
-type Marked<D, G> = { [K in keyof D]: K extends G ? Grantable<Extract<D[K], Schema | Followed | Method>> : D[K] };
-
-/** The remote contract `defineThing` makes for kind `N`. */
+/** The remote contract `defineThing` makes for kind `N`: the kind's members, and its ticks as the contract's. */
 type ThingContract<
 	N extends string,
 	V extends number,
@@ -239,15 +228,8 @@ type ThingContract<
 	kind: "remote";
 	name: N;
 	params: typeof THING_PARAMS;
-	history: [
-		{
-			version: `${V}`;
-			members: { state: Marked<S, GivenBy<T>>; methods: Marked<M, GivenBy<T>>; events: Marked<E, GivenBy<T>> };
-			changes: never;
-		},
-	];
+	history: [{ version: `${V}`; members: { state: S; methods: M; events: E }; ticks: TicksOf<T>; changes: never }];
 	admission: typeof ThingAdmission;
-	flags: { [K in FlagTicks<T>]: MessageData };
 }>;
 
 /** What `defineThing` and `defineWorkspace` take, with the default grants' tick names `G`. */
@@ -374,29 +356,19 @@ function declareKind<
 ): ThingKind<ThingContract<N, V, S, M, E, T>, St, I> {
 	const declared: Ticks = declaration.ticks;
 	const ticks = Object.entries(declared);
-	const flags = ticks.filter(([, tick]) => tick.gives === undefined);
-	const gives = new Map<string, readonly string[]>(ticks.map(([tick, { gives: names }]) => [tick, names ?? [tick]]));
-	const given = new Set([...gives.values()].flat());
-	checkTicks(name, declaration, given, new Set(flags.map(([flag]) => flag)), workspace);
-	const marked = <D extends States | Methods>(members: D | undefined) =>
-		Object.fromEntries(
-			Object.entries(members ?? {}).map(([member, schema]) => [
-				member,
-				given.has(member) ? grantable(schema) : schema,
-			]),
-		);
-	// The members' marks are computed, which `remote`'s literal declaration types cannot follow: the result is typed
-	// as `ThingContract` below.
+	const flags = new Set(ticks.filter(([, tick]) => tick.gives === undefined).map(([flag]) => flag));
+	checkTicks(name, declaration, new Set(ticks.flatMap(([, tick]) => tick.gives ?? [])), flags, workspace);
+	// The kind's ticks are the contract's (Chord D149): each with its label (decisions 65, 69) and what it gives. The
+	// declaration is computed, which `remote`'s literal declaration types cannot follow: typed as `ThingContract` below.
 	const contract = (remote as (name: string, declaration: object) => Contract)(name, {
 		version: declaration.version,
 		params: THING_PARAMS,
 		hostAddress: () => Server(),
 		admission: ThingAdmission,
-		state: marked(declaration.state),
-		methods: marked(declaration.methods),
-		events: marked(declaration.events),
-		// A flag's label is its tick's message (decisions 65, 69).
-		flags: Object.fromEntries(flags.map(([flag, { label }]) => [flag, label])),
+		state: declaration.state ?? {},
+		methods: declaration.methods ?? {},
+		events: declaration.events ?? {},
+		ticks: Object.fromEntries(ticks.map(([tick, { label, gives }]) => [tick, { label, gives }])),
 	});
 	const own = ticks.map(([tick, { label, for: forWhom }]) => ({
 		name: tick,
@@ -422,7 +394,7 @@ function declareKind<
 		ticksVersion: declaration.ticksVersion ?? 1,
 		...(declaration.migrateTicks === undefined ? {} : { migrateTicks: declaration.migrateTicks }),
 	};
-	// The contract is `remote`'s over the members marked as `ThingContract` spells out; the names are the ticks' own.
+	// The contract is `remote`'s over the members and ticks as `ThingContract` spells out.
 	type C = ThingContract<N, V, S, M, E, T>;
 	return {
 		name,
@@ -430,8 +402,8 @@ function declareKind<
 		contract: contract as unknown as C,
 		settings: declaration.settings ?? [],
 		input: declaration.create?.input,
-		all: [...given] as unknown as GrantableName<C>[],
-		gives: gives as unknown as ReadonlyMap<string, readonly GrantableName<C>[]>,
+		// The keys of `T`, the contract's ticks.
+		all: Object.keys(declared) as TickName<C>[],
 	};
 }
 
@@ -495,9 +467,11 @@ function checkTicks(
 	}
 }
 
-/** The members and flags `ticks` give on `Kind`, each once; a tick the kind does not have gives nothing (R3). */
-export function expand<C extends Contract>(Kind: ThingKind<C>, ticks: readonly string[]): GrantableName<C>[] {
-	const names = new Set<GrantableName<C>>();
-	for (const tick of ticks) for (const name of Kind.gives.get(tick) ?? []) names.add(name);
-	return [...names];
+/**
+ * The ticks of `ticks` that `Kind` has: what an admission grants (Chord adds the ticks and members they give); a tick
+ * the kind does not have gives nothing (R3), and an admission naming one would break.
+ */
+export function ownTicks<C extends Contract>(Kind: ThingKind<C>, ticks: readonly string[]): TickName<C>[] {
+	const all: readonly string[] = Kind.all;
+	return ticks.filter((tick) => all.includes(tick)) as TickName<C>[];
 }

@@ -52,6 +52,6 @@ export function serveLocks(host: FacetHost): void {
 			if (!isOwner(principal)) throw forbidden("session locks are the owner's");
 			return { locks: () => locks.locks, set: (args, ctx) => locks.set(args, ctx), lock: notGranted };
 		},
-		{ admit: grantBy((principal) => (isWorker(principal) ? ["lock"] : isOwner(principal) ? ["locks", "set"] : [])) },
+		{ admit: grantBy((principal) => (isWorker(principal) ? ["worker"] : isOwner(principal) ? ["owner"] : [])) },
 	);
 }

@@ -32,7 +32,7 @@ export const sessionsStub = (session: Session): Stub => [
 	(_input, _principal, self) => ({
 		sessions: self.state([session]),
 	}),
-	["sessions"],
+	["guest"],
 ];
 
 /**

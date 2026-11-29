@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT, whenLive } from "@p2/app/v1";
-import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
+import { Chat } from "../../plugins/chat/contract.ts";
 import chatTui from "../../plugins/chat/tui.ts";
 import { Drafts } from "../../plugins/drafts/contract.ts";
 import { rankFiles, withDirectories } from "../../plugins/file-index/rank.ts";
@@ -137,7 +137,7 @@ test("in the chat editor, @ completes from the session's FileIndex and inserts t
 				abortShell: () => ({ aborted: false }),
 				dequeueOwn: () => ({ restored: [], skipped: 0 }),
 			}),
-			CHAT_PARTICIPANT,
+			["participant"],
 		],
 		[
 			Drafts,

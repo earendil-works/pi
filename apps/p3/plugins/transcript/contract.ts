@@ -4,7 +4,7 @@
 // the stop. One object per session's conversation on the worker follows Durable once, however many people watch.
 // `/v1` re-exports it.
 
-import { arr, bool, grantable, int, method, obj, opt, remote, Session, str, unknown } from "@earendil-works/p3/v1";
+import { arr, bool, int, method, obj, opt, remote, Session, str, unknown } from "@earendil-works/p3/v1";
 
 /** A page of entries before (or between) what a view holds: Durable's entries, newest last, and whether more lie before. */
 export const EntriesPage = obj({ items: arr(unknown()), more: bool() });
@@ -22,20 +22,22 @@ export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str(
 
 /**
  * A session's main conversation: Durable's conversation view (`null` until it arrived) and older entries (Read),
- * `send` (Send) and `stop` (Stop), each granted by the caller's ticks on the session (`TRANSCRIPT_GRANTS`).
+ * `send` (Send) and `stop` (Stop), each given by a Chord tick of its own that the caller's ticks on the session grant
+ * (`TRANSCRIPT_GRANTS`).
  */
 export const Transcript = remote("transcript.transcript", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
 	admission: obj({}),
-	state: { view: grantable(unknown()) },
+	state: { view: unknown() },
 	methods: {
-		entries: grantable(method(EntriesQuery, EntriesPage)),
-		send: grantable(method(Send)),
-		stop: grantable(method()),
+		entries: method(EntriesQuery, EntriesPage),
+		send: method(Send),
+		stop: method(),
 	},
+	ticks: { reader: { gives: ["view", "entries"] }, sender: { gives: ["send"] }, stopper: { gives: ["stop"] } },
 });
 
-/** What each of the session kind's ticks grants of its transcript (`followSession`'s table). */
-export const TRANSCRIPT_GRANTS = { read: ["view", "entries"], send: ["send"], stop: ["stop"] } as const;
+/** The transcript's ticks each of the session kind's ticks grants (`followSession`'s table). */
+export const TRANSCRIPT_GRANTS = { read: ["reader"], send: ["sender"], stop: ["stopper"] } as const;

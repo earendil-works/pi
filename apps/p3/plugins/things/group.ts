@@ -12,9 +12,9 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type GrantableName,
 	type P3Principal,
 	type Reference,
+	type TickName,
 	type Watchable,
 } from "@earendil-works/p3/v1";
 import type { Probe } from "./access.ts";
@@ -28,14 +28,11 @@ import { whereFrom } from "./picker.ts";
 import { readAll } from "./reader.ts";
 import { NOBODY, personCounts } from "./rules.ts";
 
-/** The calls the group's own tick gives. */
-const CALLS = ["addMember", "removeMember", "rename", "setManagers", "remove"] as const;
+/** What the group's admission decides: its tick `manage` (every call), none (its info and members only), or a denial. */
+type Decision = Admission<{ readonly granted: TickName<typeof Group>[] }>;
 
-/** What the group's admission decides: every call, none (its info and members only), or a denial. */
-type Decision = Admission<{ readonly granted: GrantableName<typeof Group>[] }>;
-
-/** A decision granting every call; one value, so an unchanged decision is the same. */
-const MANAGES: Decision = allow({ granted: [...CALLS] });
+/** A decision granting `manage`, which gives every call; one value, so an unchanged decision is the same. */
+const MANAGES: Decision = allow({ granted: ["manage"] });
 
 /** A decision granting the group's info and members only. */
 const SEES: Decision = allow({ granted: [] });

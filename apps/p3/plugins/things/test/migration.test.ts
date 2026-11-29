@@ -15,6 +15,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	memoryLinkPair,
 	method,
 	obj,
 	openStore,
@@ -52,11 +53,11 @@ afterEach(() => w.close(context));
 function next(ticksVersion: number, migrateTicks?: (ticks: readonly string[], from: number) => string[]) {
 	return defineThing(Board.name, {
 		version: 2,
-		methods: { read: method(), paint: method(), write: method() },
+		methods: { doRead: method(), doPaint: method(), doWrite: method() },
 		ticks: {
-			read: { label: label("read"), gives: ["read"] },
-			paint: { label: label("paint"), gives: ["paint"] },
-			write: { label: label("write"), gives: ["write"] },
+			read: { label: label("read"), gives: ["doRead"] },
+			paint: { label: label("paint"), gives: ["doPaint"] },
+			write: { label: label("write"), gives: ["doWrite"] },
 		},
 		defaultGrants: { everyone: ["read"], agents: ["read"] },
 		ticksVersion,
@@ -71,7 +72,7 @@ const rename = (ticks: readonly string[]) => ticks.map((tick) => (tick === "draw
 const facetOf = (kind: ReturnType<typeof next>) =>
 	defineFacet((host) =>
 		serveThing(host, kind, {
-			implement: () => ({ read: async () => null, paint: async () => null, write: async () => null }),
+			implement: () => ({ doRead: async () => null, doPaint: async () => null, doWrite: async () => null }),
 		}),
 	);
 
@@ -179,11 +180,11 @@ describe("reading stored ticks", () => {
 		// At ticks version 2 (an identity migration): Draw withheld from Ada, Write given to her.
 		const same = defineThing(Board.name, {
 			version: 1,
-			methods: { read: method(undefined, str()), draw: method(), write: method() },
+			methods: { doRead: method(undefined, str()), doDraw: method(), doWrite: method() },
 			ticks: {
-				read: { label: label("read"), gives: ["read"] },
-				draw: { label: label("draw"), gives: ["draw"] },
-				write: { label: label("write"), gives: ["write"] },
+				read: { label: label("read"), gives: ["doRead"] },
+				draw: { label: label("draw"), gives: ["doDraw"] },
+				write: { label: label("write"), gives: ["doWrite"] },
 			},
 			defaultGrants: { everyone: ["read"] },
 			ticksVersion: 2,
@@ -194,7 +195,7 @@ describe("reading stored ticks", () => {
 			context,
 			defineFacet((host) =>
 				serveThing(host, same, {
-					implement: () => ({ read: async () => "", draw: async () => null, write: async () => null }),
+					implement: () => ({ doRead: async () => "", doDraw: async () => null, doWrite: async () => null }),
 				}),
 			),
 		);
@@ -377,20 +378,20 @@ describe("a kind's new ticks version while it loads", () => {
 			version: 1,
 			state: { title: str(), notes: obj({ text: str() }) },
 			methods: {
-				read: method(undefined, str()),
-				write: method(),
-				draw: method(),
-				moderate: method(),
-				bash: method(),
-				look: method(),
+				doRead: method(undefined, str()),
+				doWrite: method(),
+				doDraw: method(),
+				doModerate: method(),
+				doBash: method(),
+				doLook: method(),
 			},
 			ticks: {
-				read: { label: label("read"), gives: ["read"] },
-				write: { label: label("write"), gives: ["write"] },
-				sketch: { label: label("sketch"), gives: ["draw"] },
-				draw: { label: label("draw"), gives: ["moderate", "notes"] },
-				bash: { label: label("bash"), for: "agents", gives: ["bash"] },
-				look: { label: label("look"), for: "people", gives: ["look"] },
+				read: { label: label("read"), gives: ["doRead"] },
+				write: { label: label("write"), gives: ["doWrite"] },
+				sketch: { label: label("sketch"), gives: ["doDraw"] },
+				draw: { label: label("draw"), gives: ["doModerate", "notes"] },
+				bash: { label: label("bash"), for: "agents", gives: ["doBash"] },
+				look: { label: label("look"), for: "people", gives: ["doLook"] },
 			},
 			defaultGrants: { everyone: ["read"], agents: ["read"] },
 			ticksVersion: 2,
@@ -398,41 +399,47 @@ describe("a kind's new ticks version while it loads", () => {
 		});
 		const built: string[] = [];
 		const principal: P3Principal = { kind: "person", id: ada.id, name: "Ada" };
-		await w.host.root(
-			async (ctx) => {
-				const ref = await ctx.get(Board.contract, { workspace: pi, thing });
-				await w.reload(
-					BOARD_PLUGIN,
-					context,
-					defineFacet((host) =>
-						serveThing(host, v2, {
-							implement: ({ thing: id }, { granted }) => {
-								built.push([...granted].sort().join());
-								return {
-									title: constant(id),
-									notes: () => constant({ text: "" }),
-									read: async () => "",
-									write: async () => null,
-									draw: async () => null,
-									moderate: async () => null,
-									bash: async () => null,
-									look: async () => null,
-								};
-							},
-						}),
-					),
-				);
-				await until(
-					ref.state,
-					(state) => state.kind === "live" && built.length > 0,
-					within("rebuilt at version 2", context, 10_000),
-				);
-			},
-			context,
-			{ principal },
-		);
+		// Ada's page, holding the thing by the new contract (its ticks are part of the contract's fingerprint, Chord
+		// D149): waiting for it while version 1 serves, held across the reload.
+		const [up, down] = memoryLinkPair();
+		const page = createHost<P3Principal>({ onError: () => {} });
+		w.host.accept(down, { principal }, context);
+		page.connect(up, { principal: { kind: "server" } }, context);
+		await page.load([], context);
+		try {
+			const ref = page.hold(v2.contract, { workspace: pi, thing }, context);
+			await w.reload(
+				BOARD_PLUGIN,
+				context,
+				defineFacet((host) =>
+					serveThing(host, v2, {
+						implement: ({ thing: id }, { granted }) => {
+							built.push([...granted].sort().join());
+							return {
+								title: constant(id),
+								notes: () => constant({ text: "" }),
+								doRead: async () => "",
+								doWrite: async () => null,
+								doDraw: async () => null,
+								doModerate: async () => null,
+								doBash: async () => null,
+								doLook: async () => null,
+							};
+						},
+					}),
+				),
+			);
+			await until(
+				ref.state,
+				(state) => state.kind === "live" && built.length > 0,
+				within("rebuilt at version 2", context, 10_000),
+			);
+		} finally {
+			await page.close(context);
+		}
 		assert.ok(!built.some((granted) => granted.includes("moderate")), JSON.stringify(built));
-		assert.ok(built.at(-1)?.includes("draw"), JSON.stringify(built));
+		// The grant of `draw` read as `sketch`, which gives the method `doDraw`.
+		assert.equal(built.at(-1), "doDraw,doRead,read,sketch");
 	});
 
 	it("an answer loading while the kind changes is one version: two things of one kind read alike", async (t) => {

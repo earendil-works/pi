@@ -1208,7 +1208,7 @@ describe("round 1: Opus's cases and the decisions", () => {
 				ref.setTick!({ thing: comic, party: party(kim), tick: "moderate", gives: true }, actx),
 			);
 			await until(held.state, () => held.notes !== undefined, within("Kim's history", context));
-			assert.ok(held.moderate);
+			assert.ok(held.doModerate);
 		});
 	});
 });

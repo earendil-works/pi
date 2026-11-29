@@ -98,8 +98,8 @@ describe("who may do what in a checklist", () => {
 		const s1 = await c.workspace("s1");
 		const ann = await c.person("Ann", s1);
 		const list = await c.thingIn(s1);
-		assert.deepEqual(await c.granted(ann, s1, list), ["addItem", "setDone"]);
-		assert.deepEqual(await c.granted(AGENT, s1, list), ["setDone"]);
+		assert.deepEqual(await c.granted(ann, s1, list), ["add", "addItem", "setDone", "tick"]);
+		assert.deepEqual(await c.granted(AGENT, s1, list), ["setDone", "tick"]);
 		await refused(c.granted({ kind: "worker", session: "s2" }, s1, list));
 		const dana = await c.things.createPerson({ name: "Dana", madeBy: BY }, context);
 		await refused(c.granted({ kind: "person", id: dana, name: "Dana" }, s1, list));
@@ -149,7 +149,12 @@ describe("who may do what in a checklist", () => {
 		await c.things.setOwner({ person: id, owner: true }, context);
 		const thing = await c.thingIn(c.pi);
 		for (const tick of ["add", "tick"]) await c.tick(c.pi, thing, { kind: "everyone" }, tick, false);
-		assert.deepEqual(await c.granted({ kind: "person", id, name: "Olga" }, c.pi, thing), ["addItem", "setDone"]);
+		assert.deepEqual(await c.granted({ kind: "person", id, name: "Olga" }, c.pi, thing), [
+			"add",
+			"addItem",
+			"setDone",
+			"tick",
+		]);
 	});
 
 	it("follows the grants live, on the same hold: Tick withheld leaves no setDone, removed from Pi denied", async () => {

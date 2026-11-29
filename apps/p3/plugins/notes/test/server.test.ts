@@ -99,7 +99,7 @@ describe("who may do what in a notebook", () => {
 		const s1 = await n.workspace("s1");
 		const ann = await n.person("Ann", s1);
 		const notebook = await n.thingIn(s1);
-		const writes = [...NOTES_WRITES].sort();
+		const writes = [...NOTES_WRITES, "write"].sort();
 		assert.deepEqual(await n.granted(ann, s1, notebook), writes);
 		assert.deepEqual(await n.granted(AGENT, s1, notebook), writes);
 		await refused(n.granted({ kind: "worker", session: "s2" }, s1, notebook));
@@ -137,7 +137,10 @@ describe("who may do what in a notebook", () => {
 		await n.things.setOwner({ person: id, owner: true }, context);
 		const notebook = await n.thingIn(n.pi);
 		await n.tick(n.pi, notebook, { kind: "everyone" }, "write", false);
-		assert.deepEqual(await n.granted({ kind: "person", id, name: "Olga" }, n.pi, notebook), [...NOTES_WRITES].sort());
+		assert.deepEqual(
+			await n.granted({ kind: "person", id, name: "Olga" }, n.pi, notebook),
+			[...NOTES_WRITES, "write"].sort(),
+		);
 	});
 
 	it("follows the grants live, on the same hold: Write withheld leaves a reader, removed from Pi denied", async () => {

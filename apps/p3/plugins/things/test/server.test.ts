@@ -42,6 +42,11 @@ describe("the things plugin on the server", () => {
 				{ principal },
 			);
 		assert.deepEqual(await granted({ kind: "person", id: ada, name: "Ada" }), [
+			"doDraw",
+			"doLook",
+			"doModerate",
+			"doRead",
+			"doWrite",
 			"draw",
 			"look",
 			"moderate",
@@ -49,7 +54,7 @@ describe("the things plugin on the server", () => {
 			"read",
 			"write",
 		]);
-		assert.deepEqual(await granted({ kind: "worker", session: "s1" }), ["read"]);
+		assert.deepEqual(await granted({ kind: "worker", session: "s1" }), ["doRead", "read"]);
 		await assert.rejects(granted({ kind: "person", id: ben, name: "Ben" }), /nothing given here/);
 		await assert.rejects(granted({ kind: "worker", session: "s2" }), /nothing given here/);
 		assert.deepEqual(t.unserved(), []);

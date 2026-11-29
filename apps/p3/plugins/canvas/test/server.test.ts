@@ -132,22 +132,22 @@ describe("who may do what on a board", () => {
 		const s1 = await n.workspace("s1");
 		const ann = await n.person("Ann", s1);
 		const board = await n.thingIn(s1);
-		assert.deepEqual(await n.granted(ann, s1, board), ["add", "remove"]);
-		assert.deepEqual(await n.granted(AGENT, s1, board), ["add", "remove"]);
+		assert.deepEqual(await n.granted(ann, s1, board), ["add", "draw", "remove"]);
+		assert.deepEqual(await n.granted(AGENT, s1, board), ["add", "draw", "remove"]);
 		await n.tick(s1, board, { kind: "person", person: ann.id }, "moderate", true);
-		assert.deepEqual(await n.granted(ann, s1, board), ["add", "clear", "remove", "removeAny"]);
+		assert.deepEqual(await n.granted(ann, s1, board), ["add", "clear", "draw", "moderate", "remove", "removeAny"]);
 		await refused(n.tick(s1, board, { kind: "agents" }, "moderate", true), "invalid");
 		await refused(n.granted({ kind: "worker", session: "s2" }, s1, board));
 		const dana = await n.things.createPerson({ name: "Dana", madeBy: BY }, context);
 		await refused(n.granted({ kind: "person", id: dana, name: "Dana" }, s1, board));
 	});
 
-	it("gives each tick alone its own members and flags", async () => {
+	it("gives each tick alone itself, the flag ticks it gives and their members", async () => {
 		const bo = await n.person("Bo");
 		const party: Party = { kind: "person", person: bo.id };
 		const alone: readonly (readonly [string, readonly string[]])[] = [
-			["draw", ["add", "remove"]],
-			["moderate", ["clear", "removeAny"]],
+			["draw", ["add", "draw", "remove"]],
+			["moderate", ["clear", "moderate", "removeAny"]],
 			["removeAny", ["removeAny"]],
 		];
 		for (const [tick, members] of alone) {
@@ -191,6 +191,8 @@ describe("who may do what on a board", () => {
 		assert.deepEqual(await n.granted({ kind: "person", id, name: "Olga" }, n.pi, board), [
 			"add",
 			"clear",
+			"draw",
+			"moderate",
 			"remove",
 			"removeAny",
 		]);
@@ -491,11 +493,11 @@ describe("a grant stored before Export went (ticks version 1)", () => {
 					context,
 					{ principal: { kind: "person", id: bo, name: "Bo" } },
 				);
-			assert.deepEqual(await granted(OlderKind.contract), ["add", "export", "remove"]);
+			assert.deepEqual(await granted(OlderKind.contract), ["add", "draw", "export", "remove"]);
 			await w.reload(PLUGIN, context, canvasServer);
 			await eventually(
 				() => granted(Canvas).catch(() => []),
-				(ticks) => ticks.join() === "add,remove",
+				(ticks) => ticks.join() === "add,draw,remove",
 				2000,
 			);
 		} finally {

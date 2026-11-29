@@ -268,7 +268,7 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		{ admit: grantBy((principal) => (isOwner(principal) ? ["rollups"] : isWorker(principal) ? ["list"] : [])) },
+		{ admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : isWorker(principal) ? ["worker"] : [])) },
 	);
 });
 

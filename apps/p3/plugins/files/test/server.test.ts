@@ -155,7 +155,12 @@ function deadline<T>(promise: Promise<T>, ms = 5000): Promise<T> {
 describe("Files and its ticks", () => {
 	it("is made in Pi once; Browse, as Who may gives it, gives what it names; people only", async () => {
 		const ann = await person("Ann");
-		assert.deepEqual(await holding(ann, pi, async (f) => [...f.granted].sort()), ["entries", "open", "search"]);
+		assert.deepEqual(await holding(ann, pi, async (f) => [...f.granted].sort()), [
+			"browse",
+			"entries",
+			"open",
+			"search",
+		]);
 		assert.equal(
 			await seeded(await t.host.get(OneThing, { kind: FilesKind.name }, context), context),
 			files,
@@ -218,7 +223,7 @@ describe("the owner, guests and the one thing (slice 1's rules)", () => {
 		await grant(pi, files, { kind: "everyone" }, ["browse"], false);
 		const olga: Person = { kind: "person", id, name: "Olga" };
 		assert.deepEqual(await holding(olga, pi, async (f) => [...f.granted].sort()), [
-			...[...FILES_BROWSES, ...FILES_EDITS].sort(),
+			...[...FILES_BROWSES, ...FILES_EDITS, "browse", "edit"].sort(),
 		]);
 	});
 
@@ -260,7 +265,7 @@ describe("the owner, guests and the one thing (slice 1's rules)", () => {
 			context,
 			{ principal: ann },
 		);
-		assert.deepEqual(granted, [...FILES_BROWSES].sort());
+		assert.deepEqual(granted, [...FILES_BROWSES, "browse"].sort());
 	});
 });
 
@@ -284,7 +289,7 @@ describe("where a call may reach", () => {
 		const leo = await person("Leo");
 		await grant(pi, machine, { kind: "person", person: leo.id }, [OPEN], false);
 		await holding(leo, pi, async (f, ctx) => {
-			assert.deepEqual([...f.granted].sort(), ["entries", "open", "search"]);
+			assert.deepEqual([...f.granted].sort(), ["browse", "entries", "open", "search"]);
 			await refused(f.entries!({ machine, path: root }, ctx), "forbidden", "notHere");
 			await refused(f.open!({ machine, path: join(root, "README.md") }, ctx), "forbidden", "notHere");
 		});

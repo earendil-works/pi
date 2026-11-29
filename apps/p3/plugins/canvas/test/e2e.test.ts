@@ -46,7 +46,7 @@ describe("the canvas end to end", () => {
 		const bens = await (await e.client(ben)).get(Canvas, board, context);
 		// Ben's page shows the shapes: it follows them for the whole test (ERNDL-1242: a `listOf` member runs while followed).
 		(await bens.shapes.watch(context)).start(async () => {});
-		assert.deepEqual([anns.name.value, [...anns.granted].sort()], ["Sketch", ["add", "remove"]]);
+		assert.deepEqual([anns.name.value, [...anns.granted].sort()], ["Sketch", ["add", "draw", "remove"]]);
 		assert.deepEqual([bens.name.value, bens.add, bens.granted.size], ["Sketch", undefined, 0]);
 		const seen: Motion[] = [];
 		await bens.motion.on(({ value }) => seen.push(value), context);

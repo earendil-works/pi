@@ -251,7 +251,7 @@ describe("the transcript plugin on a worker", () => {
 		await t.root(
 			async (ctx) => {
 				const held = await ctx.get(Transcript, { session: SESSION });
-				assert.deepEqual([...held.granted].sort(), ["send"]);
+				assert.deepEqual([...held.granted].sort(), ["send", "sender"]);
 				assert.equal(held.view, undefined);
 				assert.equal(held.entries, undefined);
 				assert.equal(await withGranted(held, "send")!.send({ text: "hi", requestId: "r2" }, ctx), null);

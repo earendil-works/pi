@@ -141,7 +141,7 @@ describe("sharing (fake provider)", () => {
 		const host = alice.host;
 		const list = await holdWith(host, Sessions, {}, "sessions");
 		const listed = await until(list.sessions, (value) => value !== undefined);
-		assert.deepEqual([...list.granted], ["sessions"]);
+		assert.deepEqual([...list.granted].sort(), ["guest", "sessions"]);
 		assert.deepEqual(
 			listed?.map((item) => item.id),
 			[session.id],
