@@ -62,20 +62,11 @@ export type Reading = FramedSource & {
  * Where a reader stands. `declared` until its attempt opens or arms it; `opening` while its attempt opens it before
  * going live (something follows it then) and it has no read yet: a move wakes the attempt; `reading` with a read open;
  * once armed (ERNDL-1242), `paused` while nothing follows it (no read, its arguments neither followed nor computed) and
- * `waiting` while something does and it cannot read yet (arguments without a value, or a target that failed: a move
- * tries again); `closed` with its attempt. Every state but `declared` and `closed` has its attempt's context.
+ * `waiting` while something does and it cannot read yet (arguments without a value, a provider not live, a target that
+ * failed: a move tries again); `closed` with its attempt. A tag alone: its context is a field, so a transition
+ * allocates nothing.
  */
-type ReaderState =
-	| { readonly kind: "declared" }
-	| { readonly kind: "opening"; readonly context: Context }
-	| { readonly kind: "reading"; readonly context: Context }
-	| { readonly kind: "paused"; readonly context: Context }
-	| { readonly kind: "waiting"; readonly context: Context }
-	| { readonly kind: "closed" };
-
-const DECLARED: ReaderState = { kind: "declared" };
-
-const CLOSED: ReaderState = { kind: "closed" };
+type ReaderState = "declared" | "opening" | "reading" | "paused" | "waiting" | "closed";
 
 /**
  * One reader of an attempt: opened before the attempt goes live when something follows it then, closed at its end. It
@@ -88,7 +79,9 @@ export class Reader implements Demand, GivenFollower {
 	readonly #reading: Reading;
 	/** Tells its attempt, waiting on it, that what it reads moved before it could read anything. */
 	readonly #wake: () => void;
-	#state: ReaderState = DECLARED;
+	#state: ReaderState = "declared";
+	/** Its attempt's (or admission's) context, from its first `open` or `arm`: its reads run under it. */
+	#context: Context | undefined;
 
 	constructor(given: GivenQuery, reading: Reading, wake: () => void) {
 		this.#given = given;
@@ -123,19 +116,18 @@ export class Reader implements Demand, GivenFollower {
 	 * value is ready, one that never read tries again, one whose run failed waits for its next good run.
 	 */
 	async open(context: Context): Promise<Opened> {
-		if (this.#state.kind === "declared") this.#begin(context);
-		const state = this.#state;
-		if (state.kind === "opening") {
+		if (this.#state === "declared") this.#begin(context);
+		if (this.#state === "opening") {
 			let target: NamedTarget;
 			try {
-				target = this.#given.target(state.context);
+				target = this.#given.target(context);
 			} catch (error) {
 				// Refused arguments and a throwing builder are the reader's own code (`invalid`, a plain error); a provider
 				// or arguments not ready yet are waited for.
 				return { kind: isOwnCode(error) ? "broken" : "waiting", error };
 			}
-			this.#state = { kind: "reading", context: state.context };
-			await this.#reading.read(target, state.context);
+			this.#state = "reading";
+			await this.#reading.read(target, context);
 		}
 		const source = this.#reading;
 		if (source.ready) return { kind: "ready" };
@@ -148,13 +140,13 @@ export class Reader implements Demand, GivenFollower {
 	 * follows its source, starting now if something does.
 	 */
 	arm(context: Context): void {
-		const state = this.#state;
-		if (state.kind === "declared") {
+		if (this.#state === "declared") {
+			this.#context = context;
 			this.#given.follow(this);
-			this.#state = { kind: "paused", context };
-		} else if (state.kind === "opening") {
+			this.#state = "paused";
+		} else if (this.#state === "opening") {
 			// Wanted, and nothing follows it any more (its attempt took it as done): it tries again when followed.
-			this.#state = { kind: "waiting", context: state.context };
+			this.#state = "waiting";
 		}
 		this.#reading.arm(this);
 	}
@@ -166,10 +158,9 @@ export class Reader implements Demand, GivenFollower {
 	 * value moves it, and it reads then.
 	 */
 	resume(): void {
-		const state = this.#state;
-		if (state.kind !== "paused") return;
+		if (this.#state !== "paused") return;
 		this.#given.demand();
-		this.#tryRead(state.context);
+		this.#tryRead();
 	}
 
 	/**
@@ -177,9 +168,8 @@ export class Reader implements Demand, GivenFollower {
 	 * or failure, its arguments are neither followed nor computed.
 	 */
 	pause(): void {
-		const state = this.#state;
-		if (state.kind !== "reading" && state.kind !== "waiting") return;
-		this.#state = { kind: "paused", context: state.context };
+		if (this.#state !== "reading" && this.#state !== "waiting") return;
+		this.#state = "paused";
 		this.#given.undemand();
 		this.#reading.pause();
 	}
@@ -187,42 +177,44 @@ export class Reader implements Demand, GivenFollower {
 	/** Its attempt ended: no commit runs its reads again, its member's reads throw `error`. */
 	close(error: Error): void {
 		const state = this.#state;
-		this.#state = CLOSED;
-		if (state.kind === "opening" || state.kind === "reading" || state.kind === "waiting") this.#given.undemand();
+		this.#state = "closed";
+		if (state === "opening" || state === "reading" || state === "waiting") this.#given.undemand();
 		this.#given.release();
 		this.#reading.detach(error);
 	}
 
 	/** It opens under `context`: it follows what it reads, and its arguments' source. */
 	#begin(context: Context): void {
+		this.#context = context;
 		this.#given.follow(this);
 		this.#given.demand();
-		this.#state = { kind: "opening", context };
+		this.#state = "opening";
 	}
 
 	/** Reads what its query targets once it can (its arguments have a value, its provider is live); else it waits. */
-	#tryRead(context: Context): void {
+	#tryRead(): void {
+		const context = this.#context!;
 		let target: NamedTarget | undefined;
 		try {
 			target = this.#given.targetOnceValued(context);
 		} catch (error) {
-			this.#state = { kind: "waiting", context };
+			this.#state = "waiting";
 			// A provider not live yet is waited for (its next live instance moves it); anything else fails its member.
 			if (!notReady(error)) this.#reading.fail(error, context);
 			return;
 		}
 		if (target === undefined) {
-			this.#state = { kind: "waiting", context };
+			this.#state = "waiting";
 			return;
 		}
-		this.#state = { kind: "reading", context };
+		this.#state = "reading";
 		// A failure of the run is the member's (a failed member); nothing awaits it.
 		void this.#reading.read(target, context);
 	}
 
 	/** What it reads stopped serving: reading, it keeps its last value until what it reads moves again. */
 	gone(): void {
-		if (this.#state.kind === "reading") this.#reading.retire();
+		if (this.#state === "reading") this.#reading.retire();
 	}
 
 	/**
@@ -234,22 +226,22 @@ export class Reader implements Demand, GivenFollower {
 	 * code), refused arguments and a builder that throws fail it.
 	 */
 	moved(): void {
-		const state = this.#state;
-		switch (state.kind) {
+		switch (this.#state) {
 			case "opening":
 				this.#wake();
 				return;
 			case "waiting":
-				this.#tryRead(state.context);
+				this.#tryRead();
 				return;
 			case "reading":
-				this.#reread(state.context);
+				this.#reread();
 				return;
 		}
 	}
 
 	/** Reading, it reads what its query targets now (`moved`). */
-	#reread(context: Context): void {
+	#reread(): void {
+		const context = this.#context!;
 		const resolved = this.#given.handle.resolve();
 		if (resolved.kind === "loading") {
 			this.#reading.retire();

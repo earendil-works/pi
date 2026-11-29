@@ -94,8 +94,27 @@ const SCANNED = 32;
 
 /** Whether two ascending lists of indexes are the same. */
 function sameIndexes(a: readonly number[], b: readonly number[]): boolean {
-	return a.length === b.length && a.every((index, at) => b[at] === index);
+	if (a.length !== b.length) return false;
+	// A loop, no closure: every hold asks it, most with two empty sets.
+	for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return false;
+	return true;
 }
+
+/**
+ * What a remote object's references follow (ERNDL-1242): how many follow each followed member now, by name (only
+ * members some reference follows have an entry); the followed members its provider was last told it follows (`hold.
+ * follows`, `follow`), as indexes, ascending, and that set's number (one more per set, 0 before the first); per
+ * followed member it was told, the number of the set that started it (the fence, design §22: a fresh start or a
+ * `bound` snapshot of the member made for an older set is not its); and whether a `follow` is queued (a microtask
+ * after the first change). One field per remote object, made by its first follow.
+ */
+type ConsumerFollows = {
+	readonly counts: Map<string, number>;
+	told: readonly number[];
+	n: number;
+	readonly startedAt: Map<string, number>;
+	telling: boolean;
+};
 
 /** The replica of state member `index` of binding `bound`; throws on one outside it (a protocol error of hold `id`). */
 function replicaAt(bound: Bound, id: number, index: number): Replica {
@@ -189,22 +208,8 @@ export class RemoteObject implements Target {
 	#firstHold: TelemetryCarrier | undefined;
 	/** How many times it was held (on the links of its path). */
 	#holds = 0;
-	/**
-	 * How many of its references follow each followed member now (ERNDL-1242), by name; made by the first follow. Only
-	 * members some reference follows have an entry.
-	 */
-	#follows: Map<string, number> | undefined;
-	/** The followed members its provider was last told it follows (`hold.follows`, `follow`), as indexes, ascending. */
-	#told: readonly number[] = NO_ITEMS;
-	/** The number of the follow set it sent last (`hold.follows`, `follow`): one more per set, 0 before the first. */
-	#followN = 0;
-	/**
-	 * Per followed member its provider was told it follows, the number of the set that started it (the fence, design
-	 * §22: a fresh start or a `bound` snapshot of the member made for an older set is not its); made by the first.
-	 */
-	#startedAt: Map<string, number> | undefined;
-	/** Set while a `follow` is queued (a microtask after the first change of its follows). */
-	#telling = false;
+	/** What its references follow (ERNDL-1242, `ConsumerFollows`); made by the first follow (most never follow). */
+	#follows: ConsumerFollows | undefined;
 
 	/**
 	 * Made for its first reference (its getter's `trigger`), on `path`; `unindex` takes it out of its path's sharing
@@ -309,7 +314,14 @@ export class RemoteObject implements Target {
 		const bound = this.#bound;
 		if (bound !== undefined && this.#bindings.size > 0) binding.joined(this.#unseen(bound));
 		this.#bindings.add(binding);
-		for (const member of binding.followedMembers()) this.memberFollowed(member, true);
+		this.#countFollows(binding, true);
+	}
+
+	/** Counts what `binding` follows (`followed`), or no longer: a binding joining it or leaving it. */
+	#countFollows(binding: Binding, followed: boolean): void {
+		const members = binding.followedMembers();
+		// Indexed: most bindings follow none, and a loop over the shared empty list allocates nothing.
+		for (let at = 0; at < members.length; at++) this.memberFollowed(members[at]!, followed);
 	}
 
 	/**
@@ -317,35 +329,35 @@ export class RemoteObject implements Target {
 	 * whole set a microtask later, when it changed (unfollowing and following again in one turn tells nothing).
 	 */
 	memberFollowed(member: string, followed: boolean): void {
-		this.#follows ??= new Map();
-		const count = (this.#follows.get(member) ?? 0) + (followed ? 1 : -1);
-		if (count === 0) this.#follows.delete(member);
-		else this.#follows.set(member, count);
-		if ((count === 1 && followed) || count === 0) this.#queueFollow();
+		this.#follows ??= { counts: new Map(), told: NO_ITEMS, n: 0, startedAt: new Map(), telling: false };
+		const follows = this.#follows;
+		const count = (follows.counts.get(member) ?? 0) + (followed ? 1 : -1);
+		if (count === 0) follows.counts.delete(member);
+		else follows.counts.set(member, count);
+		if ((count === 1 && followed) || count === 0) this.#queueFollow(follows);
 	}
 
 	/** Tells its provider its follows a microtask later, once however often they changed meanwhile. */
-	#queueFollow(): void {
-		if (this.#telling) return;
-		this.#telling = true;
+	#queueFollow(follows: ConsumerFollows): void {
+		if (follows.telling) return;
+		follows.telling = true;
 		queueMicrotask(() => {
-			this.#telling = false;
+			follows.telling = false;
 			const side = this.#side;
 			if (side === undefined) return;
-			const follows = this.#followsNow();
-			if (sameIndexes(follows, this.#told)) return;
-			this.#tell(follows);
-			side.follow(this.#holdId, follows, this.#followN);
+			const now = this.#followsNow(follows);
+			if (sameIndexes(now, follows.told)) return;
+			this.#tell(follows, now);
+			side.follow(this.#holdId, now, follows.n);
 		});
 	}
 
 	/** The followed members its references follow now, as indexes into its version's sorted state members, ascending. */
-	#followsNow(): readonly number[] {
-		const follows = this.#follows;
-		if (follows === undefined || follows.size === 0) return NO_ITEMS;
+	#followsNow(follows: ConsumerFollows): readonly number[] {
+		if (follows.counts.size === 0) return NO_ITEMS;
 		const names = sortedState(currentVersion(this.contract));
 		const indexes: number[] = [];
-		for (let index = 0; index < names.length; index++) if (follows.has(names[index]!)) indexes.push(index);
+		for (let index = 0; index < names.length; index++) if (follows.counts.has(names[index]!)) indexes.push(index);
 		return indexes;
 	}
 
@@ -354,19 +366,15 @@ export class RemoteObject implements Target {
 	 * set's number (its fresh start waits); a replica of a member it no longer follows lets go of its value (and drops
 	 * what still arrives for it).
 	 */
-	#tell(follows: readonly number[]): void {
-		const before = this.#told;
-		const n = ++this.#followN;
-		this.#told = follows;
+	#tell(follows: ConsumerFollows, now: readonly number[]): void {
+		const before = follows.told;
+		const n = ++follows.n;
+		follows.told = now;
 		const names = sortedState(currentVersion(this.contract));
-		for (const index of follows) {
-			if (before.includes(index)) continue;
-			this.#startedAt ??= new Map();
-			this.#startedAt.set(names[index]!, n);
-		}
-		const gone = before.filter((index) => !follows.includes(index));
+		for (const index of now) if (!before.includes(index)) follows.startedAt.set(names[index]!, n);
+		const gone = before.filter((index) => !now.includes(index));
 		if (gone.length === 0) return;
-		for (const index of gone) this.#startedAt!.delete(names[index]!);
+		for (const index of gone) follows.startedAt.delete(names[index]!);
 		const replicas = this.#bound?.replicas;
 		if (replicas === undefined) return;
 		this.#host.batch.within(() => {
@@ -379,10 +387,12 @@ export class RemoteObject implements Target {
 	 * references follow now when that changed (told from then on, the next number); `undefined` before it followed any.
 	 */
 	holdFollows(): FollowSet | undefined {
-		const follows = this.#followsNow();
-		if (!sameIndexes(follows, this.#told)) this.#tell(follows);
+		const follows = this.#follows;
+		if (follows === undefined) return undefined;
+		const now = this.#followsNow(follows);
+		if (!sameIndexes(now, follows.told)) this.#tell(follows, now);
 		// A message's lists are typed mutable; this one is never written.
-		return this.#followN === 0 ? undefined : { members: this.#told as number[], n: this.#followN };
+		return follows.n === 0 ? undefined : { members: follows.told as number[], n: follows.n };
 	}
 
 	/**
@@ -391,7 +401,7 @@ export class RemoteObject implements Target {
 	 * design §22's fence). A start a relay's re-hold made carries that hold's set, a later one.
 	 */
 	#startsAt(member: string, n: number): boolean {
-		const started = this.#startedAt?.get(member);
+		const started = this.#follows?.startedAt.get(member);
 		return started !== undefined && n >= started;
 	}
 
@@ -421,7 +431,7 @@ export class RemoteObject implements Target {
 	 */
 	unhold(binding: Binding): void {
 		if (!this.#bindings.delete(binding)) return;
-		for (const member of binding.followedMembers()) this.memberFollowed(member, false);
+		this.#countFollows(binding, false);
 		if (this.#bindings.size > 0) {
 			this.#side?.cancelCalls(this.#holdId, binding, this.label);
 			return;
@@ -659,7 +669,7 @@ export class RemoteObject implements Target {
 		}
 		unplaced.attach(own);
 		this.#bindings.delete(binding);
-		for (const member of binding.followedMembers()) this.memberFollowed(member, false);
+		this.#countFollows(binding, false);
 		binding.transfer(own);
 		if (this.#bindings.size === 0) this.#end(stackless({ code: "released", message: `${this.label}: released` }));
 		own.#place();

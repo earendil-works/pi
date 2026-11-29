@@ -15,13 +15,13 @@ export type DeriveSource = Source | Constant;
 export type DeriveInput = DeriveSource | NativeSource;
 
 /**
- * Where a derive stands. `dirty`: a source changed since the last compute (or there was none). A failed derive (its
- * compute threw) throws its error until a source it reads changes or is re-bound, then recomputes (self-healing, design
- * §11); a detached one (its object ended) throws its object's error for good.
+ * Where a derive stands. `dirty`: a source changed since the last compute (or there was none); `value`: computed. A
+ * failed derive (its compute threw) throws its error until a source it reads changes or is re-bound, then recomputes
+ * (self-healing, design §11); a detached one (its object ended) throws its object's error for good.
  */
 type DeriveState =
 	| { readonly kind: "dirty" }
-	| { readonly kind: "clean"; readonly value: JsonValue }
+	| { readonly kind: "value"; readonly value: JsonValue }
 	| { readonly kind: "failed"; readonly error: unknown }
 	/** A source has no value (`none`: nothing follows it yet, ERNDL-1242): no failure, nothing reported. */
 	| { readonly kind: "none"; readonly error: unknown }
@@ -72,7 +72,7 @@ export class Derive extends Source implements Dependent {
 
 	get value(): JsonValue {
 		const state = this.#state;
-		if (state.kind === "clean") return state.value;
+		if (state.kind === "value") return state.value;
 		if (state.kind === "dirty") return this.#recompute();
 		throw state.error;
 	}
@@ -83,13 +83,15 @@ export class Derive extends Source implements Dependent {
 	 */
 	start(): WatchStart {
 		try {
-			return { kind: "value", value: this.value };
+			void this.value;
 		} catch (error) {
 			const state = this.#state;
 			if (state.kind === "none") return state;
 			const last = state.kind === "failed" && this.#good !== NO_VALUE ? this.#good : undefined;
 			return { kind: "failed", error, last };
 		}
+		// Computed now: its state is its value, which is a start as it is (no object per start).
+		return this.#state as Extract<DeriveState, { readonly kind: "value" }>;
 	}
 
 	/**
@@ -127,7 +129,12 @@ export class Derive extends Source implements Dependent {
 
 	/** Followed (ERNDL-1242): it follows each JSON source it reads, so a paused reader behind it runs. */
 	protected override followed(): void {
-		for (const source of this.#sources) if (source instanceof Source) source.follow();
+		const sources = this.#sources;
+		// Indexed: an admission's decision is followed for every object, most of it over plain members.
+		for (let at = 0; at < sources.length; at++) {
+			const source = sources[at];
+			if (source instanceof Source) source.follow();
+		}
 	}
 
 	/**
@@ -135,7 +142,11 @@ export class Derive extends Source implements Dependent {
 	 * and of the last good value a watch opened while failed would start at.
 	 */
 	protected override unfollowed(): void {
-		for (const source of this.#sources) if (source instanceof Source) source.unfollow();
+		const sources = this.#sources;
+		for (let at = 0; at < sources.length; at++) {
+			const source = sources[at];
+			if (source instanceof Source) source.unfollow();
+		}
 		this.#good = NO_VALUE;
 	}
 
@@ -151,7 +162,7 @@ export class Derive extends Source implements Dependent {
 		const state = this.#state;
 		if (state.kind === "dirty" || state.kind === "detached") return;
 		if (this.watched && this.#framed === undefined) {
-			this.#framed = state.kind === "clean" ? state.value : state.kind === "failed" ? TOLD : NO_VALUE;
+			this.#framed = state.kind === "value" ? state.value : state.kind === "failed" ? TOLD : NO_VALUE;
 			this.batch.changed(this);
 		}
 		this.#state = DIRTY;
@@ -220,7 +231,7 @@ export class Derive extends Source implements Dependent {
 				throw error;
 			}
 			this.#failing = false;
-			this.#state = { kind: "clean", value };
+			this.#state = { kind: "value", value };
 			this.#good = value;
 			return value;
 		});

@@ -49,6 +49,7 @@ import {
 	jsonPart,
 	type Limits,
 	type Message,
+	NO_FOLLOW_SET,
 	NO_FRESH,
 	NO_RETIRED,
 	oversized,
@@ -132,8 +133,22 @@ const PENDING: HoldState = { kind: "pending" };
 
 const BINDING: HoldState = { kind: "binding" };
 
-/** A followed member that waits for no fresh start. */
-const NOT_FRESH = -1;
+/**
+ * What a hold's consumer follows (ERNDL-1242): the follow set it sent last, as its `hold` and `follow` messages name it
+ * (indexes into its version's sorted state members, and the set's number, echoed with the fresh starts it makes and in
+ * `bound`; kept across unbinds, rebinds and refusals); the followed members it names, checked against the hold's
+ * version once its object is known (wire input: an index naming no followed member is a protocol error there; its
+ * object counts them from its `hold` to its release); and its followed members waiting to be sent fresh, each with
+ * the number of the set that started it (made by the first). One field per hold; most share `NOTHING_FOLLOWED`.
+ */
+type HoldFollows = {
+	readonly set: FollowSet;
+	readonly names: readonly string[];
+	fresh: Map<Followed, number> | undefined;
+};
+
+/** A hold whose consumer follows nothing (set number 0): shared, never written. */
+const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, names: NO_ITEMS, fresh: undefined };
 
 /**
  * One hold served here: a reference to its object acting as its caller (the hold's principal). While pending, each
@@ -185,26 +200,16 @@ export class Hold implements Holder, UnboundRequest {
 	 * follow its instance then).
 	 */
 	#taps: readonly (readonly [EventNode, Tap])[] = NO_TAPS;
-	/**
-	 * The follow set its consumer sent last (ERNDL-1242), as its `hold` and `follow` messages name it: indexes into its
-	 * version's sorted state members, and the set's number (echoed with the fresh starts it makes and in `bound`). Kept
-	 * across unbinds, rebinds and refusals.
-	 */
-	#follows: FollowSet;
-	/**
-	 * The followed members it names, checked against the hold's version once its object is known (wire input: an index
-	 * naming no followed member is a protocol error there); its object counts them from its `hold` to its release.
-	 */
-	#followed: readonly string[] = NO_ITEMS;
-	/** How many followed members of its binding wait to be sent fresh (`Followed.fresh`): none on most holds. */
-	#freshCount = 0;
+	/** What its consumer follows (ERNDL-1242, `HoldFollows`): the shared `NOTHING_FOLLOWED` for most holds. */
+	#follows: HoldFollows;
 
 	constructor(id: number, provider: ProviderSide, caller: Caller, limits: Limits, follows: FollowSet) {
 		this.id = id;
 		this.#provider = provider;
 		this.caller = caller;
 		this.limits = limits;
-		this.#follows = follows;
+		this.#follows =
+			follows === NO_FOLLOW_SET ? NOTHING_FOLLOWED : { set: follows, names: NO_ITEMS, fresh: undefined };
 		provider.link.host.count("references", 1);
 		provider.link.host.metrics.upDownCounter("chord.holds.active").add(1);
 	}
@@ -317,7 +322,7 @@ export class Hold implements Holder, UnboundRequest {
 				// Counted where it is served: a relayed hold is not this host's reference.
 				this.drop();
 				// A message's lists are typed mutable; the hold's is never written.
-				const relayed = { ...request, follows: this.#follows };
+				const relayed = { ...request, follows: this.#follows.set };
 				new RelayedHold(this.id, this.#provider, relayed, this.caller, placed.path).start();
 				return;
 			}
@@ -344,12 +349,16 @@ export class Hold implements Holder, UnboundRequest {
 			return;
 		}
 		const { object } = served;
-		const followed = followedNames(versionAt(object.served.contract, request.version), this.#follows.members);
-		if (followed === undefined) {
-			this.#protocolError(`follows ${this.#follows.members.join(",")}`);
-			return;
+		const { set } = this.#follows;
+		// Most holds follow nothing: no version looked up.
+		if (set.members.length > 0) {
+			const names = followedNames(versionAt(object.served.contract, request.version), set.members);
+			if (names === undefined) {
+				this.#protocolError(`follows ${set.members.join(",")}`);
+				return;
+			}
+			this.#follows = { set, names, fresh: undefined };
 		}
-		this.#followed = followed;
 		// Its params as the text they parsed from (strict UTF-8): the same bytes on the wire when it is relayed or placed
 		// again, and owned, no view of the message they came in (which the link's buffers may hold). A copy of the bytes
 		// kept 232 B per hold for a few bytes of JSON. Its type name and fingerprint are its object's contract's strings
@@ -549,24 +558,29 @@ export class Hold implements Holder, UnboundRequest {
 			const member = names[index]!;
 			const followedMember = at.followed.has(member);
 			// A followed member its consumer does not follow is neither subscribed nor sent (ERNDL-1242).
-			if (followedMember && !this.#followed.includes(member)) continue;
+			if (followedMember && !this.#follows.names.includes(member)) continue;
 			const source = this.#sourceOf(object, member);
 			// A followed member is subscribed first: it has a value only while followed (a paused list runs again).
 			const followed = followedMember ? this.#follow(state, index, source) : undefined;
-			const start = startOf(source);
-			// None yet (a reader runs now): a followed member's first frame or failure goes as a fresh start; a plain
-			// one's is its failure for now (its hold waited for a member its version has plain to have an outcome).
-			if (start.kind === "none" && followed !== undefined) {
-				this.#markFresh(followed);
-				continue;
+			let value: JsonValue;
+			if (source instanceof Source) {
+				const start = source.start();
+				// None yet (a reader runs now): a followed member's first frame or failure goes as a fresh start; a plain
+				// one's is its failure for now (its hold waited for a member its version has plain to have an outcome).
+				if (start.kind === "none" && followed !== undefined) {
+					this.#markFresh(followed);
+					continue;
+				}
+				if (start.kind !== "value") {
+					// A failed member (a derive whose compute throws) is followed: it recovers with a root replacement.
+					failed.push({ member: index, error: wireError(start.error) });
+					if (followed === undefined) this.#follow(state, index, source);
+					continue;
+				}
+				value = start.value;
+			} else {
+				value = source.value;
 			}
-			if (start.kind !== "value") {
-				// A failed member (a derive whose compute throws) is followed: it recovers with a root replacement.
-				failed.push({ member: index, error: wireError(start.error) });
-				if (followed === undefined && source instanceof Source) this.#follow(state, index, source);
-				continue;
-			}
-			const { value } = start;
 			try {
 				members.push({ member: index, value: this.#provider.link.part(jsonPart(value), context) });
 			} catch (error) {
@@ -585,7 +599,7 @@ export class Hold implements Holder, UnboundRequest {
 		this.#retired = NO_RETIRED;
 		chordMetrics(context.telemetry.metrics).counter("chord.link.encodes").add(1);
 		const granted = grantIndexes(versionAt(contract, version), instance.granted);
-		return { hold: this.id, granted, members, failed, follows: this.#follows.n };
+		return { hold: this.id, granted, members, failed, follows: this.#follows.set.n };
 	}
 
 	/**
@@ -610,16 +624,21 @@ export class Hold implements Holder, UnboundRequest {
 	 * sent and its encoder. Before its object is known (unplaced, refused) its start checks the set.
 	 */
 	follow(members: readonly number[], n: number): void {
-		this.#follows = { members: members as number[], n };
+		// A message's lists are typed mutable; this one is never written.
+		const set = { members: members as number[], n };
+		const { fresh } = this.#follows;
 		const object = this.#object;
-		if (object === undefined) return;
+		if (object === undefined) {
+			this.#follows = { set, names: NO_ITEMS, fresh };
+			return;
+		}
 		const follows = followedNames(versionAt(object.served.contract, this.contract.version), members);
 		if (follows === undefined) {
 			this.#protocolError(`follows ${members.join(",")}`);
 			return;
 		}
-		const before = this.#followed;
-		this.#followed = follows;
+		const before = this.#follows.names;
+		this.#follows = { set, names: follows, fresh };
 		for (const member of before) if (!follows.includes(member)) object.memberFollowed(member, false);
 		for (const member of follows) if (!before.includes(member)) object.memberFollowed(member, true);
 		const state = this.#state;
@@ -635,13 +654,13 @@ export class Hold implements Holder, UnboundRequest {
 		const names = state.names.state;
 		for (const followed of state.followed) {
 			const member = names[followed.index]!;
-			if (at.followed.has(member) && !this.#followed.includes(member)) this.#stopFollowing(state, followed);
+			if (at.followed.has(member) && !this.#follows.names.includes(member)) this.#stopFollowing(state, followed);
 		}
 		const { link } = this.#provider;
 		link.host.batch.within(() => {
 			for (let index = 0; index < names.length; index++) {
 				const member = names[index]!;
-				if (!this.#followed.includes(member) || state.followed.some((followed) => followed.index === index))
+				if (!this.#follows.names.includes(member) || state.followed.some((followed) => followed.index === index))
 					continue;
 				this.#startFollowing(state, index, this.#sourceOf(object, member));
 			}
@@ -687,15 +706,19 @@ export class Hold implements Holder, UnboundRequest {
 		if (followed.source instanceof Source) followed.source.unsubscribe(followed);
 		state.followed = state.followed.filter((each) => each !== followed);
 		const { index } = followed;
-		if (followed.fresh !== NOT_FRESH) this.#freshCount--;
+		this.#follows.fresh?.delete(followed);
 		this.#memberHealed(index);
 		if (this.#retired.includes(index)) this.#retired = this.#retired.filter((each) => each !== index);
 	}
 
-	/** `followed` starts fresh, for the follow set applied last: the next entry that carries it says so. */
+	/**
+	 * `followed` starts fresh, for the follow set applied last: the next entry that carries it says so. Only a followed
+	 * member its consumer follows starts fresh, so the hold has follows of its own (never `NOTHING_FOLLOWED`).
+	 */
 	#markFresh(followed: Followed): void {
-		followed.fresh = this.#follows.n;
-		this.#freshCount++;
+		const follows = this.#follows;
+		follows.fresh ??= new Map();
+		follows.fresh.set(followed, follows.set.n);
 	}
 
 	/** The window is full: this batch's ops join the members' pending queues (raw, never mutated). */
@@ -786,14 +809,14 @@ export class Hold implements Holder, UnboundRequest {
 	/** Stops following every member of its binding `state`, and its event members. */
 	#unfollow(state: Bound): void {
 		unfollow(state);
-		// Cost only: a stale count would have each later entry look for fresh members its new binding has none of.
-		this.#freshCount = 0;
+		// The shared `NOTHING_FOLLOWED` never has fresh members: nothing is written to it.
+		if (this.#follows.fresh !== undefined) this.#follows.fresh = undefined;
 		this.#untap();
 	}
 
 	/** The followed members its consumer follows now (ERNDL-1242), as its object counts them. */
 	followedMembers(): readonly string[] {
-		return this.#followed;
+		return this.#follows.names;
 	}
 
 	/** Stops its event members (its state may still follow its instance). */
@@ -893,7 +916,8 @@ export class Hold implements Holder, UnboundRequest {
 		// A message's lists are its own (`Message` types them mutable): a fresh empty list, as before, or the hold's own
 		// list built by `appended`, handed off here and never written again (the hold starts from the shared one).
 		const failed = this.#failed.length === 0 ? [] : (this.#failed as FailedMember[]);
-		const fresh = this.#freshCount === 0 ? NO_FRESH : this.#takeFresh(members, failed);
+		const waiting = this.#follows.fresh;
+		const fresh = waiting === undefined || waiting.size === 0 ? NO_FRESH : this.#takeFresh(waiting, members, failed);
 		let retired = this.#retired;
 		this.#failed = NO_ITEMS;
 		this.#retired = NO_RETIRED;
@@ -913,16 +937,18 @@ export class Hold implements Holder, UnboundRequest {
 	 * The fresh members this entry carries (their ops or failure), each with the number of the follow set that started
 	 * it: listed, and fresh no more.
 	 */
-	#takeFresh(members: StateEntry["members"], failed: readonly FailedMember[]): readonly FreshMember[] {
+	#takeFresh(
+		waiting: Map<Followed, number>,
+		members: StateEntry["members"],
+		failed: readonly FailedMember[],
+	): readonly FreshMember[] {
 		const fresh: FreshMember[] = [];
-		for (const followed of (this.#state as Bound).followed) {
-			if (followed.fresh === NOT_FRESH) continue;
+		for (const [followed, n] of waiting) {
 			const { index } = followed;
 			if (!members.some(({ member }) => member === index) && !failed.some(({ member }) => member === index))
 				continue;
-			fresh.push({ member: index, n: followed.fresh });
-			followed.fresh = NOT_FRESH;
-			this.#freshCount--;
+			fresh.push({ member: index, n });
+			waiting.delete(followed);
 		}
 		return fresh.length === 0 ? NO_FRESH : fresh;
 	}
@@ -966,11 +992,6 @@ class Followed implements Subscriber {
 	readonly source: DeriveSource;
 	/** The ops waiting for a slot of the window, once some waited. */
 	pending: PendingOps | undefined;
-	/**
-	 * A followed member started after its binding's snapshot: the number of the follow set that started it, which the
-	 * entry that first carries it lists it with; `NOT_FRESH` otherwise.
-	 */
-	fresh = NOT_FRESH;
 	readonly #hold: Hold;
 	#encoder: Encoder | undefined;
 

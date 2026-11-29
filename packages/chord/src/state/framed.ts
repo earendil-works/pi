@@ -61,10 +61,11 @@ export abstract class FramedSource extends Source {
 	#ops: Op[] | undefined;
 	/** Set from a failure until the next value: a failure episode is reported once. */
 	#failing = false;
-	/** Who resumes and pauses it with its followers, once armed. */
-	#demand: Demand | undefined;
-	/** Set while a check of its followers is queued (`#queueCheck`). */
-	#checking = false;
+	/**
+	 * Who resumes and pauses it with its followers, once armed, and whether a check of its followers is queued
+	 * (`#queueCheck`); one field, made when armed (a source of an object without followed members never is).
+	 */
+	#demand: { readonly reader: Demand; checking: boolean } | undefined;
 
 	constructor(batch: Batch, owner: FramedOwner) {
 		super(batch);
@@ -112,31 +113,31 @@ export abstract class FramedSource extends Source {
 	 * else paused).
 	 */
 	arm(demand: Demand): void {
-		this.#demand = demand;
-		this.#queueCheck();
+		this.#demand = { reader: demand, checking: false };
+		this.#queueCheck(this.#demand);
 	}
 
 	protected override followed(): void {
-		if (this.#demand !== undefined) this.#queueCheck();
+		if (this.#demand !== undefined) this.#queueCheck(this.#demand);
 	}
 
 	protected override unfollowed(): void {
-		if (this.#demand !== undefined) this.#queueCheck();
+		if (this.#demand !== undefined) this.#queueCheck(this.#demand);
 	}
 
 	/**
 	 * A microtask later (outside the batch or delivery that changed its followers), it is resumed when something follows
 	 * it, else paused: unfollow and follow in one turn keep its read, one check however often it flips meanwhile.
 	 */
-	#queueCheck(): void {
-		if (this.#checking) return;
-		this.#checking = true;
+	#queueCheck(demand: { readonly reader: Demand; checking: boolean }): void {
+		if (demand.checking) return;
+		demand.checking = true;
 		queueMicrotask(() => {
-			this.#checking = false;
+			demand.checking = false;
 			if (this.#state.kind === "detached") return;
-			if (this.followers > 0) this.#demand!.resume();
+			if (this.followers > 0) demand.reader.resume();
 			// In a batch of its own: the derives and readers that read it are marked, and run their checks, there.
-			else this.batch.within(() => this.#demand!.pause(), BACKGROUND_CONTEXT);
+			else this.batch.within(() => demand.reader.pause(), BACKGROUND_CONTEXT);
 		});
 	}
 

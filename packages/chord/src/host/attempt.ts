@@ -424,6 +424,13 @@ type AttemptExtras = {
 	 * follows for them, so a read nothing follows any more is not waited for.
 	 */
 	demandDropped: PromiseWithResolvers<void> | undefined;
+	/**
+	 * What it follows for its life, from its member check on (`#followMembers`): its plain state members and the readers
+	 * not only followed members read; only a version with followed members has any (nothing pauses otherwise).
+	 */
+	lifeFollows: readonly Source[] | undefined;
+	/** The followed members its object's holders demand (`demand`), by name, while some are. */
+	demanded: Map<string, Source> | undefined;
 	/** Its registry reads, contributions, wake signals and writables, made by the first. */
 	registryDeclarations: RegistryDeclarations | undefined;
 	/** What its own event sources check (its seal) and count with, made by the first `self.events()`. */
@@ -480,13 +487,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * and then only while something follows each, `OwnLiveQuery`), detached at its end.
 	 */
 	#queries: readonly OwnLiveQuery[] = NO_ITEMS;
-	/**
-	 * What it follows for its life, from its member check on (`#followMembers`): its plain state members and the readers
-	 * not only followed members read; none for a version without followed members (nothing pauses there).
-	 */
-	#lifeFollows: readonly Source[] = NO_ITEMS;
-	/** The followed members its object's holders demand (`demand`), by name, while some are. */
-	#demanded: Map<string, Source> | undefined;
 	/** Its readers of named queries (`self.liveQuery`, `self.count`), opened once its dependencies are live. */
 	#readers: readonly Reader[] = NO_ITEMS;
 	/** References this attempt declared with `self.get` (params checked), bound during activation. */
@@ -1758,7 +1758,11 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** Whether it got a reference to a contract whose version has followed members. */
 	#getsFollowed(): boolean {
-		for (const { contract } of this.#references) if (currentVersion(contract).followed.size > 0) return true;
+		const references = this.#references;
+		// Indexed: asked by every attempt, most with no followed member to find.
+		for (let at = 0; at < references.length; at++) {
+			if (currentVersion(references[at]!.contract).followed.size > 0) return true;
+		}
 		return false;
 	}
 
@@ -1776,7 +1780,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			if (source instanceof Source && !followed.has(member)) follows.push(source);
 		}
 		for (const source of follows) source.follow();
-		this.#lifeFollows = follows;
+		this.#more().lifeFollows = follows;
 		const demand = this.#object.memberDemand;
 		if (demand !== undefined) for (const member of demand.members) this.demand(member, true);
 	}
@@ -1790,12 +1794,13 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const source = this.#members?.state.get(member);
 		// Before its member check (it asks its object's demand there), or a member its version has plain or lacks.
 		if (!(source instanceof Source) || !currentVersion(this.#object.served.contract).followed.has(member)) return;
+		const extras = this.#more();
 		if (followed) {
-			if (this.#demanded?.has(member) === true) return;
-			this.#demanded ??= new Map();
-			this.#demanded.set(member, source);
+			if (extras.demanded?.has(member) === true) return;
+			extras.demanded ??= new Map();
+			extras.demanded.set(member, source);
 			source.follow();
-		} else if (this.#demanded?.delete(member) === true) {
+		} else if (extras.demanded?.delete(member) === true) {
 			source.unfollow();
 			if (this.#isLive) return;
 			this.dependencyMoved();
@@ -1805,10 +1810,13 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/** At its end it lets go of what it followed (a document outlives the attempt). */
 	#unfollowMembers(): void {
-		for (const source of this.#lifeFollows) source.unfollow();
-		this.#lifeFollows = NO_ITEMS;
-		const demanded = this.#demanded;
-		this.#demanded = undefined;
+		const extras = this.#extras;
+		// Only an attempt of a version with followed members follows anything.
+		if (extras === undefined) return;
+		const { lifeFollows, demanded } = extras;
+		extras.lifeFollows = undefined;
+		extras.demanded = undefined;
+		if (lifeFollows !== undefined) for (const source of lifeFollows) source.unfollow();
 		if (demanded !== undefined) for (const source of demanded.values()) source.unfollow();
 	}
 
@@ -1827,8 +1835,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Opens `readers` (named queries something follows now: of them, those `waitedFor` gives at each check) and waits
-	 * until each has a value (slice 14 §3.2), after its
+	 * Opens `readers` (named queries something follows now; with followed members of its version, at each check those
+	 * something still follows) and waits until each has a value (slice 14 §3.2), after its
 	 * derives are attached (the ones computing arguments are computed here) and before the others are computed (they
 	 * may read a live query). A reader that cannot read yet, or whose first run failed, parks the attempt on it
 	 * (`loading`, or `failed { waiting }`): its next adoption or a move of what it reads checks again. Arguments its
@@ -1837,29 +1845,49 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 */
 	async #awaitReaders(
 		readers: readonly Reader[],
-		waitedFor: () => readonly Reader[],
+		followed: ReadonlySet<string>,
 		deadline: Deadline,
 	): Promise<NotLive | undefined> {
 		const label = `${this.#object.label}: a live query`;
 		// Follows a reader this attempt is parked on: its next adoption (a good run heals it) checks again.
 		const wake: Dependent = { invalidate: () => this.dependencyMoved(), sourceRetired: () => {} };
-		// A read its holders let go of meanwhile is not waited for: the check ends, and the next leaves that reader out.
-		const open = async (long: ParkedLong): Promise<Parking> => {
-			const dropped = Promise.withResolvers<void>();
-			this.#more().demandDropped = dropped;
-			try {
-				return await Promise.race([
-					openReaders(waitedFor(), wake, long, label, this.#opening),
-					dropped.promise.then(() => RECHECK),
-				]);
-			} finally {
-				this.#extras!.demandDropped = undefined;
-			}
-		};
+		const open =
+			followed.size === 0
+				? (long: ParkedLong) => openReaders(readers, wake, long, label, this.#opening)
+				: (long: ParkedLong) => this.#openFollowedReaders(readers, wake, long, label);
 		try {
 			return await this.#park(NO_ITEMS, open, deadline);
 		} finally {
 			for (const reader of readers) reader.source.dependents.delete(wake);
+		}
+	}
+
+	/**
+	 * One check of the readers something followed when its reader step began (a version with followed members): those
+	 * something still follows are opened; a read its holders let go of meanwhile is not waited for (the check ends, and
+	 * the next leaves that reader out).
+	 */
+	async #openFollowedReaders(
+		readers: readonly Reader[],
+		wake: Dependent,
+		long: ParkedLong,
+		label: string,
+	): Promise<Parking> {
+		const dropped = Promise.withResolvers<void>();
+		this.#more().demandDropped = dropped;
+		try {
+			return await Promise.race([
+				openReaders(
+					readers.filter((reader) => reader.source.followers > 0),
+					wake,
+					long,
+					label,
+					this.#opening,
+				),
+				dropped.promise.then(() => RECHECK),
+			]);
+		} finally {
+			this.#extras!.demandDropped = undefined;
 		}
 	}
 
@@ -1953,10 +1981,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// some, the readers something follows now are waited for while something still does (a holder that leaves
 			// while it activates takes its demand along).
 			const wanted = followed.size === 0 ? this.#readers : this.#wantedReaders();
-			const followedNow =
-				followed.size === 0 ? () => wanted : () => wanted.filter((reader) => reader.source.followers > 0);
 			if (wanted.length > 0) {
-				const reading = await this.#awaitReaders(wanted, followedNow, deadline);
+				const reading = await this.#awaitReaders(wanted, followed, deadline);
 				if (reading !== undefined) return reading;
 			}
 			// From now on each reads only while something follows it.
@@ -2115,6 +2141,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			endedEarly: undefined,
 			followWaitingFor: undefined,
 			demandDropped: undefined,
+			lifeFollows: undefined,
+			demanded: undefined,
 			registryDeclarations: undefined,
 			sourceOwner: undefined,
 			sources: undefined,
