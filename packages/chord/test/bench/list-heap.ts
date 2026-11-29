@@ -4,7 +4,8 @@
 // over `lists - 5` lists after a warm-up of 5; then the time of a message that moves the middle loaded child to the
 // top with all `lists` lists open (the write's own time: the store refreshes every list before the commit returns):
 // median, min and max of 1,000 after 100 warm ones, and messages per second. Without telemetry (no recorder). On a
-// SQLite `:memory:` store. Run A/B: copy this file into a worktree of the base and alternate.
+// SQLite `:memory:` store. A heap reading settles first: six GCs, 20 ms apart, so finalizers and pending callbacks run
+// (a measurement method, not a wait for an event). Run A/B: copy this file into a worktree of the base and alternate.
 // Run by hand from packages/chord (not in CI):
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/list-heap.ts [loaded] [lists]
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";

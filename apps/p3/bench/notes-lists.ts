@@ -11,6 +11,8 @@
 //   process), before the holders open the notebook, with their lists open at their depth (frames drained), and after
 //   the 90 writes; KiB, per holder and in all.
 // - `work`, with the recorder: the counted work per write (query runs, keyed lookups, rows read).
+// A heap reading, and the final wire count, settle first for 50 ms, so finalizers, pending callbacks and the link's
+// last messages run (a measurement method, not a wait for an event).
 // Run from apps/p3 with Node 26; for A/B, copy this file and the things plugin's test harness (`world.ts`,
 // `kind-server.ts`: the `recording` option) into a worktree of the base and run both, alternating:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/notes-lists.ts timing|memory|work [holders] [depth]
