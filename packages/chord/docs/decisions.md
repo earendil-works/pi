@@ -4139,9 +4139,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   reference's object has another live instance), `moved { members }` and `gone { members }`; a reader (its given
   query is the follower, no closure) takes only a change of its member. A facade's attempt follows the reference of
   each member it re-exposes (not per reader) and passes its source's changes on as changes of that member alone (so a
-  reader is told once per change, also with two members or two references over one store), told to its holders while
-  it is its object's instance (live or draining; a sealed one's late call would fail its readers `not
-  live yet`). A facade that ends (seal, failure, removal) releases its follows and tells `gone` for its members; its
+  reader is told once per change, also with two members or two references over one store), told to its holders. Its
+  follows end with the attempt (a sealed one tells nothing); a change a successor not yet live passes on finds the
+  readers' path not bound and they wait (D125: round 2's guard "told only while the attempt is its object's instance"
+  went with it, no case left that it changed). A facade that ends (seal, failure, removal) releases its follows and tells `gone` for its members; its
   readers retire as on a provider's retirement (a live query or count unsubscribes and keeps its value, a list closes
   its windows' queries, so a `more` in the gap is the successor's) and read through the successor's path when it is
   told. Cost: a facade's restart re-runs the reads its readers alone held, as a provider's restart does for direct

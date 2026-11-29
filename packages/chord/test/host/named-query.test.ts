@@ -1632,7 +1632,7 @@ describe("a facade: a path that stops serving (D115)", () => {
 });
 
 describe("a facade: an attempt that is not its object's instance", () => {
-	it("a facade's successor still opening is told nothing of the store's restart; its readers read once it is live", async () => {
+	it("the store restarts while a facade's successor still opens: its readers wait, then read once it is live", async () => {
 		const store = await memoryStore();
 		const errors: HostError[] = [];
 		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };

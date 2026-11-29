@@ -1795,9 +1795,9 @@ self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50
   members }`: these members stopped serving (the facade on their path ended). A reader takes only a change of its
   member. The facade's attempt follows the reference of each member it re-exposes (`host/query-facade.ts`, not per
   reader) and passes its source's changes on to its holders as changes of that member alone, so a reader is told once
-  per change, also with two members or two references over one store; it tells them only while it is its object's
-  instance (live, or a restart's old attempt that still drains and serves; one not yet or no longer serving tells
-  nobody). Chains compose: a facade over a facade is a holder of the inner one.
+  per change, also with two members or two references over one store (an ended attempt follows nothing; a successor
+  not yet live that passes a change on leaves its readers waiting for their path, below). Chains compose: a facade
+  over a facade is a holder of the inner one.
 - **When a facade ends** (its seal at a reload, after the drain's open part; its failure; its removal; the end of its
   object), its follows end and its holders are told `gone` for its re-exposed members. A reader that read through it
   retires its read, as a direct reader's read retires with its provider: a live query or count ends its subscription

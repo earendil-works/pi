@@ -70,7 +70,7 @@ import {
 	type Members,
 	type Method,
 } from "./members.ts";
-import { type MembersChange, NamedQueryHandle, OwnQuery, type QueriesOptions } from "./named-query.ts";
+import { NamedQueryHandle, OwnQuery, type QueriesOptions } from "./named-query.ts";
 import {
 	type CloseFailed,
 	drained,
@@ -1788,7 +1788,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			this.#members = members;
 			// Fed by their references from now on (the object's bindings tap them once it is live).
 			for (const node of members.events.values()) if (node instanceof ReexposedEvents) node.attach();
-			const facade = QueryFacade.of(members.queries, (change) => this.#queriesChanged(change));
+			// Told to its holders as they come: an attempt not yet live leaves its readers' path not bound (they wait, D125),
+			// and one that ended follows nothing (`#endFacade`).
+			const facade = QueryFacade.of(members.queries, (change) => this.#object.queriesChanged(change));
 			if (facade !== undefined) this.#more().facade = facade;
 			const declarations = this.#extras?.registryDeclarations;
 			if (declarations !== undefined) declarations.contributions = this.#resolveContributions(declarations);
@@ -1831,15 +1833,6 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			return this.#broken(error);
 		}
 		return this.#abandoned ?? { kind: "live" };
-	}
-
-	/**
-	 * Some named queries it re-exposes moved or stopped serving at their source (`QueryFacade`): its object's holders
-	 * are told while this attempt is its instance (live, or a restart's old attempt still serving); one that is not
-	 * yet or no longer serves no reader.
-	 */
-	#queriesChanged(change: MembersChange): void {
-		if (this.#object.instance === this) this.#object.queriesChanged(change);
 	}
 
 	/** Its declared contributions, as Chord follows them (its references are live now), by its plugin and type. */

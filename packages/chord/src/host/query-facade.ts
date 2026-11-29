@@ -1,10 +1,10 @@
 // A facade's named queries across its sources' instances (decision "A facade re-exposes a reference's named queries",
 // D115): what the attempt of an object that re-exposes references' `queries` members follows of them, so that only its
 // members whose source moved or stopped serving are told to its holders, each once per change of its source (one
-// follow per re-exposed member, not per reader); the facade's holders are told only while the attempt is its object's
-// instance. When the attempt ends its follows end and its holders learn that its re-exposed members stopped serving
-// (`gone`): their readers keep their last values until the successor's members are told (`moved`, or another instance
-// of the facade).
+// follow per re-exposed member, not per reader). When the attempt ends its follows end and its holders learn that its
+// re-exposed members stopped serving (`gone`): their readers keep their last values until the successor's members are
+// told (`moved`, or another instance of the facade). A change a successor not yet live passes on finds its readers'
+// path not bound: they wait (D125).
 
 import type { MembersChange, QueriesChange, QueriesImplementation, QueryFollower } from "./named-query.ts";
 import type { Binding } from "./reference.ts";
