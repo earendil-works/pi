@@ -24,7 +24,8 @@ import {
 	grantOf,
 	linked,
 	loaded,
-	NOTES_EDITOR,
+	NOTES_EDITS,
+	NOTES_GRANTED,
 	Notes,
 	PlacedNotes,
 	partValue,
@@ -1281,7 +1282,7 @@ forEachCodec(() => {
 			const hold = await parent!.next("hold");
 			expect(hold).toMatchObject({ type: PlacedNotes.name, address: { kind: "session", params: { id: "S2" } } });
 			expect(elsewhere.state.value).toEqual({ kind: "loading" });
-			expect(grantOf(await host.get(PlacedNotes, { session: "S1" }, context))).toEqual(NOTES_EDITOR);
+			expect(grantOf(await host.get(PlacedNotes, { session: "S1" }, context))).toEqual(NOTES_GRANTED);
 		});
 
 		it("sends a hold it cannot serve or route over the parent link, unparsed", async () => {
@@ -1826,7 +1827,7 @@ describe("the host's spans (slice 9)", () => {
 		const telemetry = new InMemoryTelemetryContext();
 		const { server, client } = await linked((h) => void serveNotes(h), { telemetry });
 		const notes = await client.get(Notes, { session: "S1" }, context);
-		assertGranted(notes, NOTES_EDITOR);
+		assertGranted(notes, NOTES_EDITS);
 		await notes.add({ text: "a" }, context);
 		await server.root(async (ctx) => (await ctx.get(Notes, { session: "S1" })).release(), context);
 		const counted = new Set(telemetry.getMetrics().map(({ name }) => name));

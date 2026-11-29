@@ -4,7 +4,6 @@ import {
 	arr,
 	bool,
 	evolve,
-	grantable,
 	hostKind,
 	int,
 	keyed,
@@ -1109,9 +1108,10 @@ describe("holds across a reload (slice 7b §6)", () => {
 			params: {},
 			hostAddress: () => Server(),
 			state: { label: str() },
-			methods: { bump: grantable(method(undefined, int())), ping: method(undefined, int()) },
+			methods: { bump: method(undefined, int()), ping: method(undefined, int()) },
+			ticks: { bumper: { gives: ["bump"] } },
 		});
-		/** `Two` whose admission grants `bump` (`a`) or nothing (`b`). */
+		/** `Two` whose admission grants `bumper`, which gives `bump` (`a`), or nothing (`b`). */
 		const serveTwo = (grant: "a" | "b", label: string) =>
 			defineFacet<TestPrincipal>((h) =>
 				h.serve(
@@ -1127,7 +1127,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 						};
 						return { label: constant(label), bump, ping };
 					},
-					{ admit: () => constant(grant === "a" ? allow({ granted: ["bump"] }) : allow({})) },
+					{ admit: () => constant(grant === "a" ? allow({ granted: ["bumper"] }) : allow({})) },
 				),
 			);
 		const server = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
@@ -1135,7 +1135,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 		const [a, b] = memoryLinkPair();
 		server.accept(a, { principal: { kind: "owner" }, codec: testCodec() }, context);
 		const peer = new RawPeer(b, { ack: false });
-		const A = wireNames(Two, ["bump"]);
+		const A = wireNames(Two, ["bumper"]);
 		await peer.next("hello");
 		hold(peer, 0, Two);
 		await peer.next("bound");
@@ -1148,7 +1148,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 					bump: async () => 0,
 					ping: async () => 7,
 				}),
-				{ admit: () => constant(allow({ granted: ["bump"] })) },
+				{ admit: () => constant(allow({ granted: ["bumper"] })) },
 			),
 		);
 		await server.reload([{ name: "@test/app", facet: changed }], context);
@@ -1749,11 +1749,12 @@ describe('calls in flight across a `loading` unbind (decision "Calls in flight s
 		params: {},
 		hostAddress: () => Server(),
 		state: { label: str() },
-		methods: { bump: grantable(method(undefined, int())), ping: method(undefined, int()) },
+		methods: { bump: method(undefined, int()), ping: method(undefined, int()) },
+		ticks: { bumper: { gives: ["bump"] } },
 	});
-	const KEPT = wireNames(Kept, ["bump"]);
+	const KEPT = wireNames(Kept, ["bumper"]);
 	/** The admission of a `Kept` that grants `bump`. */
-	const KEPT_ADMIT = { admit: () => constant(allow({ granted: ["bump"] })) } as const;
+	const KEPT_ADMIT = { admit: () => constant(allow({ granted: ["bumper"] })) } as const;
 	/** `Kept` v2: its label became an object, which v1 consumers are not mapped to (their version is dropped). */
 	const KeptV2 = evolve(Kept, (e) => e.state("label", obj({ text: str() })));
 	/** A local type whose factory throws (with params: no host-lifetime object): one needing it parks on its failure. */
@@ -1805,7 +1806,7 @@ describe('calls in flight across a `loading` unbind (decision "Calls in flight s
 					const label = constant(`v${code.n}`);
 					return { label, bump, ping };
 				},
-				{ admit: () => constant(code.grant === "b" ? allow({}) : allow({ granted: ["bump"] })) },
+				{ admit: () => constant(code.grant === "b" ? allow({}) : allow({ granted: ["bumper"] })) },
 			);
 		});
 	}
@@ -2106,7 +2107,8 @@ describe('calls in flight across a `loading` unbind (decision "Calls in flight s
 		await reload({ n: 2, grant: "b", ran });
 		expect((await peer.next("bound")).holds[0]!.granted).toEqual([]);
 		await reload({ n: 3, grant: "a", ran });
-		expect((await peer.next("bound")).holds[0]!.granted).toEqual([0]);
+		// `bump` and its tick `bumper`.
+		expect((await peer.next("bound")).holds[0]!.granted).toEqual([0, 1]);
 		// Sent before B was applied: index 0 is A's `bump`.
 		peer.send({ kind: "call", call: 0, hold: 0, method: 0 });
 		expect(partValue((await peer.next("result")).value!)).toBe(3);

@@ -1,7 +1,7 @@
 # host
 
 Hosts, facets, objects, natives and references: hosts serving `local` and `remote` types, with failures and retries,
-principals, grantable members and flags, links to children, to a parent and over routes to addressable hosts (with relays between
+principals, ticks and the members they give, links to children, to a parent and over routes to addressable hosts (with relays between
 them), the heartbeat, the `ctx` of method handlers, (slice 4b) revocation, cycles across hosts, presence,
 keep-alive counts, size limits per part and compression at the origin, (slice 5) routines and the objects' jobs
 (declared here, built in `jobs/`), (slice 6a) the host's store: tables, persisted documents and eager table
@@ -51,8 +51,8 @@ const facet = defineFacet<AppPrincipal>((host) => {     // a facet declares only
 	});
 	host.serve(NotesView, (_, _principal, _admitted, self) => {   // remote: one object per principal key
 		const store = self.get(Notes, {});
-		return { count: store.count, add: (args, ctx) => store.add(args, ctx) };   // `add` grantable: owners only
-	}, { admit: (_, principal) => constant(principal.kind === "guest" ? allow({}) : allow({ granted: ["add"] })) });
+		return { count: store.count, add: (args, ctx) => store.add(args, ctx) };   // `add` given by `write`: owners
+	}, { admit: (_, principal) => constant(principal.kind === "guest" ? allow({}) : allow({ granted: ["write"] })) });
 });
 
 const host = createHost<AppPrincipal>({
@@ -297,7 +297,7 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `live` meanwhile. A wait of old work that its own old attempt blocks fails at once with `unavailable/reload_cycle`.
   A root opened inside a method takes the method's `ctx` (`withoutAbortSignal(ctx)`), so its calls are old work too.
 - `host.hold(Type, params, ctx, { readyTimeout? })`: a reference at once (`Reference<C>`: its `granted` is empty and its
-  grantable members are all there until its first binding), which follows its object until released and never rejects: `loading`
+  given members are all there until its first binding), which follows its object until released and never rejects: `loading`
   while the object activates, retries or is parked on dependencies under way, while there is no parent link or it is
   down; `failed` while the object is failed and no attempt runs, or while nothing fits it (`waiting`: not served where
   it goes, another version; bound when a publication serves it) or its object is parked on a failed dependency;
@@ -473,9 +473,9 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   members are JSON watchables (document handles, derives, reference members, constants), methods `(args, ctx) =>
   Promise<result>`, or `(ctx) => Promise<result>` for a method without arguments (the reference omits them too:
   `notes.clear(ctx)`). A remote factory `(params, principal, self)` (`(params, principal, admitted, self)` with an
-  admission) gets the principal its object is for and returns every member, a grantable state or event member as a
-  builder `() => …`, called right after the factory only if granted; a grantable method is exposed only if granted
-  (slice 15 §1.3).
+  admission) gets the principal its object is for and returns every member, a state or event member a tick gives as a
+  builder `() => …`, called right after the factory only if granted; a given method is exposed only if granted
+  (slice 15 §1.3, D149).
 - **Routines** (§14): `self.on(source, fn)` and `self.onLive(fn)` start right after the object went live, in the same
   turn (a method call admitted in that turn may run before the first `on` call), and stop when it ends: their ctx is
   aborted with the end's error and the drain waits for their running calls (each admitted before its handler runs: a
@@ -517,9 +517,10 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   last reference gone or a failed attempt; close: `host.close`; reload: slice 7) and a context aborted at its
   `closeTimeout`. Throw `broken(error)` from an open when retrying is pointless.
 - A reference has the contract's members, `state`, `retry()` and `release()`. A remote reference has its plain members,
-  its grantable ones while its binding granted them (optional in the types) and
-  `granted` (the names given at its version by the last binding it saw live, kept while it loads, waits or fails,
-  emptied by a denial; every grantable member is there until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
+  the ones its ticks give while its binding granted them (optional in the types) and
+  `granted` (the ticks and the members they give at its version by the last binding it saw live: an older consumer's
+  ticks read back through the history, `Target.grantedFor`; kept while it loads, waits or fails, emptied by a denial;
+  every given member is there until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
 - `ref.state` (a `NativeWatchable<RefState>`, made on first access): `{ kind: "loading" } | { kind: "live" } | { kind:
   "failed"; cause; retryAt }` (`retryAt`: when the object's backoff window ends, `undefined` for a `broken` or
   `waiting` cause) `|
@@ -631,7 +632,7 @@ Rules:
   (each up to its `closeTimeout`; a throw never stops the others), the documents (readable until then) dropped, the
   derives detached, the references released, every watch on its members ended (`ended`). A new instance or attempt
   for the identity starts only after that; gets wait.
-- Calls check the method against the binding first (`forbidden` for a grantable one not granted, else
+- Calls check the method against the binding first (`forbidden` for a given one not granted, else
   `invalid/member`), then the arguments against the provider's
   current version (`invalid/member`, `invalid/args`); on one host arguments and results pass by reference.
 - **Release** rejects the calls made through the reference with `released` and aborts their handlers' contexts, on one
@@ -663,7 +664,7 @@ references, calls, lifetimes), `02-documents.ts` (singleton and keyed documents,
 listener, retire, cancellation, release), `05-errors.ts` (invalid arguments and params, unknown members, contract mismatch, released references,
 cycles, throwing factories), `06-natives.ts` (opening in order, `not_ready`, close reasons, throwing and slow closes),
 `07-failures.ts` (transient and broken failures, backoff, dependency recovery, `readyTimeout`, the start barrier),
-`08-remote.ts` (two hosts, grantable members per principal over a shared store, replicas), `09-calls.ts` (calls over a link,
+`08-remote.ts` (two hosts, a tick's members per principal over a shared store, replicas), `09-calls.ts` (calls over a link,
 bytes, errors, `ctx.principal`, cancellation, release), `10-drops.ts` (a hold before any link, `ref.state`, parked
 calls, a drop and the re-hold), `11-linger-and-retry.ts` (`linger`, failed references, `ref.retry()`),
 `12-routes.ts` (addresses, host addresses, a route to an in-process worker, a guest's `ctx.get` through it),

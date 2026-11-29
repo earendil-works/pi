@@ -1,16 +1,16 @@
-// Grantable members and flags (slice 15 §1): one shape for every caller. A remote contract marks the members only
-// some callers may have `grantable(...)` (state, events and methods alike) and declares rights that are no member as
-// `flags`. The type's admission reads who the caller is and allows with `granted`, the names it gets; the factory
-// returns every member, its grantable state and events as builders Chord calls only if granted, and nothing of a
-// member nobody was granted is built or sent. A reference has the plain members always, the grantable ones while
-// granted, and `granted`. When the caller's role changes, its object is rebuilt and the same reference rebinds.
+// Ticks (slice 15 §1, D149): one shape for every caller. A remote contract declares `ticks`, what an admission may
+// grant: each gives members (state, events and methods alike) and other ticks, or nothing (a tick of its own, a right
+// that is no call on the object). A member some tick gives is there for a caller only if a granted tick gives it; a
+// member no tick gives is there for everyone admitted. The type's admission reads who the caller is and allows with
+// `granted`, the ticks it gets; Chord adds the ticks they give and the members those give. The factory returns every
+// member, the given state and events as builders Chord calls only if granted, and nothing of a member nobody was
+// granted is built or sent. A reference has the plain members always, the given ones while granted, and `granted`
+// (ticks and members). When the caller's role changes, its object is rebuilt and the same reference rebinds.
 // Run from packages/chord:
-//   node --conditions=source --experimental-strip-types test/examples/77-grantable.ts
+//   node --conditions=source --experimental-strip-types test/examples/77-ticks.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import {
 	arr,
-	type GrantableName,
-	grantable,
 	hostKind,
 	int,
 	local,
@@ -20,6 +20,7 @@ import {
 	oneOf,
 	remote,
 	str,
+	type TickName,
 } from "../../src/contracts/index.ts";
 import { allow, createHost, defineFacet, deny } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -34,34 +35,42 @@ const Server = hostKind("server");
 const Shape = obj({ id: str(), kind: oneOf("stroke", "rect", "text") });
 const Change = obj({ seq: int(), what: oneOf("added", "cleared"), by: str() });
 
-// The plugin's messages (its `messages.ts`): what its UI shows, a flag's label too.
-const messages = defineMessages("example.canvas", { en: { flagExport: "Export as image" } });
+// The plugin's messages (its `messages.ts`): what its UI shows, the ticks' labels too.
+const messages = defineMessages("example.canvas", {
+	en: { tickDraw: "Draw", tickExport: "Export as image", tickModerate: "Moderate" },
+});
 
-// 1. One shape for everyone: `shapes` and `report` for every admitted caller; drawers may add and clear, moderators also
-//    see the history and hear reports as they come in. `export` is a right that is no call on the object.
+// 1. One shape for everyone: `shapes` and `report` for every admitted caller. `draw` gives adding and clearing;
+//    `export` is a right that is no call on the object; `moderate` gives the history and the reports, and `draw` and
+//    `export` with them.
 const Canvas = remote("example.canvas", {
 	version: 1,
 	params: { canvas: str() },
 	hostAddress: () => Server(),
-	state: { shapes: arr(Shape), history: grantable(arr(Change)) },
-	events: { reported: grantable(obj({ shape: str(), by: str() })) },
+	state: { shapes: arr(Shape), history: arr(Change) },
+	events: { reported: obj({ shape: str(), by: str() }) },
 	methods: {
 		report: method(obj({ shape: str() })),
-		add: grantable(method(Shape)),
-		clear: grantable(method()),
+		add: method(Shape),
+		clear: method(),
 	},
-	// A flag's label is a message of the plugin's catalog (`messages.ts`; a contract file may import it), which the
-	// access UI renders in the viewer's language.
-	flags: { export: messages.message("flagExport") },
+	// A tick's label is a message of the plugin's catalog (`messages.ts`; a contract file may import it), which the
+	// access UI renders in the viewer's language; `gives` is checked against the members and ticks (a typo does not
+	// compile).
+	ticks: {
+		draw: { label: messages.message("tickDraw"), gives: ["add", "clear"] },
+		export: { label: messages.message("tickExport") },
+		moderate: { label: messages.message("tickModerate"), gives: ["history", "reported", "draw", "export"] },
+	},
 });
 
-// What each role gets: names of the contract's grantable members and flags (a typo does not compile).
+// What each role gets: ticks of the contract (a typo does not compile).
 type Role = "viewer" | "drawer" | "moderator";
 const GRANTS = {
 	viewer: [],
-	drawer: ["add", "clear", "export"],
-	moderator: ["add", "clear", "export", "history", "reported"],
-} satisfies Record<Role, GrantableName<typeof Canvas>[]>;
+	drawer: ["draw", "export"],
+	moderator: ["moderate"],
+} satisfies Record<Role, TickName<typeof Canvas>[]>;
 
 // The roles, on the server: who has which role on which canvas (a store an admission reads).
 const Roles = local("example.canvas-roles", {
@@ -162,8 +171,8 @@ server.accept(a, { principal: { kind: "person", id: "ada" } }, context);
 page.connect(b, { principal: { kind: "server" } }, context);
 const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-// 3. Ada is a drawer: she has `add` and `clear` and the flag `export`, not `history` nor `reported`. Their builder was
-//    never called for her, and nothing of them crossed the link.
+// 3. Ada is a drawer: she has `draw` (so `add` and `clear`) and `export`, not `history` nor `reported`. Their builder
+//    was never called for her, and nothing of them crossed the link.
 const canvas = await page.get(Canvas, { canvas: "sketch" }, context);
 await canvas.add?.({ id: "s1", kind: "stroke" }, context);
 await settled();
@@ -171,10 +180,11 @@ console.log("3. ada granted:", [...canvas.granted], "| shapes:", canvas.shapes.v
 console.log("   history:", canvas.history, "| reported:", canvas.reported, "| builds of history:", historyBuilt);
 console.log("   may export:", canvas.granted.has("export"));
 
-// 4. Code asks for the right it needs: TypeScript makes it check a grantable member before it calls it.
+// 4. Code asks for the right it needs: TypeScript makes it check a given member before it calls it.
 if (canvas.clear !== undefined) console.log("   ada may clear");
 
-// 5. Ada becomes a moderator: her object is rebuilt with `history` and `reported`, the same reference rebinds.
+// 5. Ada becomes a moderator: `moderate` grants `draw` and `export` too; her object is rebuilt with `history` and
+//    `reported`, the same reference rebinds.
 const roles = await server.get(Roles, {}, context);
 await roles.set({ person: "ada", role: "moderator" }, context);
 await settled();

@@ -1,7 +1,7 @@
 // Admission (slice 14 §2): the decision made about a caller before anything is built or started. A remote type's
 // provider declares it with `admit`, run first in every attempt: it reads data about the caller (references with keyed
 // pins, registries, derives, live queries) and returns a watchable of `allow(value)` or `deny(reason)`; the factory is
-// handed the value, whose `granted` names the grantable members and flags the caller gets (slice 15 §1.2). A route asks
+// handed the value, whose `granted` names the ticks the caller gets (D149: with the ticks and members they give). A route asks
 // the same way before it resolves or forwards a hold. This file has the app's types and one `Decision`: what one
 // `admit` declared, what it says now, and the watch its owner follows it with. What follows from a decision is its
 // owner's: an attempt parks, goes on or is sealed (`attempt.ts`, `object.ts`), a route holds back, forwards or releases
@@ -9,7 +9,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { AllowedOf, Contract, NamedQuery, ParamsOf } from "../contracts/index.ts";
-import { isMessageData, NO_GRANTS } from "../contracts/internal.ts";
+import { isMessageData, NO_GRANTS, type VersionData } from "../contracts/internal.ts";
 import { ChordError, forbidden, type MessageData, type Principal } from "../data/index.ts";
 import { asChordError, checkParams, sameJson, stackless, waitingFor } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
@@ -98,18 +98,18 @@ export type DecisionOwner = {
 	/** The object whose attempt it admits (its references' dependent: cycles, the start barrier); none for a route. */
 	readonly dependent: ChordObject | undefined;
 	/**
-	 * An object's: the names its contract lets an admission grant (grantable members and flags, slice 15 §1.2), against
-	 * which an allowed value is read; none for a route, whose value is passed on as it is.
+	 * An object's: its contract's current version, whose ticks an allowed value's `granted` names (D149); none for a
+	 * route, whose value is passed on as it is.
 	 */
-	readonly grants: readonly string[] | undefined;
+	readonly version: VersionData | undefined;
 	/** Something it reads changed (a source's state, the decision's value, in that change's batch): check it again. */
 	moved(): void;
 };
 
 /**
- * Allows the caller: `value` is what the factory is handed about it, plain JSON: the names in `granted` (the grantable
- * members and flags the caller gets, slice 15 §1.2) and the data the contract's `admission` schema describes (never
- * validated). Small and rarely changing (a role): another value rebuilds the caller's object. Plain data, immutable
+ * Allows the caller: `value` is what the factory is handed about it, plain JSON: the ticks in `granted` (D149: the
+ * factory gets them with the ticks they give and the members those give) and the data the contract's `admission`
+ * schema describes (never validated). Small and rarely changing (a role): another value rebuilds the caller's object. Plain data, immutable
  * once returned: Chord keeps the value itself (no copy) and compares a later one with it, so a value changed in place
  * and returned again is the decision it was.
  */
@@ -447,13 +447,13 @@ export class Decision implements AdmitSelf, Dependent, RegistryWaiter {
 			message?: unknown;
 		};
 		if (kind === "allow" && value !== undefined) {
-			const { grants } = this.#owner;
-			// A route's value goes on as it is; an object's is read against its contract's grants.
-			if (grants === undefined) {
+			const { version } = this.#owner;
+			// A route's value goes on as it is; an object's is read against its contract's ticks.
+			if (version === undefined) {
 				countWalk(context);
 				return this.#allowRoute(decision, value);
 			}
-			return this.#allowObject(decision, value, grants, label, context);
+			return this.#allowObject(decision, value, version, label, context);
 		}
 		if (kind === "deny" && typeof reason === "string") {
 			if (message !== undefined && !isMessageData(message)) {
@@ -468,63 +468,71 @@ export class Decision implements AdmitSelf, Dependent, RegistryWaiter {
 	}
 
 	/**
-	 * An object's allowed value: an object whose `granted` is none or a list of the contract's grants (else it breaks
-	 * and counts no walk), compared with the value the last allow was read from: the names against its ones (in any
-	 * order, repeated or not), the other fields field by field. An equal read is that decision, kept as read from this
-	 * value from now on, and allocates nothing; any other makes the new one.
+	 * An object's allowed value: an object whose `granted` is none or a list of the version's ticks (else it breaks and
+	 * counts no walk), compared with the value the last allow was read from, the other fields field by field. Its ticks
+	 * count by their closure (the ticks they give included: `["moderate"]` is `["moderate", "export"]` when moderate gives
+	 * export, D153 Q8): up to 60 ticks as bits, so an equal read compares two numbers; a larger contract compares the
+	 * listed ticks (sorted, once each) with the last read's first, and only another listing is expanded to its closure.
+	 * An equal read is that decision, kept as read from this value from now on; any other makes the new one.
 	 */
-	#allowObject(
-		decision: unknown,
-		value: JsonValue,
-		grants: readonly string[],
-		label: string,
-		context: Context,
-	): Verdict {
+	#allowObject(decision: unknown, value: JsonValue, version: VersionData, label: string, context: Context): Verdict {
 		if (typeof value !== "object" || value === null || Array.isArray(value)) {
 			return brokenRead("its admission's value is an object (allow({ granted, ...data }))", label);
 		}
 		const listed = value.granted;
-		// The names as bits of their grants' indexes (a contract of up to 60 grants): repeated names and their order do
-		// not count, an equal read compares two numbers.
+		const ticks = version.tickNames;
+		const isWide = ticks.length > 2 * BITS;
+		// The closure as bits of its ticks' indexes (a contract of up to 60 ticks): repeated names, their order and
+		// ticks another listed one gives do not count.
 		let low = 0;
 		let high = 0;
+		let names: readonly string[] = NO_ITEMS;
 		if (listed !== undefined) {
-			if (!Array.isArray(listed)) return brokenRead("its admission's granted is a list of names", label);
-			// The table only for a listed name: a version whose decisions grant none never makes its index (115 KB at
-			// 4,096 flags).
+			if (!Array.isArray(listed)) return brokenRead("its admission's granted is a list of tick names", label);
+			// The table only for a listed name: a version whose decisions grant none never makes its index.
 			if (listed.length > 0) {
-				const { indexes } = grantTable(grants);
+				const table = grantTable(version);
 				// Indexed: a for-of allocates an iterator per list.
 				for (let index = 0; index < listed.length; index++) {
 					const name = listed[index];
-					const at = typeof name === "string" ? indexes.get(name) : undefined;
+					const at = typeof name === "string" ? table.indexes.get(name) : undefined;
 					if (at === undefined) {
-						return brokenRead(
-							`its admission granted ${JSON.stringify(name)}: no grantable member or flag of its contract`,
-							label,
-						);
+						return brokenRead(`its admission granted ${JSON.stringify(name)}: no tick of its contract`, label);
 					}
-					if (at < BITS) low |= 1 << at;
-					else high |= 1 << (at - BITS);
+					if (isWide) continue;
+					low |= table.low[at]!;
+					high |= table.high[at]!;
 				}
+				// A larger contract: the listed names, sorted and once each, as main compared them (decision 6).
+				if (isWide) names = [...new Set(listed as string[])].sort();
 			}
 		}
 		countWalk(context);
 		const last = this.#decided?.kind === "allow" ? this.#decided : undefined;
-		// A larger contract: its names sorted, without duplicates, compared with the last allow's.
-		const sorted =
-			grants.length <= 2 * BITS || listed === undefined ? undefined : [...new Set(listed as string[])].sort();
 		const sameNames =
-			sorted === undefined
-				? last?.low === low && last.high === high
-				: last !== undefined && sameList(sorted, namesOf(last.verdict.granted));
-		if (last !== undefined && sameNames && sameJson(last.value, value, "granted"))
-			return readAgain(last, decision, value);
-		const names = sorted ?? namesOfBits(grants, low, high);
+			last !== undefined && (isWide ? sameList(names, last.listed) : last.low === low && last.high === high);
+		if (sameNames && sameJson(last.value, value, "granted")) return readAgain(last, decision, value);
+		let granted: ReadonlySet<string>;
+		// The same names with other data: the last granted set, nothing expanded or looked up again.
+		if (sameNames) granted = last.verdict.granted;
+		else {
+			const closure = !isWide
+				? namesOfBits(ticks, low, high)
+				: names.length === 0
+					? NO_ITEMS
+					: closureOf(version, names);
+			if (isWide && last !== undefined && sameList(closure, namesOf(last.verdict.granted))) {
+				// A larger contract's other listing of the same closure: that decision with the same data (D153 Q8).
+				if (sameJson(last.value, value, "granted")) {
+					last.listed = names;
+					return readAgain(last, decision, value);
+				}
+				granted = last.verdict.granted;
+			} else granted = closure.length === 0 ? NO_GRANTS : grantedSet(version, closure);
+		}
 		const { granted: _, ...data } = value;
-		const granted = names.length === 0 ? NO_GRANTS : grantedSet(grants, names);
 		const verdict: Allowed = { kind: "allow", value: { ...data, granted } as AdmittedValue, granted };
-		this.#decided = { kind: "allow", verdict, decision, value, low, high };
+		this.#decided = { kind: "allow", verdict, decision, value, low, high, listed: names };
 		return verdict;
 	}
 
@@ -533,7 +541,7 @@ export class Decision implements AdmitSelf, Dependent, RegistryWaiter {
 		const last = this.#decided?.kind === "allow" ? this.#decided : undefined;
 		if (last !== undefined && sameJson(last.value, value)) return readAgain(last, decision, value);
 		const verdict: Allowed = { kind: "allow", value, granted: NO_GRANTS };
-		this.#decided = { kind: "allow", verdict, decision, value, low: 0, high: 0 };
+		this.#decided = { kind: "allow", verdict, decision, value, low: 0, high: 0, listed: NO_ITEMS };
 		return verdict;
 	}
 
@@ -569,13 +577,21 @@ function brokenRead(message: string, label: string): Extract<Verdict, { readonly
 /** The bits of one word of a decision's names: small integers in every tier of V8 (a 31st bit is not). */
 const BITS = 30;
 
-/** The names whose grant indexes `low` and `high` have, in the grants' order (sorted, `fingerprint.ts`). */
-function namesOfBits(grants: readonly string[], low: number, high: number): readonly string[] {
+/** The closure of `listed` (ticks of `version`): every tick they grant, sorted, once each (a larger contract's read). */
+function closureOf(version: VersionData, listed: readonly string[]): readonly string[] {
+	const { indexes } = grantTable(version);
+	const ticks = new Set<string>();
+	for (const name of listed) for (const tick of version.ticks[indexes.get(name)!]!.closure) ticks.add(tick);
+	return [...ticks].sort();
+}
+
+/** The ticks whose indexes `low` and `high` have, in the ticks' order (sorted, `fingerprint.ts`). */
+function namesOfBits(ticks: readonly string[], low: number, high: number): readonly string[] {
 	if (low === 0 && high === 0) return NO_ITEMS;
 	const names: string[] = [];
-	for (let at = 0; at < grants.length; at++) {
+	for (let at = 0; at < ticks.length; at++) {
 		const seen = at < BITS ? low & (1 << at) : high & (1 << (at - BITS));
-		if (seen !== 0) names.push(grants[at]!);
+		if (seen !== 0) names.push(ticks[at]!);
 	}
 	return names;
 }
@@ -594,8 +610,8 @@ function countWalk(context: Context): void {
 
 /**
  * The last allow a decision read: its verdict, the decision object and value it was read from (the latest of equal
- * ones: an earlier object is not kept; values are immutable by convention) and its names as bits of their grants'
- * indexes (a contract of up to 60 grants; none for a route).
+ * ones: an earlier object is not kept; values are immutable by convention), its closure as bits of its ticks'
+ * indexes (a contract of up to 60 ticks; none for a route or a larger contract) and a larger contract's listed ticks.
  */
 type DecidedAllow = {
 	readonly kind: "allow";
@@ -604,6 +620,11 @@ type DecidedAllow = {
 	value: JsonValue;
 	readonly low: number;
 	readonly high: number;
+	/**
+	 * A larger contract's listed ticks, sorted and once each (none otherwise): what its next read compares first. Chord's
+	 * own copy (never the value's list), replaced when another listing reads as the same closure.
+	 */
+	listed: readonly string[];
 };
 
 /** An equal read of `decision` and `value`: `last`'s verdict, kept as read from them. */
@@ -620,17 +641,17 @@ type Decided =
 	| { readonly kind: "released"; readonly verdict: Allowed | Denied };
 
 /**
- * The set of `names` (sorted, without duplicates, not empty, of the contract whose grantable names are `grants`): one
- * per version and set of names while any decision has it, shared by every decision that grants them (a thousand
- * callers granted the same names keep one set). Found by a hash of the names' indexes and compared name by name (no
- * key made per lookup). Held weakly: a set goes with the last decision that granted it, its entry right after, and
- * all of a version's with its contract.
+ * The granted set of the closure `names` (ticks of `version`, sorted, without duplicates, not empty): the ticks and the
+ * members they give (D149), one set per version and closure while any decision has it, shared by every decision that
+ * grants it (a thousand callers granted the same ticks keep one set; the members are added once, when it is made).
+ * Found by a hash of the ticks' indexes and compared name by name with its ticks (no key made per lookup). Held
+ * weakly: a set goes with the last decision that granted it, its entry right after, and all of a version's with it.
  */
-function grantedSet(grants: readonly string[], names: readonly string[]): ReadonlySet<string> {
-	const sets = grantTable(grants);
+function grantedSet(version: VersionData, names: readonly string[]): ReadonlySet<string> {
+	const sets = grantTable(version);
 	const { buckets, indexes } = sets;
 	// Every index mixed in, in the names' (sorted) order (FNV-1a over 32 bits): an OR of index bits modulo 31 put every
-	// combination of a contract with more than 31 grants that shares 31 of them into one bucket. Collisions are told
+	// combination of a contract with more than 31 ticks that shares 31 of them into one bucket. Collisions are told
 	// apart name by name.
 	let hash = 0x811c9dc5;
 	for (let index = 0; index < names.length; index++) {
@@ -640,14 +661,14 @@ function grantedSet(grants: readonly string[], names: readonly string[]): Readon
 	if (bucket !== undefined) {
 		for (let index = 0; index < bucket.length; index++) {
 			const granted = bucket[index]!.deref();
-			if (granted !== undefined && granted.size === names.length && names.every((name) => granted.has(name))) {
-				return granted;
-			}
+			if (granted !== undefined && sameList(namesOf(granted), names)) return granted;
 		}
 	}
-	const granted: ReadonlySet<string> = new Set(names);
+	const granted = new Set<string>(names);
+	// `ticks` and `tickNames` are both sorted: an index is a tick's in both.
+	for (const name of names) for (const member of version.ticks[indexes.get(name)!]!.members) granted.add(member);
 	setNames.set(granted, names);
-	const ref = new WeakRef(granted);
+	const ref = new WeakRef<ReadonlySet<string>>(granted);
 	if (bucket === undefined) buckets.set(hash, [ref]);
 	else bucket.push(ref);
 	sets.collected.register(granted, { hash, ref });
@@ -655,7 +676,7 @@ function grantedSet(grants: readonly string[], names: readonly string[]): Readon
 }
 
 /**
- * The sorted names of a granted set (`grantedSet`'s, or none): what a decision compares a read's names with, by
+ * The sorted ticks of a granted set (`grantedSet`'s, or none): what a decision compares a read's closure with, by
  * position. Kept with the set, weakly.
  */
 function namesOf(granted: ReadonlySet<string>): readonly string[] {
@@ -664,26 +685,29 @@ function namesOf(granted: ReadonlySet<string>): readonly string[] {
 
 const setNames = new WeakMap<ReadonlySet<string>, readonly string[]>();
 
-/** A version's granted sets by the hash of their names, each while a decision has it. */
+/** A version's granted sets by the hash of their ticks, each while a decision has it. */
 type Buckets = Map<number, WeakRef<ReadonlySet<string>>[]>;
 
 /**
- * A version's grant table: each grant's index, its granted sets' buckets and the registry that drops a collected set's
- * entry; owned by the version's entry alone (the registry's holdings name no table), so a set an app keeps keeps neither
- * the buckets nor their registrations once the version is gone.
+ * A version's grant table: each tick's index, each tick's closure as bits of those indexes (two words: a contract of
+ * up to 60 ticks; none above), its granted sets' buckets and the registry that drops a collected set's entry; owned by
+ * the version's entry alone (the registry's holdings name no table), so a set an app keeps keeps neither the buckets
+ * nor their registrations once the version is gone.
  */
 type GrantedSets = {
 	readonly indexes: ReadonlyMap<string, number>;
+	readonly low: readonly number[];
+	readonly high: readonly number[];
 	readonly buckets: Buckets;
 	readonly collected: FinalizationRegistry<{ readonly hash: number; readonly ref: WeakRef<ReadonlySet<string>> }>;
 };
 
 /**
- * The grant table of the version whose grants are `grants`, made by the first use. A function of its own: the
- * registry's callback closes over this function's variables alone.
+ * The grant table of `version`, made by the first use. A function of its own: the registry's callback closes over this
+ * function's variables alone.
  */
-function grantTable(grants: readonly string[]): GrantedSets {
-	let table = grantedSets.get(grants);
+function grantTable(version: VersionData): GrantedSets {
+	let table = grantedSets.get(version);
 	if (table === undefined) {
 		const buckets: Buckets = new Map();
 		// Drops the entry of a collected set (its bucket with it when it was the last).
@@ -696,14 +720,31 @@ function grantTable(grants: readonly string[]): GrantedSets {
 				if (bucket.length === 0) buckets.delete(hash);
 			},
 		);
-		table = { indexes: new Map(grants.map((grant, index) => [grant, index])), buckets, collected };
-		grantedSets.set(grants, table);
+		const { tickNames, ticks } = version;
+		const indexes = new Map(tickNames.map((tick, index) => [tick, index]));
+		const low: number[] = [];
+		const high: number[] = [];
+		if (tickNames.length <= 2 * BITS) {
+			for (const { closure } of ticks) {
+				let lowBits = 0;
+				let highBits = 0;
+				for (const tick of closure) {
+					const at = indexes.get(tick)!;
+					if (at < BITS) lowBits |= 1 << at;
+					else highBits |= 1 << (at - BITS);
+				}
+				low.push(lowBits);
+				high.push(highBits);
+			}
+		}
+		table = { indexes, low, high, buckets, collected };
+		grantedSets.set(version, table);
 	}
 	return table;
 }
 
-/** The granted sets of each version, by its grants: gone with the version. */
-const grantedSets = new WeakMap<readonly string[], GrantedSets>();
+/** The granted sets of each version: gone with the version. */
+const grantedSets = new WeakMap<VersionData, GrantedSets>();
 
 /**
  * Refuses `self.job` in an admitted type's factory (slice 14 §2.1), in an attempt and in staging: work for a person

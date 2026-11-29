@@ -20,7 +20,7 @@ const origin = int({ min: 1 });
 
 /**
  * A name as an index into the hold's bound version: a member into the granted members' names of its kind, a granted
- * name into the version's grantable members and flags, each list sorted.
+ * name into the version's ticks and the members they give (D149), each list sorted.
  */
 const index = int({ min: 0 });
 

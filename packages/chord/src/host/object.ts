@@ -15,7 +15,7 @@
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { awaitWithContext, type Context } from "../context/index.ts";
 import type { Contract, ParamsOf } from "../contracts/index.ts";
-import { type ContractShape, NO_GRANTS } from "../contracts/internal.ts";
+import { type ContractShape, grantedAt, NO_GRANTS } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
 import { asChordError, binds, invalid, type Provider, sameCause, stackless } from "../data/internal.ts";
 import { Documents, type DocumentsOwner, type KeyedSlot, type TransactionCancelled } from "../documents/internal.ts";
@@ -541,6 +541,16 @@ export class ChordObject implements Target {
 	 */
 	get granted(): ReadonlySet<string> {
 		return this.#granted;
+	}
+
+	/**
+	 * `granted` as a binding of `version` has it: older versions' names through the history of the instance shown (the
+	 * attempt that granted it, live or a restart's open old one), which binds `version` whenever a binding is live; no
+	 * contract of its own is kept, so a retired one goes with its attempt.
+	 */
+	grantedFor(version: number): ReadonlySet<string> {
+		const attempt = this.instance;
+		return attempt === undefined ? this.#granted : grantedAt(attempt.served.contract, version, this.#granted);
 	}
 
 	/** The live object's state members, as Chord follows them. */

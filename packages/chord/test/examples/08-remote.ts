@@ -1,9 +1,10 @@
-// Remote objects over one link: a server and a client host, a remote contract with grantable members, an admission
-// granting them per principal over a shared local store, and the client's replicas following the server's commits.
+// Remote objects over one link: a server and a client host, a remote contract with a tick that gives members, an
+// admission granting it per principal over a shared local store, and the client's replicas following the server's
+// commits.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/08-remote.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
-import { arr, grantable, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -21,13 +22,14 @@ const PublicNote = obj({ text: str() });
 const Server = hostKind("server");
 
 // A remote contract: one object per (type, params, principal key). Everyone admitted reads the notes without their
-// authors and the count; a caller granted them also gets the authored notes and `add`.
+// authors and the count; a caller granted the tick `author` also gets the authored notes and `add`.
 const Notes = remote("example.notes", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: () => Server(),
-	state: { notes: arr(PublicNote), count: int(), authored: grantable(arr(Note)) },
-	methods: { add: grantable(method(obj({ text: str() }))) },
+	state: { notes: arr(PublicNote), count: int(), authored: arr(Note) },
+	methods: { add: method(obj({ text: str() })) },
+	ticks: { author: { gives: ["authored", "add"] } },
 });
 
 // The shared store: the notes of a session once, behind per-principal views (design §6). Local types never cross a link.
@@ -53,7 +55,7 @@ const facet = defineFacet<P>((host) => {
 			},
 		};
 	});
-	// A remote factory gets the principal its object is for and returns every member: a grantable state member as a
+	// A remote factory gets the principal its object is for and returns every member: a state member a tick gives as a
 	// builder, called only if granted. The admission decides what each caller is granted: guests nothing.
 	host.serve(
 		Notes,
@@ -68,7 +70,7 @@ const facet = defineFacet<P>((host) => {
 		},
 		{
 			admit: (_params, principal) =>
-				constant(principal.kind === "guest" ? allow({}) : allow({ granted: ["authored", "add"] })),
+				constant(principal.kind === "guest" ? allow({}) : allow({ granted: ["author"] })),
 		},
 	);
 });
@@ -106,7 +108,7 @@ await own.add?.({ text: "world" }, context);
 await new Promise((resolve) => setTimeout(resolve, 10));
 console.log("count after the commit:", notes.count.value);
 
-// 5. A grantable member is optional in the types and absent unless granted: the guest has no `add` (a forged call
+// 5. A member a tick gives is optional in the types and absent unless granted: the guest has no `add` (a forged call
 // would fail `forbidden` at the server).
 console.log("guest add:", notes.add, "authored:", notes.authored);
 const unchecked = () =>

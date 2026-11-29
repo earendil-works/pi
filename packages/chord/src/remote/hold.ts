@@ -618,7 +618,7 @@ export class Hold implements Holder, UnboundRequest {
 		this.#failed = undefined;
 		this.#retired = NO_RETIRED;
 		chordMetrics(context.telemetry.metrics).counter("chord.link.encodes").add(1);
-		const granted = grantIndexes(versionAt(contract, version), instance.granted);
+		const granted = grantIndexes(contract, version, instance.granted);
 		const follows = this.#follows.set.n;
 		// After no follow set (most holds): no number at all, as before followed members.
 		return follows === 0

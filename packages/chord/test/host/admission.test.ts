@@ -20,12 +20,13 @@ import {
 } from "../../src/context/index.ts";
 import {
 	bool,
+	type Contract,
 	evolve,
-	grantable,
 	int,
 	local,
 	map,
 	method,
+	nul,
 	obj,
 	oneOf,
 	queries,
@@ -33,7 +34,7 @@ import {
 	str,
 	whileFollowed,
 } from "../../src/contracts/index.ts";
-import { currentVersion } from "../../src/contracts/internal.ts";
+import { currentVersion, type VersionData } from "../../src/contracts/internal.ts";
 import { broken, ChordError, type MessageData } from "../../src/data/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { type Allowed, Decision } from "../../src/host/admission.ts";
@@ -63,7 +64,6 @@ import {
 	delivered,
 	expectCollected,
 	failLive,
-	flagLabel,
 	holdNextCommit,
 	instancesOf,
 	linked,
@@ -74,6 +74,7 @@ import {
 	settledHeap,
 	statesOf,
 	type TestPrincipal,
+	tickLabel,
 	valuesOf,
 } from "../support.ts";
 import { Store as FollowedStore, followedWorld, serveFollowed, upstreamFailure } from "./fixtures/followed.ts";
@@ -126,10 +127,11 @@ const Doc = remote("test.doc", {
 	hostAddress: () => Server(),
 	admission: Mode,
 	state: { text: str() },
-	methods: { write: grantable(method(str(), str())) },
+	methods: { write: method(str(), str()) },
+	ticks: { writer: { gives: ["write"] } },
 });
 
-/** How a document's reference was admitted: `writer` granted `write`, `reader` live without it, else `undefined`. */
+/** How a document's reference was admitted: `writer` granted (it gives `write`), `reader` live without, else `undefined`. */
 function role(doc: {
 	readonly granted: ReadonlySet<string>;
 	readonly state: { readonly value: { readonly kind: string } };
@@ -140,6 +142,14 @@ function role(doc: {
 
 /** `Doc` with another admission schema (the same wire fingerprint): a reload does not rehearse across it. */
 const DocV2 = evolve(Doc, (e) => e.admission(obj({ mode: oneOf("read", "write"), since: int() })));
+
+/**
+ * `Doc` whose tick `writer` gives one more method (the same tick names, the same admission schema): a value admitted
+ * before expands to other members, so a reload does not rehearse across it (builder decision 5).
+ */
+const DocGives = evolve(Doc, (e) =>
+	e.addMethod("erase", nul(), nul()).changeTick("writer", { gives: ["write", "erase"] }),
+);
 
 /** A consumer of a document on the same host: a derive over its text. */
 const Panel = local("test.panel", { version: 1, params: { id: str() }, members: { shout: str() } });
@@ -216,7 +226,7 @@ declare function stateOf(): {
 function decide(mode: string | undefined) {
 	if (mode === "throw") throw new Error("the rule threw");
 	if (mode === "read") return allow({ mode });
-	return mode === "write" ? allow({ mode, granted: ["write"] }) : deny("no access");
+	return mode === "write" ? allow({ mode, granted: ["writer"] }) : deny("no access");
 }
 
 /** The admission of `Doc`: the caller's mode in `Access`; with `share`, its per-document source too. */
@@ -251,7 +261,7 @@ type DocCode = {
 /** A facet serving `Doc` (as `contract`) and `Share`, `Panel` and `Journal`. */
 function docFacet(
 	code: DocCode,
-	contract: typeof Doc | typeof DocV2 = Doc,
+	contract: typeof Doc | typeof DocV2 | typeof DocGives = Doc,
 	shares: string[] = [],
 ): Facet<TestPrincipal> {
 	return defineFacet<TestPrincipal>((facet) => {
@@ -478,19 +488,20 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		params: {},
 		hostAddress: () => Server(),
 		state: { name: str() },
-		methods: { add: grantable(method(str(), str())) },
-		flags: { export: flagLabel("export") },
+		methods: { add: method(str(), str()) },
+		ticks: { adder: { gives: ["add"] }, export: { label: tickLabel("export") } },
 	});
 	const Picks = defineState("picks", { schema: obj({ pick: str() }), version: 1, initial: () => ({ pick: "first" }) });
 	const Pick = local("eq.pick", { version: 1, params: {}, members: { pick: str(), set: method(str()) } });
 	const message = { namespace: "docs", key: "noShare", params: [1, "a"] };
 	/** Each read makes its decision afresh: equal ones are other objects. */
 	const cases: Record<string, () => unknown> = {
-		first: () => allow({ level: 1, tags: ["x"], n: 0, granted: ["add", "export"] }),
-		reordered: () => allow({ granted: ["export", "add", "add"], n: -0, tags: ["x"], level: 1 }),
-		data: () => allow({ level: 2, tags: ["x"], n: 0, granted: ["add", "export"] }),
-		fewer: () => allow({ n: 0, tags: ["x"], level: 2, granted: ["add", "add"] }),
-		unknown: () => allow({ n: 0, tags: ["x"], level: 2, granted: ["add", "nope"] }),
+		first: () => allow({ level: 1, tags: ["x"], n: 0, granted: ["adder", "export"] }),
+		reordered: () => allow({ granted: ["export", "adder", "adder"], n: -0, tags: ["x"], level: 1 }),
+		data: () => allow({ level: 2, tags: ["x"], n: 0, granted: ["adder", "export"] }),
+		fewer: () => allow({ n: 0, tags: ["x"], level: 2, granted: ["adder", "adder"] }),
+		unknown: () => allow({ n: 0, tags: ["x"], level: 2, granted: ["adder", "nope"] }),
+		member: () => allow({ n: 0, tags: ["x"], level: 2, granted: ["adder", "add"] }),
 		denied: () => deny("no", message),
 		deniedAgain: () => deny("no", { params: [1, "a"], key: "noShare", namespace: "docs" }),
 		otherMessage: () => deny("no", { ...message, params: [2, "a"] }),
@@ -539,7 +550,7 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		const { h, set, built } = await picked();
 		const thing = await h.get(Picked, {}, context);
 		const granted = thing.granted;
-		expect([...granted]).toEqual(["add", "export"]);
+		expect([...granted]).toEqual(["adder", "export", "add"]);
 		await set("reordered");
 		expect([built.length, thing.granted, thing.state.value.kind]).toEqual([1, granted, "live"]);
 		expect(thing.granted).toBe(granted);
@@ -549,19 +560,30 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		await vi.waitFor(() => expect(built).toHaveLength(2));
 		expect(built[1]).toMatchObject({ level: 2 });
 		await set("fewer");
-		await vi.waitFor(() => expect([...thing.granted]).toEqual(["add"]));
+		await vi.waitFor(() => expect([...thing.granted]).toEqual(["adder", "add"]));
 		expect(built).toHaveLength(3);
 		await h.close(context);
 	});
 
-	it("a name that is no grant breaks even when the data and the other names are the last decision's", async () => {
+	it("a name that is no tick breaks even when the data and the other names are the last decision's", async () => {
 		const { h, set, errors } = await picked();
 		await set("fewer");
 		const thing = await h.get(Picked, {}, context);
 		await set("unknown");
 		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
 		expect(reports(errors)).toEqual([
-			'activation_failed: eq.thing: its admission granted "nope": no grantable member or flag of its contract',
+			'activation_failed: eq.thing: its admission granted "nope": no tick of its contract',
+		]);
+		await h.close(context);
+	});
+
+	it("a member's name breaks too: members are granted through the ticks that give them (D149)", async () => {
+		const { h, set, errors } = await picked();
+		await set("member");
+		const thing = h.hold(Picked, {}, context);
+		await vi.waitFor(() => expect(thing.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		expect(reports(errors)).toEqual([
+			'activation_failed: eq.thing: its admission granted "add": no tick of its contract',
 		]);
 		await h.close(context);
 	});
@@ -580,6 +602,22 @@ describe("an equal decision of another object (hot-path pass, 2026-11-26)", () =
 		await h.close(context);
 	});
 });
+
+/** A version of a contract with the ticks `ticks` (giving nothing), for a decision read on its own. */
+function versionOf(ticks: readonly string[]): VersionData {
+	return versionWith(Object.fromEntries(ticks.map((tick) => [tick, {}])));
+}
+
+/** A version of a contract with the methods `add` and `clear` and the ticks `ticks` as declared. */
+function versionWith(ticks: object): VersionData {
+	const declare = remote as (name: string, declaration: object) => Contract;
+	const methods = { add: method(), clear: method() };
+	return currentVersion(
+		declare(`test.ticks${++declared}`, { version: 1, params: {}, hostAddress: () => Server(), methods, ticks }),
+	);
+}
+
+let declared = 0;
 
 /** A decision over a source whose value the test sets one read at a time. */
 function reading() {
@@ -601,7 +639,7 @@ function reading() {
 		label: "doc",
 		dependent: undefined,
 		caller,
-		grants: ["a", "b"],
+		version: versionOf(["a", "b"]),
 		moved() {},
 	});
 	decision.declare(() => source, context);
@@ -686,14 +724,14 @@ describe("what a decision compares a read with", () => {
 // The third review of the hot-path pass (Astra, 2026-11-26): 30 to 33 names; 31 names compare as fast as 30; a changed
 // read walks the listed names, not every grant of the contract.
 describe("the order of a read", () => {
-	/** A decision granting `grants`, read with an allow of `value` under `under`. */
-	function reader(grants: readonly string[], host = readerHost()) {
-		const read = decisionReader(grants, host);
+	/** A decision over `version`, read with an allow of `value` under `under`. */
+	function reader(version: VersionData, host = readerHost()) {
+		const read = decisionReader(version, host);
 		return (value: unknown, under: Context = context) => read({ kind: "allow", value }, under);
 	}
 
-	/** A decision granting `grants`, read with the decision object `decided` under `under`. */
-	function decisionReader(grants: readonly string[], host = readerHost()) {
+	/** A decision over `version`, read with the decision object `decided` under `under`. */
+	function decisionReader(version: VersionData, host = readerHost()) {
 		const source = new (class extends Source {
 			next: unknown;
 			get value(): never {
@@ -702,7 +740,7 @@ describe("the order of a read", () => {
 			deliver() {}
 		})(host.batch);
 		const caller = { principal: host.principal, incarnation: host.incarnation };
-		const decision = new Decision({ host, label: "doc", dependent: undefined, caller, grants, moved() {} });
+		const decision = new Decision({ host, label: "doc", dependent: undefined, caller, version, moved() {} });
 		decision.declare(() => source, context);
 		return (decided: unknown, under: Context = context) => {
 			source.next = decided;
@@ -716,7 +754,7 @@ describe("the order of a read", () => {
 
 	// The owner's rule (2026-11-26, 03:12 UTC): values handed to Chord are immutable by convention.
 	it("the same decision object read again is the same verdict and counts no walk (1,000 reads)", async () => {
-		const read = decisionReader(["a", "b"]);
+		const read = decisionReader(versionOf(["a", "b"]));
 		const decided = { kind: "allow", value: { level: 1, tags: ["x"], granted: ["b", "a"] } };
 		const first = read(decided);
 		const telemetry = new InMemoryTelemetryContext();
@@ -733,12 +771,12 @@ describe("the order of a read", () => {
 	});
 
 	// Found by the review of the pass (first reviewer, 2026-11-26): the first allow of a version made the version's
-	// index of its grants (115 KB at 4,096 flags) though no decision listed a name.
-	it("a version whose decisions grant no name keeps no index of its grants (heap guard, 4,096 flags)", async () => {
+	// index of its grants (115 KB at 4,096 flags) though no decision listed a name; the same for ticks (D149).
+	it("a version whose decisions grant no name keeps no index of its ticks (heap guard, 4,096 ticks)", async () => {
 		const host = readerHost();
 		const versions = Array.from({ length: 48 }, (_, at) => {
-			const grants = Array.from({ length: 4_096 }, (_, index) => `v${at}f${index}`);
-			return { grants, read: reader(grants, host) };
+			const ticks = Array.from({ length: 4_096 }, (_, index) => `v${at}f${index}`);
+			return { ticks, read: reader(versionOf(ticks), host) };
 		});
 		const before = await settledHeap();
 		for (const { read } of versions) {
@@ -756,7 +794,7 @@ describe("the order of a read", () => {
 	// value a decision ever read (2,735 B per decision); a decision keeps only what its last read needs.
 	it("a short-lived wide value leaves no storage per decision once a small value replaces it (heap guard)", async () => {
 		const host = readerHost();
-		const reads = Array.from({ length: 6_000 }, () => reader([], host));
+		const reads = Array.from({ length: 6_000 }, () => reader(versionOf([]), host));
 		const small = { n: 1 };
 		const wide = Object.fromEntries(Array.from({ length: 128 }, (_, n) => [`f${n}`, n]));
 		for (const read of reads) {
@@ -778,7 +816,7 @@ describe("the order of a read", () => {
 	it("equal reads stay one verdict and changes rebuild, from 30 to 33 names", () => {
 		for (const n of [30, 31, 32, 33]) {
 			const names = Array.from({ length: n }, (_, index) => `f${String(index).padStart(3, "0")}`);
-			const read = reader(names);
+			const read = reader(versionOf(names));
 			const raw = { granted: names.slice(), v: { a: [{ b: 1 }] } };
 			const first = read(raw);
 			expect([...first.granted]).toEqual(names);
@@ -801,7 +839,7 @@ describe("the order of a read", () => {
 		};
 		for (const size of [3, 31, 32, 33, 59, 60, 61, 65]) {
 			const grants = Array.from({ length: size }, (_, index) => `n${String(index).padStart(2, "0")}`);
-			const read = reader(grants);
+			const read = reader(versionOf(grants));
 			for (let round = 0; round < 20; round++) {
 				const listed = grants.filter(() => next() < 0.6);
 				for (let extra = 0; extra < 3 && listed.length > 0; extra++) {
@@ -818,7 +856,7 @@ describe("the order of a read", () => {
 
 	// Found by the review of the pass (second reviewer, 2026-11-26): the last decision is taken after the walk is counted.
 	it("a read made while the walk is counted leaves the outer read's verdict kept", () => {
-		const read = reader(["a", "b"]);
+		const read = reader(versionOf(["a", "b"]));
 		read({ p: 1, granted: ["a"] });
 		let once = true;
 		const metrics = {
@@ -838,8 +876,103 @@ describe("the order of a read", () => {
 		expect(read({ p: 1, granted: ["a"] })).toBe(outer);
 	});
 
+	it("grants the closure of the listed ticks and the members it gives, one set per closure (D149, D153 Q8)", () => {
+		const version = versionWith({
+			draw: { gives: ["add"] },
+			export: {},
+			moderate: { gives: ["clear", "export", "draw"] },
+		});
+		const read = reader(version);
+		const moderating = read({ granted: ["moderate"] });
+		expect([...moderating.granted]).toEqual(["draw", "export", "moderate", "add", "clear"]);
+		// The ticks a listed one gives change nothing: the same decision.
+		expect(read({ granted: ["draw", "moderate", "export"] })).toBe(moderating);
+		const drawing = read({ granted: ["draw"] });
+		expect([...drawing.granted]).toEqual(["draw", "add"]);
+		// Another decision of the same closure shares the set.
+		expect(reader(version)({ granted: ["export", "moderate"] }).granted).toBe(moderating.granted);
+		expect(read({ granted: ["export", "draw"] }).granted).toEqual(new Set(["draw", "export", "add"]));
+	});
+
+	it("compares closures by their names above 60 ticks", () => {
+		const ticks = Object.fromEntries(
+			Array.from({ length: 64 }, (_, index) => [`t${String(index).padStart(2, "0")}`, {}]),
+		);
+		const version = versionWith({
+			...ticks,
+			all: { gives: Object.keys(ticks) },
+			some: { gives: ["t00", "t63", "add"] },
+		});
+		const read = reader(version);
+		const some = read({ granted: ["some"] });
+		expect([...some.granted]).toEqual(["some", "t00", "t63", "add"]);
+		expect(read({ granted: ["t63", "some", "t00"] })).toBe(some);
+		const all = read({ granted: ["all"] });
+		expect(all.granted.size).toBe(65);
+		expect(read({ granted: [...Object.keys(ticks), "all"] })).toBe(all);
+		expect(read({})).not.toBe(all);
+		expect(read({}).granted.size).toBe(0);
+	});
+
+	// Found by the review of round 2 (Fable S1, main session): above 60 ticks every read, an equal one too, expanded and
+	// sorted every listed tick's closure; it compares the listed names first now, as main compared them.
+	it("above 60 ticks reads an equal listing without expanding it; another listing of the same closure is that decision", () => {
+		const ticks = Object.fromEntries(
+			Array.from({ length: 99 }, (_, index) => [`t${String(index).padStart(2, "0")}`, {}]),
+		);
+		const version = versionWith({ ...ticks, admin: { gives: Object.keys(ticks) } });
+		const admin = version.ticks.find(({ name }) => name === "admin")!;
+		let expanded = 0;
+		const { closure } = admin;
+		Object.defineProperty(admin, "closure", {
+			get: () => {
+				expanded++;
+				return closure;
+			},
+		});
+		const read = reader(version);
+		const first = read({ granted: ["admin"], role: 1 });
+		expect([first.granted.size, expanded]).toEqual([100, 1]);
+		for (let run = 0; run < 10; run++) expect(read({ granted: ["admin", "admin"], role: 1 })).toBe(first);
+		expect(expanded).toBe(1);
+		// Another listing expands once, and its closure is the same: the same decision.
+		expect(read({ granted: ["t00", "admin"], role: 1 })).toBe(first);
+		expect(expanded).toBe(2);
+		expect(read({ granted: ["admin", "t00"], role: 1 })).toBe(first);
+		expect(expanded).toBe(2);
+		expect(read({ granted: ["t00"], role: 1 }).granted).toEqual(new Set(["t00"]));
+		expect(read({ granted: ["admin"], role: 2 })).not.toBe(first);
+	});
+
+	// Found by the review of round 3 (Astra): the same listing with other admission data expanded its closure again.
+	it("above 60 ticks keeps an unchanged listing's granted set when only the admission's data changes", () => {
+		const ticks = Object.fromEntries(
+			Array.from({ length: 99 }, (_, index) => [`t${String(index).padStart(2, "0")}`, {}]),
+		);
+		const version = versionWith({ ...ticks, admin: { gives: Object.keys(ticks) } });
+		const admin = version.ticks.find(({ name }) => name === "admin")!;
+		let expanded = 0;
+		const { closure } = admin;
+		Object.defineProperty(admin, "closure", {
+			get: () => {
+				expanded++;
+				return closure;
+			},
+		});
+		const read = reader(version);
+		const first = read(Object.freeze({ granted: Object.freeze(["admin"]), role: 0 }));
+		for (let role = 1; role < 6; role++) {
+			const next = read(Object.freeze({ granted: Object.freeze(["admin", "admin"]), role }));
+			expect([next === first, next.granted === first.granted, next.value]).toMatchObject([false, true, { role }]);
+		}
+		expect([expanded, first.value]).toMatchObject([1, { role: 0 }]);
+		// The same for another listing of the same closure with other data: expanded once, the set kept.
+		expect(read({ granted: ["t00", "admin"], role: 9 }).granted).toBe(first.granted);
+		expect(expanded).toBe(2);
+	});
+
 	it("the admitted value has the rest copy's own keys in their order and its prototype", () => {
-		const read = reader(["a"]);
+		const read = reader(versionOf(["a"]));
 		const value = Object.assign(
 			Object.create(null),
 			JSON.parse('{"v":"data","__proto__":{},"granted":["a"],"3":"i","tail":1}'),
@@ -849,17 +982,10 @@ describe("the order of a read", () => {
 		expect([Object.getPrototypeOf(admitted), Object.hasOwn(admitted, "__proto__")]).toEqual([Object.prototype, true]);
 	});
 
-	/** A decision over a contract of `n` flags granting the first `listed`, read `runs` times: its time. */
+	/** A decision over a contract of `n` ticks granting the first `listed`, read `runs` times: its time. */
 	function flags(n: number, listed: number, change: boolean) {
 		const codes = Array.from({ length: n }, (_, index) => `f${String(index).padStart(4, "0")}`);
-		const Flagged = remote(`app.flags${n}`, {
-			version: 1,
-			params: {},
-			hostAddress: () => Server(),
-			state: {},
-			flags: Object.fromEntries(codes.map((flag) => [flag, flagLabel(flag)])),
-		});
-		const read = reader(currentVersion(Flagged).grants);
+		const read = reader(versionOf(codes));
 		const granted = codes.slice(0, listed);
 		const values = [0, 1].map((role) => ({ granted, role: change ? role : 0 }));
 		return (runs: number): number => {
@@ -1305,7 +1431,7 @@ describe("a failed admitted object", () => {
 			label: "a decision",
 			caller: { principal: h.principal, incarnation: h.incarnation },
 			dependent: undefined,
-			grants: undefined,
+			version: undefined,
 			moved: () => {
 				if (++told === 1) stopping.cancel();
 			},
@@ -1543,10 +1669,10 @@ describe("declaration errors", () => {
 		const factory = () => ({ n: constant(1) });
 		const admit = () => constant(allow({ mode: "read" }));
 		expect(await refused((facet) => serve(facet)(Doc, factory))).toEqual([
-			'plugin "@test/app": test.doc: its contract takes an admission (its admission, grantable members or flags): serve it with admit',
+			'plugin "@test/app": test.doc: its contract takes an admission (its admission or ticks): serve it with admit',
 		]);
 		expect(await refused((facet) => serve(facet)(Plain, factory, { admit }))).toEqual([
-			'plugin "@test/app": test.plain: admit needs an admission, grantable members or flags in the contract',
+			'plugin "@test/app": test.plain: admit needs an admission or ticks in the contract',
 		]);
 		expect(await refused((facet) => serve(facet)(Share, () => ({ open: constant("yes") }), { admit }))).toEqual([
 			'plugin "@test/app": test.share: only a remote type takes an admission (admit)',
@@ -1953,6 +2079,18 @@ describe("a reload of the admitted type (2.5, test 20)", () => {
 		await h.close(context);
 	});
 
+	// Found by the review of round 1 (keeper 4, Opus S1): the admission fingerprint's gives were untested.
+	it("does not rehearse when a reload keeps its ticks' names but changes what one gives", async () => {
+		const { h, reload } = await served({ built: [] }, { mode: "read" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		expect(doc.state.value.kind).toBe("live");
+		const rehearsed: string[] = [];
+		const report = await reload({ doc: docFacet({ built: rehearsed }, DocGives) });
+		expect([report.failed, rehearsed]).toEqual([[], []]);
+		doc.release();
+		await h.close(context);
+	});
+
 	it("a dependency only the newly admitted branch declares parks the object after the commit", async () => {
 		const { h, set, reload } = await served({ built: [] }, { mode: "read" });
 		const doc = await h.get(Doc, { id: "a" }, context);
@@ -2199,14 +2337,14 @@ describe("a commit in flight at the cut", () => {
 });
 
 describe("what a decision keeps (hold memory)", () => {
-	/** A thing: plain and grantable members and a flag; admitted by the names a shared object lists. */
+	/** A thing: plain and given members and a tick of its own; admitted by the ticks a shared object lists. */
 	const Thing = remote("heap.thing", {
 		version: 1,
 		params: { id: str() },
 		hostAddress: () => Server(),
 		state: { name: str() },
-		methods: { use: method(str(), str()), add: grantable(method(str(), str())) },
-		flags: { export: flagLabel("export") },
+		methods: { use: method(str(), str()), add: method(str(), str()) },
+		ticks: { adder: { gives: ["add"] }, export: { label: tickLabel("export") } },
 	});
 	const Roles = local("heap.roles", { version: 1, params: {}, members: { names: map(str()) } });
 
@@ -2215,7 +2353,7 @@ describe("what a decision keeps (hold memory)", () => {
 		host.serve(Thing, ({ id }) => ({ name: constant(id), use: async (text) => text, add: async (text) => text }), {
 			admit: (_params, principal, self) =>
 				self.derive([self.get(Roles, {}).names], ([names]) =>
-					names[principal.kind] === "add" ? allow({ granted: ["add", "export"] }) : allow({}),
+					names[principal.kind] === "add" ? allow({ granted: ["adder", "export"] }) : allow({}),
 				),
 		});
 	}
@@ -2225,8 +2363,8 @@ describe("what a decision keeps (hold memory)", () => {
 		const first = await client.get(Thing, { id: "a" }, context);
 		const second = await client.get(Thing, { id: "b" }, context);
 		expect([[...first.granted], [...second.granted]]).toEqual([
-			["add", "export"],
-			["add", "export"],
+			["add", "adder", "export"],
+			["add", "adder", "export"],
 		]);
 		const granted = objects
 			.map((object) => object.deref())
@@ -2247,15 +2385,15 @@ describe("what a decision keeps (hold memory)", () => {
 			params: { n: int() },
 			hostAddress: () => Server(),
 			state: { name: str() },
-			flags: {
-				f0: flagLabel("f0"),
-				f1: flagLabel("f1"),
-				f2: flagLabel("f2"),
-				f3: flagLabel("f3"),
-				f4: flagLabel("f4"),
-				f5: flagLabel("f5"),
-				f6: flagLabel("f6"),
-				f7: flagLabel("f7"),
+			ticks: {
+				f0: { label: tickLabel("f0") },
+				f1: { label: tickLabel("f1") },
+				f2: { label: tickLabel("f2") },
+				f3: { label: tickLabel("f3") },
+				f4: { label: tickLabel("f4") },
+				f5: { label: tickLabel("f5") },
+				f6: { label: tickLabel("f6") },
+				f7: { label: tickLabel("f7") },
 			},
 		});
 		const flags = ["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7"] as const;
@@ -2312,12 +2450,12 @@ describe("what a decision keeps (hold memory)", () => {
 					params: { n: int() },
 					hostAddress: () => Server(),
 					state: { name: str() },
-					flags: {
-						kept0: flagLabel("kept0"),
-						kept1: flagLabel("kept1"),
-						kept2: flagLabel("kept2"),
-						kept3: flagLabel("kept3"),
-						kept4: flagLabel("kept4"),
+					ticks: {
+						kept0: { label: tickLabel("kept0") },
+						kept1: { label: tickLabel("kept1") },
+						kept2: { label: tickLabel("kept2") },
+						kept3: { label: tickLabel("kept3") },
+						kept4: { label: tickLabel("kept4") },
 					},
 				});
 				const h = createHost<TestPrincipal>({
@@ -2357,7 +2495,10 @@ describe("what a decision keeps (hold memory)", () => {
 			hostAddress: () => Server(),
 			state: { name: str() },
 			// Typed by a template: a plain record of strings would claim every name, `name` too.
-			flags: Object.fromEntries(names.map((name) => [name, flagLabel(name)])) as Record<`g${number}`, MessageData>,
+			ticks: Object.fromEntries(names.map((name) => [name, { label: tickLabel(name) }])) as Record<
+				`g${number}`,
+				{ readonly label: MessageData }
+			>,
 		});
 		// g00 and g31 are indexes 0 and 31 of the sorted grants (one hash when it was a bit per index modulo 31).
 		const lists: `g${number}`[][] = [["g00"], ["g31"], ["g31", "g00"], ["g00", "g31", "g00"], ["g31"]];
@@ -2393,7 +2534,10 @@ describe("what a decision keeps (hold memory)", () => {
 			params: { id: int(), mask: int() },
 			hostAddress: () => Server(),
 			state: {},
-			flags: Object.fromEntries(names.map((name) => [name, flagLabel(name)])) as Record<`g${number}`, MessageData>,
+			ticks: Object.fromEntries(names.map((name) => [name, { label: tickLabel(name) }])) as Record<
+				`g${number}`,
+				{ readonly label: MessageData }
+			>,
 		});
 		const selections = Array.from({ length: 4096 }, (_, mask) =>
 			names.filter((_, index) => index < 31 || ((1 << (index - 31)) & mask) !== 0),
@@ -2429,7 +2573,9 @@ describe("what a decision keeps (hold memory)", () => {
 		} finally {
 			await h.close(context);
 		}
-		// Measured 0.8 on the base of the pass, 4.75 with the saturated hash.
+		// Measured 0.8 on the base of the pass, 4.75 with the saturated hash. It failed once at 2.12 under a gate's load
+		// (ERNDL-1304 round 4; three reruns clean): if it fails again, change what it measures (the bucket comparisons,
+		// or the ratio of the minima), not the limit.
 		expect(median[1]! / median[0]!).toBeLessThan(2);
 	}, 60_000);
 

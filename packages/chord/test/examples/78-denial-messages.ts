@@ -5,7 +5,7 @@
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/78-denial-messages.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
-import { grantable, hostKind, map, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { hostKind, map, method, obj, remote, str } from "../../src/contracts/index.ts";
 import type { ChordError, MessageData } from "../../src/data/index.ts";
 import { allow, createHost, defineFacet, deny, local } from "../../src/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -35,7 +35,8 @@ const Canvas = remote("example.messages-canvas", {
 	params: { canvas: str() },
 	hostAddress: () => Server(),
 	state: { title: str() },
-	methods: { add: grantable(method(str())) },
+	methods: { add: method(str()) },
+	ticks: { draw: { gives: ["add"] } },
 });
 
 // Who may draw: a person's status on the canvas (`draw`, `removed`, or nothing).
@@ -60,9 +61,9 @@ const facet = defineFacet<Principal>((host) => {
 		// 2. The admission denies with a reason for the logs and a message for the person.
 		admit: (_params, principal, self) =>
 			self.derive([self.get(Shares, {}).status], ([status]) => {
-				if (principal.kind === "server") return allow({ granted: ["add"] });
+				if (principal.kind === "server") return allow({ granted: ["draw"] });
 				const mine = status[principal.id];
-				if (mine === "draw") return allow({ granted: ["add"] });
+				if (mine === "draw") return allow({ granted: ["draw"] });
 				if (mine === "removed") return deny("removed from the canvas", messages.message("removed"));
 				return deny("not shared with this person", messages.message("notShared", "Mario"));
 			}),

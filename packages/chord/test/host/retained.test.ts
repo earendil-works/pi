@@ -10,7 +10,6 @@ import {
 	arr,
 	bool,
 	type Contract,
-	grantable,
 	int,
 	listOf,
 	local,
@@ -36,15 +35,16 @@ import type { ChordStore } from "../../src/store/store.ts";
 import {
 	assertGranted,
 	expectCollected,
-	flagLabel,
 	flushed,
 	following,
+	grantedOf,
 	instancesOf,
 	memoryStore,
 	rejection,
 	Server,
 	settledHeap,
 	type TestPrincipal,
+	tickLabel,
 	transported,
 } from "../support.ts";
 
@@ -97,26 +97,40 @@ const Bare = remote("ret.bare", {
 	methods: { use: method(str(), str()), fail: method() },
 });
 
-/** Eight grantable members (four state members, four methods) and two flags: 255 combinations of members. */
+/**
+ * Eight given members (four state members, four methods), each given by a tick of its own, and two ticks of their own:
+ * 255 combinations of members.
+ */
 const wide = {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),
 	state: {
 		name: str(),
-		s0: grantable(str()),
-		s1: grantable(str()),
-		s2: grantable(str()),
-		s3: grantable(str()),
+		s0: str(),
+		s1: str(),
+		s2: str(),
+		s3: str(),
 	},
 	methods: {
 		use: method(str(), str()),
-		m0: grantable(method(str(), str())),
-		m1: grantable(method(str(), str())),
-		m2: grantable(method(str(), str())),
-		m3: grantable(method(str(), str())),
+		m0: method(str(), str()),
+		m1: method(str(), str()),
+		m2: method(str(), str()),
+		m3: method(str(), str()),
 	},
-	flags: { f0: flagLabel("f0"), f1: flagLabel("f1") },
+	ticks: {
+		read0: { gives: ["s0"] },
+		read1: { gives: ["s1"] },
+		read2: { gives: ["s2"] },
+		read3: { gives: ["s3"] },
+		call0: { gives: ["m0"] },
+		call1: { gives: ["m1"] },
+		call2: { gives: ["m2"] },
+		call3: { gives: ["m3"] },
+		f0: { label: tickLabel("f0") },
+		f1: { label: tickLabel("f1") },
+	},
 } as const;
 /** Granted one constant set of names. */
 const Granted = remote("ret.granted", wide);
@@ -125,10 +139,10 @@ const Combined = remote("ret.combined", wide);
 /** Granted what its round's `Roles` lists (its id `round-i`): an admission deriving from a reference. */
 const Admitted = remote("ret.admitted", wide);
 
-type WideName = "s0" | "s1" | "s2" | "s3" | "m0" | "m1" | "m2" | "m3" | "f0" | "f1";
-const MEMBERS: readonly WideName[] = ["s0", "s1", "s2", "s3", "m0", "m1", "m2", "m3"];
+type WideName = "read0" | "read1" | "read2" | "read3" | "call0" | "call1" | "call2" | "call3" | "f0" | "f1";
+const MEMBERS: readonly WideName[] = ["read0", "read1", "read2", "read3", "call0", "call1", "call2", "call3"];
 
-/** The members of combination `n` (1 to 255, one bit per member) and a flag or none, as `n` says. */
+/** The ticks of combination `n` (1 to 255, one bit per member's tick) and a tick of its own or none, as `n` says. */
 function namesOf(n: number): WideName[] {
 	const names = MEMBERS.filter((_, index) => (n & (1 << index)) !== 0);
 	return n % 3 === 0 ? names : [...names, n % 3 === 1 ? "f0" : "f1"];
@@ -235,7 +249,7 @@ const facet = defineFacet<TestPrincipal>((h) => {
 			m3: echo,
 		};
 	};
-	h.serve(Granted, ({ id }) => wideOf(id), { admit: () => constant(allow({ granted: ["s0", "m0", "f0"] })) });
+	h.serve(Granted, ({ id }) => wideOf(id), { admit: () => constant(allow({ granted: ["read0", "call0", "f0"] })) });
 	h.serve(Combined, ({ id }) => wideOf(id), {
 		admit: ({ id }) => constant(allow({ granted: namesOf(Number(id.split("-")[1])) })),
 	});
@@ -434,7 +448,7 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 
 	// A combination's members, their order lists and their maps (the keys of the member positions, `memberIndexes`).
 	const members = (Type: Contract, n: number) => {
-		const data = grantedMembers(currentVersion(Type), new Set(namesOf(n)));
+		const data = grantedMembers(currentVersion(Type), grantedOf(Type, namesOf(n)));
 		return [data, memberOrder(data), data.state, data.methods, data.events].map((value) => new WeakRef(value));
 	};
 	const memberRefs = [...combinations.flatMap((n) => members(Combined, n)), ...members(Admitted, rolesBefore(k))];
@@ -442,7 +456,8 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 	// The grant changes while the admitted objects are held: each is rebuilt.
 	const after = namesOf(rolesAfter(k));
 	await roles.set(after, context);
-	await settles(() => admitted.every((ref) => ref.granted.size === after.length && ref.state.value.kind === "live"));
+	const size = grantedOf(Admitted, after).size;
+	await settles(() => admitted.every((ref) => ref.granted.size === size && ref.state.value.kind === "live"));
 	memberRefs.push(...members(Admitted, rolesAfter(k)));
 	await held?.();
 

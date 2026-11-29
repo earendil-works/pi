@@ -254,29 +254,6 @@ export function event<S extends Schema>(schema: S): EventDeclaration<S> {
 }
 
 /**
- * A grantable member's declaration in a `remote` contract (slice 15 §1): a state or event schema, or a method, that a
- * caller has only if its admission granted it.
- */
-export class Grantable<M extends Schema | Followed | Method = Schema | Followed | Method> {
-	readonly member: M;
-
-	constructor(member: M) {
-		this.member = member;
-	}
-}
-
-/**
- * Marks a member of a `remote` contract as grantable: `grantable(schema)` in `state` and `events`,
- * `grantable(method(...))` in `methods`. A caller has it only if its admission granted it (`allow({ granted })`).
- */
-export function grantable<M extends Schema | Followed | Method>(member: M): Grantable<M> {
-	return new Grantable(member);
-}
-
-/** A member's declaration without its `grantable(...)` mark. */
-export type Ungranted<T> = T extends Grantable<infer M> ? M : T;
-
-/**
  * A followed state member's declaration (ERNDL-1242; decisions 138, 141): a state schema whose member has a value, and
  * runs the reads behind it, only while some holder follows it (a watch, `self.on`, a hold that follows it, a derive
  * someone follows). Made by `listOf(Row)` and `whileFollowed(schema)`; only a state member takes it.
@@ -310,8 +287,8 @@ export function listOf<T>(row: Schema<T>): Followed<Schema<ListOf<T>>> {
 	return new Followed(obj({ rows: arr(row), moreAfter: bool() }) as Schema<ListOf<T>>);
 }
 
-/** A state member's schema without its marks (`grantable(...)`, then `listOf`/`whileFollowed`). */
-export type StateSchemaOf<T> = Ungranted<T> extends Followed<infer S> ? S : Ungranted<T>;
+/** A state member's schema without its `listOf`/`whileFollowed` mark. */
+export type StateSchemaOf<T> = T extends Followed<infer S> ? S : T;
 
 /** Declares a method: `method()`, `method(args)`, `method(args, result)` or `method(undefined, result)`. */
 export function method(): Method<NullSchema, NullSchema>;

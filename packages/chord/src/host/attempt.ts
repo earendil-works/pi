@@ -306,7 +306,7 @@ export type PinnedKey = { readonly source: DeriveSource; readonly release: () =>
 /**
  * A factory: synchronous and declarative, run once per attempt. A remote one also gets the principal in its object's
  * identity and returns every member, its grantable state and event members as builders (slice 15 §1.3); one of a
- * contract served with `admit` (it declares an `admission`, grantable members or flags) gets the admitted value after
+ * contract served with `admit` (it declares an `admission` or ticks) gets the admitted value after
  * the principal, `granted` among it (slice 14 §2.1; `self.job` is refused there). Methods get a `Ctx` for the app's
  * principal type `P`.
  */
@@ -943,7 +943,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			label: object.label,
 			caller: this.#caller(),
 			dependent: object,
-			grants: currentVersion(this.#served.contract).grants,
+			version: currentVersion(this.#served.contract),
 			moved: () => this.#admissionMoved(),
 		});
 		try {
@@ -1250,7 +1250,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * The names its admission granted (slice 15 §1.2): a remote object's grantable members and flags its caller has;
+	 * The names its admission granted (slice 15 §1.2): a remote object's ticks its caller has and the members they give (D149);
 	 * none for a local object and a type without an admission.
 	 */
 	get granted(): ReadonlySet<string> {

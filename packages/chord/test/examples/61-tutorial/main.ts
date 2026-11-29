@@ -171,7 +171,7 @@ ada.connect(webSocketLink(socket as unknown as WebSocketLike), { principal: { ki
 const adas = await ada.get(Todos, { list: "groceries" }, context);
 await adas.add("coffee", context);
 console.log("   ada is granted:", [...adas.granted], "| her clear:", adas.clear);
-// `clear` is grantable: TypeScript makes a caller check for it, and a forged call is refused `forbidden` by the worker.
+// `clear` is given by a tick: TypeScript makes a caller check for it, and a forged call is refused `forbidden` by the worker.
 const unchecked = () =>
 	// @ts-expect-error `clear` may not be granted
 	adas.clear(context);

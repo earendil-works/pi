@@ -4,7 +4,6 @@ import {
 	bool,
 	event,
 	evolve,
-	grantable,
 	hostKind,
 	int,
 	listOf,
@@ -19,7 +18,7 @@ import {
 } from "../../src/contracts/index.ts";
 import { NORMAL_FORM_VERSION } from "../../src/contracts/internal.ts";
 import type { Params } from "../../src/contracts/params.ts";
-import { flagLabel } from "../support.ts";
+import { tickLabel } from "../support.ts";
 
 const Server = hostKind("server");
 
@@ -36,10 +35,10 @@ describe("fingerprints", () => {
 			params: { session: str() },
 			hostAddress: () => Server(),
 			state: { notes: obj({ text: str() }) },
-			methods: { add: grantable(method(obj({ text: str() }), str())) },
-			flags: { export: flagLabel("export") },
+			methods: { add: method(obj({ text: str() }), str()) },
+			ticks: { write: { label: tickLabel("write"), gives: ["add"] }, export: {} },
 		});
-		expect(Notes.fingerprint).toBe("02c6a0d2064e8a71");
+		expect(Notes.fingerprint).toBe("f2d085a89b25c899");
 	});
 
 	it("are stable across key order and annotations", () => {
@@ -141,17 +140,19 @@ describe("fingerprints of event members", () => {
 describe("fingerprints of followed members (ERNDL-1242)", () => {
 	it("keep a contract without followed members at its fingerprint; a followed member's node says so", () => {
 		// Each a fresh literal: the declaration's types check them one by one.
-		const declared = (s: object) =>
+		const declared = (s: object, ticks: object = {}) =>
 			(remote as (name: string, declaration: object) => { fingerprint: string })("n", {
 				version: 1,
 				params: {},
 				hostAddress: () => Server(),
 				state: s,
+				ticks,
 			}).fingerprint;
 		const rows = obj({ rows: union([int()]) });
 		const plain = declared({ s: rows });
 		expect(declared({ s: whileFollowed(rows) })).not.toBe(plain);
-		expect(declared({ s: grantable(whileFollowed(rows)) })).not.toBe(declared({ s: grantable(rows) }));
+		const given = { reader: { gives: ["s"] } };
+		expect(declared({ s: whileFollowed(rows) }, given)).not.toBe(declared({ s: rows }, given));
 		// `listOf(Row)` is `whileFollowed` over `{ rows, moreAfter }`: the same node.
 		const shape = obj({ rows: arr(str()), moreAfter: bool() });
 		expect(declared({ s: listOf(str()) })).toBe(declared({ s: whileFollowed(shape) }));

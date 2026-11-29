@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "v
 import { type Context, BACKGROUND_CONTEXT as context, withCancel, withTelemetry } from "../../src/context/index.ts";
 import {
 	arr,
-	type GrantableName,
-	grantable,
 	int,
 	local,
 	method,
@@ -15,6 +13,7 @@ import {
 	queries,
 	remote,
 	str,
+	type TickName,
 	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { broken, ChordError, isChordError } from "../../src/data/index.ts";
@@ -47,7 +46,6 @@ import {
 	failLive,
 	failures,
 	fakeTimers,
-	flagLabel,
 	flushed,
 	instancesOf,
 	loaded,
@@ -57,6 +55,7 @@ import {
 	Server,
 	type TestPrincipal,
 	tableOwner,
+	tickLabel,
 	transported,
 	waitLive,
 } from "../support.ts";
@@ -608,20 +607,25 @@ describe("the call path's cost", () => {
 	});
 });
 
-describe("grantable members (slice 15 §1.3)", () => {
+describe("given members (slice 15 §1.3, D149)", () => {
 	const Two = remote("app.two", {
 		version: 1,
 		params: {},
 		hostAddress: () => Server(),
-		state: { n: int(), secret: grantable(int()) },
-		events: { pinged: grantable(int()) },
-		methods: { bump: grantable(method()), read: method() },
-		flags: { export: flagLabel("export") },
+		state: { n: int(), secret: int() },
+		events: { pinged: int() },
+		methods: { bump: method(), read: method() },
+		ticks: {
+			seeSecret: { gives: ["secret"] },
+			hear: { gives: ["pinged"] },
+			bumper: { gives: ["bump"] },
+			export: { label: tickLabel("export") },
+		},
 	});
 	const owner = { kind: "owner" } as const;
 
 	/** A host acting as `owner` whose factory for `Two` returns `implementation`; its admission grants `granted`. */
-	async function two(implementation: () => unknown, granted: GrantableName<typeof Two>[]) {
+	async function two(implementation: () => unknown, granted: TickName<typeof Two>[]) {
 		const errors: HostError[] = [];
 		const host = createHost<typeof owner>({
 			address: Server(),
@@ -667,7 +671,7 @@ describe("grantable members (slice 15 §1.3)", () => {
 		expect([...ref.granted]).toEqual(["export"]);
 	});
 
-	it("a granted member is built and there; the factory gets the names as a set", async () => {
+	it("a granted member is built and there; the factory gets the ticks and the members they give as a set", async () => {
 		let seen: ReadonlySet<string> | undefined;
 		const built: string[] = [];
 		const errors: HostError[] = [];
@@ -680,12 +684,12 @@ describe("grantable members (slice 15 §1.3)", () => {
 					const pinged = self.events<number>();
 					return { ...counting(built)(), pinged: () => pinged };
 				},
-				{ admit: () => constant(allow({ granted: ["secret", "pinged", "bump"] })) },
+				{ admit: () => constant(allow({ granted: ["seeSecret", "hear", "bumper"] })) },
 			),
 		);
 		await host.load([{ name: "@test/app", facet }], context);
 		const ref = await host.get(Two, {}, context);
-		expect([...seen!]).toEqual(["bump", "pinged", "secret"]);
+		expect([...seen!]).toEqual(["bumper", "hear", "seeSecret", "bump", "pinged", "secret"]);
 		expect(built).toEqual(["secret"]);
 		expect(ref.secret?.value).toBe(2);
 		expect(await ref.bump?.(context)).toBe(null);
@@ -701,7 +705,7 @@ describe("grantable members (slice 15 §1.3)", () => {
 		const host = createHost<typeof owner>({ address: Server(), principal: owner, onError: () => {} });
 		const facet = defineFacet<typeof owner>((h) => {
 			h.serve(Grants, (_params, self) => {
-				const names = self.writable<string[]>(["bump"]);
+				const names = self.writable<string[]>(["bumper"]);
 				return {
 					names: self.derive([names], ([value]) => value),
 					set: async (next) => {
@@ -713,7 +717,7 @@ describe("grantable members (slice 15 §1.3)", () => {
 			h.serve(Two, counting([]), {
 				admit: (_params, _principal, self) =>
 					self.derive([self.get(Grants, {}).names], ([names]) =>
-						allow({ granted: names as GrantableName<typeof Two>[] }),
+						allow({ granted: names as TickName<typeof Two>[] }),
 					),
 			});
 		});
@@ -742,7 +746,7 @@ describe("grantable members (slice 15 §1.3)", () => {
 			"secret: a grantable member is a function (a builder of its state or events)",
 		],
 	])("%s fails the activation broken", async (_, implementation, message) => {
-		const { host, errors } = await two(implementation, ["secret"]);
+		const { host, errors } = await two(implementation, ["seeSecret"]);
 		expect(await rejection(host.get(Two, {}, context))).toEqual({
 			code: "unavailable",
 			message: `app.two: ${message}`,
@@ -750,13 +754,13 @@ describe("grantable members (slice 15 §1.3)", () => {
 		expect(failures(errors)).toEqual(["app.two: broken"]);
 	});
 
-	it("granted names the contract lacks, or a plain member, break the attempt naming them", async () => {
-		for (const name of ["missing", "read"]) {
+	it("granted names that are no tick break the attempt naming them: unknown, a plain member, a given member", async () => {
+		for (const name of ["missing", "read", "bump"]) {
 			const { host, errors } = await two(counting([]), [name as "export"]);
 			const failed = await rejection(host.get(Two, {}, context));
 			expect(failed).toMatchObject({ code: "unavailable" });
 			expect(String((failed as { message: string }).message)).toContain(
-				`app.two: its admission granted "${name}": no grantable member or flag of its contract`,
+				`app.two: its admission granted "${name}": no tick of its contract`,
 			);
 			expect(failures(errors)).toEqual(["app.two: broken"]);
 		}
@@ -1264,7 +1268,8 @@ describe("the turns of an activation", () => {
 		params: { id: str() },
 		hostAddress: () => Server(),
 		state: { name: str() },
-		methods: { add: grantable(method(str(), str())) },
+		methods: { add: method(str(), str()) },
+		ticks: { adder: { gives: ["add"] } },
 	});
 
 	/** The turns until what `start` returns resolves. */
@@ -1285,10 +1290,10 @@ describe("the turns of an activation", () => {
 		const h = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		const facet = defineFacet((host) => {
 			host.serve(Plain, ({ id }) => ({ name: constant(id) }));
-			host.serve(Roles, () => ({ names: constant("add") }));
+			host.serve(Roles, () => ({ names: constant("adder") }));
 			host.serve(Admitted, ({ id }) => ({ name: constant(id), add: async (text: string) => text }), {
 				admit: (_params, _principal, self) =>
-					self.derive([self.get(Roles, {}).names], ([name]) => allow({ granted: [name as "add"] })),
+					self.derive([self.get(Roles, {}).names], ([name]) => allow({ granted: [name as "adder"] })),
 			});
 		});
 		await h.load([{ name: "@test/turns", facet }], context);

@@ -33,7 +33,7 @@ import {
 	MATCH_PLAYER,
 	Match,
 	metered,
-	NOTES_EDITOR,
+	NOTES_EDITS,
 	Notes,
 	PlacedNotes,
 	partValue,
@@ -115,7 +115,7 @@ forEachCodec(() => {
 		it("call methods: results, ChordErrors, PluginErrors and other throws", async () => {
 			const { client } = await linked((h) => void serveNotes(h));
 			const notes = await client.get(Notes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			expect(await notes.add({ text: "x" }, context)).toBe(1);
 			const chord = await rejection(notes.fail({ how: "chord" }, context));
 			expect(chord).toEqual({ code: "forbidden", message: "not yours" });
@@ -136,7 +136,7 @@ forEachCodec(() => {
 		it("carry bytes as raw segments both ways", async () => {
 			const { client } = await linked((h) => void serveNotes(h));
 			const notes = await client.get(Notes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			const data = new Uint8Array([1, 2, 3]);
 			const echoed = await notes.echo({ data }, context);
 			expect(echoed).toBeInstanceOf(Uint8Array);
@@ -593,7 +593,7 @@ forEachCodec(() => {
 			const notes = client.hold(Notes, { session: "S1" }, context);
 			await bindNext(peer);
 			await transported();
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			const added = notes.add({ text: "x" }, context);
 			const { call } = await peer.next("call");
 			peer.send({ kind: "result", call, value: jsonPart("y".repeat(60)) });

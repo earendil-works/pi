@@ -312,6 +312,11 @@ export class RemoteObject implements Target {
 		return this.#bound?.granted ?? NO_GRANTS;
 	}
 
+	/** `granted`: its binding is at its own contract's version, which every reference sharing it has. */
+	grantedFor(_version: number): ReadonlySet<string> {
+		return this.granted;
+	}
+
 	/** Whether its state members have values: bound once. */
 	hydratedFor(): boolean {
 		return this.#bound !== undefined;

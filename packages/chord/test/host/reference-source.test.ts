@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, grantable, int, keyed, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { arr, bool, int, keyed, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, type Reference, type Self, type StoreSelf } from "../../src/host/index.ts";
@@ -450,7 +450,8 @@ describe("a member the new attempt was not granted (slice 15 §1.4)", () => {
 			version: 1,
 			params: {},
 			hostAddress: () => Server(),
-			state: { n: grantable(int()), m: int() },
+			state: { n: int(), m: int() },
+			ticks: { counter: { gives: ["n"] } },
 		});
 		const Grants = local("app.grants", { version: 1, params: {}, members: { n: bool(), set: method(bool()) } });
 		const owner = { kind: "owner" } as const;
@@ -469,7 +470,7 @@ describe("a member the new attempt was not granted (slice 15 §1.4)", () => {
 			});
 			h.serve(Two, () => ({ n: () => constant(++built), m: constant(0) }), {
 				admit: (_params, _principal, self) =>
-					self.derive([self.get(Grants, {}).n], ([n]) => (n ? allow({ granted: ["n"] }) : allow({}))),
+					self.derive([self.get(Grants, {}).n], ([n]) => (n ? allow({ granted: ["counter"] }) : allow({}))),
 			});
 		});
 		await host.load([{ name: "@test/app", facet }], context);

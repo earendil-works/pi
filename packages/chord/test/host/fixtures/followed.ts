@@ -1,14 +1,13 @@
 // The followed members' tests' world (ERNDL-1242): a store of notes with a named query, and a board per caller whose
 // `list` is a `listOf` member (a list of the board's notes, with each note's author's name read by a live query behind
-// it), `size` a `whileFollowed` member over the list, `title` a plain member over its own read, and `mine` a grantable
-// `listOf` member whose builder declares a list of its own. A server host serves them over a store; clients connect over
-// memory links whose bytes towards each client are counted; the server counts its query runs.
+// it), `size` a `whileFollowed` member over the list, `title` a plain member over its own read, and `mine` a `listOf`
+// member the tick `writer` gives, whose builder declares a list of its own. A server host serves them over a store;
+// clients connect over memory links whose bytes towards each client are counted; the server counts its query runs.
 
 import type { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import {
 	type AdmittedOf,
-	grantable,
 	int,
 	listOf,
 	local,
@@ -61,9 +60,10 @@ export const Board = remote("followed.board", {
 		list: listOf(Named),
 		size: whileFollowed(int()),
 		title: str(),
-		mine: grantable(listOf(Note)),
+		mine: listOf(Note),
 	},
 	methods: { more: method(), add: method(int()) },
+	ticks: { writer: { gives: ["mine"] } },
 });
 
 /** A page of a list. */
@@ -72,7 +72,7 @@ export const PAGE = 2;
 /** What the tests count on the server: board factories, and the builders of `mine` that ran. */
 export type Probe = { boards: number; mine: number };
 
-/** Serves the store and the board on `h`; a caller named "writer" is granted `mine`. */
+/** Serves the store and the board on `h`; a caller named "writer" is granted the tick `writer` (it gives `mine`). */
 export function serveFollowed(h: FacetHost<TestPrincipal>, probe: Probe): void {
 	h.serve(Store, (_params, self) => {
 		const table = self.table(Notes);
@@ -141,7 +141,9 @@ export function serveFollowed(h: FacetHost<TestPrincipal>, probe: Probe): void {
 		{
 			admit: (_params, principal) =>
 				constant(
-					principal.kind === "guest" && principal.session === "writer" ? allow({ granted: ["mine"] }) : allow({}),
+					principal.kind === "guest" && principal.session === "writer"
+						? allow({ granted: ["writer"] })
+						: allow({}),
 				),
 		},
 	);

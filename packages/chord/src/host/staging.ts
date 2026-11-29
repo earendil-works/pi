@@ -9,7 +9,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { Contract, ParamsOf } from "../contracts/index.ts";
-import { contractData, currentVersion, fingerprintOf } from "../contracts/internal.ts";
+import { contractData, currentVersion, fingerprintOf, ticksNormal } from "../contracts/internal.ts";
 import type { Principal } from "../data/index.ts";
 import { bindProvider, checkParams } from "../data/internal.ts";
 import type { AnyDefinition } from "../documents/internal.ts";
@@ -189,24 +189,23 @@ function stageEntry(
 }
 
 /**
- * A served type's admission (slice 14 §2.1, slice 15 §1.2; declaration policy): a remote contract that declares an
- * `admission`, grantable members or flags is served with `admit`, and only such a contract is; anything else refuses
- * the plugin. Its fingerprint covers the admission's schema and the names it may grant: what staging compares.
+ * A served type's admission (slice 14 §2.1, D149; declaration policy): a remote contract that declares an `admission`
+ * or any tick is served with `admit`, and only such a contract is; anything else refuses the plugin. Its fingerprint
+ * covers the admission's schema and the ticks with what they give (what an admitted value expands to): what staging
+ * compares.
  */
 function servedAdmission(contract: Contract, admit: unknown): ServedAdmission | undefined {
 	const declared = contractData(contract).admission;
-	const { grants } = currentVersion(contract);
-	const takes = declared !== undefined || grants.length > 0;
+	const { ticks } = currentVersion(contract);
+	const takes = declared !== undefined || ticks.length > 0;
 	if (!takes && admit === undefined) return undefined;
 	const { name } = contract;
 	if (contract.kind === "local") throw new Error(`${name}: only a remote type takes an admission (admit)`);
-	if (!takes) throw new Error(`${name}: admit needs an admission, grantable members or flags in the contract`);
+	if (!takes) throw new Error(`${name}: admit needs an admission or ticks in the contract`);
 	if (typeof admit !== "function") {
-		throw new Error(
-			`${name}: its contract takes an admission (its admission, grantable members or flags): serve it with admit`,
-		);
+		throw new Error(`${name}: its contract takes an admission (its admission or ticks): serve it with admit`);
 	}
-	const fingerprint = fingerprintOf({ admission: declared?.fingerprint ?? null, grants: [...grants] });
+	const fingerprint = fingerprintOf({ admission: declared?.fingerprint ?? null, ticks: ticksNormal(ticks) });
 	// Plugin code: what it returns is checked when an attempt runs it.
 	return { admit: admit as ServedAdmission["admit"], fingerprint };
 }

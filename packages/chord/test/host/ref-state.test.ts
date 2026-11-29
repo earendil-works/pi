@@ -11,7 +11,7 @@ import {
 	forEachCodec,
 	grantOf,
 	loaded,
-	NOTES_EDITOR,
+	NOTES_GRANTED,
 	Notes,
 	rawParent,
 	rawProvider,
@@ -173,10 +173,10 @@ forEachCodec(() => {
 			expect([grantOf(notes), typeof notes.add]).toEqual([[], "function"]);
 			await bindNext(peer, [{ text: "a" }]);
 			await transported();
-			expect(grantOf(notes)).toEqual(NOTES_EDITOR);
+			expect(grantOf(notes)).toEqual(NOTES_GRANTED);
 			peer.close();
 			await transported();
-			expect([grantOf(notes), notes.count.value]).toEqual([NOTES_EDITOR, 1]);
+			expect([grantOf(notes), notes.count.value]).toEqual([NOTES_GRANTED, 1]);
 			expect(notes.add).toBeTypeOf("function");
 			const next = await rawParent(client);
 			const { hold } = await next.next("hold");
@@ -184,7 +184,7 @@ forEachCodec(() => {
 			next.send({ kind: "failed", hold, cause: { kind: "broken", error: { kind: "chord", error } } });
 			await transported();
 			expect(notes.state.value).toMatchObject({ kind: "failed", retryAt: undefined });
-			expect(grantOf(notes)).toEqual(NOTES_EDITOR);
+			expect(grantOf(notes)).toEqual(NOTES_GRANTED);
 			// Its replica's last value stays readable while the hold is failed (rule 5).
 			expect(notes.count.value).toBe(1);
 			notes.release();

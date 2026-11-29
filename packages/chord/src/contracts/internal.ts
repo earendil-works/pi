@@ -4,10 +4,12 @@ export { checkAccepts } from "./accepts.ts";
 export {
 	type ContractShape,
 	type CurrentMembers,
+	type CurrentTicks,
 	contractData,
 	currentMembers,
 	currentVersion,
-	type GrantableIn,
+	type GivenIn,
+	grantedAt,
 	grantedMembers,
 	grantIndexes,
 	type MemberNames,
@@ -19,18 +21,19 @@ export {
 	type QueriesData,
 	type ShapeOf,
 	sortedState,
+	type TickData,
 	takesNoArgs,
 	type VersionData,
 	versionAt,
 } from "./contract.ts";
 export { queryArguments } from "./declare.ts";
 export { editWith } from "./evolve.ts";
-export { fingerprintOf, hash64, NORMAL_FORM_VERSION } from "./fingerprint.ts";
-export type { Increment, MembersShape } from "./history.ts";
+export { fingerprintOf, hash64, NORMAL_FORM_VERSION, ticksNormal } from "./fingerprint.ts";
+export type { Increment, MembersShape, TicksShape } from "./history.ts";
 export { addressOfKey, keyOfAddress, kindOfKey, kindParams } from "./host-kind.ts";
 export { isMessageData } from "./message.ts";
 export { checkName } from "./names.ts";
 export type { Params, ParamsData } from "./params.ts";
 export { joinKey } from "./params.ts";
-export { Followed, Grantable, Method, type Ungranted } from "./schema.ts";
+export { Followed, Method } from "./schema.ts";
 export { type Snapshot, snapshotArguments } from "./snapshot.ts";

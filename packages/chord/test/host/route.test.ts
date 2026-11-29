@@ -19,7 +19,7 @@ import {
 	flushed,
 	forEachCodec,
 	grantOf,
-	NOTES_EDITOR,
+	NOTES_GRANTED,
 	PlacedNotes,
 	type RawPeer,
 	type Resolved,
@@ -87,7 +87,7 @@ forEachCodec(() => {
 			expect(guest.resolves).toEqual([]);
 			expect(grantOf(await guest.tab.get(PlacedNotes, { session: "S1" }, context))).toEqual([]);
 			const owner = await relayed({ authorize });
-			expect(grantOf(await owner.tab.get(PlacedNotes, { session: "S2" }, context))).toEqual(NOTES_EDITOR);
+			expect(grantOf(await owner.tab.get(PlacedNotes, { session: "S2" }, context))).toEqual(NOTES_GRANTED);
 		});
 
 		it("ref.retry() holds a refused hold again: authorize admitting it later, over a link and on this host (audit)", async () => {

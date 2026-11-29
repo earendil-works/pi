@@ -8,21 +8,23 @@ import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import type {
 	Contract,
 	EventSubscription,
-	GrantableName,
+	GrantedName,
 	Implementation,
 	KindShape,
 	ParamsOf,
 } from "../contracts/index.ts";
 import {
 	type CurrentMembers,
+	type CurrentTicks,
 	currentVersion,
-	type GrantableIn,
+	type GivenIn,
 	grantedMembers,
 	keyOfAddress,
 	type MembersImplementation,
 	type MembersShape,
 	NO_GRANTS,
 	type ShapeOf,
+	type TicksShape,
 	takesNoArgs,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
@@ -55,18 +57,18 @@ import { ReferenceSource } from "./reference-source.ts";
 import type { UnboundRequest } from "./unbound.ts";
 
 /**
- * A reference: a local contract's members, or a remote contract's plain members, its grantable members while its
- * binding granted them (`undefined` otherwise, slice 15 §1.4) and `granted`, the names granted (grantable members and
- * flags); and its state, `retry()` and `release()`. Every use after release throws.
+ * A reference: a local contract's members, or a remote contract's plain members, the members its ticks give while its
+ * binding granted them (`undefined` otherwise, slice 15 §1.4) and `granted`, the names granted (the ticks and the
+ * members they give, D149); and its state, `retry()` and `release()`. Every use after release throws.
  */
 export type Reference<C extends Contract> = ShapeOf<C>["kind"] extends "local"
 	? Implementation<C> & Lifecycle
-	: RemoteMembers<CurrentMembers<C>> & { readonly granted: ReadonlySet<GrantableName<C>> } & Lifecycle;
+	: RemoteMembers<CurrentMembers<C>, CurrentTicks<C>> & { readonly granted: ReadonlySet<GrantedName<C>> } & Lifecycle;
 
-/** A remote reference's members: the plain ones always, the grantable ones optional. */
-type RemoteMembers<V extends MembersShape> = {
-	readonly [M in Exclude<keyof MembersImplementation<V>, GrantableIn<V>>]: MembersImplementation<V>[M];
-} & { readonly [M in GrantableIn<V> & keyof MembersImplementation<V>]?: MembersImplementation<V>[M] };
+/** A remote reference's members: the plain ones always, the ones its ticks give optional. */
+type RemoteMembers<V extends MembersShape, T extends TicksShape> = {
+	readonly [M in Exclude<keyof MembersImplementation<V>, GivenIn<T>>]: MembersImplementation<V>[M];
+} & { readonly [M in GivenIn<T> & keyof MembersImplementation<V>]?: MembersImplementation<V>[M] };
 
 /** What every reference has besides its members. */
 type Lifecycle = {
@@ -107,6 +109,11 @@ export interface Target {
 	 * before the first binding and while denied.
 	 */
 	readonly granted: ReadonlySet<string>;
+	/**
+	 * `granted` as a binding of `version` has it (D153 Q1): the same set at the version that granted it; an older
+	 * version's names (`grantedAt`) for an older consumer on this host.
+	 */
+	grantedFor(version: number): ReadonlySet<string>;
 	/** The error of its last failure (an attempt's, or the dependencies it is parked on) while none went live since. */
 	readonly lastFailure: ChordError | undefined;
 	/** Its instance id while it activates on this host (Q5); `undefined` otherwise and over a link. */
@@ -1167,30 +1174,12 @@ export class Binding implements Holder, UnboundRequest {
 			if (state.cause.kind === "denied") [this.#decided, this.#projection] = [true, undefined];
 		}
 		if (state.kind !== "live") return;
-		// At its own version (an older consumer has only its version's names), the same set while its target's is.
-		const granted = this.#state.kind === "bound" ? this.#state.target.granted : NO_GRANTS;
+		// At its own version (an older consumer has its version's names), read again only when its target's set changed.
+		const target = this.#state.kind === "bound" ? this.#state.target : undefined;
+		const granted = target?.granted ?? NO_GRANTS;
 		if (this.#projection?.from !== granted) {
-			const { grants } = currentVersion(this.contract);
-			// One pass, each name tested once. Most bindings are of the target's version: every name is theirs, the
-			// target's set is handed on and no list is made; an older one's set starts at its first missing name.
-			let kept: Set<string> | undefined;
-			let seen = 0;
-			for (const name of granted) {
-				if (grants.includes(name)) {
-					if (kept !== undefined) kept.add(name);
-					else seen++;
-					continue;
-				}
-				if (kept !== undefined) continue;
-				kept = new Set();
-				// The names before the first missing one were all kept.
-				let at = 0;
-				for (const before of granted) {
-					if (at++ === seen) break;
-					kept.add(before);
-				}
-			}
-			this.#projection = { from: granted, to: kept ?? granted };
+			const to = target === undefined ? NO_GRANTS : target.grantedFor(this.contract.version);
+			this.#projection = { from: granted, to };
 		}
 		this.#wasLive = this.#decided = true;
 	}

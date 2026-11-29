@@ -16,7 +16,6 @@ import {
 	type EventSource,
 	event,
 	evolve,
-	grantable,
 	hostKind,
 	int,
 	local,
@@ -28,7 +27,14 @@ import {
 	remote,
 	str,
 } from "../src/contracts/index.ts";
-import { currentVersion, grantedMembers, grantIndexes, memberOrder } from "../src/contracts/internal.ts";
+import {
+	contractData,
+	currentVersion,
+	grantedMembers,
+	grantIndexes,
+	memberOrder,
+	type TickData,
+} from "../src/contracts/internal.ts";
 import { ChordError, isChordError, type MessageData, PluginError, type Principal } from "../src/data/index.ts";
 import { PROTOCOL_VERSION } from "../src/data/internal.ts";
 import type { Op } from "../src/delta/index.ts";
@@ -559,15 +565,52 @@ export function forEachCodec(suite: () => void): void {
 }
 
 /**
- * The wire's indexes of a remote contract's binding granted `granted` (2b, slice 15 §1.4): the granted names', and its
- * state members', methods' and event members' by name.
+ * The granted set of `ticks` on `Type`'s current version (D149): the ticks with the ticks they give and the members
+ * those give, as an admission makes it.
  */
-export function wireNames(Type: Contract, granted: readonly string[] = []) {
+export function grantedOf(Type: Contract, ticks: readonly string[]): ReadonlySet<string> {
+	const granted = new Set<string>();
+	for (const tick of ticks) {
+		const { closure, members } = tickOf(Type, tick);
+		for (const name of [...closure, ...members]) granted.add(name);
+	}
+	return granted;
+}
+
+/**
+ * Counts the reads of each version's `version` field in `Type`'s history from now on (a cost guard: a lookup by version
+ * reads the base's, never walks the history).
+ */
+export function countVersionReads(Type: Contract): { reads: number } {
+	const counted = { reads: 0 };
+	for (const data of contractData(Type).versions) {
+		const { version } = data;
+		Object.defineProperty(data, "version", {
+			get: () => {
+				counted.reads++;
+				return version;
+			},
+		});
+	}
+	return counted;
+}
+
+/** Tick `name` of `Type`'s current version, as Chord holds it. */
+export function tickOf(Type: Contract, name: string): TickData {
+	return currentVersion(Type).ticks.find((tick) => tick.name === name)!;
+}
+
+/**
+ * The wire's indexes of a remote contract's binding granted the ticks `ticks` (2b, slice 15 §1.4, D149): the granted
+ * names', and its state members', methods' and event members' by name.
+ */
+export function wireNames(Type: Contract, ticks: readonly string[] = []) {
 	const version = currentVersion(Type);
-	const names = memberOrder(grantedMembers(version, new Set(granted)));
+	const granted = grantedOf(Type, ticks);
+	const names = memberOrder(grantedMembers(version, granted));
 	const indexes = (list: readonly string[]) => Object.fromEntries(list.map((name, index) => [name, index]));
 	return {
-		granted: grantIndexes(version, new Set(granted)),
+		granted: grantIndexes(Type, version.version, granted),
 		state: indexes(names.state),
 		methods: indexes(names.methods),
 		events: indexes(names.events),
@@ -619,8 +662,8 @@ export async function rawLinked(
 	return { server, peer: new RawPeer(b, { hello: options.hello, ack: options.ack }), errors };
 }
 
-/** A flag's label as a test declares it: the message `key` of the namespace `test`. */
-export function flagLabel<const K extends string>(key: K): MessageData<"test", K> {
+/** A tick's label as a test declares it: the message `key` of the namespace `test`. */
+export function tickLabel<const K extends string>(key: K): MessageData<"test", K> {
 	return { namespace: "test", key, params: [] };
 }
 
@@ -629,19 +672,29 @@ export async function transported(): Promise<void> {
 	for (let hop = 0; hop < 6; hop++) await flushed();
 }
 
-/** `Notes`' members: owners are granted `add`, `fail` and `echo` (`serveNotes`), guests read and wait. */
+/**
+ * `Notes`' members and ticks: owners are granted the tick `editor`, which gives `add`, `fail` and `echo` (`serveNotes`);
+ * guests read and wait.
+ */
 const NOTES_MEMBERS = {
 	state: { notes: arr(obj({ text: str() })), count: int() },
 	methods: {
-		add: grantable(method(obj({ text: str() }), int())),
-		fail: grantable(method(obj({ how: str() }))),
+		add: method(obj({ text: str() }), int()),
+		fail: method(obj({ how: str() })),
 		wait: method(),
-		echo: grantable(method(obj({ data: bytes() }), bytes())),
+		echo: method(obj({ data: bytes() }), bytes()),
 	},
-};
+	ticks: { editor: { gives: ["add", "fail", "echo"] } },
+} as const;
 
-/** What `serveNotes` grants an owner. */
-export const NOTES_EDITOR: ("add" | "echo" | "fail")[] = ["add", "echo", "fail"];
+/** What `serveNotes` grants an owner: the tick `editor`. */
+export const NOTES_EDITOR: "editor"[] = ["editor"];
+
+/** The members `NOTES_EDITOR` gives. */
+export const NOTES_EDITS: ("add" | "echo" | "fail")[] = ["add", "echo", "fail"];
+
+/** An owner's `granted` on `Notes`, sorted: the tick and the members it gives. */
+export const NOTES_GRANTED = ["add", "echo", "editor", "fail"];
 
 /** The names a reference was granted, sorted (slice 15 §1.4). */
 export function grantOf(ref: { readonly granted: ReadonlySet<string> }): string[] {
@@ -764,12 +817,16 @@ export const Match = remote("app.match", {
 	params: { id: int() },
 	hostAddress: () => Server(),
 	state: { score: int() },
-	events: { paddle: grantable(Sample), ball: grantable(Sample) },
-	methods: { bump: grantable(method()) },
+	events: { paddle: Sample, ball: Sample },
+	methods: { bump: method() },
+	ticks: { player: { gives: ["ball", "bump", "paddle"] } },
 });
 
-/** What `serveMatch` grants a player. */
-export const MATCH_PLAYER: ("ball" | "bump" | "paddle")[] = ["ball", "bump", "paddle"];
+/** What `serveMatch` grants a player: the tick `player`. */
+export const MATCH_PLAYER: "player"[] = ["player"];
+
+/** The members `MATCH_PLAYER` gives. */
+export const MATCH_PLAYS: ("ball" | "bump" | "paddle")[] = ["ball", "bump", "paddle"];
 
 /** `Match` with the paddle's values carrying a sample time: an older consumer gets them mapped. */
 export const MatchV2 = evolve(Match, (e) => e.event("paddle", obj({ y: num(), t: num() })));
@@ -1276,7 +1333,8 @@ export const Desk = remote("test.desk", {
 	params: {},
 	hostAddress: () => Server(),
 	state: { text: str() },
-	methods: { write: grantable(method(str())) },
+	methods: { write: method(str()) },
+	ticks: { writer: { gives: ["write"] } },
 });
 
 /** The mode `Desk`'s admission reads. */
@@ -1316,7 +1374,11 @@ export async function desk(): Promise<{
 			{
 				admit: (_params, _principal, self) =>
 					self.derive([self.get(DeskMode, {}).mode], ([mode]) =>
-						mode === "reader" ? allow({}) : mode === "editor" ? allow({ granted: ["write"] }) : deny("no access"),
+						mode === "reader"
+							? allow({})
+							: mode === "editor"
+								? allow({ granted: ["writer"] })
+								: deny("no access"),
 					),
 			},
 		);

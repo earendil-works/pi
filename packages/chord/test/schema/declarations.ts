@@ -7,7 +7,6 @@ import {
 	arr,
 	bool,
 	bytes,
-	grantable,
 	hostKind,
 	int,
 	keyed,
@@ -70,13 +69,14 @@ export const Everything = local("fixture.switch.everything", {
 
 const Server = hostKind("fixture.switch.server", { region: str() });
 
-/** A remote contract with a grantable member and a host address (variants until slice 15). */
+/** A remote contract with a given member and a host address (variants until slice 15, a grantable member until D149). */
 export const Account = remote("fixture.switch.account", {
 	version: 1,
 	params: { user: str({ min: 1 }) },
 	hostAddress: () => Server({ region: "eu" }),
 	state: { balance: num() },
-	methods: { pay: grantable(method(obj({ amount: num({ min: 0 }) }), bool())) },
+	methods: { pay: method(obj({ amount: num({ min: 0 }) }), bool()) },
+	ticks: { payer: { gives: ["pay"] } },
 });
 
 /** A persisted singleton document of `everything`. */

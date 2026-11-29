@@ -10,11 +10,11 @@ import {
 	arr,
 	event,
 	evolve,
-	grantable,
 	int,
 	keyed,
 	local,
 	method,
+	nul,
 	obj,
 	remote,
 	str,
@@ -50,7 +50,6 @@ import {
 	desk,
 	EDITOR,
 	expectCollected,
-	flagLabel,
 	flushed,
 	framesOf,
 	instancesOf,
@@ -64,6 +63,7 @@ import {
 	settledHeap,
 	statesOf,
 	type TestPrincipal,
+	tickLabel,
 	until,
 	valuesOf,
 	waitLive,
@@ -378,9 +378,9 @@ describe("remote references", () => {
 			version: 1,
 			params: {},
 			hostAddress: () => Server(),
-			state: { n: grantable(int()), m: int() },
-			methods: { bump: grantable(method()) },
-			flags: { export: flagLabel("export") },
+			state: { n: int(), m: int() },
+			methods: { bump: method() },
+			ticks: { counter: { gives: ["n", "bump"] }, export: { label: tickLabel("export") } },
 		});
 		const Holder = local("app.holder", { version: 1, params: {}, members: { n: int() } });
 		const seen: unknown[] = [];
@@ -445,9 +445,9 @@ describe("remote reference types (slice 15 §1.4)", () => {
 		version: 1,
 		params: {},
 		hostAddress: () => Server(),
-		state: { n: grantable(int()), m: int() },
-		methods: { bump: grantable(method()), read: method() },
-		flags: { export: flagLabel("export") },
+		state: { n: int(), m: int() },
+		methods: { bump: method(), read: method() },
+		ticks: { counter: { gives: ["n", "bump"] }, export: { label: tickLabel("export") } },
 	});
 
 	it("have the plain members, the grantable ones optional, and granted", () => {
@@ -456,7 +456,7 @@ describe("remote reference types (slice 15 §1.4)", () => {
 		expectTypeOf<Ref["n"]>().toEqualTypeOf<Watchable<number> | undefined>();
 		expectTypeOf<Ref["bump"]>().toEqualTypeOf<((ctx: Context) => Promise<null>) | undefined>();
 		expectTypeOf<Ref["read"]>().toEqualTypeOf<(ctx: Context) => Promise<null>>();
-		expectTypeOf<Ref["granted"]>().toEqualTypeOf<ReadonlySet<"n" | "bump" | "export">>();
+		expectTypeOf<Ref["granted"]>().toEqualTypeOf<ReadonlySet<"counter" | "export" | "n" | "bump">>();
 		expectTypeOf<keyof Ref>().toEqualTypeOf<
 			"n" | "m" | "bump" | "read" | "granted" | "release" | "retry" | "state"
 		>();
@@ -782,10 +782,11 @@ describe("a reference's grant while it waits (review round 1, Astra 5)", () => {
 		version: 1,
 		params: {},
 		hostAddress: () => Server(),
-		state: { title: str(), history: grantable(arr(str())) },
+		state: { title: str(), history: arr(str()) },
+		ticks: { historian: { gives: ["history"] } },
 	});
 	/** The board's plugin, granting every holder `granted`. */
-	const serving = (granted: "history"[]) =>
+	const serving = (granted: "historian"[]) =>
 		defineFacet((h) =>
 			h.serve(Board, () => ({ title: constant("t"), history: () => constant(["a"]) }), {
 				admit: () => constant(allow({ granted })),
@@ -794,14 +795,14 @@ describe("a reference's grant while it waits (review round 1, Astra 5)", () => {
 
 	it("keeps its last grant and its members while its provider is removed; a new binding replaces the grant", async () => {
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
-		await host.load([{ name: "@test/board", facet: serving(["history"]) }], context);
+		await host.load([{ name: "@test/board", facet: serving(["historian"]) }], context);
 		const board = await host.get(Board, {}, context);
 		expect(board.history?.value).toEqual(["a"]);
 		await host.reload([], context);
 		await flushed();
 		expect(board.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
 		// Waiting, it keeps its grant with its values: `history` is still there, with its last value.
-		expect([...board.granted]).toEqual(["history"]);
+		expect([...board.granted]).toEqual(["historian", "history"]);
 		expect(board.history?.value).toEqual(["a"]);
 		await host.reload([{ name: "@test/board", facet: serving([]) }], context);
 		await waitLive(board);
@@ -828,36 +829,40 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 			version: 1,
 			params: {},
 			hostAddress: Server,
-			methods: { first: grantable(method()) },
+			methods: { first: method() },
+			ticks: { one: { gives: ["first"] } },
 		});
-		const V2 = evolve(V1, (e) => e.addMethod("second", grantable(method())));
+		const V2 = evolve(V1, (e) => e.addMethod("second", nul(), nul()).addTick("two", { gives: ["second"] }));
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		const facet = defineFacet((h) =>
 			h.serve(V2, () => ({ first: async () => null, second: async () => null }), {
-				admit: () => constant(allow({ granted: ["first", "second"] })),
+				admit: () => constant(allow({ granted: ["one", "two"] })),
 				accepts: { 1: {} },
 			}),
 		);
 		await host.load([{ name: "test", facet }], context);
 		const older = await host.get(V1, {}, context);
-		expect([...older.granted]).toEqual(["first"]);
+		expect([...older.granted]).toEqual(["one", "first"]);
 		await host.close(context);
 	});
 
-	// Found by the review of the pass (first reviewer, 2026-11-26): the projection tested the names twice once one was missing.
-	it("an older consumer's grant keeps the target's order without the names it lacks; a current one's is the target's set", async () => {
-		const V1 = remote("test.versions-order", {
+	it("an older consumer on the same host reads renamed and split ticks back; a current one's grant is the target's set (D153 Q1)", async () => {
+		const V1 = remote("test.versions-ticks", {
 			version: 1,
 			params: {},
 			hostAddress: Server,
-			methods: { a: grantable(method()), c: grantable(method()), e: grantable(method()) },
+			methods: { a: method(), c: method(), e: method() },
+			ticks: { ace: { gives: ["a", "c", "e"] }, export: {} },
 		});
-		const V2 = evolve(V1, (e) => e.addMethod("b", grantable(method())).addMethod("d", grantable(method())));
+		const V2 = evolve(V1, (e) =>
+			e.renameTick("export", "download").splitTick("ace", { ac: { gives: ["a", "c"] }, only_e: { gives: ["e"] } }),
+		);
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		const run = async () => null;
+		const granted = { value: ["ac", "only_e", "download"] as ("ac" | "only_e" | "download")[] };
 		const facet = defineFacet((h) =>
-			h.serve(V2, () => ({ a: run, b: run, c: run, d: run, e: run }), {
-				admit: () => constant(allow({ granted: ["e", "d", "c", "b", "a"] })),
+			h.serve(V2, () => ({ a: run, c: run, e: run }), {
+				admit: () => constant(allow({ granted: granted.value })),
 				accepts: { 1: {} },
 			}),
 		);
@@ -867,11 +872,63 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 			await host.get(V2, {}, context),
 			await host.get(V1, {}, context),
 		];
-		expect([[...current.granted], [...older.granted]]).toEqual([
-			["a", "b", "c", "d", "e"],
-			["a", "c", "e"],
+		expect([[...current.granted].sort(), [...older.granted].sort()]).toEqual([
+			["a", "ac", "c", "download", "e", "only_e"],
+			["a", "ace", "c", "e", "export"],
 		]);
 		expect([current.granted === other.granted, older.granted === current.granted]).toEqual([true, false]);
+		current.release();
+		other.release();
+		older.release();
+		// Granted only part of the split: the older version has no `ace`, but the members granted by name.
+		granted.value = ["ac"];
+		const narrow = await host.get(V1, {}, context);
+		expect([...narrow.granted].sort()).toEqual(["a", "c"]);
+		await host.close(context);
+	});
+
+	// Found by the review of round 2 (Opus S1): decision 10's restart half. An older consumer that binds while a
+	// restart's old attempt drains a call reads its names back through that attempt's history (`grantedFor` through the
+	// instance shown); through the live attempt alone it would get the current version's names. It binds once the
+	// successor's admission ran (review of round 3: a signal, not a count of turns).
+	it("an older consumer bound while a restart's old attempt drains reads renamed ticks back through it", async () => {
+		const V1 = remote("test.restart-ticks", {
+			version: 1,
+			params: {},
+			hostAddress: Server,
+			state: { list: arr(str()) },
+			methods: { wait: method() },
+			ticks: { read: { gives: ["list"] }, export: {} },
+		});
+		const V2 = evolve(V1, (e) => e.renameTick("export", "download"));
+		const gate = Promise.withResolvers<null>();
+		const admitting = Promise.withResolvers<void>();
+		const facet = (successor: boolean) =>
+			defineFacet((h) =>
+				h.serve(V2, () => ({ list: () => constant(["a"]), wait: () => gate.promise }), {
+					// The successor's admission runs while the old attempt drains (design §6: only its factory waits for the
+					// teardown); staging records the derive without running it, so this signals the successor's own attempt.
+					admit: (_params, _principal, self) =>
+						self.derive([], () => {
+							if (successor) admitting.resolve();
+							return allow({ granted: ["read", "download"] });
+						}),
+					accepts: { 1: {} },
+				}),
+			);
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await host.load([{ name: "test", facet: facet(false) }], context);
+		const current = await host.get(V2, {}, context);
+		const running = current.wait(context);
+		const reloading = host.reload([{ name: "test", facet: facet(true) }], context);
+		await admitting.promise;
+		const older = await host.get(V1, {}, context);
+		expect([...older.granted].sort()).toEqual(["export", "list", "read"]);
+		gate.resolve(null);
+		await running;
+		await reloading;
+		older.release();
+		current.release();
 		await host.close(context);
 	});
 
@@ -880,14 +937,15 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 			version: 1,
 			params: {},
 			hostAddress: Server,
-			state: { number: grantable(str()) },
+			state: { number: str() },
+			ticks: { counting: { gives: ["number"] } },
 		});
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		const gate = Promise.withResolvers<void>();
 		const started = Promise.withResolvers<void>();
 		const granting = defineFacet((h) =>
 			h.serve(Counter, () => ({ number: () => constant("one") }), {
-				admit: () => constant(allow({ granted: ["number"] })),
+				admit: () => constant(allow({ granted: ["counting"] })),
 			}),
 		);
 		// The replacement grants nothing, and opens a native that waits for the gate.
@@ -910,10 +968,14 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 		await host.load([{ name: "test", facet: granting }], context);
 		const ref = await host.get(Counter, {}, context);
 		await host.reload([], context);
-		expect([...ref.granted]).toEqual(["number"]);
+		expect([...ref.granted]).toEqual(["counting", "number"]);
 		await host.reload([{ name: "test", facet: replacement }], context);
 		await started.promise;
-		expect([ref.state.value.kind, [...ref.granted], ref.number?.value]).toEqual(["loading", ["number"], "one"]);
+		expect([ref.state.value.kind, [...ref.granted], ref.number?.value]).toEqual([
+			"loading",
+			["counting", "number"],
+			"one",
+		]);
 		gate.resolve();
 		await expect.poll(() => ref.state.value.kind).toBe("live");
 		expect([[...ref.granted], ref.number]).toEqual([[], undefined]);
@@ -926,19 +988,19 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		version: 1,
 		params: {},
 		hostAddress: Server,
-		state: { s0: grantable(str()) },
-		flags: { f0: flagLabel("f0") },
+		state: { s0: str() },
+		ticks: { f0: { label: tickLabel("f0") }, reader: { gives: ["s0"] } },
 	});
 	const serveFlagged = (h: FacetHost<TestPrincipal>): void =>
 		h.serve(Flagged, () => ({ s0: () => constant("s0") }), {
-			admit: () => constant(allow({ granted: ["f0", "s0"] })),
+			admit: () => constant(allow({ granted: ["f0", "reader"] })),
 		});
 
 	it("one made while its link is down joins the shared hold without its grant (F4a)", async () => {
 		const { server, client, links } = await linked(serveFlagged);
 		const first = client.hold(Flagged, {}, context);
 		await waitLive(first);
-		expect([...first.granted]).toEqual(["f0", "s0"]);
+		expect([...first.granted]).toEqual(["f0", "reader", "s0"]);
 		links[1].close();
 		await expect.poll(() => first.state.value.kind).toBe("loading");
 		const second = client.hold(Flagged, {}, context);
@@ -953,14 +1015,15 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 			version: 1,
 			params: {},
 			hostAddress: Server,
-			state: { s1: grantable(str()) },
+			state: { s1: str() },
 			events: { e0: Tick },
+			ticks: { reader: { gives: ["s1"] } },
 		});
 		const V2 = evolve(V1, (e) => e.event("e0", obj({ y: str() })));
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		const facet = defineFacet((h) =>
 			h.serve(V2, (_p, _principal, _admitted, self) => ({ s1: () => constant("s1"), e0: self.events() }), {
-				admit: () => constant(allow({ granted: ["s1"] })),
+				admit: () => constant(allow({ granted: ["reader"] })),
 				accepts: { 1: { events: { e0: "refuse" } } },
 			}),
 		);
@@ -968,7 +1031,7 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		const current = await host.get(V2, {}, context);
 		const older = host.hold(V1, {}, context);
 		await expect.poll(() => older.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
-		expect([[...current.granted], [...older.granted]]).toEqual([["s1"], []]);
+		expect([[...current.granted], [...older.granted]]).toEqual([["reader", "s1"], []]);
 		await host.close(context);
 	});
 });

@@ -44,14 +44,14 @@ describe("liveGrant", () => {
 		expect(liveGrant(held)).not.toBe(editing);
 		await expect.poll(() => seen.length).toBe(5);
 		// After the denial it settled failed: loading again, it is nothing until it is live.
-		expect(seen).toEqual(["loading: plain", "live: write", "failed: none", "loading: none", "live: plain"]);
+		expect(seen).toEqual(["loading: plain", "live: write,writer", "failed: none", "loading: none", "live: plain"]);
 		held.release();
 		expect(liveGrant(held)).toBeUndefined();
 	});
 
 	it("types a reference's grantable members as optional and its grant as the contract's names", () => {
 		type Ref = Reference<typeof Desk>;
-		expectTypeOf<Ref["granted"]>().toEqualTypeOf<ReadonlySet<"write">>();
+		expectTypeOf<Ref["granted"]>().toEqualTypeOf<ReadonlySet<"write" | "writer">>();
 		expectTypeOf<Ref["write"]>().toEqualTypeOf<((args: string, context: Context) => Promise<null>) | undefined>();
 		expectTypeOf<Ref["text"]["value"]>().toEqualTypeOf<string>();
 	});
