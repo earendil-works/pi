@@ -54,19 +54,22 @@ class QueryForwarder implements QueryFollower {
 	readonly member: string;
 	readonly #source: string;
 	readonly #tell: (change: MembersChange) => void;
-	/** Its member as a change's set, made once (a change of it is told without a new set). */
-	readonly #members: ReadonlySet<string>;
+	/** The two changes it tells, made once (a change of its member is told without a new object). */
+	readonly #moved: MembersChange;
+	readonly #gone: MembersChange;
 
 	constructor(binding: Binding, source: string, member: string, tell: (change: MembersChange) => void) {
 		this.binding = binding;
 		this.#source = source;
 		this.member = member;
 		this.#tell = tell;
-		this.#members = new Set([member]);
+		const members = new Set([member]);
+		this.#moved = { kind: "moved", members };
+		this.#gone = { kind: "gone", members };
 	}
 
 	queriesChanged(change: QueriesChange): void {
-		if (change.kind === "instance") this.#tell({ kind: "moved", members: this.#members });
-		else if (change.members.has(this.#source)) this.#tell({ kind: change.kind, members: this.#members });
+		if (change.kind === "instance") this.#tell(this.#moved);
+		else if (change.members.has(this.#source)) this.#tell(change.kind === "gone" ? this.#gone : this.#moved);
 	}
 }

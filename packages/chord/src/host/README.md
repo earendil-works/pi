@@ -428,8 +428,9 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   facade and share the owner's reads. Readers are told `instance`, `moved { members }` or `gone { members }` and
   take only their member's: a facade's attempt follows the reference of each member it re-exposes (not per reader)
   and passes its source's changes on to its holders as changes of that member, while it is its object's instance;
-  when it ends it tells `gone`, and its readers keep their last values (a list's `more` is the successor's) until the
-  successor's path is told.
+  when it ends it tells `gone`, and its readers keep their last values (a list lets go of its windows; its `more` is
+  the successor's) until the successor's path is told. A gap in the path (`not_ready` while a reader reads again,
+  D125) is no failure: the reader waits for the next move.
 - Lists (slice 14, decision "A list is its query's rows through one end"; `list.ts`, `list-window.ts`,
   `store/window.ts`): `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }` for a state
   member of `{ rows, moreAfter }` and a method. A list is the query's rows from the start of its order through one

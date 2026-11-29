@@ -112,7 +112,9 @@ export class Reader {
 
 	/**
 	 * What it reads moved: the new read replaces the current one once its first run is adopted. Before its first read
-	 * its attempt waits on it and tries again.
+	 * its attempt waits on it and tries again. A path not bound yet (an object on it loading: `not_ready`, D125) is a
+	 * gap, no failure: it keeps its last value and its requests and reads at the next move, which that object's going
+	 * live tells; refused arguments, a throwing builder or a failed provider fail it.
 	 */
 	moved(): void {
 		if (this.#closed) return;
@@ -125,7 +127,8 @@ export class Reader {
 		try {
 			target = this.#given.target(context);
 		} catch (error) {
-			this.#reading.fail(error, context);
+			if (error instanceof ChordError && error.code === "not_ready") this.#reading.retire();
+			else this.#reading.fail(error, context);
 			return;
 		}
 		// A failure of the run is the member's (a failed member with its last value); nothing awaits it.

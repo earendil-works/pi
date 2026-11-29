@@ -56,6 +56,11 @@ export class List extends FramedSource implements Reading {
 	#next: ListWindow | undefined;
 	/** Its `more` requests: what they were asked of, and what its windows took. */
 	readonly #requests = new ListRequests();
+	/**
+	 * Whether what it reads stopped serving (`retire`) and no read replaced it since: it has no window then, and a `more`
+	 * is the next window's.
+	 */
+	#retired = false;
 
 	constructor(
 		site: ReadSite,
@@ -79,6 +84,7 @@ export class List extends FramedSource implements Reading {
 	 */
 	read(target: NamedTarget, context: Context): Promise<void> {
 		if (this.detached) return Promise.resolve();
+		this.#retired = false;
 		this.#next?.close();
 		const owner = {
 			adopted: (change: WindowChange | undefined) => this.#adopted(window, change),
@@ -107,12 +113,13 @@ export class List extends FramedSource implements Reading {
 	}
 
 	/**
-	 * What it reads stopped serving (a facade on its path stopped): its windows' queries close as when its provider
-	 * retires, its value stays; a `more` from now on is the next window's (`retired`), which reads from the kept end.
+	 * What it reads stopped serving (a facade on its path stopped): it lets go of its windows (their queries, rows and
+	 * decoding: a run they computed before adopts into nothing) and keeps its value, its kept end and its requests; a
+	 * `more` from now on is the next window's, which reads from the kept end.
 	 */
 	retire(): void {
-		this.#current?.close();
-		this.#next?.close();
+		this.#closeWindows();
+		this.#retired = true;
 	}
 
 	/** Its attempt ended: no commit runs its window again, reads throw `error`, its watches end. */
@@ -139,8 +146,8 @@ export class List extends FramedSource implements Reading {
 	/** One `more`'s request, asked of the window it is called on; resolves once the list shows its rows. */
 	async #ask(): Promise<null> {
 		const window = this.#next ?? this.#current;
-		if (window?.retired === true) {
-			// Its provider retired: its closed query reads nothing; the successor's first window takes the request.
+		if (this.#retired || window?.retired === true) {
+			// What it reads retired: a closed query reads nothing; the successor's first window takes the request.
 			await this.#requests.askNext();
 			return null;
 		}

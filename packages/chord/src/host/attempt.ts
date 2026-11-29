@@ -1616,6 +1616,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// Its own steps start in a later turn: an object ended in the turn it was made opens nothing.
 			await undefined;
 		}
+		// Abandoned while it waited (its object ended, a hold released at once): it checks no member and follows nothing.
+		if (this.#abandoned !== undefined) return this.#abandoned;
 		return this.#ownSteps(implementation, deadline);
 	}
 
