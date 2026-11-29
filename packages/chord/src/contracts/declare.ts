@@ -12,30 +12,52 @@ import {
 	type MethodData,
 	NO_GRANTS,
 } from "./contract.ts";
-import { fingerprintOf, materialize } from "./fingerprint.ts";
+import { fingerprintOf, type Marks, materialize } from "./fingerprint.ts";
+import type { StateDeclaration } from "./history.ts";
 import { type Address, type KindShape, kindParams } from "./host-kind.ts";
 import { isMessageData, type MessageData } from "./message.ts";
 import { checkName } from "./names.ts";
 import { type Params, type RequiredFields, readParams } from "./params.ts";
-import { EventDeclaration, Grantable, KeyedMember, Method, QueriesMember, type Schema, type Static } from "./schema.ts";
+import {
+	EventDeclaration,
+	Followed,
+	Grantable,
+	KeyedMember,
+	Method,
+	QueriesMember,
+	type Schema,
+	type Static,
+} from "./schema.ts";
 import { type Snapshot, snapshotArguments, snapshotSchema } from "./snapshot.ts";
 
-type StateDeclarations = { readonly [member: string]: Schema | Grantable<Schema> };
+type StateDeclarations = { readonly [member: string]: StateDeclaration };
 
 type MethodDeclarations = { readonly [member: string]: Method | Grantable<Method> };
+
+type EventDeclarations = { readonly [member: string]: Schema | Grantable<Schema> };
 
 type FlagDeclarations = { readonly [flag: string]: MessageData };
 
 type LocalMembers<M extends { readonly [member: string]: LocalMember }> = {
-	state: { [K in keyof M as M[K] extends Marker ? never : K]: Exclude<M[K], Marker> };
+	// A followed member is told apart first: its declaration wraps a schema as `event(...)`'s does.
+	state: {
+		[K in keyof M as M[K] extends Followed ? K : M[K] extends Marker ? never : K]: M[K] extends Followed
+			? M[K]
+			: Exclude<M[K], Marker>;
+	};
 	methods: { [K in keyof M as M[K] extends Method ? K : never]: Extract<M[K], Method> };
 	keyed: { [K in keyof M as M[K] extends KeyedMember ? K : never]: SchemaOf<M[K]> };
-	events: { [K in keyof M as M[K] extends EventDeclaration ? K : never]: EventSchemaOf<M[K]> };
+	events: {
+		[K in keyof M as M[K] extends Followed ? never : M[K] extends EventDeclaration ? K : never]: EventSchemaOf<M[K]>;
+	};
 	queries: { [K in keyof M as M[K] extends QueriesMember ? K : never]: Extract<M[K], QueriesMember> };
 };
 
-/** A local contract's member: a state schema, `method(...)`, `keyed(schema)` or `event(schema)`. */
-type LocalMember = Schema | Marker;
+/**
+ * A local contract's member: a state schema (possibly `listOf`/`whileFollowed`), `method(...)`, `keyed(schema)` or
+ * `event(schema)`.
+ */
+type LocalMember = Schema | Followed | Marker;
 
 /** The local members that are no state schema. */
 type Marker = Method | KeyedMember | EventDeclaration | QueriesMember;
@@ -61,7 +83,7 @@ export function remote<
 	const V extends number,
 	const S extends StateDeclarations = Record<never, never>,
 	const M extends MethodDeclarations = Record<never, never>,
-	const E extends StateDeclarations = Record<never, never>,
+	const E extends EventDeclarations = Record<never, never>,
 	const F extends FlagDeclarations = Record<never, never>,
 	A extends Schema = never,
 >(
@@ -99,7 +121,7 @@ export function remote<
 	checkKeys(declaration, REMOTE_KEYS, name);
 	const { hostAddress } = declaration;
 	if (typeof hostAddress !== "function") throw new Error(`${name}.hostAddress: expected a function of the params`);
-	const { members, grantable } = readRemoteMembers(declaration, name);
+	const { members, marks } = readRemoteMembers(declaration, name);
 	const flags = new Map(
 		entriesOf(declaration.flags ?? {}, `${name}.flags`).map(([flag, label]) => {
 			if (!isMessageData(label)) {
@@ -112,25 +134,26 @@ export function remote<
 	const admitted = admission === undefined ? undefined : admissionData(admission, `${name}.admission`);
 	// The host address gets the checked params of this contract.
 	const base = { kind: "remote", name, hostAddress: hostAddress as HostAddress, admission: admitted, flags } as const;
-	return declare(base, declaration, members, grantable);
+	return declare(base, declaration, members, marks);
 }
 
 const REMOTE_KEYS = ["version", "params", "hostAddress", "admission", "state", "methods", "events", "flags"];
 
-/** A remote declaration's members as Chord-owned snapshots, and which of them are grantable. */
+/** A remote declaration's members as Chord-owned snapshots, and which of them are grantable or followed. */
 function readRemoteMembers(
 	declaration: { readonly state?: unknown; readonly methods?: unknown; readonly events?: unknown },
 	name: string,
-): { readonly members: MembersData; readonly grantable: ReadonlySet<string> } {
+): { readonly members: MembersData; readonly marks: Marks } {
 	const grantable = new Set<string>();
+	const followed = new Set<string>();
 	const unmarked = (member: string, value: unknown): unknown => {
 		if (!(value instanceof Grantable)) return value;
 		grantable.add(member);
 		return value.member;
 	};
 	const state = entriesOf(declaration.state ?? {}, `${name}.state`).map(([member, value]) => {
-		const schema = unmarked(member, value);
 		const path = `${name}.state.${member}`;
+		const schema = unfollowed(unmarked(member, value), member, followed);
 		if (schema instanceof Method) throw new Error(`${path}: a method belongs in methods`);
 		if (schema instanceof KeyedMember) throw new Error(`${path}: keyed members are only in local contracts`);
 		if (schema instanceof EventDeclaration) throw new Error(`${path}: an event belongs in events`);
@@ -156,7 +179,14 @@ function readRemoteMembers(
 		events: new Map(events),
 		queries: new Map(),
 	};
-	return { members, grantable };
+	return { members, marks: { grantable, followed } };
+}
+
+/** A state member's schema without its `listOf`/`whileFollowed` mark, which `followed` records. */
+function unfollowed(value: unknown, member: string, followed: Set<string>): unknown {
+	if (!(value instanceof Followed)) return value;
+	followed.add(member);
+	return value.schema;
 }
 
 /**
@@ -204,6 +234,7 @@ export function local<
 	const keyed = new Map<string, KeyedSnapshot>();
 	const events = new Map<string, Snapshot>();
 	const queries = new Map<string, QueriesData>();
+	const followed = new Set<string>();
 	for (const [member, value] of entriesOf(declaration.members, `${name}.members`)) {
 		const path = `${name}.members.${member}`;
 		if (value instanceof Grantable) throw new Error(`${path}: only a remote contract has grantable members`);
@@ -211,10 +242,11 @@ export function local<
 		else if (value instanceof QueriesMember) queries.set(member, readQueries(value, path));
 		else if (value instanceof KeyedMember) keyed.set(member, keyedSnapshot(value.schema, value.key, path));
 		else if (value instanceof EventDeclaration) events.set(member, eventSnapshot(value.schema, path));
-		else state.set(member, snapshotSchema(value, path));
+		else state.set(member, snapshotSchema(unfollowed(value, member, followed), path));
 	}
 	const base = { kind: "local", name, hostAddress: undefined, admission: undefined, flags: NO_FLAGS } as const;
-	return declare(base, declaration, { state, methods, keyed, events, queries }, NO_GRANTS);
+	const marks = { grantable: NO_GRANTS, followed };
+	return declare(base, declaration, { state, methods, keyed, events, queries }, marks);
 }
 
 const NO_FLAGS: ReadonlyMap<string, MessageData> = new Map();
@@ -277,7 +309,7 @@ function declare<C extends Contract>(
 	base: Base,
 	declaration: { readonly version: number; readonly params: unknown },
 	members: MembersData,
-	grantable: ReadonlySet<string>,
+	marks: Marks,
 ): C {
 	const { kind, name, flags } = base;
 	const { version } = declaration;
@@ -291,7 +323,7 @@ function declare<C extends Contract>(
 			throw new Error(`${name}.flags.${flag}: "${flag}" is a member: a name is a member or a flag`);
 	}
 	const params = readParams(entriesOf(declaration.params, `${name}.params`), `${name}.params`);
-	const versions = [materialize(kind, params, version, members, grantable, [...flags.keys()], [])];
+	const versions = [materialize(kind, params, version, members, marks, [...flags.keys()], [])];
 	return createContract({ ...base, params, versions, kinds });
 }
 

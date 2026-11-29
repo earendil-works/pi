@@ -32,7 +32,7 @@ import type { JsonValue } from "../json.ts";
 import { RETRY_HOPS } from "../link/internal.ts";
 import { appended, NO_ITEMS } from "../lists.ts";
 import { SmallSet } from "../small-set.ts";
-import { type Batch, Constant, type DeriveSource, Source } from "../state/internal.ts";
+import { type Batch, Constant, type DeriveSource, openWhenValued, Source, valueless } from "../state/internal.ts";
 import { storedText } from "../store/text.ts";
 import type { NativeWatchable, Watch, Watchable } from "../watch.ts";
 import type { PinnedKey } from "./attempt.ts";
@@ -96,8 +96,12 @@ export interface Target {
 	 * old attempt binds that version (decision "Reload restarts every affected object", rule 5); `state` over a link.
 	 */
 	stateFor(version: number, fingerprint: string): RefState;
-	/** Whether its state members have values: live once, for a remote object bound once. */
-	readonly hydrated: boolean;
+	/**
+	 * Whether its state members have values for a reference of `version`: live once (and, on this host, a member its
+	 * version has plain that the instance's has followed has its first outcome, ERNDL-1242), for a remote object bound
+	 * once.
+	 */
+	hydratedFor(version: number): boolean;
 	/**
 	 * The names its binding was granted last (slice 15 §1.4): kept while it loads or failed; none for a local object,
 	 * before the first binding and while denied.
@@ -116,6 +120,11 @@ export interface Target {
 	hold(binding: Binding): void;
 	/** `binding` was released. */
 	unhold(binding: Binding): void;
+	/**
+	 * Followed member `member` is followed through one of its references now (`followed`), or no longer (ERNDL-1242):
+	 * over a link it asks the provider for the member, or stops; on this host the member's source is followed directly.
+	 */
+	memberFollowed(member: string, followed: boolean): void;
 	/**
 	 * Calls a method of the live object for `binding` (its caller, at its contract's version: an older one is mapped,
 	 * Q10); over a link the call is the binding's own, cancelled with its release.
@@ -599,8 +608,10 @@ export class Binding implements Holder, UnboundRequest {
 	 * source, read or not, so each keeps a last value while it points at nothing (no-op for one already made).
 	 */
 	#keepAll(attached: Attachable): void {
-		const { state } = grantedMembers(currentVersion(this.contract), attached.granted);
-		for (const member of state.keys()) this.#memberSource(member);
+		const version = currentVersion(this.contract);
+		const { state } = grantedMembers(version, attached.granted);
+		// A followed member keeps a value only while followed (ERNDL-1242): only one with a source can be.
+		for (const member of state.keys()) if (!version.followed.has(member)) this.#memberSource(member);
 	}
 
 	/**
@@ -678,7 +689,7 @@ export class Binding implements Holder, UnboundRequest {
 	/** Whether its members have values now: bound to an object that shows it live and has them. */
 	#hydratedNow(): boolean {
 		const state = this.#state;
-		return state.kind === "bound" && state.target.hydrated && this.refState.kind === "live";
+		return state.kind === "bound" && state.target.hydratedFor(this.contract.version) && this.refState.kind === "live";
 	}
 
 	/** Resolves once `done(state)` holds, checked now and at every change; rejects at its end or `context`'s abort. */
@@ -703,12 +714,13 @@ export class Binding implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * Resolves when the reference is live; rejects with a broken or denied failure's error (neither heals by waiting),
-	 * or its end. Getters wait for it.
+	 * Resolves when the reference is live and its members have values (a member its version has plain that its object's
+	 * has followed has its first outcome, ERNDL-1242); rejects with a broken or denied failure's error (neither heals by
+	 * waiting), or its end. Getters wait for it.
 	 */
 	live(context: Context): Promise<void> {
 		return this.#until((state) => {
-			if (state.kind === "live") return DONE;
+			if (state.kind === "live") return this.#hydratedNow() ? DONE : WAIT;
 			if (state.kind !== "failed") return WAIT;
 			const { kind, error } = state.cause;
 			return kind === "broken" || kind === "denied" ? { kind: "failed", error } : WAIT;
@@ -732,7 +744,8 @@ export class Binding implements Holder, UnboundRequest {
 		const state = this.#state;
 		// A released reference throws its end (`#target`): it makes no source.
 		if (state.kind === "released") throw state.state.error;
-		source = new ReferenceSource(state.batch, this);
+		const followed = currentVersion(this.contract).followed.has(member) ? { member, reference: this } : undefined;
+		source = new ReferenceSource(state.batch, this, followed);
 		this.#sources.set(member, source);
 		if (this.#unseen?.has(member) === true) source.unseen(() => this.#seen(member));
 		// New, nothing follows it yet: placing it needs no batch.
@@ -751,6 +764,24 @@ export class Binding implements Holder, UnboundRequest {
 		if (generation === undefined || generation <= count) return false;
 		this.#unseen!.delete(member);
 		return true;
+	}
+
+	/** Followed member `member` is followed through it now, or no longer: its object is told (a remote one asks for it). */
+	memberFollowed(member: string, followed: boolean): void {
+		const state = this.#state;
+		if (state.kind === "bound") state.target.memberFollowed(member, followed);
+	}
+
+	/** The followed members followed through it now, each once (its object counts them while it holds it). */
+	followedMembers(): readonly string[] {
+		const sources = this.#sources;
+		const { followed } = currentVersion(this.contract);
+		if (sources === undefined || followed.size === 0) return NO_ITEMS;
+		let members: readonly string[] = NO_ITEMS;
+		for (const member of followed) {
+			if ((sources.get(member)?.followers ?? 0) > 0) members = appended(members, member);
+		}
+		return members;
 	}
 
 	/** What a read of a member that never had a value throws: `released`, the failure's error, or `not_ready`. */
@@ -884,6 +915,8 @@ export class Binding implements Holder, UnboundRequest {
 		const source = this.#memberSource(member);
 		// Never had a value: it waits for its object's, as before the first binding.
 		if (source.unbound) await this.firstValues(context);
+		// A followed member has a value once followed (ERNDL-1242): it waits for it.
+		if (valueless(source)) return this.follow(await openWhenValued(source, () => source.openWatch(context), context));
 		return this.follow(source.openWatch(context));
 	}
 

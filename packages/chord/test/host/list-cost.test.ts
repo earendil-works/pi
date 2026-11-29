@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, local, method, obj, queries, str } from "../../src/contracts/index.ts";
+import { arr, int, listOf, local, method, obj, queries, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { DecodedRows } from "../../src/store/decoded-rows.ts";
 import { eq } from "../../src/store/expression.ts";
@@ -13,7 +13,7 @@ import { query } from "../../src/store/query.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
-import { compileCountingStore, flushed, framesOf, memoryStore, metered } from "../support.ts";
+import { compileCountingStore, flushed, following, framesOf, memoryStore, metered } from "../support.ts";
 
 const Rows = defineTable("rows", {
 	version: 1,
@@ -36,7 +36,7 @@ const Store = local("app.rows", {
 const Screen = local("app.screen", {
 	version: 1,
 	params: { view: str() },
-	members: { list: obj({ rows: arr(Item), moreAfter: bool() }), more: method() },
+	members: { list: listOf(Item), more: method() },
 });
 
 async function hosted(first: number, seed: number, on?: ChordStore) {
@@ -91,7 +91,7 @@ async function hosted(first: number, seed: number, on?: ChordStore) {
 		context,
 	);
 	await rows.put([{ id: 1_000_000, group: "b", touched: 5 }], context);
-	const screen = await host.get(Screen, { view: "v" }, context);
+	const screen = await following(await host.get(Screen, { view: "v" }, context), "list");
 	return { store, host, rows, screen };
 }
 
@@ -174,7 +174,8 @@ describe("counted work per commit", () => {
 		it(name, async () => {
 			const { store, host, rows, screen } = await hosted(first, seed);
 			const others = [];
-			for (let n = 1; n < 100; n++) others.push(await host.get(Screen, { view: `v${n}` }, context));
+			for (let n = 1; n < 100; n++)
+				others.push(await following(await host.get(Screen, { view: `v${n}` }, context), "list"));
 			let clock = 1_000_000;
 			let next = 2_000_000;
 			const write = (ctx: typeof context) =>
@@ -223,7 +224,7 @@ describe("statements compiled per run (D83)", () => {
 			const before = counting.compiles();
 			// Two `more`s share one load of six rows; another screen's first page; a run through the end; a touch.
 			await Promise.all([screen.more(context), screen.more(context)]);
-			const other = await host.get(Screen, { view: "w" }, context);
+			const other = await following(await host.get(Screen, { view: "w" }, context), "list");
 			await many();
 			await rows.touch({ id: screen.list.value.rows[1]!.id, at: ++clock }, context);
 			// Rows that arrive in front are taken: 3 + 3 loaded, 9 arrived, 6 loaded, 9 arrived; the other screen 3 + 9.

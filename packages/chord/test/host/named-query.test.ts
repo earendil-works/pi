@@ -13,6 +13,7 @@ import {
 	bool,
 	hostKind,
 	int,
+	listOf,
 	local,
 	method,
 	type NamedQuery,
@@ -580,7 +581,7 @@ describe("a provider's restart under its readers (code review rounds 1 and 2)", 
 	const Screen = local("app.screen", {
 		version: 1,
 		params: { view: str() },
-		members: { items: obj({ rows: arr(Item), moreAfter: bool() }), more: method() },
+		members: { items: listOf(Item), more: method() },
 	});
 	/** The old code's named queries, as each factory run declared them. */
 	const declared: WeakRef<object>[] = [];
@@ -714,6 +715,8 @@ describe("a provider's restart under its readers (code review rounds 1 and 2)", 
 		});
 		const { host, store, gates, close } = fixture;
 		const screen = await host.get(Screen, { view: "v" }, context);
+		// A list runs while something follows it (ERNDL-1242).
+		await screen.items.watch(context);
 		expect(screen.items.value).toEqual({ rows: [{ id: 1, text: "first" }], moreAfter: true });
 		await host.reload([provider(true), others], context);
 		await more;
@@ -791,6 +794,8 @@ describe("a provider's restart under its readers (code review rounds 1 and 2)", 
 		const { host, close } = await hosted_(async () => {});
 		const view = await host.get(View, {}, context);
 		const screen = await host.get(Screen, { view: "v" }, context);
+		// A list runs while something follows it (ERNDL-1242).
+		await screen.items.watch(context);
 		await host.reload([provider(true), others], context);
 		await flushed();
 		expect(view.items.value.rows).toHaveLength(2);

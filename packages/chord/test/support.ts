@@ -79,7 +79,7 @@ import { TableChanges } from "../src/store/table-changes.ts";
 import { evolveTable } from "../src/store/table-evolve.ts";
 import { TableHandle, type TableOwner } from "../src/store/table-handle.ts";
 import { prepareTables } from "../src/store/table-migration.ts";
-import type { NativeWatchHandle, WatchCall, WatchHandle } from "../src/watch.ts";
+import type { NativeWatchHandle, Watchable, WatchCall, WatchHandle } from "../src/watch.ts";
 import { compileCounting } from "./sqlite/helpers.ts";
 
 /** Counts of the `chord.data.*` counters. */
@@ -1323,4 +1323,17 @@ export async function desk(): Promise<{
 	});
 	const mode = await server.get(DeskMode, {}, BACKGROUND_CONTEXT);
 	return { server, client, admit: (next) => mode.set(next, BACKGROUND_CONTEXT).then(() => {}) };
+}
+
+/**
+ * `ref` with its followed state member `member` followed until its host closes (ERNDL-1242: a `listOf` member has a
+ * value, and its list runs, only while something follows it).
+ */
+export async function following<M extends string, R extends { readonly [K in M]: Watchable<JsonValue> }>(
+	ref: R,
+	member: M,
+): Promise<R> {
+	// A listener that takes every frame, as a screen's: a watch not started would keep its frames pending.
+	(await ref[member].watch(BACKGROUND_CONTEXT)).start(async () => {});
+	return ref;
 }

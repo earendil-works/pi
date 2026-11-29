@@ -19,6 +19,7 @@ import {
 	withTelemetry,
 } from "../../src/context/index.ts";
 import {
+	bool,
 	evolve,
 	grantable,
 	int,
@@ -30,6 +31,7 @@ import {
 	queries,
 	remote,
 	str,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { currentVersion } from "../../src/contracts/internal.ts";
 import { broken, ChordError, type MessageData } from "../../src/data/index.ts";
@@ -2449,4 +2451,30 @@ describe("what a decision keeps (hold memory)", () => {
 		await client.close(context);
 		await server.close(context);
 	}, 60_000);
+});
+
+describe("a decision over a followed member (ERNDL-1242)", () => {
+	it("follows what it reads for its life: a policy's whileFollowed member has its value, and the gated object goes live", async () => {
+		const Policy = local("app.policy", { version: 1, params: {}, members: { open: whileFollowed(bool()) } });
+		const Gated = remote("app.gated", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const facet = defineFacet((h) => {
+			h.serve(Policy, () => ({ open: constant(true) }));
+			h.serve(Gated, () => ({ n: constant(1) }), {
+				admit: (_params, _principal, self) =>
+					self.derive([self.get(Policy, {}).open], ([open]) => (open ? allow({}) : deny("closed"))),
+			});
+		});
+		await host.load([{ name: "@test/gated", facet }], context);
+		const gated = host.hold(Gated, {}, context);
+		await delivered();
+		expect(gated.state.value.kind).toBe("live");
+		await host.close(context);
+	});
 });

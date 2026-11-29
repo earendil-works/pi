@@ -776,12 +776,12 @@ describe("on", () => {
 		await transported();
 		// Two state messages in one receive turn: the first value, then a failure again.
 		const value = (n: number) => [{ member, ops: jsonPart([["r", n]]) }];
-		peer.send({ kind: "state", holds: [{ hold, members: value(5), failed: [], retired: [] }] });
-		peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [] }] });
+		peer.send({ kind: "state", holds: [{ hold, members: value(5), failed: [], retired: [], fresh: [] }] });
+		peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [], fresh: [] }] });
 		await transported();
 		await flushed();
 		expect(calls).toEqual([]);
-		peer.send({ kind: "state", holds: [{ hold, members: value(6), failed: [], retired: [] }] });
+		peer.send({ kind: "state", holds: [{ hold, members: value(6), failed: [], retired: [], fresh: [] }] });
 		await transported();
 		await flushed();
 		expect(calls).toEqual([6]);

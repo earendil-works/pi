@@ -8,7 +8,19 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, hostKind, int, local, method, obj, opt, queries, remote, str } from "../../src/contracts/index.ts";
+import {
+	arr,
+	hostKind,
+	int,
+	listOf,
+	local,
+	method,
+	obj,
+	opt,
+	queries,
+	remote,
+	str,
+} from "../../src/contracts/index.ts";
 import { applyImmutable } from "../../src/delta/index.ts";
 import {
 	createHost,
@@ -42,12 +54,15 @@ import {
 	delivered,
 	expectCollected,
 	flushed,
+	following,
 	holdNextCommit,
 	instancesOf,
 	memoryStore,
 	Session,
+	type TestPrincipal,
 	transported,
 } from "../support.ts";
+import { Board as FollowedBoard, Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
 
 const Rows = defineTable("rows", {
 	version: 1,
@@ -82,7 +97,7 @@ const Screen = local("app.screen", {
 	version: 1,
 	params: { view: str() },
 	members: {
-		list: obj({ rows: arr(Item), moreAfter: bool() }),
+		list: listOf(Item),
 		more: method(),
 		show: method(str()),
 	},
@@ -95,7 +110,7 @@ const Board = remote("app.board", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { list: obj({ rows: arr(Item), moreAfter: bool() }) },
+	state: { list: listOf(Item) },
 	methods: { more: method() },
 });
 
@@ -252,7 +267,7 @@ async function hosted(first: number, seed: number, probe?: Probe, storeProbe?: S
 	const rows = await host.get(Store, {}, context);
 	const all = Array.from({ length: seed }, (_, index) => ({ put: { id: index + 1, group: "a", touched: index + 1 } }));
 	if (all.length > 0) await rows.write(all, context);
-	const screen = await host.get(Screen, { view: "v" }, context);
+	const screen = await following(await host.get(Screen, { view: "v" }, context), "list");
 	const close = async (): Promise<void> => {
 		await host.close(context);
 		await store.close(context);
@@ -432,7 +447,7 @@ describe("pages", () => {
 		const [up, down] = memoryLinkPair();
 		server.accept(up, { principal: { kind: "owner" } }, context);
 		client.connect(down, { principal: { kind: "server" } }, context);
-		const held = await client.get(Board, {}, context);
+		const held = await following(await client.get(Board, {}, context), "list");
 		await held.more(context);
 		await transported();
 		expect(ids(held.list.value)).toEqual([4, 3, 2, 1]);
@@ -1510,7 +1525,7 @@ describe("an exists query", () => {
 	const Shown = local("app.shown", {
 		version: 1,
 		params: { view: str() },
-		members: { list: obj({ rows: arr(Entry), moreAfter: bool() }), more: method() },
+		members: { list: listOf(Entry), more: method() },
 	});
 	const facet = defineFacet((h) => {
 		h.serve(Gated, (_, self) => {
@@ -1556,7 +1571,7 @@ describe("an exists query", () => {
 		const touched = new Map([1, 2, 3, 4, 5, 6].map((id) => [id, id]));
 		const gates = new Set([1, 2, 3, 4, 5]);
 		await gated.write({ put: [...touched].map(([id, at]) => ({ id, touched: at })), gate: [...gates] }, context);
-		const screen = await host.get(Shown, { view: "v" }, context);
+		const screen = await following(await host.get(Shown, { view: "v" }, context), "list");
 		const shown = (): [number[], boolean] => [
 			screen.list.value.rows.map((row) => row.id),
 			screen.list.value.moreAfter,
@@ -1597,7 +1612,7 @@ describe("the commit queue", () => {
 		const { store, host, screen, close } = await hosted(2, 6);
 		const parts = store.export(context);
 		expect((await parts.next()).value?.kind).toBe("manifest");
-		const other = await host.get(Screen, { view: "w" }, context, { readyTimeout: 1_000 });
+		const other = await following(await host.get(Screen, { view: "w" }, context, { readyTimeout: 1_000 }), "list");
 		expect([ids(other.list.value), other.list.value.moreAfter]).toEqual([[6, 5], true]);
 		let loaded = false;
 		const more = screen.more(context).then(() => {
@@ -2234,7 +2249,7 @@ describe("page requests in the commit queue", () => {
 	for (const n of [8, 16]) {
 		it(`finds whether a queued load covers its requests without walking two screens' ${n} queued loads`, async () => {
 			const { screen, store, host, close } = await hosted(1, 2 * n);
-			const other = await host.get(Screen, { view: "second" }, context);
+			const other = await following(await host.get(Screen, { view: "second" }, context), "list");
 			const parts = store.export(context);
 			const calls: Promise<unknown>[] = [];
 			const iterate = Set.prototype[Symbol.iterator];
@@ -2675,7 +2690,7 @@ describe("a page request asked after two queued commits", () => {
 	const Shown = local("gated.shown", {
 		version: 1,
 		params: { view: str() },
-		members: { list: obj({ rows: arr(Entry), moreAfter: bool() }), more: method() },
+		members: { list: listOf(Entry), more: method() },
 	});
 	const facet = defineFacet((h) => {
 		h.serve(Owner, (_, self) => {
@@ -2729,7 +2744,7 @@ describe("a page request asked after two queued commits", () => {
 			const all = [1, 2, 3, 4, 5, 6, 7, 8];
 			await owner.put(all, context);
 			await gates.gate(all, context);
-			const screen = await host.get(Shown, { view: "v" }, context);
+			const screen = await following(await host.get(Shown, { view: "v" }, context), "list");
 			expect(screen.list.value.rows.map((row) => row.id)).toEqual([8, 7]);
 			const parts = store.export(context);
 			try {
@@ -2774,7 +2789,7 @@ describe("a page request asked after two queued commits", () => {
 		const all = [1, 2, 3, 4, 5, 6, 7, 8];
 		await owner.put(all, context);
 		await gates.gate(all, context);
-		const screen = await host.get(Shown, { view: "v" }, context);
+		const screen = await following(await host.get(Shown, { view: "v" }, context), "list");
 		const parts = store.export(context);
 		const fetch = Read.prototype.fetch;
 		const opened = Promise.withResolvers<void>();
@@ -2849,7 +2864,7 @@ describe("a displayed window registered anew while another target waits", () => 
 	const View = local("survivor.view", {
 		version: 1,
 		params: { view: str() },
-		members: { list: obj({ rows: arr(Entry), moreAfter: bool() }), more: method(), show: method(str()) },
+		members: { list: listOf(Entry), more: method(), show: method(str()) },
 	});
 	const facet = defineFacet((h) => {
 		h.serve(Owner, (_, self) => {
@@ -2904,7 +2919,7 @@ describe("a displayed window registered anew while another target waits", () => 
 		await host.load([{ name: "@test/survivor", facet }], context);
 		const owner = await host.get(Owner, {}, context);
 		await owner.seed(8, context);
-		const view = await host.get(View, { view: "v" }, context);
+		const view = await following(await host.get(View, { view: "v" }, context), "list");
 		const shown = () => view.list.value.rows.map((row) => `${row.id}/${row.title}`);
 		expect(shown()).toEqual(["8/old", "7/old"]);
 		const [a, b] = [store.reads.get(SetA.name)!.table, store.reads.get(SetB.name)!.table];
@@ -2961,7 +2976,7 @@ describe("host data", () => {
 	const LabelView = local("app.label-view", {
 		version: 1,
 		params: { view: str() },
-		members: { list: obj({ rows: arr(str()), moreAfter: bool() }), show: method(str()) },
+		members: { list: listOf(str()), show: method(str()) },
 	});
 
 	/** A host whose sessions have labels, and a screen listing one session's (`show` switches it). */
@@ -2999,7 +3014,7 @@ describe("host data", () => {
 		await h.load([{ name: "@test/labels", facet }], context);
 		const labels = await h.get(LabelStore, {}, context);
 		await labels.add("s1", context);
-		const view = await h.get(LabelView, { view: "v" }, context);
+		const view = await following(await h.get(LabelView, { view: "v" }, context), "list");
 		const close = async () => {
 			await h.close(context);
 			await store.close(context);
@@ -3211,5 +3226,135 @@ describe("what a failed list keeps", () => {
 		expect(() => screen.list.value).toThrow("a row the mapping cannot read");
 		await expectCollected(old);
 		await close();
+	});
+});
+
+describe("a list nobody follows (ERNDL-1242; list design D3)", () => {
+	/** The world's store with `count` notes of board "b" (ids 1 to `count`, the last the newest), and the server's board. */
+	async function filled(count: number) {
+		const world = await followedWorld();
+		const store = await world.server.get(FollowedStore, {}, context);
+		for (let id = 1; id <= count; id++) await store.add({ board: "b", id, author: "ann" }, context);
+		const board = await world.server.get(FollowedBoard, { board: "b" }, context);
+		return { world, store, board };
+	}
+
+	/** The reads of the notes table in the store's index. */
+	const notesReads = (world: Awaited<ReturnType<typeof followedWorld>>) =>
+		world.store.reads.on("followed.store:notes")?.size ?? 0;
+
+	/** Lets the queued pause checks run. */
+	const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+	it("has no window until followed, a first page then; nothing followed, its reads leave the index and it starts over", async () => {
+		const { world, board } = await filled(5);
+		expect(notesReads(world)).toBe(0);
+		const watch = await board.list.watch(context);
+		expect(board.list.value.rows.map(({ id }) => id)).toEqual([5, 4]);
+		await board.more(context);
+		expect(board.list.value.rows.map(({ id }) => id)).toEqual([5, 4, 3, 2]);
+		expect(notesReads(world)).toBeGreaterThan(0);
+		await watch.stop();
+		await settled();
+		expect(notesReads(world)).toBe(0);
+		expect(() => board.list.value).toThrow("a followed member has a value only while something follows it");
+		const again = await board.list.watch(context);
+		expect([again.value.rows.map(({ id }) => id), again.value.moreAfter]).toEqual([[5, 4], true]);
+		await world.close();
+	});
+
+	it("answers a `more` still waiting when it pauses with null, without waiting for its load; the next follow is a first page", async () => {
+		const { world, board } = await filled(6);
+		const watch = await board.list.watch(context);
+		// A store export holds the commit queue: the `more` waits for its load.
+		const exporting = world.store.export(context);
+		await exporting.next();
+		let answer: unknown = "waiting";
+		const more = board.more(context).then((value) => {
+			answer = value;
+		});
+		await flushed();
+		expect(answer).toBe("waiting");
+		await watch.stop();
+		await settled();
+		expect(answer).toBeNull();
+		await exporting.return?.(undefined);
+		await more;
+		const again = await board.list.watch(context);
+		expect(again.value.rows.map(({ id }) => id)).toEqual([6, 5]);
+		await world.close();
+	});
+
+	it("rejects a watch waiting for its first value with its first run's failure, directly and through a derive", async () => {
+		const world = await followedWorld();
+		const Bad = local("list.bad", {
+			version: 1,
+			params: {},
+			members: {
+				direct: listOf(obj({ id: int(), at: int(), author: str() })),
+				derived: listOf(obj({ id: int(), at: int(), author: str() })),
+			},
+		});
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/bad",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(Bad, (_params, self) => {
+							const notes = self.get(FollowedStore, {}).notes.of;
+							// Arguments its schema refuses: each list's first run fails.
+							const direct = self.list("direct", [[notes, { board: 7 as never }]], { first: 2 });
+							const derived = self.list("derived", [[notes, { board: 8 as never }]], { first: 2 });
+							return { direct: direct.value, derived: self.derive([derived.value], ([value]) => value) };
+						}),
+					),
+				},
+			],
+			context,
+		);
+		await world.server.get(FollowedStore, {}, context);
+		const bad = await world.server.get(Bad, {}, context);
+		await expect(bad.direct.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		await expect(bad.derived.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		await world.close();
+	});
+
+	it("answers `more` with null and loads nothing while nobody follows it", async () => {
+		const { world, board } = await filled(5);
+		const runs = world.runs();
+		expect(await board.more(context)).toBeNull();
+		await settled();
+		expect([world.runs() - runs, notesReads(world)]).toEqual([0, 0]);
+		await world.close();
+	});
+
+	it("keeps none of its rows once paused (GC)", async () => {
+		const { world, board } = await filled(3);
+		// The watch goes with its scope: a stopped watch's own value is the test's to keep or drop.
+		const row = await (async () => {
+			const watch = await board.list.watch(context);
+			const first = new WeakRef(board.list.value.rows[0]!);
+			await watch.stop();
+			return first;
+		})();
+		await settled();
+		await expectCollected(row);
+		await world.close();
+	});
+
+	it("of a restarted object comes back with the rows it had for a holder that follows it: one frame, no failure", async () => {
+		const { world, board } = await filled(5);
+		const watch = await board.list.watch(context);
+		await board.more(context);
+		const calls = changesOf(watch);
+		await world.server.reload(
+			[{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) }],
+			context,
+		);
+		await flushed();
+		expect(board.list.value.rows.map(({ id }) => id)).toEqual([5, 4, 3, 2]);
+		expect(calls.filter((call) => call.kind === "failed")).toEqual([]);
+		await world.close();
 	});
 });

@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	type AdmittedOf,
 	arr,
+	bool,
 	bytes,
 	type EventMember,
 	event,
@@ -12,6 +13,8 @@ import {
 	type Implementation,
 	int,
 	keyed,
+	type ListOf,
+	listOf,
 	local,
 	method,
 	type NamedQuery,
@@ -19,6 +22,7 @@ import {
 	queries,
 	remote,
 	str,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { contractData, currentMembers, currentVersion } from "../../src/contracts/internal.ts";
 import type { MessageData } from "../../src/data/index.ts";
@@ -521,5 +525,63 @@ describe('event members (decision "Events: fire-and-forget members")', () => {
 				events: { x: method() },
 			}),
 		).toThrow("app.match.events.x: expected the schema of the event's values");
+	});
+});
+
+describe("followed members (ERNDL-1242: listOf, whileFollowed)", () => {
+	it("mark state members followed in both kinds, typed as their schema's watchables; the version lists them", () => {
+		const Board = remote("app.board", {
+			version: 1,
+			params: {},
+			hostAddress,
+			state: { list: listOf(Note), detail: whileFollowed(str()), title: str(), mine: grantable(listOf(Note)) },
+		});
+		const Store = local("app.store", { version: 1, params: {}, members: { list: listOf(Note), count: int() } });
+		expect([...currentVersion(Board).followed].sort()).toEqual(["detail", "list", "mine"]);
+		expect([...currentVersion(Board).grantable]).toEqual(["mine"]);
+		expect([...currentVersion(Store).followed]).toEqual(["list"]);
+		expect([...currentMembers(Store).state.keys()]).toEqual(["list", "count"]);
+		expectTypeOf<Implementation<typeof Board>["list"]>().toEqualTypeOf<Watchable<ListOf<{ text: string }>>>();
+		expectTypeOf<Implementation<typeof Board>["detail"]>().toEqualTypeOf<Watchable<string>>();
+		// A grantable member is a builder, called only for a caller granted it (1242-requirements).
+		expectTypeOf<Implementation<typeof Board>["mine"]>().toEqualTypeOf<() => Watchable<ListOf<{ text: string }>>>();
+		expectTypeOf<Implementation<typeof Store>["list"]>().toEqualTypeOf<Watchable<ListOf<{ text: string }>>>();
+	});
+
+	it("give a list member the shape { rows, moreAfter }", () => {
+		const Board = remote("app.board", { version: 1, params: {}, hostAddress, state: { list: listOf(Note) } });
+		const Plain = remote("app.board", {
+			version: 1,
+			params: {},
+			hostAddress,
+			state: { list: obj({ rows: arr(Note), moreAfter: bool() }) },
+		});
+		expect(currentMembers(Board).state.get("list")!.normal).toEqual(currentMembers(Plain).state.get("list")!.normal);
+	});
+
+	it("refuse the marks anywhere but on a state member", () => {
+		const followed = "listOf and whileFollowed mark a state member, not a schema elsewhere";
+		expect(() =>
+			untyped.remote("app.board", { version: 1, params: {}, hostAddress, events: { e: listOf(Note) } }),
+		).toThrow(`app.board.events.e: ${followed}`);
+		expect(() =>
+			untyped.remote("app.board", {
+				version: 1,
+				params: {},
+				hostAddress,
+				methods: { m: method(whileFollowed(Note) as never) },
+			}),
+		).toThrow(`app.board.methods.m.args: ${followed}`);
+		expect(() =>
+			untyped.remote("app.board", {
+				version: 1,
+				params: {},
+				hostAddress,
+				state: { nested: obj({ list: listOf(Note) as never }) },
+			}),
+		).toThrow(`app.board.state.nested.properties.list: ${followed}`);
+		expect(() =>
+			untyped.local("app.store", { version: 1, params: {}, members: { k: keyed(whileFollowed(Note) as never) } }),
+		).toThrow(`app.store.members.k: ${followed}`);
 	});
 });

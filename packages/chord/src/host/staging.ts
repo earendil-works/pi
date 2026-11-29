@@ -14,6 +14,7 @@ import type { Principal } from "../data/index.ts";
 import { bindProvider, checkParams } from "../data/internal.ts";
 import type { AnyDefinition } from "../documents/internal.ts";
 import type { JobDefinition } from "../jobs/index.ts";
+import { NO_ITEMS } from "../lists.ts";
 import type { Registry, RegistryProvider } from "../registries/index.ts";
 import { checkProvider, type RegistryValueSource } from "../registries/internal.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
@@ -27,6 +28,7 @@ import { type AdmitSelf, type AdmittedValue, refuseAdmittedJob } from "./admissi
 import type { StoreSelf } from "./attempt.ts";
 import { type Facet, type FacetContribution, type ServedEntry, setUp } from "./facet.ts";
 import { followedOver } from "./follow-over.ts";
+import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
 import { grantedImplementation } from "./members.ts";
 import type { ChordObject, LocalContract, RemoteContract, Served, ServedAdmission } from "./object.ts";
 import type { Presence } from "./presence.ts";
@@ -244,10 +246,10 @@ export function recordFactory(object: ChordObject, served: Served, context: Cont
 	const self = recording as unknown as StoreSelf;
 	try {
 		if (served.kind === "local") {
-			served.factory(object.params, self);
+			recording.checkListRule(served.factory(object.params, self));
 		} else if (served.admission === undefined) {
 			// A remote object's identity has its principal.
-			served.factory(object.params, object.principal!, self);
+			recording.checkListRule(served.factory(object.params, object.principal!, self));
 		} else {
 			const { admit, fingerprint } = served.admission;
 			admit(object.params, object.principal!, recording.admitSelf());
@@ -256,7 +258,7 @@ export function recordFactory(object: ChordObject, served: Served, context: Cont
 				const { value, granted } = admitted.allowed;
 				// An object's decision reads its value against its contract's grants: an `AdmittedValue`.
 				const implementation = served.factory(object.params, object.principal!, value as AdmittedValue, self);
-				grantedImplementation(served.contract, implementation, granted);
+				recording.checkListRule(grantedImplementation(served.contract, implementation, granted));
 			}
 		}
 	} catch (error) {
@@ -275,12 +277,15 @@ function named(error: unknown, what: string): Error {
 
 /**
  * The value of the handles a recording `self` hands out: any property or call gives `inside(handle)` (the handle
- * itself by default), and it is never a thenable. Typed `never` (a cast: it stands for every handle type, and
+ * itself by default), a property `named` has gives its own handle, and it is never a thenable. Typed `never` (a cast: it stands for every handle type, and
  * nothing reads it as one).
  */
-function inert(inside: (handle: never) => never = (handle) => handle): never {
+function inert(inside: (handle: never) => never = (handle) => handle, named?: ReadonlyMap<string, never>): never {
 	const handle: never = new Proxy(() => {}, {
-		get: (_target, property) => (property === "then" ? undefined : inside(handle)),
+		get: (_target, property) => {
+			if (property === "then") return undefined;
+			return (typeof property === "string" ? named?.get(property) : undefined) ?? inside(handle);
+		},
 		apply: () => inside(handle),
 	}) as never;
 	return handle;
@@ -310,6 +315,8 @@ class RecordingSelf {
 	readonly #contributions = new Map<string, Registry<unknown, unknown>>();
 	readonly #requests: Request[] = [];
 	readonly #listed = new Set<string>();
+	/** What its derive, reader and list handles read, for the list rule (`member-reads.ts`); gone with the staging. */
+	readonly #graph = new Map<unknown, ReadNode>();
 
 	constructor(object: ChordObject, served: Served, context: Context) {
 		this.#object = object;
@@ -323,9 +330,21 @@ class RecordingSelf {
 		return {
 			get: (Type: Contract, params: unknown) => this.get(Type, params),
 			registry: (R: Registry<unknown, unknown>) => this.registry(R),
-			derive: () => this.derive(),
+			derive: (sources: unknown) => this.derive(sources),
 			liveQuery: (query: unknown, args: unknown, range: unknown) => this.liveQuery(query, args, range),
 		} as unknown as AdmitSelf;
+	}
+
+	/**
+	 * The list rule over what the factory returned (`implementation`, a remote one's as its grants exposed it): a plain
+	 * state member that reaches a recorded list or a reference's followed member throws, as at activation.
+	 */
+	checkListRule(implementation: unknown): void {
+		const { members, followed } = currentVersion(this.#served.contract);
+		// Plugin code: the attempt's member check establishes the shape; a missing member is that check's to refuse.
+		const fields = implementation as { readonly [member: string]: unknown };
+		const state = [...members.state.keys()].map((member) => [member, fields?.[member]] as const);
+		checkListRule(state, followed, (node) => this.#graph.get(node));
 	}
 
 	get recorded(): Recorded {
@@ -388,18 +407,18 @@ class RecordingSelf {
 		return INERT_NAMED;
 	}
 
-	liveQuery(query: unknown, _args: unknown, range: unknown): never {
+	liveQuery(query: unknown, args: unknown, range: unknown): never {
 		this.#assertDeclaring("liveQuery");
 		const { label } = this.#object;
 		firstOf(label, "liveQuery", range);
 		this.#checkNamed(query, "liveQuery");
-		return INERT;
+		return this.#recorded({ kind: "reads", sources: [args] });
 	}
 
-	count(query: unknown): never {
+	count(query: unknown, args: unknown): never {
 		this.#assertDeclaring("count");
 		this.#checkNamed(query, "count");
-		return INERT;
+		return this.#recorded({ kind: "reads", sources: [args] });
 	}
 
 	list(name: unknown, sources: unknown, options: unknown): never {
@@ -407,8 +426,18 @@ class RecordingSelf {
 		const { label } = this.#object;
 		firstOf(label, "list", options);
 		const [query] = oneSource(label, sources);
-		this.#checkNamed(query, `list "${listName(label, name, this.#listed)}"`);
-		return INERT;
+		const listed = listName(label, name, this.#listed);
+		this.#checkNamed(query, `list "${listed}"`);
+		const value = this.#recorded(listNode(listed, NO_ITEMS));
+		// `{ value, more }`: its `value` the recorded list, as are its other properties (nothing reads them).
+		return inert(() => value);
+	}
+
+	/** A fresh inert handle that the list rule knows as `node`. */
+	#recorded(node: ReadNode): never {
+		const handle = inert();
+		this.#graph.set(handle, node);
+		return handle;
 	}
 
 	/** Refuses what a reader was given when it cannot be a named query: a table, or no handle of this `self`. */
@@ -416,16 +445,22 @@ class RecordingSelf {
 		if (query !== INERT_NAMED && query !== INERT) throw namedQueryExpected(this.#object.label, declaration);
 	}
 
-	derive(): never {
+	derive(sources: unknown): never {
 		this.#assertDeclaring("derive");
-		return INERT;
+		// Plugin code: a derive's sources are a list (the attempt refuses anything else when it attaches).
+		return this.#recorded({ kind: "reads", sources: Array.isArray(sources) ? sources : [] });
 	}
 
 	get(Type: Contract, params: unknown): never {
 		this.#assertDeclaring("get");
 		const checked = checkParams(Type, params, this.#context);
 		this.#requests.push({ kind: "type", contract: Type, params: checked.params });
-		return INERT;
+		const { followed } = currentVersion(Type);
+		if (followed.size === 0) return INERT;
+		// Its followed members are followed sources to the list rule (decision 138); anything else of it is inert.
+		const members = new Map<string, never>();
+		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
+		return inert((handle) => handle, members);
 	}
 
 	registry(R: Registry<unknown, unknown>): RegistryValueSource {

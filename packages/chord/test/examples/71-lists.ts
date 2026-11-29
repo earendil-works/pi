@@ -8,7 +8,7 @@
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/71-lists.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, local, method, obj, queries, str } from "../../src/contracts/index.ts";
+import { int, listOf, local, method, obj, queries, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { defineTable, eq, openStore, query, sqliteBackend } from "../../src/store/index.ts";
@@ -70,7 +70,7 @@ const storeFacet = defineFacet((h) =>
 const Subagents = local("example.subagents", {
 	version: 1,
 	params: { session: str(), view: str() },
-	members: { list: obj({ rows: arr(Child), moreAfter: bool() }), more: method() },
+	members: { list: listOf(Child), more: method() },
 });
 const listFacet = () =>
 	defineFacet((h) =>

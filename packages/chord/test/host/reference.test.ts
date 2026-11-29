@@ -5,7 +5,19 @@ import {
 	BACKGROUND_CONTEXT as context,
 	withAbortSignal,
 } from "../../src/context/index.ts";
-import { arr, evolve, grantable, int, keyed, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import {
+	arr,
+	evolve,
+	grantable,
+	int,
+	keyed,
+	local,
+	method,
+	obj,
+	remote,
+	str,
+	whileFollowed,
+} from "../../src/contracts/index.ts";
 import { broken, type ChordError } from "../../src/data/index.ts";
 import { defineState, type KeyedHandle } from "../../src/documents/index.ts";
 import {
@@ -51,6 +63,7 @@ import {
 	valuesOf,
 	waitLive,
 } from "../support.ts";
+import { Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
 
 /** Every remote object bound while this file runs, weakly. */
 const remoteObjects = instancesOf(RemoteObject, "hold");
@@ -406,7 +419,7 @@ describe('a binding moved by a retry alone (decision "References share one wire 
 		const ops = jsonPart([["r", [{ text: "x".repeat(100) }]]]);
 		peer.send({
 			kind: "state",
-			holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [] }],
+			holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [], fresh: [] }],
 		});
 		await delivered();
 		a.retry();
@@ -952,5 +965,156 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		await expect.poll(() => older.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
 		expect([[...current.granted], [...older.granted]]).toEqual([["s1"], []]);
 		await host.close(context);
+	});
+});
+
+describe("a reference's followed member (ERNDL-1242)", () => {
+	const Panel = local("app.panel", { version: 1, params: {}, members: { shown: whileFollowed(int()), plain: int() } });
+
+	it("has a value only while something follows it through the reference, even over a value the object always has", async () => {
+		const { host } = await loaded((h) => h.serve(Panel, () => ({ shown: constant(1), plain: constant(2) })));
+		const panel = await host.get(Panel, {}, context);
+		expect(panel.plain.value).toBe(2);
+		expect(() => panel.shown.value).toThrow("shown: a followed member has a value only while something follows it");
+		const watch = await panel.shown.watch(context);
+		expect([watch.value, panel.shown.value]).toEqual([1, 1]);
+		await watch.stop();
+		expect(() => panel.shown.value).toThrow("a followed member has a value only while something follows it");
+		await host.close(context);
+	});
+
+	it("marks the derives over it when following gives it a value: a derive that found none computes, without a write", async () => {
+		const Outer = local("app.outer", { version: 1, params: {}, members: { next: whileFollowed(int()) } });
+		const { host } = await loaded((h) => {
+			h.serve(Panel, () => ({ shown: constant(7), plain: constant(2) }));
+			h.serve(Outer, (_params, self) => ({ next: self.derive([self.get(Panel, {}).shown], ([n]) => n + 1) }));
+		});
+		const outer = await host.get(Outer, {}, context);
+		const watch = await outer.next.watch(context);
+		expect(watch.value).toBe(8);
+		await watch.stop();
+		// Unfollowed, the derive lost its input again: the next watch computes anew.
+		expect((await outer.next.watch(context)).value).toBe(8);
+		await host.close(context);
+	});
+
+	it("keeps no last value of a failed member once nothing follows it", async () => {
+		const Failing = local("app.failing", {
+			version: 1,
+			params: {},
+			members: { shown: whileFollowed(int()), fail: method() },
+		});
+		const { host } = await loaded((h) =>
+			h.serve(Failing, (_params, self) => {
+				const failing = self.writable(false);
+				return {
+					shown: self.derive([failing], ([fails]) => {
+						if (fails) throw new Error("shown failed");
+						return 1;
+					}),
+					fail: async () => {
+						failing.set(true);
+						return null;
+					},
+				};
+			}),
+		);
+		const failing = await host.get(Failing, {}, context);
+		const watch = await failing.shown.watch(context);
+		expect(watch.value).toBe(1);
+		await failing.fail(context);
+		await watch.stop();
+		// Followed again, its watch has no last good value to open at: it rejects with the failure.
+		await expect(failing.shown.watch(context)).rejects.toThrow("shown failed");
+		await host.close(context);
+	});
+
+	it("becoming followed by a reload keeps an older reference's member followed: its value stays and follows writes", async () => {
+		const V1 = remote("app.older", { version: 1, params: {}, hostAddress: () => Server(), state: { n: int() } });
+		const V2 = evolve(V1, (e) => e.state("n", whileFollowed(int())));
+		const world = await followedWorld();
+		const provider = {
+			name: "@test/followed",
+			facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)),
+		};
+		await world.server.reload(
+			[
+				provider,
+				{
+					name: "@test/older",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(V1, (_params, _principal, self) => ({
+							n: self.count(self.get(FollowedStore, {}).notes.of, { board: "b" }),
+						})),
+					),
+				},
+			],
+			context,
+		);
+		const store = await world.server.get(FollowedStore, {}, context);
+		await store.add({ board: "b", id: 1, author: "x" }, context);
+		const older = await world.server.get(V1, {}, context);
+		await flushed();
+		expect(older.n.value).toBe(1);
+		await world.server.reload(
+			[
+				provider,
+				{
+					name: "@test/older",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(
+							V2,
+							(_params, _principal, self) => ({
+								n: self.count(self.get(FollowedStore, {}).notes.of, { board: "b" }),
+							}),
+							{
+								accepts: { 1: { state: { n: (n) => n } } },
+							},
+						),
+					),
+				},
+			],
+			context,
+		);
+		await flushed();
+		expect(older.n.value).toBe(1);
+		await store.add({ board: "b", id: 2, author: "x" }, context);
+		await flushed();
+		expect(older.n.value).toBe(2);
+		await world.close();
+	});
+
+	it("of an older contract that has it plain is followed for the reference's life: hydrated once it has a value", async () => {
+		const V1 = remote("app.older", { version: 1, params: {}, hostAddress: () => Server(), state: { n: int() } });
+		const V2 = evolve(V1, (e) => e.state("n", whileFollowed(int())));
+		const world = await followedWorld();
+		const counter = defineFacet<TestPrincipal>((h) =>
+			h.serve(
+				V2,
+				(_params, _principal, self) => ({ n: self.count(self.get(FollowedStore, {}).notes.of, { board: "b" }) }),
+				{
+					accepts: { 1: { state: { n: (n) => n } } },
+				},
+			),
+		);
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{ name: "@test/older", facet: counter },
+			],
+			context,
+		);
+		await (await world.server.get(FollowedStore, {}, context)).add({ board: "b", id: 1, author: "x" }, context);
+		// A holder of the current version first: the object is live and its count paused (nothing follows it).
+		const current = await world.server.get(V2, {}, context);
+		await flushed();
+		expect(() => current.n.value).toThrow("a followed member has a value only while something follows it");
+		// The older version has it plain: its reference is hydrated once the count ran for it, and it stays followed.
+		const older = await world.server.get(V1, {}, context);
+		expect(older.n.value).toBe(1);
+		await (await world.server.get(FollowedStore, {}, context)).add({ board: "b", id: 2, author: "x" }, context);
+		await flushed();
+		expect(older.n.value).toBe(2);
+		await world.close();
 	});
 });

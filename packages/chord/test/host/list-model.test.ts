@@ -12,7 +12,7 @@ import { appendFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, local, method, obj, opt, queries, type Static, str } from "../../src/contracts/index.ts";
+import { arr, int, listOf, local, method, obj, opt, queries, type Static, str } from "../../src/contracts/index.ts";
 import { applyImmutable } from "../../src/delta/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
@@ -80,7 +80,7 @@ const Screen = local("app.screen", {
 	version: 1,
 	params: { view: str() },
 	members: {
-		list: obj({ rows: arr(Session), moreAfter: bool() }),
+		list: listOf(Session),
 		team: str(),
 		more: method(),
 		show: method(str()),

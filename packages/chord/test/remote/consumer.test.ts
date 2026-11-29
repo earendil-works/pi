@@ -227,7 +227,13 @@ forEachCodec(() => {
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold, members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 1]]) }], failed: [], retired: [] },
+					{
+						hold,
+						members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 1]]) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			const got = client.get(Notes, { session: "S1" }, context);
@@ -265,7 +271,7 @@ forEachCodec(() => {
 			const got = client.get(Notes, { session: "S1" }, context);
 			const hold = await bindNext(peer);
 			const notes = await got;
-			peer.send({ kind: "state", holds: [{ hold, members, failed: [], retired: [] }] });
+			peer.send({ kind: "state", holds: [{ hold, members, failed: [], retired: [], fresh: [] }] });
 			await transported();
 			expect(peer.closed).toBe(true);
 			expect(errors.map(({ kind }) => kind)).toEqual(["protocol_error"]);
@@ -428,8 +434,8 @@ forEachCodec(() => {
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold: 0, members: count, failed: [], retired: [] },
-					{ hold: 1, members: count, failed, retired: [] },
+					{ hold: 0, members: count, failed: [], retired: [], fresh: [] },
+					{ hold: 1, members: count, failed, retired: [], fresh: [] },
 				],
 			});
 			await transported();
@@ -443,8 +449,20 @@ forEachCodec(() => {
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold: 0, members: [{ member: EDITOR.state.count!, ops: '[["r",1]]' }], failed: [], retired: [] },
-					{ hold: 1, members: [{ member: EDITOR.state.count!, ops: '[["x"]]' }], failed: [], retired: [] },
+					{
+						hold: 0,
+						members: [{ member: EDITOR.state.count!, ops: '[["r",1]]' }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
+					{
+						hold: 1,
+						members: [{ member: EDITOR.state.count!, ops: '[["x"]]' }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			await transported();
@@ -628,7 +646,7 @@ forEachCodec(() => {
 			const ops = jsonPart([["r", 2]]);
 			peer.send({
 				kind: "state",
-				holds: [{ hold, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [] }],
+				holds: [{ hold, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [], fresh: [] }],
 			});
 			await peer.next("ack");
 			expect(notes.notes.value).toEqual(list);
@@ -666,8 +684,14 @@ forEachCodec(() => {
 				peer.send({
 					kind: "state",
 					holds: [
-						{ hold: b, members: [{ member: EDITOR.state.count!, ops: corrupt() }], failed: [], retired: [] },
-						{ hold: a, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [] },
+						{
+							hold: b,
+							members: [{ member: EDITOR.state.count!, ops: corrupt() }],
+							failed: [],
+							retired: [],
+							fresh: [],
+						},
+						{ hold: a, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [], fresh: [] },
 					],
 				});
 				await peer.next("ack");
@@ -775,8 +799,20 @@ forEachCodec(() => {
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold: a, members: [{ member: EDITOR.state.count!, ops: ops(5, 10) }], failed: [], retired: [] },
-					{ hold: b, members: [{ member: EDITOR.state.count!, ops: ops(7, 0) }], failed: [], retired: [] },
+					{
+						hold: a,
+						members: [{ member: EDITOR.state.count!, ops: ops(5, 10) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
+					{
+						hold: b,
+						members: [{ member: EDITOR.state.count!, ops: ops(7, 0) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			expect(await peer.next("release")).toEqual({ kind: "release", hold: a });

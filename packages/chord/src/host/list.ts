@@ -30,6 +30,20 @@ export type ListOptions = {
  */
 export type ListMemory = { readonly kind: "none" } | ({ readonly kind: "kept" } & KeptEnd);
 
+/**
+ * What a list is told of itself besides its read: its name, its page size, what its object keeps of it, and whether its
+ * attempt still serves.
+ */
+export type ListKeeping = {
+	readonly name: string;
+	readonly first: number;
+	readonly memory: { memory: ListMemory };
+	readonly serving: () => boolean;
+};
+
+/** Nothing kept: a list before its first value, or paused. */
+const NO_MEMORY: ListMemory = { kind: "none" };
+
 /** A list's value: its rows, and whether rows may follow them. */
 type ListValue = { readonly rows: JsonValue[]; readonly moreAfter: boolean };
 
@@ -42,12 +56,16 @@ type Shown = { readonly window: ListWindow; readonly stored: readonly StoredRead
  * exactly), else a first page; the list switches in one frame once it ran.
  */
 export class List extends FramedSource implements Reading {
+	/** Its name in its object (`self.list(name, …)`). */
+	readonly name: string;
 	readonly #site: ReadSite;
 	readonly #first: number;
 	/** The named query it reads, as its reader holds it: which query that is (`QueryIdentity`). */
 	readonly #handle: NamedQueryHandle;
 	/** What its object keeps of it; set each time it shows rows. */
 	readonly #kept: { memory: ListMemory };
+	/** Whether its attempt still serves (not sealed): a pause forgets the kept end only then (a successor reads it). */
+	readonly #serving: () => boolean;
 	readonly #rows = new DecodedRows();
 	/** What its value shows, while it has one from a window: a window run spliced from those rows changes it by ops. */
 	#shown: Shown | undefined;
@@ -62,18 +80,14 @@ export class List extends FramedSource implements Reading {
 	 */
 	#retired = false;
 
-	constructor(
-		site: ReadSite,
-		owner: FramedOwner,
-		handle: NamedQueryHandle,
-		first: number,
-		kept: { memory: ListMemory },
-	) {
+	constructor(site: ReadSite, owner: FramedOwner, handle: NamedQueryHandle, kept: ListKeeping) {
 		super(site.batch, owner);
+		this.name = kept.name;
 		this.#site = site;
 		this.#handle = handle;
-		this.#first = first;
-		this.#kept = kept;
+		this.#first = kept.first;
+		this.#kept = kept.memory;
+		this.#serving = kept.serving;
 	}
 
 	/**
@@ -122,6 +136,19 @@ export class List extends FramedSource implements Reading {
 	retire(): void {
 		this.#closeWindows();
 		this.#retired = true;
+	}
+
+	/**
+	 * Nothing follows it (ERNDL-1242; list design D3, a list nobody follows has no window): its windows close (their
+	 * reads leave the store's index), its requests drop (waiting `more` calls answer `null`), its object keeps no end
+	 * (it comes back as a first page; a sealed attempt's list leaves the end to its successor) and its value goes.
+	 */
+	pause(): void {
+		if (this.detached) return;
+		this.#closeWindows();
+		this.#requests.ended();
+		if (this.#serving()) this.#kept.memory = NO_MEMORY;
+		this.vacate();
 	}
 
 	/** Its attempt ended: no commit runs its window again, reads throw `error`, its watches end. */

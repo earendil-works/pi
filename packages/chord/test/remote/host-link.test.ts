@@ -132,7 +132,7 @@ forEachCodec(() => {
 			for (const { hold, origin } of [first, second]) {
 				const from = origin === undefined ? {} : { origin };
 				const members = [{ member: EDITOR.state.count!, ops }];
-				worker!.send({ kind: "state", ...from, holds: [{ hold, members, failed: [], retired: [] }] });
+				worker!.send({ kind: "state", ...from, holds: [{ hold, members, failed: [], retired: [], fresh: [] }] });
 			}
 			await transported();
 			expect(serverNotes.count.value).toBe(5);

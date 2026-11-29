@@ -21,11 +21,11 @@ import { materialize } from "./fingerprint.ts";
 import type { Change, CurrentStep, Increment, MembersShape } from "./history.ts";
 import type { HostKind, KindShape } from "./host-kind.ts";
 import type { Params } from "./params.ts";
-import { Grantable, Method, type Schema, type Ungranted } from "./schema.ts";
+import { Followed, Grantable, Method, type Schema, type Ungranted } from "./schema.ts";
 import { type Snapshot, snapshotArguments, snapshotSchema } from "./snapshot.ts";
 
 /** A member's declaration in an `add…` edit: a remote contract's may be `grantable(...)`, a local one's never. */
-type Added<K extends Kind, T extends Schema | Method> = K extends "remote" ? T | Grantable<T> : T;
+type Added<K extends Kind, T extends Schema | Followed | Method> = K extends "remote" ? T | Grantable<T> : T;
 
 /** The edits of both kinds: state, methods and event members (a remote contract's new ones may be grantable). */
 interface MemberEditor<K extends Kind, V extends MembersShape, C extends Change> {
@@ -33,11 +33,15 @@ interface MemberEditor<K extends Kind, V extends MembersShape, C extends Change>
 	readonly "~members"?: V;
 	/** Type only: the changes made by the edits so far. */
 	readonly "~changes"?: C;
-	state<M extends keyof V["state"] & string, S extends Schema>(
+	/**
+	 * Changes state member `member`'s schema; `listOf(Row)` or `whileFollowed(schema)` makes it followed, a bare schema
+	 * plain (ERNDL-1242: an edit, not a new base; an older consumer's version keeps the member as it was there).
+	 */
+	state<M extends keyof V["state"] & string, S extends Schema | Followed>(
 		member: M,
 		schema: S,
 	): Editor<K, Put<V, "state", M, Regranted<V["state"][M], S>>, C | [M, "state"]>;
-	addState<const M extends string, S extends Added<K, Schema>>(
+	addState<const M extends string, S extends Added<K, Schema | Followed>>(
 		member: M,
 		schema: S,
 	): Editor<K, Put<V, "state", M, S>, C | [M, "state"]>;
@@ -127,7 +131,7 @@ interface LocalEditor<V extends MembersShape, C extends Change> extends MemberEd
 }
 
 /** `T`, grantable when `Old` was: a changed member keeps its mark (whether a member is grantable never changes). */
-type Regranted<Old, T extends Schema | Method> = Old extends Grantable ? Grantable<T> : T;
+type Regranted<Old, T extends Schema | Followed | Method> = Old extends Grantable ? Grantable<T> : T;
 
 /** The event member names. */
 type EventNames<V extends MembersShape> = keyof NonNullable<V["events"]>;
@@ -235,6 +239,7 @@ class Draft {
 		readonly queries: ReadonlyMap<string, QueriesData>;
 	};
 	readonly #grantable: Set<string>;
+	readonly #followed: Set<string>;
 	readonly #kinds: Map<string, MemberKind>;
 	readonly #changes: Change[] = [];
 	/** The admission of the next version: the previous one's unless `admission(schema)` replaced it. */
@@ -255,6 +260,7 @@ class Draft {
 			queries,
 		};
 		this.#grantable = new Set(current.grantable);
+		this.#followed = new Set(current.followed);
 		this.#kinds = new Map(data.kinds);
 		this.#admission = data.admission;
 	}
@@ -265,12 +271,12 @@ class Draft {
 		return this;
 	}
 
-	state(member: string, schema: Schema): object {
+	state(member: string, schema: Schema | Followed): object {
 		if (!this.#members.state.has(member)) throw new Error(`${this.#path(member, "state")}: no such state member`);
 		return this.#putState(member, schema);
 	}
 
-	addState(member: string, schema: Schema | Grantable<Schema>): object {
+	addState(member: string, schema: Schema | Followed | Grantable<Schema | Followed>): object {
 		this.#refuseDeclared(member, "state");
 		return this.#putState(member, this.#unmarked(member, schema, "state"));
 	}
@@ -278,6 +284,7 @@ class Draft {
 	removeState(member: string): object {
 		if (!this.#members.state.delete(member)) throw new Error(`${this.#path(member, "state")}: no such state member`);
 		this.#grantable.delete(member);
+		this.#followed.delete(member);
 		return this;
 	}
 
@@ -346,7 +353,8 @@ class Draft {
 	next(): ContractData {
 		const { kind, params, versions, flags } = this.#data;
 		const grants = [...flags.keys()];
-		const version = materialize(kind, params, this.#version, this.#members, this.#grantable, grants, this.#changes);
+		const marks = { grantable: this.#grantable, followed: this.#followed };
+		const version = materialize(kind, params, this.#version, this.#members, marks, grants, this.#changes);
 		return { ...this.#data, versions: [...versions, version], kinds: this.#kinds, admission: this.#admission };
 	}
 
@@ -366,7 +374,11 @@ class Draft {
 		return declared.member as T;
 	}
 
-	#putState(member: string, schema: Schema): object {
+	/** Sets state member `member`'s schema, followed when `declared` is `listOf`/`whileFollowed` (else plain). */
+	#putState(member: string, declared: Schema | Followed): object {
+		const schema = declared instanceof Followed ? declared.schema : declared;
+		if (declared instanceof Followed) this.#followed.add(member);
+		else this.#followed.delete(member);
 		this.#members.state.set(member, snapshotSchema(schema, this.#path(member, "state")));
 		this.#changes.push([member, "state"]);
 		return this.#checked();

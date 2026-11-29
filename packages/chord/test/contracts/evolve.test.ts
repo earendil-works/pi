@@ -15,6 +15,8 @@ import {
 	type Implementation,
 	int,
 	keyed,
+	type ListOf,
+	listOf,
 	local,
 	method,
 	nul,
@@ -22,8 +24,10 @@ import {
 	remote,
 	type Static,
 	str,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import type { Ungranted } from "../../src/contracts/internal.ts";
+import type { Watchable } from "../../src/watch.ts";
 import { flagLabel } from "../support.ts";
 
 const Server = hostKind("server");
@@ -324,5 +328,24 @@ describe('event edits (decision "Events: fire-and-forget members")', () => {
 		expect(() => evolve(Match, (e) => e.addEvent("frame", obj({ data: bytes() })))).toThrow(
 			"an event's values are JSON only",
 		);
+	});
+});
+
+describe("followed edits (ERNDL-1242: an edit, not a new history base)", () => {
+	it("make a member followed or plain again with state; add and remove followed members", () => {
+		const V2 = evolve(NotesV1, (e) =>
+			e.state("notes", listOf(Note)).addState("shown", grantable(whileFollowed(str()))),
+		);
+		const V3 = evolve(V2, (e) => e.state("notes", arr(Note)).removeState("shown"));
+		const followedAt = (contract: Contract) => [...contractData(contract).versions.at(-1)!.followed].sort();
+		expect([followedAt(NotesV1), followedAt(V2), followedAt(V3)]).toEqual([[], ["notes", "shown"], []]);
+		expect([...contractData(V2).versions.at(-1)!.grantable].sort()).toEqual(["clear", "count", "shown"]);
+		expectTypeOf<Implementation<typeof V2>["notes"]>().toEqualTypeOf<Watchable<ListOf<{ text: string }>>>();
+		expect(contractData(V2).versions.at(-1)!.changes).toEqual([
+			["notes", "state"],
+			["shown", "state"],
+		]);
+		// Version 1's members stay as they were: an older consumer's binding has `notes` plain.
+		expect([...contractData(V2).versions[0]!.followed]).toEqual([]);
 	});
 });

@@ -7,7 +7,7 @@
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/80-list-splices.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, local, method, obj, queries, str } from "../../src/contracts/index.ts";
+import { int, listOf, local, method, obj, queries, str } from "../../src/contracts/index.ts";
 import type { Op } from "../../src/delta/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -77,7 +77,7 @@ const feedFacet = defineFacet((h) =>
 const Screen = local("example.screen", {
 	version: 1,
 	params: { view: str() },
-	members: { list: obj({ rows: arr(Post), moreAfter: bool() }), more: method() },
+	members: { list: listOf(Post), more: method() },
 });
 const screenFacet = defineFacet((h) =>
 	h.serve(Screen, (_, self) => {

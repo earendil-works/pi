@@ -96,7 +96,7 @@ forEachCodec(() =>
 				peer.send({ kind: "hello", protocol: 1, incarnation: RAW_PEER, ...(trusted ? {} : { calls: 256 }) });
 				await transported();
 				expect(peer.closed).toBe(true);
-				expect(problems(errors)).toEqual(["handshake: protocol 1, this host speaks 2"]);
+				expect(problems(errors)).toEqual([`handshake: protocol 1, this host speaks ${PROTOCOL_VERSION}`]);
 			});
 		}
 

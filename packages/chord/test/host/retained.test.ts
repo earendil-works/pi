@@ -12,6 +12,7 @@ import {
 	type Contract,
 	grantable,
 	int,
+	listOf,
 	local,
 	method,
 	obj,
@@ -37,6 +38,7 @@ import {
 	expectCollected,
 	flagLabel,
 	flushed,
+	following,
 	instancesOf,
 	memoryStore,
 	rejection,
@@ -161,7 +163,7 @@ const Board = remote("ret.board", {
 	version: 1,
 	params: { view: str(), group: str() },
 	hostAddress: () => Server(),
-	state: { list: obj({ rows: arr(Item), moreAfter: bool() }) },
+	state: { list: listOf(Item) },
 	methods: { more: method() },
 });
 
@@ -416,7 +418,8 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 	// end").
 	await rows.write({ group, from: k * 1_000, count: ROWS }, context);
 	await settles(() => feed.total.value === ROWS);
-	const board = await client.get(Board, { view: `v${k}`, group }, context);
+	// Followed over the link (ERNDL-1242: a `listOf` member runs while something follows it).
+	const board = await following(await client.get(Board, { view: `v${k}`, group }, context), "list");
 	await settles(() => board.list.value.rows.length === 5);
 	await board.more(context);
 	await settles(() => board.list.value.rows.length === 10 && feed.rows.value.rows.length === 10);

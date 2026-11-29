@@ -158,6 +158,7 @@ function countState(holds: readonly Held[], count: number): Extract<Message, { k
 			members: [{ member: EDITOR.state.count!, ops }],
 			failed: [],
 			retired: [],
+			fresh: [],
 		})),
 	};
 }
@@ -1037,7 +1038,9 @@ forEachCodec(() => {
 			worker.send({
 				kind: "state",
 				...originOf(held),
-				holds: [{ hold: held.hold, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [] }],
+				holds: [
+					{ hold: held.hold, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [], fresh: [] },
+				],
 			});
 			const added = notes.add({ text: "x" }, context);
 			const call = await worker.next("call");
@@ -1398,5 +1401,35 @@ describe("relayed calls in a real worker's finite window", () => {
 		expect(errors.server).toEqual([]);
 		expect(b.state.value).toEqual({ kind: "live" });
 		second.cancel();
+	});
+});
+
+describe("follows at a relay (ERNDL-1242)", () => {
+	fakeTimers();
+
+	it("forwards a hold's follows and each `follow` under the origin, unparsed, and holds again upstream with the latest: the consumer's own number", async () => {
+		const { raw, workers } = await rawRelay();
+		raw.send({
+			kind: "hold",
+			hold: 0,
+			type: PlacedNotes.name,
+			version: PlacedNotes.version,
+			fingerprint: PlacedNotes.fingerprint,
+			params: jsonPart({ session: "S1" }),
+			address: { kind: "session", params: { id: "S1" } },
+			follows: { members: [0], n: 1 },
+		});
+		const first = await workerAt(workers);
+		const held = await first.next("hold");
+		expect(held.follows).toEqual({ members: [0], n: 1 });
+		// The relay checks no index: the provider does (here a raw worker).
+		raw.send({ kind: "follow", hold: 0, members: [1, 2], n: 2 });
+		const follow = await first.next("follow");
+		expect(follow).toEqual({ kind: "follow", origin: held.origin, hold: held.hold, members: [1, 2], n: 2 });
+		first.close();
+		await transported();
+		const second = await workerAt(workers, 1);
+		// Its fresh starts and bound echo this number: they still name the consumer's follows.
+		expect((await second.next("hold")).follows).toEqual({ members: [1, 2], n: 2 });
 	});
 });

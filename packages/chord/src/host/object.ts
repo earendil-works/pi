@@ -37,6 +37,7 @@ import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
 import type { ListMemory } from "./list.ts";
+import { impliedMembers, MemberDemand } from "./member-demand.ts";
 import type { MembersChange, ResolvedQuery, Unserved } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
 import { OPENING } from "./old-work.ts";
@@ -120,6 +121,11 @@ export interface Holder {
 	retarget(): void;
 	/** Whether `retarget` moves anything (a reference whose members or keys were used): it then runs in a batch. */
 	readonly following: boolean;
+	/**
+	 * The followed members it follows now, each once (ERNDL-1242: a watched `listOf` member, a hold whose consumer
+	 * follows it): its object counts them from its `hold` to its release, told of each change by `memberFollowed`.
+	 */
+	followedMembers(): readonly string[];
 	/** The object's state (`state`) changed: an attempt started after a failure, it went live, or it failed. */
 	moved(): void;
 	/**
@@ -292,6 +298,8 @@ type ObjectExtras = {
 	changed: PromiseWithResolvers<void> | undefined;
 	/** What its lists keep across its attempts (slice 14 §4), by list name; made by the first list. */
 	lists: Map<string, { memory: ListMemory }> | undefined;
+	/** Its holders' demand of its followed members (ERNDL-1242), made by the first holder with some. */
+	demand: MemberDemand | undefined;
 };
 
 /**
@@ -414,11 +422,15 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * Whether its state members have values: once live (a local object stays live until it ends), and while a
-	 * restart's old attempt is open (its consumers check their version through `stateFor`).
+	 * Whether its state members have values for a holder of `version`: once live (a local object stays live until it
+	 * ends), and while a restart's old attempt is open (its consumers check their version through `stateFor`); for a
+	 * version that has a member plain which the instance's has followed, once that member has its first outcome too
+	 * (ERNDL-1242: its holders are told then).
 	 */
-	get hydrated(): boolean {
-		return this.#state.kind === "live" || this.openOldAttempt !== undefined;
+	hydratedFor(version: number): boolean {
+		const instance = this.instance;
+		if (instance === undefined) return false;
+		return this.#extras?.demand?.hydratedFor(version, instance) ?? true;
 	}
 
 	/**
@@ -814,14 +826,76 @@ export class ChordObject implements Target {
 			return;
 		}
 		this.#holders.add(holder);
+		this.#countDemand(holder);
 		this.#stopLingering();
 		// Last: a derive over the presence list may close a link synchronously, which may release this holder again.
 		if (this.#allowed) this.host.referenced(this, holder, this.#context);
 	}
 
+	/**
+	 * A holder of it follows followed member `member` now, or no longer (ERNDL-1242): counted, so whichever attempt it
+	 * runs follows the member while a holder does (a restart's successor opens what its holders read, and lets go when
+	 * the last left).
+	 */
+	memberFollowed(member: string, followed: boolean): void {
+		this.#demand().followed(member, followed);
+	}
+
+	/** Its holders' demand of its followed members (ERNDL-1242); `undefined` until a holder had some. */
+	get memberDemand(): MemberDemand | undefined {
+		return this.#extras?.demand;
+	}
+
+	/** Its holders' demand of its followed members, made by the first that has one. */
+	#demand(): MemberDemand {
+		const extras = this.#more();
+		if (extras.demand !== undefined) return extras.demand;
+		const object = this;
+		extras.demand = new MemberDemand({
+			get contract() {
+				return object.served.contract;
+			},
+			get demanding() {
+				const state = object.#state;
+				return state.kind === "activating" || state.kind === "live" ? state.attempt : undefined;
+			},
+			holdersMoved: () => this.#holdersMoved(),
+		});
+		return extras.demand;
+	}
+
+	/** Counts what `holder` demands of its followed members (none, for most holders: no demand is made). */
+	#countDemand(holder: Holder): void {
+		const demand = this.#extras?.demand;
+		if (demand !== undefined) demand.held(holder);
+		else if (
+			holder.followedMembers().length > 0 ||
+			impliedMembers(this.served.contract, holder.contract.version).length > 0
+		)
+			this.#demand().held(holder);
+	}
+
+	/**
+	 * Its contract changed: what its holders of older versions demand is counted anew against it (a version that has a
+	 * member plain the new one has followed demands it from now on).
+	 */
+	#reloadDemand(): void {
+		const holders = this.#holders.snapshot();
+		const demand = this.#extras?.demand;
+		if (demand !== undefined) demand.reloaded(holders);
+		else if (holders.some((holder) => impliedMembers(this.served.contract, holder.contract.version).length > 0))
+			this.#demand().reloaded(holders);
+	}
+
+	/** Tells every holder to check the state again (a member a holder waited for has its first outcome). */
+	#holdersMoved(): void {
+		for (const holder of this.#holders.snapshot()) holder.moved();
+	}
+
 	/** `holder` was released: the object may end (`#idle`). */
 	unhold(holder: Holder): void {
 		if (!this.#holders.delete(holder)) return;
+		this.#extras?.demand?.released(holder);
 		this.#dropUnheld(holder.contract.version);
 		this.#idle();
 		// Last: a derive over the presence list may close a link synchronously, which releases other holders again.
@@ -1230,6 +1304,7 @@ export class ChordObject implements Target {
 	reload(served: Served, fate: ReloadFate, requests: readonly Request[]): Attempt {
 		// Its members per version stay: the previous version's are mapped once the new attempt goes live.
 		this.served = served;
+		this.#reloadDemand();
 		const attempt = fate === "restart" ? this.#restart(requests) : this.#retryReloaded();
 		attempt.startedByReload();
 		return attempt;
@@ -1416,6 +1491,7 @@ export class ChordObject implements Target {
 			gateWaits: undefined,
 			changed: undefined,
 			lists: undefined,
+			demand: undefined,
 		};
 		return this.#extras;
 	}
@@ -1517,7 +1593,10 @@ export class ChordObject implements Target {
 			unfit.push([holder, error]);
 		});
 		if (unfit === undefined) return false;
-		for (const [holder] of unfit) this.#holders.delete(holder);
+		for (const [holder] of unfit) {
+			this.#holders.delete(holder);
+			this.#extras?.demand?.released(holder);
+		}
 		this.host.unreferenced(
 			this,
 			unfit.map(([holder]) => holder),

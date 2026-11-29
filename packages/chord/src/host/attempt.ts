@@ -36,7 +36,7 @@ import { appended, NO_ITEMS } from "../lists.ts";
 import type { Contribution, Registry, RegistryValue } from "../registries/index.ts";
 import type { RegistryContribution, RegistryWaiter } from "../registries/internal.ts";
 import type { Writable } from "../state/index.ts";
-import { type Dependent, Derive, type DeriveSource, WritableSource } from "../state/internal.ts";
+import { type Dependent, Derive, type DeriveSource, Source, WritableSource } from "../state/internal.ts";
 import { checkExposedOnce } from "../store/column-set.ts";
 import type { Columns, RowOf } from "../store/columns.ts";
 import { checkLiveQuery, LiveQuery } from "../store/live-query.ts";
@@ -60,6 +60,7 @@ import { type FollowAttach, FollowSource } from "./follow.ts";
 import { type FollowOverAttach, followedOver, followOver } from "./follow-over.ts";
 import type { HostError } from "./host.ts";
 import type { ListOptions } from "./list.ts";
+import { attemptNodes, checkListRule, followedReads } from "./member-reads.ts";
 import {
 	attachDerives,
 	checkImplementation,
@@ -82,6 +83,7 @@ import {
 } from "./native.ts";
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
+import { OwnLiveQuery } from "./own-query.ts";
 import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
 import {
@@ -98,7 +100,7 @@ import {
 	tableExpected,
 	undeclaredTable,
 } from "./read-declarations.ts";
-import type { RefState } from "./ref-state.ts";
+import { LOADING, type RefState } from "./ref-state.ts";
 import type { Binding, CheckedParams, Reference, RetryWalk } from "./reference.ts";
 import { ReexposedEvents } from "./reference-events.ts";
 import { type RetrySource, retrySource } from "./retry-on.ts";
@@ -317,6 +319,9 @@ export type Factory<C extends Contract, P extends Principal = Principal> = Shape
 /** A parked attempt whose check found nothing to wait for: the shared answer. */
 const READY: Parking = { kind: "ready" };
 
+/** A reader check its holders' demand ended: still loading, and checked again at once (its move is recorded). */
+const RECHECK: Parking = { kind: "parked", shown: LOADING, firstPass: false, cause: undefined };
+
 /** Running work of one kind (calls, routine calls, job invocations), with the bookkeeping each runs once. */
 type Work = Map<Promise<unknown>, (() => void) | undefined>;
 
@@ -414,6 +419,11 @@ type AttemptExtras = {
 	endedEarly: ChordError | undefined;
 	/** What a follow over a changing source waits for while it activates (a value of its source), for the deadline's error. */
 	followWaitingFor: string | undefined;
+	/**
+	 * While its reader step waits on reads (ERNDL-1242): resolved when its object's holders let go of a member it
+	 * follows for them, so a read nothing follows any more is not waited for.
+	 */
+	demandDropped: PromiseWithResolvers<void> | undefined;
 	/** Its registry reads, contributions, wake signals and writables, made by the first. */
 	registryDeclarations: RegistryDeclarations | undefined;
 	/** What its own event sources check (its seal) and count with, made by the first `self.events()`. */
@@ -465,8 +475,18 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	#derives: readonly Derive[] = NO_ITEMS;
 	/** Its followed sources, attached in declaration order after the natives. */
 	#follows: readonly FollowSource[] = NO_ITEMS;
-	/** Its own live queries with what each reads, run at activation (after the tables are prepared), detached at its end. */
-	#queries: readonly { readonly live: LiveQuery; readonly target: LiveTarget }[] = NO_ITEMS;
+	/**
+	 * Its own live queries, run at activation (after the tables are prepared; with followed members at its reader step,
+	 * and then only while something follows each, `OwnLiveQuery`), detached at its end.
+	 */
+	#queries: readonly OwnLiveQuery[] = NO_ITEMS;
+	/**
+	 * What it follows for its life, from its member check on (`#followMembers`): its plain state members and the readers
+	 * not only followed members read; none for a version without followed members (nothing pauses there).
+	 */
+	#lifeFollows: readonly Source[] = NO_ITEMS;
+	/** The followed members its object's holders demand (`demand`), by name, while some are. */
+	#demanded: Map<string, Source> | undefined;
 	/** Its readers of named queries (`self.liveQuery`, `self.count`), opened once its dependencies are live. */
 	#readers: readonly Reader[] = NO_ITEMS;
 	/** References this attempt declared with `self.get` (params checked), bound during activation. */
@@ -603,7 +623,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			// A table's rows hold its columns' values: scalars and JSON.
 			decode: (stored, context) => rows.decode(stored, context) as JsonValue,
 		};
-		this.#queries = appended(this.#queries, { live, target });
+		this.#queries = appended(this.#queries, new OwnLiveQuery(live, target));
 		// Its rows are the table's, typed by `C`.
 		return live as unknown as Watchable<RowOf<C>[]>;
 	}
@@ -661,7 +681,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		// Checked last: a list refused for another reason does not take its name.
 		this.#more().listed ??= new Set();
 		const listed = listName(at.label, name, this.#extras!.listed!);
-		const { reader, list } = listReader(at, listed, source, first, this.#object.listMemory(listed));
+		const memory = this.#object.listMemory(listed);
+		const { reader, list } = listReader(at, listed, source, first, memory, () => !this.#token.sealed);
 		this.#readers = appended(this.#readers, reader);
 		// Its value is `{ rows, moreAfter }` of the query's items.
 		return { value: list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>, more: (ctx) => list.more(ctx) };
@@ -1533,8 +1554,9 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		const ended = (takers ? this.#object.ended() : undefined) as ChordError;
 		if (adapted !== undefined) for (const each of adapted.values()) each.detach(ended);
 		if (this.#extras !== undefined) this.#extras.adapted = undefined;
+		this.#unfollowMembers();
 		for (const derive of this.#derives) derive.detach(ended);
-		for (const { live } of this.#queries) live.detach(ended);
+		for (const query of this.#queries) query.detach(ended);
 		for (const reader of this.#readers) reader.close(ended);
 		// The named queries it offered are offered no more (slice 14 §3.2): their readers' reads leave the store's
 		// index before a successor prepares the tables, and read the successor's queries when it is live.
@@ -1585,7 +1607,10 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				const tables = this.#extras?.tables;
 				if (tables !== undefined && tables.size > 0) await this.#prepareTables(tables, deadline);
 				else if (host.store !== undefined) this.#bindSets(NO_ITEMS, host.store);
-				for (const { live, target } of this.#queries) await live.load(target, this.#opening);
+				// With followed members its own queries load at its reader step, when something follows them (ERNDL-1242).
+				if (currentVersion(this.#object.served.contract).followed.size === 0) {
+					for (const query of this.#queries) await query.load(this.#opening);
+				}
 			} finally {
 				host.hostData.leave();
 			}
@@ -1718,22 +1743,123 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Opens its readers of named queries and waits until each has a value (slice 14 §3.2), after its derives are
-	 * attached (the ones computing arguments are computed here) and before the others are computed (they may read a
-	 * live query). A reader that cannot read yet, or whose first run failed, parks the attempt on it (`loading`, or
-	 * `failed { waiting }`): its next adoption or a move of what it reads checks again. Arguments its
-	 * provider refuses and a builder that throws fail the attempt `broken`. Resolves `undefined` once all have
-	 * values, else with how the attempt ends.
+	 * The member check's walks (ERNDL-1242), each only where it can find something: the list rule when the attempt
+	 * declared a list or got a reference to a contract with followed members (decision 138: a plain member reaches
+	 * neither); with followed members of its own, what it follows for its life (`#followMembers`). The graph's nodes are
+	 * built once for both.
 	 */
-	async #awaitReaders(deadline: Deadline): Promise<NotLive | undefined> {
+	#checkMembers(state: ReadonlyMap<string, DeriveSource>, followed: ReadonlySet<string>): void {
+		const listRule = this.#extras?.listed !== undefined || this.#getsFollowed();
+		if (!listRule && followed.size === 0) return;
+		const nodes = attemptNodes(this.#readers);
+		if (listRule) checkListRule(state, followed, nodes);
+		if (followed.size > 0) this.#followMembers(followed, followedReads(state, followed, nodes));
+	}
+
+	/** Whether it got a reference to a contract whose version has followed members. */
+	#getsFollowed(): boolean {
+		for (const { contract } of this.#references) if (currentVersion(contract).followed.size > 0) return true;
+		return false;
+	}
+
+	/**
+	 * A version with followed members (ERNDL-1242): the object follows its plain state members for the attempt's life,
+	 * and every reader but the ones only followed members read (`followedReads`): what they read runs as long as the
+	 * object lives, as before followed members (a reader only a method reads too). A followed member is followed by its
+	 * holders, and by this attempt for as long as its object's holders demand it (`demand`).
+	 */
+	#followMembers(followed: ReadonlySet<string>, followedReach: ReadonlySet<unknown>): void {
+		const follows: Source[] = [];
+		for (const { source } of this.#readers) if (!followedReach.has(source)) follows.push(source);
+		for (const { live } of this.#queries) if (!followedReach.has(live)) follows.push(live);
+		for (const [member, source] of this.#members!.state) {
+			if (source instanceof Source && !followed.has(member)) follows.push(source);
+		}
+		for (const source of follows) source.follow();
+		this.#lifeFollows = follows;
+		const demand = this.#object.memberDemand;
+		if (demand !== undefined) for (const member of demand.members) this.demand(member, true);
+	}
+
+	/**
+	 * Its object's holders demand followed member `member` now (`followed`), or no longer: it follows the member's
+	 * source meanwhile (a restart's successor opens what its holders read before they move to it). One that lets go
+	 * while it activates checks its readers again: one nothing follows any more is not waited for.
+	 */
+	demand(member: string, followed: boolean): void {
+		const source = this.#members?.state.get(member);
+		// Before its member check (it asks its object's demand there), or a member its version has plain or lacks.
+		if (!(source instanceof Source) || !currentVersion(this.#object.served.contract).followed.has(member)) return;
+		if (followed) {
+			if (this.#demanded?.has(member) === true) return;
+			this.#demanded ??= new Map();
+			this.#demanded.set(member, source);
+			source.follow();
+		} else if (this.#demanded?.delete(member) === true) {
+			source.unfollow();
+			if (this.#isLive) return;
+			this.dependencyMoved();
+			this.#extras?.demandDropped?.resolve();
+		}
+	}
+
+	/** At its end it lets go of what it followed (a document outlives the attempt). */
+	#unfollowMembers(): void {
+		for (const source of this.#lifeFollows) source.unfollow();
+		this.#lifeFollows = NO_ITEMS;
+		const demanded = this.#demanded;
+		this.#demanded = undefined;
+		if (demanded !== undefined) for (const source of demanded.values()) source.unfollow();
+	}
+
+	/**
+	 * Its readers something follows now (its plain members, through their derives), in declaration order; each follows
+	 * its arguments' source at once, so a reader declared before it that its arguments read is wanted too (asked last to
+	 * first). The others open when something follows them, after activation.
+	 */
+	#wantedReaders(): readonly Reader[] {
+		const wanted: Reader[] = [];
+		for (let at = this.#readers.length - 1; at >= 0; at--) {
+			const reader = this.#readers[at]!;
+			if (reader.wanted(this.#opening)) wanted.push(reader);
+		}
+		return wanted.reverse();
+	}
+
+	/**
+	 * Opens `readers` (named queries something follows now: of them, those `waitedFor` gives at each check) and waits
+	 * until each has a value (slice 14 §3.2), after its
+	 * derives are attached (the ones computing arguments are computed here) and before the others are computed (they
+	 * may read a live query). A reader that cannot read yet, or whose first run failed, parks the attempt on it
+	 * (`loading`, or `failed { waiting }`): its next adoption or a move of what it reads checks again. Arguments its
+	 * provider refuses and a builder that throws fail the attempt `broken`. Resolves `undefined` once all have values,
+	 * else with how the attempt ends.
+	 */
+	async #awaitReaders(
+		readers: readonly Reader[],
+		waitedFor: () => readonly Reader[],
+		deadline: Deadline,
+	): Promise<NotLive | undefined> {
 		const label = `${this.#object.label}: a live query`;
 		// Follows a reader this attempt is parked on: its next adoption (a good run heals it) checks again.
 		const wake: Dependent = { invalidate: () => this.dependencyMoved(), sourceRetired: () => {} };
-		const open = (long: ParkedLong) => openReaders(this.#readers, wake, long, label, this.#opening);
+		// A read its holders let go of meanwhile is not waited for: the check ends, and the next leaves that reader out.
+		const open = async (long: ParkedLong): Promise<Parking> => {
+			const dropped = Promise.withResolvers<void>();
+			this.#more().demandDropped = dropped;
+			try {
+				return await Promise.race([
+					openReaders(waitedFor(), wake, long, label, this.#opening),
+					dropped.promise.then(() => RECHECK),
+				]);
+			} finally {
+				this.#extras!.demandDropped = undefined;
+			}
+		};
 		try {
 			return await this.#park(NO_ITEMS, open, deadline);
 		} finally {
-			for (const reader of this.#readers) reader.source.dependents.delete(wake);
+			for (const reader of readers) reader.source.dependents.delete(wake);
 		}
 	}
 
@@ -1780,6 +1906,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 */
 	async #ownSteps(implementation: unknown, deadline: Deadline): Promise<Activation> {
 		let members: Members;
+		let followed: ReadonlySet<string>;
 		try {
 			members = checkImplementation(
 				this.#object.served.contract,
@@ -1802,14 +1929,38 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				if (!this.#isLive) return;
 				host.report({ kind: "derive_failed", object: label, ...(member === undefined ? {} : { member }), error });
 			});
+			followed = currentVersion(this.#object.served.contract).followed;
+			this.#checkMembers(members.state, followed);
 		} catch (error) {
 			return this.#broken(error);
 		}
+		// With followed members (ERNDL-1242): its own queries something follows now load here, the others when followed.
+		if (followed.size > 0 && this.#queries.length > 0) {
+			for (const query of this.#queries) {
+				if (query.live.followers === 0) continue;
+				try {
+					await query.load(this.#opening);
+				} catch (error) {
+					return this.#broken(error);
+				}
+			}
+			for (const query of this.#queries) query.arm(this.#opening);
+		}
 		// Before the natives: an attempt that waits on a reader holds none (design §6), as one parked on a dependency.
-		// Awaited only with readers: an attempt without any takes no extra turn before its natives open.
+		// Awaited only with readers something follows now: an attempt without any takes no extra turn before its natives.
 		if (this.#readers.length > 0) {
-			const reading = await this.#awaitReaders(deadline);
-			if (reading !== undefined) return reading;
+			// Without followed members every reader reads for the attempt's life (nothing pauses there, ERNDL-1242). With
+			// some, the readers something follows now are waited for while something still does (a holder that leaves
+			// while it activates takes its demand along).
+			const wanted = followed.size === 0 ? this.#readers : this.#wantedReaders();
+			const followedNow =
+				followed.size === 0 ? () => wanted : () => wanted.filter((reader) => reader.source.followers > 0);
+			if (wanted.length > 0) {
+				const reading = await this.#awaitReaders(wanted, followedNow, deadline);
+				if (reading !== undefined) return reading;
+			}
+			// From now on each reads only while something follows it.
+			if (followed.size > 0) for (const reader of this.#readers) reader.arm(this.#opening);
 		}
 		for (const native of this.#natives) {
 			// An attempt abandoned before this open (ended while it waited) closed its natives already: none opens late.
@@ -1829,10 +1980,10 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				return this.#abandoned ?? { kind: "failed", cause };
 			}
 		}
-		try {
-			for (const derive of this.#derives) void derive.value;
-		} catch (error) {
-			return this.#broken(error);
+		for (const derive of this.#derives) {
+			const start = derive.start();
+			// None: over a followed member nothing follows yet (ERNDL-1242); it computes once that has a value.
+			if (start.kind === "failed") return this.#broken(start.error);
 		}
 		return this.#abandoned ?? { kind: "live" };
 	}
@@ -1963,6 +2114,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			runs: undefined,
 			endedEarly: undefined,
 			followWaitingFor: undefined,
+			demandDropped: undefined,
 			registryDeclarations: undefined,
 			sourceOwner: undefined,
 			sources: undefined,

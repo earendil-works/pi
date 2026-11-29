@@ -497,7 +497,11 @@ function bound(held: Held, count: number): Message {
 /** A `state` of `count` for `held` on the raw worker. */
 function state(held: Held, count: number): Message {
 	const members = [{ member: EDITOR.state.count!, ops: jsonPart([["r", count]]) }];
-	return { kind: "state", origin: held.origin, holds: [{ hold: held.hold, members, failed: [], retired: [] }] };
+	return {
+		kind: "state",
+		origin: held.origin,
+		holds: [{ hold: held.hold, members, failed: [], retired: [], fresh: [] }],
+	};
 }
 
 /** The kinds of the messages `peer` received since `from`, without `hello`. */

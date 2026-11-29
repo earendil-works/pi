@@ -2,7 +2,7 @@
 // the value before (a list changed by splices), one frame per batch as the diff from the value its watches had or the
 // ops its changes said, however often the batch changed it; it may fail and recover, as a derive does (design §11).
 
-import type { Context } from "../context/index.ts";
+import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
@@ -16,6 +16,16 @@ export type FramedOwner = {
 };
 
 /**
+ * Who runs a framed source while something follows it (ERNDL-1242): its reader, once its attempt armed it; each is
+ * called a microtask after its followers changed, `resume` when something follows it then, else `pause` (both do
+ * nothing when it already reads, or is paused).
+ */
+export interface Demand {
+	resume(): void;
+	pause(): void;
+}
+
+/**
  * Where a framed source stands: before its first value, with a value, failed (its last good value kept for a watch
  * opened meanwhile), or detached (its owner ended).
  */
@@ -25,8 +35,11 @@ type FramedState =
 	| { readonly kind: "failed"; readonly error: unknown; readonly last: JsonValue | undefined }
 	| { readonly kind: "detached"; readonly error: unknown };
 
-/** What the watches of a failed source had: no value, so its next one replaces the value whole. */
+/** What its watches had: no value, so its next value replaces the value whole and a failure is told. */
 const NO_VALUE: unique symbol = Symbol("no value");
+
+/** What its watches had: a failure they were told, so its next value replaces the value whole and a failure is not. */
+const TOLD: unique symbol = Symbol("told");
 
 /**
  * A source its subclass feeds with `set` and `failWith`, inside a batch, as often as it likes: the batch delivers one
@@ -40,7 +53,7 @@ export abstract class FramedSource extends Source {
 	 * The value its watches have, kept from its first change in a batch to that batch's frame; `undefined`: not listed
 	 * in the batch.
 	 */
-	#framed: JsonValue | typeof NO_VALUE | undefined;
+	#framed: JsonValue | typeof NO_VALUE | typeof TOLD | undefined;
 	/**
 	 * The ops from `#framed` to the value now, while every change of the batch said its ops (`update`); `undefined`:
 	 * the frame diffs the two values.
@@ -48,6 +61,10 @@ export abstract class FramedSource extends Source {
 	#ops: Op[] | undefined;
 	/** Set from a failure until the next value: a failure episode is reported once. */
 	#failing = false;
+	/** Who resumes and pauses it with its followers, once armed. */
+	#demand: Demand | undefined;
+	/** Set while a check of its followers is queued (`#queueCheck`). */
+	#checking = false;
 
 	constructor(batch: Batch, owner: FramedOwner) {
 		super(batch);
@@ -72,17 +89,68 @@ export abstract class FramedSource extends Source {
 	get value(): JsonValue {
 		const state = this.#state;
 		if (state.kind === "value") return state.value;
-		if (state.kind === "loading") {
-			throw new ChordError({ code: "not_ready", message: `${this.#owner.label}: read before its first value` });
-		}
-		throw state.error;
+		throw state.kind === "loading" ? this.#notReady() : state.error;
 	}
 
-	/** Its value, or while failed its failure and last good value (a detached one throws). */
+	/**
+	 * Its value; while failed its failure and last good value; `none` before its first; detached, its owner's error with
+	 * nothing to start at.
+	 */
 	override start(): WatchStart {
 		const state = this.#state;
-		if (state.kind === "failed") return { kind: "failed", error: state.error, last: state.last };
-		return { kind: "value", value: this.value };
+		if (state.kind === "value" || state.kind === "failed") return state;
+		if (state.kind === "loading") return { kind: "none", error: this.#notReady() };
+		return { kind: "failed", error: state.error, last: undefined };
+	}
+
+	#notReady(): ChordError {
+		return new ChordError({ code: "not_ready", message: `${this.#owner.label}: read before its first value` });
+	}
+
+	/**
+	 * From now on `demand` runs it while something follows it (checked a microtask later: resumed when followed then,
+	 * else paused).
+	 */
+	arm(demand: Demand): void {
+		this.#demand = demand;
+		this.#queueCheck();
+	}
+
+	protected override followed(): void {
+		if (this.#demand !== undefined) this.#queueCheck();
+	}
+
+	protected override unfollowed(): void {
+		if (this.#demand !== undefined) this.#queueCheck();
+	}
+
+	/**
+	 * A microtask later (outside the batch or delivery that changed its followers), it is resumed when something follows
+	 * it, else paused: unfollow and follow in one turn keep its read, one check however often it flips meanwhile.
+	 */
+	#queueCheck(): void {
+		if (this.#checking) return;
+		this.#checking = true;
+		queueMicrotask(() => {
+			this.#checking = false;
+			if (this.#state.kind === "detached") return;
+			if (this.followers > 0) this.#demand!.resume();
+			// In a batch of its own: the derives and readers that read it are marked, and run their checks, there.
+			else this.batch.within(() => this.#demand!.pause(), BACKGROUND_CONTEXT);
+		});
+	}
+
+	/**
+	 * Its reader paused: it lets go of its value and is `loading` again (reads throw `not_ready`), its failure episode
+	 * ends; the derives that read it are marked. Nothing follows it, so nothing is listed for a frame.
+	 */
+	protected vacate(): void {
+		if (this.#state.kind === "detached") return;
+		this.#state = { kind: "loading" };
+		this.#framed = undefined;
+		this.#ops = undefined;
+		this.#failing = false;
+		this.dependents.invalidate();
 	}
 
 	/** Its next failure is not reported: whoever awaits its first value reports that failure itself. */
@@ -129,7 +197,8 @@ export abstract class FramedSource extends Source {
 
 	/**
 	 * Delivers the batch's one frame, of the state the batch left: the ops its changes said, else the diff from the
-	 * value its watches had before the batch, or one failure call when they had a value.
+	 * value its watches had before the batch, or one failure call unless they were told one already (a first failure
+	 * reaches watchers waiting for a first outcome, ERNDL-1242).
 	 */
 	deliver(context: Context): void {
 		const before = this.#framed;
@@ -140,12 +209,12 @@ export abstract class FramedSource extends Source {
 		if (state.kind === "value") {
 			// Listed by a change, so `before` was kept (a detach in the batch leaves no value).
 			const after = state.value;
-			const ops: readonly Op[] = before === NO_VALUE ? [["r", after]] : (said ?? this.#diff(before!, after));
+			const ops: readonly Op[] =
+				before === NO_VALUE || before === TOLD ? [["r", after]] : (said ?? this.#diff(before!, after));
 			if (ops.length > 0) this.publish(after, ops, false, context);
 			return;
 		}
-		// Still failed since the last call: nothing new for the watches.
-		if (state.kind === "failed" && before !== NO_VALUE) this.failWatches(state.error, context);
+		if (state.kind === "failed" && before !== TOLD) this.failWatches(state.error, context);
 	}
 
 	/**
@@ -181,7 +250,7 @@ export abstract class FramedSource extends Source {
 	#change(next: FramedState): void {
 		if (this.watched && this.#framed === undefined) {
 			const state = this.#state;
-			this.#framed = state.kind === "value" ? state.value : NO_VALUE;
+			this.#framed = state.kind === "value" ? state.value : state.kind === "failed" ? TOLD : NO_VALUE;
 			this.batch.changed(this);
 		}
 		this.#state = next;

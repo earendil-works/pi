@@ -13,6 +13,7 @@ import {
 	arr,
 	bool,
 	int,
+	listOf,
 	local,
 	method,
 	type NamedQuery,
@@ -295,7 +296,7 @@ function access(person: string, app: "family" | "club" | "none", teams: readonly
 	return { rule: compile(SessionColumns, rule), condition: compile(SessionColumns, or(...own, shared)) };
 }
 
-const Listed = obj({ rows: arr(Item), moreAfter: bool() });
+const Listed = listOf(Item);
 /**
  * One open read of a person: `kind` names the screen's read, `arg` its team or session. A list for a screen's list
  * (each source of a list over several sources is a list of its own until those are built), a live query of one row
@@ -635,7 +636,7 @@ console.log("\nslice 14, §9: a session's 5,000 subagents (a list by last touch,
 		version: 1,
 		// One list object per screen: it activates when the screen holds it.
 		params: { view: str() },
-		members: { list: obj({ rows: arr(Child), moreAfter: bool() }), more: method() },
+		members: { list: listOf(Child), more: method() },
 	});
 	const facet = defineFacet((h) => {
 		h.serve(Children, (_, self) => {

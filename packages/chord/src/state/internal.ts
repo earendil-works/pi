@@ -4,7 +4,7 @@
 export { Batch, type BatchError, type Delivered } from "./batch.ts";
 export { Derive, type DeriveInput, type DeriveSource } from "./derive.ts";
 export { followValue } from "./follow.ts";
-export { type FramedOwner, FramedSource } from "./framed.ts";
+export { type Demand, type FramedOwner, FramedSource } from "./framed.ts";
 export {
 	FollowedSource,
 	type NativeObservation,
@@ -12,5 +12,15 @@ export {
 	NativeSource,
 	type NativeStart,
 } from "./native-source.ts";
-export { Constant, type Dependent, handedOut, Source, type Subscriber, type WatchStart } from "./watchable.ts";
+export {
+	Constant,
+	type Dependent,
+	handedOut,
+	notReady,
+	openWhenValued,
+	Source,
+	type Subscriber,
+	valueless,
+	type WatchStart,
+} from "./watchable.ts";
 export { type WritableOwner, WritableSource } from "./writable.ts";

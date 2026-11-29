@@ -202,16 +202,21 @@ export function liveReader(
 	return { reader: new Reader(given, source, at.wake), source };
 }
 
-/** The reader of `self.list(name, [[query, args]], { first })`; `memory` is what the object keeps of the list. */
+/**
+ * The reader of `self.list(name, [[query, args]], { first })`; `memory` is what the object keeps of the list, which a
+ * pause forgets only while `serving` (its attempt is not sealed: a restart's successor reads it).
+ */
 export function listReader(
 	at: ReaderSite,
 	name: string,
 	source: readonly [unknown, unknown],
 	first: number,
 	memory: { memory: ListMemory },
+	serving: () => boolean,
 ): { readonly reader: Reader; readonly list: List } {
 	const given = givenQuery(at, `list "${name}"`, source[0], source[1]);
-	const list = new List(at.site, new ReaderOwner(at, given), given.handle, first, memory);
+	const kept = { name, first, memory, serving };
+	const list = new List(at.site, new ReaderOwner(at, given), given.handle, kept);
 	return { reader: new Reader(given, list, at.wake), list };
 }
 

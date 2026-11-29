@@ -5,9 +5,10 @@
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, local, method, obj, queries, str } from "../../src/contracts/index.ts";
+import { arr, bool, int, local, method, obj, queries, str, whileFollowed } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
 import { createHost, defineFacet, type FacetHost, type HostError, type StoreSelf } from "../../src/host/index.ts";
+import type { Source } from "../../src/state/internal.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
 import { eq, exists } from "../../src/store/expression.ts";
 import { LiveQuery } from "../../src/store/live-query.ts";
@@ -16,6 +17,7 @@ import { Read } from "../../src/store/read.ts";
 import { SharedRead } from "../../src/store/shared-read.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
+import type { TestPrincipal } from "../support.ts";
 import {
 	changesOf,
 	delivered,
@@ -27,6 +29,7 @@ import {
 	metered,
 	rejection,
 } from "../support.ts";
+import { Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
 
 const Notes = defineTable("notes", {
 	version: 1,
@@ -718,4 +721,118 @@ describe("a shared read's loads (review round 2, Astra)", () => {
 			}
 		});
 	}
+});
+
+describe("a reader armed after activation (ERNDL-1242)", () => {
+	/** A screen whose followed member reads a names read first, its arguments the list's first author. */
+	const Named = local("reader.named", { version: 1, params: {}, members: { named: whileFollowed(str()) } });
+
+	it("waits for arguments that read a followed member with no value yet, and reads once they have one", async () => {
+		const world = await followedWorld();
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/named",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(Named, (_params, self) => {
+							const store = self.get(FollowedStore, {});
+							const list = self.list("notes", [[store.notes.of, { board: "b" }]], { first: 2 });
+							const first = self.derive([list.value], ([{ rows }]) => ({ authors: rows[0]?.author ?? "" }));
+							const names = self.liveQuery(store.names.of, first, { first: 1 });
+							// The names first: a failure of that read would be what the watch starts at.
+							return { named: self.derive([names, list.value], ([found]) => found.rows[0]?.name ?? "") };
+						}),
+					),
+				},
+			],
+			context,
+		);
+		await (await world.server.get(FollowedStore, {}, context)).add({ board: "b", id: 1, author: "ann" }, context);
+		const named = await world.server.get(Named, {}, context);
+		const watch = await named.named.watch(context);
+		expect(watch.value).toBe("ANN");
+		// No run of the names read with arguments it could not have yet: nothing failed, nothing reported.
+		expect(world.errors).toEqual([]);
+		await world.close();
+	});
+});
+
+describe("a reader's pause (ERNDL-1242)", () => {
+	/** A count of the store's notes, followed only while watched, its arguments computed from `board` (counted). */
+	async function counting(board: (key: string) => { readonly board: string }) {
+		const Counter = local("reader.counter", {
+			version: 1,
+			params: {},
+			members: { n: whileFollowed(int()), change: method(str()) },
+		});
+		const world = await followedWorld();
+		const computes = { arguments: 0 };
+		const sources: { arguments?: unknown } = {};
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/counter",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(Counter, (_params, self) => {
+							const key = self.writable("a");
+							const args = self.derive([key], ([value]) => {
+								computes.arguments++;
+								return board(value as string);
+							});
+							sources.arguments = args;
+							return {
+								n: self.count(self.get(FollowedStore, {}).notes.of, args),
+								change: async (value) => {
+									key.set(value);
+									return null;
+								},
+							};
+						}),
+					),
+				},
+			],
+			context,
+		);
+		await world.server.get(FollowedStore, {}, context);
+		return { world, computes, sources, counter: await world.server.get(Counter, {}, context) };
+	}
+
+	it("computes nothing while paused: its arguments are neither followed nor compared, and read anew on resume", async () => {
+		const { world, computes, sources, counter } = await counting((board) => ({ board }));
+		const watch = await counter.n.watch(context);
+		await watch.stop();
+		await flushed();
+		// Not even marked by them: the reader left their source's dependents.
+		expect((sources.arguments as Source).dependents.size).toBe(0);
+		const before = computes.arguments;
+		for (const key of ["b", "c", "d"]) await counter.change(key, context);
+		expect(computes.arguments).toBe(before);
+		await (await world.server.get(FollowedStore, {}, context)).add({ board: "d", id: 1, author: "x" }, context);
+		// Resumed, it reads what its arguments say now.
+		expect((await counter.n.watch(context)).value).toBe(1);
+		await world.close();
+	});
+
+	it("rejects a watch waiting for its first value with its first run's failure", async () => {
+		// Arguments the schema refuses (a number for a string): the run's failure, reported as the reader's.
+		const { world, counter } = await counting(() => ({ board: 99 as never }));
+		await expect(counter.n.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		expect(world.errors.some(({ kind }) => kind === "query_failed")).toBe(true);
+		await world.close();
+	});
+
+	it("forgets a failed target at its pause: the next watch reads what its arguments say then", async () => {
+		const { world, computes, counter } = await counting((board) => ({ board: board === "a" ? (9 as never) : board }));
+		await expect(counter.n.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		await flushed();
+		// Paused from waiting: its arguments are neither followed nor compared any more.
+		const before = computes.arguments;
+		await counter.change("c", context);
+		expect(computes.arguments).toBe(before);
+		await counter.change("b", context);
+		expect((await counter.n.watch(context)).value).toBe(0);
+		await world.close();
+	});
 });

@@ -96,6 +96,16 @@ export class LiveQuery extends FramedSource implements ReadSubscriber {
 		this.#close();
 	}
 
+	/**
+	 * Nothing follows it (ERNDL-1242): its shared reads let go of it (the last reader closes one, which leaves the store's
+	 * index) and its value goes; its next `read` runs again.
+	 */
+	pause(): void {
+		if (this.detached) return;
+		this.#close();
+		this.vacate();
+	}
+
 	/** Its attempt ended: its subscriptions end, reads throw `error` (the object's), its watches end `ended`. */
 	detach(error: Error): void {
 		this.#close();

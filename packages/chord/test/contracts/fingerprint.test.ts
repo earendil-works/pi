@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+	arr,
+	bool,
 	event,
 	evolve,
 	grantable,
 	hostKind,
 	int,
+	listOf,
 	local,
 	method,
 	obj,
@@ -12,6 +15,7 @@ import {
 	type Schema,
 	str,
 	union,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { NORMAL_FORM_VERSION } from "../../src/contracts/internal.ts";
 import type { Params } from "../../src/contracts/params.ts";
@@ -131,5 +135,37 @@ describe("fingerprints of event members", () => {
 		expect(new Set([plain.fingerprint, withEvent.fingerprint, asState.fingerprint]).size).toBe(3);
 		const store = local("n", { version: 1, params: {}, members: { e: event(int()) } });
 		expect(store.fingerprint).not.toBe(local("n", { version: 1, params: {}, members: { e: int() } }).fingerprint);
+	});
+});
+
+describe("fingerprints of followed members (ERNDL-1242)", () => {
+	it("keep a contract without followed members at its fingerprint; a followed member's node says so", () => {
+		// Each a fresh literal: the declaration's types check them one by one.
+		const declared = (s: object) =>
+			(remote as (name: string, declaration: object) => { fingerprint: string })("n", {
+				version: 1,
+				params: {},
+				hostAddress: () => Server(),
+				state: s,
+			}).fingerprint;
+		const rows = obj({ rows: union([int()]) });
+		const plain = declared({ s: rows });
+		expect(declared({ s: whileFollowed(rows) })).not.toBe(plain);
+		expect(declared({ s: grantable(whileFollowed(rows)) })).not.toBe(declared({ s: grantable(rows) }));
+		// `listOf(Row)` is `whileFollowed` over `{ rows, moreAfter }`: the same node.
+		const shape = obj({ rows: arr(str()), moreAfter: bool() });
+		expect(declared({ s: listOf(str()) })).toBe(declared({ s: whileFollowed(shape) }));
+		expect(declared({ s: listOf(str()) })).not.toBe(declared({ s: shape }));
+		const store = (s: object) => local("n", { version: 1, params: {}, members: s as never }).fingerprint;
+		expect(store({ s: whileFollowed(int()) })).not.toBe(store({ s: int() }));
+	});
+
+	it("give an evolve edit that marks a member followed its own version's fingerprint, the older one unchanged", () => {
+		const V1 = remote("n", { version: 1, params: {}, hostAddress: () => Server(), state: { list: arr(str()) } });
+		const V2 = evolve(V1, (e) => e.state("list", whileFollowed(arr(str()))));
+		const V3 = evolve(V2, (e) => e.state("list", arr(str())));
+		expect(V2.fingerprint).not.toBe(V1.fingerprint);
+		// Back to plain: the normal form of v1 again.
+		expect(V3.fingerprint).toBe(V1.fingerprint);
 	});
 });

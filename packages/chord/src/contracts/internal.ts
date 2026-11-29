@@ -18,6 +18,7 @@ export {
 	NO_GRANTS,
 	type QueriesData,
 	type ShapeOf,
+	sortedState,
 	takesNoArgs,
 	type VersionData,
 	versionAt,
@@ -31,5 +32,5 @@ export { isMessageData } from "./message.ts";
 export { checkName } from "./names.ts";
 export type { Params, ParamsData } from "./params.ts";
 export { joinKey } from "./params.ts";
-export { Grantable, Method, type Ungranted } from "./schema.ts";
+export { Followed, Grantable, Method, type Ungranted } from "./schema.ts";
 export { type Snapshot, snapshotArguments } from "./snapshot.ts";

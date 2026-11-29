@@ -1267,7 +1267,7 @@ describe('routes and references sharing one wire hold (decision "References shar
 		const ops = jsonPart([["r", "x".repeat(100)]]);
 		peer.send({
 			kind: "state",
-			holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [] }],
+			holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [], fresh: [] }],
 		});
 		await transported();
 		expect([a1.state.value, a2.state.value]).toMatchObject([

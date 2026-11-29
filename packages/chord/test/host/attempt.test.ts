@@ -14,6 +14,7 @@ import {
 	opt,
 	remote,
 	str,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { broken, ChordError, isChordError } from "../../src/data/index.ts";
 import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
@@ -29,6 +30,9 @@ import {
 import { ChordObject } from "../../src/host/object.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
+import type { Source } from "../../src/state/internal.ts";
+import { query } from "../../src/store/query.ts";
+import { Read } from "../../src/store/read.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
@@ -48,9 +52,12 @@ import {
 	metered,
 	rejection,
 	Server,
+	type TestPrincipal,
 	tableOwner,
+	transported,
 	waitLive,
 } from "../support.ts";
+import { Board as FollowedBoard, Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
 
 const objects = instancesOf(ChordObject, "attempt");
 
@@ -1298,5 +1305,218 @@ describe("the turns of an activation", () => {
 			`other ; ${error}`,
 			`other ; ${error}`,
 		]);
+	});
+});
+
+describe("what an attempt follows (ERNDL-1242)", () => {
+	/** Lets the queued pause checks run. */
+	const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+	const notesReads = (world: Awaited<ReturnType<typeof followedWorld>>) =>
+		world.store.reads.on("followed.store:notes")?.size ?? 0;
+
+	it("builds a grantable followed member only for a caller granted it, whose reads open only once it is followed", async () => {
+		const world = await followedWorld();
+		const reader = await world.client("reader");
+		const writer = await world.client("writer");
+		const read = await reader.host.get(FollowedBoard, { board: "b" }, context);
+		expect([read.mine, world.probe.mine]).toEqual([undefined, 0]);
+		const written = await writer.host.get(FollowedBoard, { board: "b" }, context);
+		await transported();
+		// Built for the writer (granted), its list declared and not read: a write-only caller opens no read.
+		expect([world.probe.mine, notesReads(world)]).toEqual([1, 0]);
+		await written.add(1, context);
+		const mine = await written.mine!.watch(context);
+		expect(mine.value.rows.map(({ id }) => id)).toEqual([1]);
+		expect(notesReads(world)).toBeGreaterThan(0);
+		await world.close();
+	});
+
+	it("has the same members and grants watched or not, and a call on an unwatched reference works", async () => {
+		const world = await followedWorld();
+		const writer = await world.client("writer");
+		const board = await writer.host.get(FollowedBoard, { board: "b" }, context);
+		const before = [...board.granted];
+		expect(await board.add(1, context)).toBeNull();
+		const watch = await board.list.watch(context);
+		expect([...board.granted]).toEqual(before);
+		expect(watch.value.rows.map(({ id }) => id)).toEqual([1]);
+		await watch.stop();
+		await transported();
+		expect([...board.granted]).toEqual(before);
+		expect(await board.add(2, context)).toBeNull();
+		await world.close();
+	});
+
+	it("keeps a reader only a method reads (through a derive's value) running for the object's life", async () => {
+		const Counter = local("app.counter", { version: 1, params: {}, members: { total: method(undefined, int()) } });
+		const world = await followedWorld();
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/counter",
+					facet: defineFacet((h) =>
+						h.serve(Counter, (_params, self) => {
+							const notes = self.liveQuery(self.get(FollowedStore, {}).notes.of, { board: "b" }, { first: 10 });
+							const total = self.derive([notes], ([{ rows }]) => rows.length);
+							return { total: async () => total.value };
+						}),
+					),
+				},
+			],
+			context,
+		);
+		await (await world.server.get(FollowedStore, {}, context)).add({ board: "b", id: 1, author: "x" }, context);
+		const counter = await world.server.get(Counter, {}, context);
+		await settled();
+		expect(await counter.total(context)).toBe(1);
+		await world.close();
+	});
+
+	it("follows nothing for an object without followed members: its readers read for its life, never armed", async () => {
+		const Plain = local("app.plain", { version: 1, params: {}, members: { count: int() } });
+		const world = await followedWorld();
+		const sources: { notes?: unknown; count?: unknown } = {};
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/plain",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(Plain, (_params, self) => {
+							sources.notes = self.liveQuery(
+								self.get(FollowedStore, {}).notes.of,
+								{ board: "b" },
+								{ first: 10 },
+							);
+							const notes = self.liveQuery(self.get(FollowedStore, {}).notes.of, { board: "b" }, { first: 10 });
+							sources.notes = notes;
+							sources.count = self.derive([notes], ([{ rows }]) => rows.length);
+							return { count: sources.count as never };
+						}),
+					),
+				},
+			],
+			context,
+		);
+		const plain = await world.server.get(Plain, {}, context);
+		await settled();
+		// The object follows neither its plain member nor the reader behind it: no demand bookkeeping at all.
+		expect([(sources.count as Source).followers, (sources.notes as Source).followers]).toEqual([0, 0]);
+		await (await world.server.get(FollowedStore, {}, context)).add({ board: "b", id: 1, author: "x" }, context);
+		expect(plain.count.value).toBe(1);
+		await world.close();
+	});
+
+	it("pauses its own self.query that only followed members read: no load at activation, read when followed", async () => {
+		const Items = defineTable("own_items", { version: 1, columns: { id: int() }, key: ["id"] });
+		const Own = local("app.own", {
+			version: 1,
+			params: {},
+			members: { rows: whileFollowed(arr(obj({ id: int() }))), add: method(int()) },
+		});
+		const store = await memoryStore();
+		const { telemetry, counts } = await metered();
+		const host = createHost({ store, telemetry, onError: () => {} });
+		await host.load(
+			[
+				{
+					name: "@test/own",
+					facet: defineFacet((h) =>
+						h.serve(Own, (_params, self) => {
+							const items = self.table(Items);
+							return {
+								rows: self.query(items, query(Items), 10),
+								add: async (id, ctx) => {
+									await self.tx(async (tx) => tx.put(items, { id }), ctx);
+									return null;
+								},
+							};
+						}),
+					),
+				},
+			],
+			context,
+		);
+		const own = await host.get(Own, {}, context);
+		const reads = () => store.reads.on("app.own:own_items")?.size ?? 0;
+		await settled();
+		// Not loaded at activation: no run at all, and no read in the store's index.
+		expect([counts()["chord.query.runs"] ?? 0, reads()]).toEqual([0, 0]);
+		await own.add(1, context);
+		const watch = await own.rows.watch(context);
+		expect([watch.value, reads()]).toEqual([[{ id: 1 }], 1]);
+		await own.add(2, context);
+		await flushed();
+		expect(own.rows.value).toEqual([{ id: 1 }, { id: 2 }]);
+		await watch.stop();
+		await settled();
+		expect(reads()).toBe(0);
+		expect(() => own.rows.value).toThrow("a followed member has a value only while something follows it");
+		await host.close(context);
+		await store.close(context);
+	});
+
+	it("lets a restart's activation go once its last follower left: no call waits on a read nothing follows", async () => {
+		const Counter = local("app.screen", {
+			version: 1,
+			params: {},
+			members: { n: whileFollowed(int()), which: method(undefined, str()) },
+		});
+		const world = await followedWorld();
+		const provider = {
+			name: "@test/followed",
+			facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)),
+		};
+		const screen = (board: string) => ({
+			name: "@test/screen",
+			facet: defineFacet<TestPrincipal>((h) =>
+				h.serve(Counter, (_params, self) => ({
+					n: self.count(self.get(FollowedStore, {}).notes.of, { board }),
+					which: async () => board,
+				})),
+			),
+		});
+		await world.server.reload([provider, screen("a")], context);
+		await world.server.get(FollowedStore, {}, context);
+		const counter = await world.server.get(Counter, {}, context);
+		const watch = await counter.n.watch(context);
+		// The successor's read is held in flight: its activation waits on it while a holder follows the count.
+		const entered = Promise.withResolvers<void>();
+		const held = Promise.withResolvers<void>();
+		const fetch = Read.prototype.fetch;
+		Read.prototype.fetch = async function (...args) {
+			const result = await fetch.apply(this, args);
+			entered.resolve();
+			await held.promise;
+			return result;
+		};
+		try {
+			const reload = world.server.reload([provider, screen("b")], context);
+			await entered.promise;
+			// While its holder follows the count, the successor follows it too: a call waits behind its gate.
+			let early = "waiting";
+			const parked = counter.which(context).then((value) => {
+				early = value;
+			});
+			await flushed();
+			expect(early).toBe("waiting");
+			await watch.stop();
+			await parked;
+			expect(early).toBe("b");
+			let which = "waiting";
+			const call = counter.which(context).then((value) => {
+				which = value;
+			});
+			await flushed();
+			expect(which).toBe("b");
+			held.resolve();
+			await reload;
+			await call;
+		} finally {
+			held.resolve();
+			Read.prototype.fetch = fetch;
+			await world.close();
+		}
 	});
 });

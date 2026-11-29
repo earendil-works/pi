@@ -1,13 +1,13 @@
 // The type-level history of a contract: every version's members and the changes that produced it.
 
-import type { Grantable, Method, QueriesMember, Schema } from "./schema.ts";
+import type { Followed, Grantable, Method, QueriesMember, Schema } from "./schema.ts";
 
 /**
  * A contract's members at one version: state schemas, method signatures and event schemas; a remote contract's may be
- * `grantable(...)` (slice 15 §1).
+ * `grantable(...)` (slice 15 §1), a state member followed (`listOf`, `whileFollowed`).
  */
 export type MembersShape = {
-	readonly state: { readonly [member: string]: Schema | Grantable<Schema> };
+	readonly state: { readonly [member: string]: StateDeclaration };
 	readonly methods: { readonly [member: string]: Method | Grantable<Method> };
 	/** A local contract's keyed state members (slice 6a §12). */
 	readonly keyed?: { readonly [member: string]: Schema };
@@ -16,6 +16,9 @@ export type MembersShape = {
 	/** A local contract's `queries` members (slice 14 §3.1). */
 	readonly queries?: { readonly [member: string]: QueriesMember };
 };
+
+/** A state member's declaration: a schema, possibly followed, possibly grantable (a remote contract's). */
+export type StateDeclaration = Schema | Followed | Grantable<Schema | Followed>;
 
 /**
  * What one edit changed: one side of one member; `keyed` for a local contract's keyed member (slice 7b), `event` for an

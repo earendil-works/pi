@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { Replica } from "../../src/remote/replica.ts";
+import { NO_SNAPSHOT, Replica } from "../../src/remote/replica.ts";
 import { Batch, Derive } from "../../src/state/internal.ts";
-import { changesOf, delivered, framesOf, settledHeap } from "../support.ts";
+import { changesOf, delivered, expectCollected, framesOf, settledHeap } from "../support.ts";
 
 /** A replica of `{ n }` on a fresh batch, with a derive over it attached. */
 function replica() {
@@ -153,5 +153,34 @@ describe("a replica's decoder", () => {
 		// About 200 B without a decoder, 510 B with one.
 		expect(per).toBeLessThan(350);
 		expect(kept).toHaveLength(12_000);
+	});
+});
+
+describe("a followed member's replica (ERNDL-1242)", () => {
+	it("starts at none while it has neither value nor failure, and keeps no frame's ops while nothing watches it (GC)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const replica = new Replica(batch, NO_SNAPSHOT);
+		expect(replica.start()).toMatchObject({ kind: "none" });
+		const value = (() => {
+			const rows = { rows: ["row"] };
+			// Read only through a derive (no watch): its root replacement is no frame anyone delivers.
+			batch.within(() => replica.adopt(rows, [["r", rows]], false), context);
+			return new WeakRef(rows);
+		})();
+		batch.within(() => replica.vacate(), context);
+		expect(replica.empty).toBe(true);
+		await expectCollected(value);
+	});
+
+	it("keeps no root replacement of a value while nothing watches it: ended, it keeps none of it (GC)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const replica = new Replica(batch, NO_SNAPSHOT);
+		const value = (() => {
+			const rows = { rows: ["row"] };
+			batch.within(() => replica.adopt(rows, [["r", rows]], false), context);
+			return new WeakRef(rows);
+		})();
+		replica.end(new ChordError({ code: "released", message: "released" }));
+		await expectCollected(value);
 	});
 });
