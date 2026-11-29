@@ -236,15 +236,15 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * Holds every `package.json` `discovery` read (plugins', packages' listing `chord.plugins`, invalid ones) with the hash
-	 * of the bytes it read, but those under `node_modules` or of an installed root (never watched, D26); the ones no longer
-	 * read let go.
+	 * of the bytes it read, and the ones it looked for in vain where a root's link leads (`ABSENT`: one coming is a
+	 * change), but those under `node_modules` or of an installed root (never watched, D26); the ones no longer read let go.
 	 */
 	#holdManifests(discovery: Discovery): void {
 		const manifests = new Set<string>();
-		for (const [path, { hash, root }] of discovery.manifests) {
-			if (ignored(path) || ignored(root)) continue;
+		for (const [path, read] of discovery.manifests) {
+			if (ignored(path) || ignored(read.root)) continue;
 			manifests.add(path);
-			this.#pluginSeen.holdFile(path, MANIFEST, hash);
+			this.#pluginSeen.holdFile(path, MANIFEST, read.kind === "read" ? read.hash : ABSENT);
 		}
 		for (const path of this.#manifests) if (!manifests.has(path)) this.#pluginSeen.releaseFile(path, MANIFEST);
 		this.#manifests = manifests;
@@ -492,7 +492,7 @@ export class PluginWatcher extends Source {
 		this.#track(observed);
 		for (const path of observed.changed) this.#markPlugins(path);
 		for (const path of marked) if (!observed.changed.has(path)) this.#markPlugins(path);
-		for (const look of looks) look.commit(observed.vanished);
+		for (const look of looks) look.commit(observed.omitted);
 		this.#report(unknown, failure);
 	}
 
@@ -501,8 +501,9 @@ export class PluginWatcher extends Source {
 	 * would name them), the directories gone or replaced (`stale`: what was tracked beneath them goes), the directories
 	 * new to the watcher with what was seen of them (`adopt`: listed now through the limiter, recursively, so the listing
 	 * that names their files is the one they are tracked with), and the files those listings show new. A directory it
-	 * could not list for want of descriptors is adopted unlisted (listed again by the next sweep) and reported; one gone
-	 * before it could be listed is `vanished`: left out of its parent's listing, so one made there later is new.
+	 * could not list for want of descriptors is adopted unlisted (listed again by the next sweep) and reported; one its
+	 * parent's listing names but its own listing finds gone (tracked or new) is `omitted`: left out of its parent's
+	 * listing, so one made there later is new.
 	 */
 	async #observe(looks: readonly Look[], context: Context): Promise<Observed> {
 		const changes = looks.flatMap(({ directories }) => directories);
@@ -516,8 +517,14 @@ export class PluginWatcher extends Source {
 			adopt: new Map(),
 			files: [],
 			unlisted: [],
-			vanished: new Set(),
+			omitted: new Map(),
 			error: undefined,
+		};
+		// Two observations disagree: the parent's listing names the directory, its own finds it gone.
+		const omit = (dir: string) => {
+			const names = observed.omitted.get(dirname(dir));
+			if (names === undefined) observed.omitted.set(dirname(dir), new Set([basename(dir)]));
+			else names.add(basename(dir));
 		};
 		// Each directory to list once, however many changes name it.
 		let next = new Set<string>();
@@ -535,8 +542,10 @@ export class PluginWatcher extends Source {
 			// Beneath a directory gone or replaced, the old tracking's changes say nothing: its new contents are listed anew.
 			if (beneathStale(change.path)) continue;
 			observed.changed.add(change.path);
-			if (change.kind === "went") observed.files.push(change.path);
-			else if (change.kind === "entries") {
+			if (change.kind === "went") {
+				observed.files.push(change.path);
+				omit(change.path);
+			} else if (change.kind === "entries") {
 				for (const name of change.names) observed.changed.add(join(change.path, name));
 				take(change.path, change.listing, change.names);
 			} else {
@@ -556,7 +565,7 @@ export class PluginWatcher extends Source {
 				// Defined: a listing answers nothing only once the context ended, which rejected above.
 				const listing = listings[index]!;
 				if (listing.kind === "gone") {
-					observed.vanished.add(dir);
+					omit(dir);
 					continue;
 				}
 				if (listing.kind === "unknown") {
@@ -583,7 +592,7 @@ export class PluginWatcher extends Source {
 			this.#markBeneath(dir);
 		}
 		for (const [dir, seen] of observed.adopt)
-			this.#adopt(dir, seen.kind === "listed" ? listedWithout(dir, seen, observed.vanished) : seen);
+			this.#adopt(dir, seen.kind === "listed" ? listedWithout(dir, seen, observed.omitted) : seen);
 	}
 
 	/** Watches and tracks directory `dir` of a tree, as `seen` (not tracked yet). */
@@ -1076,8 +1085,8 @@ type Observed = {
 	readonly adopt: Map<string, DirectoryState>;
 	readonly files: string[];
 	readonly unlisted: string[];
-	/** The directories gone before they could be listed. */
-	readonly vanished: Set<string>;
+	/** The directories whose own listing found them gone though their parent's names them, by parent (`Omitted`). */
+	readonly omitted: Map<string, Set<string>>;
 	error: unknown;
 };
 
@@ -1175,9 +1184,16 @@ function hashNow(path: string): string | undefined {
 	}
 }
 
-/** Whether `content` is not the bytes one of `hashes` stands for (a reader with no hash known always differs). */
+/**
+ * The hash a reader holds for a file it found missing (a `package.json` looked for in vain): a read that finds nothing
+ * there is the same, bytes there differ.
+ */
+const ABSENT = "absent: no file there";
+
+/** Whether `content` is not what one of `hashes` stands for (a reader with no hash known always differs). */
 function differs(content: ContentRead, hashes: readonly (string | undefined)[]): boolean {
-	return content.kind !== "bytes" || hashes.some((hash) => hash !== content.hash);
+	const now = content.kind === "bytes" ? content.hash : content.kind === "gone" ? ABSENT : undefined;
+	return now === undefined || hashes.some((hash) => hash !== now);
 }
 
 /** The reader key of a plugin's `package.json` (its discovery). */

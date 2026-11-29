@@ -7,7 +7,7 @@
 // is kept. Nothing parses or runs plugin code.
 
 import type { Dirent } from "node:fs";
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
@@ -48,8 +48,9 @@ export type DiscoveryProblem = {
 
 /**
  * What discovery found: the plugins by name, the paths it reported, and every `package.json` it read by path
- * (`ManifestRead`: plugins' own, packages' listing `chord.plugins`, invalid ones): what decided the plugins, which the
- * watcher compares a later read with (a change asks for discovery again).
+ * (`ManifestRead`: plugins' own, packages' listing `chord.plugins`, invalid ones, and the ones it looked for in vain
+ * where a root's link leads outside the root): what decided the plugins, which the watcher compares a later read with
+ * (a change asks for discovery again).
  */
 export type Discovery = {
 	readonly plugins: readonly Plugin[];
@@ -57,8 +58,14 @@ export type Discovery = {
 	readonly manifests: ReadonlyMap<string, ManifestRead>;
 };
 
-/** A `package.json` discovery read: the hash of the bytes it read, and the root it was read in (a real path). */
-export type ManifestRead = { readonly hash: string; readonly root: string };
+/**
+ * A `package.json` discovery read: the hash of the bytes it read, or missing (looked for in a directory a root's link
+ * leads to outside the root, or where such a link leads to nothing: nothing else would see it come), and the root it was
+ * read in (a real path).
+ */
+export type ManifestRead =
+	| { readonly kind: "read"; readonly hash: string; readonly root: string }
+	| { readonly kind: "missing"; readonly root: string };
 
 /** What discovery takes besides the roots: the app's facet kinds (`["server", "worker", "web", "tui"]`). */
 export type DiscoveryOptions = { readonly kinds: readonly string[] };
@@ -83,7 +90,8 @@ export async function discoverPlugins(
 		const { path, required } = typeof each === "string" ? { path: each, required: false } : each;
 		const listed = await listRoot(path, required === true, options.kinds, context);
 		problems.push(...listed.problems);
-		for (const [manifest, hash] of listed.manifests) manifests.set(manifest, hash);
+		// A path two roots reach is the earlier root's, as a plugin two roots name is.
+		for (const [manifest, read] of listed.manifests) if (!manifests.has(manifest)) manifests.set(manifest, read);
 		for (const plugin of listed.plugins) {
 			const error = duplicate(plugin, plugins, owners);
 			if (error !== undefined) {
@@ -163,7 +171,11 @@ async function listRoot(
 		const found = await discoverPackage(dir, at, context);
 		plugins.push(...found.plugins);
 		problems.push(...found.problems);
-		for (const [manifest, hash] of found.manifests) manifests.set(manifest, hash);
+		for (const [manifest, read] of found.manifests) manifests.set(manifest, read);
+	}
+	// A link that leads nowhere (its directory gone): its `package.json` is looked for when it comes back.
+	for (const target of entries.dangling) {
+		if (!insideDir(root, target)) manifests.set(join(target, "package.json"), { kind: "missing", root });
 	}
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
@@ -247,7 +259,7 @@ function pathOf(plugin: Plugin): string {
  * The directories (by real path) and plain files directly under `path`, in name order; `undefined` when it does not
  * exist. Hidden entries and `node_modules` are not plugins.
  */
-async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[] } | undefined> {
+async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[]; dangling: string[] } | undefined> {
 	let names: string[];
 	try {
 		names = (await readdir(path)).sort();
@@ -257,6 +269,7 @@ async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[
 	}
 	const dirs: string[] = [];
 	const files: string[] = [];
+	const dangling: string[] = [];
 	for (const name of names) {
 		if (name.startsWith(".") || name === "node_modules") continue;
 		const entry = join(path, name);
@@ -264,8 +277,13 @@ async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[
 		const info = await stat(entry).catch(() => undefined);
 		if (info?.isDirectory() === true) dirs.push(await realpath(entry));
 		else if (info?.isFile() === true) files.push(name);
+		else if (info === undefined) {
+			// A link whose target is gone (a `readlink` of anything else fails).
+			const target = await readlink(entry).catch(() => undefined);
+			if (target !== undefined) dangling.push(resolve(dirname(entry), target));
+		}
 	}
-	return { dirs, files };
+	return { dirs, files, dangling };
 }
 
 /** A package's `package.json`: missing, unreadable (why), or its value (a trust boundary, checked where it is read). */
@@ -276,7 +294,7 @@ type Manifest =
 
 /**
  * The `package.json` of `dir` (a package of `at`'s root); the hash of the bytes read goes into `read` by its path, also
- * when they do not parse.
+ * when they do not parse, and a missing one outside the root goes in as missing.
  */
 async function manifestOf(dir: string, at: RootContext, read: Map<string, ManifestRead>): Promise<Manifest> {
 	const path = join(dir, "package.json");
@@ -284,10 +302,14 @@ async function manifestOf(dir: string, at: RootContext, read: Map<string, Manife
 	try {
 		bytes = await readFile(path);
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing" };
-		return { kind: "invalid", error: `package.json: ${(error as Error).message}` };
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code !== "ENOENT" && code !== "ENOTDIR")
+			return { kind: "invalid", error: `package.json: ${(error as Error).message}` };
+		// Outside the root (a root's link leads here), nothing but this would see it come: held as missing.
+		if (!insideDir(at.root, dir)) read.set(path, { kind: "missing", root: at.root });
+		return { kind: "missing" };
 	}
-	read.set(path, { hash: contentHash(bytes), root: at.root });
+	read.set(path, { kind: "read", hash: contentHash(bytes), root: at.root });
 	try {
 		return { kind: "read", value: JSON.parse(bytes.toString("utf8")) };
 	} catch (error) {

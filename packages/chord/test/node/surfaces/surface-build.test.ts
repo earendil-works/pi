@@ -137,6 +137,8 @@ describe("rollouts during the first build", () => {
 				await write(1);
 				const first = building.build();
 				await untilHeld(join(dir, "held.ts"));
+				// The first set (made beside the held base build) is v1 before the edits: its build reads the file first.
+				await plugins.scripts("web", context);
 				await write(2);
 				const older = plugins.rollout([building.step("web")], await plugins.build(["@test/p"], context), context);
 				await write(3);

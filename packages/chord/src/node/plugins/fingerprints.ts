@@ -6,7 +6,6 @@
 // compares what it finds with what was seen. A file is tracked while a reader holds it and forgotten with its last
 // reader; a directory while held: the map is bounded by what is watched.
 
-import { basename, dirname } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
 import type { ContentRead, ContentReads, Listing } from "./content-reads.ts";
 
@@ -19,6 +18,13 @@ export type FileLook = {
 
 /** A listing that found the directory. */
 export type Listed = Extract<Listing, { readonly kind: "listed" }>;
+
+/**
+ * The entries to leave out of what is committed of each directory, by its path: subdirectories gone before the sweep
+ * could list them, though their parent's listing names them (two observations disagree: never seen, so one made there
+ * later is new).
+ */
+export type Omitted = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** What was last seen of a tracked directory. */
 export type DirectoryState = { readonly kind: "missing" } | { readonly kind: "unlisted" } | Listed;
@@ -51,10 +57,10 @@ export type Look = {
 	readonly unlisted: readonly string[];
 	readonly error: unknown;
 	/**
-	 * Makes what this look saw of the directories what was last seen (after their changes were marked), but the entries
-	 * at `vanished` (directories gone before they could be listed: never seen, so a later one there is new).
+	 * Makes what this look saw of the directories what was last seen (after their changes were marked), but the
+	 * directories `omitted` names in each (`Omitted`).
 	 */
-	commit(vanished: ReadonlySet<string>): void;
+	commit(omitted: Omitted): void;
 };
 
 /** A tracked file: its readers, one as fields, several in a map. */
@@ -198,24 +204,23 @@ export class Fingerprints {
 			if (change !== undefined) directories.push(change);
 			seen.push([entry, path, listing.kind === "gone" ? MISSING : listing]);
 		}
-		const commit = (vanished: ReadonlySet<string>) => this.#commit(seen, vanished);
+		const commit = (omitted: Omitted) => this.#commit(seen, omitted);
 		return { files, elsewhere: others, directories, unlisted, error, commit };
 	}
 
-	/** Makes what a look saw of the directories what was last seen, but the entries at `vanished`. */
-	#commit(seen: readonly [DirectoryEntry, string, DirectoryState][], vanished: ReadonlySet<string>): void {
+	/** Makes what a look saw of the directories what was last seen, but the entries `omitted` names. */
+	#commit(seen: readonly [DirectoryEntry, string, DirectoryState][], omitted: Omitted): void {
 		for (const [entry, path, state] of seen)
-			entry.seen = state.kind === "listed" ? listedWithout(path, state, vanished) : state;
+			entry.seen = state.kind === "listed" ? listedWithout(path, state, omitted) : state;
 	}
 }
 
 /**
- * `listing` of the directory at `dir` without its entries at `vanished` (directories gone before they could be listed);
- * the listing itself when it has none of them.
+ * `listing` of the directory at `dir` without the subdirectories `omitted` names in it (one it lists as a file or a link
+ * stays: that entry is there); the listing itself when there are none.
  */
-export function listedWithout(dir: string, listing: Listed, vanished: ReadonlySet<string>): Listed {
-	if (vanished.size === 0) return listing;
-	const names = [...vanished].filter((path) => dirname(path) === dir).map((path) => basename(path));
+export function listedWithout(dir: string, listing: Listed, omitted: Omitted): Listed {
+	const names = [...(omitted.get(dir) ?? [])].filter((name) => listing.directories.has(name));
 	if (names.length === 0) return listing;
 	const entries = new Map(listing.entries);
 	const directories = new Set(listing.directories);

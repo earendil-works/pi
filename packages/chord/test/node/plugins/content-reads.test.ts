@@ -159,6 +159,8 @@ describe("the limiter", () => {
 		const all = files.map((file) => reads.read(file, withAbortSignal(controller.signal, context)));
 		await vi.waitFor(() => expect(opens.asked).toBe(8));
 		controller.abort(new Error("cancel Apply"));
+		// The 24 waiting ones leave at once, the 8 admitted ones still held: no read waits for a descriptor it won't use.
+		expect(await Promise.all(all.slice(8))).toEqual(files.slice(8).map(() => undefined));
 		release();
 		expect(await Promise.all(all)).toEqual(files.map(() => undefined));
 		// Only the 8 admitted ones ever opened; each closed again.

@@ -20,7 +20,7 @@ const hashOf = (text: string) => contentHash(new TextEncoder().encode(text));
 /** Looks (nothing read elsewhere) and commits the listings. */
 async function look(seen: Fingerprints): Promise<Look> {
 	const looked = await seen.look(new ContentReads(), () => false, context);
-	looked.commit(new Set());
+	looked.commit(new Map());
 	return looked;
 }
 
@@ -125,7 +125,7 @@ describe("directories", () => {
 		seen.holdDirectory(dir, UNLISTED);
 		seen.anchorDirectory(dir);
 		const looked = await seen.look(new ContentReads(), () => false, context);
-		looked.commit(new Set([join(dir, "gone")]));
+		looked.commit(new Map([[dir, new Set(["gone"])]]));
 		// Not seen: the next look finds it new.
 		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: dir, names: ["gone"] }]);
 		seen.anchorDirectory(dir);

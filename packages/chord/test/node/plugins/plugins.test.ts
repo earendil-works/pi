@@ -996,6 +996,87 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 		});
 	});
 
+	it("ships a linked plugin again once its missing package.json is back (Astra 3, round 7)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", {
+				"web.ts": "export default 1;",
+			});
+			const manifest = join(dir, "package.json");
+			symlinkSync(dir, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(manifest);
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				writeFileSync(manifest, JSON.stringify({ name: "@test/p", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a linked plugin whose directory went and came back with its package.json (D185)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const outside = await realpath(await tempRoot());
+			const dir = await writePlugin(outside, "p", "@test/p", { "web.ts": "export default 1;" });
+			symlinkSync(dir, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(dir, { recursive: true });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				// The link leads nowhere meanwhile; its directory comes back whole.
+				await plugins.apply([noPages], context);
+				await writePlugin(outside, "p", "@test/p", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("keeps the package.json of a plugin two roots link to as the earlier root's, an installed later root's duplicate aside (Astra 4, round 7)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const root = join(dir, "myplugins");
+			const installed = join(dir, "node_modules", "app", "plugins");
+			const plugin = await writePlugin(dir, "p", "@test/p", { "web.ts": "export default 1;" });
+			for (const each of [root, installed]) {
+				mkdirSync(each, { recursive: true });
+				symlinkSync(plugin, join(each, "p"), "dir");
+			}
+			const plugins = createPlugins(
+				{ roots: [root, installed], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const shipped = async () =>
+				(await plugins.scripts("web", context)).map(({ plugin }) => [plugin.name, plugin.root]);
+			try {
+				expect(await shipped()).toEqual([["@test/p", root]]);
+				writeFileSync(join(plugin, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect(await shipped()).toEqual([["@test/renamed", root]]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
 	it("reads nothing under node_modules at an apply: a root's plugin linked into node_modules (Astra 4, round 5)", async () => {
 		await deaf(async () => {
 			const dir = await realpath(await tempRoot());

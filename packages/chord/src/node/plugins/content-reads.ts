@@ -66,10 +66,12 @@ export class ContentReads {
 		return this.#run(() => listOnce(path, context), context);
 	}
 
-	/** Runs `read` with a descriptor of its own, or nothing once `context` ended. */
+	/** Runs `read` with a descriptor of its own, or nothing once `context` ended (before or once admitted). */
 	async #run<T>(read: () => Promise<T | undefined>, context: Context): Promise<T | undefined> {
 		if (ended(context) || !(await this.#admit(context))) return undefined;
 		try {
+			// Ended while it was admitted (its turn came after a close or an abort): it starts nothing.
+			if (ended(context)) return undefined;
 			const result = await read();
 			return ended(context) ? undefined : result;
 		} finally {
@@ -131,12 +133,16 @@ async function readOnce(path: string, context: Context): Promise<ContentRead | u
 		// A small file takes a buffer of its size (one more byte finds its end), a large one a step's.
 		const buffer = Buffer.allocUnsafe(Math.min(stats.size + 1, CHUNK));
 		const hash = createHash("sha256");
+		let total = 0;
 		for (;;) {
 			const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
 			if (ended(context)) return undefined;
 			hash.update(buffer.subarray(0, bytesRead));
-			// A regular file's read short of the buffer is its end (a file that grew fills it and is read on).
-			if (bytesRead < buffer.length) return { kind: "bytes", hash: hash.digest("hex") };
+			total += bytesRead;
+			// The end: a read of nothing, or a short read once every byte the file had at its `fstat` is in (a small file
+			// in one read). A short read before that is a partial read: it reads on.
+			if (bytesRead === 0 || (bytesRead < buffer.length && total >= stats.size))
+				return { kind: "bytes", hash: hash.digest("hex") };
 		}
 	} catch (error) {
 		const code = codeOf(error);

@@ -66,7 +66,7 @@ describe("discovery", () => {
 		const { manifests } = await discoverPlugins([root], { kinds: KINDS }, context);
 		const read = (dir: string) => [
 			join(dir, "package.json"),
-			{ hash: contentHash(readFileSync(join(dir, "package.json"))), root },
+			{ kind: "read", hash: contentHash(readFileSync(join(dir, "package.json"))), root },
 		];
 		expect([...manifests].sort(([a], [b]) => (a < b ? -1 : 1))).toEqual(
 			[join(root, "broken"), pack, join(pack, "one"), plugin].map(read).sort(([a], [b]) => (a! < b! ? -1 : 1)),
