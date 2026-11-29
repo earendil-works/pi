@@ -4162,24 +4162,24 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   still queued, or lost, or a failed watch) was missed until the next one, on the plugin side as on the base side.
   Options: (A) wait one libuv poll phase before reading the marks (exact only where the OS queues events in the write,
   Linux; lost events stay lost); (B) a stat sweep: a fingerprint (inode, size, timestamps) per tracked path, stat at
-  each apply, a file read only when its stats moved or lie within a racy window of the fingerprint (git's "racily
-  clean" rule; about 3.3 µs per path); (C) no timestamps: each apply reads and hashes every tracked file and compares
-  its bytes with each reader's hash (about 23 µs per file). (B) was built first and four review rounds found bugs in
-  its timestamp logic (the racy window's bounds, a stamp taken at registration but read at the build's start, stamps
-  committed before their marks, a revert never cleared, unverified entries committed); each fix added state. Taken:
-  (C) (D172): correct by construction and less code; an apply is a person's action that already builds (3 to 100 ms
-  per plugin), and its cost is stated (the page's 251 base files and 20 plugins about 8 ms, 3,000 files about 63 ms;
-  `benchmarks.md`). Reversible to (B) should that cost matter. What is tracked: each file a build used (with each
+  each apply, a file read only when its stats moved or lie within a racy window of the fingerprint (git's "racily clean"
+  rule; about 3.3 µs per path); (C) no timestamps: each apply reads and hashes every tracked file and compares its bytes
+  with each reader's hash (about 23 µs per file). (B) was built first and four review rounds found bugs in its timestamp
+  logic (the racy window's bounds, a stamp taken at registration but read at the build's start, stamps committed before
+  their marks, a revert never cleared, unverified entries committed); each fix added state. Taken: (C) (D172): correct
+  by construction and less code; an apply is a person's action that already builds (3 to 100 ms per plugin), and its
+  cost is stated (the page's 251 base files and 20 plugins about 9 ms with their discovery again, 3,000 files about 62
+  ms; `benchmarks.md`). Reversible to (B) should that cost matter. What is tracked: each file a build used (with each
   reader's hash: every facet that read it; a discovery's `package.json` with the hash of the bytes discovery parsed),
   the recorded base files (each record's hash), and the directories of the watched trees with their entries (a link
-  entry's own inode) and their own inode; nothing under `node_modules` (a build records no package file, a base
-  record drops them; a dependency changes by an install). A file is forgotten with its last reader, a directory with
-  its last hold. One sweep serves an apply and its base answer (`Plugins.apply` answers `restartNeeded`);
-  `changedBase` alone sweeps the base paths. With it (round 2): `changedBase` rejects an already aborted caller at
-  once; a comparison reads without blocking, so a pipe put where a file was never holds it (it differs), and a wait
-  for comparisons ends at the close, so an apply settles with the kit's close; an apply whose rollout ran answers
-  whatever its caller does; the kit's `applyChanges` waits for `baseWatched` (bounded by its context and the close),
-  so no answer is given before the start recorded its own code.
+  entry's own inode) and their own inode; nothing under `node_modules` (a build records no package file, a base record
+  drops them; a dependency changes by an install). A file is forgotten with its last reader, a directory with its last
+  hold. One sweep serves an apply and its base answer (`Plugins.apply` answers `restartNeeded`); `changedBase` alone
+  sweeps the base paths. With it (round 2): `changedBase` rejects an already aborted caller at once; a comparison reads
+  without blocking, so a pipe put where a file was never holds it (it differs), and a wait for comparisons ends at the
+  close, so an apply settles with the kit's close; an apply whose rollout ran answers whatever its caller does; the
+  kit's `applyChanges` waits for `baseWatched` (bounded by its context and the close), so no answer is given before the
+  start recorded its own code.
   **The sweep's own mechanics** (main session, D154 and D172, from review rounds 3 and 4): a file is marked when its
   bytes differ from any reader's hash (fields for one reader, a map from two); a reader's next build replaces only its
   own hash. Each path is read once per sweep: a recorded base file's read is its comparison (in order with the

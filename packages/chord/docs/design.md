@@ -3019,30 +3019,30 @@ Order: the server, then every running worker by the same rules, then the clients
   ms for p2's built-in root (48), 8 ms for a root of 100 plugins (`benchmarks.md`). An apply (`Plugins.apply`) first
   reads and hashes every tracked file (in 64 KiB steps, so the event loop turns between steps of a large file) and lists
   every tracked directory, one read per path (about 21 µs per file: an apply over the page's 251 base files and 20
-  plugins about 8 ms, 3,000 files about 63 ms; a large file about 0.7 ms per MiB, its longest event-loop turn about 0.06
-  ms; about 100 B kept per tracked file of a build; `benchmarks.md`), and marks what changed as its event would have: a
-  directory's entries that came, went, are another kind (a file now a directory) or another link, a directory gone or
-  replaced, a file whose bytes are not the ones one of its readers got (a same-bytes save rebuilds nothing; a reader
-  still on older bytes is rebuilt whatever another reader read since, also one whose file was saved during its build
-  after the build read it). A base file's read is its comparison, both ways (a revert clears its mark), also for a file
-  a plugin reads; every known base file is compared, an addition too (removed again, it is no longer new). A directory
-  new to the watcher (appeared, replaced, or found in a listing) is listed in the same sweep through the same limiter,
-  recursively, and tracked with that listing, the one that named its files to compare: a file saved there after it is
-  new to the next sweep; one gone before it could be listed (a new one, or a tracked one its own listing finds gone
-  while its parent's names it) is left out of its parent's listing, so one made there later is new (nothing is kept for
-  it; a file or link of that name stays). What a sweep saw becomes what was last seen only after its changes were
-  marked: an aborted or closed sweep marks, tracks and consumes nothing, and a query beside a sweep that has not marked
-  yet sees the change too. Reads go through one limiter per watcher, at most 8 open at once (reads run on libuv's
-  threadpool, 4 threads by default: more in flight adds no throughput while each holds a descriptor; every path is still
-  read, 8 at a time; a read still waiting when the apply's context or the watcher ends is dropped, one admitted after it
-  starts nothing, one under way stops at its next step, a listing starts no step after it; a file's read ends at a read
-  of nothing, or at a short read once the size `fstat` gave is in: a small file in one read, a partial read reads on),
-  each opened without blocking and checked to be a regular file on its descriptor (a pipe put where a file was differs,
-  also one whose read ends at once). A read that finds nothing there or something that cannot be what ran differs; one
-  that finds no descriptor (the process is out of them elsewhere) is no answer: the path keeps its marks, is read again
-  at the next sweep (a new base file too) or event; a directory new to the watcher that could not be listed is tracked
-  unlisted and listed by the next sweep (never taken for an empty one); every such path of a sweep is reported in one
-  report (`PluginsError` `compare_failed`).
+  plugins about 9 ms, their discovery again included, 3,000 files about 62 ms; a large file about 0.7 ms per MiB, its
+  longest event-loop turn about 0.06 ms; about 100 B kept per tracked file of a build; `benchmarks.md`), and marks what
+  changed as its event would have: a directory's entries that came, went, are another kind (a file now a directory) or
+  another link, a directory gone or replaced, a file whose bytes are not the ones one of its readers got (a same-bytes
+  save rebuilds nothing; a reader still on older bytes is rebuilt whatever another reader read since, also one whose
+  file was saved during its build after the build read it). A base file's read is its comparison, both ways (a revert
+  clears its mark), also for a file a plugin reads; every known base file is compared, an addition too (removed again,
+  it is no longer new). A directory new to the watcher (appeared, replaced, or found in a listing) is listed in the same
+  sweep through the same limiter, recursively, and tracked with that listing, the one that named its files to compare: a
+  file saved there after it is new to the next sweep; one gone before it could be listed (a new one, or a tracked one
+  its own listing finds gone while its parent's names it) is left out of its parent's listing, so one made there later
+  is new (nothing is kept for it; a file or link of that name stays). What a sweep saw becomes what was last seen only
+  after its changes were marked: an aborted or closed sweep marks, tracks and consumes nothing, and a query beside a
+  sweep that has not marked yet sees the change too. Reads go through one limiter per watcher, at most 8 open at once
+  (reads run on libuv's threadpool, 4 threads by default: more in flight adds no throughput while each holds a
+  descriptor; every path is still read, 8 at a time; a read still waiting when the apply's context or the watcher ends
+  is dropped, one admitted after it starts nothing, one under way stops at its next step, a listing starts no step after
+  it; a file's read ends at a read of nothing, or at a short read once the size `fstat` gave is in: a small file in one
+  read, a partial read reads on), each opened without blocking and checked to be a regular file on its descriptor (a
+  pipe put where a file was differs, also one whose read ends at once). A read that finds nothing there or something
+  that cannot be what ran differs; one that finds no descriptor (the process is out of them elsewhere) is no answer: the
+  path keeps its marks, is read again at the next sweep (a new base file too) or event; a directory new to the watcher
+  that could not be listed is tracked unlisted and listed by the next sweep (never taken for an empty one); every such
+  path of a sweep is reported in one report (`PluginsError` `compare_failed`).
   `changedBase(context)` sweeps the base paths, waits for the comparisons it and the events started (bounded by its
   context and the close) and names the files: what an app answers as "restart needed" (decision "A base change
   answers restart needed": no base is rebuilt or restarted live, any base change is applied by a restart); an apply
