@@ -1813,7 +1813,7 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
     extends rows that are the database's and no commit comes between its read and its adoption (it waits as a commit
     does, also behind an export that holds the queue); it reads only the rows behind the end for the requests it takes,
     and one witness, appended to the rows the window has. A commit's step takes only the requests no queued load takes
-    (asked while the window's first load read, or left by a failed load or a failure of the list): a request with a
+    (asked while the window's first load read, or left by a load that ran while the list was failed): a request with a
     queued load is that load's, read at its place (the step follows the window, or runs it through the requests before
     that load's). A load and the commits queued after it keep their order: a turn in line starts a new commit group.
     One exception: a request carried into a new window (a binding change, a provider restarted with the same query and
@@ -1823,10 +1823,12 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
     the queue, as other reads do: until it has a result, every commit over the window's tables runs the window, and that
     run's adoption drops a load that read before it; a request asked while it read is loaded after it.
   - **When the list fails** while a call waits (a failed run or load, a row the mapping cannot read, a new target's
-    failed first run, arguments the provider refuses), the call rejects with the failure and its request stays; the
-    loads queued for the calls it rejected take nothing. Nothing is loaded again for those requests until the next
-    commit's run, which takes them, or a request asked after the failure, whose load takes them too (a `more` after a
-    rejected one loads both pages). A call on a failed list that has an end asks too (rejecting only if the list is
+    failed first run, arguments the provider refuses), the call rejects with the failure and its request stays. The
+    loads queued for the calls a failure rejected take nothing while the list stays failed, and still cover their
+    requests; a commit's run that heals the list before their turn lets them read at their place (so a failure and its
+    healing commit give the same list in one commit group or in two: a group's later step cannot know an earlier step's
+    adoption will fail). A request no queued load covers is the next commit's run's, or the load of a request asked
+    after the failure, which takes it too (a `more` after a rejected one loads both pages). A call on a failed list that has an end asks too (rejecting only if the list is
     still failed when its page would be shown); one on a failed list without an end rejects at once and asks nothing.
   - **The checkpoint.** The end the object keeps and the requests served by it are one checkpoint, taken once the list
     shows the rows (a page whose rows cannot be mapped moves neither). A window's loads end with it, also when its

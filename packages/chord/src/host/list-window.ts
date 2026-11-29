@@ -110,20 +110,21 @@ export class ListWindow {
 	}
 
 	/**
-	 * Asks for `first` rows behind the end: a load in the commit queue at the point it is asked takes the request, or a
-	 * commit's run before it (`OpenRead.more`). Its list learns that it was taken from `took` once a run with it is
-	 * adopted.
+	 * Asks for `first` rows behind the end: a load in the commit queue at the point it is asked takes the request
+	 * (`OpenRead.more`). Its list learns that it was taken from `took` once a run with it is adopted.
 	 */
 	more(): void {
 		this.#read?.more(this.#loads);
 	}
 
-	/**
-	 * Its list failed (its calls rejected): the loads queued for them take nothing; the requests stay for the next
-	 * commit's run or a `more` asked after the failure.
-	 */
-	dropLoads(): void {
-		this.#read?.dropLoads();
+	/** Its list failed (its calls rejected): the loads queued for them take nothing until it heals (`OpenRead`). */
+	suspendLoads(): void {
+		this.#read?.suspendLoads();
+	}
+
+	/** Its list shows a good value again: the loads a failure suspended read at their place. */
+	resumeLoads(): void {
+		this.#read?.resumeLoads();
 	}
 
 	/** Closes its query (no commit runs it again; its loads are aborted). */
@@ -139,7 +140,7 @@ export class ListWindow {
 			this.#failure = undefined;
 		} else this.#failure = { error: outcome.error };
 		// A request asked while this run read (a `more` asked of a window still opening): loaded after it. Queued before
-		// the list takes the run, so a failure of its rows drops that load too (`dropLoads`).
+		// the list takes the run, so a failure of its rows suspends that load too (`suspendLoads`).
 		if (outcome.kind === "window") this.#read?.loadAsked(this.#loads);
 		this.#owner.adopted(outcome.kind === "window" ? outcome.change : undefined);
 	}

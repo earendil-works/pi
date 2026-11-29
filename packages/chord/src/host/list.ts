@@ -215,6 +215,7 @@ export class List extends FramedSource implements Reading {
 		if (ops === undefined) this.set(value);
 		else this.update(value, ops);
 		if (!latest) return;
+		window.resumeLoads();
 		// One checkpoint, once the list shows the rows: the end the object keeps and the requests served by it.
 		this.#keep(window);
 		this.#requests.shown(window.took);
@@ -255,12 +256,12 @@ export class List extends FramedSource implements Reading {
 
 	/**
 	 * `window`'s run or its rows failed while its requests are the list's: the waiting calls reject (their requests
-	 * stay), and the loads queued for them take nothing (design §11: nothing loads again until the next commit's run or a
-	 * `more` asked after the failure).
+	 * stay), and the loads queued for them take nothing while the list stays failed (design §11: a commit's run that heals
+	 * it lets them read at their place).
 	 */
 	#failed(window: ListWindow, error: unknown): void {
 		this.#requests.failed(error);
-		window.dropLoads();
+		window.suspendLoads();
 	}
 
 	/** Keeps `window`'s end as what the object restores; a new memory only when it changed (most runs keep the end). */

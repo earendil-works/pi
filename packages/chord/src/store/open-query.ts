@@ -138,6 +138,8 @@ export class OpenRead implements RunSink {
 	readonly #turns = new Set<LoadTurn>();
 	/** The load it queued last while that one has not settled: its `upTo` is the furthest a queued load takes. */
 	#newest: LoadTurn | undefined;
+	/** Its list failed after the loads now queued were asked: they take nothing at their turn until the list heals. */
+	#suspended = false;
 	/** The load it queued last and its place in the queue, while later requests may join it: its turn has not come. */
 	#joinable: { readonly turn: LoadTurn; readonly queued: QueuedWork<void> } | undefined;
 	#closed: boolean;
@@ -196,7 +198,8 @@ export class OpenRead implements RunSink {
 	/**
 	 * A window's `more`: one page more behind its end, taken by a load in the commit queue at the point it is asked
 	 * (design §11). The load queued last takes it while nothing was queued after that load and its turn has not come;
-	 * else a load of its own is queued now. A commit before that load which runs the window takes it too.
+	 * else a load of its own is queued now. A request with a queued load is that load's: a commit's step takes only the
+	 * requests no queued load takes (`Window.loadQueuedFrom`).
 	 */
 	more(context: Context): void {
 		const window = this.#read?.window;
@@ -216,12 +219,21 @@ export class OpenRead implements RunSink {
 	}
 
 	/**
-	 * Its list published a failure: the loads queued for the calls it rejected take nothing; their requests stay for the
-	 * next commit's run or a request asked after the failure (design §11).
+	 * Its list published a failure (the calls waiting reject, their requests stay): the loads queued for them take
+	 * nothing at their turn while the list stays failed, and still cover their requests; a request asked from now on
+	 * gets a load of its own (design §11).
 	 */
-	dropLoads(): void {
-		this.#release();
-		this.#told();
+	suspendLoads(): void {
+		for (const turn of this.#turns) turn.suspended = true;
+		this.#suspended = this.#turns.size > 0;
+		this.#joinable = undefined;
+	}
+
+	/** Its list shows a good value again (a commit's run healed it): the loads it suspended read at their place. */
+	resumeLoads(): void {
+		if (!this.#suspended) return;
+		for (const turn of this.#turns) turn.suspended = false;
+		this.#suspended = false;
 	}
 
 	/** How many `more` requests its window's good adopted runs took (across its registrations). */
@@ -269,7 +281,7 @@ export class OpenRead implements RunSink {
 		if (this.#closed || this.held) return;
 		// The queued work holds its read only through the turn, which `close` empties: a closed window's load still
 		// waiting behind an export keeps neither the window nor its rows, nor its context.
-		const turn: LoadTurn = { read: this, context, from, upTo };
+		const turn: LoadTurn = { read: this, context, from, upTo, suspended: false };
 		this.#turns.add(turn);
 		this.#newest = turn;
 		if (this.#turns.size === 1) this.#told();
@@ -282,14 +294,15 @@ export class OpenRead implements RunSink {
 
 	/**
 	 * `turn`'s load, at its turn, between commits: it reads only the rows behind the end, so the rows it extends are the
-	 * database's and no commit's adoption comes between its read and its own; nothing when the commits before it took
-	 * its requests or its window has no good run yet (its first run takes them, or the load after it, `loadAsked`). A
-	 * failed load is not tried again: the next commit's run heals the window, or a request asked after it loads. One
-	 * overtaken by a registration is dropped: its list reads the target again (`rebound`), whose window takes them.
+	 * database's and no commit's adoption comes between its read and its own. Nothing when the commits before it took
+	 * its requests, its window has no good run yet (its first run takes them, or the load after it, `loadAsked`), or its
+	 * list failed after they were asked and has not healed (`suspendLoads`): the requests are then the next commit's
+	 * run's, or the load of a request asked after the failure. One overtaken by a registration is dropped: its list reads
+	 * the target again (`rebound`), whose window takes them.
 	 */
 	async #load(turn: LoadTurn, context: Context): Promise<void> {
 		if (this.#joinable?.turn === turn) this.#joinable = undefined;
-		if (this.#read?.window?.askedUpTo(turn.upTo) === true)
+		if (!turn.suspended && this.#read?.window?.askedUpTo(turn.upTo) === true)
 			await this.#run({ kind: "load", upTo: turn.upTo }, context);
 		if (!this.#turns.delete(turn)) return;
 		if (this.#newest === turn) this.#newest = undefined;
@@ -311,6 +324,7 @@ export class OpenRead implements RunSink {
 		this.#turns.clear();
 		this.#joinable = undefined;
 		this.#newest = undefined;
+		this.#suspended = false;
 	}
 
 	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
@@ -342,7 +356,13 @@ export class OpenRead implements RunSink {
 
 /**
  * A window's load waiting for or in its turn in the commit queue (`OpenRead.more`): its read and context until it ran or
- * its read closed or its list failed (`undefined` then: the turn does nothing), and the requests it takes (its window's
- * `from` through `upTo`, raised while later requests join it).
+ * its read closed (`undefined` then: the turn does nothing), the requests it takes (its window's `from` through `upTo`,
+ * raised while later requests join it), and whether a failure of its list suspended it.
  */
-type LoadTurn = { read: OpenRead | undefined; context: Context | undefined; readonly from: number; upTo: number };
+type LoadTurn = {
+	read: OpenRead | undefined;
+	context: Context | undefined;
+	readonly from: number;
+	upTo: number;
+	suspended: boolean;
+};

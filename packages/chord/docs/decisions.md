@@ -3889,9 +3889,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   frame; a load that failed is not retried, a request asked after the failure gets its own load. A refused or
   rolled-back host data change lets go of its runs.
   Round 10 (review round 9; D86): a commit's step takes only the requests no queued load takes (the window learns from its open read the first request its oldest queued load takes, and runs through the
-  requests before it, or follows); a failure of the list (a failed run or load, a row the mapping cannot read) voids the
-  loads queued for the calls it rejected, so nothing loads again until the next commit's run or a request asked after
-  it. A keeper's refresh is one async frame (`ReadRefresh` makes the run), and a window's adoption asks only its newest
+  requests before it, or follows); a failure of the list (a failed run or load, a row the mapping cannot read) stops the
+  loads queued for the calls it rejected (D86, amended in round 11 by D89: they take nothing while the list stays failed
+  and still cover their requests; a commit's run that heals the list lets them read at their place, so a failure and its
+  healing commit give the same list in one group or two). A keeper's refresh is one async frame (`ReadRefresh` makes the run), and a window's adoption asks only its newest
   queued load whether its requests are covered. A request carried into a new window by a binding change or a provider
   restart is read at that window's first run, wherever it falls (the main session for the owner, D88): the switch reads
   the target again; a new registration's window still carries the first request a queued load takes.

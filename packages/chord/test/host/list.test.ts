@@ -25,6 +25,7 @@ import { ownQueries } from "../../src/host/named-query.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
+import type { SqliteValue } from "../../src/sqlite/index.ts";
 import type { Source, Subscriber } from "../../src/state/internal.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
 import { eq, exists } from "../../src/store/expression.ts";
@@ -32,6 +33,7 @@ import { host } from "../../src/store/host-column.ts";
 import { query } from "../../src/store/query.ts";
 import { Read } from "../../src/store/read.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
+import type { KeyedChange } from "../../src/store/skip.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
@@ -2336,6 +2338,232 @@ describe("page requests in the commit queue", () => {
 			expect([ids(screen.list.value), loads]).toEqual([[7, 8, 6, 5], 1]);
 		} finally {
 			store.inLine = inLine;
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	/**
+	 * Commits of another owner of the rows' table (the store's own object would wait for its earlier transaction):
+	 * `sql` in the step, the keyed change the refresh follows, adopted in the host's batch.
+	 */
+	const writer = (store: ChordStore, host: Host) => {
+		const table = [...store.reads.on("app.rows:rows")!][0]!.plan.table;
+		const commit = (sql: string, params: SqliteValue[], kind: KeyedChange["kind"], id: number): Promise<number> => {
+			const change: KeyedChange = {
+				table,
+				kind,
+				key: { id },
+				assigned: kind === "update" ? ["touched"] : undefined,
+			};
+			const refresh = new ReadRefresh(store.reads, [table], () => [change], context);
+			const write: StagedWrite = {
+				order: "write",
+				apply: async (step) => {
+					await step.executor.run(sql.replaceAll("$table", `"${table}"`), ...params);
+					return [];
+				},
+			};
+			const adopt = (): void => (host as unknown as AnyHost).batch.within(() => refresh.adopt(), context);
+			return store.commit([write, refresh.write], { admit: () => true, adopt }, context);
+		};
+		return {
+			touch: (id: number, touched: number) =>
+				commit("UPDATE $table SET touched = ? WHERE id = ?", [touched, id], "update", id),
+			drop: (id: number) => commit("DELETE FROM $table WHERE id = ?", [id], "delete", id),
+		};
+	};
+
+	// Round 10 (Astra, D89): a failure and the commit that heals it, in one group or in two, give the same list: the load
+	// queued for the request the failure rejected is suspended, still covers it, and reads at its place once a commit
+	// healed the list (one group's later step cannot know an earlier step's adoption will fail).
+	const failures = {
+		"rows the mapping cannot read": (probe: StoreProbe, other: ReturnType<typeof writer>) => ({
+			// Row 1 touched to the top: its row cannot be mapped; touched back behind the end, the list heals.
+			fail: () => {
+				probe.unmapped = 1;
+				return other.touch(1, 100);
+			},
+			heal: () => other.touch(1, 0),
+			error: "a row the mapping cannot read",
+		}),
+		"a failed run": (_probe: StoreProbe, other: ReturnType<typeof writer>, store: ChordStore) => ({
+			fail: () => {
+				const [read] = [...store.reads.on("app.rows:rows")!];
+				const refresh = read!.refresh.bind(read);
+				read!.refresh = async () => {
+					read!.refresh = refresh;
+					return { kind: "failed", error: new Error("a failed run") };
+				};
+				return other.touch(8, 9);
+			},
+			heal: () => other.touch(1, 1),
+			error: "a failed run",
+		}),
+	};
+	for (const [what, failure] of Object.entries(failures)) {
+		for (const grouped of [true, false]) {
+			it(`a request rejected by ${what} is read at its load's place once a commit healed the list (${grouped ? "one group" : "two groups"})`, async () => {
+				const probe: StoreProbe = {};
+				const { screen, store, host, close } = await hosted(2, 8, undefined, probe);
+				const other = writer(store, host);
+				const { fail, heal, error } = failure(probe, other, store);
+				const first = store.export(context);
+				const barrier = store.export(context);
+				try {
+					await first.next();
+					// C1 fails the list at its adoption; C2 heals it.
+					const failed = fail();
+					if (!grouped) void store.setOutbox(true, context);
+					const healed = heal();
+					const held = barrier.next();
+					await flushed();
+					// Asked after the barrier was queued: its load is queued behind it; then C3 takes 6 out.
+					const more = screen.more(context).then(
+						() => "shown",
+						(rejected: Error) => rejected.message,
+					);
+					await flushed();
+					const dropped = other.drop(6);
+					await first.return?.(undefined);
+					await Promise.all([failed, healed, held]);
+					expect(await more).toBe(error);
+					// Healed, the page waits for its load behind the barrier.
+					expect(ids(screen.list.value)).toEqual([8, 7]);
+					await barrier.return?.(undefined);
+					await dropped;
+					await store.inLine(async () => {}).done;
+					// The load read [6, 5] at its place; C3 then took 6 out.
+					expect(ids(screen.list.value)).toEqual([8, 7, 5]);
+				} finally {
+					await first.return?.(undefined);
+					await barrier.return?.(undefined);
+					await close();
+				}
+			});
+		}
+	}
+
+	it("a load suspended by a failure, resumed by a heal, is suspended again by a failure before its turn", async () => {
+		const probe: StoreProbe = {};
+		const { screen, store, host, close } = await hosted(2, 8, undefined, probe);
+		const other = writer(store, host);
+		const parts = store.export(context);
+		const fetch = Read.prototype.fetch;
+		let loads = 0;
+		Read.prototype.fetch = function (this: Read, ...args) {
+			if (args[2].kind === "load") loads++;
+			return fetch.apply(this, args);
+		};
+		try {
+			await parts.next();
+			probe.unmapped = 1;
+			// One group of another owner: row 1 to the top (its row cannot be mapped), back behind the end, to the top again.
+			const writes = [other.touch(1, 100), other.touch(1, 0), other.touch(1, 100)];
+			// Asked after them: its load is queued behind the group, which fails, heals and fails the list before it.
+			const more = screen.more(context).then(
+				() => "shown",
+				(rejected: Error) => rejected.message,
+			);
+			await flushed();
+			await parts.return?.(undefined);
+			await Promise.all(writes);
+			await store.inLine(async () => {}).done;
+			expect([await more, loads]).toEqual(["a row the mapping cannot read", 0]);
+			expect(() => screen.list.value).toThrow("a row the mapping cannot read");
+		} finally {
+			Read.prototype.fetch = fetch;
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 11 (D89): a request asked after a failure (here from the failure call) must not join the load the failure
+	// suspended, though that load is still queued last: it would take nothing while the list stays failed.
+	it("a more asked from the failure call while a suspended load is queued last gets a load of its own", async () => {
+		const { screen, rows, store, close } = await hosted(2, 8);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const refresh = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = refresh;
+			return { kind: "failed", error: new Error("a failed run") };
+		};
+		const watch = await screen.list.watch(context);
+		let retried: string | undefined;
+		watch.start(async (call) => {
+			if (call.kind !== "failed" || retried !== undefined) return;
+			retried = "asked";
+			retried = await screen.more(context).then(
+				() => "shown",
+				(rejected: Error) => rejected.message,
+			);
+		});
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			// C, whose run fails; then a `more`, its load queued last behind C.
+			const queued = nextCommitQueued(store);
+			const touched = rows.touch({ id: 8, at: 9 }, context);
+			await queued;
+			const first = screen.more(context).then(
+				() => "shown",
+				(rejected: Error) => rejected.message,
+			);
+			await flushed();
+			await parts.return?.(undefined);
+			await touched;
+			expect(await first).toBe("a failed run");
+			await flushed();
+			await store.inLine(async () => {}).done;
+			await store.inLine(async () => {}).done;
+			expect(retried).toBe("shown");
+			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5, 4, 3]);
+		} finally {
+			watch.stop();
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	it("a group rolled back after a step's failed run suspends no load and rejects no call", async () => {
+		const { screen, store, host, close } = await hosted(2, 8);
+		const other = writer(store, host);
+		const [read] = [...store.reads.on("app.rows:rows")!];
+		const refresh = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = refresh;
+			return { kind: "failed", error: new Error("a failed run") };
+		};
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			// One group: a touch whose run fails, then a commit whose write throws: the group rolls back, each applies
+			// again alone (the touch's run succeeds then), and nothing published the failure.
+			const touched = other.touch(1, 1);
+			const refused = store.commit(
+				[
+					{
+						order: "write",
+						apply: async () => {
+							throw new Error("refused");
+						},
+					},
+				],
+				{ admit: () => true, adopt: () => {} },
+				context,
+			);
+			// Asked after the group: its load comes after it, and nothing suspended it.
+			const more = screen.more(context).then(
+				() => "shown",
+				(rejected: Error) => rejected.message,
+			);
+			await flushed();
+			await parts.return?.(undefined);
+			await touched;
+			await expect(refused).rejects.toThrow("refused");
+			expect(await more).toBe("shown");
+			expect(ids(screen.list.value)).toEqual([8, 7, 6, 5]);
+		} finally {
 			await parts.return?.(undefined);
 			await close();
 		}
