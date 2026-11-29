@@ -43,6 +43,23 @@ export type QueriesOptions<R, T> = {
  */
 export type QueryIdentity = { readonly provider: string; readonly member: string | undefined; readonly name: string };
 
+/**
+ * What changed for the readers of a reference's named queries (decision "A facade re-exposes a reference's named
+ * queries"): its object has another live instance (every query reads another declaration); or, through a facade, the
+ * named `queries` members read another declaration (the source's successor is live: `moved`) or stopped serving (the
+ * facade's attempt on their path ended: `gone`).
+ */
+export type QueriesChange = { readonly kind: "instance" } | MembersChange;
+
+/** A change of some of a reference's `queries` members, told by its object (a facade). */
+export type MembersChange = { readonly kind: "moved" | "gone"; readonly members: ReadonlySet<string> };
+
+/** Who follows what a reference's named queries read: a reader's given query, a facade's forwarder. */
+export interface QueryFollower {
+	/** What it reads changed; inside or outside a batch, as its reference was told. */
+	queriesChanged(change: QueriesChange): void;
+}
+
 /** A named query as readers hold it: its owner's declaration, or a reference's member. */
 export abstract class NamedQueryHandle {
 	/** The query in errors and reports: its name, with its member for a reference's. */
@@ -54,8 +71,14 @@ export abstract class NamedQueryHandle {
 	/** The provider's declaration; throws while the provider is not live (a reference's state says why). */
 	abstract provided(): OwnQuery;
 
-	/** Calls `moved` whenever another instance of the provider is live, until the returned release. */
-	abstract follow(moved: () => void): () => void;
+	/** Tells `follower` of what its reference's named queries read from now on, until `unfollow`. */
+	abstract follow(follower: QueryFollower): void;
+
+	/** Stops telling `follower`. */
+	abstract unfollow(follower: QueryFollower): void;
+
+	/** Whether `change` concerns this query (another declaration, or none). */
+	abstract concerns(change: QueriesChange): boolean;
 
 	/** Up to `limit` items for `args` (after `options.after`), and the cursor of the next page when there is one. */
 	page(
@@ -67,8 +90,6 @@ export abstract class NamedQueryHandle {
 		return this.provided().pageOf(args, limit, context, options.after);
 	}
 }
-
-const NEVER_MOVES = (): void => {};
 
 /**
  * A named query as its owner declared it: the table, the builder, the schema its arguments are checked by (the
@@ -127,8 +148,13 @@ export class OwnQuery extends NamedQueryHandle {
 		return this;
 	}
 
-	follow(): () => void {
-		return NEVER_MOVES;
+	/** Its object's own declaration moves with the reading attempt: nothing to tell. */
+	follow(): void {}
+
+	unfollow(): void {}
+
+	concerns(): boolean {
+		return false;
 	}
 
 	/**
@@ -351,8 +377,17 @@ export class ReferenceQuery extends NamedQueryHandle {
 		return this.#binding.queryMember(this.#member, this.#name);
 	}
 
-	follow(moved: () => void): () => void {
-		return this.#binding.followInstance(moved);
+	follow(follower: QueryFollower): void {
+		this.#binding.followQueries(follower);
+	}
+
+	unfollow(follower: QueryFollower): void {
+		this.#binding.unfollowQueries(follower);
+	}
+
+	/** Another instance of its object, or a change of its member. */
+	concerns(change: QueriesChange): boolean {
+		return change.kind === "instance" || change.members.has(this.#member);
 	}
 }
 
@@ -367,7 +402,8 @@ export type QueriesImplementation =
 /** What `value` implements a `queries` member with (`QueriesImplementation`); `undefined` for anything else. */
 export function resolveQueries(value: unknown): QueriesImplementation | undefined {
 	if (value instanceof ReferenceQueries) return ReferenceQueries.source(value);
-	if (typeof value !== "object" || value === null) return undefined;
+	// One named query (`store.persons.ofIds`) is no member: a facade re-exposes the whole member (its contract lists which).
+	if (typeof value !== "object" || value === null || value instanceof NamedQueryHandle) return undefined;
 	const entries = Object.entries(value);
 	if (!entries.every(([, each]) => each instanceof OwnQuery)) return undefined;
 	return { kind: "own", queries: new Map(entries as [string, OwnQuery][]) };

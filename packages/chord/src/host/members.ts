@@ -34,7 +34,7 @@ import {
 } from "../registries/internal.ts";
 import { type Derive, type DeriveInput, type DeriveSource, NativeSource } from "../state/internal.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
-import { type QueriesImplementation, resolveQueries } from "./named-query.ts";
+import { type OwnQuery, type QueriesImplementation, resolveQueries } from "./named-query.ts";
 import { type Binding, resolveKeyed, resolveWatchable } from "./reference.ts";
 import { ReexposedEvents, ReferenceEvents } from "./reference-events.ts";
 
@@ -155,22 +155,23 @@ function checkQueries(
 		if (implementation === undefined) {
 			throw new Error(`${member}: a queries member is what self.queries returned or a reference's queries member`);
 		}
-		if (implementation.kind === "reexposed") {
-			checked.set(member, checkReexposed(member, data, implementation));
-			continue;
-		}
-		const declared = implementation.queries;
-		for (const [name, schema] of data.args) {
-			const query = declared.get(name);
-			if (query === undefined) throw new Error(`${member}: no builder for the listed query "${name}"`);
-			query.listed(schema);
-		}
-		for (const [name, query] of declared) {
-			if (!query.checked) throw new Error(`${member}: query "${name}" is not listed and brings no argument schema`);
-		}
+		if (implementation.kind === "reexposed") checkReexposed(member, data, implementation);
+		else checkOwn(member, data, implementation.queries);
 		checked.set(member, implementation);
 	}
 	return checked;
+}
+
+/** Checks an object's own named queries: a builder for every listed query (it takes the contract's argument schema). */
+function checkOwn(member: string, data: QueriesData, declared: ReadonlyMap<string, OwnQuery>): void {
+	for (const [name, schema] of data.args) {
+		const query = declared.get(name);
+		if (query === undefined) throw new Error(`${member}: no builder for the listed query "${name}"`);
+		query.listed(schema);
+	}
+	for (const [name, query] of declared) {
+		if (!query.checked) throw new Error(`${member}: query "${name}" is not listed and brings no argument schema`);
+	}
 }
 
 /**
@@ -182,7 +183,7 @@ function checkReexposed(
 	member: string,
 	data: QueriesData,
 	{ binding, member: source }: Extract<QueriesImplementation, { readonly kind: "reexposed" }>,
-): QueriesImplementation {
+): void {
 	// A reference's `queries` member is made from its contract's member of that name.
 	const offered = currentVersion(binding.contract).members.queries.get(source)!;
 	const from = `${binding.label}'s "${source}"`;
@@ -196,7 +197,6 @@ function checkReexposed(
 			throw new Error(`${member}: query "${name}" has another argument schema than ${from}`);
 		}
 	}
-	return { kind: "reexposed", binding, member: source };
 }
 
 /** No event members: shared, never written. */

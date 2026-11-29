@@ -8,7 +8,7 @@ import { ChordError, invalid } from "../data/index.ts";
 import { canonicalJsonOnly } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import { type Batch, type Dependent, type DeriveSource, type FramedSource, Source } from "../state/internal.ts";
-import type { NamedQueryHandle, NamedTarget } from "./named-query.ts";
+import type { NamedQueryHandle, NamedTarget, QueriesChange, QueryFollower } from "./named-query.ts";
 
 /** The arguments a factory gave a reader: a value, or a watchable the arguments follow. */
 export type GivenArguments =
@@ -35,6 +35,11 @@ export type Reading = FramedSource & {
 	read(target: NamedTarget, context: Context): Promise<unknown>;
 	/** What it should read cannot be read: the source fails, and nothing read before may heal it. */
 	fail(error: unknown, context: Context): void;
+	/**
+	 * What it reads stopped serving (a facade on its path stopped, D115): it keeps its last value and reads nothing, as
+	 * when its provider retires, until it reads again.
+	 */
+	retire(): void;
 	/** Its attempt ended. */
 	detach(error: Error): void;
 };
@@ -73,7 +78,7 @@ export class Reader {
 	async open(context: Context): Promise<Opened> {
 		if (this.#context === undefined) {
 			this.#context = context;
-			this.#given.follow(() => this.#moved());
+			this.#given.follow(this);
 		}
 		if (!this.#started) {
 			let target: NamedTarget;
@@ -100,11 +105,16 @@ export class Reader {
 		this.#reading.detach(error);
 	}
 
+	/** What it reads stopped serving: once it read, it keeps its last value until what it reads moves again. */
+	gone(): void {
+		if (!this.#closed && this.#started) this.#reading.retire();
+	}
+
 	/**
 	 * What it reads moved: the new read replaces the current one once its first run is adopted. Before its first read
 	 * its attempt waits on it and tries again.
 	 */
-	#moved(): void {
+	moved(): void {
 		if (this.#closed) return;
 		if (!this.#started) {
 			this.#wake();
@@ -128,19 +138,27 @@ function isOwnCode(error: unknown): boolean {
 	return error instanceof ChordError ? error.code === "invalid" : true;
 }
 
+/** Who a given query tells: its reader. */
+type GivenFollower = {
+	/** What it reads moved (another declaration, other arguments): it reads again. */
+	moved(): void;
+	/** What it reads stopped serving (a facade on its path stopped): it keeps its last value. */
+	gone(): void;
+};
+
 /**
  * A named query with the arguments a factory gave it: what it reads now (`target`), and a call whenever that changes
- * (another live instance of the provider, other arguments by canonical JSON), made after the batch that changed it.
+ * (another live instance of the provider, a facade member moving or stopping on its path, other arguments by
+ * canonical JSON), made after the batch that changed it.
  */
-export class GivenQuery implements Dependent {
+export class GivenQuery implements Dependent, QueryFollower {
 	readonly handle: NamedQueryHandle;
 	readonly #args: GivenArguments;
 	readonly #batch: Batch;
 	/** The canonical JSON of the arguments read last; `undefined` before the first read and after a failed one. */
 	#read: string | undefined;
-	#moved: (() => void) | undefined;
-	/** The release of its follow of the provider's instances, while it follows (fields, not a closure: 112 B less). */
-	#releaseInstance: (() => void) | undefined;
+	/** Its reader, while it follows (it is its own follower of the handle: no closure per reader). */
+	#follower: GivenFollower | undefined;
 	/** The arguments' source it follows, while it follows. */
 	#source: Source | undefined;
 	/** Set from an invalidation until the batch's flush compares the arguments. */
@@ -164,10 +182,10 @@ export class GivenQuery implements Dependent {
 		return target;
 	}
 
-	/** Calls `moved` from now on whenever `target` would read something else, until `release`. */
-	follow(moved: () => void): void {
-		this.#moved = moved;
-		this.#releaseInstance = this.handle.follow(moved);
+	/** Tells `follower` from now on whenever `target` would read something else or nothing, until `release`. */
+	follow(follower: GivenFollower): void {
+		this.#follower = follower;
+		this.handle.follow(this);
 		const args = this.#args;
 		// A constant never changes: only a source is followed.
 		const source = args.kind === "following" && args.source instanceof Source ? args.source : undefined;
@@ -176,11 +194,17 @@ export class GivenQuery implements Dependent {
 	}
 
 	release(): void {
-		this.#releaseInstance?.();
+		this.handle.unfollow(this);
 		this.#source?.dependents.delete(this);
-		this.#releaseInstance = undefined;
 		this.#source = undefined;
-		this.#moved = undefined;
+		this.#follower = undefined;
+	}
+
+	/** What its handle's reference reads changed: its reader reads again, or keeps its value, when it concerns it. */
+	queriesChanged(change: QueriesChange): void {
+		if (!this.handle.concerns(change)) return;
+		if (change.kind === "gone") this.#follower?.gone();
+		else this.#follower?.moved();
 	}
 
 	/** The arguments' source changed in the current batch: compared once the batch delivered (no compute here). */
@@ -196,7 +220,7 @@ export class GivenQuery implements Dependent {
 				// Arguments that cannot be computed, or are no JSON: the reader tries to read and shows that failure.
 				now = undefined;
 			}
-			if (now === undefined || now !== this.#read) this.#moved?.();
+			if (now === undefined || now !== this.#read) this.#follower?.moved();
 		});
 	}
 

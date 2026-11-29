@@ -88,6 +88,14 @@ export class LiveQuery extends FramedSource implements ReadSubscriber {
 		this.batch.within(() => this.failWith(error), context);
 	}
 
+	/**
+	 * What it reads stopped serving (a facade on its path stopped): its subscriptions end, its value stays (no failure),
+	 * as a read whose provider retired shows its last rows; the next `read` reads again.
+	 */
+	retire(): void {
+		this.#close();
+	}
+
 	/** Its attempt ended: its subscriptions end, reads throw `error` (the object's), its watches end `ended`. */
 	detach(error: Error): void {
 		this.#close();

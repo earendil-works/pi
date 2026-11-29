@@ -422,6 +422,14 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   none); a first run that fails parks the object `failed { waiting }` until a later run succeeds; refused arguments and a throwing builder fail it `broken`. A
   provider's restart does not restart its readers: they read the successor's query and give one frame, none when
   the rows are equal. `self.query` given a named query, and `self.liveQuery` given a table, throw naming the other.
+  **A facade** (decision "A facade re-exposes a reference's named queries", ERNDL-1290, D115; `query-facade.ts`):
+  a `queries` member may be a reference's (`persons: store.persons`), its contract listing a subset with the owner's
+  argument and item schemas (checked at the member check); its readers read the owner's declaration through every
+  facade and share the owner's reads. Readers are told `instance`, `moved { members }` or `gone { members }` and
+  take only their member's: a facade's attempt follows the reference of each member it re-exposes (not per reader)
+  and passes its source's changes on to its holders as changes of that member, while it is its object's instance;
+  when it ends it tells `gone`, and its readers keep their last values (a list's `more` is the successor's) until the
+  successor's path is told.
 - Lists (slice 14, decision "A list is its query's rows through one end"; `list.ts`, `list-window.ts`,
   `store/window.ts`): `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }` for a state
   member of `{ rows, moreAfter }` and a method. A list is the query's rows from the start of its order through one
@@ -723,6 +731,7 @@ each), `ReferenceState` (`ref.state`, a native source: its native watches, told 
 marked), `CallContext` (a handler's or a root scope's `ctx`), `withLinkedAbortSignal` (a call's or a get's context aborted by the caller and by a long-lived signal, its
 reference's or its attempt's, linked only until it settles: `AbortSignal.any` keeps cleanup entries per call while its
 sources live before Node 24.16.0), `grantedImplementation` (what a remote factory's return exposes for a grant), `checkImplementation` (the member
-check), `setUp` (runs one facet's setup),
+check, a re-exposed `queries` member against its source's schemas included), `QueryFacade` (what a facade's attempt
+follows of its sources' named queries), `setUp` (runs one facet's setup),
 `resolveWatchable` (the member check, Q14), `contributionOf` (a contribution as Chord follows it, the cycle check), and `nextDelay` (the 1 s to 60 s doubling every backoff shares). Cycle checks follow the waits of activating objects with a visited set,
 linear in the waits.

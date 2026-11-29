@@ -37,7 +37,7 @@ import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
 import type { ListMemory } from "./list.ts";
-import type { OwnQuery } from "./named-query.ts";
+import type { MembersChange, OwnQuery } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
 import { OPENING } from "./old-work.ts";
 import { Readiness } from "./readiness.ts";
@@ -123,10 +123,10 @@ export interface Holder {
 	/** The object's state (`state`) changed: an attempt started after a failure, it went live, or it failed. */
 	moved(): void;
 	/**
-	 * Inside a batch: the object re-exposes named queries whose provider has another live instance
-	 * (`ChordObject.queriesMoved`): a reference's readers of its named queries read again.
+	 * Some of the object's re-exposed `queries` members moved or stopped serving (`ChordObject.queriesChanged`): a
+	 * reference's readers of them read again, or keep their last values.
 	 */
-	queriesMoved(): void;
+	queriesChanged(change: MembersChange): void;
 	/** The object ended with `error`. */
 	end(error: ChordError): void;
 	/**
@@ -774,14 +774,9 @@ export class ChordObject implements Target {
 		return this.#live().pinKey(member, key, version, context);
 	}
 
-	/**
-	 * Its instance `attempt` re-exposes named queries whose provider has another live instance: each holder's readers of
-	 * its named queries read again (they resolve to the new instance's declarations). A sealed attempt is no longer the
-	 * instance: its successor's references tell again.
-	 */
-	queriesMoved(attempt: Attempt): void {
-		if (this.instance !== attempt) return;
-		for (const holder of this.#holders.snapshot()) holder.queriesMoved();
+	/** Tells each holder that some of its re-exposed `queries` members moved or stopped serving (a facade, D115). */
+	queriesChanged(change: MembersChange): void {
+		for (const holder of this.#holders.snapshot()) holder.queriesChanged(change);
 	}
 
 	/**

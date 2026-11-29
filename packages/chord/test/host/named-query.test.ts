@@ -963,9 +963,19 @@ const Twice = local("app.twice", {
 	params: {},
 	members: { persons: queries(Person, { ofIds: OfIds }), again: queries(Person, { ofIds: OfIds }) },
 });
+const TwoRefs = local("app.two-refs", {
+	version: 1,
+	params: {},
+	members: { persons: queries(Person, { ofIds: OfIds }), again: queries(Person, { ofIds: OfIds }) },
+});
+const OverTwice = local("app.over-twice", {
+	version: 1,
+	params: {},
+	members: { persons: queries(Person, { ofIds: OfIds }), again: queries(Person, { ofIds: OfIds }) },
+});
 const Names = local("app.names", {
 	version: 1,
-	params: { via: oneOf("store", "people", "directory", "twice"), ids: str() },
+	params: { via: oneOf("store", "people", "directory", "twice", "two-refs", "over-twice"), ids: str() },
 	members: {
 		rows: obj({ rows: arr(Person), more: bool() }),
 		count: int(),
@@ -980,12 +990,21 @@ const Names = local("app.names", {
  */
 type FacadeProbe = { stores: WeakRef<object>[]; sources: WeakRef<object>[]; readers: WeakRef<object>[] };
 
-/** The person store's plugin; a new one per call (a reload restarts its object). */
-function personStore(probe: FacadeProbe): Plugin {
+/**
+ * The person store's plugin; a new one per call (a reload restarts its object). `failing`, when given, gets each
+ * attempt's way to fail it live (a followed runtime's failure: the store fails `transient` and retries).
+ */
+function personStore(probe: FacadeProbe, failing?: (fail: () => void) => void): Plugin {
 	return {
 		name: "@test/person-store",
 		facet: defineFacet((h) => {
 			h.serve(PersonStore, (_, self) => {
+				if (failing !== undefined) {
+					self.follow(async (observer) => {
+						failing(() => observer.end({ kind: "failed", error: new Error("the runtime failed") }));
+						return { value: null, detach: () => {} };
+					});
+				}
 				const table = self.table(PersonRows);
 				const persons = self.queries(
 					table,
@@ -1042,6 +1061,11 @@ function facades(
 				const store = self.get(PersonStore, {});
 				return { persons: store.persons, again: store.persons };
 			});
+			// Two references to one store: one source.
+			h.serve(TwoRefs, (_, self) => ({
+				persons: self.get(PersonStore, {}).persons,
+				again: self.get(PersonStore, {}).persons,
+			}));
 		}),
 	};
 }
@@ -1049,7 +1073,7 @@ function facades(
 /** The `ofIds` query a reader reads through `via`, and the reference it reads it through. */
 function readThrough(
 	self: Self,
-	via: "store" | "people" | "directory" | "twice",
+	via: "store" | "people" | "directory" | "twice" | "two-refs" | "over-twice",
 ): { readonly named: NamedQuery<{ id: string; name: string }, { ids: string[] }>; readonly reference: object } {
 	switch (via) {
 		case "store": {
@@ -1066,6 +1090,14 @@ function readThrough(
 		}
 		case "twice": {
 			const reference = self.get(Twice, {});
+			return { named: reference.again.ofIds, reference };
+		}
+		case "two-refs": {
+			const reference = self.get(TwoRefs, {});
+			return { named: reference.again.ofIds, reference };
+		}
+		case "over-twice": {
+			const reference = self.get(OverTwice, {});
 			return { named: reference.again.ofIds, reference };
 		}
 	}
@@ -1168,15 +1200,14 @@ describe("a facade: the member check", () => {
 		expect(await broken(source, Wanting({ ofIds: OfIds }, obj({ id: str() })))).toEqual([
 			expect.stringContaining(`persons: re-exposes app.person-store's "persons" with another item schema`),
 		]);
-		// A reference's single named query is no `queries` member: it reads as an object without builders.
-		expect(await broken((self) => self.get(PersonStore, {}).persons.ofIds)).toEqual([
-			expect.stringContaining('persons: no builder for the listed query "ofIds"'),
-		]);
-		expect(await broken(() => 5)).toEqual([
-			expect.stringContaining(
-				"persons: a queries member is what self.queries returned or a reference's queries member",
-			),
-		]);
+		// One named query of a reference (the per-name form D102 rejected) is no `queries` member, as nothing else is.
+		for (const value of [(self: StoreSelf) => self.get(PersonStore, {}).persons.ofIds, () => 5]) {
+			expect(await broken(value)).toEqual([
+				expect.stringContaining(
+					"persons: a queries member is what self.queries returned or a reference's queries member",
+				),
+			]);
+		}
 	});
 
 	it("accepts a subset with the same schemas; its reference has only the names it lists", async () => {
@@ -1215,6 +1246,9 @@ describe("a facade: reads", () => {
 		expect(namesOf(page.items)).toEqual(["Anna", "Ben"]);
 		const next = await people.persons.ofIds.page({ ids: ["a", "b", "c"] }, 2, context, { after: page.next! });
 		expect([namesOf(next.items), next.next]).toEqual([["Cleo B."], undefined]);
+		const directory = await host.get(Directory, {}, context);
+		const chained_ = await directory.names.ofIds.page({ ids: ["b", "c"] }, 5, context);
+		expect(namesOf(chained_.items)).toEqual(["Ben", "Cleo B."]);
 		// The owner's schema checks the facade's readers.
 		await expect(people.persons.ofIds.page({ ids: [1] } as never, 2, context)).rejects.toMatchObject({
 			code: "invalid",
@@ -1243,7 +1277,7 @@ describe("a facade: reads", () => {
 
 describe("a facade: moves", () => {
 	/** A reader through `via` of a and c, its list loaded through c, and the calls its rows' and list's watches get. */
-	async function watched(host: Host, via: "people" | "directory" | "twice") {
+	async function watched(host: Host, via: "store" | "people" | "directory" | "twice" | "two-refs") {
 		const names = await host.get(Names, { via, ids: "a,c" }, context);
 		await names.more(context);
 		const rows = changesOf(await names.rows.watch(context));
@@ -1281,29 +1315,38 @@ describe("a facade: moves", () => {
 		await close();
 	});
 
-	it("a facade's restart over a live store: its readers stay on the same shared read", async () => {
-		const { host, store, errors, probe, plugins, close } = await facadeHost();
-		const facade = await watched(host, "people");
-		const reads = new Set(store.reads.on("app.person-store:person-rows"));
-		const before = facade.names.rows.value;
-		await host.reload([plugins.store, facades(probe), plugins.readers], context);
-		await flushed();
-		await delivered();
-		// The live query and the count kept their reads; the list opened its window again through its kept end.
-		expect(facade.names.rows.value).toBe(before);
-		const now = [...(store.reads.on("app.person-store:person-rows") ?? [])];
-		expect(now.filter((read) => reads.has(read))).toHaveLength(2);
-		expect(namesOf(facade.names.list.value.rows)).toEqual(["Anna", "Cleo"]);
-		expect(facade.calls()).toEqual([]);
-		await rename(host, "a", "Ada");
-		expect(namesOf(facade.names.rows.value.rows)).toEqual(["Ada", "Cleo"]);
-		expect(failures(errors)).toEqual([]);
-		await close();
+	it("a facade's restart over a live store: its readers keep their rows until its successor, then read it once", async () => {
+		/** The query runs of the facade's restart under a reader through the facade, and its calls; `direct` adds a direct reader. */
+		async function restart(direct: boolean): Promise<{ runs: number; calls: string[] }> {
+			const meter = await metered();
+			const { host, errors, probe, plugins, close } = await facadeHost(meter.telemetry);
+			if (direct) await watched(host, "store");
+			const facade = await watched(host, "people");
+			const before = meter.counts()["chord.query.runs"] ?? 0;
+			await host.reload([plugins.store, facades(probe), plugins.readers], context);
+			await flushed();
+			await delivered();
+			const runs = (meter.counts()["chord.query.runs"] ?? 0) - before;
+			expect(namesOf(facade.names.rows.value.rows)).toEqual(["Anna", "Cleo"]);
+			// The list opened its window again through its kept end.
+			expect(namesOf(facade.names.list.value.rows)).toEqual(["Anna", "Cleo"]);
+			await rename(host, "a", "Ada");
+			expect(namesOf(facade.names.rows.value.rows)).toEqual(["Ada", "Cleo"]);
+			expect(failures(errors)).toEqual([]);
+			await close();
+			return { runs, calls: facade.calls() };
+		}
+		// Retired at the facade's seal, the reader's live query and count close their reads (it held them alone) and run
+		// again on the successor, as a direct reader's do on its provider's restart; the list reads from its kept end.
+		// Equal rows send no frame, and nothing fails.
+		expect(await restart(false)).toEqual({ runs: 3, calls: ["value", "value"] });
+		// A direct reader keeps the shared reads open: only the list runs.
+		expect(await restart(true)).toEqual({ runs: 1, calls: ["value", "value"] });
 	});
 
-	it("a facade re-exposing two members of one reference tells its readers once per restart of the owner", async () => {
+	it("a facade re-exposing one store through two members or two references tells its readers once per owner restart", async () => {
 		/** The query runs of a reader through `via` while the store restarts once. */
-		async function runsOfRestart(via: "people" | "twice"): Promise<number> {
+		async function runsOfRestart(via: "people" | "twice" | "two-refs"): Promise<number> {
 			const meter = await metered();
 			const { host, probe, plugins, close } = await facadeHost(meter.telemetry);
 			await watched(host, via);
@@ -1315,8 +1358,131 @@ describe("a facade: moves", () => {
 			await close();
 			return runs;
 		}
-		// Told twice, the list would open its window a second time.
-		expect(await runsOfRestart("twice")).toBe(await runsOfRestart("people"));
+		// Told twice, the list would open its window a second time: two members of one reference, or two references.
+		const once = await runsOfRestart("people");
+		expect(await runsOfRestart("twice")).toBe(once);
+		expect(await runsOfRestart("two-refs")).toBe(once);
+	});
+
+	it("a source's restart moves only the readers of the members it serves: a list of another member keeps its place", async () => {
+		// Read through `Twice` itself, and through a facade re-exposing both of `Twice`'s members (a chain).
+		for (const via of ["twice", "over-twice"] as const) await keepsItsPlace(via);
+	});
+
+	/** The case above: a reader through `via` of `again`, while `People` (the source of `persons` only) restarts. */
+	async function keepsItsPlace(via: "twice" | "over-twice"): Promise<void> {
+		const store = await memoryStore();
+		const errors: HostError[] = [];
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const host = createHost({ store, onError: (error) => errors.push(error) });
+		const source = personStore(probe);
+		const reader = readers(probe);
+		const inner = (): Plugin => ({
+			name: "@test/inner",
+			facet: defineFacet((h) => h.serve(People, (_, self) => ({ persons: self.get(PersonStore, {}).persons }))),
+		});
+		// `persons` through `People`, `again` straight from the store: the reader reads `again`.
+		const mixed: Plugin = {
+			name: "@test/mixed",
+			facet: defineFacet((h) => {
+				h.serve(Twice, (_, self) => ({
+					persons: self.get(People, {}).persons,
+					again: self.get(PersonStore, {}).persons,
+				}));
+				h.serve(OverTwice, (_, self) => {
+					const twice = self.get(Twice, {});
+					return { persons: twice.persons, again: twice.again };
+				});
+			}),
+		};
+		await host.load([source, inner(), mixed, reader], context);
+		const owner = await host.get(PersonStore, {}, context);
+		for (const id of ["a", "b", "c"]) await owner.put({ id, name: id }, context);
+		const screen = await host.get(Names, { via, ids: "a,aa,b,c" }, context);
+		// An export holds the commit queue: a row inserted and then a `more` wait there, in that order.
+		const parts = store.export(context);
+		await parts.next();
+		const inserted = owner.put({ id: "aa", name: "aa" }, context);
+		await flushed();
+		let done = false;
+		const more = screen.more(context).then(() => {
+			done = true;
+		});
+		await flushed();
+		// Only `People` restarts: neither `again`, its store nor its arguments change.
+		const report = await host.reload([source, inner(), mixed, reader], context);
+		expect(report.failed).toHaveLength(0);
+		await flushed();
+		await delivered();
+		const whileHeld = [done, namesOf(screen.list.value.rows)];
+		await parts.return?.(undefined);
+		await inserted;
+		await more;
+		// The page asked after the insertion is read after it, at its place (D77): one row.
+		expect([whileHeld, namesOf(screen.list.value.rows)]).toEqual([
+			[false, ["a"]],
+			["a", "aa"],
+		]);
+		expect(failures(errors)).toEqual([]);
+		await host.close(context);
+		await store.close(context);
+	}
+
+	it("a store's restart while a facade's old attempt drains a call: its readers move, the old attempt still serving", async () => {
+		const { host, errors, probe, plugins, close } = await facadeHost();
+		const Slow = local("app.slow-people", {
+			version: 1,
+			params: {},
+			members: { persons: queries(Person, { ofIds: OfIds }), wait: method() },
+		});
+		const SlowNames = local("app.slow-names", {
+			version: 1,
+			params: {},
+			members: { rows: obj({ rows: arr(Person), more: bool() }) },
+		});
+		const gate = Promise.withResolvers<void>();
+		const slow = (wait: () => Promise<null>): Plugin => ({
+			name: "@test/slow",
+			facet: defineFacet((h) => h.serve(Slow, (_, self) => ({ persons: self.get(PersonStore, {}).persons, wait }))),
+		});
+		const slowReader: Plugin = {
+			name: "@test/slow-reader",
+			facet: defineFacet((h) =>
+				h.serve(SlowNames, (_, self) => ({
+					rows: self.liveQuery(self.get(Slow, {}).persons.ofIds, { ids: ["a"] }, { first: 10 }),
+				})),
+			),
+		};
+		const stay = [plugins.facades, plugins.readers, slowReader];
+		await host.reload(
+			[
+				plugins.store,
+				slow(async () => {
+					await gate.promise;
+					return null;
+				}),
+				...stay,
+			],
+			context,
+		);
+		await flushed();
+		const names = await host.get(SlowNames, {}, context);
+		const calls = changesOf(await names.rows.watch(context));
+		const waiting = (await host.get(Slow, {}, context)).wait(context);
+		// One reload restarts the store and the facade; the facade's old attempt drains its call meanwhile.
+		const reload = host.reload([personStore(probe), slow(async () => null), ...stay], context);
+		for (let turn = 0; turn < 20; turn++) await flushed();
+		await rename(host, "a", "Ada");
+		const during = namesOf(names.rows.value.rows);
+		gate.resolve();
+		await waiting;
+		await reload;
+		await flushed();
+		await delivered();
+		expect(during).toEqual(["Ada"]);
+		expect(calls.map((call) => (call.kind === "failed" ? String(call.error) : call.kind))).toEqual(["value"]);
+		expect(failures(errors)).toEqual([]);
+		await close();
 	});
 
 	it("the store and the facades restart in one reload: no failed call, the readers on the successors", async () => {
@@ -1335,6 +1501,171 @@ describe("a facade: moves", () => {
 		}
 		expect(failures(errors)).toEqual([]);
 		await close();
+	});
+});
+
+describe("a facade: a path that stops serving (D115)", () => {
+	it("a removed facade's readers keep their rows; a direct reader of the store goes on", async () => {
+		const { host, errors, plugins, close } = await facadeHost();
+		const facade = await host.get(Names, { via: "people", ids: "a,b" }, context);
+		const chained = await host.get(Names, { via: "directory", ids: "a,b" }, context);
+		const direct = await host.get(Names, { via: "store", ids: "a,b" }, context);
+		const before = [facade.rows.value, facade.list.value, chained.rows.value, chained.list.value];
+		await host.reload([plugins.store, plugins.readers], context);
+		await flushed();
+		await rename(host, "a", "after removal");
+		expect(namesOf(direct.rows.value.rows)).toEqual(["after removal", "Ben"]);
+		expect([facade.rows.value, facade.list.value, chained.rows.value, chained.list.value]).toEqual(before);
+		expect(failures(errors)).toEqual([]);
+		await close();
+	});
+
+	it("a more asked while a chain's middle facade restarts is its successor's, read through the successor's path", async () => {
+		const store = await memoryStore();
+		const errors: HostError[] = [];
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const host = createHost({ store, onError: (error) => errors.push(error) });
+		// A second store of the same rows in the other order: the middle facade's successor re-exposes it.
+		const Descending = local("app.descending", {
+			version: 1,
+			params: {},
+			members: { persons: queries(Person, { ofIds: OfIds }), put: method(Person) },
+		});
+		const descending: Plugin = {
+			name: "@test/descending",
+			facet: defineFacet((h) =>
+				h.serve(Descending, (_, self) => {
+					const table = self.table(PersonRows);
+					return {
+						persons: self.queries(
+							table,
+							{ map: (row) => ({ id: row.id, name: row.name }) },
+							{
+								ofIds: ({ ids }: { ids: string[] }) =>
+									query(PersonRows)
+										.where((r) => inArray(r.id, ids))
+										.orderBy((r) => r.id, "desc"),
+							},
+						),
+						put: async (row, ctx) => {
+							await self.tx(async (tx) => tx.put(table, row), ctx);
+							return null;
+						},
+					};
+				}),
+			),
+		};
+		const [opening, open] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		// The middle facade: over the store, or (its successor) over the descending store, held while it opens.
+		const middle = (successor: boolean): Plugin => ({
+			name: "@test/middle",
+			facet: defineFacet((h) =>
+				h.serve(People, (_, self) => {
+					if (!successor) return { persons: self.get(PersonStore, {}).persons };
+					self.open(
+						async () => {
+							opening.resolve();
+							await open.promise;
+							return null;
+						},
+						async () => {},
+					);
+					return { persons: self.get(Descending, {}).persons };
+				}),
+			),
+		});
+		const outer: Plugin = {
+			name: "@test/outer",
+			facet: defineFacet((h) => h.serve(Directory, (_, self) => ({ names: self.get(People, {}).persons }))),
+		};
+		const source = personStore(probe);
+		const reader = readers(probe);
+		await host.load([source, descending, middle(false), outer, reader], context);
+		const owner = await host.get(PersonStore, {}, context);
+		const other = await host.get(Descending, {}, context);
+		for (const id of ["a", "b", "c"]) {
+			await owner.put({ id, name: id }, context);
+			await other.put({ id, name: id }, context);
+		}
+		const screen = await host.get(Names, { via: "directory", ids: "a,b,c" }, context);
+		const reloading = host.reload([source, descending, middle(true), outer, reader], context);
+		await opening.promise;
+		// No People instance serves: the old one is sealed, its successor opens. The store is live all along.
+		const joining = host.get(Names, { via: "directory", ids: "a,c" }, context);
+		let done = false;
+		const more = screen.more(context).then(() => {
+			done = true;
+		});
+		await flushed();
+		await delivered();
+		const whileOpening = [done, namesOf(screen.list.value.rows)];
+		open.resolve();
+		await reloading;
+		await more;
+		expect(whileOpening).toEqual([false, ["a"]]);
+		// The successor's first page and the page asked in the gap, in its order; the joining reader reads it too.
+		expect(namesOf(screen.list.value.rows)).toEqual(["c", "b"]);
+		expect(namesOf((await joining).rows.value.rows)).toEqual(["c", "a"]);
+		expect(failures(errors)).toEqual([]);
+		await host.close(context);
+		await store.close(context);
+	});
+});
+
+describe("a facade: an attempt that is not its object's instance", () => {
+	it("a facade's successor still opening is told nothing of the store's restart; its readers read once it is live", async () => {
+		const store = await memoryStore();
+		const errors: HostError[] = [];
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const host = createHost({ store, onError: (error) => errors.push(error) });
+		let fail = (): void => {};
+		const owner = personStore(probe, (each) => {
+			fail = each;
+		});
+		const [opening, open] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		// The facade's successor opens a native after its member check, held until the test lets it go.
+		const facade = (successor: boolean): Plugin => ({
+			name: "@test/opening",
+			facet: defineFacet((h) =>
+				h.serve(People, (_, self) => {
+					if (successor) {
+						self.open(
+							async () => {
+								opening.resolve();
+								await open.promise;
+								return null;
+							},
+							async () => {},
+						);
+					}
+					return { persons: self.get(PersonStore, {}).persons };
+				}),
+			),
+		});
+		const reader = readers(probe);
+		await host.load([owner, facade(false), reader], context);
+		const persons = await host.get(PersonStore, {}, context);
+		await persons.put({ id: "a", name: "Anna" }, context);
+		const names = await host.get(Names, { via: "people", ids: "a" }, context);
+		const calls = changesOf(await names.rows.watch(context));
+		const reloading = host.reload([owner, facade(true), reader], context);
+		await opening.promise;
+		// The store fails and is retried: its successor goes live while the facade's successor still opens.
+		fail();
+		await flushed();
+		persons.retry();
+		await host.get(PersonStore, {}, context);
+		await flushed();
+		await delivered();
+		open.resolve();
+		await reloading;
+		await flushed();
+		await delivered();
+		await rename(host, "a", "Ada");
+		expect(calls.map((call) => (call.kind === "failed" ? String(call.error) : call.kind))).toEqual(["value"]);
+		expect(namesOf(names.rows.value.rows)).toEqual(["Ada"]);
+		await host.close(context);
+		await store.close(context);
 	});
 });
 
@@ -1381,10 +1712,40 @@ describe("a facade: memory", () => {
 		held.release();
 		await flushed();
 		await expectCollected(probe.readers[0]!);
-		// The facade's follow of the store holds no reader: a store restart after the release tells nobody.
+		// With no reader left, the facade keeps nothing of the store's old declaration across the store's restart.
 		await host.reload([personStore(probe), plugins.facades, plugins.readers], context);
 		await flushed();
 		await expectCollected(probe.stores[0]!);
 		await close();
+	});
+
+	it("a facade's code keeping its ended reference to the store keeps nothing of its old attempt", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const attempts: WeakRef<object>[] = [];
+		const kept: object[] = [];
+		const facade = (): Plugin => ({
+			name: "@test/kept",
+			facet: defineFacet((h) =>
+				h.serve(People, (_, self) => {
+					const source = self.get(PersonStore, {});
+					attempts.push(new WeakRef(self));
+					kept.push(source);
+					return { persons: source.persons };
+				}),
+			),
+		});
+		const owner = personStore(probe);
+		await host.load([owner, facade()], context);
+		const people = await host.get(People, {}, context);
+		await host.reload([owner, facade()], context);
+		await flushed();
+		// The old attempt's reference ended (its follow of the store released with the attempt), and is still kept.
+		expect((kept[0] as { state: { value: { kind: string } } }).state.value.kind).toBe("ended");
+		expect(people.state.value.kind).toBe("live");
+		await expectCollected(attempts[0]!);
+		await host.close(context);
+		await store.close(context);
 	});
 });

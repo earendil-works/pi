@@ -5,14 +5,18 @@
 // - per change: one commit renaming every reader's person, the time until the last reader's watch has it (median of
 //   the warm writes after a cold one), and the server's counted query runs per write;
 // - retained memory per reader: (H_N − H_0) / N, H_k the settled heap with k readers live and watched (H_0: the store,
-//   the facades and the persons only).
+//   the facades and the persons only);
+// - restart (D115): a reload restarting what the readers hold (the store for `direct`; for `facade` and `chain` the
+//   facades' plugin, `People` and `Directory`, the store staying), the time until every reader read its successor
+//   (their runs counted) and those runs; then the per-change median again and the heap per reader after it (nothing of
+//   the old path kept). The facades are served in every mode (host-lifetime objects; no reader holds them in `direct`).
 // Run by hand from packages/chord (not in CI), through heavy.sh:
 //   node --conditions=source --expose-gc test/bench/query-facade.ts <direct|facade|chain> [n] [writes]
 import { performance } from "node:perf_hooks";
 import type { TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT, withTelemetry } from "../../src/context/index.ts";
 import { arr, bool, local, method, obj, queries, str } from "../../src/contracts/index.ts";
-import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
+import { createHost, defineFacet, type FacetHost, type Self } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { defineTable, inArray, openStore, query, sqliteBackend } from "../../src/store/index.ts";
 
@@ -77,7 +81,28 @@ function ofIds(self: Self) {
 	return self.get(Directory, {}).persons.ofIds;
 }
 
-const facet = defineFacet((h) => {
+/** The store's plugin: a new facet per call (a reload restarts it). */
+const storePlugin = () => ({ name: "@bench/store", facet: defineFacet((h) => serveStore(h)) });
+
+/** The facades' plugin (`People` over the store, `Directory` over `People`): a new facet per call. */
+const facadesPlugin = () => ({
+	name: "@bench/facades",
+	facet: defineFacet((h) => {
+		h.serve(People, (_params, self) => ({ persons: self.get(Store, {}).persons }));
+		h.serve(Directory, (_params, self) => ({ persons: self.get(People, {}).persons }));
+	}),
+});
+
+/** The readers' plugin, loaded once. */
+const readersPlugin = {
+	name: "@bench/readers",
+	facet: defineFacet((h) => {
+		h.serve(Reader, ({ id }, self) => ({ names: self.liveQuery(ofIds(self), { ids: [id] }, { first: 1 }) }));
+	}),
+};
+
+/** Serves the store. */
+function serveStore(h: FacetHost): void {
 	h.serve(Store, (_params, self) => {
 		const table = self.table(Rows);
 		return {
@@ -101,15 +126,13 @@ const facet = defineFacet((h) => {
 			},
 		};
 	});
-	if (via !== "direct") h.serve(People, (_params, self) => ({ persons: self.get(Store, {}).persons }));
-	if (via === "chain") h.serve(Directory, (_params, self) => ({ persons: self.get(People, {}).persons }));
-	h.serve(Reader, ({ id }, self) => ({ names: self.liveQuery(ofIds(self), { ids: [id] }, { first: 1 }) }));
-});
+}
 
 // ---- Run ----
 const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
 const host = createHost({ store, telemetry: span, onError: (error) => console.error(error) });
-await host.load([{ name: "@bench/query-facade", facet }], context);
+const plugins = { store: storePlugin(), facades: facadesPlugin() };
+await host.load([plugins.store, plugins.facades, readersPlugin], context);
 const persons = await host.get(Store, {}, context);
 await persons.renameAll("seed", context);
 if (via !== "direct") await host.get(via === "facade" ? People : Directory, {}, context);
@@ -148,23 +171,45 @@ for (let i = 0; i < N; i++) {
 const openMs = performance.now() - openStarted;
 const heapAll = await settledHeap();
 
-const results: { total: number; runs: number }[] = [];
-for (let w = 0; w < WRITES; w++) {
-	want = `w${w}`;
-	seen.fill(false);
-	pending = N;
-	const all = new Promise<void>((resolve) => {
-		seenAll = resolve;
-	});
-	const runsBefore = runs;
-	const started = performance.now();
-	await persons.renameAll(want, context);
-	await all;
-	results.push({ total: last - started, runs: runs - runsBefore });
+/** `writes` commits renaming every reader's person, each with the time to the last reader's frame and its runs. */
+async function changes(writes: number, prefix: string): Promise<{ total: number; runs: number }[]> {
+	const results: { total: number; runs: number }[] = [];
+	for (let w = 0; w < writes; w++) {
+		want = `${prefix}${w}`;
+		seen.fill(false);
+		pending = N;
+		const all = new Promise<void>((resolve) => {
+			seenAll = resolve;
+		});
+		const runsBefore = runs;
+		const started = performance.now();
+		await persons.renameAll(want, context);
+		await all;
+		results.push({ total: last - started, runs: runs - runsBefore });
+	}
+	return results;
 }
+
+const results = await changes(WRITES, "w");
 const cold = results.shift()!;
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const totals = results.map((result) => result.total);
+
+// The restart: what the readers hold is reloaded; every reader reads its successor (one run each, none shared).
+const runsBeforeRestart = runs;
+const restartStarted = performance.now();
+const restarted =
+	via === "direct" ? [storePlugin(), plugins.facades, readersPlugin] : [plugins.store, facadesPlugin(), readersPlugin];
+await host.reload(restarted, context);
+const deadline = performance.now() + 10_000;
+while (runs - runsBeforeRestart < N && performance.now() < deadline)
+	await new Promise((resolve) => setImmediate(resolve));
+const restartMs = performance.now() - restartStarted;
+const restartRuns = runs - runsBeforeRestart;
+const after = await changes(WRITES, "a");
+after.shift();
+const heapAfter = await settledHeap();
+
 console.log(
 	JSON.stringify({
 		via,
@@ -177,6 +222,10 @@ console.log(
 		changeMaxMs: +Math.max(...totals).toFixed(2),
 		runsPerWrite: median(results.map((result) => result.runs)),
 		heapPerReaderKiB: +((heapAll - heapNone) / N / 1024).toFixed(2),
+		restartMs: +restartMs.toFixed(1),
+		restartRuns,
+		afterRestartChangeMedianMs: +median(after.map((result) => result.total)).toFixed(2),
+		heapPerReaderAfterRestartKiB: +((heapAfter - heapNone) / N / 1024).toFixed(2),
 	}),
 );
 await host.close(BACKGROUND_CONTEXT);

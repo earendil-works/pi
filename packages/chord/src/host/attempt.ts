@@ -70,7 +70,7 @@ import {
 	type Members,
 	type Method,
 } from "./members.ts";
-import { NamedQueryHandle, OwnQuery, type QueriesImplementation, type QueriesOptions } from "./named-query.ts";
+import { type MembersChange, NamedQueryHandle, OwnQuery, type QueriesOptions } from "./named-query.ts";
 import {
 	type CloseFailed,
 	drained,
@@ -82,6 +82,7 @@ import {
 } from "./native.ts";
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
+import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
 import {
 	firstOf,
@@ -421,6 +422,8 @@ type AttemptExtras = {
 	sources: readonly OwnEventSource[] | undefined;
 	/** What a reload did to it, made by the first such step. */
 	reloaded: Reloaded | undefined;
+	/** What it follows of the references it re-exposes named queries through (a facade, D115); ended with it. */
+	facade: QueryFacade | undefined;
 };
 
 /**
@@ -1041,7 +1044,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	/**
 	 * Abandons the activation with `outcome` (once): its waits stop and the openers' and calls' contexts are aborted,
-	 * their signal remembered by its token first: a transaction its own end cancels is not reported.
+	 * their signal remembered by its token first: a transaction its own end cancels is not reported. A facade stops
+	 * serving its re-exposed named queries (`#endFacade`).
 	 */
 	abandon(outcome: NotLive): void {
 		if (this.#abandoned !== undefined) return;
@@ -1050,6 +1054,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		this.#token.endsWith(this.#abort.signal);
 		this.#abort.abort(reason);
 		this.#stopRoutines(reason);
+		this.#endFacade();
 	}
 
 	/**
@@ -1459,6 +1464,19 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
+	 * A facade that stops (D115: sealed, failed or ended): its follows of its sources end, and its holders learn that its
+	 * re-exposed members stopped serving: the readers that read through it keep their last values until its successor's
+	 * are told (one that never read through it has nothing to keep).
+	 */
+	#endFacade(): void {
+		const facade = this.#extras?.facade;
+		if (facade === undefined) return;
+		this.#extras!.facade = undefined;
+		facade.stop();
+		this.#object.queriesChanged({ kind: "gone", members: facade.members });
+	}
+
+	/**
 	 * Tears a sealed attempt down: waits for its running handlers, routine calls and runs up to the host's
 	 * `closeTimeout` (the drain), then closes its natives in reverse with `reason`. Resolves with the closes that threw.
 	 */
@@ -1768,7 +1786,8 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			this.#members = members;
 			// Fed by their references from now on (the object's bindings tap them once it is live).
 			for (const node of members.events.values()) if (node instanceof ReexposedEvents) node.attach();
-			if (members.queries.size > 0) this.#followQueryProviders(members.queries);
+			const facade = QueryFacade.of(members.queries, (change) => this.#queriesChanged(change));
+			if (facade !== undefined) this.#more().facade = facade;
 			const declarations = this.#extras?.registryDeclarations;
 			if (declarations !== undefined) declarations.contributions = this.#resolveContributions(declarations);
 			const { host, label } = this.#object;
@@ -1813,17 +1832,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	}
 
 	/**
-	 * Its holders' readers of the named queries it re-exposes read again whenever a reference it re-exposes them through
-	 * has another live instance (`ChordObject.queriesMoved`): one follow per such reference, not per reader. Each ends
-	 * with its reference, released at this attempt's end; a call after its seal finds it no longer the instance.
+	 * Some named queries it re-exposes moved or stopped serving at their source (`QueryFacade`): its object's holders
+	 * are told while this attempt is its instance (live, or a restart's old attempt still serving); one that is not
+	 * yet or no longer serves no reader.
 	 */
-	#followQueryProviders(queries: ReadonlyMap<string, QueriesImplementation>): void {
-		let followed: readonly Binding[] = NO_ITEMS;
-		for (const each of queries.values()) {
-			if (each.kind !== "reexposed" || followed.includes(each.binding)) continue;
-			followed = appended(followed, each.binding);
-			each.binding.followInstance(() => this.#object.queriesMoved(this));
-		}
+	#queriesChanged(change: MembersChange): void {
+		if (this.#object.instance === this) this.#object.queriesChanged(change);
 	}
 
 	/** Its declared contributions, as Chord follows them (its references are live now), by its plugin and type. */
@@ -1956,6 +1970,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			sourceOwner: undefined,
 			sources: undefined,
 			reloaded: undefined,
+			facade: undefined,
 		};
 		return this.#extras;
 	}

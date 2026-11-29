@@ -39,7 +39,7 @@ import type { PinnedKey } from "./attempt.ts";
 import { type Caller, withLinkedAbortSignal } from "./ctx.ts";
 import { type EventListener, type EventNode, type HostEvents, subscribe } from "./events.ts";
 import type { KeyedBinding } from "./members.ts";
-import { type OwnQuery, referenceQueries } from "./named-query.ts";
+import { type OwnQuery, type QueriesChange, type QueryFollower, referenceQueries } from "./named-query.ts";
 import type { ChordObject, Holder, Removal } from "./object.ts";
 import { ParkedCalls } from "./parked.ts";
 import { type Ended, type Failed, LOADING, ReferenceState, type RefState } from "./ref-state.ts";
@@ -265,6 +265,9 @@ const DONE: Decision = { kind: "done" };
 /** A wait for a state: checked at every change, rejected with the reference's end. */
 type Waiter = { readonly check: () => void; readonly end: (error: ChordError) => void };
 
+/** What a reference tells its named queries' readers when its object has another live instance: shared, never written. */
+const ANOTHER_INSTANCE: QueriesChange = { kind: "instance" };
+
 /** A remote reference's key to whether the last state it settled in was live (`useLive`, `TuiScope.live`). */
 export const WAS_LIVE = Symbol("chord.wasLive");
 
@@ -325,8 +328,8 @@ export class Binding implements Holder, UnboundRequest {
 	#wasLive = false;
 	/** Its grant at its version (`to`), by its target's it was read from: made when seen live, dropped by a denial. */
 	#projection: { readonly from: ReadonlySet<string>; readonly to: ReadonlySet<string> } | undefined;
-	/** Who reads its object's named queries: each told when another instance is live (`followInstance`). */
-	#instanceFollowers: SmallSet<() => void> | undefined;
+	/** Who reads its object's named queries: each told what they read changed (`followQueries`). */
+	#queryFollowers: SmallSet<QueryFollower> | undefined;
 	/** The instance its followers were told of last, held weakly: an ended instance is kept by nothing here. */
 	#followedInstance: WeakRef<object> | undefined;
 
@@ -499,40 +502,46 @@ export class Binding implements Holder, UnboundRequest {
 		this.#toldOfInstance(target.instance);
 	}
 
-	/** Tells the readers of its object's named queries of another live instance (not of none: they keep their rows). */
+	/**
+	 * Tells the readers of its object's named queries of another live instance (not of none: a provider's own reads
+	 * retire with its attempt, a facade's readers are told at its seal).
+	 */
 	#toldOfInstance(instance: unknown): void {
-		const followers = this.#instanceFollowers;
+		const followers = this.#queryFollowers;
 		if (followers === undefined || followers.size === 0) return;
 		// A live instance is an object (an attempt, a remote object's binding).
 		if (typeof instance !== "object" || instance === null || instance === this.#followedInstance?.deref()) return;
 		this.#followedInstance = new WeakRef(instance);
-		this.queriesMoved();
+		this.queriesChanged(ANOTHER_INSTANCE);
 	}
 
 	/**
-	 * The readers of its object's named queries read again: its object has another live instance, or re-exposes named
-	 * queries whose provider has (`ChordObject.queriesMoved`).
+	 * Tells the readers of its object's named queries what they read changed: its object has another live instance,
+	 * or (a facade) some of its `queries` members moved or stopped serving (`ChordObject.queriesChanged`).
 	 */
-	queriesMoved(): void {
-		const followers = this.#instanceFollowers;
+	queriesChanged(change: QueriesChange): void {
+		const followers = this.#queryFollowers;
 		if (followers === undefined || followers.size === 0) return;
-		for (const moved of followers.snapshot()) moved();
+		for (const follower of followers.snapshot()) follower.queriesChanged(change);
 	}
 
 	/**
-	 * Calls `moved` whenever its object has another live instance than the one it was told of last (a restart's
-	 * successor: the readers of its named queries read that one's, slice 14 §3.2), until the returned release.
+	 * Tells `follower` of what its object's named queries read from now on (a restart's successor: the readers read
+	 * that one's, slice 14 §3.2; a facade's members moving or stopping), until `unfollowQueries`.
 	 */
-	followInstance(moved: () => void): () => void {
+	followQueries(follower: QueryFollower): void {
 		// Most references have one reader of its named queries: no `Set` for it (184 B for as long as it reads).
-		this.#instanceFollowers ??= new SmallSet();
-		const followers = this.#instanceFollowers;
-		followers.add(moved);
+		this.#queryFollowers ??= new SmallSet();
+		this.#queryFollowers.add(follower);
 		const instance: unknown = this.target?.instance;
 		if (this.#followedInstance === undefined && typeof instance === "object" && instance !== null) {
 			this.#followedInstance = new WeakRef(instance);
 		}
-		return () => void followers.delete(moved);
+	}
+
+	/** Stops telling `follower`. */
+	unfollowQueries(follower: QueryFollower): void {
+		this.#queryFollowers?.delete(follower);
 	}
 
 	/**

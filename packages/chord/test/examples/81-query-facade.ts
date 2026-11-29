@@ -35,6 +35,12 @@ const Authors = local("example.authors", {
 	params: { ids: str() },
 	members: { names: obj({ rows: arr(Person), more: bool() }) },
 });
+// A direct reader of the store, for comparison.
+const Directly = local("example.directly", {
+	version: 1,
+	params: { ids: str() },
+	members: { names: obj({ rows: arr(Person), more: bool() }) },
+});
 
 const Rows = defineTable("example.person-rows", { version: 1, columns: { id: str(), name: str() }, key: ["id"] });
 
@@ -67,19 +73,22 @@ const storePlugin = () => ({
 });
 
 // 2. The facade returns the store reference's `queries` member as its own; a reader reads it as any named query.
-const readers = {
+const peoplePlugin = {
 	name: "@example/people",
 	facet: defineFacet((host) => {
 		host.serve(People, (_, self) => ({ persons: self.get(Store, {}).persons }));
 		host.serve(Authors, ({ ids }, self) => ({
 			names: self.liveQuery(self.get(People, {}).persons.ofIds, { ids: ids.split(",") }, { first: 10 }),
 		}));
+		host.serve(Directly, ({ ids }, self) => ({
+			names: self.liveQuery(self.get(Store, {}).persons.ofIds, { ids: ids.split(",") }, { first: 10 }),
+		}));
 	}),
 };
 
 const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
 const host = createHost({ store, onError: (error) => console.log("   report:", error.kind) });
-await host.load([storePlugin(), readers], context);
+await host.load([storePlugin(), peoplePlugin], context);
 const persons = await host.get(Store, {}, context);
 for (const [id, name] of [
 	["anna", "Anna"],
@@ -100,6 +109,9 @@ console.log(
 	"2. authors:",
 	authors.names.value.rows.map((row) => row.name),
 );
+// The facade's reader and a direct reader of the same arguments share one read: the same value.
+const directly = await host.get(Directly, { ids: "anna,kim" }, context);
+console.log("   one read with a direct reader:", directly.names.value === authors.names.value);
 
 // 3. The facade's reference has only what it lists; a page reads through it, checked by the owner's schema.
 const people = await host.get(People, {}, context);
@@ -114,7 +126,7 @@ await persons.put({ id: "kim", name: "Kim L." }, context);
 await settled();
 
 // 5. The store restarts (a reload with new code): `People` stays, its reader reads the successor's query.
-await host.reload([storePlugin(), readers], context);
+await host.reload([storePlugin(), peoplePlugin], context);
 await settled();
 await (await host.get(Store, {}, context)).put({ id: "anna", name: "Ada" }, context);
 await settled();

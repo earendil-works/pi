@@ -106,6 +106,15 @@ export class List extends FramedSource implements Reading {
 		this.batch.within(() => this.failWith(error), context);
 	}
 
+	/**
+	 * What it reads stopped serving (a facade on its path stopped): its windows' queries close as when its provider
+	 * retires, its value stays; a `more` from now on is the next window's (`retired`), which reads from the kept end.
+	 */
+	retire(): void {
+		this.#current?.close();
+		this.#next?.close();
+	}
+
 	/** Its attempt ended: no commit runs its window again, reads throw `error`, its watches end. */
 	detach(error: Error): void {
 		this.#closeWindows();
