@@ -140,8 +140,10 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     as discovered, by name; a clone reloads the same). After a discovery, the plugins whose last build it made stale are
     marked dirty and built too (`PluginWatcher.markReaders`): a package they resolved by the shared rule is now another
     loaded plugin or none, or they copied a file of a plugin directory no longer discovered. A plugin whose build fails
-    keeps its loaded facet and stays dirty until a build succeeds (its first build too). Only the latest build started
-    of a facet publishes what it used (its cache entry, the watcher's record): a late, older one, or one of a plugin
+    keeps its loaded facet and stays dirty until an apply ships a successful build (its first build too); `apply` never
+    ships a facet of its build that a newer build replaced meanwhile (the newer one stays current, the plugin dirty),
+    and builds and their records are retired per facet when discovery no longer has it. Only the latest build started of
+    a facet publishes what it used (its cache entry, the watcher's record): a late, older one, or one of a plugin
     discovery forgot meanwhile, only returns its result; one made against a discovery that changed meanwhile is checked
     against the new one.
   - `reload(host, built, ctx)`: applies `built` to the current set of the host's kind (its removed plugins and those

@@ -4061,19 +4061,21 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   first time and that is saved before it ends still dirties it. Review round 2 (D122): only the latest build started of
   a facet publishes what it used (a late, older one, or one of a plugin discovery forgot meanwhile, only returns its
   result); a build made against a discovery that changed meanwhile is checked against the new one; a directory removed
-  or replaced in place dirties what a build used beneath it; a plugin whose build fails stays dirty until a build
-  succeeds, its first build too and whether or not a host reported it. Plugins never overlap (a root inside another
-  root's plugin is a discovery problem, D113): every path has one owner. **Copies and identity** (the keeper's Q-13,
-  D60): every importer runs its own copy of the entry (a module instance per script, rebuilt on every apply of it), so
-  nothing may compare the declarations in it by object identity across plugins: Chord matches contracts by name, version
-  and fingerprint (a served type by name, a binding by its kind, version and fingerprint, a remote hold by name and
-  fingerprint), registries by name and version, column sets, documents, jobs, events and routes by name; the identity
-  checks it has (a table handle, a job definition, a named query's table, staging's recorded table) stay inside one
-  object's own code, and its caches keyed by a declaration (contract data, grant shapes, member orders, host kinds'
-  params) give each copy its own equal entry. An app's layer above Chord (kinds, family members, registries of kinds)
-  follows the same rule: by name, never by the object. Rejected: the npm dependency (the drift above); one shared module
-  instance per host (a module map Chord's loader does not have; every plugin script is evaluated alone, old generations
-  collected).
+  or replaced in place dirties what a build used beneath it; a plugin whose build fails stays dirty until an apply ships
+  a successful build, its first build too and whether or not a host reported it. Review round 3: an apply never ships a
+  facet of its build that a newer build replaced meanwhile (a worker's first use): the newer one stays current and the
+  plugin stays dirty while its facet is discovered; builds and records are retired per facet (a facet's file gone, its
+  plugin's other facets kept), not only per plugin. Plugins never overlap (a root inside another root's plugin is a
+  discovery problem, D113): every path has one owner. **Copies and identity** (the keeper's Q-13, D60): every importer
+  runs its own copy of the entry (a module instance per script, rebuilt on every apply of it), so nothing may compare
+  the declarations in it by object identity across plugins: Chord matches contracts by name, version and fingerprint (a
+  served type by name, a binding by its kind, version and fingerprint, a remote hold by name and fingerprint),
+  registries by name and version, column sets, documents, jobs, events and routes by name; the identity checks it has (a
+  table handle, a job definition, a named query's table, staging's recorded table) stay inside one object's own code,
+  and its caches keyed by a declaration (contract data, grant shapes, member orders, host kinds' params) give each copy
+  its own equal entry. An app's layer above Chord (kinds, family members, registries of kinds) follows the same rule: by
+  name, never by the object. Rejected: the npm dependency (the drift above); one shared module instance per host (a
+  module map Chord's loader does not have; every plugin script is evaluated alone, old generations collected).
 
 ## Still valid from `target-design.md`
 

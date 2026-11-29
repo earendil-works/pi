@@ -306,10 +306,10 @@ roots (`createPlugins({ shared: ["kind"] })`): then `@acme/polls/kind` is the `k
 runs, wherever it is installed, and an edit of it, a second kind file beside it, or another plugin taking the name (one
 installed over your npm copy, another root's) rebuilds every plugin importing it. A removed plugin's importers build
 again: a shared import fails naming the plugin (or takes your own package of that name, if you have one), a relative one
-names its path; a failed importer keeps its code until a build succeeds. Each importer runs its own copy of such a file,
-so compare what it declares by name (a contract binds by name, version and fingerprint), never by object. When a
-contract changes shape, bump its `version`; the provider serves older consumers through `accepts`, else they wait
-"contract mismatch" (visible, never wrong data).
+names its path; a failed importer keeps its code and stays dirty until an apply ships a successful build. Each importer
+runs its own copy of such a file, so compare what it declares by name (a contract binds by name, version and
+fingerprint), never by object. When a contract changes shape, bump its `version`; the provider serves older consumers
+through `accepts`, else they wait "contract mismatch" (visible, never wrong data).
 
 ## Reloads
 

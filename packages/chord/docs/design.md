@@ -2765,18 +2765,18 @@ Order: the server, then every running worker by the same rules, then the clients
   coding-agent does: `--omit=dev --legacy-peer-deps --ignore-scripts`). esbuild is an optional peer dependency.
 - **The reload loop:** a watcher marks plugins dirty from the files each facet used (a copied contract or shared entry
   dirties every user; a discovery marks the builds it made stale, "Shared entries" below; a plugin whose build fails
-  stays dirty until a build succeeds) and flags changes of base code (the app restarts its hosts): `base` is
-  content-compared (p3 step 0a), true while a file differs from the bytes a running base artifact read (each base bundle
-  hashes what its loader hands esbuild; the server's own code is recorded after the start by bundling its entry, nothing
-  written or run), is gone, or is a source file new in a base directory; compared once when its watch starts and at each
-  event (reads of one path in order, the latest deciding), so a rewrite with the same bytes or a change and its revert
-  leave no mark. One exception, latched: a file of the server's own code whose timestamps show an edit after the process
-  started is recorded as differing whatever its bytes, since Node may have loaded other bytes than the scan read; it
-  marks `base` until the next restart, even when its bytes are restored (the exact rule: `src/node/app/README.md`,
-  "Plugins"). A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server,
-  workers, clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the
-  app's. One base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in
-  slice 11.
+  stays dirty until an apply ships a successful build) and flags changes of base code (the app restarts its hosts):
+  `base` is content-compared (p3 step 0a), true while a file differs from the bytes a running base artifact read (each
+  base bundle hashes what its loader hands esbuild; the server's own code is recorded after the start by bundling its
+  entry, nothing written or run), is gone, or is a source file new in a base directory; compared once when its watch
+  starts and at each event (reads of one path in order, the latest deciding), so a rewrite with the same bytes or a
+  change and its revert leave no mark. One exception, latched: a file of the server's own code whose timestamps show an
+  edit after the process started is recorded as differing whatever its bytes, since Node may have loaded other bytes
+  than the scan read; it marks `base` until the next restart, even when its bytes are restored (the exact rule:
+  `src/node/app/README.md`, "Plugins"). A build is per plugin (a failed one keeps its old code); `rollout` runs the
+  app's steps in order (server, workers, clients; decision "Slice 7b's open points" (3)). A reload control (a button, a
+  CLI, an agent tool) is the app's. One base bundle per surface (host packages and the app runtime) is an app's startup
+  optimization, the web's in slice 11.
 - Project plugins, trust, snapshots, scopes and npm/git package installs: `apps/p2/docs/plugin-loading.md` (still the
   reference for those; not in 7c).
 
@@ -2811,14 +2811,15 @@ rule underneath: a plugin carries what it was written against, never the running
   time still dirties it (the watcher keeps changes while builds run and matches them against what each says it used),
   and a build made against a discovery that changed meanwhile is checked against the new one. Only the latest build
   started of a facet publishes what it used (D122): a late, older one, or one of a plugin discovery forgot meanwhile,
-  only returns its result. A removed plugin's importers build again: a shared import fails naming the missing plugin (or
-  takes the importer's own package of that name), a relative copy names its path. **A plugin whose build fails keeps its
-  loaded facet and stays dirty until a build succeeds** (D122), its first build too and whether or not a host reported
-  it. Plugins never overlap: a plugin inside or around another's directory (a root inside another root's plugin) is a
-  discovery problem, so every path has one owner. **No identity across plugins:** each importer runs its own copy of a
-  shared entry (one module instance per plugin script, a new one at every rebuild), so nothing compares the declarations
-  in it (kinds, family members, contracts, registries, column sets) by object identity across plugins: Chord matches
-  them by name, version and fingerprint, and an app's layer above it (kinds, family members) does the same.
+  only returns its result, and an apply never ships such a facet over the newer one (its plugin stays dirty). A removed
+  plugin's importers build again: a shared import fails naming the missing plugin (or takes the importer's own package
+  of that name), a relative copy names its path. **A plugin whose build fails keeps its loaded facet and stays dirty
+  until an apply ships a successful build** (D122), its first build too and whether or not a host reported it. Plugins
+  never overlap: a plugin inside or around another's directory (a root inside another root's plugin) is a discovery
+  problem, so every path has one owner. **No identity across plugins:** each importer runs its own copy of a shared
+  entry (one module instance per plugin script, a new one at every rebuild), so nothing compares the declarations in it
+  (kinds, family members, contracts, registries, column sets) by object identity across plugins: Chord matches them by
+  name, version and fingerprint, and an app's layer above it (kinds, family members) does the same.
 - **Versions:** the app lists the API versions it provides; an unlisted one is a build error naming the available ones.
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.
