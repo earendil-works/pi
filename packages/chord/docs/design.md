@@ -2764,10 +2764,11 @@ Order: the server, then every running worker by the same rules, then the clients
   calling facet's own plugin. A plugin's dependencies are installed into its directory (`installDependencies`, as
   coding-agent does: `--omit=dev --legacy-peer-deps --ignore-scripts`). esbuild is an optional peer dependency.
 - **The reload loop:** a watcher marks plugins dirty from the files each facet used (a copied contract or shared entry
-  dirties every user; a build that finds a plugin removed also builds every plugin whose last build read its files: it
-  fails naming the plugin, keeps its loaded facet and stays dirty) and flags changes of base code (the app restarts its hosts): `base` is content-compared (p3 step 0a), true
-  while a file differs from the bytes a running base artifact read (each base bundle hashes what its loader hands
-  esbuild; the server's own code is recorded after the start by bundling its entry, nothing written or run), is gone,
+  dirties every user; a discovery marks the builds it made stale, "Shared entries" below; a failed build stays dirty
+  until an apply succeeds) and flags changes of base code (the app restarts its hosts): `base` is content-compared (p3
+  step 0a), true while a file differs from the bytes a running base artifact read (each base bundle hashes what its
+  loader hands esbuild; the server's own code is recorded after the start by bundling its entry, nothing written or
+  run), is gone,
   or is a source file new in a base directory; compared once when its watch starts and at each event (reads of one
   path in order, the latest deciding), so a rewrite with the same bytes or a change and its revert leave no mark. One
   exception, latched: a file of the server's own code whose timestamps show an edit after the process started is
@@ -2795,12 +2796,23 @@ rule underneath: a plugin carries what it was written against, never the running
 - **Shared entries** (decision "A plugin's shared entries are imported from the plugin the app runs"; ERNDL-1292):
   an app may name entries plugins import from each other by package name across roots (`createPlugins({ shared:
   ["kind"] })`; p4 shares `kind`, a plugin's data-only `kind.ts`). `import { PollsKind } from "@acme/polls/kind"`
-  resolves to `kind.<ext>` at the top of the loaded directory plugin `@acme/polls`, in any root, and is inlined as a
-  copy (in `copied` and `inputs`): an edit of it dirties every importer, and the next apply rebuilds them on every
-  host. The entry is a copied file (host packages and its own plugin's files only); any other subpath of a loaded
-  plugin's package is refused, and the loaded plugin wins over an npm dependency of the same name; with none loaded,
-  the dependency, else a build error naming the missing plugin. A removed plugin's importers fail their next build
-  naming it and keep their loaded facets. **No identity across plugins:** each importer runs its own copy of a shared
+  resolves to `kind.<ext>` (a facet file's extensions; two refused) at the top of the loaded directory plugin
+  `@acme/polls`, in any root, and is inlined as a copy (in `copied` and `inputs`). The entry is a copied file: it
+  imports host packages, its own plugin's files and other loaded plugins' shared entries (a chain of kinds,
+  `coding/kind.ts` importing `@acme/notes/kind`; a cycle bundles), never a package. Any other subpath of a loaded
+  plugin's package is refused, and the loaded plugin wins over an npm package of the same name; with none loaded, the
+  importer's own `dependencies` or `chord.external` package of that name (never from a copied file), else a build
+  error naming the missing plugin. **Staying current:** a build records what its result depends on beyond the files it
+  read: the candidate files of each entry it looked up (`probed`: a second `kind.js`, a retargeted link) and the
+  plugin each package resolved to (`resolved`). A change of any of these dirties the importer, and the next apply
+  rebuilds it on every host: an edit of the entry or a file it imports, an entry file added or a link retargeted, a
+  plugin of that name appearing over an npm package, another root's plugin winning the name, the plugin going. A
+  change made during a build to a file the build reads for the first time still dirties it (the watcher keeps changes
+  while builds run and matches them against what each says it used). A removed plugin's importers build again: a
+  shared import fails naming the missing plugin (or takes the importer's own package of that name), a relative copy
+  names its path; a failed one keeps its loaded facet and stays dirty until an apply succeeds, whether or not a host
+  reported it. Plugins never overlap: a plugin inside or around another's directory (a root inside another root's
+  plugin) is a discovery problem, so every path has one owner. **No identity across plugins:** each importer runs its own copy of a shared
   entry (one module instance per plugin script, a new one at every rebuild), so nothing compares the declarations in
   it (kinds, family members, contracts, registries, column sets) by object identity across plugins: Chord matches them
   by name, version and fingerprint, and an app's layer above it (kinds, family members) does the same.
@@ -2821,7 +2833,8 @@ rule underneath: a plugin carries what it was written against, never the running
   API; a directory of the same name replaces it as the same plugin.
 - **Installs** from git (a branch, tag or commit cloned into a root) or npm. **Builds** are one esbuild call per facet
   from source (TS, TSX, JS, JSON, CSS, assets and WASM by URL); plugins bring no build hooks.
-- **`testPlugin(dir, { kind, modules, stubs, shared?, start?, principal? }, ctx)`:** the plugin built as in production on an
+- **`testPlugin(dir, { kind, modules, stubs, shared?, start?, principal? }, ctx)`** (a shared entry from the tested
+  plugin's root only; another repository's through the plugin's dependency): the plugin built as in production on an
   in-memory host and store, its dependencies served by stub facets, contributions to registries collected for the
   test, the contracts nobody serves listed.
 
