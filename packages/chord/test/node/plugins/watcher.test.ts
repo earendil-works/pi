@@ -206,6 +206,31 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		watcher.close();
 	});
 
+	it("forgets what a facet used once discovery no longer has it, its plugin's other facets kept", async () => {
+		const { root, watcher } = await watched();
+		const contract = join(root, "contracts", "contract.ts");
+		const b = script("@test/b", [contract], { resolved: [{ name: "@x/polls", dir: undefined }] });
+		watcher.built({ ...b, facet: "server" } as BuiltFacet, watcher.building());
+		const found = await discoverPlugins([root], { kinds: KINDS }, context);
+		// a's worker facet went (a stays, with no facet), b's server facet stays.
+		const discovery = {
+			plugins: found.plugins.map((plugin) => (plugin.name === "@test/a" ? { ...plugin, facets: {} } : plugin)),
+			problems: [],
+		};
+		watcher.know(discovery, watcher.discoverySnapshot());
+		watcher.applied(["@test/a", "@test/b"], watcher.snapshot(["@test/a", "@test/b"]));
+		watcher.mark(contract);
+		expect(watcher.value).toMatchObject({ dirty: ["@test/b", "@test/contracts"] });
+		const polls = {
+			...found.plugins.find(({ name }) => name === "@test/contracts")!,
+			name: "@x/polls",
+			dir: "/far/polls",
+		};
+		const before = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
+		expect(watcher.markReaders(before, [...discovery.plugins, polls])).toEqual(["@test/b"]);
+		watcher.close();
+	});
+
 	it("dirties a facet for a change of a path it probed", async () => {
 		const { root, watcher } = await watched();
 		const probe = join(root, "contracts", "kind.js");

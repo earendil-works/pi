@@ -29,7 +29,7 @@ import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import { type BaseInputs, contentHash } from "./base-inputs.ts";
 import { type BuiltFacet, inside } from "./build.ts";
-import { type Discovery, FACET_EXTENSIONS, type Plugin, sameFiles } from "./discover.ts";
+import { type Discovery, FACET_EXTENSIONS, facetKeys, type Plugin, sameFiles } from "./discover.ts";
 
 /** The marks: plugins to rebuild, plugins to install, whether to discover again, whether base code changed. */
 export type PluginsState = {
@@ -167,9 +167,9 @@ export class PluginWatcher extends Source {
 			const before = this.#discovery.plugins.find(({ name }) => name === plugin.name);
 			if (before !== undefined && !sameFiles(before, plugin)) this.#dirty.set(plugin.name, generation);
 		}
-		// A plugin no longer discovered: what its builds read no longer dirties anything.
-		const names = new Set(discovery.plugins.map(({ name }) => name));
-		for (const [key, { plugin }] of this.#used) if (!names.has(plugin)) this.#forget(key);
+		// A facet no longer discovered (its plugin gone, or only its file): what its builds used no longer dirties anything.
+		const facets = facetKeys(discovery);
+		for (const key of this.#used.keys()) if (!facets.has(key)) this.#forget(key);
 		this.#discovery = discovery;
 		if (this.#set === seen.set) this.#set = 0;
 		if (this.#manifest === seen.manifest) this.#manifest = 0;
@@ -207,7 +207,7 @@ export class PluginWatcher extends Source {
 	 * under way can still need go.
 	 */
 	built(built: BuiltFacet | undefined, since: number): void {
-		// A failed build holds a retry mark until a build succeeds, also a new plugin's first one (D122).
+		// A failed build holds a retry mark until an apply ships a successful one, also a new plugin's first (D122).
 		if (built?.kind === "failed") {
 			this.#dirty.set(built.plugin, this.#generation++);
 			this.#changed();

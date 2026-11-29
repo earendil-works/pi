@@ -1213,6 +1213,75 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		plugins.close();
 	});
 
+	it("never lets apply ship its build of a facet a worker's first use built anew meanwhile, nor leave it clean", async () => {
+		const a = await tempRoot();
+		const b = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "kind.ts": title("VALUE_FIRST") });
+		const dir = await writePlugin(b, "reader", "@b/reader", { "worker.ts": 'export default "unrelated";' });
+		const { plugins, shows } = await component2([a, b]);
+		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
+		// The server started; no worker yet, so no worker facet was built.
+		await plugins.scripts("server", context);
+		await writeFile(join(dir, "worker.ts"), reader);
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@b/reader"), { timeout: 5_000 });
+		holdRead(join(await realpath(polls), "kind.ts"));
+		try {
+			const applying = plugins.apply(steps, context);
+			await reads.reached.promise;
+			await writeFile(join(polls, "kind.ts"), title("VALUE_SECOND"));
+			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+			// The first worker: its build of the reader is newer than the apply's.
+			await plugins.scripts("worker", context);
+			expect(shows()).toBe("VALUE_SECOND");
+			reads.resume.resolve();
+			await applying;
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shows()).toBe("VALUE_SECOND");
+		expect(plugins.state.value.dirty).toContain("@b/reader");
+		await plugins.apply(steps, context);
+		expect(shows()).toBe("VALUE_SECOND");
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("retires the records and builds of a facet whose file went, keeping its plugin's other facets'", async () => {
+		const a = await tempRoot();
+		const b = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "kind.ts": title("VALUE_FIRST") });
+		const dir = await writePlugin(b, "reader", "@b/reader", {
+			"server.ts": 'export default "unrelated";',
+			"worker.ts": reader,
+		});
+		const { plugins } = await component2([a, b]);
+		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
+		holdRead(join(await realpath(polls), "kind.ts"));
+		try {
+			const loading = plugins.scripts("worker", context);
+			await reads.reached.promise;
+			await rm(join(dir, "worker.ts"));
+			await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+			const applying = plugins.apply(steps, context);
+			await vi.waitFor(() =>
+				expect(plugins.discovery.plugins.find(({ name }) => name === "@b/reader")?.facets.worker).toBeUndefined(),
+			);
+			reads.resume.resolve();
+			await Promise.all([loading, applying]);
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(plugins.current("worker")).toEqual([]);
+		expect(plugins.state.value.dirty).toEqual([]);
+		// No discovered facet reads polls now: its next edit rebuilds nothing else.
+		await writeFile(join(polls, "kind.ts"), title("VALUE_SECOND"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+		expect(plugins.state.value.dirty).toEqual(["@a/polls"]);
+		const built = await plugins.build(plugins.state.value.dirty, context);
+		expect(built.facets.map(({ plugin, facet }) => `${plugin}/${facet}`)).toEqual([]);
+		plugins.close();
+	});
+
 	it("rebuilds the readers of a plugin directory replaced in place (moved aside, another moved in)", async () => {
 		const a = await tempRoot();
 		const b = await tempRoot();

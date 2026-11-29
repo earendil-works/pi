@@ -102,6 +102,15 @@ export async function discoverPackage(dir: string, at: RootContext, context: Con
 /** Where a root's plugins are listed from, and what each records: its root's real path, requiredness, the kinds. */
 export type RootContext = { readonly root: string; readonly required: boolean; readonly kinds: readonly string[] };
 
+/** The facets `discovery` found, each as `plugin\u0000kind` (how builds of a facet are keyed). */
+export function facetKeys(discovery: Discovery): Set<string> {
+	const keys = new Set<string>();
+	for (const plugin of discovery.plugins) {
+		for (const kind of Object.keys(plugin.facets)) keys.add(`${plugin.name}\u0000${kind}`);
+	}
+	return keys;
+}
+
 /** Whether two records of one plugin name the same directory, layout and facet files (else its code moved). */
 export function sameFiles(before: Plugin, after: Plugin): boolean {
 	const files = (plugin: Plugin) => JSON.stringify(Object.entries(plugin.facets).sort());
