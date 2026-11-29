@@ -37,7 +37,14 @@ export function createCodemodeExtension(options: CodemodeExtensionOptions = {}):
 				models: options.models ?? true,
 				getToolNamespace: (name) => pi.getAllTools().find((tool) => tool.name === name)?.namespace,
 				getToolGuidelines: () =>
-					new Map(pi.getAllTools().map((tool) => [tool.name, tool.promptGuidelines ?? []] as const)),
+					new Map(
+						pi
+							.getAllTools()
+							.map(
+								(tool) =>
+									[tool.name, Array.isArray(tool.promptGuidelines) ? tool.promptGuidelines : []] as const,
+							),
+					),
 				getMode: () => options.mode ?? readMode(pi),
 				getInlineBudget: () => options.inlineBudget ?? readInlineBudget(pi),
 			}),

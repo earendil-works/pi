@@ -151,7 +151,11 @@ export function toCodemodeDeclaration(
 	tool: AgentTool<any>,
 	guidelines: readonly string[] = [],
 ): Omit<CodemodeTool, "execute"> {
-	const bullets = guidelines.flatMap((guideline) => (guideline.trim() ? [`- ${guideline.trim()}`] : []));
+	const bullets = Array.isArray(guidelines)
+		? guidelines.flatMap((guideline) =>
+				typeof guideline === "string" && guideline.trim() ? [`- ${guideline.trim()}`] : [],
+			)
+		: [];
 	return {
 		name: tool.name,
 		description: bullets.length > 0 ? `${tool.description.trim()}\n\n${bullets.join("\n")}` : tool.description,
