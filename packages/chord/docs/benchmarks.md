@@ -1824,14 +1824,22 @@ closure, iterators over empty follow lists, and per-hold and per-remote-object f
 `ConsumerFollows` field each, shared or made by the first follow; fresh members in a per-hold map, not a field per
 subscribed member).
 
-**Review round 3** (Fable's attribution copy of hot-paths' case 1, 200 sampled rounds, A = origin/main `741ea775c`,
-B = rw-1242 `9cd402cec`, A B A B in one `heavy.sh bench` run, peak 1-minute load 8.45; log
-`/tmp/rework/1242/bench-r3.log`): hold and release allocate A 43.5 and 43.7 KiB, B 43.6 and 43.6 KiB per object:
-equal (round 2's review measured +0.2 KiB, 43.5 against 43.7, before a bound entry made after no follow set lost its
-number and a plain member's snapshot went back to reading its value). Time A 36.8 and 35.6 µs, B 40.5 and 37.6 µs:
-B higher in both pairs of this run, within the spread A's own runs show across runs (35.6 to 47.9 µs in this
-section's runs); the per-function attribution shows no new allocation on the path, only inlining shifts (`message`
-against `#hold`, `attach` against `#bindRemote`, a derive's `start` against its `get value`).
+**Review rounds 3 and 4** (Fable's attribution copy of hot-paths' case 1, 200 sampled rounds). Round 3's review
+measured +0.22 KiB per hold and release: +112 B from `#ownSteps`' larger suspended frame (35 registers against
+main's 34) and about +100 B from the admission line's decision, followed for every admitted object. Both went: the
+steps only versions with followed members take moved to `#followedSteps` and the derive check to `#computeDerives`
+(`#ownSteps` has 32 registers), and an admission follows its decision only when it got a reference to a contract with
+followed members. Round 4's run (A = origin/main `741ea775c`, B = rw-1242 `1fc0e13d2`, ABBA twice in one
+`heavy.sh bench` run, peak 1-minute load 3.47; log `/tmp/rework/1242/bench-r4.log`):
+
+| | A | B |
+| --- | --- | --- |
+| hold and release, allocated per object | 43.4, 43.4, 43.5, 43.4 KiB (mean 43.43) | 43.5, 43.4, 43.3, 43.4 KiB (mean 43.40) |
+| hold and release, time | 37.6, 42.5, 42.1, 38.6 µs (mean 40.2) | 37.3, 40.1, 41.0, 36.9 µs (mean 38.8) |
+
+The measured remainder is none: B's allocation is A's within 0.1 KiB in every pair, and its time within A's spread.
+The per-function attribution shows no allocation of this item on the path, only inlining shifts (`message` against
+`#hold`, a derive's `start` against its `get value`).
 
 **The heap per held object** (`test/bench/hold-heap.ts`, as in "Hold memory"): +0 to +0.05 KiB per object, the
 follower count of every source (8 B, D135's one field per source) and one field per hold, remote object and reference
