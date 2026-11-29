@@ -3874,7 +3874,13 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   readers keep; removing it would change the API). A commit group's later steps read the group's changes laid over the
   rows before it, kept by the backend transaction (no undo). The window's progress is its own class (`store/window.ts`)
   beside `Read`. A window's keyed lookup has its limit in the statement's text and no order (a bound `LIMIT ?` cost
-  SQLite about 10 µs more a lookup).
+  SQLite about 10 µs more a lookup). Round 8 (review round 7): the keys an adopted splice took out are unfiled by
+  delta unless a view still kept has them (a group's later whole step had left them filed under a closed read); a host
+  data change chooses its reads inside its step, after its writes; a `more`'s request is the window's it is called on,
+  at the call (two calls at once share one load); within a splice the most rows that keep their order stay where they
+  stand (their own diffs, none when unchanged) and the rest are splices; a failed or switched list lets go of its
+  window's rows and query; what a read keeps is one interface (`Keeper`: `Ranged` for ranges and counts, `Window`);
+  the follow's two thresholds stay, measured (a keyed lookup costs what 3 to 6 rows of a run do).
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the
