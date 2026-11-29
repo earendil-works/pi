@@ -4168,7 +4168,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   its timestamp logic (the racy window's bounds, a stamp taken at registration but read at the build's start, stamps
   committed before their marks, a revert never cleared, unverified entries committed); each fix added state. Taken:
   (C) (D172): correct by construction and less code; an apply is a person's action that already builds (3 to 100 ms
-  per plugin), and its cost is stated (the page's 251 base files and 20 plugins about 9 ms, 3,000 files about 73 ms;
+  per plugin), and its cost is stated (the page's 251 base files and 20 plugins about 8 ms, 3,000 files about 63 ms;
   `benchmarks.md`). Reversible to (B) should that cost matter. What is tracked: each file a build used (with each
   reader's hash: every facet that read it; a discovery's `package.json` with the hash of the bytes discovery parsed),
   the recorded base files (each record's hash), and the directories of the watched trees with their entries (a link
@@ -4214,6 +4214,14 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   its comparison; a directory's identity is its inode and birth time (an inode reused at once by a directory made again
   is another directory); files are hashed in 64 KiB steps, so a large asset never holds the event loop for its whole
   hash.
+  **Further structural cases** (main session, from review round 6): a listing records its entries' kind, so a file
+  replaced by a directory of the same name is a changed entry and its new subtree is listed; a directory is never
+  listed through a link (a link where a tracked directory was is that directory gone, its subtree unwatched); a
+  directory gone before the sweep could list it is left out of its parent's committed listing (option (b), taken over a
+  tombstone held for it: nothing is kept, and one made there later is new); a change of any held `package.json` that is
+  not a plugin's own asks for discovery, also one a root links to outside it; a listing starts no step once its context
+  ended; a read short of its buffer is a file's end (one read for a small file); a tree's own hold of a directory keeps
+  what another tree's walk saw of it.
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view
