@@ -72,6 +72,8 @@ const Store = local("app.rows", {
 		write: method(arr(obj({ put: Row }))),
 		touch: method(obj({ id: int(), at: int() })),
 		drop: method(int()),
+		// One transaction: a row deleted and another put.
+		replace: method(obj({ drop: int(), put: Row })),
 		clear: method(str()),
 	},
 });
@@ -180,6 +182,13 @@ function serveStore(h: FacetHost, direction: "asc" | "desc" = "desc", probe: Sto
 			},
 			drop: async (id, ctx) => {
 				await self.tx(async (tx) => tx.delete(table, { id }), ctx);
+				return null;
+			},
+			replace: async ({ drop, put }, ctx) => {
+				await self.tx(async (tx) => {
+					tx.delete(table, { id: drop });
+					tx.put(table, put);
+				}, ctx);
 				return null;
 			},
 			clear: async (group, ctx) => {
@@ -2053,5 +2062,71 @@ describe("host data", () => {
 			await parts.return?.(undefined);
 			await close();
 		}
+	});
+});
+
+describe("the frame of a followed commit", () => {
+	/** The ops of the frames `screen`'s list sends while `write` runs. */
+	async function framed(screen: Awaited<ReturnType<typeof hosted>>["screen"], write: () => Promise<unknown>) {
+		const source = resolveWatchable(screen.list) as Source;
+		const calls: WatchCall<JsonValue>[] = [];
+		const subscriber: Subscriber = { advance: (call) => void calls.push(call), end() {}, endAfterDelivery() {} };
+		source.subscribe(subscriber);
+		try {
+			await write();
+			await delivered();
+		} finally {
+			source.unsubscribe(subscriber);
+		}
+		return calls.map((call) => (call.kind === "value" ? call.ops : call.kind));
+	}
+	const put = (id: number, touched: number) => ({ put: { id, group: "a", touched } });
+
+	// Round 7 (Astra M4): adjacent rows replaced where they stand made one splice of several rows out and in, sent as a
+	// splice of whole rows: also when nothing changed in them, and as whole rows where two fields changed.
+	it("sends nothing for rows written again unchanged next to each other", async () => {
+		const { rows, screen, close } = await hosted(4, 6);
+		const before = screen.list.value;
+		expect(await framed(screen, () => rows.write([put(5, 5), put(4, 4)], context))).toEqual([]);
+		expect(screen.list.value).toEqual(before);
+		await close();
+	});
+
+	it("sends each field edit of rows replaced where they stand next to each other at its row", async () => {
+		const { rows, screen, close } = await hosted(4, 0);
+		await rows.write([put(3, 30), put(2, 20), put(1, 10)], context);
+		expect(await framed(screen, () => rows.write([put(3, 31), put(2, 21)], context))).toEqual([
+			[
+				["s", ["rows", 0, "touched"], 31],
+				["s", ["rows", 1, "touched"], 21],
+			],
+		]);
+		await close();
+	});
+
+	// Round 7 (Fable): a row put where another went out in one transaction was sent as a field diff of the other row.
+	it("sends a row put where a row of another key went out as a splice, not as the other row's diff", async () => {
+		const { rows, screen, close } = await hosted(4, 0);
+		await rows.write([put(3, 30), put(2, 20), put(1, 10)], context);
+		const frames = await framed(screen, () =>
+			rows.replace({ drop: 2, put: { id: 7, group: "a", touched: 20 } }, context),
+		);
+		expect(frames).toEqual([[["p", ["rows"], 1, 1, [{ id: 7, touched: 20 }]]]]);
+		expect(ids(screen.list.value)).toEqual([3, 7, 1]);
+		await close();
+	});
+
+	it("sends a row moved within the rows a splice spans as one out and one in, and the rows next to it as edits", async () => {
+		const { rows, screen, close } = await hosted(4, 0);
+		await rows.write([put(4, 40), put(3, 30), put(2, 20), put(1, 10)], context);
+		// One transaction: 3 edited where it stands, 2 moved in front of 3 (one splice spans rows 3 and 2).
+		const frames = await framed(screen, () => rows.write([put(3, 31), put(2, 35)], context));
+		expect(ids(screen.list.value)).toEqual([4, 2, 3, 1]);
+		const replayed = frames.reduce<JsonValue>((value, ops) => applyImmutable(value, ops as never), {
+			rows: [40, 30, 20, 10].map((touched, at) => ({ id: 4 - at, touched })),
+			moreAfter: false,
+		});
+		expect(replayed).toEqual(screen.list.value);
+		await close();
 	});
 });

@@ -127,6 +127,23 @@ describe("decoded rows changed by splices (D61)", () => {
 		expect(decoded).toEqual(["1"]);
 	});
 
+	// Round 7 (Opus S2): nothing pinned that a row taken out leaves the rows by key; a followed list with churn never
+	// decodes whole, so every row that ever left would stay kept.
+	it("let go of the rows they take out", () => {
+		const { target, decoded } = counting();
+		const rows = new DecodedRows();
+		const stored = [
+			{ id: "1", title: "a" },
+			{ id: "2", title: "b" },
+		];
+		rows.decode(stored, target, context);
+		rows.spliced([{ at: 1, removed: [stored[1]!], inserted: [], ids: undefined }], target, context);
+		decoded.length = 0;
+		// Row 2 is no longer known: put in again, it is decoded again.
+		rows.spliced([{ at: 1, removed: [], inserted: [{ id: "2", title: "b" }], ids: undefined }], target, context);
+		expect(decoded).toEqual(["2"]);
+	});
+
 	it("change nothing when a row put in cannot be decoded", () => {
 		const rows = new DecodedRows();
 		const target: LiveTarget = {

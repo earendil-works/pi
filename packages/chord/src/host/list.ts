@@ -5,14 +5,14 @@
 // moves the end `first` rows on. The object keeps the end across its attempts.
 
 import { awaitWithContext, type Context } from "../context/index.ts";
-import { diffRevisions, type NonEmptyPath, type Op } from "../delta/index.ts";
+import { diffRevisions, type Op, opAt } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { type FramedOwner, FramedSource } from "../state/internal.ts";
 import { DecodedRows } from "../store/decoded-rows.ts";
 import type { ReadSite } from "../store/open-query.ts";
-import type { StoredRead } from "../store/read-plan.ts";
+import { identity, type StoredRead } from "../store/read-plan.ts";
 import type { WindowChange } from "../store/window.ts";
-import { spliced } from "../store/window-rows.ts";
+import { spliced, type WindowSplice } from "../store/window-rows.ts";
 import { type KeptEnd, ListRequests, readKeyOf, sameRead } from "./list-requests.ts";
 import { ListWindow } from "./list-window.ts";
 import type { NamedQueryHandle, NamedTarget } from "./named-query.ts";
@@ -233,18 +233,21 @@ export class List extends FramedSource implements Reading {
 		const { splices } = change;
 		const inserted = this.#rows.spliced(splices, window.target, window.context);
 		const before = shown.value.rows;
+		const key = window.target.spec.query.table.key;
 		const ops: Op[] = [];
 		let shift = 0;
 		for (let at = 0; at < splices.length; at++) {
-			const { at: place, removed } = splices[at]!;
+			const splice = splices[at]!;
 			const put = inserted[at]!;
-			const index = place + shift;
-			if (removed.length === 1 && put.length === 1) {
-				// A row replaced where it stands: only what changed in it, nothing when it decodes to the same row.
-				if (before[place] !== put[0])
-					for (const op of diffRevisions(before[place]!, put[0]!)) ops.push(under(["rows", index], op));
-			} else ops.push(["p", ["rows"], index, removed.length, put]);
-			shift += put.length - removed.length;
+			spliceOps(
+				splice,
+				before.slice(splice.at, splice.at + splice.removed.length),
+				put,
+				key,
+				splice.at + shift,
+				ops,
+			);
+			shift += put.length - splice.removed.length;
 		}
 		if (moreAfter !== shown.value.moreAfter) ops.push(["s", ["moreAfter"], moreAfter]);
 		return { value: { rows: spliced(before, splices, (at) => inserted[at]!), moreAfter }, ops };
@@ -258,22 +261,46 @@ export class List extends FramedSource implements Reading {
 	}
 }
 
-/** `op`, made on a row, as the op on that row at `path` of the list's value. */
-function under(path: NonEmptyPath, op: Op): Op {
-	switch (op[0]) {
-		case "r":
-			return ["s", path, op[1]];
-		case "s":
-			return ["s", [...path, ...op[1]], op[2]];
-		case "d":
-			return ["d", [...path, ...op[1]]];
-		case "a":
-			return ["a", [...path, ...op[1]], op[2]];
-		case "t":
-			return ["t", [...path, ...op[1]], op[2]];
-		case "p":
-			return ["p", [...path, ...op[1]], op[2], op[3], op[4]];
-		case "m":
-			return ["m", [...path, ...op[1]], op[2]];
+/**
+ * The ops of one splice of a list's rows at `index` of its value (`out`: the value's rows it takes out, `put`: the rows
+ * it puts in, decoded). A row put in where the row of its key went out is replaced where it stands: its own diff at
+ * `["rows", i]`, none when it decodes to the same row. The other rows taken out and put in are splices, the ones next to
+ * each other in one op. Taken out and put in are in the list's order: a row that leaves and comes back later in the
+ * splice (it moved within it) is taken out, and the rows before its new place are put in, before it comes back.
+ */
+function spliceOps(
+	splice: WindowSplice,
+	out: readonly JsonValue[],
+	put: readonly JsonValue[],
+	key: readonly string[],
+	index: number,
+	ops: Op[],
+): void {
+	const { removed, inserted, ids } = splice;
+	const idOf = (at: number) => (ids === undefined ? identity(key, inserted[at]!) : ids[at]);
+	// The keys of the rows still to put in: a row taken out whose key is among them comes back further on.
+	const coming = new Set(inserted.map((_, at) => idOf(at)));
+	let pending: { at: number; removed: number; rows: JsonValue[] } | undefined;
+	let [o, i, at] = [0, 0, index];
+	while (o < removed.length || i < inserted.length) {
+		const leaving = o < removed.length ? identity(key, removed[o]!) : undefined;
+		if (i < inserted.length && leaving !== undefined && leaving === idOf(i)) {
+			if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
+			pending = undefined;
+			if (out[o] !== put[i]) for (const op of diffRevisions(out[o]!, put[i]!)) ops.push(opAt(["rows", at], op));
+			coming.delete(leaving);
+			[o, i, at] = [o + 1, i + 1, at + 1];
+			continue;
+		}
+		pending ??= { at, removed: 0, rows: [] };
+		if (leaving !== undefined && !coming.has(leaving)) {
+			pending.removed++;
+			o++;
+		} else {
+			coming.delete(idOf(i));
+			pending.rows.push(put[i]!);
+			[i, at] = [i + 1, at + 1];
+		}
 	}
+	if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
 }

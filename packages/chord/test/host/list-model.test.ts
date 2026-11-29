@@ -257,12 +257,20 @@ async function world(first: number, seedRows: number, found: Found) {
 		if (list.length < 3) list.push(`${label}: ${detail}`);
 		else if (list.length === 3) list.push("…");
 	};
-	// What a watcher keeps: its first value with every frame's ops applied. A run that spliced the rows sends its
-	// splices' ops (D61), never a diff of the whole value: each frame's ops must make the frame's value of the last.
-	let replica: unknown;
-	(await screen.list.watch(context)).start(async (call) => {
+	// What a watcher keeps: the value it acquired with every frame's ops applied. A run that spliced the rows sends its
+	// splices' ops (D61), never a diff of the whole value: each frame's ops must make the frame's value of the last, and
+	// once settled the replica is the list's value (a listener that stopped, or ops that throw, fail the seed).
+	const watch = await screen.list.watch(context);
+	let replica: unknown = watch.value;
+	watch.start(async (call) => {
 		if (call.kind !== "value") return;
-		replica = applyImmutable(replica, call.ops);
+		try {
+			replica = applyImmutable(replica, call.ops);
+		} catch (error) {
+			fail("frame.ops", probe.label, `ops ${JSON.stringify(call.ops).slice(0, 300)} threw ${String(error)}`);
+			replica = call.value;
+			return;
+		}
 		if (!isDeepStrictEqual(replica, call.value)) {
 			fail("frame.ops", probe.label, `ops ${JSON.stringify(call.ops).slice(0, 300)}`);
 			replica = call.value;
@@ -316,6 +324,11 @@ async function world(first: number, seedRows: number, found: Found) {
 			else if (!before.moreAfter && lost.length > 0) fail(`${kind}.open.lost${burst}`, label, detail);
 			else if (!before.moreAfter && (missing.length > 0 || now.moreAfter))
 				fail(`${kind}.open.closed${burst}`, label, detail);
+		}
+		// Settled, the watcher's replica is the value.
+		if (kind === "settled" && !isDeepStrictEqual(replica, now)) {
+			fail("settled.replica", label, `replica ${JSON.stringify(replica).slice(0, 200)}`);
+			replica = now;
 		}
 		// The model, exactly.
 		if (!sameRows(now.rows, model.rows) || now.moreAfter !== model.moreAfter) {
