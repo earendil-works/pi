@@ -78,7 +78,10 @@ type Mount = {
 	readonly records: Map<string, BlockedSubject>;
 };
 
-/** Where an observer's release finds its observer: none until it is registered (a release before that drops nothing). */
+/**
+ * Where an observer's release finds its observer: none until it is registered (a release before that drops
+ * nothing).
+ */
 type ObserverSlot = { observer: Observer<TaskGraph> | undefined };
 
 /** What the graph asks the scheduler: a task's blocked reason, and when reasons may change without a commit. */
@@ -127,6 +130,8 @@ export class TaskGraphView {
 	 * governs only the attachment.
 	 */
 	async observe(observer: Observer<TaskGraph>, context: Context): Promise<Observation<TaskGraph>> {
+		// The first revision comes back from `#attach`, never captured here: every closure made in this scope (the guard's
+		// report, `create`) keeps the scope for the observer's life, and with it a captured revision (ERNDL-1289).
 		const attached = await this.#attach(
 			(_value, release) => guardObserver(observer, release, (error) => this.#session.report(error)),
 			context,
@@ -182,8 +187,8 @@ export class TaskGraphView {
 
 	/**
 	 * The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Made here,
-	 * not in `#attach`: a closure there would keep that scope, and through it the attachment's context and `create`,
-	 * whose caller's scope holds the first revision, for as long as the observer stays (ERNDL-1289).
+	 * not in `#attach`: a closure there would keep `#attach`'s scope for the observer's life, with the attachment's
+	 * context and `create` (ERNDL-1289).
 	 */
 	#release(mount: Mount, slot: ObserverSlot): () => void {
 		return () => {

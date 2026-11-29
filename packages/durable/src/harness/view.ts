@@ -87,8 +87,8 @@ const SCAN_PAGE_SIZE = 256;
 
 /**
  * One observer of a mount and its window: the bounds and the revision it was last given, from which the next one is
- * derived (its entries and `before`: a publication's splices are positions in it). Replaced at each revision, so the
- * mount keeps no earlier one.
+ * derived (its entries and `before`: a publication's splices are positions in it). Its `value` is replaced at each
+ * revision, so the mount keeps no earlier one.
  */
 type Windowed = {
 	readonly min: number;
@@ -97,7 +97,10 @@ type Windowed = {
 	readonly observer: ViewObserver;
 };
 
-/** Where an observer's release finds its `Windowed`: none until it is registered (a release before that drops nothing). */
+/**
+ * Where an observer's release finds its `Windowed`: none until it is registered (a release before that drops
+ * nothing).
+ */
 type WindowSlot = { windowed: Windowed | undefined };
 
 /**
@@ -185,6 +188,8 @@ export class ConversationViews {
 		context: Context,
 		window?: ConversationWindow,
 	): Promise<Observation<ConversationView>> {
+		// The first revision comes back from `attach`, never captured here: every closure made in this scope (the guard's
+		// report, `create`) keeps the scope for the observer's life, and with it a captured revision (ERNDL-1289).
 		const attached = await this.attach(
 			id,
 			window,
@@ -223,7 +228,9 @@ export class ConversationViews {
 	/**
 	 * Register an observer created from its window's first revision, atomically on the Session line: it sees every later
 	 * publication and nothing earlier. `release` drops it, and the mount with its last observer. Resolves with the
-	 * observer, its release as `detach`, and that first revision, which the mount stops keeping at the next one.
+	 * observer, its release as `detach`, and that first revision, which the mount stops keeping at the next one. The
+	 * mount is looked up after the window's read: one its last observer let go of meanwhile missed the publications
+	 * since, so it is hydrated again rather than put back stale.
 	 */
 	async attach<O extends ViewObserver>(
 		id: ConversationId,
@@ -233,8 +240,9 @@ export class ConversationViews {
 	): Promise<{ observer: O; detach: () => void; value: ConversationView }> {
 		const bounds = resolveWindow(window);
 		return this.#session.readOnLine(async (storage) => {
-			const mount = this.#mounts.get(id) ?? (await this.#build(storage, id, context));
 			const { entries, before } = await loadWindow(storage, id, bounds, context);
+			// No await between this lookup and the registration below: a mount found here is the one publications advance.
+			const mount = this.#mounts.get(id) ?? (await this.#build(storage, id, context));
 			const value = view(mount.conversation, entries, before, mount.docs);
 			const slot: WindowSlot = { windowed: undefined };
 			const detach = this.#release(id, mount, slot);
@@ -251,8 +259,8 @@ export class ConversationViews {
 
 	/**
 	 * The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Made here,
-	 * not in `attach`: a closure there would keep that scope, and through it the attachment's context and `create`,
-	 * whose caller's scope holds the first revision, for as long as the observer stays (ERNDL-1289).
+	 * not in `attach`: a closure there would keep `attach`'s scope for the observer's life, with the attachment's
+	 * context and `create` (ERNDL-1289).
 	 */
 	#release(id: ConversationId, mount: Mount, slot: WindowSlot): () => void {
 		return () => {
