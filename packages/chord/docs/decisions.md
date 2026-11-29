@@ -4218,9 +4218,11 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   a turn waits for a recovered start's `started`, and for a child's `started` while its start has not recorded its
   set, both within the start timer; before `ready` the start message's builds decide (a script at its digest, a failed
   build the same build object, so a new failing build is a change); after `ready`, what the worker said, where a
-  failed build ships every time. A failure whose start is still in flight belongs to that start (a failed address
-  starts nothing else): the rollout recovers it once that start settled, in a reaction registered after the route's own
-  await of the start, which settles the rejection with no await before it, so the recovery resolves anew. The crossing of
+  failed build ships every time; a starting child keeps only its start set's digests and failed builds (identity),
+  never the builds' sources. A failure while the route's resolve of the address still unwinds (the start that recorded
+  it, or a new hold's resolve the failed address rejected at once, review round 3) is recovered once that resolve's
+  promise settled, in a reaction registered after the route's own await of it (`createWorkers` passes it unwrapped),
+  which settles the rejection with no await before it, so the recovery resolves anew. The crossing of
   errors and reports is exported from `workers/child` (the same functions, not copies) for an app's own runner.
   Options weighed: keeping `shipped` as a fast path beside `runs` (two sources of the same fact); rejecting `ready` at
   the link's loss (the start's error lost); waiting for a starting worker's `ready` (unbounded once it connected), a

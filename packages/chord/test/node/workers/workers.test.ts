@@ -1370,6 +1370,37 @@ describe("a start a rollout recovers loads that rollout's set; later rollouts sh
 	// unwound joined that start and cleared the failure; the route ignored the recovery and the held address was lost.
 	// It also pins that the route settles a rejected resolve with no await before it (the rollout's recovery is
 	// registered behind it).
+	// ERNDL-1296 round 3 (Astra; D164): a new hold of the failed address made the route resolve it, the component
+	// rejected that at once (no start), and a rollout in the same tick recovered while the rejection unwound: the route
+	// ignored the recovery, the failure was cleared and the held address lost. Pins the route's order too.
+	it("a rollout recovers the held address when a new hold of it arrives in the same tick", async () => {
+		let attempts = 0;
+		const { server, workers, plugins, label } = await fleet({
+			start: async () => {
+				attempts++;
+				if (attempts === 1) throw new Error("the first start fails");
+				return {};
+			},
+		});
+		const held = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		await label("fixed");
+		await until(() => plugins.state.value.dirty.includes("@test/notes"));
+		const built = await plugins.build(["@test/notes"], context);
+		const applying = plugins.rollout([workers.step("recover")], built, context);
+		const control = server.hold(Control, { id: "S1" }, context);
+		const result = await applying;
+		await until(() => held.state.value.kind === "live");
+		expect({
+			hosts: outcomes(result),
+			attempts,
+			state: stateOf(workers.state.value, "S1")?.status,
+			dirty: plugins.state.value.dirty,
+		}).toEqual({ hosts: [["session|S1", []]], attempts: 2, state: "running", dirty: [] });
+		control.release();
+		held.release();
+	});
+
 	it("a rollout started by the published failure recovers the held address with a new start once the failing one settled", async () => {
 		let attempts = 0;
 		const { server, workers, plugins } = await fleet({
@@ -1435,6 +1466,23 @@ describe("a start a rollout recovers loads that rollout's set; later rollouts sh
 describe("GC", () => {
 	// Real forks are costly (100 took the suite from 103 s to 700 s on one CPU at 1,000): 100 here; the 1,000 failed and
 	// retried addresses below cover the per-address records and suspensions at scale.
+	// ERNDL-1296 round 3 (Fable, Astra): a starting worker kept its start message's whole builds (sources included)
+	// until `ready`; it keeps only their digests and failed builds.
+	it("a build a rollout replaced is collectable while a worker that started with it is still starting", async () => {
+		const { server, workers, plugins, behaviours, label } = await fleet();
+		const replaced = new WeakRef(plugins.current("worker")![0]!.built);
+		behaviours.set("S1", { hang: true });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.incarnation !== undefined);
+		await label("v2");
+		const built = await plugins.build(["@test/notes"], context);
+		// The reload waits for a `ready` that never comes: the deadline ends the wait.
+		await plugins.rollout([workers.step("v2")], built, withAbortSignal(AbortSignal.timeout(100), context));
+		expect(plugins.current("worker")![0]!.built).toBe(built.facets[0]);
+		await expectCollected(replaced);
+		notes.release();
+	});
+
 	it("100 addresses started and stopped leave no state, no record, no suspension (Astra, Sol)", async () => {
 		const refs: WeakRef<object>[] = [];
 		const { server, workers } = await fleet({

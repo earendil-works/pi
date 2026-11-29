@@ -202,6 +202,7 @@ export function createWorkers<P extends Principal, N extends string, Q extends P
 			},
 			// The address is the route's, of `Kind` (the component works on any kind's); the principal is
 			// `options.principal`'s, a `P`.
+			// The component's own promise, unwrapped: its recovery relies on the route awaiting exactly it (`#recoverAfter`).
 			resolve: (address, routing) =>
 				component.resolve(address as unknown as Address<HostKind>, routing) as Promise<Resolved<P>>,
 			...(options.admit === undefined ? {} : { admit: options.admit }),
@@ -285,14 +286,17 @@ type Starting = {
 
 /**
  * What a child runs: `reading` from its fork until its start read its set (the read may hold an older set than a
- * rollout's in flight); then `starting`, its start message's builds by plugin (D144: a rollout decides a starting worker
- * from them, never waiting for `ready`); from `ready` on `said`, what it last said (`ready`, `reloaded`,
- * `reload_failed`).
+ * rollout's in flight); then `starting`, its start message's set as a decision reads it: each script's digest by plugin
+ * and each failed build (by identity), never the builds' sources (D144: a rollout decides a starting worker from it,
+ * never waiting for `ready`); from `ready` on `said`, what it last said (`ready`, `reloaded`, `reload_failed`).
  */
 type ChildRuns =
 	| { readonly kind: "reading" }
-	| { readonly kind: "starting"; readonly builds: ReadonlyMap<string, BuiltFacet> }
+	| { readonly kind: "starting"; readonly digests: Runs; readonly failed: ReadonlySet<FailedBuild> }
 	| { readonly kind: "said"; readonly runs: Runs };
+
+/** A plugin's build that failed (no digest: compared by identity). */
+type FailedBuild = Extract<BuiltFacet, { readonly kind: "failed" }>;
 
 /** A forked child's runs until its start read its set. */
 const READING: ChildRuns = { kind: "reading" };
@@ -312,6 +316,11 @@ type Routed = {
 	starting: Starting | undefined;
 	/** Set only while a rollout recovers it (`RouteHandle.recover`): the set the start that recovery queues loads. */
 	recovering: readonly PluginScript[] | undefined;
+	/**
+	 * The promise the route awaits for its running resolve (a start's, or the rejection of a failed address), until it
+	 * settled: the route ignores a recovery meanwhile.
+	 */
+	resolving: Promise<Resolved<Principal>> | undefined;
 	/** When it last recovered from a lost link (`#recovers`). */
 	recovered: number | undefined;
 };
@@ -428,7 +437,7 @@ class WorkersComponent implements Workers<HostKind> {
 			this.#closeWith(routing);
 		}
 		const routed = this.#routed(address);
-		if (routed.failure !== undefined) return Promise.reject(uncrossed(routed.failure.error));
+		if (routed.failure !== undefined) return this.#resolving(routed, Promise.reject(uncrossed(routed.failure.error)));
 		if (this.#closing.signal.aborted) return Promise.reject(closed());
 		// The queued start runs after this assignment: it reads its own record.
 		const starting: Starting = {
@@ -443,7 +452,20 @@ class WorkersComponent implements Workers<HostKind> {
 			() => this.#settled(routed, starting),
 			() => this.#settled(routed, starting),
 		);
-		return starting.started;
+		return this.#resolving(routed, starting.started);
+	}
+
+	/**
+	 * `resolved`, the promise the route awaits for `routed` (a start's, or a failed address's rejection), kept as
+	 * `routed.resolving` until it settled: a recovery waits for it (`#recoverAfter`).
+	 */
+	#resolving(routed: Routed, resolved: Promise<Resolved<Principal>>): Promise<Resolved<Principal>> {
+		routed.resolving = resolved;
+		const settled = (): void => {
+			if (routed.resolving === resolved) routed.resolving = undefined;
+		};
+		void resolved.then(settled, settled);
+		return resolved;
 	}
 
 	async stop(address: Address<HostKind>, context: Context): Promise<void> {
@@ -514,6 +536,7 @@ class WorkersComponent implements Workers<HostKind> {
 				failure: undefined,
 				starting: undefined,
 				recovering: undefined,
+				resolving: undefined,
 				recovered: undefined,
 			};
 			this.#addresses.set(address.key, routed);
@@ -627,7 +650,7 @@ class WorkersComponent implements Workers<HostKind> {
 		const context = withAbortSignal(signal, routing);
 		try {
 			const scripts = starting.scripts ?? (await this.#options.plugins.scripts(this.#options.kind, context));
-			child.runs = { kind: "starting", builds: buildsOf(scripts) };
+			child.runs = startingOf(scripts);
 			const lock = this.#options.lock(address);
 			// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails
 			// its successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one
@@ -947,8 +970,8 @@ class WorkersComponent implements Workers<HostKind> {
 	/**
 	 * The rollout step (§4): the set as this rollout applied it, read now (before another rollout changes it); the
 	 * failures recorded before it cleared and the held ones recovered (`RouteHandle.recover`: a stopped address stays
-	 * suspended; listed once ready or failed, its start loading this rollout's set), a failure whose start still unwinds
-	 * once that start settled; the set shipped, in parallel, to every other worker that does not run it, decided at its
+	 * suspended; listed once ready or failed, its start loading this rollout's set), a failure whose resolve still unwinds
+	 * once that resolve settled; the set shipped, in parallel, to every other worker that does not run it, decided at its
 	 * address's turn, reserved now (listed only when shipped). `context`'s abort ends only this wait: the entries still
 	 * waiting are listed with its error.
 	 */
@@ -961,11 +984,11 @@ class WorkersComponent implements Workers<HostKind> {
 			if (routed.failure === undefined) continue;
 			recovered.add(routed);
 			const host = routed.address.key;
-			// A failure with a start in flight is that start's (a failed address starts nothing else): it still unwinds,
-			// and the route ignores a recovery until it settled the start's rejection.
-			const failing = routed.starting;
+			// A resolve still unwinds (the start that recorded the failure, or a new hold's rejection of the failed address):
+			// the route ignores a recovery until it settled that rejection.
+			const resolving = routed.resolving;
 			const entry =
-				failing === undefined ? this.#recover(routed, scripts) : this.#recoverAfter(routed, failing, scripts);
+				resolving === undefined ? this.#recover(routed, scripts) : this.#recoverAfter(routed, resolving, scripts);
 			if (entry !== undefined) entries.push({ host, entry });
 		}
 		for (const routed of this.#addresses.values()) {
@@ -995,14 +1018,15 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * `#recover` once `failing`, the start whose failure `routed` records, settled; a turn of its own when another
-	 * rollout recovered it meanwhile. The callbacks are registered on `started` after the route's own wait for it (its
-	 * resolve's `await`): the route settles the rejection in that reaction, with no await before it, so they run once
-	 * its `recover` resolves again (a test pins it).
+	 * `#recover` once `resolving`, the promise the route awaits for `routed`'s running resolve, settled; a turn of its
+	 * own when another rollout recovered it meanwhile. The callbacks are registered on that promise after the route's own
+	 * wait for it (its resolve's `await` of the very promise `resolve` returned: `createWorkers` passes it through
+	 * unwrapped): the route settles the rejection in that reaction, with no await before it, so they run once its
+	 * `recover` resolves again (tests pin it).
 	 */
 	#recoverAfter(
 		routed: Routed,
-		failing: Starting,
+		resolving: Promise<Resolved<Principal>>,
 		scripts: readonly PluginScript[],
 	): Promise<RolloutHost | undefined> {
 		const settled = (): Promise<RolloutHost | undefined> | undefined => {
@@ -1010,7 +1034,7 @@ class WorkersComponent implements Workers<HostKind> {
 			const target = targetOf(routed);
 			return target === undefined ? undefined : this.#turn(routed, target, scripts);
 		};
-		return failing.started.then(settled, settled);
+		return resolving.then(settled, settled);
 	}
 
 	/** A retried address's entry: its start's load report once ready, or its error. */
@@ -1042,8 +1066,8 @@ class WorkersComponent implements Workers<HostKind> {
 	 * not recorded its start's set until `started` (the read may hold an older set), both within the start timer (D151).
 	 * Decided from what the child runs (`ChildRuns`): from `ready` on what it said, so a set it runs only in part (a
 	 * plugin that failed at a reload, or at its start) ships again, and a failed build ships every time; before `ready`
-	 * its start message's builds, never waiting for `ready` (D144), so an unchanged set ships nothing, a failed build
-	 * of it too.
+	 * its start message's set (digests, failed builds), never waiting for `ready` (D144), so an unchanged set ships
+	 * nothing, a failed build of it too.
 	 */
 	async #decide(host: string, target: Target, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
 		let child: Child;
@@ -1139,30 +1163,37 @@ function publicExit({ code, signal }: Exit, child: Child): CrossedError {
 	return { message: `worker exited (${signal ?? `code ${code}`})`, code: "unavailable" };
 }
 
-/** A start message's builds by plugin name. */
-function buildsOf(scripts: readonly PluginScript[]): Map<string, BuiltFacet> {
-	return new Map(scripts.map(({ plugin, built }) => [plugin.name, built]));
-}
-
-/** Whether a child that runs `runs` runs exactly `scripts` (a child still reading its set is never taken to). */
-function runsSet(runs: ChildRuns, scripts: readonly PluginScript[]): boolean {
-	if (runs.kind === "said") return runsAll(runs.runs, scripts);
-	return runs.kind === "starting" && sameBuilds(runs.builds, scripts);
+/** What a child started with `scripts` runs as a decision reads it: the scripts' digests, the failed builds. */
+function startingOf(scripts: readonly PluginScript[]): ChildRuns {
+	const digests = new Map<string, string>();
+	const failed = new Set<FailedBuild>();
+	for (const { plugin, built } of scripts) {
+		if (built.kind === "script") digests.set(plugin.name, built.digest);
+		else failed.add(built);
+	}
+	return { kind: "starting", digests, failed };
 }
 
 /**
- * Whether a start message's `builds` are `scripts`: the same plugins, each script at its digest, each failed build
- * the same build (an unchanged plugin keeps its build in the plugins component's set; a new failing build is a change).
+ * Whether a child that runs `runs` runs exactly `scripts`; a child still reading its set runs nothing (unreachable from
+ * `#decide`, which waits for its `started` first).
  */
-function sameBuilds(builds: ReadonlyMap<string, BuiltFacet>, scripts: readonly PluginScript[]): boolean {
+function runsSet(runs: ChildRuns, scripts: readonly PluginScript[]): boolean {
+	if (runs.kind === "said") return runsAll(runs.runs, scripts);
+	return runs.kind === "starting" && sameStart(runs.digests, runs.failed, scripts);
+}
+
+/**
+ * Whether a start message's set (its scripts' `digests`, its `failed` builds) is `scripts`: the same plugins, each
+ * script at its digest, each failed build the same build (an unchanged plugin keeps its build in the plugins
+ * component's set; a new failing build is a change).
+ */
+function sameStart(digests: Runs, failed: ReadonlySet<FailedBuild>, scripts: readonly PluginScript[]): boolean {
 	return (
-		builds.size === scripts.length &&
-		scripts.every(({ plugin, built }) => {
-			const started = builds.get(plugin.name);
-			return built.kind === "script"
-				? started?.kind === "script" && started.digest === built.digest
-				: started === built;
-		})
+		digests.size + failed.size === scripts.length &&
+		scripts.every(({ plugin, built }) =>
+			built.kind === "script" ? digests.get(plugin.name) === built.digest : failed.has(built),
+		)
 	);
 }
 

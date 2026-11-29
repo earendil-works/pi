@@ -3443,9 +3443,10 @@ draining old holder without polling).
   also when the server dropped the link before `ready`. A start a rollout recovers loads that rollout's set, so its
   entry reports that load (D150); a later rollout that finds it before its fork takes its turn at once and decides
   once the start started, from its start message (the start timer bounds the wait); any other start before its fork
-  is not listed, since it has not read its set yet and reads the newest when it forks. A failure whose start still
-  unwinds (published before the route settled that start's rejection) is recovered once that start settled, with a
-  new start, never joined (D164).
+  is not listed, since it has not read its set yet and reads the newest when it forks. A failure while the route's
+  resolve of the address still unwinds (the start that recorded it, or a new hold's resolve the failed address
+  rejected at once) is recovered once that resolve settled, with a new start, never joined (D164). Before `ready` a
+  starting worker keeps only its start set's digests and failed builds, never the builds' sources.
 
 ### The app kit (`chord/app`; slice 13)
 

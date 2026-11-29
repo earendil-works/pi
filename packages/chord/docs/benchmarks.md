@@ -1884,8 +1884,9 @@ log `/tmp/rework/1296/bench/ab-2083ace05.log`.
   the IPC channel delivered them. It does not grow with rollouts, by construction: each `ready`, `reloaded` and
   `reload_failed` replaces it. The comparison above is after rollouts, where main kept one key string shared by every
   worker (that rollout's); a worker started after the last rollout kept its own key on main (about 1.5 KB at 20
-  plugins), so such a worker costs about +1.5 KiB over main. Before its `ready` a starting worker holds the map of its
-  start message's set (D144), built from the server's own strings.
+  plugins), so such a worker costs about +1.5 KiB over main. Before its `ready` a starting worker holds what a decision
+  reads of its start message's set (D144): its scripts' digests (the server's own strings) and its failed builds by
+  identity, never the builds' sources (review round 3).
 
 **Message sizes**, V8-serialized as the IPC channel sends them, computed by the bench from its own shipped scripts
 (their real names and digests: `ready` lists every plugin added, `reloaded` one changed). Both sides compute the same
