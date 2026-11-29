@@ -4131,13 +4131,25 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   them). Its readers read the owner's declaration (`Attempt.queryMember` resolves through every facade to the
   owner's `OwnQuery`): its argument check, builder, mapping, paging and plan, and one shared read with the owner's
   direct readers of the same arguments and shape. "Admission is the facade's": local types have no admission; the
-  facade decides what it lists, and its readers depend on it alone. Moves: a reader follows its reference's live
-  instance as before (a facade's restart); for the owner's restart under a live facade, the facade's attempt follows
-  its reference once (`Binding.followInstance`, one closure per facade attempt and source, nothing per reader) and
-  tells its holders (`ChordObject.queriesMoved`, `Holder.queriesMoved`), only while that attempt is its object's
-  instance (a sealed one's late call would fail its readers `not live yet`: its successor's reference tells instead).
-  Rejected: a chained follow per reader (a closure per reader kept in the facade's reference). A list through a facade
-  keeps its end by the facade's path (provider, member, name), across both restarts. Bench
+  facade decides what it lists, and its readers depend on it alone. **Moves (D115, review round 1: Astra M1/M2, Opus
+  S1):** the first build told a reader only "another live instance", so a facade that ended told nothing (a removed
+  facade's readers went on showing the owner's writes; a `more` while a chain's middle facade restarted was served by
+  the old path) and a source's move moved every member of the facade (a list of another member reopened outside the
+  queue; two references to one store told twice). The rule: tagged changes along the path, `instance` (the
+  reference's object has another live instance), `moved { members }` and `gone { members }`; a reader (its given
+  query is the follower, no closure) takes only a change of its member. A facade's attempt follows the reference of
+  each member it re-exposes (not per reader) and passes its source's changes on as changes of that member alone (so a
+  reader is told once per change, also with two members or two references over one store), told to its holders while
+  it is its object's instance (live or draining; a sealed one's late call would fail its readers `not
+  live yet`). A facade that ends (seal, failure, removal) releases its follows and tells `gone` for its members; its
+  readers retire as on a provider's retirement (a live query or count unsubscribes and keeps its value, a list closes
+  its windows' queries, so a `more` in the gap is the successor's) and read through the successor's path when it is
+  told. Cost: a facade's restart re-runs the reads its readers alone held, as a provider's restart does for direct
+  readers. Rejected: pausing instead of unsubscribing (a removed facade's readers would keep the owner's reads running
+  for nobody); per-adoption checks of the path's seal tokens (same, and `more` would need them); follower sets per
+  member (a map per reference); skipping a move whose ultimate declaration did not change (it erases a real facade
+  rebind). Rejected earlier: a chained follow per reader (a closure per reader kept in the facade's reference). A list
+  through a facade keeps its end by the facade's path (provider, member, name). Bench
   `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named queries").
 
 ## Still valid from `target-design.md`

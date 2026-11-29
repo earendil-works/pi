@@ -1722,8 +1722,9 @@ through a facade over the facade (`chain`).
   of 20 warm writes after a cold one; and the query runs per write (counted by the host's telemetry);
 - **heap per reader:** (H_N − H_0) / N, H_k the settled heap with k readers live and watched.
 
-Measured through `heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 15.6), three rounds alternating A
-(origin/main 4a5b4a0f0, `direct` only) and B (b9cac173d); each cell is the median of the rounds, the range after it.
+Measured through `heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 15.6), three rounds, each A
+(origin/main 4a5b4a0f0, `direct` only) then B (b9cac173d); each cell is the median of the rounds, the range after it.
+(Review round 1, Fable: 8 pairs in ABBA order of `direct`, B − A per read median +1.7 µs, mean −1.3 µs; noise.)
 
 | case | per read | per change | runs per write | heap per reader |
 | --- | --- | --- | --- | --- |
@@ -1743,3 +1744,35 @@ Measured through `heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 15
 - **Heap per reader is 0.12 KiB lower through a facade:** the reader's reference is to `People`, whose contract has
   only its `queries` member (the store's has a method too, a function per reference); the facade keeps nothing per
   reader (its one follow of the store belongs to its attempt).
+
+**Round 2 (D115: tagged changes, a facade's end tells `gone`).** The restart path changed: a facade's restart now
+retires its readers at its seal and they read the successor's path, as a direct reader does on its provider's restart.
+`heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 9.86), three rounds; log
+`/tmp/rework/1290/bench-1aa15b72d.log`.
+
+The direct path, A/B with round 1's bench file (A = origin/main 042616491, B = 1aa15b72d; order A,B / B,A / A,B):
+
+| case | per read | per change | heap per reader |
+| --- | --- | --- | --- |
+| A direct | 98.1 µs (88.4-98.6) | 10.37 ms (10.18-11.52) | 11.63 KiB |
+| B direct | 94.2 µs (89.3-107.1) | 10.43 ms (10.39-10.71) | 11.42 KiB |
+
+The 0.21 KiB less per reader: a reader's given query is its reference's follower itself (no closure, no release
+closure).
+
+The head's bench with the restart (`query-facade.ts <via> 1000 21`; the facades are served in every mode). Restart:
+`direct` reloads the store, `facade` and `chain` the facades' plugin (the store stays):
+
+| case | per read | per change | heap per reader | restart: to every reader's successor read | runs | per change after | heap per reader after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| direct | 109.3 µs (89.0-109.6) | 10.93 ms | 11.38 KiB | 28.3 ms (25.6-28.9) | 1,000 | 8.78 ms | 12.01 KiB |
+| facade | 91.9 µs (87.2-93.4) | 10.36 ms | 11.29 KiB | 25.6 ms (25.5-27.2) | 1,000 | 8.35 ms | 11.95 KiB |
+| chain | 87.9 µs (86.6-89.2) | 10.24 ms | 11.29 KiB | 25.5 ms (25.4-26.4) | 1,000 | 8.12 ms | 11.96 KiB |
+
+- **A facade's restart costs its readers what a provider's restart costs direct readers:** one run per reader read it
+  alone held (1,000 here, each reader its own arguments), in about the same time; per change afterwards the same.
+- **Nothing of the old path is kept:** the heap per reader after the restart is the same in the three modes; the
+  0.6 KiB over the heap before it is constant, not per reader (0.34 KiB per reader at 2,000 readers, 1.8 at 500, in a
+  probe outside the bench): what the reload itself leaves (compiled code, the reload's records).
+- The direct per-read spread (89 to 110 µs) is again the measure's noise: facade and chain do that work and more.
+

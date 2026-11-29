@@ -1789,11 +1789,27 @@ self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50
   same arguments and shape share one read; per change the work is the same, per reader nothing more is kept. Its
   readers depend on the facade alone (they park on it, the facade on the owner). Local types have no admission: what
   the facade exposes is what it lists.
-- **Restarts:** a facade's restart moves its readers as any provider's does (they follow their reference's instance).
-  The owner's restart under a live facade: the facade's attempt follows its reference once (one closure per attempt
-  and source, not per reader) and its object tells its holders, whose readers read the successor's declaration, in
-  the batch that bound the successor; a sealed facade attempt tells nobody (its successor's reference does). A list
-  through a facade keeps its end by the facade's path (the facade, its member, the name) across both.
+- **What its readers are told** (D115): a reader follows its reference's named queries, which tell it one of three
+  changes. `instance`: the reference's object has another live instance (every query reads another declaration).
+  `moved { members }`: these `queries` members read another declaration (a source's successor is live). `gone {
+  members }`: these members stopped serving (the facade on their path ended). A reader takes only a change of its
+  member. The facade's attempt follows the reference of each member it re-exposes (`host/query-facade.ts`, not per
+  reader) and passes its source's changes on to its holders as changes of that member alone, so a reader is told once
+  per change, also with two members or two references over one store; it tells them only while it is its object's
+  instance (live, or a restart's old attempt that still drains and serves; one not yet or no longer serving tells
+  nobody). Chains compose: a facade over a facade is a holder of the inner one.
+- **When a facade ends** (its seal at a reload, after the drain's open part; its failure; its removal; the end of its
+  object), its follows end and its holders are told `gone` for its re-exposed members. A reader that read through it
+  retires its read, as a direct reader's read retires with its provider: a live query or count ends its subscription
+  and keeps its last value (no failure call), a list closes its windows' queries and keeps its rows, so a `more` asked
+  in the gap is the successor's (as one asked while a provider restarts). When the successor is live the readers are
+  told (`instance` through their own reference, `moved` from a restarted inner facade) and read through the new path:
+  a list from its kept end with the requests asked meanwhile. A removed facade's readers keep their rows. The owner
+  tells no `gone`: its reads retire with its attempt, for direct and facade readers alike. **Restart cost:** a facade's
+  restart costs its readers what a provider's restart costs a direct reader: each live query or count it alone held
+  runs again on the successor (a read a direct reader keeps open is taken at once), each list reopens through its
+  kept end; equal rows send no frame. The owner's restart under a live facade costs facade readers what it costs
+  direct ones. A list through a facade keeps its end by the facade's path (the facade, its member, the name).
 
 **Lists** (slice 14, `slice-14.md` §4; decision "A list is its query's rows through one end", ERNDL-1177):
 `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }`: `value` is a `Watchable` of `{ rows,

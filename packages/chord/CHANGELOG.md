@@ -16,6 +16,8 @@
 
 - A facade over named queries: a `local` object implements a `queries` member with a reference's (`persons: store.persons`), its contract listing a subset of the source's queries with the same argument and item schemas (checked at activation). Its readers (`self.liveQuery`, `self.count`, `self.list`, `page`) read the owner's declaration, share one read with the owner's direct readers, and move to the owner's successor when it restarts under the facade ([ERNDL-1290 Chord: expose another object's named query through a facade object](https://linear.app/earendil/issue/ERNDL-1290)).
 
+- A facade over named queries: a `local` object implements a `queries` member with a reference's (`persons: store.persons`), its contract listing a subset of the source's queries with the same argument and item schemas (checked at activation). Its readers (`self.liveQuery`, `self.count`, `self.list`, `page`) read the owner's declaration, share one read with the owner's direct readers, move to the owner's successor when it restarts under the facade (only the readers of the members it serves), and keep their last rows while the facade restarts or once it is removed (a `more` asked meanwhile is its successor's) ([ERNDL-1290 Chord: expose another object's named query through a facade object](https://linear.app/earendil/issue/ERNDL-1290)).
+
 ### Changed
 
 - A list (`self.list`) is its query's rows from the start of its order through one end, or all of them while it has none: one read, a window, follows each commit by the rows it wrote ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
