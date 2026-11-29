@@ -109,14 +109,15 @@ describe("splices", () => {
 });
 
 describe("adopted rows", () => {
-	it("change by key with a run of splices, and say which keys were put in and taken out", async () => {
+	it("change by key with a run of splices, and say which keys were put in and taken out, one put back among them", async () => {
 		const p = await plan();
 		const before = rowsOf(9, 7, 5);
 		const held = new WindowRows(p, before, undefined);
 		const replaced = { id: 7, touched: 7, title: "new" };
 		const splices = splicesOf(p, before, [before[1]!, before[2]!], byId([replaced, ...rowsOf(10)]));
 		const after = apply(before, splices);
-		expect(held.apply(after, splices)).toEqual({ entered: [10, 7], left: [5] });
+		// 7 was taken out and put back: the commit index keeps it, since the adopted rows still have it.
+		expect(held.apply(after, splices)).toEqual({ entered: [10, 7], left: [7, 5] });
 		expect(held.rows).toBe(after);
 		expect([held.row(7), held.row(5), held.row(10)?.id]).toEqual([replaced, undefined, 10]);
 		expect([...held.byKey.keys()].sort()).toEqual([10, 7, 9]);
@@ -142,7 +143,7 @@ describe("a commit group's rows", () => {
 		const group = new GroupRows(p, base);
 		const first = splicesOf(p, before, [before[1]!], byId(rowsOf(10)));
 		const firstRows = apply(before, first);
-		expect(group.apply(firstRows, first)).toEqual({ entered: [10], left: [7] });
+		expect(group.apply(firstRows, first)).toEqual([10]);
 		const second = splicesOf(p, group.rows, [group.row(10)!], byId([{ id: 7, touched: 8 }]));
 		group.apply(apply(group.rows, second), second);
 		expect(idsOf(group.rows)).toEqual([9, 7, 5]);

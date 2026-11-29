@@ -112,7 +112,7 @@ export abstract class FramedSource extends Source {
 		this.#change({ kind: "value", value });
 		if (this.#framed === undefined || !allSaidOps) this.#ops = undefined;
 		// Its own list from the batch's first change on: the later ones push onto it.
-		else if (changedInBatch) this.#ops!.push(...ops);
+		else if (changedInBatch) for (const op of ops) this.#ops!.push(op);
 		else this.#ops = [...ops];
 	}
 

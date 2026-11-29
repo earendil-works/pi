@@ -65,7 +65,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
 - **Slice 14, first part** (built 2026-11-15, `slice-14.md`; committed `92e1db6ca`): column sets (`defineColumns`,
   `exposes`), `exists`, `existsNode`, the one-to-one `join`, conditions as data (`compile`, `whereNode`) in
   `src/store/` (`column-set.ts`, `expression.ts`, `query.ts`, `read-plan.ts`); the store's reads with the skip test
-  and the keyed probe (`read.ts`, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
+  and the keyed probe (`read.ts`, `ranged.ts` since ERNDL-1177, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
   them; the `queries` member kind and `self.queries`, `self.liveQuery`, `self.count`, `page` (`host/named-query.ts`,
   `host/query-reader.ts`, `host/read-declarations.ts`); lists over one source, `self.list` (`host/list.ts`,
   `host/list-window.ts`, `host/list-requests.ts`, `store/window.ts` and `store/window-rows.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71, 72 and 80 (a long list's frames as splices, ERNDL-1177); `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
@@ -445,7 +445,7 @@ Left by the first part itself:
 
 - **A list's end is kept by its object** (`ChordObject.listMemory`), not in an in-memory document as §4
   says: the same life (across attempts, gone with the object), no document machinery in a read's adoption.
-- **Test files:** `store/read.ts`, `store/open-query.ts` and `store/page.ts` have no test file of their own; they
+- **Test files:** `store/read.ts`, `store/ranged.ts`, `store/open-query.ts` and `store/page.ts` have no test file of their own; they
   are tested in `test/store/reads.test.ts`, `test/store/skip.test.ts` and `test/store/read-plan.test.ts`.
   `host/query-reader.ts` is tested through live queries and lists (`test/host/query-reader.test.ts`,
   `list.test.ts`, `named-query.test.ts`); `state/framed.ts` and `host/read-declarations.ts` have their own since

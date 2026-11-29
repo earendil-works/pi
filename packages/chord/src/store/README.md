@@ -53,7 +53,7 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   row by its key, `query(T).join(Set, (row) => ({ key: row.column }))`, an inner join driven from its own table.
   Tables are matched only by equality to the set's key or a declared index. `compile(Set, cond)` gives a condition
   as data, `query(T).whereNode(Set, node)` takes one after checking the whole node.
-- The store's reads (slice 14): `store.reads` (`reads.ts`) indexes every registered read (`read.ts`) by the tables
+- The store's reads (slice 14): `store.reads` (`reads.ts`) indexes every registered read (`read.ts`; what it keeps: `ranged.ts` for a range or a count, `window.ts` for a list's window) by the tables
   it uses, whoever owns it, and keeps the bindings of column sets and the tables that are not ready. A transaction
   that wrote tables stages `ReadRefresh`: inside its commit step it takes the reads its writes can concern from the
   commit index (`read-index.ts`, slice 15 §3: a read whose condition fixes own columns with `eq` or `inArray` is

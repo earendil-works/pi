@@ -6,8 +6,8 @@
 import type { Context } from "../context/index.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
-import type { KeptRows, Ranged } from "./read.ts";
-import { identity, type Use } from "./read-plan.ts";
+import type { KeptRows, Ranged } from "./ranged.ts";
+import { identity, type Range, type Use } from "./read-plan.ts";
 import type { Step } from "./step.ts";
 
 /**
@@ -103,6 +103,12 @@ async function probe(
 	context: Context,
 ): Promise<boolean> {
 	chordMetrics(context.telemetry.metrics).counter("chord.query.probes").add(1);
-	const { sql, params } = read.plan.probe(read.probed(result), columns, values);
+	const { sql, params } = read.plan.probe(probed(result), columns, values);
 	return (await step.get<{ readonly found: number }>(sql, ...params)) !== undefined;
+}
+
+/** The range a probe of `kept` asks about: its read's own, ending at the row past its limit when there is one. */
+function probed(kept: KeptRows): Range {
+	const { range, past } = kept;
+	return past === undefined ? { ...range, limit: 1 } : { ...range, through: past, limit: 1 };
 }

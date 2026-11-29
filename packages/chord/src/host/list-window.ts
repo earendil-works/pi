@@ -8,7 +8,7 @@ import { type Context, withAbortSignal } from "../context/index.ts";
 import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts";
 import type { ReadRun } from "../store/read.ts";
 import type { Position, StoredRead } from "../store/read-plan.ts";
-import type { WindowChange, WindowFrom, WindowOutcome } from "../store/window.ts";
+import { outcomeOf, type WindowChange, type WindowFrom } from "../store/window.ts";
 import { NO_ROWS } from "../store/window-rows.ts";
 import type { ReadKey } from "./list-requests.ts";
 import type { NamedTarget } from "./named-query.ts";
@@ -124,8 +124,7 @@ export class ListWindow {
 	}
 
 	#adopt(run: ReadRun): void {
-		// A window's read runs to window runs and failures (`store/window.ts`).
-		const outcome = run as WindowOutcome;
+		const outcome = outcomeOf(run);
 		if (outcome.kind === "window") {
 			this.#rows = outcome.rows;
 			this.#end = outcome.state.end;

@@ -281,6 +281,14 @@ function spliceOps(
 		ops.push(["p", ["rows"], index, removed, put]);
 		return;
 	}
+	if (removed === 1 && put.length === 1) {
+		// One row out and one in where it stood (an edit in place, most often): it stays when it is of the same key.
+		const { ids, inserted } = splice;
+		const id = ids === undefined ? identity(key, inserted[0]!) : ids[0];
+		if (identity(key, splice.removed[0]!) === id) stayOps(before[splice.at]!, put[0]!, index, ops);
+		else ops.push(["p", ["rows"], index, 1, put]);
+		return;
+	}
 	const stays = staying(splice, key);
 	let pending: { at: number; removed: number; rows: JsonValue[] } | undefined;
 	const flush = () => {
@@ -303,14 +311,18 @@ function spliceOps(
 			at++;
 		} else {
 			flush();
-			const was = before[splice.at + o]!;
-			if (was !== put[i]) for (const op of diffRevisions(was, put[i]!)) ops.push(opAt(["rows", at], op));
+			stayOps(before[splice.at + o]!, put[i]!, at, ops);
 			o++;
 			i++;
 			at++;
 		}
 	}
 	flush();
+}
+
+/** The ops of a row that stays at `at`: its own diff, nothing when it decodes to the same row. */
+function stayOps(was: JsonValue, now: JsonValue, at: number, ops: Op[]): void {
+	if (was !== now) for (const op of diffRevisions(was, now)) ops.push(opAt(["rows", at], op));
 }
 
 /** A row taken out that does not stay (`staying`). */
@@ -323,15 +335,15 @@ const GOES = -1;
  */
 function staying({ removed, inserted, ids }: WindowSplice, key: readonly string[]): Int32Array {
 	const stays = new Int32Array(removed.length).fill(GOES);
-	const placeOf = new Map<unknown, number>();
-	for (let o = 0; o < removed.length; o++) placeOf.set(identity(key, removed[o]!), o);
+	const outAt = new Map<unknown, number>();
+	for (let o = 0; o < removed.length; o++) outAt.set(identity(key, removed[o]!), o);
 	// Per row put in: its key's place before (or `GOES`), and the row before it in the best run it ends.
 	const from = new Int32Array(inserted.length).fill(GOES);
 	const previous = new Int32Array(inserted.length).fill(GOES);
 	// `ends[n]`: the row put in that ends the best run of n + 1 rows found so far (the one whose place is lowest).
 	const ends: number[] = [];
 	for (let i = 0; i < inserted.length; i++) {
-		const place = placeOf.get(ids === undefined ? identity(key, inserted[i]!) : ids[i]);
+		const place = outAt.get(ids === undefined ? identity(key, inserted[i]!) : ids[i]);
 		if (place === undefined) continue;
 		from[i] = place;
 		let low = 0;

@@ -21,7 +21,10 @@ export type WindowSplice = {
 	readonly ids: readonly unknown[] | undefined;
 };
 
-/** The keys a change of a window's rows put in, and those it took out and did not put back. */
+/**
+ * The keys a change of a window's adopted rows put in, and those it took out (one put back among them: the commit index
+ * unfiles only a key no view keeps, `ReadIndex.keysLeft`).
+ */
 export type KeyChange = { readonly entered: readonly unknown[]; readonly left: readonly unknown[] };
 
 /** A window's rows as a step's follow reads them: in order, by key, and by what they pair with. */
@@ -86,10 +89,16 @@ export class WindowRows implements WindowView {
 	apply(rows: readonly StoredRead[], splices: readonly WindowSplice[]): KeyChange {
 		this.#rows = rows;
 		const { byKey } = this;
-		return changeBy(this.#plan, splices, this.#byPair, (id, row) => {
-			if (row === null) byKey.delete(id);
-			else byKey.set(id, row);
+		let left: unknown[] | undefined;
+		const entered = changeBy(this.#plan, splices, this.#byPair, (id, row) => {
+			if (row !== null) byKey.set(id, row);
+			else {
+				byKey.delete(id);
+				left ??= [];
+				left.push(id);
+			}
 		});
+		return { entered, left: left ?? NO_KEYS };
 	}
 }
 
@@ -132,8 +141,8 @@ export class GroupRows implements WindowView {
 		yield* rowsOf(this.#byPair?.get(use)?.get(value));
 	}
 
-	/** Takes a step's run: `rows`, its rows changed by `splices`. The keys put in and taken out. */
-	apply(rows: readonly StoredRead[], splices: readonly WindowSplice[]): KeyChange {
+	/** Takes a step's run: `rows`, its rows changed by `splices`. The keys put in. */
+	apply(rows: readonly StoredRead[], splices: readonly WindowSplice[]): readonly unknown[] {
 		this.#rows = rows;
 		const { changed } = this;
 		return changeBy(this.#plan, splices, this.#byPair, (id, row) => changed.set(id, row));
@@ -232,22 +241,20 @@ function placeOf(plan: ReadPlan, rows: readonly StoredRead[], row: StoredRead): 
 
 /**
  * Applies `splices` by key: `take(id, null)` for each row taken out, then `take(id, row)` for each row put in (a key
- * taken out and put back is the new row's), and the pair maps changed to match. The keys put in and taken out.
+ * taken out and put back is the new row's), and the pair maps changed to match. The keys put in.
  */
 function changeBy(
 	plan: ReadPlan,
 	splices: readonly WindowSplice[],
 	byPair: Map<Use, Map<unknown, Pairing>> | undefined,
 	take: (id: unknown, row: StoredRead | null) => void,
-): KeyChange {
+): unknown[] {
 	const key = plan.query.table.key;
 	const entered: unknown[] = [];
-	const left = new Set<unknown>();
 	for (const { removed } of splices) {
 		for (const row of removed) {
 			const id = identity(key, row);
 			take(id, null);
-			left.add(id);
 			if (byPair !== undefined) for (const [use, byValue] of byPair) unpair(byValue, use, row);
 		}
 	}
@@ -256,13 +263,15 @@ function changeBy(
 			const row = inserted[at]!;
 			const id = ids === undefined ? identity(key, row) : ids[at];
 			take(id, row);
-			left.delete(id);
 			entered.push(id);
 			if (byPair !== undefined) for (const [use, byValue] of byPair) pair(byValue, use, row);
 		}
 	}
-	return { entered, left: [...left] };
+	return entered;
 }
+
+/** No keys: the shared empty list. */
+const NO_KEYS: readonly unknown[] = [];
 
 /** An empty map per use of `plan` that pairs with another table; `undefined` when none does (most windows). */
 function pairings(plan: ReadPlan): Map<Use, Map<unknown, Pairing>> | undefined {

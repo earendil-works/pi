@@ -250,7 +250,7 @@ export class Window implements Keeper {
 		// Spliced on the view the step followed: the group's, else the adopted rows.
 		const followed = before?.view ?? this.#rows!;
 		const group = followed.kind === "group" ? followed : new GroupRows(this.#plan, followed);
-		const { entered } = group.apply(run.rows, change.splices);
+		const entered = group.apply(run.rows, change.splices);
 		this.#tentative = { transaction, run, stood: run.state, view: group };
 		if (group === followed) this.#filing.keysEntered(entered);
 		else this.#filing.refile();
@@ -316,8 +316,11 @@ export class Window implements Keeper {
 	}
 }
 
-/** `run` as a window's: a window's read runs to window runs and failures only (`fetch`, `refresh`). */
-function outcomeOf(run: ReadRun): WindowOutcome {
+/**
+ * `run` as a window's: a window's read runs to window runs and failures only (`fetch`, `refresh`); its keeper and its
+ * sink take its runs through this one cast.
+ */
+export function outcomeOf(run: ReadRun): WindowOutcome {
 	return run as WindowOutcome;
 }
 
@@ -394,9 +397,9 @@ function positionOf(plan: ReadPlan, row: StoredRead): Position {
 
 /**
  * How many rows one written row may pair with (`PAIRED_ROWS` reads one more), and how many written rows one step asks
- * about at least: past either the window runs. A long window asks about more (an eighth of its rows): a keyed statement
- * costs about what five rows of a run do (`benchmarks.md`: a probe 4 µs, a run 0.85 µs per row), and a run reads every
- * row it has.
+ * about at least: past either the window runs (no caps: where following stops paying). A long window asks about more
+ * (an eighth of its rows): a keyed statement costs what a few rows of a run do (measured: `benchmarks.md`, "The follow's
+ * two thresholds"), and a run reads, decodes and diffs every row it has.
  */
 const FOLLOWED = PAIRED_ROWS - 1;
 const FOLLOWED_PER_STEP = 8;
