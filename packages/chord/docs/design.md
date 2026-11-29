@@ -1760,23 +1760,23 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   Cost per written row: one keyed statement returning its paired rows, never the list's length except the fallbacks;
   a step asks about at most `max(8, rows / 8)` written rows before it runs the window instead.
 - **Only the changed rows are touched (D61, ERNDL-1177)** (`store/window-rows.ts`): the window keeps its rows in the
-  query's order, by key, and by the value each pairs with in another table. The rows a written row changes are found
-  by key (the rows of its key, or that pair with it), their places by a binary search in the order, and the change
-  is a list of splices (at a place: the rows taken out, the rows put in). The splices alone change the adopted rows'
-  maps, the keys the commit index files the window by (the keys put in are filed; a key taken out is unfiled with
-  the group's view of the keys it touched, once the group is adopted), the list's decoded rows
-  (only the rows put in are decoded) and its frame: the splices' ops, `["p", ["rows"], at, removed, rows]`, and a row
-  replaced where it stands as the diff of that row at `["rows", i]` (none when it decodes to the same row); no
-  whole-value diff. A run (a first page, a restore, a fallback) reads whole and the list decodes and diffs whole. A
-  `more`'s load appends its rows as one splice. **The one O(n) term (D70):** per list and committed batch the run's
-  row array and the value's rows array are each one flat copy of the new array (never per row: one copy whatever
-  the splices). The value is a JSON array its readers keep (immutable by convention: a watch's `before`, a reader
-  holding the old value); removing the copy would change the list's value type, an API change. Measured
-  (`test/bench/list-heap.ts`, `benchmarks.md` "Lists through one end"): 3 to 4.5 µs per 1,000 loaded rows per list
-  and commit (one list: 65 µs a message at 10,000 loaded rows, 33 µs at 50; 35 lists of 10,000: 1.7 ms). In a commit group a later step reads
-  the window as the group's earlier steps left it: their changes laid over the rows before the group, kept with the
-  group's backend transaction, so the adopted rows change only when a run is adopted (in commit order), a
-  rolled-back group's changes are dropped with it, and a refused step's run is released at once.
+  query's order, by key, and by the value each pairs with in another table. The rows a written row changes are found by
+  key (the rows of its key, or that pair with it), their places by a binary search in the order, and the change is a
+  list of splices (at a place: the rows taken out, the rows put in). The splices alone change the adopted rows' maps,
+  the keys the commit index files the window by (the keys put in are filed; a key taken out is unfiled with the group's
+  view of the keys it touched, once the group is adopted), the list's decoded rows (only the rows put in are decoded)
+  and its frame: the splices' ops, `["p", ["rows"], at, removed, rows]`, and a row replaced where it stands as the diff
+  of that row at `["rows", i]` (none when it decodes to the same row); no whole-value diff. A run (a first page, a
+  restore, a fallback) reads whole and the list decodes and diffs whole. A `more`'s load appends its rows as one splice.
+  **The one O(n) term (D70):** per list and committed batch the run's row array and the value's rows array are each one
+  flat copy of the new array (never per row: one copy whatever the splices). The value is a JSON array its readers keep
+  (immutable by convention: a watch's `before`, a reader holding the old value); removing the copy would change the
+  list's value type, an API change. Measured (`test/bench/list-heap.ts`, `benchmarks.md` "Lists through one end"): 3 to
+  4.5 µs per 1,000 loaded rows per list and commit (one list: 63 µs a message at 10,000 loaded rows, 34 µs at 50; 35
+  lists of 10,000: 1.7 ms). In a commit group a later step reads the window as the group's earlier steps left it: their
+  changes laid over the rows before the group, kept with the group's backend transaction, so the adopted rows change
+  only when a run is adopted (in commit order), a rolled-back group's changes are dropped with it, and a refused step's
+  run is released at once.
 - **`more`** asks the window for `first` rows behind its end; the request lives above the read's registration and the
   window it was asked of (a binding that changes, a table that is held while a migration runs: the next window is
   opened with it). A `more`'s load runs in the store's commit queue, between commits (`ChordStore.inLine`): after

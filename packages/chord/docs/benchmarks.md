@@ -1542,7 +1542,7 @@ wrote, and changes only those rows: splices found by key and placed by a binary 
 commit index's keys and the decoded rows, and its frame is the splices' ops (`design.md` §11 "Lists"). A = origin/main
 `9bc7cc55a` (the pages), B = this change; the same bench file on both sides (copied into a worktree of A), alternating
 A and B over 5 rounds, each run its own process; the median of the rounds' medians (min-max over the rounds). slayer,
-Node 26.11.1, source layout, through `heavy.sh bench` (1-minute load 1.4 to 2.3 during the runs, peak 2.49).
+Node 26.11.1, source layout, through `heavy.sh bench` (1-minute load 1.2 to 2.4 during the runs, peak 2.48).
 
 **`test/bench/list-heap.ts`** (Chord, no telemetry): a session's subagents by last touch, `first` 50, every list
 loaded to `loaded` rows and watched by a listener that takes every frame; a message moves the middle loaded child to
@@ -1550,16 +1550,16 @@ the top (the write's own time: the store refreshes every list before the commit 
 
 | loaded × lists | a message, A | a message, B | messages/s A / B | heap per list A / B |
 | --- | --- | --- | --- | --- |
-| 50 × 1 | 72 µs (71-78) | 33 µs (33-36) | 10,584 / 21,910 | 270.7 / 270.1 KiB |
-| 1,000 × 1 | 388 µs (385-392) | 37 µs (37-38) | 2,298 / 18,863 | 1,004.7 / 967.3 KiB |
-| 10,000 × 1 | 2,876 µs (2,864-2,921) | 65 µs (63-65) | 336 / 12,648 | 5,454.1 / 5,389.3 KiB |
-| 50 × 35 | 1,405 µs (1,389-1,407) | 214 µs (206-220) | 674 / 3,936 | 50.8 / 54.1 KiB |
-| 1,000 × 35 | 11,444 µs (11,354-11,622) | 405 µs (400-411) | 85 / 2,208 | 489.7 / 474.0 KiB |
-| 10,000 × 35 | 136,673 µs (135,589-137,875) | 1,733 µs (1,721-1,741) | 7 / 506 | 4,745.6 / 4,728.5 KiB |
+| 50 × 1 | 72 µs (72-72) | 34 µs (33-35) | 10,631 / 20,806 | 270.7 / 270.1 KiB |
+| 1,000 × 1 | 386 µs (385-391) | 37 µs (37-38) | 2,281 / 18,874 | 1,004.7 / 963.5 KiB |
+| 10,000 × 1 | 2,929 µs (2,881-2,959) | 63 µs (63-64) | 329 / 12,755 | 5,454.1 / 5,383.3 KiB |
+| 50 × 35 | 1,423 µs (1,401-1,427) | 206 µs (198-213) | 669 / 4,046 | 50.8 / 54.1 KiB |
+| 1,000 × 35 | 12,114 µs (11,492-12,294) | 410 µs (398-412) | 82 / 2,189 | 489.7 / 473.8 KiB |
+| 10,000 × 35 | 136,440 µs (135,083-137,651) | 1,700 µs (1,678-1,713) | 7 / 509 | 4,745.6 / 4,728.6 KiB |
 
 The slope of B is the one O(n) term (D70): per list and committed batch, one flat copy of the window's row array and
 one of the value's rows (the value is a JSON array readers keep immutable; removing the copy would change the API).
-From 50 to 10,000 loaded rows a message costs 32 µs more with one list and 1,519 µs more with 35: about 3 to 4.5 µs
+From 50 to 10,000 loaded rows a message costs 29 µs more with one list and 1,494 µs more with 35: about 3 to 4.5 µs
 per 1,000 loaded rows per list. A's message ran the pages a row left and entered and diffed every loaded row.
 A list's heap is about A's (lower from 1,000 rows on; 3.3 KiB more at 50 rows with 35 lists: the window's rows by key
 and the group views are maps of their own where a page kept a key set).
@@ -1568,9 +1568,9 @@ and the group views are maps of their own where a page kept a key set).
 
 | load | write to the last delivery, A | B | rows read per write A / B | heap per extra holder A / B |
 | --- | --- | --- | --- | --- |
-| notes (51 rows, a row added), local | 7.65 ms (7.49-8.01) | 1.32 ms (1.31-1.34) | 6,200 / 100 | 49.5 / 50.3 KB |
-| checklist (500 rows, one ticked), local | 43.78 ms (43.58-45.71) | 1.99 ms (1.99-2.00) | 50,000 / 100 | 294.8 / 301.0 KB |
-| notes, remote (100 client hosts) | 8.85 ms (8.69-9.00) | 1.91 ms (1.85-1.93) | 6,200 / 100 | 71.8 / 72.6 KB |
+| notes (51 rows, a row added), local | 7.83 ms (7.53-7.86) | 1.29 ms (1.28-1.30) | 6,200 / 100 | 49.5 / 50.3 KB |
+| checklist (500 rows, one ticked), local | 44.51 ms (44.02-45.38) | 1.95 ms (1.79-1.97) | 50,000 / 100 | 294.8 / 301.0 KB |
+| notes, remote (100 client hosts) | 8.89 ms (8.82-9.05) | 1.83 ms (1.81-1.89) | 6,200 / 100 | 71.8 / 72.6 KB |
 
 No run on B (A: 100), one keyed lookup per list. A checklist holder keeps about 12 B more per loaded row: the window's
 rows by key are a map (key to row) where the pages kept a set of keys.
