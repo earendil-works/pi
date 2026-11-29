@@ -514,6 +514,12 @@ describe("Pico SqliteStorage", () => {
 				Promise.all([
 					storage.scanConversations({}, limit, undefined, context),
 					storage.scanEntries({ conversationId: ROOT_CONVERSATION_ID }, limit, undefined, context),
+					storage.scanEntries(
+						{ conversationId: ROOT_CONVERSATION_ID, order: "ascending" },
+						limit,
+						undefined,
+						context,
+					),
 					storage.scanTasks({ status: "pending" }, limit, undefined, context),
 					storage.scanSubmissions({}, limit, undefined, context),
 					storage.scanDocuments({ scope: { kind: "session" }, at: "current" }, limit, undefined, context),
