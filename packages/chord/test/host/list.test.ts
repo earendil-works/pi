@@ -2130,3 +2130,37 @@ describe("the frame of a followed commit", () => {
 		await close();
 	});
 });
+
+describe("what a failed list keeps", () => {
+	// Round 7 (Astra M5): the value's baseline (the window it was made from, its rows) stayed after the window closed:
+	// refused arguments kept the closed window, a replacement that failed kept the retired provider's query.
+	it("keeps no closed window after refused arguments, only its last value's failure", async () => {
+		const windows = instancesOf(ListWindow, "open");
+		const { screen, store, close } = await hosted(2, 6);
+		const old = windows.at(-1)!;
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			const outcome = screen.more(context).catch((error: Error) => error.message);
+			await flushed();
+			await screen.show("refused", context);
+			expect(await outcome).toMatch(/args/);
+			await expectCollected(old);
+			expect(() => screen.list.value).toThrow(/args/);
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	it("keeps no retired provider's query after its successor's first rows cannot be mapped", async () => {
+		const previous: StoreProbe = { queries: [] };
+		const { screen, host, plugins, close } = await hosted(2, 6, undefined, previous);
+		const old = previous.queries![0]!;
+		await host.reload([storePlugin("desc", { unmapped: 6 }), plugins.screen], context);
+		await flushed();
+		expect(() => screen.list.value).toThrow("a row the mapping cannot read");
+		await expectCollected(old);
+		await close();
+	});
+});

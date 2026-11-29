@@ -109,7 +109,6 @@ export class List extends FramedSource implements Reading {
 	/** Its attempt ended: no commit runs its window again, reads throw `error`, its watches end. */
 	detach(error: Error): void {
 		this.#closeWindows();
-		this.#shown = undefined;
 		this.#requests.ended();
 		this.end(error);
 	}
@@ -148,11 +147,17 @@ export class List extends FramedSource implements Reading {
 		return null;
 	}
 
+	/**
+	 * Closes its windows and lets go of what its value was made from (the rows it showed, their decoding): a closed
+	 * window and its provider's query are not kept by a failed or ended list, which keeps its last value alone.
+	 */
 	#closeWindows(): void {
 		this.#current?.close();
 		this.#next?.close();
 		this.#next = undefined;
 		this.#current = undefined;
+		this.#shown = undefined;
+		this.#rows.reset();
 	}
 
 	/**
@@ -183,6 +188,8 @@ export class List extends FramedSource implements Reading {
 			this.#current?.close();
 			this.#next = undefined;
 			this.#current = window;
+			// What the value was made from goes with the window it was of (also when the new one failed).
+			this.#shown = undefined;
 			this.#rows.reset();
 		} else if (window !== this.#current) return;
 		// The requests are a pending window's while one is: this one's runs neither serve nor fail them.
