@@ -185,12 +185,12 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		);
 		closers.push(() => plugins.close());
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
-		const web = webSurface(host, {
-			plugins,
-			entry: WEB_ENTRY,
-			paths: ["/", "/*"],
-			page: (request, assets) => pageHtml(request.nonce, assets),
-		});
+		const web = webSurface<P3Principal>(
+			{ plugins, entry: WEB_ENTRY, paths: ["/", "/*"], page: (request, assets) => pageHtml(request.nonce, assets) },
+			context,
+		);
+		// Before the plugins' close (closers run last first): a build under way stops, its child killed.
+		closers.push(() => web.close());
 		const used = usedRunner(host, context);
 		const sessions = host.route(
 			Session,

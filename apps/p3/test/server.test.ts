@@ -504,12 +504,12 @@ describe("the apply", () => {
 		assert.equal((await older).stopped, undefined);
 		assert.equal((await newer).stopped, undefined);
 		assert.deepEqual(running.plugins.value.dirty, []);
-		const shown = scripts.set.value.combined;
+		const shown = combinedOf(scripts.scripts.value);
 		const headers = { cookie: await running.cookie(context) };
 		const combined = await (await fetch(`http://127.0.0.1:${running.port}${shown}`, { headers })).text();
 		assert.equal(/said\s*=\s*"(\w+)"/.exec(combined)?.[1], "b");
 		await running.apply(context);
-		assert.equal(scripts.set.value.combined, shown);
+		assert.equal(combinedOf(scripts.scripts.value), shown);
 	});
 
 	// Round 2 (Astra): a queued apply whose caller left waited for the one before it, and built once its turn came.
@@ -541,3 +541,11 @@ describe("the apply", () => {
 		assert.equal((await third).stopped, undefined);
 	});
 });
+
+/** The combined file of the set a scripts object shows (read after an apply: the page surface built). */
+function combinedOf(
+	state: { readonly kind: "building" } | { readonly kind: "built"; readonly set: { readonly combined: string } },
+): string {
+	if (state.kind !== "built") throw new Error("the page surface shows no set yet");
+	return state.set.combined;
+}
