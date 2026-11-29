@@ -404,24 +404,17 @@ describe("a notebook's order", () => {
 		}
 	});
 
-	it("shows the order its rows are in, never a new order over rows in the old one (Astra, round 5)", async () => {
+	it("shows the stored order at once, an ordinary live member beside the list; the list follows with its rows (D60)", async () => {
 		const ann = await n.person("Ann");
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 120);
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
 			await notes.more(ctx);
-			const seen: [string, string | undefined][] = [];
-			const watch = await notes.order.watch(ctx);
-			watch.start(async (call) => {
-				if (call.kind === "value") seen.push([call.value, notes.list.value.rows[0]?.text]);
-			});
 			await configure(notebook, { order: "oldest" });
-			await until(notes.list, (list) => list.rows[0]?.text === "n0", within("flipped", ctx));
-			await until(notes.order, (order) => order === "oldest", within("the shown order", ctx));
-			assert.ok(
-				seen.every(([order, first]) => (order === "oldest" ? first === "n0" : first === "n119")),
-				JSON.stringify(seen),
-			);
+			// The order is the stored row (target §24): it reads its own source, the list's rows play no part in it.
+			await until(notes.order, (order) => order === "oldest", within("the stored order", ctx));
+			await until(notes.list, (list) => list.rows[0]?.text === "n0", within("the list in the new order", ctx));
+			assert.equal(notes.order.value, "oldest");
 		});
 	});
 

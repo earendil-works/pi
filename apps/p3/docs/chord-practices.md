@@ -220,7 +220,15 @@ reference or a native.
   ([ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)).
 
 **Lists**
-- One remote object per screen, the screen's own id in its params; `self.list` tiles pages between fixed bookmarks,
+- A list member is `listOf(Row)` (`{ rows, moreAfter }`), and a `self.list` value backs only such a member (Chord
+  refuses a plain member that reaches a list, through derives too). It is followed: the list and every read only it
+  needs run while a holder watches it (a page's `useWatch`, a test's `watch`); a holder that never looks (an agent
+  that only adds) costs no run and no bytes, and `ref.list.value` throws `not_ready` until something follows it. A
+  member beside the list reads its own sources (notes' `order` reads its row), or is `whileFollowed(schema)` so it
+  sleeps with the list. The same holds for another object's list: a plain member may not read a reference's
+  `listOf` (or `whileFollowed`) member; one that summarizes it is followed too. A paused list comes back as a first
+  page; `more` on it answers `null` (ERNDL-1242).
+- One remote object per screen, the screen's own id in its params; `self.list` is the query's rows through one end,
   so rows that reorder leave no gap and no duplicate, and `more` sends only new rows. Never chain pages, never grow
   "the first n".
 - Drive a list from what the person has (their memberships, their shares, what they created); an `exists` is never
@@ -311,6 +319,7 @@ reference or a native.
 | Mistake | Fix |
 | --- | --- |
 | The newest 200 as "the list" | `self.list` with `more` |
+| A list declared as a plain member: it ran and crossed the link for every holder, an agent's unread one grew 1,049 rows over 1,000 notes | `listOf(Row)`: followed only while watched (ERNDL-1242) |
 | A facts document beside each row, written twice | the worker reads its row with `self.liveQuery` by id |
 | Two page objects tiled by row number: a row moving to the top fell between them | one list per screen; pages bounded by bookmarks inside `self.list` |
 | Growing a window ("first 100, then 150") re-sent every loaded row | `more` on the same object: only new rows travel |

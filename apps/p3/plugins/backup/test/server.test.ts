@@ -252,7 +252,8 @@ async function ownerSees(
 	return t.root(
 		async (ctx) => {
 			const counts = (await ctx.get(Backups, {})).counts.value;
-			const { rows } = (await ctx.get(BackupsList, { view: "test", state })).list.value;
+			// A `listOf` member has rows while followed (ERNDL-1242): read as a page showing it does.
+			const { rows } = (await (await ctx.get(BackupsList, { view: "test", state })).list.watch(ctx)).value;
 			return { counts, sessions: rows.map((row) => row.session) };
 		},
 		context,

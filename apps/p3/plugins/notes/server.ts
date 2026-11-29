@@ -38,7 +38,9 @@ export default defineFacet((host) => {
 			const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
 			return {
 				name: self.derive([named], ([{ rows }]) => rows[0]?.name ?? ""),
-				order: self.derive([list.value, setting], ([{ rows }, by]) => shownOrder(rows, by)),
+				// An ordinary live member beside the list (decision D60): it reads its own row, watched or not, while the
+				// list (a `listOf` member) runs only while followed.
+				order: setting,
 				list: withNames(list.value, things, self),
 				more: (ctx: Context) => list.more(ctx),
 				page: ({ after }, ctx) => pageOf({ notebook: thing, order: setting.value }, after, store, things, ctx),
@@ -62,16 +64,6 @@ export default defineFacet((host) => {
 		},
 	});
 });
-
-/**
- * The order `rows` are in: told by their first two (`at` is unique in a notebook); fewer look the same in both orders,
- * so they are in `setting`'s.
- */
-function shownOrder(rows: readonly StoredNote[], setting: NotesOrder): NotesOrder {
-	const [first, second] = rows;
-	if (first === undefined || second === undefined) return setting;
-	return first.at > second.at ? "newest" : "oldest";
-}
 
 /**
  * A page of a notebook's notes in an order, from the start or `after`, with their authors' names, read now. A page's

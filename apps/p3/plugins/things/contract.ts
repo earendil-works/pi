@@ -15,6 +15,7 @@ import {
 	callerKey,
 	deny,
 	grantable,
+	listOf,
 	lit,
 	method,
 	nul,
@@ -224,7 +225,7 @@ export const Group = remote("things.group", {
 	state: {
 		info: obj({ group: str(), name: str(), outside: bool(), managedBy: ManagedBy }),
 		/** The members, a page at a time (`more`): a provider's company group may be large. */
-		members: obj({ rows: arr(obj({ person: str(), name: str(), source: Source })), moreAfter: bool() }),
+		members: listOf(obj({ person: str(), name: str(), source: Source })),
 		managers: arr(Party),
 	},
 	methods: {

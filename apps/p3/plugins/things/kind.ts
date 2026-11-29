@@ -11,6 +11,7 @@ import {
 	bool,
 	type Contract,
 	defineRegistry,
+	Followed,
 	type Grantable,
 	type GrantableName,
 	grantable,
@@ -205,7 +206,10 @@ export type ThingKind<C extends Contract = Contract, St extends string = string,
 	readonly gives: ReadonlyMap<string, readonly GrantableName<C>[]>;
 };
 
-type States = { readonly [member: string]: Schema };
+/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched (ERNDL-1242). */
+type States = { readonly [member: string]: Schema | Followed };
+/** Event members: the schemas of their values. */
+type Events = { readonly [member: string]: Schema };
 type Methods = { readonly [member: string]: Method };
 type Ticks = { readonly [tick: string]: TickDeclaration<string> };
 
@@ -221,7 +225,7 @@ type GivenBy<T extends Ticks> =
 	| FlagTicks<T>;
 
 /** Members `D` with those named in `G` marked grantable. */
-type Marked<D, G> = { [K in keyof D]: K extends G ? Grantable<Extract<D[K], Schema | Method>> : D[K] };
+type Marked<D, G> = { [K in keyof D]: K extends G ? Grantable<Extract<D[K], Schema | Followed | Method>> : D[K] };
 
 /** The remote contract `defineThing` makes for kind `N`. */
 type ThingContract<
@@ -229,7 +233,7 @@ type ThingContract<
 	V extends number,
 	S extends States,
 	M extends Methods,
-	E extends States,
+	E extends Events,
 	T extends Ticks,
 > = Contract<{
 	kind: "remote";
@@ -252,7 +256,7 @@ type Declaration<
 	T extends Ticks,
 	S extends States,
 	M extends Methods,
-	E extends States,
+	E extends Events,
 	St extends string,
 	I,
 	G extends string,
@@ -291,7 +295,7 @@ export function defineThing<
 	const T extends Ticks,
 	const S extends States = Record<never, never>,
 	const M extends Methods = Record<never, never>,
-	const E extends States = Record<never, never>,
+	const E extends Events = Record<never, never>,
 	const St extends keyof NoInfer<S> & string = never,
 	I = undefined,
 >(
@@ -333,7 +337,7 @@ export function defineWorkspace<
 	const T extends Ticks,
 	const S extends States = Record<never, never>,
 	const M extends Methods = Record<never, never>,
-	const E extends States = Record<never, never>,
+	const E extends Events = Record<never, never>,
 	const St extends keyof NoInfer<S> & string = never,
 	I = undefined,
 >(
@@ -359,7 +363,7 @@ function declareKind<
 	const T extends Ticks,
 	const S extends States,
 	const M extends Methods,
-	const E extends States,
+	const E extends Events,
 	const St extends string,
 	I,
 	G extends string,
@@ -412,7 +416,8 @@ function declareKind<
 				: [...WORKSPACE_TICKS.map(({ name, label }) => ({ name, label, for: "all" as const })), ...own],
 		defaultGrants: declaration.defaultGrants ?? {},
 		settings,
-		settingsSchemas: Object.fromEntries(settings.map((setting) => [setting, declaration.state![setting]!])),
+		// A setting is a plain state member (`checkTicks`): its declaration is its schema.
+		settingsSchemas: Object.fromEntries(settings.map((setting) => [setting, declaration.state![setting] as Schema])),
 		...(declaration.create === undefined ? {} : { input: declaration.create.input }),
 		ticksVersion: declaration.ticksVersion ?? 1,
 		...(declaration.migrateTicks === undefined ? {} : { migrateTicks: declaration.migrateTicks }),
@@ -433,15 +438,15 @@ function declareKind<
 /**
  * Declaration policy the types state but JavaScript callers can skip (decisions 95, 97, 93, item 113): a tick gives
  * only the kind's members and its flag ticks; a flag tick is named unlike every member; no tick name is reserved; a
- * default grant names ticks for its party (`everyone` and `guests`: people, `agents`: agents); a setting is a state
- * member; a ticks version above 1 has `migrateTicks` (API C6).
+ * default grant names ticks for its party (`everyone` and `guests`: people, `agents`: agents); a setting is a plain
+ * state member (not `listOf`/`whileFollowed`); a ticks version above 1 has `migrateTicks` (API C6).
  */
 function checkTicks(
 	name: string,
 	declaration: {
 		readonly state?: States;
 		readonly methods?: Methods;
-		readonly events?: States;
+		readonly events?: Events;
 		readonly ticks: Ticks;
 		readonly defaultGrants?: DefaultGrants;
 		readonly settings?: readonly string[];
@@ -458,6 +463,7 @@ function checkTicks(
 	}
 	for (const setting of settings ?? []) {
 		if (state?.[setting] === undefined) throw new Error(`${name}.settings: "${setting}" is no state member`);
+		if (state[setting] instanceof Followed) throw new Error(`${name}.settings: "${setting}" is a followed member`);
 	}
 	const members = new Set([state, methods, events].flatMap((each) => Object.keys(each ?? {})));
 	for (const gives of given) {

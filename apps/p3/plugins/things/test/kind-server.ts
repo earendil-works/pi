@@ -11,10 +11,13 @@ import {
 	type Ctx,
 	type Facet,
 	isChordError,
+	type JsonValue,
+	memberNames,
 	type P3Principal,
 	type ParamsOf,
 	type PluginFacet,
 	type Reference,
+	type Watchable,
 } from "@earendil-works/p3/v1";
 import { type TestedPlugin, testPlugin } from "@earendil-works/p3/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
@@ -109,9 +112,14 @@ export async function kindServer<C extends Contract>(
 	const { host } = w;
 	const things = await host.get(ThingsStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-	// A kind's contract has the things plugin's params, which a generic contract's type cannot say.
-	const get = (ctx: Ctx<P3Principal>, workspace: string, thing: string) =>
-		ctx.get(Kind.contract, { workspace, thing } as ParamsOf<C>, { readyTimeout: 500 });
+	// A kind's contract has the things plugin's params, which a generic contract's type cannot say. A test's caller
+	// follows every state member it holds, as a page showing them does (ERNDL-1242: a `listOf` member has a value only
+	// while followed); the watches end with the reference.
+	const get = async (ctx: Ctx<P3Principal>, workspace: string, thing: string) => {
+		const ref = await ctx.get(Kind.contract, { workspace, thing } as ParamsOf<C>, { readyTimeout: 500 });
+		await followAll(ref, memberNames(Kind.contract).state, ctx);
+		return ref;
+	};
 	const workers = new Map<string, Promise<TestedPlugin<P3Principal>>>();
 	const worker = (session: string) => {
 		const built = workers.get(session) ?? testPlugin(plugin.root, { kind: "worker", session }, context);
@@ -197,6 +205,14 @@ export async function kindServer<C extends Contract>(
 			}
 		},
 	};
+}
+
+/** Follows each of `members` `ref` has (a grantable one not granted it has not), for as long as `ref` is held. */
+async function followAll(ref: object, members: readonly string[], ctx: Ctx<P3Principal>): Promise<void> {
+	// A reference's state members are watchables, its grantable ones `undefined` while not granted.
+	const sources = ref as { readonly [member: string]: Watchable<JsonValue> | undefined };
+	// Each with a listener that takes every frame, as a page's: a watch not started would keep its frames pending.
+	for (const member of members) (await sources[member]?.watch(ctx))?.start(async () => {});
 }
 
 /** Holds one reference per principal, each in a root of its own, until `release`. */

@@ -9,6 +9,7 @@ import {
 	bool,
 	grantable,
 	int,
+	listOf,
 	lit,
 	MessageSchema,
 	map,
@@ -133,7 +134,7 @@ export const Roots = remote("things.roots", {
 	version: 1,
 	params: { view: str() },
 	hostAddress: () => Server(),
-	state: { list: obj({ rows: arr(obj({ workspace: str(), kind: str(), name: str() })), moreAfter: bool() }) },
+	state: { list: listOf(obj({ workspace: str(), kind: str(), name: str() })) },
 	methods: { more: method() },
 });
 
@@ -143,7 +144,7 @@ export const WorkspaceChildren = remote("things.children", {
 	params: { workspace: str(), view: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { list: obj({ rows: arr(obj({ workspace: str(), kind: str(), name: str() })), moreAfter: bool() }) },
+	state: { list: listOf(obj({ workspace: str(), kind: str(), name: str() })) },
 	methods: { more: method() },
 });
 
@@ -157,10 +158,7 @@ export const WorkspaceContents = remote("things.contents", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
-		list: obj({
-			rows: arr(obj({ thing: str(), kind: str(), name: str(), from: Origin, hidden: bool() })),
-			moreAfter: bool(),
-		}),
+		list: listOf(obj({ thing: str(), kind: str(), name: str(), from: Origin, hidden: bool() })),
 	},
 	methods: { more: method() },
 });
@@ -172,10 +170,7 @@ export const WorkspacePeople = remote("things.people", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
-		list: obj({
-			rows: arr(obj({ party: Party, name: str(), from: Origin, hidden: bool(), outside: bool() })),
-			moreAfter: bool(),
-		}),
+		list: listOf(obj({ party: Party, name: str(), from: Origin, hidden: bool(), outside: bool() })),
 	},
 	methods: { more: method() },
 });
@@ -190,7 +185,7 @@ export const Linkable = remote("things.linkable", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
-		list: obj({ rows: arr(obj({ thing: str(), kind: str(), name: str(), from: Origin })), moreAfter: bool() }),
+		list: listOf(obj({ thing: str(), kind: str(), name: str(), from: Origin })),
 	},
 	methods: { more: method() },
 });
