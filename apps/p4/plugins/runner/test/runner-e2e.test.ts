@@ -4,8 +4,9 @@
 // apply's worker step is the new runner's, so a worker plugin changed in the same apply reaches the worker the new
 // runner started. A held session comes back by itself: the route's resolve waits for the next runner while there is
 // none, starts again on it a start the old runner refused at its close, and resolves again a session whose worker the
-// old runner stopped before its handshake. A stop keeps a held session stopped until `retry`. A server's close stops
-// its live workers cleanly: none is reported as a crash.
+// old runner stopped before its handshake. A stop keeps a held session stopped until `retry`, also through an apply
+// after a crash; an apply after a crash starts a held session again; a retry while a stop waits for a start under way
+// leaves the holder live. A server's close stops its live workers cleanly: none is reported as a crash.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -222,5 +223,87 @@ describe("a stop of a held session", () => {
 		runner.retry(id);
 		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
 		await held.busy(0, context);
+	});
+});
+
+describe("a rollout after a crash, and a stop that races a retry", () => {
+	// Astra M1, ERNDL-1295 review round 1: an apply recovers a crashed session (the route resolves it again for its
+	// holders), and never lifts a stop asked after the crash.
+	it("an apply after a crash starts the held session again: its holder's reference works without a retry", async () => {
+		const t = await testServer({ plugins: [PROBE] }, context);
+		running = t;
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		const pid = held.pid.value;
+		await held.crash(context);
+		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context, 10_000));
+		await eventually(
+			() => t.workers(context),
+			(workers) => workers[id]?.status === "failed",
+		);
+		assert.equal((await t.apply(context)).stopped, undefined);
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await held.busy(0, context);
+	});
+
+	it("a stop after a crash stays in force through an apply, until retry", async () => {
+		const t = await testServer({ plugins: [PROBE] }, context);
+		running = t;
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		const pid = held.pid.value;
+		const runner = (await t.host.registry(WorkerRunners, context)).value ?? assert.fail("no runner");
+		await held.crash(context);
+		await eventually(
+			() => runner.state(),
+			(state) => state[id]?.status === "failed",
+		);
+		await runner.stop(id);
+		await until(
+			held.state,
+			(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
+			within("the hold suspended", context, 10_000),
+		);
+		assert.equal((await t.apply(context)).stopped, undefined);
+		assert.equal((await t.workers(context))[id], undefined, "the apply started nothing");
+		assert.equal(held.state.value.kind, "failed", "the hold stays suspended");
+		runner.retry(id);
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await held.busy(0, context);
+	});
+
+	// Astra M2, ERNDL-1295 review round 1: the stop queued behind a start under way killed what that start forked after
+	// a retry had lifted the stop and the route had taken its link: the holder failed, nothing resolved it again.
+	it("a retry while a stop waits for a start under way leaves the holder live, without another retry", async () => {
+		const t = await testServer({ plugins: [PROBE] }, context);
+		running = t;
+		const { client, id } = await oneSession(t);
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const runner = (await t.host.registry(WorkerRunners, context)).value ?? assert.fail("no runner");
+		const scripts = runtime.workerScripts;
+		const reading = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let reads = 0;
+		// The start's read of the scripts waits until the stop and the retry were asked.
+		runtime.workerScripts = async (ctx): Promise<readonly PluginScript[]> => {
+			const current = await scripts(ctx);
+			if (++reads === 1) {
+				reading.resolve();
+				await release.promise;
+			}
+			return current;
+		};
+		const holding = client.hold(Probe, { session: id }, context);
+		try {
+			await reading.promise;
+			const stopped = runner.stop(id);
+			runner.retry(id);
+			release.resolve();
+			await stopped;
+		} finally {
+			release.resolve();
+		}
+		await until(holding.state, (state) => state.kind === "live", within("the holder live again", context, 10_000));
+		await holding.busy(0, context);
 	});
 });

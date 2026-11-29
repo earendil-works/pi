@@ -113,7 +113,7 @@ type Rig = {
 	scripts: () => Promise<readonly PluginScript[]>;
 	/** When the commits queued in the server's store settled (none are queued): replace it to hold an exit. */
 	settled: () => Promise<void>;
-	/** The route's `suspend` and `retry` calls, in order. */
+	/** The route's `suspend`, `retry` and `recover` calls, in order. */
 	readonly route: string[];
 	/** The next stand-in that connects to the gate. */
 	standIn(): Promise<StandIn>;
@@ -145,6 +145,7 @@ async function rig(worker?: ServerRuntime["worker"]): Promise<Rig> {
 		sessions: {
 			suspend: (address: Addressed) => asked("suspend", address),
 			retry: (address: Addressed) => asked("retry", address),
+			recover: (address: Addressed) => asked("recover", address),
 		},
 	} as unknown as ServerRuntime;
 	const t: Rig = {
@@ -408,7 +409,8 @@ describe("the local runner's rollouts", () => {
 		await stateOf(t.runner, "a", (status) => status === "failed");
 		await assert.rejects(t.runner.start(Session({ id: "a" }), context), /worker exited \(code 1\)/);
 		assert.deepEqual(await rollout(t), []);
-		assert.deepEqual(t.route, ["retry a: none"]);
+		// Recovered, not retried: a stop asked after the crash would stay in force (Astra M1, ERNDL-1295 round 1).
+		assert.deepEqual(t.route, ["recover a: none"]);
 		await t.runner.start(Session({ id: "a" }), context);
 		assert.deepEqual(await (await t.standIn()).next(), { event: "start", scripts: "1" });
 	});
@@ -508,10 +510,11 @@ describe("the local runner's stops and exits", () => {
 	it("a stop suspends the session before its worker stops, so its holders do not start it again", async () => {
 		await ready(t);
 		await t.runner.stop("a");
-		assert.deepEqual(t.route, ["suspend a: running"]);
+		// After the exit counted: the route resolves the session again only if a retry lifted the stop meanwhile.
+		assert.deepEqual(t.route, ["suspend a: running", "recover a: none"]);
 		assert.deepEqual(t.runner.state(), {});
 		t.runner.retry("a");
-		assert.deepEqual(t.route, ["suspend a: running", "retry a: none"]);
+		assert.deepEqual(t.route, ["suspend a: running", "recover a: none", "retry a: none"]);
 	});
 
 	// ERNDL-1293: the route refuses the link of a session stopped while its worker started (still suspended when the
@@ -777,11 +780,12 @@ describe("the local runner's close", () => {
 		assert.deepEqual(t.runner.state(), {});
 	});
 
-	it("a close stops a worker not ready yet and has the route resolve its session again, for the next runner", async () => {
+	// Astra M1, ERNDL-1295 round 1: the close retried the route, which lifted a stop in force.
+	it("a close stops a worker not ready yet and has the route recover its session for the next runner, a stop kept", async () => {
 		await t.runner.start(Session({ id: "a" }), context);
 		await (await t.standIn()).next();
 		await t.runner.close();
-		assert.deepEqual(t.route, ["retry a: none"]);
+		assert.deepEqual(t.route, ["recover a: none"]);
 	});
 });
 

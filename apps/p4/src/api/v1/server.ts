@@ -53,7 +53,7 @@ export type ServerRuntime = {
 	readonly machine: { readonly user: string; readonly hostname: string };
 	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
-	/** The route to session workers: `retry` and `suspend` an address. */
+	/** The route to session workers: `retry`, `recover` and `suspend` an address. */
 	readonly sessions: RouteHandle<typeof Session>;
 	/** How a session's worker process starts: its entry module and Node flags. */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
