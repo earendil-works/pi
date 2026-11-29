@@ -22,7 +22,6 @@ import { Batch, type BatchError, Source } from "../../state/internal.ts";
 import type { ChordStore, Store } from "../../store/store.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "../plugins/base-inputs.ts";
-import type { BuiltFacet } from "../plugins/build.ts";
 import type { Plugins, RolloutHost, RolloutStep } from "../plugins/plugins.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
 import { buildWorkerBase, type WorkerBase } from "./base.ts";
@@ -36,6 +35,7 @@ import {
 } from "./control.ts";
 import { clearStaleLock } from "./lock.ts";
 import { type Exit, WorkerProcess } from "./process.ts";
+import { runsAll, type StartSet, sameStart, startSetOf } from "./runs.ts";
 
 /** What `createWorkers` takes. `kind`, `entry`, `execArgv` and `env` are bootstrap; the functions are called per use. */
 export type WorkersOptions<P extends Principal, K extends KindShape> = {
@@ -293,11 +293,8 @@ type Starting = {
  */
 type ChildRuns =
 	| { readonly kind: "reading" }
-	| { readonly kind: "starting"; readonly digests: Runs; readonly failed: ReadonlySet<FailedBuild> }
+	| { readonly kind: "starting"; readonly start: StartSet }
 	| { readonly kind: "said"; readonly runs: Runs };
-
-/** A plugin's build that failed (no digest: compared by identity). */
-type FailedBuild = Extract<BuiltFacet, { readonly kind: "failed" }>;
 
 /** A forked child's runs until its start read its set. */
 const READING: ChildRuns = { kind: "reading" };
@@ -634,7 +631,7 @@ class WorkersComponent implements Workers<HostKind> {
 		const context = withAbortSignal(signal, routing);
 		try {
 			const scripts = starting.scripts ?? (await this.#options.plugins.scripts(this.#options.kind, context));
-			child.runs = startingOf(scripts);
+			child.runs = { kind: "starting", start: startSetOf(scripts) };
 			const lock = this.#options.lock(address);
 			// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails
 			// its successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one
@@ -1147,49 +1144,13 @@ function publicExit({ code, signal }: Exit, child: Child): CrossedError {
 	return { message: `worker exited (${signal ?? `code ${code}`})`, code: "unavailable" };
 }
 
-/** What a child started with `scripts` runs as a decision reads it: the scripts' digests, the failed builds. */
-function startingOf(scripts: readonly PluginScript[]): ChildRuns {
-	const digests = new Map<string, string>();
-	const failed = new Set<FailedBuild>();
-	for (const { plugin, built } of scripts) {
-		if (built.kind === "script") digests.set(plugin.name, built.digest);
-		else failed.add(built);
-	}
-	return { kind: "starting", digests, failed };
-}
-
 /**
  * Whether a child that runs `runs` runs exactly `scripts`; a child still reading its set runs nothing (unreachable from
  * `#decide`, which waits for its `started` first).
  */
 function runsSet(runs: ChildRuns, scripts: readonly PluginScript[]): boolean {
 	if (runs.kind === "said") return runsAll(runs.runs, scripts);
-	return runs.kind === "starting" && sameStart(runs.digests, runs.failed, scripts);
-}
-
-/**
- * Whether a start message's set (its scripts' `digests`, its `failed` builds) is `scripts`: the same plugins, each
- * script at its digest, each failed build the same build (an unchanged plugin keeps its build in the plugins
- * component's set; a new failing build is a change).
- */
-function sameStart(digests: Runs, failed: ReadonlySet<FailedBuild>, scripts: readonly PluginScript[]): boolean {
-	return (
-		digests.size + failed.size === scripts.length &&
-		scripts.every(({ plugin, built }) =>
-			built.kind === "script" ? digests.get(plugin.name) === built.digest : failed.has(built),
-		)
-	);
-}
-
-/**
- * Whether a worker that says it runs `runs` runs exactly `scripts`: the same plugins, each at its script's digest. A
- * plugin whose build failed is never run: its set ships every time (a fixed build ships at once).
- */
-function runsAll(runs: Runs, scripts: readonly PluginScript[]): boolean {
-	return (
-		runs.size === scripts.length &&
-		scripts.every(({ plugin, built }) => built.kind === "script" && runs.get(plugin.name) === built.digest)
-	);
+	return runs.kind === "starting" && sameStart(runs.start, scripts);
 }
 
 /**

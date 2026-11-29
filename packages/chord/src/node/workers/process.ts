@@ -5,8 +5,7 @@
 // at its exit, before the exit is told (decision "A worker's exit is published after its link's work ended").
 
 import { type ChildProcess, fork } from "node:child_process";
-import type { Link } from "../../link/index.ts";
-import { ipcLink } from "../../link/index.ts";
+import { ipcLink, type Link, TellingLink, type TellingLinkEvents } from "../../link/index.ts";
 import { controlOf, envelope, type FromWorker, type ToWorker } from "./control.ts";
 
 /** How a worker process is started: the bootstrap options of the workers component. */
@@ -21,13 +20,13 @@ export type ForkOptions = {
 /** How a worker process ended. */
 export type Exit = { readonly code: number | null; readonly signal: NodeJS.Signals | null };
 
-/** What a worker process tells as it happens. */
-export type ProcessEvents = {
+/**
+ * What a worker process tells as it happens: its control messages, who closed its link (`linkLost`: this side, the
+ * heartbeat or a protocol error, while the child may live; `linkClosed`: the child's, it exits or closed its IPC channel
+ * and may live on), its exit.
+ */
+export type ProcessEvents = TellingLinkEvents & {
 	readonly control: (message: FromWorker) => void;
-	/** Its link was closed by this side (the heartbeat, a protocol error) while the child may live. */
-	readonly linkLost: () => void;
-	/** Its link was closed by the child's side (it exits, or it closed its IPC channel and may live on). */
-	readonly linkClosed: () => void;
 	/** It exited; its link is closed already (told by neither `linkLost` nor `linkClosed` when the exit closed it). */
 	readonly exited: (exit: Exit) => void;
 };
@@ -113,51 +112,5 @@ export class WorkerProcess {
 		} catch {
 			return false;
 		}
-	}
-}
-
-/** A link that also tells who closed it (`linkLost`: this side, `linkClosed`: the child's), whoever listens to it. */
-class TellingLink implements Link {
-	readonly #inner: Link;
-	readonly #events: Pick<ProcessEvents, "linkLost" | "linkClosed">;
-	#listener: (() => void) | undefined;
-	#closed = false;
-
-	constructor(inner: Link, events: Pick<ProcessEvents, "linkLost" | "linkClosed">) {
-		this.#inner = inner;
-		this.#events = events;
-		inner.onClose(() => {
-			const here = this.#closed;
-			this.#closed = true;
-			this.#listener?.();
-			if (!here) events.linkClosed();
-		});
-	}
-
-	send(message: Uint8Array): void {
-		this.#inner.send(message);
-	}
-
-	onMessage(listener: (message: Uint8Array) => void): void {
-		this.#inner.onMessage(listener);
-	}
-
-	close(): void {
-		if (this.#closed) return;
-		this.#closed = true;
-		this.#events.linkLost();
-		this.#inner.close();
-	}
-
-	/** Closes the link without telling: its child exited, which the exit tells. */
-	end(): void {
-		if (this.#closed) return;
-		this.#closed = true;
-		this.#inner.close();
-	}
-
-	onClose(listener: () => void): void {
-		if (this.#closed) listener();
-		else this.#listener = listener;
 	}
 }
