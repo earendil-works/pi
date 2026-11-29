@@ -22,7 +22,7 @@ import { type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
-const FORCED_EXIT_MS = 3000;
+export const FORCED_EXIT_MS = 3000;
 
 /** The start message. */
 type Start = Extract<ToWorker, { readonly kind: "start" }>;

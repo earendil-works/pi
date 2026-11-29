@@ -9,8 +9,8 @@
 // decides); an exit counts only once the server's store settled, as a crash when the worker's close failed; `pids`
 // lists every worker process not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks
 // the control messages and is steered by the test over a socket; the session's lock and the worker's close fork the
-// real worker (`WORKER`, the one import of p4's base) with worker plugins written here, which tell the test over the
-// same socket (or a marker file) where they are: no test reads a process's state from `/proc`.
+// real worker (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds
+// them, which tell the test over the same socket where they are: no test reads a process's state from `/proc`.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -23,22 +23,19 @@ import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Context, BACKGROUND_CONTEXT as context, type Link, Session } from "@earendil-works/p4/v1";
-import type { PluginScript, ServerRuntime } from "@earendil-works/p4/v1/server";
+import type { PluginScript } from "@earendil-works/p4/v1/server";
+import { workerScripts } from "@earendil-works/p4/v1/testing";
 import { WORKER } from "../../../src/install.ts";
+import { FORCED_EXIT_MS } from "../../../src/worker.ts";
 import { collected, eventually } from "../../../test/until.ts";
-import { LocalRunner } from "../local-runner.ts";
+import { LocalRunner, START_MS } from "../local-runner.ts";
+import { GRACE_MS, type RunnerRuntime } from "../worker-process.ts";
 
 /** The stand-in worker's entry. */
 const STAND_IN = fileURLToPath(new URL("./stand-in.ts", import.meta.url));
 
-/** How long a stopping worker gets before it is killed (`worker-process.ts`). */
-const GRACE_MS = 5000;
-
-/** How long a worker may take to be ready, by default (`local-runner.ts`). */
-const START_MS = 60_000;
-
-/** How long a stopping real worker's closes get before it exits anyway (`src/worker.ts`). */
-const FORCED_EXIT_MS = 3000;
+/** The root of the real worker's fixture plugins. */
+const WORKERS = fileURLToPath(new URL("./workers/", import.meta.url));
 
 /** A stand-in worker as the test sees it: what it reported, and a word to it. */
 type StandIn = { next(): Promise<{ readonly event: string; readonly scripts: string }>; say(word: string): void };
@@ -50,56 +47,19 @@ function scriptsOf(digest: string): readonly PluginScript[] {
 
 /** A worker script set of plugins by name and digest. */
 function scriptsWith(digests: Readonly<Record<string, string>>): readonly PluginScript[] {
-	// A stand-in's scripts: only the plugins' names and digests are read.
+	// A stand-in's scripts: it reads only the plugins' names and digests, so these short sets keep the rollout cases
+	// legible (`p@1`, `q@2`); the real worker's cases build real scripts (`workerScripts`).
 	return Object.entries(digests).map(([name, digest]) => ({
 		plugin: { name },
 		built: { kind: "script", digest },
 	})) as unknown as PluginScript[];
 }
 
-/**
- * A real worker's plugin `name` (a directory's, so it may require Node's modules) whose live object runs `onLive` (with
- * `runtime`, its process values, and `require`).
- */
-function workerPlugin(t: Rig, name: string, onLive: string): PluginScript {
-	return scriptOf(
-		t,
-		name,
-		`const { contribute, defineFacet } = require("@earendil-works/p4/v1");
-	const { WorkerRuntime } = require("@earendil-works/p4/v1/worker");
-	module.exports = { default: defineFacet((host) => contribute(host, "${name}", (self) => {
-		const registry = self.registry(WorkerRuntime);
-		self.onLive(async () => { const runtime = registry.value; ${onLive} });
-	})) };`,
-	);
+/** The fixture plugin `name`'s script alone, of the fixtures' worker scripts `all`. */
+function only(all: readonly PluginScript[], name: string): readonly PluginScript[] {
+	const scripts = all.filter(({ plugin }) => plugin.name === name);
+	return scripts.length === 1 ? scripts : assert.fail(`no fixture plugin ${name}`);
 }
-
-/** A real worker's plugin `name` whose worker facet's module body is `body` (with `require` and `module`). */
-function scriptOf(t: Rig, name: string, body: string): PluginScript {
-	const source = `(function (require, module) {\n${body}\n})`;
-	// A plugin record as discovery makes it, as far as evaluation reads it.
-	return {
-		plugin: { name, dir: t.runtime.dataDir, layout: "directory", external: [], facets: { worker: "worker.ts" } },
-		built: { kind: "script", plugin: name, facet: "worker", source, digest: name },
-	} as unknown as PluginScript;
-}
-
-/**
- * The store's close made to wait for the test: it says `closing` on the rig's gate (as a stand-in reports there) and
- * closes once the test writes a word back, so a test sees the close begin and the process stay meanwhile.
- */
-const GATED_CLOSE = `const { connect } = require("node:net");
-	const { join } = require("node:path");
-	const store = runtime.store;
-	const close = store.close.bind(store);
-	store.close = (ctx) => new Promise((resolve, reject) => {
-		const gate = connect(join(runtime.dir, "..", "..", "gate.sock"));
-		gate.once("connect", () => gate.write(JSON.stringify({ event: "closing", scripts: "" }) + "\\n"));
-		gate.once("data", () => {
-			gate.destroy();
-			close(ctx).then(resolve, reject);
-		});
-	});`;
 
 /** A session's address, as the route's stand-in reads it. */
 type Addressed = { readonly params: { readonly id: string } };
@@ -108,7 +68,7 @@ type Addressed = { readonly params: { readonly id: string } };
 type Rig = {
 	readonly runner: LocalRunner;
 	/** What the runner reads at each use: a second runner on the same data directory takes it too. */
-	readonly runtime: ServerRuntime;
+	readonly runtime: RunnerRuntime;
 	/** The worker scripts a start or a rollout reads; replace it to change them. */
 	scripts: () => Promise<readonly PluginScript[]>;
 	/** When the commits queued in the server's store settled (none are queued): replace it to hold an exit. */
@@ -121,7 +81,7 @@ type Rig = {
 };
 
 /** A rig whose workers are stand-ins (or `worker`'s processes). */
-async function rig(worker?: ServerRuntime["worker"]): Promise<Rig> {
+async function rig(worker?: RunnerRuntime["worker"]): Promise<Rig> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-runner-"));
 	const arrivals: Socket[] = [];
 	const waiting: ((socket: Socket) => void)[] = [];
@@ -133,21 +93,25 @@ async function rig(worker?: ServerRuntime["worker"]): Promise<Rig> {
 	await new Promise<void>((resolve) => gate.listen(join(dataDir, "gate.sock"), resolve));
 	const route: string[] = [];
 	/** What the route was asked for session `id`, and what its worker was doing then. */
-	const asked = (call: string, { params }: Addressed) =>
-		route.push(`${call} ${params.id}: ${t.runner.state()[params.id]?.status ?? "none"}`);
-	// A stand-in for the server's runtime: of its store the runner only waits for the queued commits.
-	const runtime = {
+	const asked = (call: string, { params }: Addressed): void =>
+		void route.push(`${call} ${params.id}: ${t.runner.state()[params.id]?.status ?? "none"}`);
+	// What the runner reads of the server's runtime: of its store only the queued commits, of the route its controls.
+	const runtime: RunnerRuntime = {
 		dataDir,
 		store: { settled: () => t.settled() },
-		worker: worker ?? { entry: STAND_IN, execArgv: [] },
+		// The stand-in imports the base's control messages from source, as the real worker of a checkout does.
+		worker: worker ?? { entry: STAND_IN, execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"] },
 		workerIdleMs: 60_000,
 		workerScripts: () => t.scripts(),
 		sessions: {
-			suspend: (address: Addressed) => asked("suspend", address),
-			retry: (address: Addressed) => asked("retry", address),
-			recover: (address: Addressed) => asked("recover", address),
+			suspend: (address) => {
+				asked("suspend", address);
+				return true;
+			},
+			retry: (address) => asked("retry", address),
+			recover: (address) => asked("recover", address),
 		},
-	} as unknown as ServerRuntime;
+	};
 	const t: Rig = {
 		runner: new LocalRunner(() => runtime),
 		runtime,
@@ -189,7 +153,7 @@ function standInOf(socket: Socket): StandIn {
 
 /** The rollout step's reload, as an apply runs it: each host's result kind. */
 async function rollout(t: Rig): Promise<{ readonly kind: string; readonly host: string }[]> {
-	return (await t.runner.reload(undefined, context)).hosts.map(({ kind, host }) => ({ kind, host }));
+	return (await t.runner.reload(context)).hosts.map(({ kind, host }) => ({ kind, host }));
 }
 
 /** Session `id`'s worker as `runner` sees it, once `done` holds for it. */
@@ -394,9 +358,7 @@ describe("the local runner's rollouts", () => {
 	it("keeps no reload's result once its caller let go of it, also after an apply with nothing to ship", async () => {
 		const { worker } = await ready(t);
 		t.scripts = async () => scriptsOf("2");
-		const result = new WeakRef(
-			(await t.runner.reload(undefined, context)).hosts[0] ?? assert.fail("nothing shipped"),
-		);
+		const result = new WeakRef((await t.runner.reload(context)).hosts[0] ?? assert.fail("nothing shipped"));
 		await worker.next();
 		assert.deepEqual(await rollout(t), []);
 		assert.ok(await collected([result]), "the shipped reload's result is still held");
@@ -407,7 +369,10 @@ describe("the local runner's rollouts", () => {
 		const { worker } = await ready(t);
 		worker.say("exit");
 		await stateOf(t.runner, "a", (status) => status === "failed");
-		await assert.rejects(t.runner.start(Session({ id: "a" }), context), /worker exited \(code 1\)/);
+		await assert.rejects(
+			t.runner.start(Session({ id: "a" }), context),
+			/runner: session a: worker exited \(code 1\)/,
+		);
 		assert.deepEqual(await rollout(t), []);
 		// Recovered, not retried: a stop asked after the crash would stay in force (Astra M1, ERNDL-1295 round 1).
 		assert.deepEqual(t.route, ["recover a: none"]);
@@ -445,9 +410,9 @@ describe("the local runner's rollouts", () => {
 		};
 		for (const digest of ["2", "3", "4"]) {
 			t.scripts = async () => scriptsOf(digest);
-			await t.runner.reload(undefined, cancellable);
+			await t.runner.reload(cancellable);
 		}
-		for (let i = 0; i < 3; i++) await t.runner.reload(undefined, cancellable);
+		for (let i = 0; i < 3; i++) await t.runner.reload(cancellable);
 		assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
 	});
 });
@@ -760,9 +725,9 @@ describe("the local runner's close", () => {
 		await asked.promise;
 		await t.runner.close();
 		scripts.resolve(scriptsOf("1"));
-		await assert.rejects(started, /the runner closed/);
+		await assert.rejects(started, /runner: closed/);
 		assert.deepEqual(t.runner.state(), {});
-		await assert.rejects(t.runner.start(Session({ id: "b" }), context), /the runner closed/);
+		await assert.rejects(t.runner.start(Session({ id: "b" }), context), /runner: closed/);
 	});
 
 	it("a close stops a worker that no longer answers while a start waits for its exit, and forks nothing (Sol B2, Astra S7)", async () => {
@@ -776,7 +741,7 @@ describe("the local runner's close", () => {
 		const closing = t.runner.close();
 		mock.timers.tick(GRACE_MS);
 		await closing;
-		await assert.rejects(replacement, /the runner closed/);
+		await assert.rejects(replacement, /runner: closed/);
 		assert.deepEqual(t.runner.state(), {});
 	});
 
@@ -817,19 +782,28 @@ describe("the local runner with the real worker", () => {
 		await t.runner.start(Session({ id: "a" }), context);
 		await stateOf(t.runner, "a", (status) => status === "running");
 		// A successor on the same data directory, as after a server's crash: the first runner's worker still runs.
-		const successor = new LocalRunner(() => t.runtime, 1500);
+		const successor = new LocalRunner(() => t.runtime);
 		const next = new LocalRunner(() => t.runtime);
 		try {
+			// Before the fork: its start timer is on these timers.
+			mock.timers.enable({ apis: ["setTimeout"] });
 			await successor.start(Session({ id: "a" }), context);
+			// Turns, not timers (they are mocked): it forked and waits for the lock.
+			const waiting = await turnsUntil(() => successor.state().a?.status === "starting");
+			assert.ok(waiting, "the successor's worker forked");
+			assert.deepEqual(Object.keys(successor.state().a ?? {}).sort(), ["pid", "status", "waiting"]);
+			mock.timers.tick(START_MS);
+			mock.timers.reset();
 			const failed = await stateOf(successor, "a", (status) => status === "failed");
 			assert.match(
 				failed?.status === "failed" ? failed.reason : "",
-				/^did not start within 1.5 s: the session's previous worker still holds the session's lock/,
+				/^did not start within 60 s: the session's previous worker still holds the session's lock/,
 			);
 			await next.start(Session({ id: "a" }), context);
 			await t.runner.stop("a");
 			await stateOf(next, "a", (status) => status === "running");
 		} finally {
+			mock.timers.reset();
 			await successor.close();
 			await next.close();
 		}
@@ -886,17 +860,16 @@ describe("the local runner with the real worker", () => {
 	it("a worker that holds the session's lock but is not ready in time fails with its start time alone", async () => {
 		// A worker plugin that blocks its worker for good while it is evaluated: once the worker took the lock (and said
 		// so) and opened its store.
-		t.scripts = async () => [scriptOf(t, "frozen", "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);")];
+		const frozen = only(await workerScripts(WORKERS, context), "p4-runner-test-frozen");
+		t.scripts = async () => frozen;
 		mock.timers.enable({ apis: ["setTimeout"] });
 		await t.runner.start(Session({ id: "a" }), context);
 		// Turns, not timers (they are mocked): until the runner read the worker's `locked` (it no longer waits for the lock).
-		const deadline = Date.now() + 30_000;
-		const locked = () => {
+		const locked = await turnsUntil(() => {
 			const state = t.runner.state().a;
 			return state?.status === "starting" && state.waiting === undefined;
-		};
-		while (!locked() && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
-		assert.ok(locked(), "the runner read its `locked`");
+		});
+		assert.ok(locked, "the runner read its `locked`");
 		mock.timers.tick(START_MS);
 		mock.timers.reset();
 		assert.deepEqual(await stateOf(t.runner, "a", (status) => status === "failed"), {
@@ -906,44 +879,67 @@ describe("the local runner with the real worker", () => {
 	});
 
 	// Astra B4, Opus S4 and Fable S3, review round 3 (Opus round 2 M7): dropping the store's close passed every test.
-	it("closes its store before it exits: the process stays while the close runs", async () => {
-		t.scripts = async () => [workerPlugin(t, "gated", GATED_CLOSE)];
-		await t.runner.start(Session({ id: "a" }), context);
-		await stateOf(t.runner, "a", (status) => status === "running");
+	it("closes its host, then its store, before it exits: the process stays while its closes run", async () => {
+		await gatedWorker(t);
 		const stopping = t.runner.stop("a");
 		const closing = await Promise.race([t.standIn(), stopping.then(() => undefined)]);
-		assert.ok(closing !== undefined, "it exited without closing its store");
+		assert.ok(closing !== undefined, "it exited without closing its host");
 		assert.deepEqual(await closing.next(), { event: "closing", scripts: "" });
 		assert.equal(t.runner.state().a?.status, "stopping", "its exit has not come");
 		closing.say("go");
 		await stopping;
 		assert.deepEqual(t.runner.state(), {}, "a clean exit");
+		assert.equal(await storeClosed(t), true, "its store was closed");
 	});
 
 	// Astra B4, review round 3: a host's close that threw skipped the store's close and still exited 0.
 	it("closes its store also when its host's close fails, then exits non-zero: its session failed", async () => {
-		const failing = `runtime.host.close = async () => { throw new Error("the host's close failed"); }; ${GATED_CLOSE}`;
-		t.scripts = async () => [workerPlugin(t, "failing", failing)];
-		await t.runner.start(Session({ id: "a" }), context);
-		await stateOf(t.runner, "a", (status) => status === "running");
+		await gatedWorker(t);
 		const stopping = t.runner.stop("a");
 		const closing = await Promise.race([t.standIn(), stopping.then(() => undefined)]);
-		assert.ok(closing !== undefined, "it exited without closing its store");
+		assert.ok(closing !== undefined, "it exited without closing its host");
 		assert.deepEqual(await closing.next(), { event: "closing", scripts: "" });
-		closing.say("go");
+		closing.say("fail");
 		await stopping;
 		assert.deepEqual(t.runner.state().a, { status: "failed", reason: "exited (code 1)" });
+		assert.equal(await storeClosed(t), true, "its store was closed");
 	});
 
 	// Fable S3, review round 3: dropping the worker's forced exit passed every test.
 	it("exits within its forced exit when its close does not finish, before the runner's kill, as a crash", async () => {
-		t.scripts = async () => [workerPlugin(t, "hung", "runtime.store.close = () => new Promise(() => {});")];
-		await t.runner.start(Session({ id: "a" }), context);
-		await stateOf(t.runner, "a", (status) => status === "running");
+		await gatedWorker(t);
 		const began = Date.now();
-		await t.runner.stop("a");
+		const stopping = t.runner.stop("a");
+		// The close says it began and is never answered.
+		const closing = await t.standIn();
+		assert.deepEqual(await closing.next(), { event: "closing", scripts: "" });
+		await stopping;
 		assert.ok(Date.now() - began < GRACE_MS, `gone after ${Date.now() - began} ms, not killed after the grace`);
 		assert.ok(Date.now() - began >= FORCED_EXIT_MS - 100);
 		assert.deepEqual(t.runner.state().a, { status: "failed", reason: "exited (code 1)" });
 	});
 });
+
+/** Session `a`'s real worker running the gated fixture plugin (`workers/gated`), whose close waits for the test's word. */
+async function gatedWorker(t: Rig): Promise<void> {
+	const gated = only(await workerScripts(WORKERS, context), "p4-runner-test-gated");
+	t.scripts = async () => gated;
+	await t.runner.start(Session({ id: "a" }), context);
+	await stateOf(t.runner, "a", (status) => status === "running");
+}
+
+/**
+ * Whether session `a`'s store was closed: its database is there and its write-ahead log is not (SQLite folds the log
+ * into the database and removes it when its last connection closes; a process that exits without closing leaves it).
+ */
+async function storeClosed(t: Rig): Promise<boolean> {
+	const files = await readdir(join(t.runtime.dataDir, "workers", "a"));
+	return files.includes("store.sqlite") && !files.includes("store.sqlite-wal");
+}
+
+/** Whether `done` holds within 30 s, tried every turn (for cases whose timers are mocked). */
+async function turnsUntil(done: () => boolean): Promise<boolean> {
+	const deadline = performance.now() + 30_000;
+	while (!done() && performance.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
+	return done();
+}

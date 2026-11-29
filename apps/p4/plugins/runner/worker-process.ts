@@ -8,7 +8,17 @@
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
-import { type Context, type IpcPort, ipcLink, reportError, TellingLink } from "@earendil-works/p4/v1";
+import {
+	type ChordStore,
+	ChordError,
+	type Context,
+	type IpcPort,
+	ipcLink,
+	type RouteHandle,
+	reportError,
+	type Session,
+	TellingLink,
+} from "@earendil-works/p4/v1";
 import {
 	type FromWorker,
 	type PluginScript,
@@ -25,6 +35,15 @@ import {
 	workerControl,
 	workerMessage,
 } from "@earendil-works/p4/v1/server";
+
+/**
+ * What the runner reads of the server's runtime (read at each use): where workers keep what they keep and how they
+ * start, the scripts they get, the store's queued commits an exit waits for, and the route's controls of a session.
+ */
+export type RunnerRuntime = Pick<ServerRuntime, "dataDir" | "worker" | "workerIdleMs" | "workerScripts"> & {
+	readonly store: Pick<ChordStore, "settled">;
+	readonly sessions: Pick<RouteHandle<typeof Session>, "suspend" | "retry" | "recover">;
+};
 
 /** How a worker's exit ended: asked (a stop, or the worker leaving idle), or a crash with its reason. */
 export type Exit = { readonly kind: "clean" } | { readonly kind: "crash"; readonly reason: string };
@@ -48,7 +67,7 @@ type ReloadReply =
 	| { readonly kind: "exited" };
 
 /** How long a worker gets to exit once it was asked to stop or its link is gone, before its process group is killed. */
-const GRACE_MS = 5000;
+export const GRACE_MS = 5000;
 
 /** A worker process of a session. */
 export class WorkerProcess {
@@ -84,7 +103,7 @@ export class WorkerProcess {
 	 * within `startMs` is killed.
 	 */
 	constructor(
-		runtime: ServerRuntime,
+		runtime: RunnerRuntime,
 		start: Extract<ToWorker, { readonly kind: "start" }>,
 		startMs: number,
 		context: Context,
@@ -253,7 +272,11 @@ export class WorkerProcess {
 				return { kind: "failed", host, error: reply.error };
 			case "exited":
 				return this.#exit?.kind === "crash"
-					? { kind: "failed", host, error: new Error(`worker: ${this.#exit.reason}`) }
+					? {
+							kind: "failed",
+							host,
+							error: new ChordError({ code: "unavailable", message: `runner: ${this.#exit.reason}` }),
+						}
 					: { kind: "stopped", host };
 		}
 	}

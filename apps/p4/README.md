@@ -47,14 +47,15 @@ A session's worker starts when someone holds an object on it and the route admit
 anyone else only while the session's agent thing lets them in (`SessionAgent`, declared by the base, served by the
 harness plugin; target-api.md §9). A worker never reaches another session's worker. The runner plugin forks one
 process per session, stops it after its idle time, and fails a session whose worker crashed (or lost its link) until a
-retry or an apply.
+retry or an apply; a stopped session stays stopped until a retry, an apply included.
 
 ## Plugins
 
 A plugin imports p4's API and nothing else: `@earendil-works/p4/v1` (every host kind), `/v1/server`, `/v1/worker`,
 `/v1/web`; its own tests also `/v1/testing` (`testPlugin`: one facet built as production builds it, on a host of its
 own; `testServer`: the real server with the built-in plugins and the plugins under test, workers as processes, clients
-signed in as any principal the test names). The package ships the API's types and source, so a plugin outside this
+signed in as any principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a
+runner's or a wrap's tests). The package ships the API's types and source, so a plugin outside this
 repository type-checks against an installed p4 and runs its tests against it. `p4 apply` loads a changed plugin.
 
 ## In the repository

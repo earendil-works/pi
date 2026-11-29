@@ -2,7 +2,8 @@
 // way, in the plugin's own `test/` folder, and no plugin test imports p4's base. `testPlugin`: one facet built as
 // production builds it, on a host of its own beside the base's facet. `testServer`: p4's real server in the test's
 // process with the built-in plugins and the plugins under test, its session workers as real processes, clients signed
-// in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own).
+// in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own). `workerScripts`: the
+// worker scripts of a root's plugins as a Pi builds them, what a runner's (or a wrap's) start and reload ship.
 
 import { mkdir, mkdtemp, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -19,6 +20,8 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import {
 	testPlugin as chordTestPlugin,
+	createPlugins,
+	type PluginScript,
 	type PluginsState,
 	type RolloutResult,
 	type TestedPlugin,
@@ -182,6 +185,30 @@ function workerStubs(
 		close: facet.close ?? (() => {}),
 	};
 	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
+}
+
+/**
+ * The worker scripts of the plugins in `root` (a directory of plugins, as a Pi's roots are), built as a Pi builds them:
+ * what a runner's start and reload ship, for a runner's or a wrap's tests without a server. A root that does not exist
+ * or holds a plugin discovery refuses rejects, naming the problems; a plugin whose build fails is in the set as its
+ * failed build, as a Pi ships it.
+ */
+export async function workerScripts(root: string, context: Context): Promise<readonly PluginScript[]> {
+	// One build, closed at once: the watcher it starts has nothing to report before then.
+	const plugins = createPlugins(
+		{ roots: [{ path: root, required: true }], api: API, kinds: KINDS, onError: () => {} },
+		context,
+	);
+	try {
+		const scripts = await plugins.scripts("worker", context);
+		const { problems } = plugins.discovery;
+		if (problems.length > 0) {
+			throw new Error(`workerScripts: ${problems.map(({ path, error }) => `${path}: ${error}`).join("; ")}`);
+		}
+		return scripts;
+	} finally {
+		plugins.close();
+	}
 }
 
 /** What a test's server starts with. */

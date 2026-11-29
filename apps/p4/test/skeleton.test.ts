@@ -184,7 +184,7 @@ export default defineFacet((_host, self) =>
 		retry: (id) => inner.retry(id),
 		state: () => inner.state(),
 		pids: () => [${pid}, ...inner.pids()],
-		reload: (built, ctx) => inner.reload(built, ctx),
+		reload: (ctx) => inner.reload(ctx),
 	})),
 );
 `;

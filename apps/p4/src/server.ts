@@ -214,9 +214,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const workers: RolloutStep = {
 			name: "workers",
 			kinds: ["worker"],
-			reload: async (built, stepContext) => {
+			// The runner ships the current set itself (`workerScripts`): a start reads it too.
+			reload: async (_built, stepContext) => {
 				const runner = await used.now(stepContext);
-				return runner === undefined ? { hosts: [] } : runner.reload(built, stepContext);
+				return runner === undefined ? { hosts: [] } : runner.reload(stepContext);
 			},
 		};
 		let listening: ListenAddress | undefined;

@@ -4,7 +4,8 @@
 // missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it.
+// `close` removes it. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
+// root discovery refuses rejects.
 
 import assert from "node:assert/strict";
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -13,7 +14,7 @@ import { join, relative } from "node:path";
 import { after, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, local, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { testPlugin, testServer } from "@earendil-works/p4/v1/testing";
+import { testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { ANN, letIn, PROBE } from "./support.ts";
@@ -193,5 +194,28 @@ describe("testServer", () => {
 		} finally {
 			await t.close(context).catch(() => {});
 		}
+	});
+});
+
+describe("workerScripts", () => {
+	it("builds a root's worker facets as a Pi does: each plugin's script, a failed build as it fails", async () => {
+		const root = await mkdtemp(join(tmpdir(), "p4-worker-scripts-"));
+		after(() => rm(root, { recursive: true, force: true }));
+		await mkdir(join(root, "dir"));
+		for (const [name, text] of Object.entries(PLUGIN)) await writeFile(join(root, "dir", name), text);
+		await writeFile(join(root, "broken.worker.ts"), 'import "./missing.ts";\n');
+		const scripts = await workerScripts(root, context);
+		assert.deepEqual(
+			scripts.map(({ plugin, built }) => [plugin.name, built.kind]),
+			[
+				["broken", "failed"],
+				["dir", "script"],
+			],
+		);
+	});
+
+	it("rejects a root discovery refuses, naming the problem", async () => {
+		const root = join(tmpdir(), "p4-worker-scripts-none");
+		await assert.rejects(workerScripts(root, context), (error: Error) => error.message.includes(root));
 	});
 });

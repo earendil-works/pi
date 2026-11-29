@@ -125,7 +125,7 @@ describe("the entry points", () => {
 		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 47);
 	});
 
-	it("`/v1/testing`: the plugin tier and the test server", () => {
-		assert.deepEqual(own(testing), ["testPlugin", "testServer"]);
+	it("`/v1/testing`: the plugin tier, the test server and a root's worker scripts", () => {
+		assert.deepEqual(own(testing), ["testPlugin", "testServer", "workerScripts"]);
 	});
 });

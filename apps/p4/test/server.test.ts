@@ -187,9 +187,9 @@ function passing(inner: WorkerRunner, seen: string[]): WorkerRunner {
 		stored: () => inner.stored(),
 		state: () => inner.state(),
 		pids: () => inner.pids(),
-		reload: (built, ctx) => {
+		reload: (ctx) => {
 			seen.push("reload");
-			return inner.reload(built, ctx);
+			return inner.reload(ctx);
 		},
 	};
 }
@@ -456,8 +456,8 @@ describe("the apply", () => {
 		const finish = Promise.withResolvers<void>();
 		t.after(() => finish.resolve());
 		let first = true;
-		t.mock.method(runners, "reload", async (built: Parameters<WorkerRunner["reload"]>[0], ctx: Context) => {
-			const result = await reload(built, ctx);
+		t.mock.method(runners, "reload", async (ctx: Context) => {
+			const result = await reload(ctx);
 			if (first) {
 				first = false;
 				reached.resolve();

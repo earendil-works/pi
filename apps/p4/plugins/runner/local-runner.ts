@@ -6,17 +6,16 @@
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { type Address, type Context, invalid, reportError, Session } from "@earendil-works/p4/v1";
+import { type Address, ChordError, type Context, invalid, reportError, Session } from "@earendil-works/p4/v1";
 import {
 	clearStaleLock,
 	type PluginScript,
 	type RolloutHost,
-	type ServerRuntime,
 	type StartedWorker,
 	type WorkerRunner,
 	type WorkerState,
 } from "@earendil-works/p4/v1/server";
-import { WorkerProcess } from "./worker-process.ts";
+import { type RunnerRuntime, WorkerProcess } from "./worker-process.ts";
 
 /**
  * One session's operations, one at a time (`tail`, and how many are `pending`), its worker process, the start under
@@ -35,23 +34,21 @@ type WorkerQueue = {
 /** A session's id as the things store makes it (a UUID; a test's short name): one path segment, never `.` or `..`. */
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
-/** How long a worker may take to be ready before it is killed, by default. */
-const START_MS = 60_000;
+/** How long a worker may take to be ready before it is killed. */
+export const START_MS = 60_000;
 
 /**
  * The local runner over `runtime` (read at each use: a reload of the base never happens, a plugin's may); a worker
- * not ready within `startMs` is killed.
+ * not ready within `START_MS` is killed.
  */
 export class LocalRunner implements WorkerRunner {
-	readonly #runtime: () => ServerRuntime;
-	readonly #startMs: number;
+	readonly #runtime: () => RunnerRuntime;
 	readonly #queues = new Map<string, WorkerQueue>();
 	/** Set once `close` started: nothing forks after it. */
 	#closing = false;
 
-	constructor(runtime: () => ServerRuntime, startMs = START_MS) {
+	constructor(runtime: () => RunnerRuntime) {
 		this.#runtime = runtime;
-		this.#startMs = startMs;
 	}
 
 	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker> {
@@ -60,7 +57,9 @@ export class LocalRunner implements WorkerRunner {
 		const queue = this.#queueOf(id);
 		return this.#enqueue(queue, async () => {
 			if (queue.worker !== undefined) await queue.worker.gone;
-			if (queue.failed !== undefined) throw new Error(`p4: session ${id}: worker ${queue.failed}`);
+			if (queue.failed !== undefined) {
+				throw new ChordError({ code: "unavailable", message: `runner: session ${id}: worker ${queue.failed}` });
+			}
 			const forking = this.#fork(queue, context);
 			queue.forking = forking.catch(() => undefined);
 			try {
@@ -138,7 +137,7 @@ export class LocalRunner implements WorkerRunner {
 		);
 	}
 
-	async reload(_built: unknown, context: Context) {
+	async reload(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
 		// A rollout clears the failures (the new scripts may be the fix) and has the route resolve them again; a session
 		// stopped after it failed stays stopped until `retry`.
 		for (const [id, queue] of this.#queues) {
@@ -176,7 +175,7 @@ export class LocalRunner implements WorkerRunner {
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
 		const start = { kind: "start", session: id, dir, lock, idleMs: runtime.workerIdleMs, scripts } as const;
-		const worker = new WorkerProcess(runtime, start, this.#startMs, context);
+		const worker = new WorkerProcess(runtime, start, START_MS, context);
 		queue.worker = worker;
 		void worker.gone.then((exit) => {
 			if (queue.worker === worker) queue.worker = undefined;
@@ -266,7 +265,7 @@ function stateOf(worker: WorkerProcess, pid: number): WorkerState {
 	return { status, pid };
 }
 
-/** What a start rejects with once the runner closes. */
-function closed(): Error {
-	return new Error("p4: the runner closed");
+/** What a start rejects with once the runner closes: its holders wait for the next runner. */
+function closed(): ChordError {
+	return new ChordError({ code: "unavailable", message: "runner: closed" });
 }

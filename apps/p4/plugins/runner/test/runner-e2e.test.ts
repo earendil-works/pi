@@ -70,7 +70,7 @@ async function reloadRunner(
 ) {
 	const before = (await t.host.registry(WorkerRunners, context)).value;
 	const file = join(builtIn, "runner", "local-runner.ts");
-	await writeFile(file, (await readFile(file, "utf8")).replace("the runner closed", "the runner was closed"));
+	await writeFile(file, (await readFile(file, "utf8")).replace("runner: closed", "runner: closed now"));
 	await until(
 		t.plugins,
 		(marks) => marks.dirty.includes(RUNNER) && marked(marks),

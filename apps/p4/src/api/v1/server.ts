@@ -15,7 +15,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
-import type { PluginScript, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
+import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
 import type { P4Principal } from "../../app.ts";
 import type { Session } from "./index.ts";
 
@@ -117,8 +117,11 @@ export type WorkerRunner = {
 	 * said it leaves), also while it closes: what `p4 stop` kills when the server does not stop.
 	 */
 	pids(): readonly number[];
-	/** The workers step of an apply (the base names it and runs it after the server step): ships the changed scripts. */
-	reload: RolloutStep["reload"];
+	/**
+	 * The workers step of an apply (the base names it and runs it after the server step): ships the current worker
+	 * scripts to every worker that does not run them, each host's result listed.
+	 */
+	reload(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }>;
 };
 
 /**
