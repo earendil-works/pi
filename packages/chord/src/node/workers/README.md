@@ -76,10 +76,10 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   `compileCache` every fork gets `NODE_COMPILE_CACHE` (unless `env` sets it): Node keeps the compiled code of the bundle and the packages it loads between forks and, with
   a `baseDir` that stays the same, between starts (about 18 ms of the first fork's start in example 53). A built
   base's `inputs` maps the files it was built from to the hashes of the bytes esbuild read (the module-location loader
-  is the one reader of the source files it handles): the kit marks `base` while one differs.
-  `nodeBaseInputs(entry, conditions)` records the same for a Node entry's static graph without writing or running
-  anything, best effort (the kit's record of the server's own code): literal imports, lazy ones included; an import
-  that does not resolve is left out; resolved as Node does (no `tsconfig.json` `paths`); other esbuild failures reject.
+  is the one reader of the source files it handles): the kit marks `base` while one differs, and an apply answers it as
+  "restart needed" (no worker is restarted by an apply: a restart of the server applies it).
+  The same record for a Node entry's static graph (the kit's record of the server's own code) is `nodeBaseInputs` in
+  `chord/surfaces`, scanned in the surfaces' base child.
 - **Per address:** a child's events (`started`, `ready`, `idle`, `fatal`, its exit, its link closed by this side) are
   recorded on that child as they happen (a late event of an old child changes nothing); starts and stops run one after
   another. A start waits until the previous child's exit was published and rejects with a crash recorded meanwhile; a stop records its

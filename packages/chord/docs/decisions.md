@@ -4132,6 +4132,59 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   route recording stop requests on unheld addresses (more route state for a case the unheld stop's own turn answers);
   the route owning the suspension with `recover` and the lift rule (taken), not a starter's flag that cannot see route
   changes.
+- **A base change answers restart needed (ERNDL-1294; Mario, 2026-11-29, D129, reversing p3's decision 139's
+  rebuild; main session's D130):** the problem: an app records the code its processes run (the server's own code, the
+  page's and the terminal's base bundles, each worker kind's base) and an edit of any of it needs those processes to
+  run the new code. Decision 139 had an apply rebuild the client bases (pages reload) and the worker bases (workers
+  restart) without a server restart. But a change of the app's versioned API touches all three bases and needs the
+  restart anyway; a page-only or worker-only base change happens only in a source checkout (an installed release
+  changes by an upgrade, which restarts); and a server restart already restarts the workers (they resume through
+  Durable) and reloads the pages (they see a new base hash). The live rebuild (candidates, their lifetimes, concurrent
+  rollouts) was where every review round found races. The rule: any base change sets `base` and an apply answers
+  "restart needed" with the files; nothing is rebuilt or restarted live. `Plugins.changedBase(context)` names them (a
+  recorded file whose bytes differ from what a running base read, or that is gone, and a source file new in a base
+  directory, after the comparisons under way: an edit just before the apply counts); the app kit's `applyChanges`
+  answers `RolloutResult & { restartNeeded }`. A base that did not build at the start is recorded as never built, so
+  `base` stays set until a restart (the fix of its file is applied by the restart that builds it). A new source file in
+  a base directory belongs to the start's inventory: a base bundle reading it does not clear it. A file a base read and
+  a plugin uses marks both (p4's API re-exports plugin files). A root under `node_modules` (an installed app's
+  plugins) and a plugin it links are never watched. Base builds and scans run in the base child, one per request,
+  killed at their context's abort; "no answer" is decided at the child's `close`, after the IPC channel drained. The
+  surfaces take a context and a `close()`, and the kit ends the context they and its scan run in before the HTTP drain
+  (a request waiting on a stalled first build answers 503 at once). With the rebuild gone, what it would have needed and
+  stays useful also landed: the scripts objects' state is tagged (`{ kind: "building" } | { kind: "built", set }`,
+  contract version 2; it was a set with an empty `base`) and the surface's local object follows the build's state
+  (`self.follow`), so nothing is pushed and a client that holds it during the build gets the first set (a failed push
+  left it on its old code until the next apply); a plugin's published files are encoded once and shared by the sets
+  kept. Rejected: rebuilding client and worker bases on apply (above); a `PluginsState` list of bases to rebuild.
+  **Every save before an apply counts** (main session, D136, from review round 2): the answer, and an apply's dirty
+  set, came from the watcher's delivered events, so a save completed just before the apply (its event still queued,
+  or lost, or a failed watch) was missed until the next one, on the plugin side as on the base side. Options: (A) wait
+  one libuv poll phase before reading the marks (exact only where the OS queues events in the write, Linux; lost
+  events stay lost); (B) a stat sweep of fingerprints. Taken: (B): the watcher fingerprints every path it tracks
+  (recorded base files, files builds used with the hashes they read, plugins' `package.json`, the directories of its
+  trees with their entry names), held while tracked and let go with it; an apply first stats them all (async) and
+  marks what changed as its event would have, comparing a file's bytes with what its reader got before marking it
+  (a same-bytes save rebuilds nothing); a path whose stats did not move but whose timestamps lie within 50 ms of its
+  fingerprint is checked anyway (git's "racily clean" rule). One sweep serves an apply and its base answer
+  (`Plugins.apply` answers `restartNeeded`); `changedBase` alone sweeps the base paths. Cost: one stat per tracked path
+  per apply (about 5 µs; 3,000 paths about 15 ms), one fingerprint each (~100 B). The limit, beside the latched
+  post-start rule's: a file system clock coarser than the window or skewed from the process's. With it (round 2):
+  `changedBase` rejects an already aborted caller at once; a comparison reads without blocking, so a pipe put where a file was never holds it (it
+  differs), and a wait for comparisons ends at the close, so an apply settles with the kit's close; an apply whose
+  rollout ran answers whatever its caller does; the kit's `applyChanges` waits for `baseWatched` (bounded by its
+  context and the close), so no answer is given before the start recorded its own code.
+  **The sweep's own mechanics** (main session, D154, from review round 3): a file keeps one baseline per reader (each
+  facet's build hash, each base record's, the discovery's `package.json` hash; fields for one reader, a map from two)
+  and is marked when its bytes differ from any reader's; a reader's baseline goes with it. What a sweep saw becomes the
+  baseline only with the marks it implies (an aborted or closed sweep consumes nothing). Contents are read through one
+  limiter per watcher, at most 8 descriptors at once (libuv's threadpool runs 4 reads at once by default: more adds no
+  throughput, only descriptors; every path is still read), opened without blocking and checked to be a regular file on
+  the descriptor; nothing there or something that cannot be what ran differs, no descriptor free is no answer (marks
+  and baseline kept, read again, reported once per sweep as `compare_failed`). An installed root's plugins are not
+  fingerprinted (D26 at admission, as for watches); a tree's own directory stays fingerprinted while missing; a link
+  entry keeps its own inode. The close ends a sweep, an apply closed before its rollout runs no step, the fingerprints
+  go and a closed watcher answers what it knew without reading.
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view

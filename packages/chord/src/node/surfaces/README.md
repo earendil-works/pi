@@ -4,21 +4,27 @@ The web and terminal surfaces' server side (slice 11 §1, §4; decisions "Slice 
 `@earendil-works/chord/surfaces`. The app kit (`startServer({ web, tui })`) creates them; by hand:
 
 ```ts
-const web = webSurface(server, { plugins, entry: "./src/web/main.ts", page: (request, assets) => shell(request.nonce, assets), paths: ["/"], public: false });
-const tui = tuiSurface(server, { plugins, entry: "./src/tui/main.ts" });
+const web = webSurface({ plugins, entry: "./src/web/main.ts", page: (request, assets) => shell(request.nonce, assets), paths: ["/"], public: false }, ctx);
+const tui = tuiSurface({ plugins, entry: "./src/tui/main.ts" }, ctx);
 // web.facet, tui.facet among the server's core facets; web.step("web"), tui.step("tui") after the server's in a rollout
 // after the server's load (and its listen): the base bundle and the kind's first set; never rejects
 const built = await web.build();      // { kind: "built", base, inputs } | { kind: "failed", error }; web.built after
+if (built.kind === "built") await plugins.watchBase(built.inputs);   // an edit of what it read asks for a restart
+web.close(); tui.close();             // at the server's close, before HTTP drains: a build under way ends, its child killed
 ```
 
 - **Base bundles** (`bundle.ts`, `surface-build.ts`): built once by `build` (the kit: right after the server listens,
-  every start from the files as they are then) by esbuild from the entry (its imports inlined once: the app's API for
+  every start from the files as they are then; never again until a restart: a change of a file it read sets the
+  plugins component's `base` once the app recorded `inputs`, decision "A base change answers restart needed") by
+  esbuild from the entry (its imports inlined once: the app's API for
   the kind, Chord, React), named by the hash of all its outputs. A page's: an IIFE `base.<hash>.js`, its CSS
   `base.<hash>.css`, assets under `assets/`. A terminal's: one CommonJS script the sandbox evaluates from memory with its own
   `require` (the allowed builtins only). Every route of the surface (its files, its `base` hash, the page, a launcher's
   start) waits for the build and starts it when nothing did; a base that does not build makes them answer 503 (the
   surface's `build` resolves `failed` with esbuild's error, the app reports it) and fails the surface's rollout step;
-  the server runs on. Before the build the scripts object shows an empty set (no client holds it then: the page waits).
+  the server runs on. The build runs in the base child (`base-process.ts`, `base-child.ts`: one child process per
+  build or scan, which answers over IPC and exits, taking esbuild's memory with it; "no answer" is decided once its
+  IPC channel closed), in the context the surface was made with: its abort or the surface's `close()` kills the child.
   Packages resolve with `conditions` (the
   surface's option), by default the server process's (`processConditions(process.execArgv, NODE_OPTIONS)`: the
   `--conditions`/`-C` flags of both, `NODE_OPTIONS` split as Node splits it, quoted values included); a page's build
@@ -30,8 +36,13 @@ const built = await web.build();      // { kind: "built", base, inputs } | { kin
   script with its inline source map), plugin assets under `<prefix>assets/` (the kit's
   `publicPath`), and the combined file `<prefix>plugins.<hash>.js` (without source maps: a browser reads one per file);
   a plugin whose new build failed keeps its last script, CSS and assets (reported, stays dirty); the files of the last
-  four sets stay served. Terminal plugins have no assets (a Node build refuses them). The set goes to a local object (`chord.web.current`, a writable) the scripts object
-  derives from; a rollout step publishes without waiting for clients.
+  four sets stay served; a plugin's files are encoded once, when it is first published, and shared by every set that
+  shows it. Terminal plugins have no assets (a Node build refuses them). The scripts objects (`WebScripts`,
+  `TuiScripts`, version 2) show where the scripts stand: `{ kind: "building" }` until the first set, then
+  `{ kind: "built", set }`. They derive from a local object (`chord.web.current`, `chord.tui.current`) that follows the
+  surface build's state with `self.follow`: nothing is pushed, so a client holding it during the build (one reconnecting
+  to a restarted server) gets the first set when it lands; a rollout step publishes without waiting for clients and
+  reports the plugins added, changed and removed against the set before.
 - **Files** (`served.ts`): `Cache-Control: private, max-age=31536000, immutable` (the baseline's `no-store` overridden
   for these routes only).
 - **A page's load:** the page, two scripts (the combined plugins file, the base bundle) and one stylesheet per plugin
@@ -48,6 +59,11 @@ const built = await web.build();      // { kind: "built", base, inputs } | { kin
   404, 503 when the build failed), the page with `pageAssets()` (and `pageScripts`) and `base()` (the hash an outdated
   page asks) itself, with its own access rules and CSP. `buildBase` and `pageBootstrap` build a page offline (a static
   page, `startPage({ follow: false })`).
+- **A Node entry's scan** (`node-base.ts`): `nodeBaseInputs(entry, conditions,
+  context)` records the static import graph of Node code with its bytes' hashes, in the base child (the app kit's record
+  of the server's own code); a static import of a file that does not resolve is recorded as gone, a dynamic import or
+  a package that does not resolve is left out. `editedSince(inputs, since)` marks every file edited after `since` (when
+  its code was loaded) as changed, for a scan made after the code loaded.
 - **Resolution** (`BaseResolution`): a base's packages resolve with the server process's conditions, or the given
   ones; a server whose loader resolves workspace packages through a tsconfig's `paths` (p2's source resolver, a
   checkout without `dist/`) passes `tsconfig`, and the base resolves through the same `paths`. Otherwise no

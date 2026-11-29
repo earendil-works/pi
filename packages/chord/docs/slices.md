@@ -166,6 +166,20 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   expanded set per closure), staging's admission fingerprint over the ticks (`host/staging.ts`), `bound.granted`
   indexing ticks and given members (protocol 4, D181); the grantable model test generating tick edits
   (`test/host/grantable-model/`); examples 77 (rewritten) and 85.
+- **A base change asks for a restart, naming the files** (built 2026-11-29, no slice of its own; decision "A base
+  change answers restart needed", ERNDL-1294): `Plugins.changedBase(context)` in `node/plugins/watcher.ts` (the
+  differing base files and the source files new in a base directory, after a sweep and the comparisons under way; the
+  start's inventory owns the new ones; a file a base read and a plugin uses marks both; a comparison never held by a
+  pipe at a base path; a root under `node_modules`, and a plugin it links, unwatched); every tracked path
+  fingerprinted per reader and swept by an apply so every save before it counts, reads bounded (D136, D154;
+  `node/plugins/fingerprints.ts`, `content-reads.ts`, `Plugins.apply` answering `restartNeeded`); the app kit's
+  `applyChanges` waiting for `baseWatched`, and a base that did not build recorded as never built (`node/app/app.ts`);
+  the base child, one per request, for base builds and scans, killed at its context's abort
+  (`node/surfaces/base-process.ts`, `base-child.ts`); `node/surfaces/node-base.ts` (`nodeBaseInputs` in the child, a
+  missing static import gone, `editedSince`; exported from `chord/surfaces`); the surfaces' context and `close()` (the
+  kit ends their context before the HTTP drain); the scripts objects' tagged state (`src/surfaces/scripts.ts` version
+  2) followed by `self.follow` (`node/surfaces/current.ts`, `surface-build.ts`); `published.ts` encoding a plugin's
+  files once; example 84; `test/bench/surfaces.ts`.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
@@ -311,6 +325,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | HTTP (routes, wraps, responses as descriptions, request bodies, plugin sockets), workers; channels and chunked transfers stay owner patterns until a second user | 10 |
 | 23 | the app kit: `startServer`, `startWorker`, start-data objects, deny by default, sign-ins (`SignIns`), owner link and token file, device pairing, files (with chunked transfers), export and import per address, plugin roots and "apply changes", optional users, invite and ephemeral-login plugins | 13 |
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
+| 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep of fingerprints so every save before it counts (D136; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots under `node_modules` and their links unwatched, base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
@@ -539,11 +554,6 @@ Left by the first part itself:
 
 ### After slice 11
 
-- **A tagged "building" state for the scripts object** (review of f86677f79, Opus, 2026-11-26): before its surface
-  built, the scripts object shows `ScriptSet` with `base: ""`, which clients skip (`surfaces/client.ts`). A tagged
-  value (`{ kind: "building" } | { kind: "built", set }`) would say it in the type instead of a sentinel. With it, decide
-  what a client that reconnected during the build shows when the first push then fails: today it keeps its old code
-  silently until the next step's push sends the set.
 - **Small examples** (owner, 2026-10-30: the 7c examples are complete but complex): once HTTP, workers, web and TUI
   exist, a pass of small, easy-to-read examples, each showing one thing a plugin author or app does.
 

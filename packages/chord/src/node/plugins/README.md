@@ -21,6 +21,9 @@ const plugins = createPlugins({
 }, ctx);
 await plugins.load(server, { kind: "server", core: [{ name: "@acme/core", facet: coreServerFacet }], modules }, ctx);
 plugins.state                                         // { dirty, install, set, base }, a JSON watchable
+// onError gets PluginsError: a build's or reload's (BatchError), watch_failed, compare_failed (paths unread for descriptors)
+await plugins.watchBase(baseBundle.inputs);           // a base bundle's record: what it read, compared with the files
+const restartNeeded = await plugins.changedBase(ctx); // the base files that set `base` now, in order
 const built = await plugins.build(plugins.state.value.dirty, ctx);
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
 ```
@@ -153,7 +156,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   - `installDependencies(name, ctx)` (the install mark clears, the plugin turns dirty), `installPlugin(source, root,
     ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from outside
-  the roots, never on `node_modules` or `.git`; a directory appearing later under a watched one gets its watch, a root
+  the roots, never on `node_modules` or `.git`; a root under `node_modules`, an installed app's own plugins that change
+  only by an upgrade, is discovered and built but never watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root
   missing at `createPlugins` is not watched: the app builds on demand) marks, never applies: a changed file dirties
   every plugin whose facets read it (a copied contract every user; a change during a build is kept until that build says
   what it read; a directory removed or replaced in place dirties every plugin that used a file beneath it) and the
@@ -165,14 +169,37 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: true exactly while a file differs
   from what a running base artifact read (`base`, the server's own files and directories, hashed when the component is
   created; each `watchBase(inputs)`, a base bundle's record of the bytes it read), is gone, or is a source file new in a
-  base directory; compared once when its watch starts (an edit since the build has no later event) and at each event,
+  base directory (one the component's start inventory of the directory lacks, whatever a base bundle's record names);
+  `changedBase(ctx)` names those files in order, after a sweep of the base paths and the comparisons it and events
+  started, what an app answers as "restart needed" (a base change is applied by a restart, never live); a file a base
+  read and a plugin uses (or holds) marks both: the plugin is dirty and the base compared; compared once when its watch
+  starts (an edit since the build has no later event) and at each event,
   the reads of one path in order (the latest decides); a file two records read with different bytes stays marked, as
   does one whose record holds a hash no bytes have (the kit's latched post-start-edit rule, `src/node/app/README.md`).
   Every ancestor of a base directory or of a recorded file's directory is watched alone too: an entry on that way
   created, removed, moved or replaced (an ancestor renamed, a directory made again) renews every base watch under it and
   compares its files. Each plugin mark records the generation of its latest change (generations only increase): a change
   during a build keeps the mark, however late an older rollout ends. A watcher that cannot watch reports `watch_failed`
-  once; the app builds on demand.
+  once; its watches stop, its sweeps go on.
+- **The sweep** (`fingerprints.ts`, `content-reads.ts`; D136, D154): events alone would miss a save whose event is not
+  delivered when an apply starts (or never is). The watcher keeps a fingerprint of every path it tracks: each file a
+  facet's last build used, each recorded base file and each plugin's `package.json` (inode, size, timestamps, and each
+  reader's hash: every facet that read it, as of its build's start, every base record, the discovery), each directory
+  of its trees (inode, timestamps, entries with a link entry's own inode; a tree's own directory kept while missing).
+  A reader's baseline goes with that reader, a path with its last; an installed root's plugins are not fingerprinted
+  (D26). `apply` first stats them all (`sweep`) and marks what changed as its event would have: a directory's entries
+  that came, went or are another link, a directory replaced, a file whose bytes are not what one of its readers got
+  (a same-bytes save rebuilds nothing; a reader on older bytes is rebuilt). A path whose stats did not move but whose
+  timestamps lie within 50 ms of the moment it was fingerprinted is checked too (racily clean). What a sweep saw is
+  the baseline only with its marks (an aborted or closed sweep consumes nothing). Contents are read at most 8 at once
+  (libuv's threadpool runs 4: more adds no throughput, only descriptors), without blocking, a regular file checked on
+  the descriptor (a pipe there differs); nothing there, or something that cannot be what ran, differs; no descriptor
+  free (the process is out of them) is no answer, read again next time and reported as `compare_failed`. `apply`
+  answers the base files changed after its sweep (`restartNeeded`) and, closed before its rollout, runs no step;
+  `changedBase` sweeps the base paths. The close ends a sweep and a wait for comparisons and lets go of every
+  fingerprint (a closed watcher answers what it knew). The limit: a save that leaves size and timestamps as they were
+  outside that window (a file system clock coarser than 50 ms or skewed from this process's) is seen when its event
+  arrives.
 
 ## Examples
 
@@ -193,6 +220,8 @@ per-kind files, roots, and input capture), `evaluate.ts` (evaluation, the `requi
 `stack.ts` (the source maps of evaluated scripts while their facets live, `mapStack`), `install.ts` (dependencies,
 git folder packages, plugins from git and npm), `watcher.ts` (the watcher and its marks, a JSON watchable),
 `base-inputs.ts` (what a base build read: each file's bytes hashed as esbuild's loader gets them),
+`fingerprints.ts` (what the sweep last saw of each tracked path, per reader), `content-reads.ts` (the watcher's
+bounded, non-blocking reads of file contents),
 `css-modules.ts` (CSS modules scoped per plugin and file), `runtime.ts` (evaluated scripts as complete sets for the
 portable `LoadedFacets` of `src/surfaces`, required roots, no esbuild), `plugins.ts` (the
 component: kinds, current sets, `build`, `load`, `reload`, `step`, `rollout`, installs), `testing.ts` (`testPlugin`).
