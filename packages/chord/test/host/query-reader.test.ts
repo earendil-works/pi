@@ -592,6 +592,43 @@ describe("arguments that have no value when the reader opens (code review round 
 	);
 });
 
+describe("arguments whose own derive throws when the reader opens (ERNDL-1242, review round 5)", () => {
+	it.each([
+		["a plain error", new Error("no board")],
+		["Chord's unavailable", new ChordError({ code: "unavailable", message: "no board" })],
+	] as const)("break the attempt whatever the error's class: %s", async (_case, thrown) => {
+		// Where the failure comes from decides, not its class: the arguments' own compute is the reader's own code, as a
+		// dependency's failure (a reference's member) is waited for.
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		const Throwing = local("app.throwing-args", {
+			version: 1,
+			params: {},
+			members: { notes: obj({ rows: arr(Note), more: bool() }) },
+		});
+		const facet = defineFacet((h) => {
+			serveStore(h);
+			h.serve(Throwing, (_, self) => {
+				const board = self.writable("a");
+				const args = self.derive([board], (): { board: string } => {
+					throw thrown;
+				});
+				return { notes: self.liveQuery(self.get(NoteStore, {}).notes.ofBoard, args, { first: 5 }) };
+			});
+		});
+		await host.load([{ name: "@test/throwing", facet }], context);
+		const view = host.hold(Throwing, {}, context);
+		await flushed();
+		expect(view.state.value).toMatchObject({
+			kind: "failed",
+			cause: { kind: "broken", error: { message: expect.stringContaining("no board") } },
+		});
+		view.release();
+		await host.close(context);
+		await store.close(context);
+	});
+});
+
 describe("a provider's restart", () => {
 	it("does not restart its readers: they read the successor's query and give one frame, none when equal", async () => {
 		const store = await memoryStore();

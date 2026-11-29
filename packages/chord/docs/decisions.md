@@ -4270,6 +4270,10 @@ Everything else from earlier lists is decided (see the entries above and `packag
   admission waits for arguments that read a reference's followed member with no value yet, which only a reader
   after activation did (a source's `start` is total, so asking a followed source with no value yet answers instead of
   throwing).
+- **Review round 5's correction:** an opening reader whose arguments fail is decided by where the failure comes from
+  (followed back through the derives that passed it on), never by its class: a dependency's failure (a reference's
+  followed member whose first outcome failed, whatever it threw) is waited for and heals with it; the arguments' own
+  derive and a followed source read before it attached break it.
 - **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
   when something follows it, and then reads only while something does. Admission readers run for their decision's
   life (a decision always runs).

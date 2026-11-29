@@ -60,7 +60,13 @@ import {
 	transported,
 	waitLive,
 } from "../support.ts";
-import { Board as FollowedBoard, Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
+import {
+	Board as FollowedBoard,
+	Store as FollowedStore,
+	followedWorld,
+	serveFollowed,
+	upstreamFailure,
+} from "./fixtures/followed.ts";
 
 const objects = instancesOf(ChordObject, "attempt");
 
@@ -1747,58 +1753,84 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 		},
 	);
 
-	it("waits at a restart for the first value of a followed member its reader's arguments read through a reference", async () => {
-		// Astra, review round 4: the successor's reader opened while the arguments' followed member (of another live
-		// object, never followed before) was loading, and broke as if they read a followed source or a native.
-		const Size = local("app.size", { version: 1, params: { board: str() }, members: { n: whileFollowed(int()) } });
-		const Counter = local("app.sized", {
-			version: 1,
-			params: {},
-			members: { n: whileFollowed(int()), revision: method(undefined, str()) },
-		});
-		const world = await followedWorld();
-		const provider = {
-			name: "@test/provider",
-			facet: defineFacet<TestPrincipal>((h) => {
-				serveFollowed(h, world.probe);
-				h.serve(Size, ({ board }, self) => ({ n: self.count(self.get(FollowedStore, {}).notes.of, { board }) }));
-			}),
-		};
-		const counter = (revision: string) => ({
-			name: "@test/counter",
-			facet: defineFacet<TestPrincipal>((h) =>
-				h.serve(Counter, (_params, self) => {
-					const size = self.get(Size, { board: revision });
-					const args = self.derive([size.n], ([n]) => ({ board: `out${n}` }));
-					return { n: self.count(self.get(FollowedStore, {}).notes.of, args), revision: async () => revision };
+	it.each([
+		["its first value", undefined],
+		["a first failure, a plain error", "plain"],
+		["a first failure, Chord's not_ready", "not_ready"],
+		["a first failure, Chord's unavailable", "unavailable"],
+	] as const)(
+		"waits at a restart for %s of a followed member its reader's arguments read through a reference",
+		async (_case, failure) => {
+			// Astra, review rounds 4 and 5: the successor's reader opened while the arguments' followed member (of another
+			// live object, never followed before) was loading, and broke as if they read a followed source or a native; a
+			// first failure of that member broke it by the error's class instead of waiting for it (a dependency's failure).
+			const Size = local("app.size", { version: 1, params: { board: str() }, members: { n: whileFollowed(int()) } });
+			const Counter = local("app.sized", {
+				version: 1,
+				params: {},
+				members: { n: whileFollowed(int()), revision: method(undefined, str()) },
+			});
+			const world = await followedWorld();
+			const provider = {
+				name: "@test/provider",
+				facet: defineFacet<TestPrincipal>((h) => {
+					serveFollowed(h, world.probe);
+					h.serve(Size, ({ board }, self) => {
+						const count = self.count(self.get(FollowedStore, {}).notes.of, { board });
+						if (failure === undefined) return { n: count };
+						return {
+							n: self.derive([count], ([n]) => {
+								if (board === "new" && n === 0) throw upstreamFailure(failure);
+								return n;
+							}),
+						};
+					});
 				}),
-			),
-		});
-		await world.server.reload([provider, counter("old")], context);
-		await world.server.get(FollowedStore, {}, context);
-		// The successor's Size is live, its count followed by nobody.
-		const live = await world.server.get(Size, { board: "new" }, context);
-		const ref = await world.server.get(Counter, {}, context);
-		const watch = await ref.n.watch(context);
-		expect(watch.value).toBe(0);
-		const hold = holdFetches();
-		try {
-			const reload = world.server.reload([provider, counter("new")], context);
-			await hold.entered;
-			await flushed();
-			hold.release();
-			await reload;
-			await flushed();
-			expect(ref.state.value).toEqual({ kind: "live" });
-			expect(await ref.revision(context)).toBe("new");
-			expect(ref.n.value).toBe(0);
-			await watch.stop();
-			live.release();
-		} finally {
-			hold.restore();
-			await world.close();
-		}
-	});
+			};
+			const counter = (revision: string) => ({
+				name: "@test/counter",
+				facet: defineFacet<TestPrincipal>((h) =>
+					h.serve(Counter, (_params, self) => {
+						const size = self.get(Size, { board: revision });
+						const args = self.derive([size.n], ([n]) => ({ board: `out${n}` }));
+						return { n: self.count(self.get(FollowedStore, {}).notes.of, args), revision: async () => revision };
+					}),
+				),
+			});
+			await world.server.reload([provider, counter("old")], context);
+			const store = await world.server.get(FollowedStore, {}, context);
+			// The successor's Size is live, its count followed by nobody.
+			const live = await world.server.get(Size, { board: "new" }, context);
+			const ref = await world.server.get(Counter, {}, context);
+			const watch = await ref.n.watch(context);
+			expect(watch.value).toBe(0);
+			const hold = holdFetches();
+			try {
+				const reload = world.server.reload([provider, counter("new")], context);
+				await hold.entered;
+				await flushed();
+				// While the member loads, the successor shows loading: no failure.
+				expect(ref.state.value).toEqual({ kind: "loading" });
+				hold.release();
+				await reload;
+				await flushed();
+				if (failure !== undefined) {
+					expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+					// The upstream heals: the arguments move, and the parked successor goes on.
+					await store.add({ board: "new", id: 1, author: "1" }, context);
+					await flushed();
+				}
+				expect(ref.state.value).toEqual({ kind: "live" });
+				expect(await ref.revision(context)).toBe("new");
+				expect(ref.n.value).toBe(0);
+				await watch.stop();
+				live.release();
+			} finally {
+				hold.restore();
+				await world.close();
+			}
+		},
+	);
 
 	it("lets a restart's activation go once its last follower left: no call waits on a read nothing follows", async () => {
 		const Counter = local("app.screen", {

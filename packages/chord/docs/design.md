@@ -2023,8 +2023,11 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   builder that throws, or arguments the provider refuses, fail its member (or, opened at activation, break the
   attempt) whatever it throws; arguments that read a followed member with no value yet (a reference's member, which
   following them made load) are waited for, at activation and in an admission too (their first value moves the reader
-  and wakes its attempt); other arguments that cannot be computed stay as before (refused or read from what has no
-  value then, a followed source or a native: its own code; a failed dependency: waited for). The owner's own `self.query` of such
+  and wakes its attempt). Arguments that cannot be computed are decided by where the failure comes from, followed back
+  through the derives that passed it on, never by its class: a dependency's failure (a reference's member, an earlier
+  read, a registry value) is waited for, and the arguments move once it heals; the arguments' own derive throwing, or a
+  followed source read before it attached (`invalid`, naming the rule: it would get no value while the attempt waits),
+  is the reader's own code. The owner's own `self.query` of such
   a version loads at the reader step when something follows it then (a failure of that first load fails the
   activation `broken`, as before), else when followed.
 - **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it:

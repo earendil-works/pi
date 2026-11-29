@@ -19,6 +19,7 @@ import {
 	str,
 	whileFollowed,
 } from "../../../src/contracts/index.ts";
+import { ChordError } from "../../../src/data/index.ts";
 import { allow, createHost, defineFacet, type FacetHost, type Host, type HostError } from "../../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../../src/link/index.ts";
 import { constant } from "../../../src/state/index.ts";
@@ -230,4 +231,13 @@ export async function followedWorld(): Promise<{
 			await store.close(context);
 		},
 	};
+}
+
+/**
+ * A failure of an upstream object's member (review round 5): a plain error, or a `ChordError` of `code`. A reader whose
+ * arguments read that member waits for it, whatever its class.
+ */
+export function upstreamFailure(failure: "plain" | "not_ready" | "unavailable"): Error {
+	if (failure === "plain") return new Error("upstream read failed");
+	return new ChordError({ code: failure, message: "upstream read failed" });
 }

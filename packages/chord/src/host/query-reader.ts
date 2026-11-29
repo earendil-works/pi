@@ -4,18 +4,21 @@
 // arguments change: its member shows the previous value until the new read's first run is adopted.
 
 import type { Context } from "../context/index.ts";
-import { ChordError, invalid } from "../data/index.ts";
-import { canonicalJsonOnly } from "../data/internal.ts";
+import { invalid } from "../data/index.ts";
+import { asChordError, canonicalJsonOnly } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
 import {
 	type Batch,
 	type Demand,
 	type Dependent,
+	Derive,
+	type DeriveInput,
 	type DeriveSource,
 	type FramedSource,
 	Source,
 	valueless,
 } from "../state/internal.ts";
+import { FollowSource } from "./follow.ts";
 import type { NamedQueryHandle, NamedTarget, OwnQuery, QueriesChange, QueryFollower } from "./named-query.ts";
 
 /** The arguments a factory gave a reader: a value, or a watchable the arguments follow. */
@@ -139,8 +142,8 @@ export class Reader implements Demand, GivenFollower {
 	 * What an opening reader reads, decided by where it stops: a path not bound yet or failed (its resolution's state,
 	 * D125) is waited for; arguments that read a followed member with no value yet are loading (that member, followed
 	 * through them, has begun loading: its first value moves the reader, which wakes its attempt); arguments that cannot
-	 * be computed are its own code when refused or computed from what has no value then (`invalid`), else waited for (a
-	 * failed dependency); a builder that throws, or arguments the provider refuses, break it whatever the error's code.
+	 * be computed are decided by where their failure comes from (`GivenQuery.openingFailure`), never by its class; a
+	 * builder that throws, or arguments the provider refuses, break it whatever the error's code.
 	 */
 	#openingTarget(context: Context): { readonly kind: "target"; readonly target: NamedTarget } | Opened {
 		const resolved = this.#given.handle.resolve();
@@ -150,7 +153,7 @@ export class Reader implements Demand, GivenFollower {
 		try {
 			args = this.#given.readArguments();
 		} catch (error) {
-			return { kind: isOwnCode(error) ? "broken" : "waiting", error };
+			return this.#given.openingFailure(error);
 		}
 		try {
 			return { kind: "target", target: this.#given.targetAt(resolved.query, args, context) };
@@ -300,11 +303,6 @@ export class Reader implements Demand, GivenFollower {
 	}
 }
 
-/** Whether `error` is of the reader's own code: arguments the schema refused, or a builder that threw. */
-function isOwnCode(error: unknown): boolean {
-	return error instanceof ChordError ? error.code === "invalid" : true;
-}
-
 /** Who a given query tells: its reader. */
 type GivenFollower = {
 	/** What it reads moved (another declaration, other arguments): it reads again. */
@@ -358,6 +356,32 @@ export class GivenQuery implements Dependent, QueryFollower {
 	readArguments(): JsonValue {
 		this.#read = undefined;
 		return this.#value();
+	}
+
+	/**
+	 * How opening ends when computing the arguments threw `error`, decided by where it comes from (`failureOrigin`),
+	 * never by its class: a dependency's failure (a reference's member, an earlier read, a registry value) is waited
+	 * for, and the arguments move once it heals; a derive's compute is the reader's own code and breaks it; so does a
+	 * followed source read before it attached. A reader opens before its attempt's natives and followed sources (an
+	 * attempt waiting on a read holds none), so arguments computed from one would get no value while the attempt waits:
+	 * refused as `invalid`, naming the rule.
+	 */
+	openingFailure(error: unknown): Opened {
+		const args = this.#args;
+		// Arguments given as a value cannot throw: only a source's failure gets here.
+		const origin = args.kind === "following" ? failureOrigin(args.source) : "compute";
+		switch (origin) {
+			case "dependency":
+				return { kind: "waiting", error };
+			case "compute":
+				return { kind: "broken", error };
+			case "unattached": {
+				const rule = "a reader's arguments read references, registries, writables and earlier reads";
+				const read = asChordError(error, this.handle.label).message;
+				const message = `query "${this.handle.label}": ${rule}, not a followed source or a native (${read})`;
+				return { kind: "broken", error: invalid("args", message) };
+			}
+		}
 	}
 
 	/**
@@ -451,23 +475,40 @@ export class GivenQuery implements Dependent, QueryFollower {
 
 	sourceRetired(): void {}
 
-	/**
-	 * The arguments' value. A reader opens before its attempt's natives, followed sources and pinned keys (an attempt
-	 * waiting on a read holds none): arguments computed from one have no value then and would get none while the
-	 * attempt waits. That is the reader's own code, refused as such, not waited for.
-	 */
+	/** The arguments' value; a failure to compute them throws as it is (an opening reader asks where it comes from). */
 	#value(): JsonValue {
 		const args = this.#args;
-		if (args.kind === "fixed") return args.value;
-		try {
-			return args.source.value;
-		} catch (error) {
-			if (!(error instanceof ChordError) || error.code !== "not_ready") throw error;
-			const rule = "a reader's arguments read references, registries, writables and earlier reads";
-			throw invalid(
-				"args",
-				`query "${this.handle.label}": ${rule}, not a followed source or a native (${error.message})`,
-			);
-		}
+		return args.kind === "fixed" ? args.value : args.source.value;
+	}
+}
+
+/**
+ * Where a failure of arguments computed from `source` comes from: `dependency` (another object's member, an earlier
+ * read, a registry value: it heals when that does), `compute` (a derive's own compute threw), `unattached` (a followed
+ * source read before it attached).
+ */
+type FailureOrigin = "dependency" | "compute" | "unattached";
+
+/**
+ * Follows a failure of `source` back to where it began: a derive passes on its first source (in order) that throws
+ * when read, as its compute read them, and threw itself when none does. Asked only when the arguments failed.
+ */
+function failureOrigin(source: DeriveInput): FailureOrigin {
+	for (let at = source; ; ) {
+		if (at instanceof FollowSource) return "unattached";
+		if (!(at instanceof Derive)) return "dependency";
+		const failing = at.sources.find(throwsOnRead);
+		if (failing === undefined) return "compute";
+		at = failing;
+	}
+}
+
+/** Whether reading `source` throws now (what a derive over it met). */
+function throwsOnRead(source: DeriveInput): boolean {
+	try {
+		void source.value;
+		return false;
+	} catch {
+		return true;
 	}
 }
