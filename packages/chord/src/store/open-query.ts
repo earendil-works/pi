@@ -220,13 +220,12 @@ export class OpenRead implements RunSink {
 
 	/**
 	 * Its list published a failure (the calls waiting reject, their requests stay): the loads queued for them take
-	 * nothing at their turn while the list stays failed, and still cover their requests; a request asked from now on
-	 * gets a load of its own (design §11).
+	 * nothing at their turn while the list stays failed, and still cover their requests; a request asked while they are
+	 * suspended gets a load of its own (design §11).
 	 */
 	suspendLoads(): void {
 		for (const turn of this.#turns) turn.suspended = true;
 		this.#suspended = this.#turns.size > 0;
-		this.#joinable = undefined;
 	}
 
 	/** Its list shows a good value again (a commit's run healed it): the loads it suspended read at their place. */
@@ -274,7 +273,8 @@ export class OpenRead implements RunSink {
 	 */
 	#queue(from: number, upTo: number, context: Context): void {
 		const joinable = this.#joinable;
-		if (joinable?.queued.last === true) {
+		// A suspended load takes no request asked after the failure; resumed by a heal, it takes the next one again.
+		if (joinable?.queued.last === true && !joinable.turn.suspended) {
 			joinable.turn.upTo = upTo;
 			return;
 		}

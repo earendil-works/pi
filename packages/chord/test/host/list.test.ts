@@ -2525,6 +2525,58 @@ describe("page requests in the commit queue", () => {
 		}
 	});
 
+	// Round 11 (Astra): suspension forgot the load queued last; once a heal resumed it, the next request on the healed
+	// list queued a second load though nothing was queued between them (two frames instead of D77's one).
+	it("a request on the healed list joins the resumed load queued last: one load, one frame", async () => {
+		const probe: StoreProbe = {};
+		const { screen, store, host, close } = await hosted(2, 8, undefined, probe);
+		const other = writer(store, host);
+		const first = store.export(context);
+		const barrier = store.export(context);
+		const fetch = Read.prototype.fetch;
+		let loads = 0;
+		Read.prototype.fetch = function (this: Read, ...args) {
+			if (args[2].kind === "load") loads++;
+			return fetch.apply(this, args);
+		};
+		try {
+			await first.next();
+			// C1: row 1 to the top, its row cannot be mapped; C2: back behind the end, the list heals.
+			probe.unmapped = 1;
+			const failed = other.touch(1, 100);
+			const healed = other.touch(1, 0);
+			const held = barrier.next();
+			await flushed();
+			const asked = screen.more(context).then(
+				() => "shown",
+				(rejected: Error) => rejected.message,
+			);
+			await flushed();
+			await first.return?.(undefined);
+			await Promise.all([failed, healed, held]);
+			expect(await asked).toBe("a row the mapping cannot read");
+			expect(ids(screen.list.value)).toEqual([8, 7]);
+			// Healed, A's load is resumed, still last and waiting: B, asked now, joins it.
+			const watch = await screen.list.watch(context);
+			const frames = changesOf(watch);
+			const more = screen.more(context);
+			await flushed();
+			await barrier.return?.(undefined);
+			await more;
+			await delivered();
+			expect(frames.map((call) => (call.kind === "value" ? ids(call.value) : call.kind))).toEqual([
+				[8, 7, 6, 5, 4, 3],
+			]);
+			expect(loads).toBe(1);
+			watch.stop();
+		} finally {
+			Read.prototype.fetch = fetch;
+			await first.return?.(undefined);
+			await barrier.return?.(undefined);
+			await close();
+		}
+	});
+
 	it("a group rolled back after a step's failed run suspends no load and rejects no call", async () => {
 		const { screen, store, host, close } = await hosted(2, 8);
 		const other = writer(store, host);
