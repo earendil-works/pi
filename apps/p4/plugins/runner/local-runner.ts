@@ -126,13 +126,16 @@ export class LocalRunner implements WorkerRunner {
 		const state: Record<string, WorkerState> = {};
 		for (const [id, { worker, failed }] of this.#queues) {
 			if (failed !== undefined) state[id] = { status: "failed", reason: failed };
-			else if (worker !== undefined) state[id] = stateOf(worker);
+			// A fork that failed has no pid: its exit, a turn later, records the failure.
+			else if (worker?.pid !== undefined) state[id] = stateOf(worker, worker.pid);
 		}
 		return state;
 	}
 
 	pids(): readonly number[] {
-		return [...this.#queues.values()].flatMap(({ worker }) => (worker?.alive === true ? [worker.pid] : []));
+		return [...this.#queues.values()].flatMap(({ worker }) =>
+			worker?.alive === true && worker.pid !== undefined ? [worker.pid] : [],
+		);
 	}
 
 	async reload(_built: unknown, context: Context) {
@@ -242,9 +245,9 @@ export class LocalRunner implements WorkerRunner {
 	}
 }
 
-/** `worker`'s state: a starting one that has not said it holds its session's lock yet waits for it. */
-function stateOf(worker: WorkerProcess): WorkerState {
-	const { status, pid } = worker;
+/** `worker`'s state (its process `pid`): a starting one that has not said it holds its session's lock yet waits for it. */
+function stateOf(worker: WorkerProcess, pid: number): WorkerState {
+	const { status } = worker;
 	if (status === "starting" && !worker.locked) return { status, pid, waiting: "lock" };
 	return { status, pid };
 }

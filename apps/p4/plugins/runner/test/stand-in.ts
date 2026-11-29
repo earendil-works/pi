@@ -7,14 +7,15 @@
 // `mute` (stops answering reloads), `failing` (its next `ready` or reload answer says plugin `q` failed), `throwing`
 // (its next reload answers `reload_failed`; both reported once taken: the word and a reload travel apart),
 // `unclosed` (says `closed`, then exits 1, as a worker whose close failed). As the real worker, it drops a reload that
-// comes before it is ready (and reports it `dropped`).
+// comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's answer: each
+// plugin at the digest it loaded, a failed one at what it ran before (none when it never loaded).
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 
-/** A set of worker scripts as the stand-in reads them: only the digests. */
-type Scripts = readonly { readonly built: { readonly digest: string } }[];
+/** A set of worker scripts as the stand-in reads them: only the plugins' names and digests. */
+type Scripts = readonly { readonly plugin: { readonly name: string }; readonly built: { readonly digest: string } }[];
 
 /** The control messages the stand-in reads (the runner's `ToWorker`, as far as it needs them). */
 type Control =
@@ -23,6 +24,10 @@ type Control =
 	| { readonly kind: "shutdown" };
 
 let gate: Socket | undefined;
+/** The set it was started with, loaded at `ready`. */
+let started: Scripts = [];
+/** What it runs: each plugin's digest, as it says with `ready` and each reload's answer. */
+let runs = new Map<string, string>();
 let mute = false;
 let ready = false;
 let deaf = false;
@@ -33,6 +38,21 @@ const failed = (): string[] => {
 	const names = next === "failing" ? ["q"] : [];
 	next = undefined;
 	return names;
+};
+/** Loads `scripts` with `failing` failing: what it runs after, and its report as Chord's workers cross one. */
+const load = (scripts: Scripts, failing: readonly string[]) => {
+	const after = new Map<string, string>();
+	for (const { plugin, built } of scripts) {
+		const kept = failing.includes(plugin.name) ? runs.get(plugin.name) : built.digest;
+		if (kept !== undefined) after.set(plugin.name, kept);
+	}
+	runs = after;
+	const report = {
+		plugins: { added: [], changed: [], removed: [] },
+		failed: failing.map((plugin) => ({ plugin, error: { message: `${plugin}: failed` } })),
+		objects: [],
+	};
+	return { report, runs: after };
 };
 const send = (message: unknown, sent?: () => void): void => {
 	process.send?.({ p4: message }, undefined, undefined, sent);
@@ -46,7 +66,7 @@ const commands: Record<string, () => void> = {
 	ready: () => {
 		ready = true;
 		send({ kind: "locked" });
-		send({ kind: "ready", failed: failed() });
+		send({ kind: "ready", ...load(started, failed()) });
 	},
 	exit: () => process.exit(1),
 	idle: () => send({ kind: "closed" }, () => process.exit(0)),
@@ -63,6 +83,12 @@ const commands: Record<string, () => void> = {
 	},
 	stubborn: () => {
 		deaf = true;
+		report("stubborn", "");
+	},
+	drop: () => {
+		deaf = true;
+		report("drop", "");
+		process.disconnect();
 	},
 	mute: () => {
 		mute = true;
@@ -85,14 +111,15 @@ process.on("message", (message: { readonly p4?: Control }) => {
 		gate.on("data", (words: string) => {
 			for (const word of words.split("\n").filter(Boolean)) commands[word]?.();
 		});
+		started = control.scripts;
 		report("start", control.scripts);
 	} else if (control?.kind === "reload") {
 		report(ready ? "reload" : "dropped", control.scripts);
 		if (!ready || mute) return;
 		if (next === "throwing") {
 			next = undefined;
-			send({ kind: "reload_failed", error: "the reload threw" });
-		} else send({ kind: "reloaded", failed: failed() });
+			send({ kind: "reload_failed", error: { message: "the reload threw" }, runs });
+		} else send({ kind: "reloaded", ...load(control.scripts, failed()) });
 	} else if (control?.kind === "shutdown" && !deaf) process.exit(0);
 });
 process.on("disconnect", () => {

@@ -1,35 +1,23 @@
-// The runner plugin on p4's real server (ERNDL-954, `testServer` of `/v1/testing`), reloaded and asked to stop. Its
-// built-in plugins are copied into a root of the test's own, so the test edits the runner's server facet and applies it
-// once the edit is marked, as an owner editing a plugin does. The old runner stops every worker, and the sessions
-// plugin's waker starts the workers of the `working` sessions again on the new runner (an unheld session's run, a
-// gated run of the faux login, would otherwise stay cut off until a restart); the apply's worker step is the new runner's, so a worker plugin changed in
-// the same apply reaches the worker the new runner started. A held session comes back by itself: the route's resolve
-// waits for the next runner while there is none, starts again on it a start the old runner refused at its close, and
-// resolves again a session whose worker the old runner stopped before its handshake. A stop keeps a held session
-// stopped until `retry`.
+// The runner plugin on p4's real server (`testServer` of `/v1/testing`), reloaded, asked to stop, and closed with the
+// server. Its built-in plugins are copied into a root of the test's own, so the test edits the runner's server facet
+// and applies it once the edit is marked, as an owner editing a plugin does. The old runner stops every worker; the
+// apply's worker step is the new runner's, so a worker plugin changed in the same apply reaches the worker the new
+// runner started. A held session comes back by itself: the route's resolve waits for the next runner while there is
+// none, starts again on it a start the old runner refused at its close, and resolves again a session whose worker the
+// old runner stopped before its handshake. A stop keeps a held session stopped until `retry`. A server's close stops
+// its live workers cleanly: none is reported as a crash.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { type PluginScript, processLock, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
-import {
-	alive,
-	constantContract,
-	constantPlugin,
-	FAUX,
-	gatedSession,
-	newSession,
-	openGate,
-	PROBE,
-	startRun,
-	TMP,
-} from "../../../test/support.ts";
+import { ANN, alive, constantContract, constantPlugin, letIn, PROBE } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
 
 /** The runner plugin's name, as its dirty mark names it. */
@@ -47,15 +35,9 @@ type EditableServer = { readonly t: TestServer; readonly builtIn: string };
 
 let running: TestServer | undefined;
 
-/** The folders of the case's gated sessions (`gated`): opened after it, so no bash call of a stopped worker waits on. */
-const folders: string[] = [];
-
 afterEach(async () => {
-	const opened = folders.splice(0);
-	for (const folder of opened) await openGate(folder);
 	await running?.close(context);
 	running = undefined;
-	for (const folder of opened) await rm(folder, { recursive: true, force: true });
 });
 
 /** Starts a test's server (with the probe) on a new data directory with a copy of the built-in plugins (no tests). */
@@ -63,32 +45,19 @@ async function editableServer(): Promise<EditableServer> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-e2e-"));
 	const builtIn = join(dataDir, "builtin");
 	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
-	running = await testServer({ dataDir, builtIn, plugins: [PROBE, FAUX] }, context);
+	running = await testServer({ dataDir, builtIn, plugins: [PROBE] }, context);
 	return { t: running, builtIn };
 }
 
-/** A new session's id and an owner's client. */
+/** A session Ann is let in on, its id, and a client signed in as Ann. */
 async function oneSession(t: TestServer) {
-	const client = await t.client(context);
-	return { client, id: await newSession(client, "one", context, TMP) };
+	const id = `s${++sessions}`;
+	await letIn(t.host, id, ANN, context);
+	return { client: await t.client(ANN, context), id };
 }
 
-/**
- * A session whose agent is working (a gated run, `gated`), its worker kept alive by the run and held by nobody: its id
- * and the worker's pid. The harness owns the session's state: a report of `working` by the test would race the
- * harness's own report of what Durable does.
- */
-async function workingSession(t: TestServer): Promise<{ readonly id: string; readonly pid: number }> {
-	const folder = await mkdtemp(join(tmpdir(), "p4-e2e-run-"));
-	folders.push(folder);
-	const client = await t.client(context);
-	const id = await gatedSession(t.host, client, "one", folder, context);
-	const held = await client.get(Probe, { session: id }, context);
-	const pid = held.pid.value;
-	await startRun(client, id, context);
-	held.release();
-	return { id, pid };
-}
+/** How many sessions `oneSession` made: each its own id. */
+let sessions = 0;
 
 /**
  * Edits the runner plugin's code (a comment would build the same script), waits until the plugins' marks show it (and
@@ -119,20 +88,6 @@ async function reloadRunner(
 }
 
 describe("a reload of the runner plugin", () => {
-	it("stops the workers, and the waker starts the unheld working session's worker again on the new runner", async () => {
-		const editable = await editableServer();
-		const { id, pid } = await workingSession(editable.t);
-		const runner = await reloadRunner(editable);
-		assert.ok(!alive(pid), "the old runner stopped its worker");
-		const workers = await eventually(
-			() => runner.state(),
-			(state) => state[id]?.status === "running",
-		);
-		const restarted = workers[id];
-		assert.ok(restarted?.status === "running" && restarted.pid !== pid);
-		assert.deepEqual(editable.t.errors, []);
-	});
-
 	it("a held session comes back on a new worker, its holder's reference working again without a retry", async () => {
 		const editable = await editableServer();
 		const { t } = editable;
@@ -209,13 +164,39 @@ describe("a reload of the runner plugin", () => {
 	it("an apply that also changes a worker plugin leaves the new runner's worker on the new worker scripts", async () => {
 		const editable = await editableServer();
 		const { t } = editable;
+		// A plugin of the user's root written after the start: an apply discovers it.
 		await writeFile(join(t.userRoot, `${MARKED}.worker.ts`), constantPlugin(MARKED, "1"));
-		const { id } = await workingSession(t);
+		await until(t.plugins, ({ set }) => set, within("the new plugin marked", context, 10_000));
+		assert.equal((await t.apply(context)).stopped, undefined);
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Marked, { session: id }, context);
+		assert.equal(held.value.value, "1");
 		await writeFile(join(t.userRoot, `${MARKED}.worker.ts`), constantPlugin(MARKED, "2"));
-		// A plugin no discovery knew yet marks the set; one it knew, itself.
-		await reloadRunner(editable, ({ dirty, set }) => set || dirty.includes(MARKED));
-		const held = await (await t.client(context)).get(Marked, { session: id }, context);
-		await until(held.value, (value) => value === "2", within("the new worker script's value", context));
+		await reloadRunner(editable, ({ dirty }) => dirty.includes(MARKED));
+		await until(held.value, (value) => value === "2", within("the new worker script's value", context, 10_000));
+	});
+});
+
+describe("a server's close", () => {
+	// clean-runner round 6 (Opus M1): the host closed the workers' links before the runner's stop, the lost link armed a
+	// kill as a crash, and the stop that followed was swallowed: every live worker was reported crashed at every close.
+	it("stops its live workers cleanly: none is reported as a crash", async () => {
+		const t = await testServer({ plugins: [PROBE] }, context);
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		const pid = held.pid.value;
+		const reported: string[] = [];
+		const spy = mock.method(console, "error", (...args: unknown[]) => void reported.push(args.map(String).join(" ")));
+		try {
+			await t.close(context);
+		} finally {
+			spy.mock.restore();
+		}
+		assert.ok(!alive(pid), "the worker exited");
+		assert.deepEqual(
+			reported.filter((line) => line.includes("runner")),
+			[],
+		);
 	});
 });
 
