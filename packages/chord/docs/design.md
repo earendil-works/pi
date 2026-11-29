@@ -1548,10 +1548,12 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   or delete run every read of the table.
 - **A bound limit is `LIMIT +?` (D83, ERNDL-1297):** a statement whose limit is a parameter (a read's range, a page,
   the engine's and the outbox's pages) writes it as `BOUND_LIMIT` (`@earendil-works/chord/sqlite`). SQLite's planner
-  reads a bare `LIMIT ?`'s value, so each bind expires the prepared statement and every run compiles it again (about
-  10 µs for a read with an `exists`); the unary plus keeps one prepared statement per text, whatever the limit, and the
-  run's plan is the one `EXPLAIN QUERY PLAN` shows before binding. A limit that is a constant of its statement (a
-  probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a literal in its text.
+  reads a bare `LIMIT ?`'s value, so each bind expires the prepared statement and every run compiles it again (6 to
+  14 µs a run, the most for a read with an `exists`); the unary plus keeps one prepared statement per text, whatever
+  the limit, and the planner plans without the limit's value. Every such statement Chord's and Durable's suites and
+  benches run has the same plan as with its limit as a literal (`benchmarks.md`, "A bound limit, compiled once"). A
+  limit that is a constant of its statement (a probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a
+  literal in its text.
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,
@@ -3825,7 +3827,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
 | `exists` | one index probe per row tested |
-| a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.4 ms a run) |
+| a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |
 | an admitted object (slice 14) | its admission's references and derives; per change of a source one read of the decision (canonical JSON of an allowed value); one more attempt per changed value |
 | a route admission (slice 14) | one decision per (principal key, address) with holds; per denial a `release`, per allow after it one `ping` |
