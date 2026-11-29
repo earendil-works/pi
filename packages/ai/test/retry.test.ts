@@ -269,6 +269,8 @@ describe("provider retry classification", () => {
 	});
 
 	it.each([
+		// #12573: the Bedrock throttle prefix must start the message.
+		"Validation error: unexpected Throttling error: prefix",
 		// A cancellation, usually the user's.
 		"The operation was aborted",
 		// Only Anthropic's internal error is retried, not other error types.
