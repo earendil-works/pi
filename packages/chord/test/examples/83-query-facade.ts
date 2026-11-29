@@ -5,7 +5,7 @@
 // it: its argument check, its rows, one shared read with the store's own readers. When the store restarts, `People`
 // stays and its readers move to the successor's query.
 // Run from packages/chord:
-//   node --conditions=source --experimental-strip-types test/examples/82-query-facade.ts
+//   node --conditions=source --experimental-strip-types test/examples/83-query-facade.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, bool, local, method, obj, queries, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
