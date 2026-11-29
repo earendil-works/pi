@@ -4118,6 +4118,28 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   the route owning the suspension with `recover` and the lift rule (taken), not a starter's flag that cannot see route
   changes.
 
+- **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
+  decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view
+  over a store could not be built. p4's `People` offers server code `persons.ofIds({ persons }) → { person, name }`
+  over the things store's persons table, whose writes run in the store's transactions; Chord allows one owner per table
+  and took only what `self.queries` returned as a `queries` member. The rule: a `local` object implements a `queries`
+  member with a reference's `queries` member (`persons: store.persons`), as it re-exposes state, keyed and event
+  members. Its contract lists what it exposes: a subset of the source member's queries, each with the same argument
+  schema, and the same item schema (equal normal forms, checked once at the member check: results are not validated,
+  so another item schema would make the contract lie); a missing name or another schema fails the attempt `broken`.
+  Rejected: per-name handles (`persons: { ofIds: store.persons.ofIds }`, renaming or mixing sources: no case needs
+  them). Its readers read the owner's declaration (`Attempt.queryMember` resolves through every facade to the
+  owner's `OwnQuery`): its argument check, builder, mapping, paging and plan, and one shared read with the owner's
+  direct readers of the same arguments and shape. "Admission is the facade's": local types have no admission; the
+  facade decides what it lists, and its readers depend on it alone. Moves: a reader follows its reference's live
+  instance as before (a facade's restart); for the owner's restart under a live facade, the facade's attempt follows
+  its reference once (`Binding.followInstance`, one closure per facade attempt and source, nothing per reader) and
+  tells its holders (`ChordObject.queriesMoved`, `Holder.queriesMoved`), only while that attempt is its object's
+  instance (a sealed one's late call would fail its readers `not live yet`: its successor's reference tells instead).
+  Rejected: a chained follow per reader (a closure per reader kept in the facade's reference). A list through a facade
+  keeps its end by the facade's path (provider, member, name), across both restarts. Bench
+  `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named queries").
+
 ## Still valid from `target-design.md`
 
 Documents and the store (async `tx.draft`, keys, tags, eviction, Durable's transaction rule), job sandwich, routines

@@ -148,6 +148,14 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   newer build replaced (`Plugins.apply`); builds and records retired per facet (`facetKeys`); overlapping plugins
   refused (`discover.ts`, `PathOwners`); tests in `test/node/plugins/build.test.ts`, `plugins.test.ts`,
   `watcher.test.ts`, `discover.test.ts`, `testing.test.ts`; example 81; `test/bench/plugins.ts` (shared imports).
+
+- **A facade over named queries** (built 2026-11-29, no slice of its own; decision "A facade re-exposes a reference's
+  named queries", ERNDL-1290): a `queries` member implemented with a reference's (`QueriesImplementation`,
+  `resolveQueries` and `ReferenceQueries.source` in `host/named-query.ts`), the member check of its listed queries'
+  schemas (`checkReexposed` in `host/members.ts`), reads resolved through every facade (`Attempt.queryMember`), moves
+  of the owner's instances told to the facade's holders (`Attempt.#followQueryProviders`, `ChordObject.queriesMoved`,
+  `Holder.queriesMoved`); tests in `test/host/named-query.test.ts` (the describes "a facade: …"); example 81;
+  `test/bench/query-facade.ts`.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
@@ -256,6 +264,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 11 | the commit index: a commit skip-tests only the reads its writes can concern (buckets by equality, kept keys) | 15 |
 | 3 | why a link closed (`chord.links.closed { reason }`), a heartbeat close reported (`link_closed`); a stall leaves no holder live and old | 15 |
 | 11 | a reference's named queries made on first use | 15 |
+| 11 | a facade: a reference's `queries` member re-exposed (a subset with the owner's schemas, read as the owner's declaration, one read with its direct readers, moves across the owner's and the facade's restarts) | facade (ERNDL-1290) |
 | 6 | admission with a typed value (`admission`, `admit`, the watch table, staging's rehearsal, no jobs in an admitted object) | 14 |
 | 6 | `deny(reason, message?)`: a message as data for the person in the denial's `details.message` | 15 |
 | 3 | a route's admission (`RouteOptions.admit`, one decision per principal and address, the fence after a denial, `createWorkers`' `admit`) | 14 |
@@ -495,7 +504,9 @@ Left by the first part itself:
   recorded reference does not carry its contract's member kinds. The case: a wrong member name in a reload that
   should keep the old code.
 - **`evolve` and `accepts` edits for named queries**: the first released contract with a `queries` member that
-  changes. A `queries` member is carried over unchanged by `evolve` today.
+  changes. A `queries` member is carried over unchanged by `evolve` today. With them, a facade's re-exposed member
+  (ERNDL-1290) resolves only the names its current contract lists: an older consumer's names would have to be checked
+  there (`Attempt.queryMember`), and its member check compare the source's schemas at the consumer's version.
 - **A partner's row type in `map`** is `{ [column: string]: unknown }`: typed from the joined set when a second
   user asks.
 - `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the start, a live `moreAfter`,

@@ -736,8 +736,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   an absent key reads `initial()`, a retirement arrives as the `retired` flag (a derive over it carries the flag on).
   Across links, a view per entity (`NoteView { session, id }`) is held as an ordinary remote object.
   **Named queries** (slice 14; `local` contracts only): `members: { sessions: queries(SessionRow, { visible:
-  argsSchema, one: argsSchema }) }`; the provider returns what `self.queries` gave; a consumer on the same host reads
-  one with `self.liveQuery`, `self.count` or `page` (section 11).
+  argsSchema, one: argsSchema }) }`; the provider returns what `self.queries` gave, or, as a facade, a reference's
+  `queries` member (`persons: store.persons`, listing a subset with the owner's schemas: section 11); a consumer on the
+  same host reads one with `self.liveQuery`, `self.count` or `page` (section 11).
   **Host-keyed members** (decision "Documents and table rows can belong to a host", 2026-11-09; spec
   `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by addresses of a host kind; its implementation is
   a handle of a definition keyed by that kind (`keyed: Session`; another key kind fails the activation), the
@@ -750,12 +751,13 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
 - **Implementations** (owner, 2026-10-22): a state member is a JSON `Watchable` the factory returns (a document handle,
   a derive, a reference member, `constant(...)`), never a getter; a method is a function `(args, ctx)` or `(ctx)`; an
   event member is an `EventSource<T>` of the attempt's own (`self.events<T>()`) or a reference's `EventMember<T>`
-  (re-exposed). Activation checks what the factory returned (plugin code): exactly the members it exposes for what
+  (re-exposed); a `queries` member is what `self.queries` returned or a reference's `queries` member (re-exposed: a
+  facade, section 11). Activation checks what the factory returned (plugin code): exactly the members it exposes for what
   was granted (the plain ones and the granted ones; a grantable state or event member is a builder `() => …` called
   right after the factory, with declarations open, only if granted; slice 15 §1.3), methods as
   functions, state members as JSON watchables (a `NativeWatchable` or anything else fails the object `broken` naming
   the member, Q14), event members as one of those Chord-made values (anything else, another attempt's source included,
-  fails it `broken` naming the member).
+  fails it `broken` naming the member), a re-exposed `queries` member against its source's schemas.
 - **Event members** (decision "Events: fire-and-forget members", owner, 2026-11-11): the third member kind, a JSON value
   an object emits, delivered once to each reference that was bound to the object before the emit and still is when the
   event is sent, never folded, never kept, never sent to a later holder, dropped for a holder that cannot keep up. Over
@@ -1703,7 +1705,7 @@ Spec `host-keyed/spec.md` §2 to §5.
 | paged method | large or queryable collections | a method returning pages (chat history) |
 | table | a plugin's own records with queries (owner, 2026-10-21) | `self.table`, the store's query DSL |
 | live query (own) | the owner's own bounded window, live (owner, 2026-11-03) | `self.query(table, q, limit)` |
-| named query | a store's records as others read them (slice 14) | `queries(Item, { name: argsSchema })`, `self.queries` |
+| named query | a store's records as others read them (slice 14) | `queries(Item, { name: argsSchema })`, `self.queries`; a facade re-exposes a reference's |
 | live query (named) | the first `n` rows of a named query, live | `self.liveQuery(namedQuery, args, { first })` |
 | count | the exact number of rows of a named query: every matching row read on each run | `self.count(namedQuery, args)` |
 | list | a named query a screen loads more of | `self.list(name, [[namedQuery, args]], { first })` |
@@ -1759,12 +1761,39 @@ frame. A reader's reads open during its activation, after the member check and b
 attempt holds none; arguments computed from a followed source or a native have no value there and fail the attempt
 `broken`); one whose first
 run fails (a column set nobody serves) parks its object `failed { waiting }` until a later run
-succeeds; arguments the schema refuses and a builder that throws fail it `broken`. A `queries` member cannot be
-re-exposed and exists in `local` contracts only. The wrong form of each call throws naming the other
+succeeds; arguments the schema refuses and a builder that throws fail it `broken`. A `queries` member exists in
+`local` contracts only. The wrong form of each call throws naming the other
 (`self.query` given a named query, `self.liveQuery` given a table). The index rule: a named query names, in a
 comment, the index its order and its condition's selective part run on; an `inArray` on one column with an order on
 another walks the order's index (measured: 2.3 ms instead of 0.07 ms at 10,000 rows), so every named query gets a
 plan test.
+
+**A facade** (decision "A facade re-exposes a reference's named queries", ERNDL-1290): a `local` object offers a held
+reference's named queries as its own `queries` member, so a narrow view over a store needs no table of its own (the
+table keeps one owner):
+
+```ts
+const People = local("things.people", { version: 1, params: {}, members: {
+  persons: queries(PersonName, { ofIds: obj({ persons: arr(str()) }) }),   // a subset of the store's member
+} });
+host.serve(People, (_params, self) => ({ persons: self.get(ThingsStore, {}).persons }));
+self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50 });   // a reader holds People only
+```
+
+- **What it lists:** its contract lists a subset of the source member's queries, each with the same argument schema,
+  and the same item schema; the member check compares their normal forms once and fails the attempt `broken` for a
+  missing name or another schema (results are not validated: another item schema would make the contract lie). Its
+  reference has getters for the names it lists alone. A facade may re-expose another facade's member.
+- **What its readers read:** the owner's declaration, resolved through every facade (`Attempt.queryMember`): the
+  owner's argument check, builder, mapping, paging and plan. A facade's reader and the owner's direct reader of the
+  same arguments and shape share one read; per change the work is the same, per reader nothing more is kept. Its
+  readers depend on the facade alone (they park on it, the facade on the owner). Local types have no admission: what
+  the facade exposes is what it lists.
+- **Restarts:** a facade's restart moves its readers as any provider's does (they follow their reference's instance).
+  The owner's restart under a live facade: the facade's attempt follows its reference once (one closure per attempt
+  and source, not per reader) and its object tells its holders, whose readers read the successor's declaration, in
+  the batch that bound the successor; a sealed facade attempt tells nobody (its successor's reference does). A list
+  through a facade keeps its end by the facade's path (the facade, its member, the name) across both.
 
 **Lists** (slice 14, `slice-14.md` §4; decision "A list is its query's rows through one end", ERNDL-1177):
 `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }`: `value` is a `Watchable` of `{ rows,
@@ -1872,11 +1901,11 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   exactly, and switches in one frame (a `more` called while such a switch is pending or the provider restarts waits
   and loads behind the rows the list shows next). The kept end names the named query by the path the list's reader got
   it through, three fields compared one by one: the provider object, the reference's `queries` member (none for an
-  object's own query read there) and the query's name. Another query of the same table, order and arguments, another
-  member exposing the same declaration, opens a first page; declarations reordered keep it. A failed run fails the
-  list until a run succeeds, and that run reads through where the last good run left the window (its end and the
-  requests it took): no loaded row leaves for a failure; arguments the builder refuses fail it until arguments build
-  again.
+  object's own query read there) and the query's name; through a facade, the facade and its member. Another query of
+  the same table, order and arguments, another member exposing the same declaration (a facade's and the owner's
+  included), opens a first page; declarations reordered keep it. A failed run fails the list until a run succeeds, and
+  that run reads through where the last good run left the window (its end and the requests it took): no loaded row
+  leaves for a failure; arguments the builder refuses fail it until arguments build again.
 - One list object per screen (a remote object with the screen's own id in its params); a re-hold sends everything it
   has loaded. A keyed document's keys still have no live list. Lists over several named queries merged into one,
   and windows shared by readers of the same target (ERNDL-1176) are carry-over
