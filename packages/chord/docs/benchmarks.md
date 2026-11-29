@@ -1651,3 +1651,38 @@ that Chord's and Durable's suites (Chord, Durable with `SqliteStorage` and on th
 (`bound-limit.ts` included) ran was compared, by `EXPLAIN QUERY PLAN`, with the same statement with its limit as a
 literal: 317 statements, 2,509 statement and limit pairs, all the same plan (Chord's stores run no `ANALYZE`). This is
 the comparison D83 set, not a replay of the old bare `LIMIT ?`, whose plan depends on the bound value's type.
+
+## What a followed source keeps (2026-11-29; ERNDL-1289, D27, D92, D95)
+
+A followed source keeps only its attachment's `detach`, and Durable's conversation view and task graph mounts keep each
+observer's latest revision only (`design.md` §24; decision "A followed source keeps only its attachment's detach").
+A = origin/main `4a5b4a0f0`, B = this change; the same bench files on both sides (copied into a worktree
+of A), alternating A and B over 3 rounds, each case a process of its own started with `--expose-gc
+--no-flush-bytecode` (bytecode flushing frees megabytes mid-run and hides small growth), no telemetry recorder. Heap
+after repeated collections; the rounds agree to 0.01 KiB, one round shown. slayer, Node 24.4.1, source layout, through
+`heavy.sh bench` (1-minute load 5.6 to 6.3, peak 6.32).
+
+**`test/bench/follow-heap.ts`** (Chord): 1,000 followed sources, each value 4 KiB of its own (512 numbers), every value
+replaced whole; heap per source over the heap once every source attached (holding its first value), KiB.
+
+| case | after 1, A / B | after 10, A / B | after 100, A / B |
+| --- | --- | --- | --- |
+| `self.follow(attach)` | 4.078 / -0.007 | 4.087 / 0.001 | 4.085 / -0.001 |
+| `self.follow(over, attach)` | 4.079 / -0.007 | 4.087 / 0.001 | 4.084 / -0.002 |
+
+A keeps each source's first value for the attempt's life (4 KiB plus its object); B keeps only the current value.
+Bounded on A as well: it does not grow with replacements.
+
+**Durable `test/observer-heap-bench.ts`** (`npm run bench:observer-heap`): 1,000 `observeConversation()` observers of a
+conversation of 50 entries (SQLite), each caller keeping only `detach` as Chord does, one entry per commit; heap per
+observer over the attached heap, KiB.
+
+| | after 1 commit | after 10 | after 100 |
+| --- | --- | --- | --- |
+| A | 0.503 | 0.517 | 0.863 |
+| B | -0.318 | -0.304 | -27.301 |
+
+Each attachment reads its own window, so each first view has 50 entries decoded for it. After 1 and 10 commits those
+entries are still in the observer's latest window on both sides; A also keeps the first view object and its entry
+array (0.82 KiB per observer). After 100 commits the window spliced its first entries out: B frees them (27.3 KiB per
+observer), A keeps them through the first view, 28 MB for 1,000 readers.
