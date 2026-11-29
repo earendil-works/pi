@@ -2755,15 +2755,17 @@ Order: the server, then every running worker by the same rules, then the clients
   (`<plugin>.<name>`; tools `<plugin>_<name>`). A plugin carries the contracts it was written against (decision "Contracts come from where the
   plugin's code came from"): plugins that change together import each other by relative path within a root
   (copied into the importer's script); others take contracts as an npm dependency at a fixed version (built in slice 12,
-  which removed slice 10's imports by plugin name).
+  which removed slice 10's imports by plugin name); an app's shared entries (`<package>/kind`) come from the loaded
+  plugin in any root (decision "A plugin's shared entries are imported from the plugin the app runs").
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
   `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the
   GC; V8's compilation cache turned off when the component is created. `pluginFile(path)` resolves a file of the
   calling facet's own plugin. A plugin's dependencies are installed into its directory (`installDependencies`, as
   coding-agent does: `--omit=dev --legacy-peer-deps --ignore-scripts`). esbuild is an optional peer dependency.
-- **The reload loop:** a watcher marks plugins dirty from the files each facet used (a copied contract dirties every
-  user) and flags changes of base code (the app restarts its hosts): `base` is content-compared (p3 step 0a), true
+- **The reload loop:** a watcher marks plugins dirty from the files each facet used (a copied contract or shared entry
+  dirties every user; a build that finds a plugin removed also builds every plugin whose last build read its files: it
+  fails naming the plugin, keeps its loaded facet and stays dirty) and flags changes of base code (the app restarts its hosts): `base` is content-compared (p3 step 0a), true
   while a file differs from the bytes a running base artifact read (each base bundle hashes what its loader hands
   esbuild; the server's own code is recorded after the start by bundling its entry, nothing written or run), is gone,
   or is a source file new in a base directory; compared once when its watch starts and at each event (reads of one
@@ -2790,6 +2792,18 @@ rule underneath: a plugin carries what it was written against, never the running
   `@bob/notes/web`, pinned by an npm version or a git ref `github:bob/notes#<commit>`; a plugin inside a
   multi-plugin repository through a dependency on the whole repository, by path into it or its `exports`). A package
   lists the plugins it provides in `chord.plugins` (as pi's manifest). One facet imports one API version only.
+- **Shared entries** (decision "A plugin's shared entries are imported from the plugin the app runs"; ERNDL-1292):
+  an app may name entries plugins import from each other by package name across roots (`createPlugins({ shared:
+  ["kind"] })`; p4 shares `kind`, a plugin's data-only `kind.ts`). `import { PollsKind } from "@acme/polls/kind"`
+  resolves to `kind.<ext>` at the top of the loaded directory plugin `@acme/polls`, in any root, and is inlined as a
+  copy (in `copied` and `inputs`): an edit of it dirties every importer, and the next apply rebuilds them on every
+  host. The entry is a copied file (host packages and its own plugin's files only); any other subpath of a loaded
+  plugin's package is refused, and the loaded plugin wins over an npm dependency of the same name; with none loaded,
+  the dependency, else a build error naming the missing plugin. A removed plugin's importers fail their next build
+  naming it and keep their loaded facets. **No identity across plugins:** each importer runs its own copy of a shared
+  entry (one module instance per plugin script, a new one at every rebuild), so nothing compares the declarations in
+  it (kinds, family members, contracts, registries, column sets) by object identity across plugins: Chord matches them
+  by name, version and fingerprint, and an app's layer above it (kinds, family members) does the same.
 - **Versions:** the app lists the API versions it provides; an unlisted one is a build error naming the available ones.
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.
@@ -2807,7 +2821,7 @@ rule underneath: a plugin carries what it was written against, never the running
   API; a directory of the same name replaces it as the same plugin.
 - **Installs** from git (a branch, tag or commit cloned into a root) or npm. **Builds** are one esbuild call per facet
   from source (TS, TSX, JS, JSON, CSS, assets and WASM by URL); plugins bring no build hooks.
-- **`testPlugin(dir, { kind, modules, stubs, start?, principal? }, ctx)`:** the plugin built as in production on an
+- **`testPlugin(dir, { kind, modules, stubs, shared?, start?, principal? }, ctx)`:** the plugin built as in production on an
   in-memory host and store, its dependencies served by stub facets, contributions to registries collected for the
   test, the contracts nobody serves listed.
 

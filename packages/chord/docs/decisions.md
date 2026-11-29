@@ -4038,6 +4038,31 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   at the same handover: a reader that reused a mount while its window was read put it back after its last observer let
   it go, missing the publications since (the mount is now looked up after the read), and the transcript follower kept
   a withdrawn first observation's view while it waited for the next harness.
+- **A plugin's shared entries are imported from the plugin the app runs (main session, 2026-11-29, D5 and D98 of the
+  p4 rework, ERNDL-1292; Chord changes are Mario's area, reversible before the push):** the problem: an app's
+  third-party kinds are imported by package name (`import { PollsKind } from "@acme/p3-polls/kind"`, p3's target API
+  §2), and an apply of a plugin's `kind.ts` must rebuild what imports it (p3's decision 139). Under "Contracts come
+  from where the plugin's code came from" a plugin of another root could take it only as an npm dependency: a second
+  copy, drifting from the version the server runs, never rebuilt when the real plugin is applied. The rule: an app
+  names the entries plugins share (`createPlugins({ shared: ["kind"] })`, `testPlugin`'s `shared`); a bare
+  `<package>/<entry>` with a shared entry resolves to `<entry>.<ext>` (`.ts`, `.tsx`, `.mts`, `.js`, `.mjs`, `.jsx`;
+  two are refused) at the top of the loaded directory plugin of that name, in any root, inlined as a copy (listed in
+  `copied` and `inputs`, so the watcher dirties every importer when it changes and the next apply rebuilds them on
+  every host). It is a copied file: it imports host packages and files of its own plugin only; a relative path into
+  another root stays refused. The loaded plugin wins over an npm dependency of the same name, for every subpath (only
+  its shared entries are importable; one package is never two copies in one app); with none loaded, the dependency if
+  the plugin has one, else `no plugin "<name>" is loaded`. A build that finds plugins removed also builds every plugin
+  whose last build read one of their files (marked dirty): it fails naming the missing plugin, keeps its loaded facet
+  and stays dirty until an apply succeeds. **Copies and identity** (the keeper's Q-13, D60): every importer runs its own
+  copy of the entry (a module instance per script, rebuilt on every apply of it), so nothing may compare the
+  declarations in it by object identity across plugins: Chord matches contracts by name, version and fingerprint (a
+  served type by name, a binding by its kind, version and fingerprint, a remote hold by name and fingerprint),
+  registries by name and version, column sets, documents, jobs, events and routes by name; the identity checks it
+  has (a table handle, a job definition, a named query's table, staging's recorded table) stay inside one object's own
+  code, and its caches keyed by a declaration (contract data, grant shapes, member orders, host kinds' params) give each
+  copy its own equal entry. An app's layer above Chord (kinds, family members, registries of kinds) follows the same
+  rule: by name, never by the object. Rejected: the npm dependency (the drift above); one shared module instance per
+  host (a module map Chord's loader does not have; every plugin script is evaluated alone, old generations collected).
 
 ## Still valid from `target-design.md`
 

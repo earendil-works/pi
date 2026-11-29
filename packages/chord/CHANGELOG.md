@@ -9,6 +9,7 @@
 ### Added
 
 - `BOUND_LIMIT` (`LIMIT +?`) in `@earendil-works/chord/sqlite`: a limit bound as a parameter that SQLite compiles once; a bare `LIMIT ?` is compiled again at every run because the planner reads its value ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
+- Shared entries across plugin roots: `createPlugins({ shared: ["kind"] })` (and `testPlugin`'s `shared`) lets a plugin of any root import another plugin's `kind.ts` by package name (`import { PollsKind } from "@acme/polls/kind"`): the loaded plugin's file, inlined as a copy listed in `copied` and `inputs`, so an edit of it dirties every importer and the next apply rebuilds them on every host. Only shared entries of a loaded plugin are importable (any other path of its package is refused; it wins over an npm dependency of the same name); a missing plugin, a missing or doubled entry file and an entry linked out of its plugin are build errors naming them ([ERNDL-1292 Chord: `<package>/kind` resolves to the loaded plugin across roots](https://linear.app/earendil/issue/ERNDL-1292)).
 
 ### Changed
 
@@ -23,6 +24,7 @@
 
 - Statements that bind a limit no longer make SQLite compile them at every run (5 to 18 µs per run, about 15 for a first page with an `exists`): live query runs, a list window's runs and loads, named-query and table pages, migration chunks, the documents engine's and the outbox's pages, export pages and telemetry's trace heads bind it as `BOUND_LIMIT`, and their plans are unchanged ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
 - A followed source (`self.follow(attach)`, `self.follow(over, attach)`) no longer keeps its first value reachable for its attempt's life: it kept a closure over the whole attachment, and the form over a changing source stored its current attachment whole ([ERNDL-1289 Each re-admission of a hold retains ~3.7 KiB per holder (leak on regrant and rename)](https://linear.app/earendil/issue/ERNDL-1289)).
+- A build that finds plugins removed also builds every plugin whose last build read their files (a copied contract, a shared entry): it fails naming the missing plugin, keeps its loaded facet and stays dirty until an apply succeeds (such an importer kept running a copy of the removed code, unmarked, until someone named it) ([ERNDL-1292 Chord: `<package>/kind` resolves to the loaded plugin across roots](https://linear.app/earendil/issue/ERNDL-1292)).
 - A list's exactly full first page no longer drops its last loaded row when rows arrive in front of it ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 - Two writes of one transaction give the same list in either order, and a commit group publishes no frame without a row nobody wrote ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 - A list switched to other arguments reads a first page (it loaded every row in front of the old bookmark: 2,000 rows over 31 reads); a restart whose arguments changed no longer stays `loading` ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).

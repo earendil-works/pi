@@ -43,10 +43,15 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   or name, an invalid manifest, two files of one kind, an invalid single-file name, a later duplicate, or a required
   root that does not exist is a problem (with its `root` and `required`), not a plugin. Each `Plugin` records its
   `root` and whether that root is `required`.
-- `buildFacet(plugin, kind, { hostPackages, platform, api?, kinds?, plugins?, publicPath? }, ctx)`: one esbuild build
+- `buildFacet(plugin, kind, { hostPackages, platform, api?, kinds?, plugins?, shared?, publicPath? }, ctx)`: one esbuild build
   from cold. Inlined: the plugin's own files, files of other directory plugins of its root imported by relative path
   (`../notes/contract.ts`: copies, listed in `copied`; they may import only host packages and files of their own
   plugin: contracts and side-effect-free modules; decision "Contracts come from where the plugin's code came from"),
+  with `shared` (`["kind"]`) a shared entry of a loaded directory plugin of any root by package name (`@acme/polls/kind`:
+  the one `kind.<ext>` at its top, `.ts`, `.tsx`, `.mts`, `.js`, `.mjs` or `.jsx`, and the files it imports from its own
+  plugin, copies under the same rule; any other path of a loaded plugin's package is refused, the loaded plugin winning
+  over a dependency of the same name; a missing plugin, a missing or doubled entry file and an entry linked out of its
+  plugin are refused; decision "A plugin's shared entries are imported from the plugin the app runs"),
   packages of its `dependencies` resolved through their `exports` (`@bob/notes` → its `contract.ts`). A relative path
   leaving the root or into a directory that is no plugin, and a package outside its `dependencies`, are build errors
   naming the file; a package file must lie, by its real path, in the plugin's own `node_modules` (a `file:` link out,
@@ -94,7 +99,7 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   `-` (git and npm get positional arguments after `--`), an invalid npm name, an existing directory (no updating in
   place), a package with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
   it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
-- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
+- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, shared?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
   plugin (a directory, or a single-file plugin's file; in a checkout of several, its root is the checkout's parent)
   built as production builds it (`kinds` by default `kind` and every kind its root's file names name, test and
   declaration files aside; `api` required
@@ -115,8 +120,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   host's closure rule sees it and its report lists it. What the host committed becomes the loaded set, also when the
   reload rejects `aborted` after its commit (`details.committed`). Turns V8's compilation cache off (once per process).
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
-  host packages they keep external (by specifier; the modules are given where scripts are evaluated). It starts the
-  watcher and uses a plugin runtime.
+  host packages they keep external (by specifier; the modules are given where scripts are evaluated); `shared`
+  (`["kind"]`) the entries plugins import from each other by package name across roots, passed to every build. It
+  starts the watcher and uses a plugin runtime.
   - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
@@ -125,7 +131,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     plugin is unknown to discovery or a file discovery found for it is gone (the watcher's events can lag behind the
     files: a plugin deleted or written just before a build of it is removed or added all the same), builds every facet
     of `names` and of plugins discovered since: `{ facets, plugins, removed }`, plain data (`plugins`: the built
-    plugins as discovered, by name; a clone reloads the same).
+    plugins as discovered, by name; a clone reloads the same). A plugin whose last build read a file of a removed
+    plugin (a shared entry, a copied contract) is marked dirty and built too: it fails naming the missing plugin, keeps
+    its loaded facet and stays dirty until an apply succeeds.
   - `reload(host, built, ctx)`: applies `built` to the current set of the host's kind (its removed plugins and those
     rebuilt without a facet of the kind leave it, its facets replace theirs; applied and read in one step, so two
     reloads started together each pass their own) and reloads the host with that complete set.
@@ -141,7 +149,7 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
 - **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from
   outside the roots, never on `node_modules` or `.git`; a directory appearing later under a watched one gets its watch,
   a root missing at `createPlugins` is not watched: the app builds on demand) marks, never applies: a changed file
-  dirties every plugin whose facets read it (a copied contract every user) and the plugin whose directory holds it (a
+  dirties every plugin whose facets read it (a copied contract or shared entry every user, in any root) and the plugin whose directory holds it (a
   discovery whose record of a plugin moved, a single file become a directory or a facet file added, dirties it and the
   next build rebuilds it; a plugin no longer discovered loses its builds and the files they read); a
   `package.json` sets `install` (and the next build reads the plugin's metadata again; a plugin the next discovery no
@@ -169,7 +177,8 @@ browser build: stylesheet, assets by URL, plain data); with workers, `43-rollout
 running workers); the plugin model (slice 12): `49-plugin-api` (an app API with two versions and per-kind modules,
 the refusals; its `app/` is the API examples 50-52 build against), `50-plugin-imports` (relative within a root, a git
 dependency pinned to a commit, per-kind contract files, a required root), `51-single-file-plugin` and
-`52-test-plugin`. Authoring plugins: `docs/plugin-authoring.md`.
+`52-test-plugin`; `81-shared-kind` (a plugin's `kind.ts` imported by package name from another root, both importers
+rebuilt by one apply, the plugin removed). Authoring plugins: `docs/plugin-authoring.md`.
 
 ## Inside the directory
 

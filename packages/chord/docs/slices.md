@@ -136,6 +136,13 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `host/follow.ts` (each attachment its own observer; a failed member retried with backoff; `follow_failed`;
   `chord.follow.attaches`), the `over` check (`followedOver`, also in staging); tests in `test/host/follow.test.ts`
   (the describes "over a changing source: …"); example 79.
+- **Shared entries across plugin roots** (built 2026-11-29, no slice of its own; decision "A plugin's shared entries
+  are imported from the plugin the app runs", ERNDL-1292): `PluginsOptions.shared`, `BuildOptions.shared` and
+  `TestPluginOptions.shared`; a bare `<package>/<entry>` of a shared entry resolved to the loaded plugin's file in any
+  root and inlined as a copy (`build.ts`: `#sharedImport`, `#sharedEntry`, `sharedEntryFile`; every other plugin's file
+  a `copied` place, the root rule in `#checkFile`); a removed plugin's readers built and marked dirty
+  (`PluginWatcher.readersOf`, `markDirty`, `Plugins.build`); tests in `test/node/plugins/build.test.ts`,
+  `plugins.test.ts`, `watcher.test.ts`, `testing.test.ts`; example 81; `test/bench/plugins.ts` (shared imports).
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
