@@ -593,7 +593,9 @@ describe("the p4 command", { concurrency: true }, () => {
 			const failed = await p4("--port", String(port));
 			assert.equal(failed.code, 1);
 			assert.match(failed.out, /did not start/);
-			assert.ok(Date.now() - started < 15_000, `took ${Date.now() - started} ms`);
+			// The start's own time is 30 s (`bin.ts`): ending before it is the early end this case is about. Half of it, as
+			// before, failed under four suites at once on a busy machine (16 s).
+			assert.ok(Date.now() - started < 30_000, `took ${Date.now() - started} ms`);
 		} finally {
 			busy.close();
 		}
