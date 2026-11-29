@@ -14,16 +14,16 @@
 // [--release <dir>]: with it, the release `npm run release:p4:local -- --out <dir>` installed in `<dir>/install` runs.
 // Every launched server is stopped however the bench ends (`launched.ts`).
 
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, PROBE } from "../test/support.ts";
 import { launchTracked, withServer } from "./launched.ts";
+import { line, median, mib, settled, stats } from "./measure.ts";
 
 /** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
@@ -107,41 +107,4 @@ function rolledOut(reply: Reply<ServerAnswer>): void {
 		if (stopped === null && hosts.every((host) => host.kind === "reloaded" && host.failed.length === 0)) return;
 	}
 	throw new Error(`bench: the apply failed: ${JSON.stringify(reply)}`);
-}
-
-/** The USS of `pid` in KiB once it settled: it moved less than 0.25 MiB over 4 s, or 40 s passed. */
-async function settled(pid: number): Promise<number> {
-	const deadline = Date.now() + 40_000;
-	let last = await uss(pid);
-	for (;;) {
-		await sleep(4000);
-		const now = await uss(pid);
-		if (Math.abs(now - last) < 256 || Date.now() > deadline) return now;
-		last = now;
-	}
-}
-
-/** The USS of `pid` in KiB: `Private_Clean + Private_Dirty`. */
-async function uss(pid: number): Promise<number> {
-	const rollup = await readFile(`/proc/${pid}/smaps_rollup`, "utf8");
-	const kb = (field: string) => Number(new RegExp(`^${field}:\\s+(\\d+)`, "m").exec(rollup)?.[1] ?? 0);
-	return kb("Private_Clean") + kb("Private_Dirty");
-}
-
-function median(values: readonly number[]): number {
-	const sorted = [...values].sort((a, b) => a - b);
-	return sorted[Math.floor(sorted.length / 2)]!;
-}
-
-function stats(values: readonly number[], digits = 0): string {
-	const ms = (value: number) => value.toFixed(digits);
-	return `median ${ms(median(values))} ms (min ${ms(Math.min(...values))}, max ${ms(Math.max(...values))}, n ${values.length})`;
-}
-
-function mib(kib: number): string {
-	return `${(kib / 1024).toFixed(1)} MiB`;
-}
-
-function line(name: string, value: string): void {
-	console.log(`${name.padEnd(56)}${value}`);
 }
