@@ -172,7 +172,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   start's inventory owns the new ones; a file a base read and a plugin uses marks both; a comparison never held by a
   pipe at a base path; a root under `node_modules`, and a plugin it links, unwatched); every tracked file read and
   compared with each reader's hash by an apply, no timestamps, new directories tracked with the listing that named
-  their files, every `package.json` discovery read held, so every save before it counts, reads bounded (D136, D154,
+  their files, every build discovering again in full (D191), so every save before it counts, reads bounded (D136, D154,
   D172, D179; `node/plugins/fingerprints.ts`, `content-reads.ts`, `Plugins.apply` answering `restartNeeded`); the app kit's
   `applyChanges` waiting for `baseWatched`, and a base that did not build recorded as never built (`node/app/app.ts`);
   the base child, one per request, for base builds and scans, killed at its context's abort

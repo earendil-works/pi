@@ -3000,25 +3000,27 @@ Order: the server, then every running worker by the same rules, then the clients
   entry, nothing written or run), is gone, or is a source file new in a base directory (one the start's inventory
   lacks, whatever a base bundle's record names); compared once when its watch starts and at each event (reads of one
   path in order, the latest deciding), so a rewrite with the same bytes or a change and its revert leave no mark.
-  **Every save before an apply counts** (D136, D154, D172, D179): events are not relied on alone (one may not be
+  **Every save before an apply counts** (D136, D154, D172, D179, D191): events are not relied on alone (one may not be
   delivered yet when the apply starts, a watch may have failed, an event may be lost), and no timestamp is trusted
   either. The watcher keeps what each reader read of every file it tracks: each file a build used (each reader's hash:
-  every facet that read it; a reader's hash goes with that reader, a file with its last), every `package.json` discovery
-  read (plugins', packages' listing `chord.plugins`, invalid ones, wherever a root's link puts them: the hash of the
-  bytes it read; a change of one not a plugin's own asks for discovery again; a path two roots reach is the earlier
-  root's), and the ones it looked for in vain where a root's link leads outside the root (also a link leading to
-  nothing: `ManifestRead` missing, held as absent, so one coming back asks for discovery, as long as a link names it),
-  the recorded base files (each record's hash), and what it last saw of each directory of its trees: missing, not listed
-  yet (no descriptor to list it), or listed (its identity, inode and birth time, and its entries with their kind, a link
-  entry with its own inode; a directory is never listed through a link: a link where a tracked directory was is that
-  directory gone); a tree's own directory stays tracked while it is missing, so it is seen coming back. Nothing under
-  `node_modules` or `.git` is tracked, listed or read: a build's files there (a plugin linked into `node_modules`), base
-  paths given there, and those directories in a tree; a dependency changes by an install. An installed root's plugins
-  and their manifests are never tracked (D26), as they are never watched. An apply (`Plugins.apply`) first reads and
-  hashes every tracked file (in 64 KiB steps, so the event loop turns between steps of a large file) and lists every
-  tracked directory, one read per path (about 21 µs per file: an apply over the page's 251 base files and 20 plugins
-  about 8 ms, 3,000 files about 63 ms; a large file about 0.7 ms per MiB, its longest event-loop turn about 0.06 ms;
-  about 100 B kept per tracked file of a build; `benchmarks.md`), and marks what changed as its event would have: a
+  every facet that read it; a reader's hash goes with that reader, a file with its last), the recorded base files (each
+  record's hash), and what it last saw of each directory of its trees: missing, not listed yet (no descriptor to list
+  it), or listed (its identity, inode and birth time, and its entries with their kind, a link entry with its target
+  (`readlink`: a link unlinked and made again elsewhere, which may reuse its inode, is another); a directory is never
+  listed through a link: a link where a tracked directory was is that directory gone); a tree's own directory stays
+  tracked while it is missing, so it is seen coming back. Nothing under `node_modules` or `.git` is tracked, listed or
+  read: a build's files there (a plugin linked into `node_modules`), base paths given there, and those directories in a
+  tree; a dependency changes by an install. An installed root's plugins are never tracked (D26), as they are never
+  watched. What discovery reads (`package.json` files, a package's `chord.plugins`, a checkout's folders, a root's
+  links) is not tracked at all (D191, as D172 did for files): every build (an apply's, a reload's) runs discovery again
+  in full over the roots but the installed ones (listed once: an installed root changes only by an upgrade, which
+  restarts) and takes its result: whatever discovery would find, a build finds, for any layout; a plugin whose
+  `package.json` has other bytes asks for an install. It costs about 2 ms per build for p3's plugin root (19 plugins), 4
+  ms for p2's built-in root (48), 8 ms for a root of 100 plugins (`benchmarks.md`). An apply (`Plugins.apply`) first
+  reads and hashes every tracked file (in 64 KiB steps, so the event loop turns between steps of a large file) and lists
+  every tracked directory, one read per path (about 21 µs per file: an apply over the page's 251 base files and 20
+  plugins about 8 ms, 3,000 files about 63 ms; a large file about 0.7 ms per MiB, its longest event-loop turn about 0.06
+  ms; about 100 B kept per tracked file of a build; `benchmarks.md`), and marks what changed as its event would have: a
   directory's entries that came, went, are another kind (a file now a directory) or another link, a directory gone or
   replaced, a file whose bytes are not the ones one of its readers got (a same-bytes save rebuilds nothing; a reader
   still on older bytes is rebuilt whatever another reader read since, also one whose file was saved during its build

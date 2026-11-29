@@ -4228,8 +4228,24 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   `fstat` gave (a small file stays one read). A `package.json` discovery looked for in vain where a root's link leads
   outside the root, or where such a link leads to nothing, is a `ManifestRead` of kind missing (D185: the union `read |
   missing`), held as absent while a link names it, so its coming back asks for discovery; inside a root the root's
-  listing already sees it come. A path two roots reach is the earlier root's (as plugins are), so an installed root's
-  duplicate neither holds nor drops it. A read admitted after its context ended starts nothing.
+  listing already sees it come (**superseded by D191** below). A path two roots reach is the earlier root's (as plugins
+  are), so an installed root's duplicate neither holds nor drops it. A read admitted after its context ended starts
+  nothing.
+  **Every build discovers again in full** (main session, D191, from review round 8; supersedes D179 (2) and D185): the
+  problem: tracking what discovery read (manifests held as readers, missing manifests held as absent, link identity for
+  a root's links) found a third round of layouts it missed (a link retargeted with its inode reused, a linked package's
+  listed folder or a checkout restored), as the stat sweep had before D172. Options: (A) more holds, one per layout
+  discovery supports (a listed folder's missing manifest, a dangling target's directory), each with a release rule; (B)
+  as D172 did for files, run discovery again in full at every build over the roots but the installed ones (listed once,
+  D26: an installed root changes by an upgrade, which restarts) and take its result. Measured through `heavy.sh bench`:
+  about 2 ms for p3's plugin root (19 plugins), 4 ms for p2's built-in root (48), 8 ms for 100 plugins (comparing two
+  results 0.01-0.07 ms). Taken: (B): whatever discovery would find, a build finds, for any layout;
+  `Discovery.manifests`, `ManifestRead`, the watcher's manifest and missing-manifest holds go, `Plugin.manifest` (the
+  hash of the `package.json` bytes parsed) comes back so a discovery that finds other bytes asks for an install. A link
+  entry in a listing keeps an identity, its target (`readlink`), because a link inside a plugin or base tree can be
+  retargeted while a build recorded its target (esbuild resolves links): its inode is reused when a link is unlinked and
+  made again. A consequence: two roots linking one target whose installed root came first and found it dangling keep
+  that listing; the target appearing later is the other root's.
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view

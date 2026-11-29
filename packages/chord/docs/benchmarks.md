@@ -2016,6 +2016,12 @@ Node 24.4.1, source layout, through `heavy.sh bench` (CPUs 0-7, peak 1-minute lo
   about 100 B per tracked file a build used (135 B against main's 33 B for the facet's record alone: one entry with its
   reader and hash, the path and hash strings shared with the build), released with the facet (1 B: back to where it
   was).
+- **Discovery at every build** (D191): a build (an apply's, a reload's) runs discovery again in full but over
+  installed roots and takes its result, instead of tracking what discovery read. Measured once through `heavy.sh
+  bench` (`/tmp/rework/1294/work/design-b/measure.ts`, today's `discoverPlugins`, 41 warm runs, peak load 3.18): p3's
+  plugin root (19 plugins) 1.94 ms (1.78-3.09), p2's built-in root (48 plugins) 4.24 ms (4.07-5.23), a root of 100
+  directory plugins 7.96 ms (7.62-9.09); a first discovery 5.2 to 9.0 ms; comparing two results by value 0.01 to
+  0.07 ms. The apply rows above include it for the bench's 20 plugins.
 - **Published sets:** each set B kept encoded every plugin's script, stylesheet and the combined file again; A encodes
   a plugin's files once and shares them across the four kept sets, so `arrayBuffers` holds about 3 MiB less for 20
   plugins (it scales with the plugins times the sets kept).
