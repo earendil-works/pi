@@ -1,25 +1,24 @@
 // The watcher and its marks (slice 7c §5, slice 12 §4): `fs.watch` on every directory of the plugin roots and the app's
-// base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed and
-// never applies it. A changed file dirties every plugin whose facets used it (read or copied; changes during a build
-// are matched against what it then says it used; a directory removed or replaced dirties what was used beneath it),
-// whose directory contains it or which is a single-file plugin of it; a plugin's changed `package.json` asks for an
-// install (and for its metadata to be read again), any other `package.json` discovery read for discovery again (a
-// package's `chord.plugins`, an invalid one, also one a root links to); a plugin directory, a facet file or a
+// base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed
+// and never applies it. A changed file dirties every plugin whose facets used it (read or copied; changes during a
+// build are matched against what it then says it used; a directory removed or replaced dirties what was used beneath
+// it), whose directory contains it or which is a single-file plugin of it; a plugin's changed `package.json` asks for
+// an install (a discovery that finds its bytes changed asks for it too); a plugin directory, a facet file or a
 // single-file plugin's file added or removed asks for discovery again, after which the builds that copied a file of a
-// plugin directory gone are marked
-// (`markReaders`). Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly while a file
-// differs from what a running base artifact read (its bytes' hash: the server's own code hashed at start, each base
-// bundle's record), is gone, or is a source file new in a base directory (one the start's inventory lacks); checked
-// once when its watch starts and again at each event, the reads of one path in order; `changedBase` names those files.
-// A file a base read and a plugin uses marks both. The marks are a JSON watchable; each plugin mark records the
-// generation of its latest change (generations only increase), so a change during a build keeps its mark, however
-// late an older build's rollout clears. A root under `node_modules` (an installed app's own plugins, which change only
-// by an upgrade), and a plugin it links to, are never watched. Events are not relied on alone: an apply first sweeps
-// what it tracks (`sweep`): it reads every tracked file and compares its bytes with each reader's hash (`fingerprints.ts`:
-// a build's, a record's, a discovery's), lists every tracked directory, and marks what changed as its event would have,
-// so it sees every save completed before it, also one whose event is not delivered yet or was lost (no timestamps); a
-// directory new to it is tracked with the listing that named its files to compare. Nothing under `node_modules` or
-// `.git` is tracked or read.
+// plugin directory gone are marked (`markReaders`); every build discovers again in full anyway (D191: whatever
+// discovery would find, a build finds). Base code is compared, not latched: `base` (the app restarts its hosts) is true
+// exactly while a file differs from what a running base artifact read (its bytes' hash: the server's own code hashed at
+// start, each base bundle's record), is gone, or is a source file new in a base directory (one the start's inventory
+// lacks); checked once when its watch starts and again at each event, the reads of one path in order; `changedBase`
+// names those files. A file a base read and a plugin uses marks both. The marks are a JSON watchable; each plugin mark
+// records the generation of its latest change (generations only increase), so a change during a build keeps its mark,
+// however late an older build's rollout clears. A root under `node_modules` (an installed app's own plugins, which
+// change only by an upgrade), and a plugin it links to, are never watched. Events are not relied on alone: an apply
+// first sweeps what it tracks (`sweep`): it reads every tracked file and compares its bytes with each reader's hash
+// (`fingerprints.ts`: a build's, a record's), lists every tracked directory, and marks what changed as
+// its event would have, so it sees every save completed before it, also one whose event is not delivered yet or was
+// lost (no timestamps); a directory new to it is tracked with the listing that named its files to compare. Nothing
+// under `node_modules` or `.git` is tracked or read.
 
 import {
 	closeSync,
@@ -56,8 +55,8 @@ export type PluginsState = {
 /** The generation of each dirty plugin's latest change when a build started: what its rollout may clear. */
 export type MarkSnapshot = { readonly plugins: ReadonlyMap<string, number> };
 
-/** The generations of the latest change of the plugin set and of a `package.json` when a discovery started. */
-export type DiscoverySnapshot = { readonly set: number; readonly manifest: number };
+/** The generation of the latest change of the plugin set when a discovery started. */
+export type DiscoverySnapshot = { readonly set: number };
 
 /** What the watcher watches and how it reports: the roots, the base code, the facet kinds, a failure to watch. */
 export type WatcherOptions = {
@@ -132,10 +131,8 @@ export class PluginWatcher extends Source {
 	readonly #reads = new ContentReads();
 	/** The fingerprints of the base paths (recorded files, the base directories' directories). */
 	readonly #baseSeen = new Fingerprints();
-	/** The fingerprints of the plugin paths (files builds used, every `package.json` read, the roots' directories). */
+	/** The fingerprints of the plugin paths (files builds used, the roots' directories). */
 	readonly #pluginSeen = new Fingerprints();
-	/** Every `package.json` the last discovery read (`Discovery.manifests`, held in `#pluginSeen`). */
-	#manifests: ReadonlySet<string> = new Set();
 	/** The directories of its trees, tracked (fingerprinted) whether or not watching works. */
 	readonly #tracked = new Set<string>();
 	/** The trees it watches: the roots, the base code, and plugin directories linked from outside the roots. */
@@ -151,9 +148,7 @@ export class PluginWatcher extends Source {
 	readonly #install = new Set<string>();
 	/** The latest change of the plugin set since the last discovery (0: none). */
 	#set = 0;
-	/** The latest change of a known plugin's `package.json` since the last discovery (0: none). */
-	#manifest = 0;
-	#discovery: Discovery = { plugins: [], problems: [], manifests: new Map() };
+	#discovery: Discovery = { plugins: [], problems: [] };
 	/** The files each built facet's last successful build used (its inputs and copies), by `facetKey`. */
 	readonly #used = new Map<string, { readonly plugin: string; readonly files: ReadonlySet<string> }>();
 	/** The start of each build under way (`building` to `built`), oldest first: changes since the oldest are kept. */
@@ -190,33 +185,29 @@ export class PluginWatcher extends Source {
 		this.publish(value, [["r", value]], false, context);
 	}
 
-	/** Whether the next build discovers again: the plugin set or a plugin's `package.json` changed. */
-	get needsDiscovery(): boolean {
-		return this.#set > 0 || this.#manifest > 0;
-	}
-
 	/** What a discovery that starts now has seen. */
 	discoverySnapshot(): DiscoverySnapshot {
-		return { set: this.#set, manifest: this.#manifest };
+		return { set: this.#set };
 	}
 
 	/** The plugins discovery found: marks are for them (a removed one's install clears); the changes it had seen clear. */
 	know(discovery: Discovery, seen: DiscoverySnapshot): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing: no marks, nothing held.
 		if (this.#closed) return;
-		// A plugin whose files moved (a single file became a directory, a facet file came or went) is dirty.
+		// A plugin whose files moved (a single file became a directory, a facet file came or went) is dirty; one whose
+		// `package.json` has other bytes asks for an install (its dependencies may have changed).
 		const generation = this.#generation++;
 		for (const plugin of discovery.plugins) {
 			const before = this.#discovery.plugins.find(({ name }) => name === plugin.name);
-			if (before !== undefined && !sameFiles(before, plugin)) this.#dirty.set(plugin.name, generation);
+			if (before === undefined) continue;
+			if (!sameFiles(before, plugin)) this.#dirty.set(plugin.name, generation);
+			if (before.manifest !== plugin.manifest) this.#install.add(plugin.name);
 		}
 		// A facet no longer discovered (its plugin gone, or only its file): what its builds used no longer dirties anything.
 		const facets = facetKeys(discovery);
 		for (const key of this.#used.keys()) if (!facets.has(key)) this.#forget(key);
 		this.#discovery = discovery;
-		this.#holdManifests(discovery);
 		if (this.#set === seen.set) this.#set = 0;
-		if (this.#manifest === seen.manifest) this.#manifest = 0;
 		// A removed plugin has nothing to install (its directory went, its package.json with it).
 		for (const name of this.#install)
 			if (!discovery.plugins.some((plugin) => plugin.name === name)) this.#install.delete(name);
@@ -232,22 +223,6 @@ export class PluginWatcher extends Source {
 			if (!kept) this.#unwatchTree(tree);
 		}
 		this.#changed();
-	}
-
-	/**
-	 * Holds every `package.json` `discovery` read (plugins', packages' listing `chord.plugins`, invalid ones) with the hash
-	 * of the bytes it read, and the ones it looked for in vain where a root's link leads (`ABSENT`: one coming is a
-	 * change), but those under `node_modules` or of an installed root (never watched, D26); the ones no longer read let go.
-	 */
-	#holdManifests(discovery: Discovery): void {
-		const manifests = new Set<string>();
-		for (const [path, read] of discovery.manifests) {
-			if (ignored(path) || ignored(read.root)) continue;
-			manifests.add(path);
-			this.#pluginSeen.holdFile(path, MANIFEST, read.kind === "read" ? read.hash : ABSENT);
-		}
-		for (const path of this.#manifests) if (!manifests.has(path)) this.#pluginSeen.releaseFile(path, MANIFEST);
-		this.#manifests = manifests;
 	}
 
 	/** Whether plugin `name`'s files are fingerprinted: all but an installed root's (D26: never watched). */
@@ -434,10 +409,11 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * Reads every path it tracks (the recorded base files, the files builds used, every `package.json` discovery read)
-	 * and lists every tracked directory, and marks what changed as the event would have: an apply's first step, so it sees
-	 * every save completed before it whether or not its event was delivered. Rejects at `context`'s abort or the close,
-	 * reads still waiting dropped, nothing marked (a base comparison a finished read settled stands).
+	 * Reads every path it tracks (the recorded base files, the files builds used) and lists every tracked directory, and
+	 * marks what changed as the event would have: an apply's first step, so it sees every save completed before it
+	 * whether or not its event was delivered (what discovery reads, the apply discovers again itself). Rejects at
+	 * `context`'s abort or the close, reads still waiting dropped, nothing marked (a base comparison a finished read
+	 * settled stands).
 	 */
 	async sweep(context: Context): Promise<void> {
 		await this.#sweep([this.#baseSeen, this.#pluginSeen], withAbortSignal(this.#closing.signal, context));
@@ -783,7 +759,7 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * A change under a root, at `generation`: in a plugin's directory, it dirties that plugin (and asks for an install
-	 * and a new reading of its metadata for its `package.json`, for discovery for a facet file at its top); a single-file
+	 * for its `package.json`, for discovery for a facet file at its top); a single-file
 	 * plugin's file dirties it (and asks for discovery when it is gone); elsewhere under a root (a directory or a
 	 * single-file plugin's file added or removed, a directory that is no plugin yet), discovery; every plugin whose
 	 * facets read the file is dirty too. Whether it marked anything.
@@ -792,22 +768,17 @@ export class PluginWatcher extends Source {
 		let marked = true;
 		const plugin = this.#discovery.plugins.find((each) => owns(each, path));
 		if (plugin === undefined) {
-			// A root itself (made again) or anything under one, or a `package.json` discovery read (a root may link to it).
-			if (this.#manifests.has(path) || this.#roots.some((root) => root === path || inside(root, path))) {
-				this.#set = generation;
-			} else marked = false;
+			// A root itself (made again) or anything under one.
+			if (this.#roots.some((root) => root === path || inside(root, path))) this.#set = generation;
+			else marked = false;
 		} else if (plugin.layout === "file") {
 			if (!existsSync(path)) this.#set = generation;
 			this.#dirty.set(plugin.name, generation);
 		} else if (path === join(plugin.dir, "package.json")) {
+			// Its metadata: every build discovers again (D191).
 			this.#install.add(plugin.name);
-			this.#manifest = generation;
 		} else {
-			if (
-				path === plugin.dir ||
-				(dirname(path) === plugin.dir && this.#isFacetFile(basename(path))) ||
-				this.#manifests.has(path)
-			) {
+			if (path === plugin.dir || (dirname(path) === plugin.dir && this.#isFacetFile(basename(path)))) {
 				this.#set = generation;
 			}
 			this.#dirty.set(plugin.name, generation);
@@ -1184,20 +1155,10 @@ function hashNow(path: string): string | undefined {
 	}
 }
 
-/**
- * The hash a reader holds for a file it found missing (a `package.json` looked for in vain): a read that finds nothing
- * there is the same, bytes there differ.
- */
-const ABSENT = "absent: no file there";
-
-/** Whether `content` is not what one of `hashes` stands for (a reader with no hash known always differs). */
+/** Whether `content` is not the bytes one of `hashes` stands for (a reader with no hash known always differs). */
 function differs(content: ContentRead, hashes: readonly (string | undefined)[]): boolean {
-	const now = content.kind === "bytes" ? content.hash : content.kind === "gone" ? ABSENT : undefined;
-	return now === undefined || hashes.some((hash) => hash !== now);
+	return content.kind !== "bytes" || hashes.some((hash) => hash !== content.hash);
 }
-
-/** The reader key of a plugin's `package.json` (its discovery). */
-const MANIFEST = "manifest";
 
 /**
  * The identity of the directory at `path`: its inode and birth time (an inode is reused at once by a directory made

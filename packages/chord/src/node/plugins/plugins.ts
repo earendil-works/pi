@@ -5,8 +5,7 @@
 // plugin's loaded facet. `rollout` runs the app's steps in order (one result per host) and clears the marks of plugins
 // applied on every host of every step.
 
-import { access } from "node:fs/promises";
-import { join } from "node:path";
+import { sep } from "node:path";
 import {
 	awaitWithContext,
 	type Context,
@@ -22,9 +21,10 @@ import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
 import {
 	type Discovery,
-	discoverPlugins,
 	facetKey,
 	facetKeys,
+	listPluginRoot,
+	mergeRootListings,
 	type Plugin,
 	type PluginRoot,
 	sameFiles,
@@ -122,10 +122,10 @@ export interface Plugins {
 	/** The plugins of the last discovery. */
 	readonly discovery: Discovery;
 	/**
-	 * Builds every facet of `names` (and of plugins discovered since the last build; discovery runs again first when
-	 * the plugin set changed, or when a named plugin is unknown to it or its files are gone before the watcher said
-	 * so): plain data. It changes no current set: a rollout ships it. A plugin whose last build copied a file of a plugin
-	 * no longer discovered is marked dirty and built too: it fails naming the file and keeps its loaded facet.
+	 * Builds every facet of `names` (and of plugins discovered since the last build: discovery runs again first, in full
+	 * but an installed root's, D191): plain data. It changes no current set: a rollout ships it. A plugin whose last
+	 * build copied a file of a plugin no longer discovered is marked dirty and built too: it fails naming the file and
+	 * keeps its loaded facet.
 	 */
 	build(names: readonly string[], context: Context): Promise<Built>;
 	/**
@@ -208,8 +208,13 @@ class PluginsComponent implements Plugins {
 	readonly #options: PluginsOptions;
 	readonly #watcher: PluginWatcher;
 	readonly #runtime: PluginRuntime;
-	#discovery: Discovery = { plugins: [], problems: [], manifests: new Map() };
+	#discovery: Discovery = { plugins: [], problems: [] };
 	#discovered = false;
+	/**
+	 * The discovery of each installed root (under `node_modules`), by its path as given, listed once: an installed
+	 * root changes only by an upgrade, which restarts (D26), so no later discovery reads it again (D191).
+	 */
+	readonly #installed = new Map<string, Discovery>();
 	/** The latest build of every (plugin, kind) built so far, by `facetKey`. */
 	readonly #built = new Map<string, BuiltFacet>();
 	/**
@@ -261,13 +266,14 @@ class PluginsComponent implements Plugins {
 
 	async build(names: readonly string[], context: Context): Promise<Built> {
 		const before = new Map(this.#discovery.plugins.map((plugin) => [plugin.name, plugin]));
-		const rediscover = !this.#discovered || this.#watcher.needsDiscovery || (await unseen(names, before));
-		if (rediscover) await this.#discover(context);
+		// Discovery runs again in full (an installed root's kept): whatever discovery would find, a build finds, whatever
+		// events came (D191).
+		await this.#discover(context);
 		const now = this.#discovery.plugins;
 		const removed = [...before.keys()].filter((name) => !now.some((plugin) => plugin.name === name));
 		// What copied a file of a removed plugin builds again: else it keeps running code the app no longer has, its mark
 		// latched until someone named it.
-		const readers = rediscover ? this.#watcher.markReaders(before.values(), now) : [];
+		const readers = this.#watcher.markReaders(before.values(), now);
 		// A plugin whose files moved (a single file became a directory, a facet file came or went) is built again too.
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
@@ -460,14 +466,22 @@ class PluginsComponent implements Plugins {
 		this.#own.cancel(new Error("plugins: the component closed"));
 	}
 
-	/** Discovers the plugins again; the changes of the plugin set and of `package.json`s seen until now clear. */
+	/**
+	 * Discovers the plugins again, every root listed but an installed one (listed once, D191); the changes of the plugin
+	 * set seen until now clear.
+	 */
 	async #discover(context: Context): Promise<void> {
 		const seen = this.#watcher.discoverySnapshot();
-		this.#discovery = await discoverPlugins(
-			this.#options.roots,
-			{ kinds: Object.keys(this.#options.kinds) },
-			context,
-		);
+		const options = { kinds: Object.keys(this.#options.kinds) };
+		const listings: Discovery[] = [];
+		for (const root of this.#options.roots) {
+			const path = typeof root === "string" ? root : root.path;
+			const kept = this.#installed.get(path);
+			const listing = kept ?? (await listPluginRoot(root, options, context));
+			if (kept === undefined && path.split(sep).includes("node_modules")) this.#installed.set(path, listing);
+			listings.push(listing);
+		}
+		this.#discovery = mergeRootListings(listings);
 		this.#discovered = true;
 		// A facet no longer discovered (its plugin gone, or only its file) loses its builds, those under way too: a facet
 		// added again is built anew, never served an old build.
@@ -560,31 +574,6 @@ class PluginsComponent implements Plugins {
 		return built;
 	}
 }
-
-/**
- * Whether a named plugin changed in a way the watcher has not reported yet (its events lag behind the files, more on
- * some platforms than others): discovery does not know it, or a file discovery found for it is gone. A build of named
- * plugins never trusts the watcher's timing for them.
- */
-async function unseen(names: readonly string[], known: ReadonlyMap<string, Plugin>): Promise<boolean> {
-	for (const name of names) {
-		const plugin = known.get(name);
-		if (plugin === undefined) return true;
-		const files = [
-			...Object.values(plugin.facets),
-			...(plugin.layout === "directory" ? [join(plugin.dir, "package.json")] : []),
-		];
-		for (const file of files) if (!(await exists(file))) return true;
-	}
-	return false;
-}
-
-/** Whether `path` exists. */
-const exists = (path: string): Promise<boolean> =>
-	access(path).then(
-		() => true,
-		() => false,
-	);
 
 /**
  * Applies `built` to `set`, `kind`'s current set: its removed plugins and those rebuilt without a facet of `kind` leave

@@ -7,7 +7,7 @@
 // is kept. Nothing parses or runs plugin code.
 
 import type { Dirent } from "node:fs";
-import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
@@ -33,6 +33,11 @@ export type Plugin = {
 	readonly dependencies: readonly string[];
 	/** The packages in its `chord.external`: kept external in Node builds, loaded from its `node_modules`. */
 	readonly external: readonly string[];
+	/**
+	 * The hash of the bytes of its `package.json` as this discovery parsed them (a directory plugin's): what the watcher
+	 * compares a later read with (a change asks for an install).
+	 */
+	readonly manifest?: string;
 };
 
 /**
@@ -46,26 +51,8 @@ export type DiscoveryProblem = {
 	readonly required: boolean;
 };
 
-/**
- * What discovery found: the plugins by name, the paths it reported, and every `package.json` it read by path
- * (`ManifestRead`: plugins' own, packages' listing `chord.plugins`, invalid ones, and the ones it looked for in vain
- * where a root's link leads outside the root): what decided the plugins, which the watcher compares a later read with
- * (a change asks for discovery again).
- */
-export type Discovery = {
-	readonly plugins: readonly Plugin[];
-	readonly problems: readonly DiscoveryProblem[];
-	readonly manifests: ReadonlyMap<string, ManifestRead>;
-};
-
-/**
- * A `package.json` discovery read: the hash of the bytes it read, or missing (looked for in a directory a root's link
- * leads to outside the root, or where such a link leads to nothing: nothing else would see it come), and the root it was
- * read in (a real path).
- */
-export type ManifestRead =
-	| { readonly kind: "read"; readonly hash: string; readonly root: string }
-	| { readonly kind: "missing"; readonly root: string };
+/** What discovery found: the plugins by name, and the paths it reported. */
+export type Discovery = { readonly plugins: readonly Plugin[]; readonly problems: readonly DiscoveryProblem[] };
 
 /** What discovery takes besides the roots: the app's facet kinds (`["server", "worker", "web", "tui"]`). */
 export type DiscoveryOptions = { readonly kinds: readonly string[] };
@@ -82,16 +69,27 @@ export async function discoverPlugins(
 	options: DiscoveryOptions,
 	context: Context,
 ): Promise<Discovery> {
+	const listings: Discovery[] = [];
+	for (const root of roots) listings.push(await listPluginRoot(root, options, context));
+	return mergeRootListings(listings);
+}
+
+/**
+ * The discovery of one root (`discoverPlugins` merges the roots' in order): what an apply lists again, an installed
+ * root's kept (D191).
+ */
+export function listPluginRoot(root: PluginRoot, options: DiscoveryOptions, context: Context): Promise<Discovery> {
+	const { path, required } = typeof root === "string" ? { path: root, required: false } : root;
+	return listRoot(path, required === true, options.kinds, context);
+}
+
+/** The roots' discoveries merged in order (`discoverPlugins`' rules for names and paths two roots have). */
+export function mergeRootListings(listings: readonly Discovery[]): Discovery {
 	const plugins = new Map<string, Plugin>();
 	const problems: DiscoveryProblem[] = [];
-	const manifests = new Map<string, ManifestRead>();
 	const owners = new PathOwners();
-	for (const each of roots) {
-		const { path, required } = typeof each === "string" ? { path: each, required: false } : each;
-		const listed = await listRoot(path, required === true, options.kinds, context);
+	for (const listed of listings) {
 		problems.push(...listed.problems);
-		// A path two roots reach is the earlier root's, as a plugin two roots name is.
-		for (const [manifest, read] of listed.manifests) if (!manifests.has(manifest)) manifests.set(manifest, read);
 		for (const plugin of listed.plugins) {
 			const error = duplicate(plugin, plugins, owners);
 			if (error !== undefined) {
@@ -103,7 +101,7 @@ export async function discoverPlugins(
 		}
 	}
 	const sorted = [...plugins.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-	return { plugins: sorted, problems, manifests };
+	return { plugins: sorted, problems };
 }
 
 /**
@@ -114,12 +112,11 @@ export async function discoverPackage(dir: string, at: RootContext, context: Con
 	context.abortSignal?.throwIfAborted();
 	const plugins: Plugin[] = [];
 	const problems: DiscoveryProblem[] = [];
-	const manifests = new Map<string, ManifestRead>();
-	for (const each of await packageAt(await realpath(dir), at, manifests)) {
+	for (const each of await packageAt(await realpath(dir), at)) {
 		if (each.kind === "plugin") plugins.push(each.plugin);
 		else problems.push({ path: each.path, error: each.error, root: at.root, required: at.required });
 	}
-	return { plugins, problems, manifests };
+	return { plugins, problems };
 }
 
 /** Where a root's plugins are listed from, and what each records: its root's real path, requiredness, the kinds. */
@@ -157,25 +154,17 @@ async function listRoot(
 ): Promise<Discovery> {
 	const entries = await entriesOf(path);
 	if (entries === undefined) {
-		const manifests = new Map<string, ManifestRead>();
-		if (!required) return { plugins: [], problems: [], manifests };
-		const problems = [{ path, error: "the required root does not exist", root: path, required }];
-		return { plugins: [], problems, manifests };
+		if (!required) return { plugins: [], problems: [] };
+		return { plugins: [], problems: [{ path, error: "the required root does not exist", root: path, required }] };
 	}
 	const root = await realpath(path);
 	const at = { root, required, kinds };
 	const plugins: Plugin[] = [];
 	const problems: DiscoveryProblem[] = [];
-	const manifests = new Map<string, ManifestRead>();
 	for (const dir of entries.dirs) {
 		const found = await discoverPackage(dir, at, context);
 		plugins.push(...found.plugins);
 		problems.push(...found.problems);
-		for (const [manifest, read] of found.manifests) manifests.set(manifest, read);
-	}
-	// A link that leads nowhere (its directory gone): its `package.json` is looked for when it comes back.
-	for (const target of entries.dangling) {
-		if (!insideDir(root, target)) manifests.set(join(target, "package.json"), { kind: "missing", root });
 	}
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
@@ -187,7 +176,7 @@ async function listRoot(
 			problems.push({ path: pathOf(plugin), error, root, required });
 		}
 	}
-	return { plugins, problems, manifests };
+	return { plugins, problems };
 }
 
 /** A plugin found, or why a directory is none. */
@@ -259,7 +248,7 @@ function pathOf(plugin: Plugin): string {
  * The directories (by real path) and plain files directly under `path`, in name order; `undefined` when it does not
  * exist. Hidden entries and `node_modules` are not plugins.
  */
-async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[]; dangling: string[] } | undefined> {
+async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[] } | undefined> {
 	let names: string[];
 	try {
 		names = (await readdir(path)).sort();
@@ -269,7 +258,6 @@ async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[
 	}
 	const dirs: string[] = [];
 	const files: string[] = [];
-	const dangling: string[] = [];
 	for (const name of names) {
 		if (name.startsWith(".") || name === "node_modules") continue;
 		const entry = join(path, name);
@@ -277,42 +265,23 @@ async function entriesOf(path: string): Promise<{ dirs: string[]; files: string[
 		const info = await stat(entry).catch(() => undefined);
 		if (info?.isDirectory() === true) dirs.push(await realpath(entry));
 		else if (info?.isFile() === true) files.push(name);
-		else if (info === undefined) {
-			// A link whose target is gone (a `readlink` of anything else fails).
-			const target = await readlink(entry).catch(() => undefined);
-			if (target !== undefined) dangling.push(resolve(dirname(entry), target));
-		}
 	}
-	return { dirs, files, dangling };
+	return { dirs, files };
 }
 
 /** A package's `package.json`: missing, unreadable (why), or its value (a trust boundary, checked where it is read). */
 type Manifest =
 	| { readonly kind: "missing" }
 	| { readonly kind: "invalid"; readonly error: string }
-	| { readonly kind: "read"; readonly value: unknown };
+	| { readonly kind: "read"; readonly value: unknown; readonly hash: string };
 
-/**
- * The `package.json` of `dir` (a package of `at`'s root); the hash of the bytes read goes into `read` by its path, also
- * when they do not parse, and a missing one outside the root goes in as missing.
- */
-async function manifestOf(dir: string, at: RootContext, read: Map<string, ManifestRead>): Promise<Manifest> {
-	const path = join(dir, "package.json");
-	let bytes: Buffer;
+/** The `package.json` of `dir`, with the hash of the bytes parsed. */
+async function manifestOf(dir: string): Promise<Manifest> {
 	try {
-		bytes = await readFile(path);
+		const bytes = await readFile(join(dir, "package.json"));
+		return { kind: "read", value: JSON.parse(bytes.toString("utf8")), hash: contentHash(bytes) };
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code !== "ENOENT" && code !== "ENOTDIR")
-			return { kind: "invalid", error: `package.json: ${(error as Error).message}` };
-		// Outside the root (a root's link leads here), nothing but this would see it come: held as missing.
-		if (!insideDir(at.root, dir)) read.set(path, { kind: "missing", root: at.root });
-		return { kind: "missing" };
-	}
-	read.set(path, { kind: "read", hash: contentHash(bytes), root: at.root });
-	try {
-		return { kind: "read", value: JSON.parse(bytes.toString("utf8")) };
-	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing" };
 		return { kind: "invalid", error: `package.json: ${(error as Error).message}` };
 	}
 }
@@ -322,16 +291,16 @@ async function manifestOf(dir: string, at: RootContext, read: Map<string, Manife
  * has facet files, else its subfolders with a `package.json`, else itself; without a `package.json` its subfolders
  * with one (a checkout of several), else a problem.
  */
-async function packageAt(dir: string, at: RootContext, read: Map<string, ManifestRead>): Promise<Found[]> {
-	const manifest = await manifestOf(dir, at, read);
+async function packageAt(dir: string, at: RootContext): Promise<Found[]> {
+	const manifest = await manifestOf(dir);
 	if (manifest.kind === "invalid") return [{ kind: "problem", path: dir, error: manifest.error }];
 	const value = manifest.kind === "read" ? (manifest.value as { chord?: { plugins?: unknown } } | null) : null;
 	const listed = value?.chord?.plugins;
-	if (listed !== undefined) return manifestPlugins(dir, listed, at, read);
+	if (listed !== undefined) return manifestPlugins(dir, listed, at);
 	if (manifest.kind === "read" && (await hasFacetFile(dir, at.kinds))) return [await pluginAt(dir, manifest, at)];
 	const inner: Found[] = [];
 	for (const sub of (await entriesOf(dir))?.dirs ?? []) {
-		const found = await manifestOf(sub, at, read);
+		const found = await manifestOf(sub);
 		if (found.kind !== "missing") inner.push(await pluginAt(sub, found, at));
 	}
 	if (inner.length > 0) return inner;
@@ -351,12 +320,7 @@ async function hasFacetFile(dir: string, kinds: readonly string[]): Promise<bool
  * as `.`). A manifest that is no list of strings, an entry or a link leaving the package, a listed path that is no
  * directory, and a listing of nothing are problems.
  */
-async function manifestPlugins(
-	dir: string,
-	listed: unknown,
-	at: RootContext,
-	read: Map<string, ManifestRead>,
-): Promise<Found[]> {
+async function manifestPlugins(dir: string, listed: unknown, at: RootContext): Promise<Found[]> {
 	const problem = (error: string): Found[] => [
 		{ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` },
 	];
@@ -397,7 +361,7 @@ async function manifestPlugins(
 			found.push({ kind: "problem", path: folder, error: "listed in chord.plugins, links out of the package" });
 			continue;
 		}
-		found.push(await pluginAt(real, await manifestOf(real, at, read), at));
+		found.push(await pluginAt(real, await manifestOf(real), at));
 	}
 	return found;
 }
@@ -494,6 +458,7 @@ async function pluginAt(dir: string, manifest: Manifest, at: RootContext): Promi
 		facets,
 		dependencies: packages,
 		external,
+		manifest: manifest.hash,
 	};
 	return { kind: "plugin", plugin };
 }

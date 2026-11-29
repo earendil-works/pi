@@ -93,7 +93,7 @@ describe("directories", () => {
 		expect(await changesOf(seen)).toEqual([]);
 	});
 
-	it("gives the listing it found: the entries' link inodes and the names that are directories", async () => {
+	it("gives the listing it found: the entries' link targets and the names that are directories", async () => {
 		const dir = await tempRoot();
 		await mkdir(join(dir, "sub"));
 		await writeFile(join(dir, "file.ts"), "");
@@ -101,9 +101,10 @@ describe("directories", () => {
 		const seen = new Fingerprints();
 		seen.holdDirectory(dir, MISSING);
 		const [change] = (await look(seen)).directories;
-		expect(
-			change?.kind === "new" && [[...change.listing.directories], change.listing.entries.get("link")! > 0],
-		).toEqual([["sub"], true]);
+		expect(change?.kind === "new" && [[...change.listing.directories], change.listing.entries.get("link")]).toEqual([
+			["sub"],
+			join(dir, "sub"),
+		]);
 	});
 
 	it("reports an entry that is another kind now (a file replaced by a directory of its name) as changed (Astra 1, round 6)", async () => {
@@ -130,6 +131,20 @@ describe("directories", () => {
 		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: dir, names: ["gone"] }]);
 		seen.anchorDirectory(dir);
 		expect(await changesOf(seen)).toEqual([]);
+	});
+
+	it("reports a link unlinked and made again to another target as a changed entry (its inode may be reused; Astra 2, round 8)", async () => {
+		const dir = await tempRoot();
+		const [one, two, root] = [join(dir, "one"), join(dir, "two"), join(dir, "root")];
+		await mkdir(root);
+		await mkdir(two);
+		await symlink(one, join(root, "plugin"), "dir");
+		const seen = new Fingerprints();
+		seen.holdDirectory(root, UNLISTED);
+		await look(seen);
+		await rm(join(root, "plugin"));
+		await symlink(two, join(root, "plugin"), "dir");
+		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: root, names: ["plugin"] }]);
 	});
 
 	it("reports a link renamed over another of the same name as a changed entry (Astra, round 3, must 4)", async () => {

@@ -12,7 +12,6 @@ export {
 	type DiscoveryOptions,
 	type DiscoveryProblem,
 	discoverPlugins,
-	type ManifestRead,
 	type Plugin,
 	type PluginRoot,
 } from "./discover.ts";

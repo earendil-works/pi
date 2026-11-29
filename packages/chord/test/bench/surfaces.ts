@@ -221,7 +221,7 @@ async function hold(): Promise<Side["held"]> {
 	const before = await settled();
 	watcher.built(built, watcher.building());
 	const kept = await settled();
-	watcher.know({ plugins: [], problems: [], manifests: new Map() }, watcher.discoverySnapshot());
+	watcher.know({ plugins: [], problems: [] }, watcher.discoverySnapshot());
 	const forgotten = await settled();
 	watcher.close();
 	// Alive until here.

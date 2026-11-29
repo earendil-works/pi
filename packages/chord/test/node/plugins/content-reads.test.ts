@@ -154,7 +154,7 @@ describe("what a read gives", () => {
 		expect(identityOf(stats(5n, 1n))).toBe(identityOf(stats(5n, 1n)));
 	});
 
-	it("lists a directory with its own inode and each link entry's inode", async () => {
+	it("lists a directory with its identity and each link entry's target", async () => {
 		const dir = await tempRoot();
 		await writeFile(join(dir, "a.ts"), "");
 		await mkdir(join(dir, "target"));
@@ -165,8 +165,8 @@ describe("what a read gives", () => {
 			"link",
 			"target",
 		]);
-		expect(listing?.kind === "listed" && listing.entries.get("link")).toBeGreaterThan(0);
-		expect(listing?.kind === "listed" && listing.entries.get("a.ts")).toBe(0);
+		expect(listing?.kind === "listed" && listing.entries.get("link")).toBe(join(dir, "target"));
+		expect(listing?.kind === "listed" && listing.entries.get("a.ts")).toBe("");
 		expect(listing?.kind === "listed" && [...listing.directories]).toEqual(["target"]);
 		expect(await new ContentReads().list(join(dir, "none"), context)).toEqual({ kind: "gone" });
 	});

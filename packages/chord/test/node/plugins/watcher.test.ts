@@ -374,7 +374,6 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		const discovery = {
 			plugins: found.plugins.map((plugin) => (plugin.name === "@test/a" ? { ...plugin, facets: {} } : plugin)),
 			problems: [],
-			manifests: found.manifests,
 		};
 		watcher.know(discovery, watcher.discoverySnapshot());
 		watcher.applied(["@test/a", "@test/b"], watcher.snapshot(["@test/a", "@test/b"]));
@@ -957,7 +956,9 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 				// No event came: nothing marked until the sweep.
 				expect(watcher.value).toMatchObject({ dirty: [], set: false, base: false });
 				await watcher.sweep(context);
-				expect(watcher.value).toMatchObject({ dirty: ["@test/a"], install: ["@test/a"], set: true });
+				// The package.json edit is discovery's: every build discovers again (D191; plugins: "asks for an install for a
+				// package.json edited with no event").
+				expect(watcher.value).toMatchObject({ dirty: ["@test/a"], install: [], set: true });
 				expect(await watcher.changedBase(context)).toEqual([join(base, "added.ts"), join(base, "core.ts")]);
 				expect(watcher.value).toMatchObject({ base: true });
 			} finally {
@@ -1009,8 +1010,8 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 			"server",
 			Object.keys(files).map((name) => join(plugin, name)),
 		);
-		// The facet's 51 files, its package.json, the linked tree's three directories.
-		expect(watcher.tracked).toBe(empty + 51 + 1 + 3);
+		// The facet's 51 files, the linked tree's three directories.
+		expect(watcher.tracked).toBe(empty + 51 + 3);
 		await rm(join(root, "a"));
 		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
 		expect(watcher.tracked).toBe(empty);
@@ -1708,28 +1709,6 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		});
 	});
 
-	it("holds a package.json missing where a root's link leads as absent: no change while it stays missing (D185)", async () => {
-		await deaf(async () => {
-			const root = await realpath(await tempRoot());
-			const outside = join(await realpath(await tempRoot()), "p");
-			mkdirSync(outside);
-			symlinkSync(outside, join(root, "p"), "dir");
-			const { watcher } = quiet([root], []);
-			try {
-				const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-				expect(discovery.manifests.get(join(outside, "package.json"))).toEqual({ kind: "missing", root });
-				watcher.know(discovery, watcher.discoverySnapshot());
-				await watcher.sweep(context);
-				expect(watcher.value).toMatchObject({ set: false });
-				writeFileSync(join(outside, "package.json"), JSON.stringify({ name: "@test/p", type: "module" }));
-				await watcher.sweep(context);
-				expect(watcher.value).toMatchObject({ set: true });
-			} finally {
-				watcher.close();
-			}
-		});
-	});
-
 	it("leaves a child it knows is gone out of what was seen of a parent it could not list (Astra 1, round 8)", async () => {
 		await deaf(async () => {
 			const dir = await realpath(await tempRoot());
@@ -1780,11 +1759,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		const { watcher } = quiet([root], []);
 		try {
 			const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-			expect(discovery.manifests.get(manifest)).toEqual({
-				kind: "read",
-				hash: contentHash(readFileSync(manifest)),
-				root,
-			});
+			expect(discovery.plugins[0]!.manifest).toBe(contentHash(readFileSync(manifest)));
 			reads.syncOpens.clear();
 			const before = opens(manifest);
 			watcher.know(discovery, watcher.discoverySnapshot());

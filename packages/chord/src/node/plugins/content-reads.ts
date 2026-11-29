@@ -7,8 +7,8 @@
 // want of descriptors (the process is out of them elsewhere), which is never taken for a change.
 
 import { createHash } from "node:crypto";
-import { type BigIntStats, constants, type Dirent, lstatSync } from "node:fs";
-import { type FileHandle, lstat, open, readdir } from "node:fs/promises";
+import { type BigIntStats, constants, type Dirent, readlinkSync } from "node:fs";
+import { type FileHandle, lstat, open, readdir, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Context } from "../../context/index.ts";
 
@@ -21,14 +21,15 @@ export type ContentRead =
 
 /**
  * What a listing of a directory gave: its identity (`identityOf`: another directory made in its place is another one),
- * its entries by name, each a link's own inode (a link replaced by another one of the same name is another entry) or 0,
- * and the names of its entries that are directories (not links); nothing there; or no answer for want of descriptors.
+ * its entries by name, each a link's target (a link pointed elsewhere, also unlinked and made again, which may reuse its
+ * inode, is another entry) or "" for anything else, and the names of its entries that are directories (not links);
+ * nothing there; or no answer for want of descriptors.
  */
 export type Listing =
 	| {
 			readonly kind: "listed";
 			readonly identity: string;
-			readonly entries: Map<string, number>;
+			readonly entries: Map<string, string>;
 			readonly directories: ReadonlySet<string>;
 	  }
 	| { readonly kind: "gone" }
@@ -158,6 +159,9 @@ async function readOnce(path: string, context: Context): Promise<ContentRead | u
 	}
 }
 
+/** What a link gone between its listing and its `readlink` is seen as: a target no link names. */
+const GONE_LINK = "\u0000gone";
+
 /**
  * Lists the directory at `path`, never through a link: a link (or anything but a directory) there is no directory, gone
  * for the watcher. `undefined` once `context` ended (checked before each step: none starts after it).
@@ -171,16 +175,9 @@ async function listOnce(path: string, context: Context): Promise<Listing | undef
 		const read = await readdir(path, { withFileTypes: true });
 		if (ended(context)) return undefined;
 		const links = read.filter((entry) => entry.isSymbolicLink());
-		const inodes = await Promise.all(
-			links.map((link) =>
-				lstat(join(path, link.name)).then(
-					({ ino }) => ino,
-					() => 0,
-				),
-			),
-		);
+		const targets = await Promise.all(links.map((link) => readlink(join(path, link.name)).catch(() => GONE_LINK)));
 		const directories = new Set(read.filter((entry) => entry.isDirectory()).map(({ name }) => name));
-		const entries = entriesOf(read, new Map(links.map((link, index) => [link.name, inodes[index]!])));
+		const entries = entriesOf(read, new Map(links.map((link, index) => [link.name, targets[index]!])));
 		return { kind: "listed", identity, entries, directories };
 	} catch (error) {
 		return outOfDescriptors(error) ? { kind: "unknown", error } : { kind: "gone" };
@@ -188,28 +185,28 @@ async function listOnce(path: string, context: Context): Promise<Listing | undef
 }
 
 /**
- * The entries `read` of the directory at `path` by name, each a link's own inode, read now (0 for no link, or one
- * gone): for a listing made synchronously (the watcher's walk when it starts tracking a tree).
+ * The entries `read` of the directory at `path` by name, each a link's target, read now ("" for anything else): for a
+ * listing made synchronously (the watcher's walk when it starts tracking a tree).
  */
-export function entriesNow(path: string, read: readonly Dirent[]): Map<string, number> {
-	const inodes = new Map<string, number>();
-	for (const entry of read) if (entry.isSymbolicLink()) inodes.set(entry.name, linkInodeNow(join(path, entry.name)));
-	return entriesOf(read, inodes);
+export function entriesNow(path: string, read: readonly Dirent[]): Map<string, string> {
+	const targets = new Map<string, string>();
+	for (const entry of read) if (entry.isSymbolicLink()) targets.set(entry.name, linkTargetNow(join(path, entry.name)));
+	return entriesOf(read, targets);
 }
 
-/** The entries `read` by name, each its link inode in `inodes` or 0. */
-function entriesOf(read: readonly Dirent[], inodes: ReadonlyMap<string, number>): Map<string, number> {
-	const entries = new Map<string, number>();
-	for (const entry of read) entries.set(entry.name, inodes.get(entry.name) ?? 0);
+/** The entries `read` by name, each its link target in `targets` or "". */
+function entriesOf(read: readonly Dirent[], targets: ReadonlyMap<string, string>): Map<string, string> {
+	const entries = new Map<string, string>();
+	for (const entry of read) entries.set(entry.name, targets.get(entry.name) ?? "");
 	return entries;
 }
 
-/** The inode of the link at `path` itself (not its target); 0 when it is gone meanwhile. */
-function linkInodeNow(path: string): number {
+/** The target of the link at `path`; `GONE_LINK` when it is gone meanwhile. */
+function linkTargetNow(path: string): string {
 	try {
-		return lstatSync(path).ino;
+		return readlinkSync(path);
 	} catch {
-		return 0;
+		return GONE_LINK;
 	}
 }
 

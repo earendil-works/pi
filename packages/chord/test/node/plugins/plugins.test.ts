@@ -8,10 +8,10 @@
 
 import { EventEmitter, getEventListeners } from "node:events";
 import type * as Fs from "node:fs";
-import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { realpath, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { hostKind, int, local, method, remote, str } from "../../../src/contracts/index.ts";
@@ -64,11 +64,13 @@ const reads = vi.hoisted(() => ({
 
 /**
  * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes); an lstat or stat of
- * a path in `gates` waits until the test releases it (`statGate`).
+ * a path in `gates` waits until the test releases it (`statGate`); `touched` lists the paths every stat, lstat,
+ * realpath, readdir, open and readFile named.
  */
 const io = vi.hoisted(() => ({
 	deaf: false,
 	gates: new Map<string, { readonly entered: () => void; readonly wait: Promise<void> }>(),
+	touched: [] as string[],
 }));
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -83,6 +85,7 @@ vi.mock("node:fs", async (importOriginal) => {
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const original = await importOriginal<typeof FsPromises>();
 	const looked = async (path: string) => {
+		io.touched.push(path);
 		const gate = io.gates.get(path);
 		if (gate === undefined) return;
 		gate.entered();
@@ -99,10 +102,20 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			return original.lstat(path, ...rest);
 		},
 		open: async (...args: Parameters<typeof FsPromises.open>) => {
+			io.touched.push(String(args[0]));
 			reads.opens.set(String(args[0]), (reads.opens.get(String(args[0])) ?? 0) + 1);
 			return original.open(...args);
 		},
+		readdir: async (...args: Parameters<typeof FsPromises.readdir>) => {
+			io.touched.push(String(args[0]));
+			return original.readdir(...args);
+		},
+		realpath: async (...args: Parameters<typeof FsPromises.realpath>) => {
+			io.touched.push(String(args[0]));
+			return original.realpath(...args);
+		},
 		readFile: async (...args: Parameters<typeof FsPromises.readFile>) => {
+			io.touched.push(String(args[0]));
 			const bytes = await original.readFile(...args);
 			reads.counts.set(String(args[0]), (reads.counts.get(String(args[0])) ?? 0) + 1);
 			if (args[0] === reads.path) {
@@ -1071,6 +1084,154 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 				writeFileSync(join(plugin, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
 				await plugins.apply([noPages], context);
 				expect(await shipped()).toEqual([["@test/renamed", root]]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships the plugin a root's link names after the link was unlinked and made again to another package (Astra 2, round 8)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const outside = await realpath(await tempRoot());
+			symlinkSync(join(outside, "one"), join(root, "p"), "dir");
+			const valid = await writePlugin(outside, "valid", "@test/valid", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual([]);
+				unlinkSync(join(root, "p"));
+				symlinkSync(valid, join(root, "p"), "dir");
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/valid"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships again a plugin a linked package lists in chord.plugins once its folder is back (Astra 3, round 8)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(await realpath(await tempRoot()), "package");
+			await writePlugin(pack, "sub", "@test/p", { "web.ts": "export default 1;" });
+			writeFileSync(join(pack, "package.json"), JSON.stringify({ name: "@test/pack", chord: { plugins: ["sub"] } }));
+			symlinkSync(pack, join(root, "pack"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(join(pack, "sub"), { recursive: true });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				await writePlugin(pack, "sub", "@test/p", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships again the plugin of a linked checkout (no package.json at its top) once the checkout is back (Astra 3, round 8)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const checkout = join(await realpath(await tempRoot()), "checkout");
+			await writePlugin(checkout, "sub", "@test/p", { "web.ts": "export default 1;" });
+			symlinkSync(checkout, join(root, "checkout"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(checkout, { recursive: true });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				await writePlugin(checkout, "sub", "@test/p", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a plugin a linked package's chord.plugins glob gains, nothing else changed (D191)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(await realpath(await tempRoot()), "package");
+			await writePlugin(join(pack, "plugins"), "one", "@test/one", { "web.ts": "export default 1;" });
+			writeFileSync(
+				join(pack, "package.json"),
+				JSON.stringify({ name: "@test/pack", chord: { plugins: ["plugins/*"] } }),
+			);
+			symlinkSync(pack, join(root, "pack"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/one"]);
+				await writePlugin(join(pack, "plugins"), "two", "@test/two", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/one", "@test/two"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("asks for an install for a package.json edited with no event (D191)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				await plugins.scripts("web", context);
+				writeFileSync(
+					join(dir, "package.json"),
+					JSON.stringify({ name: "@test/p", type: "module", dependencies: { marked: "1.0.0" } }),
+				);
+				await plugins.apply([noPages], context);
+				expect(plugins.state.value).toMatchObject({ install: ["@test/p"] });
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("reads nothing under node_modules at an apply: an installed root is listed once (D191, D26)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const installed = join(dir, "node_modules", "app", "plugins");
+			const root = join(dir, "plugins");
+			await writePlugin(installed, "builtin", "@test/builtin", { "web.ts": "export default 1;" });
+			await writePlugin(root, "p", "@test/p", { "web.ts": "export default 2;" });
+			const plugins = createPlugins(
+				{ roots: [installed, root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect((await plugins.scripts("web", context)).map(({ plugin }) => plugin.name)).toEqual([
+					"@test/builtin",
+					"@test/p",
+				]);
+				io.touched.length = 0;
+				await plugins.apply([noPages], context);
+				expect(io.touched.filter((path) => path.split(sep).includes("node_modules"))).toEqual([]);
+				expect(io.touched.some((path) => path.startsWith(root))).toBe(true);
 			} finally {
 				plugins.close();
 			}
