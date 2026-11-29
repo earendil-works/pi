@@ -13,6 +13,7 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { Window, type WindowState } from "../../src/store/window.ts";
 import { WindowRows } from "../../src/store/window-rows.ts";
+import { chordMetrics } from "../../src/telemetry.ts";
 import { memoryStore } from "../support.ts";
 
 const Rows = defineTable("rows", {
@@ -143,5 +144,26 @@ describe("following a step's writes", () => {
 		expect(second.change.kind === "spliced" && second.change.splices.map(({ at, removed }) => [at, removed])).toEqual(
 			[[0, [moved]]],
 		);
+	});
+});
+
+describe("the requests a commit's step takes", () => {
+	// Round 10 (keeper, Fable): a read registered again (a binding changed while a load was queued behind commits) makes
+	// its window from the previous one; it must carry the first request its queued load takes, or a commit's whole run of
+	// the new registration takes the load's requests and reads their pages before the commits queued ahead of the load.
+	it("carries the first request a queued load takes into the window of a new registration", async () => {
+		const plan = await newestFirst();
+		const all = [6, 5, 4, 3, 2, 1].map((id) => ({ id, group: "a", touched: id }));
+		const previous = adopted(plan, all.slice(0, 2), { end: [5, 5], mores: 0 });
+		// Two `more`s, whose load is queued behind commits (`OpenRead` tells the window: its first request is 1).
+		previous.more();
+		previous.more();
+		previous.loadQueuedFrom(1);
+		const filing = { refile() {}, keysEntered() {}, keysLeft() {} };
+		const next = new Window(plan, { kind: "window", first: 2, from: { kind: "first", asked: 0 } }, filing, previous);
+		const metrics = chordMetrics(context.telemetry.metrics);
+		const run = await next.fetch(stepReading(all), metrics, { kind: "step", transaction: {} as never });
+		// The step reads through the end only; the queued load takes the two pages at its place.
+		expect(run.state.mores).toBe(0);
 	});
 });
