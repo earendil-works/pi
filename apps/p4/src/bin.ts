@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { reportError } from "@earendil-works/p4/v1";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -327,8 +328,8 @@ async function apply(path: string): Promise<void> {
 	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
 		throw new Error(`p4: no apply on ${dataDir ?? path}: ${described(reply)}`);
 	}
-	// The control plugin's own answer (`plugins/control/server.ts`), printed as it says.
-	const applied = reply.answer.value as { readonly lines: readonly string[]; readonly stopped: string | null };
+	// The control plugin's answer (`ApplyAnswer`), from the server of this install on the owner's own socket.
+	const applied = reply.answer.value as ApplyAnswer;
 	for (const line of applied.lines) console.log(line);
 	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped} step`);
 	console.log("applied");

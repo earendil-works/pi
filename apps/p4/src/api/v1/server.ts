@@ -181,6 +181,18 @@ export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, 
 	version: 1,
 });
 
+/**
+ * What one host of an apply did, as the control plugin's `apply` answers it: the plugins that failed there, or why not.
+ * JSON as it crosses the data directory's socket.
+ */
+export type AppliedHost = { host: string; failed?: string[]; stopped?: true; error?: string };
+
+/**
+ * The control plugin's answer to the command `apply`: each step's hosts, the step that stopped the apply (`null` when
+ * none did), and the lines `p4 apply` prints as they are.
+ */
+export type ApplyAnswer = { steps: { name: string; hosts: AppliedHost[] }[]; stopped: string | null; lines: string[] };
+
 /** A fresh random token of `bytes` bytes, base64url. */
 export function newToken(bytes = 32): string {
 	return randomBytes(bytes).toString("base64url");

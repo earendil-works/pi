@@ -4,8 +4,9 @@
 // workers (`p4 apply`), and answers each host's outcome for programs (`steps`, `stopped`) and as the lines `p4 apply`
 // prints.
 
-import { contribute, defineFacet, type JsonValue } from "@earendil-works/p4/v1";
-import { type RolloutHost, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { applyAnswer } from "./answer.ts";
 
 export default defineFacet((host) => {
 	// One object per command: an object contributes one value to a registry.
@@ -25,39 +26,7 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(ServerCommands, {
 			name: "apply",
-			run: async (ctx) => {
-				const result = await runtime.value.apply(ctx);
-				const steps = result.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(shown) }));
-				// What `p4 apply` prints as is: one line per host, `<step>  <host>  <outcome>`.
-				const lines = result.steps.flatMap(({ name, hosts }) => hosts.map((host) => `${name}  ${lineOf(host)}`));
-				return { steps, stopped: result.stopped?.step ?? null, lines };
-			},
+			run: async (ctx) => applyAnswer(await runtime.value.apply(ctx)),
 		});
 	});
 });
-
-/** What an apply's answer says of one host, for programs. */
-function shown(host: RolloutHost): JsonValue {
-	switch (host.kind) {
-		case "reloaded":
-			return { host: host.host, failed: host.report.failed.map(({ plugin }) => plugin) };
-		case "stopped":
-			return { host: host.host, stopped: true };
-		case "failed":
-			return { host: host.host, error: String(host.error) };
-	}
-}
-
-/** One host's outcome as `p4 apply` prints it: `<host>  reloaded`, `failed: <plugins>`, `stopped` or the error. */
-function lineOf(host: RolloutHost): string {
-	switch (host.kind) {
-		case "reloaded": {
-			const failed = host.report.failed.map(({ plugin }) => plugin);
-			return `${host.host}  ${failed.length === 0 ? "reloaded" : `failed: ${failed.join(", ")}`}`;
-		}
-		case "stopped":
-			return `${host.host}  stopped`;
-		case "failed":
-			return `${host.host}  ${String(host.error)}`;
-	}
-}
