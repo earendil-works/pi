@@ -28,7 +28,7 @@ import {
 	ThingHarnessParts,
 } from "../contract.worker.ts";
 import type { ThingKind } from "../kind.ts";
-import { type World, world } from "./world.ts";
+import { type Telemetry, type World, world } from "./world.ts";
 
 /** A person's principal. */
 export type Person = Extract<P3Principal, { kind: "person" }>;
@@ -70,7 +70,7 @@ export type KindServer<C extends Contract> = {
 	granted(principal: P3Principal, where: string, thing: string): Promise<string[]>;
 	/** Holds `thing` in `where` as each of `principals` at once, in order, until `release`. */
 	holders(principals: readonly P3Principal[], where: string, thing: string): Promise<Holders<C>>;
-	/** The sum of metric `name` so far (`chord.query.runs`, ...). */
+	/** The sum of metric `name` so far (`chord.query.runs`, ...); a host without the recorder throws. */
 	count(name: string): number;
 	/** Renews the kind's server facet, as after an edit: its objects restart. */
 	reload(): Promise<void>;
@@ -94,14 +94,18 @@ export type KindServer<C extends Contract> = {
 	close(): Promise<void>;
 };
 
-/** Starts `plugin`'s server facet, the plugin of `Kind`, beside the things plugin's and the facets `beside`. */
+/**
+ * Starts `plugin`'s server facet, the plugin of `Kind`, beside the things plugin's and the facets `beside`; its host's
+ * telemetry `recorded` (default: counted work) or `none` (a bench's memory and timing passes).
+ */
 export async function kindServer<C extends Contract>(
 	plugin: KindPlugin,
 	Kind: ThingKind<C>,
 	context: Context,
 	beside: readonly PluginFacet<P3Principal>[] = [],
+	recording: Telemetry = "recorded",
 ): Promise<KindServer<C>> {
-	const w = await world(context, [...beside, { name: plugin.name, facet: plugin.server }]);
+	const w = await world(context, [...beside, { name: plugin.name, facet: plugin.server }], undefined, recording);
 	const { host } = w;
 	const things = await host.get(ThingsStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;

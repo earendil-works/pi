@@ -1,19 +1,21 @@
-// What a notebook's lists cost (Chord's lists, ERNDL-1177): each caller of a notebook holds its own Chord list of the
-// notes (`first` 50). A writer (a person of its own, whose list shows every note) adds the seed notes; then `holders`
-// persons open the notebook, each watching its list (a listener started, every frame drained), and the first of them
-// loads `depth` notes with Older. Two passes, each its own process:
-// - `timing`: one note added (in front of every list), one loaded note edited (it moves to the top), one loaded note
-//   removed, 30 each: the write's own time (the store refreshes every list before the commit returns; medians, min
-//   and max, the first sampled write apart), the serial writes per second, and the counted work per write (query
-//   runs, keyed lookups, rows read). Also the `more`s that loaded the depth (each a new depth step on the way to it;
-//   the last five), and the bytes per note to an agent watching a notebook over a link, received and sent apart.
-// - `memory`: the heap the holders' lists keep: after GC, before the holders open the notebook and after they did
-//   (lists open at their depth, frames drained), and after the 90 writes (drained). The test server records every
-//   counter add in memory (`InMemoryTelemetryContext`), one record per add: its records are dropped before each sample,
-//   so the numbers are the lists', not the recorder's.
-// Run from apps/p3 with Node 26; for A/B, copy this file into a worktree of the base and run both, alternating:
-//   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/notes-lists.ts timing|memory [holders] [depth]
+// What a notebook's lists cost (Chord's lists, ERNDL-1177, D61): each caller of a notebook holds its own Chord list of
+// the notes (`first` 50). A writer (a person of its own, whose list shows every note) adds the seed notes; then
+// `holders` persons open the notebook, each watching its list (a listener started, every frame drained), and the first
+// of them loads `depth` notes with Older. Three passes, each its own process:
+// - `timing`, without the telemetry recorder: one note added (in front of every list), one loaded note edited (it
+//   moves to the top), one loaded note removed, 30 each: the write's own time (the store refreshes every list before
+//   the commit returns), the first sampled write apart, then median, min and max, and serial writes per second. Also
+//   the `more`s that loaded the depth (each a new depth step on the way to it; the last five), and the bytes per note
+//   to an agent watching a notebook over a link, received and sent apart.
+// - `memory`, without the recorder: the heap after GC and the process's USS (private pages: server and holders are one
+//   process), before the holders open the notebook, with their lists open at their depth (frames drained), and after
+//   the 90 writes; KiB, per holder and in all.
+// - `work`, with the recorder: the counted work per write (query runs, keyed lookups, rows read).
+// Run from apps/p3 with Node 26; for A/B, copy this file and the things plugin's test harness (`world.ts`,
+// `kind-server.ts`: the `recording` option) into a worktree of the base and run both, alternating:
+//   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/notes-lists.ts timing|memory|work [holders] [depth]
 
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -43,21 +45,22 @@ const quantiles = (xs: readonly number[]) => {
 };
 
 const root = fileURLToPath(new URL("../plugins/notes/", import.meta.url));
-const n = await kindServer({ name: "@earendil-works/p3-notes", root, server: notesServer }, NotesKind, context);
-// The test server's in-memory recorder: one record per counter add, which a heap sample must not count. A bench-only
-// reach into its state (no API clears it).
-const recorder = Reflect.get(Reflect.get(n.host, "telemetry") as object, "state") as {
-	measurements: unknown[];
-	spans: unknown[];
-};
-/** The heap after GC, without the recorder's records. */
-const heap = async (): Promise<number> => {
+const n = await kindServer(
+	{ name: "@earendil-works/p3-notes", root, server: notesServer },
+	NotesKind,
+	context,
+	[],
+	pass === "work" ? "recorded" : "none",
+);
+
+/** The heap after GC and the process's private pages, in KiB, settled. */
+const memory = async (): Promise<{ heap: number; uss: number }> => {
 	await settle();
-	recorder.measurements.length = 0;
-	recorder.spans.length = 0;
 	gc();
 	gc();
-	return process.memoryUsage().heapUsed;
+	const rollup = readFileSync("/proc/self/smaps_rollup", "utf8");
+	const kib = (field: string) => Number(new RegExp(`^${field}:\\s+(\\d+) kB`, "m").exec(rollup)![1]);
+	return { heap: process.memoryUsage().heapUsed / 1024, uss: kib("Private_Clean") + kib("Private_Dirty") };
 };
 
 const persons = [];
@@ -68,7 +71,7 @@ const [writer] = writing.held;
 const add = (text: string) => writer!.ref.add!({ text }, writer!.ctx);
 for (let i = 0; i < depth + 10; i++) await add(`seed ${i} ${"x".repeat(100)}`);
 
-const beforeLists = await heap();
+const beforeLists = await memory();
 const held = await n.holders(persons, n.pi, thing);
 // Each holder watches its list as a screen does: its listener takes every frame.
 for (const { ref, ctx } of held.held) (await ref.list.watch(ctx)).start(async () => {});
@@ -79,12 +82,12 @@ while (deep!.ref.list.value.rows.length < depth) {
 	await deep!.ref.more(deep!.ctx);
 	mores.push(performance.now() - started);
 }
-const withLists = await heap();
+const withLists = await memory();
 
-/** Times `write` ROUNDS times and counts its work: query runs, keyed lookups, rows read, per write. */
-async function timed(what: string, write: (round: number) => Promise<unknown>) {
+/** Times `write` ROUNDS times; with the recorder, counts its work per write instead: query runs, keyed lookups, rows. */
+async function measured(what: string, write: (round: number) => Promise<unknown>) {
 	const names = ["chord.query.runs", "chord.query.probes", "chord.query.rows"];
-	const counted = names.map((name) => n.count(name));
+	const counted = pass === "work" ? names.map((name) => n.count(name)) : [];
 	const times: number[] = [];
 	const started = performance.now();
 	for (let round = 0; round < ROUNDS; round++) {
@@ -92,21 +95,24 @@ async function timed(what: string, write: (round: number) => Promise<unknown>) {
 		await write(round);
 		times.push(performance.now() - at);
 	}
+	if (pass === "work") {
+		const [runs, probes, rows] = names.map((name, at) => (n.count(name) - counted[at]!) / ROUNDS);
+		return { what, runs, probes, rows };
+	}
 	const perSecond = Math.round(ROUNDS / ((performance.now() - started) / 1000));
-	const [runs, probes, rows] = names.map((name, at) => (n.count(name) - counted[at]!) / ROUNDS);
-	return { what, first: +times[0]!.toFixed(3), ...quantiles(times.slice(1)), perSecond, runs, probes, rows };
+	return { what, first: +times[0]!.toFixed(3), ...quantiles(times.slice(1)), perSecond };
 }
 
 const loaded = () => deep!.ref.list.value.rows;
 const writes = [
-	() => timed("add a note", (round) => add(`note ${round} ${"x".repeat(100)}`)),
+	() => measured("add a note", (round) => add(`note ${round} ${"x".repeat(100)}`)),
 	() =>
-		timed("edit a loaded note", (round) => {
+		measured("edit a loaded note", (round) => {
 			const rows = loaded();
 			return writer!.ref.edit!({ id: rows[rows.length >> 1]!.id, text: `edited ${round}` }, writer!.ctx);
 		}),
 	() =>
-		timed("remove a loaded note", () => {
+		measured("remove a loaded note", () => {
 			const rows = loaded();
 			return writer!.ref.remove!({ id: rows[rows.length >> 1]!.id }, writer!.ctx);
 		}),
@@ -115,20 +121,30 @@ const results = [];
 for (const write of writes) results.push(await write());
 
 if (pass === "memory") {
-	const afterWrites = await heap();
+	const afterWrites = await memory();
+	const kib = (a: number, b: number) => Math.round(b - a);
 	console.log(
 		JSON.stringify({
 			pass,
 			holders,
 			depth,
-			// KiB after GC, the recorder's records dropped: what opening the holders' lists added (all lists, and per
-			// holder), and what the 90 writes left (net 0 notes: 30 added, 30 removed).
-			listsKiB: Math.round((withLists - beforeLists) / 1024),
-			perHolderKiB: Math.round((withLists - beforeLists) / 1024 / holders),
-			afterWritesKiB: Math.round((afterWrites - withLists) / 1024),
 			deepRows: loaded().length,
+			// KiB, settled after GC, no recorder: what opening the holders' lists added (all, and per holder), and what
+			// the 90 writes left (net 0 notes: 30 added, 30 removed).
+			heap: {
+				listsKiB: kib(beforeLists.heap, withLists.heap),
+				perHolderKiB: +((withLists.heap - beforeLists.heap) / holders).toFixed(1),
+				afterWritesKiB: kib(withLists.heap, afterWrites.heap),
+			},
+			uss: {
+				beforeKiB: Math.round(beforeLists.uss),
+				listsKiB: kib(beforeLists.uss, withLists.uss),
+				afterWritesKiB: kib(withLists.uss, afterWrites.uss),
+			},
 		}),
 	);
+} else if (pass === "work") {
+	console.log(JSON.stringify({ pass, holders, depth, results }));
 } else {
 	// The bytes per note to the session's agent watching a notebook over a link, each direction apart.
 	const telemetry = new InMemoryTelemetryContext();
