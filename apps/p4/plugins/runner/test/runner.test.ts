@@ -362,15 +362,15 @@ describe("the local runner's rollouts", () => {
 		assert.deepEqual(await rollout(t), [], "both loaded now");
 		worker.say("throwing");
 		assert.deepEqual(await worker.next(), { event: "throwing", scripts: "" });
-		t.scripts = async () => scriptsWith({ p: "2", q: "1" });
+		t.scripts = async () => scriptsWith({ p: "2", q: "2" });
 		assert.deepEqual(await rollout(t), [{ kind: "failed", host: "a" }]);
 		await worker.next();
-		// It says it still runs what it ran before the reload that threw: back to that set ships nothing.
-		t.scripts = async () => scriptsWith({ p: "1", q: "1" });
-		assert.deepEqual(await rollout(t), [], "what it says it runs ships nothing");
+		// The reload threw after it applied p@2 (the stand-in applies its first plugin): it says it runs p@2, q@1.
 		t.scripts = async () => scriptsWith({ p: "2", q: "1" });
+		assert.deepEqual(await rollout(t), [], "what it says it runs ships nothing");
+		t.scripts = async () => scriptsWith({ p: "1", q: "1" });
 		assert.deepEqual(await rollout(t), [{ kind: "reloaded", host: "a" }]);
-		assert.deepEqual(await worker.next(), { event: "reload", scripts: "2,1" });
+		assert.deepEqual(await worker.next(), { event: "reload", scripts: "1,1" });
 	});
 
 	// Opus S4 and Fable S3, review round 3: no test pinned that an apply ends a crash's failure (ERNDL-954).
@@ -673,9 +673,10 @@ describe("the local runner and a lost link", () => {
 		await assert.rejects(next, /its link closed and it did not exit within 5 s/);
 	});
 
-	// clean-runner round 6 (Astra M1): the exit's cleanup closed the link before it marked the exit, and a close
-	// listener closing the link again armed a kill of a process group that may belong to another process by then.
-	it("a close of the link after the worker exited arms no kill", async () => {
+	// clean-runner round 6 (Astra M1): the exit's cleanup closed the link before it marked the exit, and a close told
+	// then armed a kill of a process group that may belong to another process by then. A process of the worker's own
+	// keeps its channel open, so the exit, not the channel's close, comes first, as with a link-adapting bridge.
+	it("an exit with its channel still open arms no kill, nor does a close of the link after it", async () => {
 		const { worker, link } = await ready(t);
 		const pid = pidOf(t.runner, "a");
 		const store = Promise.withResolvers<void>();
@@ -684,20 +685,25 @@ describe("the local runner and a lost link", () => {
 			exited.resolve();
 			return store.promise;
 		};
+		const kill = mock.method(process, "kill");
+		// Before the exit: a kill its cleanup armed would be on these timers.
+		mock.timers.enable({ apis: ["setTimeout"] });
+		worker.say("vanish");
+		const orphan = Number((await worker.next()).scripts);
 		try {
-			worker.say("exit");
 			await exited.promise;
-			const kill = mock.method(process, "kill");
-			mock.timers.enable({ apis: ["setTimeout"] });
+			const atExit = kill.mock.calls.filter(({ arguments: [target] }) => target === -pid).length;
 			link.close();
 			mock.timers.tick(GRACE_MS * 2);
-			assert.deepEqual(
-				kill.mock.calls.filter(({ arguments: [target] }) => target === -pid),
-				[],
-				"no kill of a process that exited",
+			assert.equal(
+				kill.mock.calls.filter(({ arguments: [target] }) => target === -pid).length,
+				atExit,
+				"no kill after the exit's own",
 			);
 		} finally {
 			store.resolve();
+			kill.mock.restore();
+			process.kill(orphan, "SIGKILL");
 		}
 	});
 });

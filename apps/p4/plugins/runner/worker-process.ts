@@ -103,14 +103,15 @@ export class WorkerProcess {
 			this.#kill();
 		}, startMs);
 		const ended = (exit: Exit): void => {
-			// First: nothing below (the link's end, a late close) arms a kill for a process that is gone.
+			// First: a stop or a reload's turn from now on sees the exit.
 			this.#exit = exit;
 			clearTimeout(this.#startTimer);
 			clearTimeout(this.#grace);
 			// However the leader ended, nothing it spawned outlives it.
 			this.#kill();
 			// Before its exit counts: what the channel still holds is never handled, and the calls it made are aborted (the
-			// channel closes by itself only later, on its own event), so no commit is queued after the store settled.
+			// channel closes by itself only later, on its own event), so no commit is queued after the store settled. Ended,
+			// not closed: the exit tells, so nothing arms a kill of a process group that may be another's by now.
 			this.link.end();
 			this.#started.resolve();
 			this.#reloaded?.({ kind: "exited" });
@@ -179,11 +180,10 @@ export class WorkerProcess {
 	/**
 	 * Its link is gone. Closed by the server (the route's heartbeat, a protocol error, the server's close): unless a
 	 * stop was asked, its exit is a crash with that reason. Closed by the worker (it exits, or it dropped its IPC channel
-	 * and lives on): its exit decides. Either way it gets the grace to exit, then its group is killed; nothing for one
-	 * that exited.
+	 * and lives on): its exit decides. Either way it gets the grace to exit, then its group is killed. Never told after
+	 * its exit: the exit ends the link without telling.
 	 */
 	#linkClosed(closed: LinkClosed): void {
-		if (this.#exit !== undefined) return;
 		if (closed.by === "server" && this.status !== "stopping")
 			this.#cause ??= "its link was lost (closed by the server)";
 		this.#grace ??= setTimeout(() => {
