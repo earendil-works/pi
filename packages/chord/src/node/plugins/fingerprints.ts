@@ -6,6 +6,7 @@
 // compares what it finds with what was seen. A file is tracked while a reader holds it and forgotten with its last
 // reader; a directory while held: the map is bounded by what is watched.
 
+import { basename, dirname } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
 import type { ContentRead, ContentReads, Listing } from "./content-reads.ts";
 
@@ -49,8 +50,11 @@ export type Look = {
 	/** The directories that could not be listed for want of descriptors (left as they were), and the error. */
 	readonly unlisted: readonly string[];
 	readonly error: unknown;
-	/** Makes what this look saw of the directories what was last seen (after their changes were marked). */
-	commit(): void;
+	/**
+	 * Makes what this look saw of the directories what was last seen (after their changes were marked), but the entries
+	 * at `vanished` (directories gone before they could be listed: never seen, so a later one there is new).
+	 */
+	commit(vanished: ReadonlySet<string>): void;
 };
 
 /** A tracked file: its readers, one as fields, several in a map. */
@@ -127,6 +131,16 @@ export class Fingerprints {
 		entry.seen = seen;
 	}
 
+	/**
+	 * Holds the directory at `path` once more, keeping what was seen of it (missing when it was not held): a hold that
+	 * keeps a tree's own directory tracked while it is missing, never replacing what another hold's listing saw.
+	 */
+	anchorDirectory(path: string): void {
+		const entry = this.#entries.get(path);
+		if (entry?.kind === "directory") entry.holds++;
+		else this.#entries.set(path, { kind: "directory", holds: 1, seen: MISSING });
+	}
+
 	/** Lets go of one hold of the directory at `path`; forgotten with its last. */
 	releaseDirectory(path: string): void {
 		const entry = this.#entries.get(path);
@@ -165,7 +179,7 @@ export class Fingerprints {
 		const files: FileLook[] = [];
 		const directories: DirectoryChange[] = [];
 		const unlisted: string[] = [];
-		const seen = new Map<DirectoryEntry, DirectoryState>();
+		const seen: [DirectoryEntry, string, DirectoryState][] = [];
 		let error: unknown;
 		for (const [index, [path, entry]] of tracked.entries()) {
 			// Defined: a read answers nothing only once the context ended, which rejected above.
@@ -182,15 +196,34 @@ export class Fingerprints {
 			}
 			const change = changeOf(path, entry.seen, listing);
 			if (change !== undefined) directories.push(change);
-			seen.set(entry, listing.kind === "gone" ? MISSING : listing);
+			seen.push([entry, path, listing.kind === "gone" ? MISSING : listing]);
 		}
-		return { files, elsewhere: others, directories, unlisted, error, commit: () => this.#commit(seen) };
+		const commit = (vanished: ReadonlySet<string>) => this.#commit(seen, vanished);
+		return { files, elsewhere: others, directories, unlisted, error, commit };
 	}
 
-	/** Makes what a look saw of the directories what was last seen. */
-	#commit(seen: ReadonlyMap<DirectoryEntry, DirectoryState>): void {
-		for (const [entry, state] of seen) entry.seen = state;
+	/** Makes what a look saw of the directories what was last seen, but the entries at `vanished`. */
+	#commit(seen: readonly [DirectoryEntry, string, DirectoryState][], vanished: ReadonlySet<string>): void {
+		for (const [entry, path, state] of seen)
+			entry.seen = state.kind === "listed" ? listedWithout(path, state, vanished) : state;
 	}
+}
+
+/**
+ * `listing` of the directory at `dir` without its entries at `vanished` (directories gone before they could be listed);
+ * the listing itself when it has none of them.
+ */
+export function listedWithout(dir: string, listing: Listed, vanished: ReadonlySet<string>): Listed {
+	if (vanished.size === 0) return listing;
+	const names = [...vanished].filter((path) => dirname(path) === dir).map((path) => basename(path));
+	if (names.length === 0) return listing;
+	const entries = new Map(listing.entries);
+	const directories = new Set(listing.directories);
+	for (const name of names) {
+		entries.delete(name);
+		directories.delete(name);
+	}
+	return { ...listing, entries, directories };
 }
 
 /** How the directory at `path`, last seen as `before`, changed by `now`; `undefined` when it did not. */
@@ -202,7 +235,7 @@ function changeOf(
 	if (now.kind === "gone") return before.kind === "missing" ? undefined : { kind: "went", path };
 	if (before.kind !== "listed") return { kind: "new", path, listing: now, replaced: false };
 	if (before.identity !== now.identity) return { kind: "new", path, listing: now, replaced: true };
-	const names = changedEntries(before.entries, now.entries);
+	const names = changedEntries(before, now);
 	return names.length === 0 ? undefined : { kind: "entries", path, names, listing: now };
 }
 
@@ -211,10 +244,13 @@ function hashesOf(entry: FileEntry): readonly (string | undefined)[] {
 	return entry.readers === undefined ? [entry.hash] : [...entry.readers.values()];
 }
 
-/** The names that came, went, or name another link in `now` than in `before`. */
-function changedEntries(before: ReadonlyMap<string, number>, now: ReadonlyMap<string, number>): string[] {
+/** The names that came, went, are another kind (a file, a directory) or name another link in `now` than in `before`. */
+function changedEntries(before: Listed, now: Listed): string[] {
 	const changed: string[] = [];
-	for (const [name, link] of now) if (before.get(name) !== link) changed.push(name);
-	for (const name of before.keys()) if (!now.has(name)) changed.push(name);
+	for (const [name, link] of now.entries) {
+		if (before.entries.get(name) !== link || before.directories.has(name) !== now.directories.has(name))
+			changed.push(name);
+	}
+	for (const name of before.entries.keys()) if (!now.entries.has(name)) changed.push(name);
 	return changed;
 }

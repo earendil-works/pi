@@ -8,7 +8,7 @@
 import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type * as Fs from "node:fs";
-import { mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { chmod, mkdir, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import type * as Path from "node:path";
@@ -43,8 +43,8 @@ vi.mock("node:path", async (importOriginal) => {
  * Reads the watcher makes held at their open: each `open` of a path in `gates` waits for the next gate the test
  * releases (`hold`), so a test acts while a comparison's read is under way; `opens` counts the opens of each path; an
  * open or a listing (also a synchronous one) of a path in `unavailable` finds no descriptor (`EMFILE`, as when the
- * process is out of them elsewhere);
- * `syncOpens` counts synchronous opens.
+ * process is out of them elsewhere); `syncOpens` counts synchronous opens, `lists` the listings of each path (a listing
+ * of a path `hold` holds waits too, at its start).
  */
 const reads = vi.hoisted(() => ({
 	gates: new Map<string, (() => void)[]>(),
@@ -52,6 +52,7 @@ const reads = vi.hoisted(() => ({
 	opens: new Map<string, number>(),
 	unavailable: new Set<string>(),
 	syncOpens: new Map<string, number>(),
+	lists: new Map<string, number>(),
 }));
 
 /**
@@ -105,6 +106,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			return actual.open(path, ...rest);
 		},
 		readdir: async (path: string, ...rest: [{ withFileTypes: true }]) => {
+			reads.lists.set(path, (reads.lists.get(path) ?? 0) + 1);
+			const gate = reads.waiting.get(path)?.shift();
+			if (gate !== undefined) await gate;
 			if (reads.unavailable.has(path))
 				throw Object.assign(new Error("test: no descriptor to spare"), { code: "EMFILE" });
 			return actual.readdir(path, ...rest);
@@ -1457,6 +1461,134 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				expect(await watcher.changedBase(context)).toEqual([file]);
 			} finally {
 				reads.unavailable.clear();
+				watcher.close();
+			}
+		});
+	});
+
+	it("sees a file replaced by a directory of the same name, and the files in it (Astra 1, round 6)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const feature = join(dir, "feature");
+			const file = join(feature, "index.ts");
+			writeFileSync(feature, "marker");
+			const { watcher } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				rmSync(feature);
+				mkdirSync(feature);
+				writeFileSync(file, "added");
+				expect([await watcher.changedBase(context), await watcher.changedBase(context)]).toEqual([[file], [file]]);
+			} finally {
+				watcher.close();
+			}
+		});
+	});
+
+	it("leaves a directory gone before it could be listed out of its parent's listing: made again, it is new (Astra 2, round 6)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const feature = join(dir, "feature");
+			const file = join(feature, "index.ts");
+			const { watcher } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				mkdirSync(feature);
+				const [release] = hold(feature, 1);
+				const first = watcher.changedBase(context);
+				await vi.waitFor(() => expect(reads.lists.get(feature)).toBe(1));
+				rmSync(feature, { recursive: true });
+				release!();
+				expect(await first).toEqual([]);
+				mkdirSync(feature);
+				writeFileSync(file, "new");
+				expect([await watcher.changedBase(context), await watcher.changedBase(context)]).toEqual([[file], [file]]);
+			} finally {
+				reads.waiting.delete(feature);
+				watcher.close();
+			}
+		});
+	});
+
+	it("leaves a directory gone before it could be listed out of a new parent's listing too (Astra 2, round 6)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const feature = join(dir, "outer", "feature");
+			const file = join(feature, "index.ts");
+			const { watcher } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				mkdirSync(feature, { recursive: true });
+				const [release] = hold(feature, 1);
+				const first = watcher.changedBase(context);
+				await vi.waitFor(() => expect(reads.lists.get(feature)).toBe(1));
+				rmSync(feature, { recursive: true });
+				release!();
+				expect(await first).toEqual([]);
+				mkdirSync(feature);
+				writeFileSync(file, "new");
+				expect(await watcher.changedBase(context)).toEqual([file]);
+			} finally {
+				reads.waiting.delete(feature);
+				watcher.close();
+			}
+		});
+	});
+
+	it("never lists through a link: a tracked directory replaced by a link into node_modules is gone (Astra 3, round 6)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const [feature, dependency] = [join(dir, "feature"), join(dir, "node_modules", "dependency")];
+			mkdirSync(dependency, { recursive: true });
+			writeFileSync(join(dependency, "index.ts"), "installed");
+			mkdirSync(feature);
+			const { watcher } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				rmSync(feature, { recursive: true });
+				symlinkSync(dependency, feature, "dir");
+				reads.opens.clear();
+				reads.lists.clear();
+				expect(await watcher.changedBase(context)).toEqual([]);
+				expect([opens(join(feature, "index.ts")), reads.lists.get(feature) ?? 0]).toEqual([0, 0]);
+			} finally {
+				watcher.close();
+			}
+		});
+	});
+
+	it("starts no listing once closed while a directory's check was under way (Astra 5, round 6)", async () => {
+		const dir = await realpath(await tempRoot());
+		const { watcher } = quiet([], [dir]);
+		const gate = statGate(dir);
+		try {
+			reads.lists.clear();
+			const answer = watcher.changedBase(context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await gate.entered;
+			watcher.close();
+			expect(await answer).toBe("settled");
+			gate.release();
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(reads.lists.get(dir) ?? 0).toBe(0);
+		} finally {
+			gate.release();
+		}
+	});
+
+	it("keeps a directory's listing when a second tree's own hold comes (a base directory inside a plugin root; Fable, round 6)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const lib = join(root, "lib");
+			mkdirSync(lib);
+			writeFileSync(join(lib, "a.ts"), "export const a = 1;");
+			const { watcher } = quiet([root], [lib]);
+			try {
+				await watcher.sweep(context);
+				expect(watcher.value).toMatchObject({ set: false, dirty: [], base: false });
+			} finally {
 				watcher.close();
 			}
 		});

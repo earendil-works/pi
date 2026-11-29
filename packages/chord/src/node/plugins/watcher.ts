@@ -2,9 +2,11 @@
 // base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed and
 // never applies it. A changed file dirties every plugin whose facets used it (read or copied; changes during a build
 // are matched against what it then says it used; a directory removed or replaced dirties what was used beneath it),
-// whose directory contains it or which is a single-file plugin of it; a changed `package.json` asks for an install (and
-// for its metadata to be read again); a plugin directory, a facet file or a single-file plugin's file added or removed
-// asks for discovery again, after which the builds that copied a file of a plugin directory gone are marked
+// whose directory contains it or which is a single-file plugin of it; a plugin's changed `package.json` asks for an
+// install (and for its metadata to be read again), any other `package.json` discovery read for discovery again (a
+// package's `chord.plugins`, an invalid one, also one a root links to); a plugin directory, a facet file or a
+// single-file plugin's file added or removed asks for discovery again, after which the builds that copied a file of a
+// plugin directory gone are marked
 // (`markReaders`). Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly while a file
 // differs from what a running base artifact read (its bytes' hash: the server's own code hashed at start, each base
 // bundle's record), is gone, or is a source file new in a base directory (one the start's inventory lacks); checked
@@ -41,7 +43,7 @@ import { type BaseInputs, contentHash } from "./base-inputs.ts";
 import { type BuiltFacet, inside } from "./build.ts";
 import { type ContentRead, ContentReads, entriesNow, identityOf, outOfDescriptors } from "./content-reads.ts";
 import { type Discovery, FACET_EXTENSIONS, facetKey, facetKeys, type Plugin, sameFiles } from "./discover.ts";
-import { type DirectoryState, Fingerprints, type Listed, type Look, MISSING, UNLISTED } from "./fingerprints.ts";
+import { type DirectoryState, Fingerprints, type Listed, type Look, listedWithout, UNLISTED } from "./fingerprints.ts";
 
 /** The marks: plugins to rebuild, plugins to install, whether to discover again, whether base code changed. */
 export type PluginsState = {
@@ -130,9 +132,9 @@ export class PluginWatcher extends Source {
 	readonly #reads = new ContentReads();
 	/** The fingerprints of the base paths (recorded files, the base directories' directories). */
 	readonly #baseSeen = new Fingerprints();
-	/** The fingerprints of the plugin paths (files builds used, plugins' `package.json`, the roots' directories). */
+	/** The fingerprints of the plugin paths (files builds used, every `package.json` read, the roots' directories). */
 	readonly #pluginSeen = new Fingerprints();
-	/** The `package.json` of each plugin directory of the last discovery (held in `#pluginSeen`). */
+	/** Every `package.json` the last discovery read (`Discovery.manifests`, held in `#pluginSeen`). */
 	#manifests: ReadonlySet<string> = new Set();
 	/** The directories of its trees, tracked (fingerprinted) whether or not watching works. */
 	readonly #tracked = new Set<string>();
@@ -432,8 +434,8 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * Reads every path it tracks (the recorded base files, the files builds used, the plugins' `package.json`) and
-	 * lists every tracked directory, and marks what changed as the event would have: an apply's first step, so it sees
+	 * Reads every path it tracks (the recorded base files, the files builds used, every `package.json` discovery read)
+	 * and lists every tracked directory, and marks what changed as the event would have: an apply's first step, so it sees
 	 * every save completed before it whether or not its event was delivered. Rejects at `context`'s abort or the close,
 	 * reads still waiting dropped, nothing marked (a base comparison a finished read settled stands).
 	 */
@@ -490,7 +492,7 @@ export class PluginWatcher extends Source {
 		this.#track(observed);
 		for (const path of observed.changed) this.#markPlugins(path);
 		for (const path of marked) if (!observed.changed.has(path)) this.#markPlugins(path);
-		for (const look of looks) look.commit();
+		for (const look of looks) look.commit(observed.vanished);
 		this.#report(unknown, failure);
 	}
 
@@ -499,7 +501,8 @@ export class PluginWatcher extends Source {
 	 * would name them), the directories gone or replaced (`stale`: what was tracked beneath them goes), the directories
 	 * new to the watcher with what was seen of them (`adopt`: listed now through the limiter, recursively, so the listing
 	 * that names their files is the one they are tracked with), and the files those listings show new. A directory it
-	 * could not list for want of descriptors is adopted unlisted (listed again by the next sweep) and reported.
+	 * could not list for want of descriptors is adopted unlisted (listed again by the next sweep) and reported; one gone
+	 * before it could be listed is `vanished`: left out of its parent's listing, so one made there later is new.
 	 */
 	async #observe(looks: readonly Look[], context: Context): Promise<Observed> {
 		const changes = looks.flatMap(({ directories }) => directories);
@@ -513,9 +516,11 @@ export class PluginWatcher extends Source {
 			adopt: new Map(),
 			files: [],
 			unlisted: [],
+			vanished: new Set(),
 			error: undefined,
 		};
-		let next: string[] = [];
+		// Each directory to list once, however many changes name it.
+		let next = new Set<string>();
 		// The entries `names` of directory `dir` as `listing` shows them, new to the watcher: files to compare, and
 		// directories not tracked (or tracked beneath a stale one) to list.
 		const take = (dir: string, listing: Listed, names: Iterable<string>) => {
@@ -523,7 +528,7 @@ export class PluginWatcher extends Source {
 				const path = join(dir, name);
 				if (IGNORED.has(name) || !listing.entries.has(name)) continue;
 				if (!listing.directories.has(name)) observed.files.push(path);
-				else if (!this.#tracked.has(path) || beneathStale(path)) next.push(path);
+				else if (!this.#tracked.has(path) || beneathStale(path)) next.add(path);
 			}
 		};
 		for (const change of changes) {
@@ -539,9 +544,9 @@ export class PluginWatcher extends Source {
 				take(change.path, change.listing, change.listing.entries.keys());
 			}
 		}
-		while (next.length > 0) {
-			const dirs = next;
-			next = [];
+		while (next.size > 0) {
+			const dirs = [...next];
+			next = new Set();
 			const listings = await awaitWithContext(
 				Promise.all(dirs.map((dir) => this.#reads.list(dir, context))),
 				context,
@@ -550,7 +555,10 @@ export class PluginWatcher extends Source {
 			for (const [index, dir] of dirs.entries()) {
 				// Defined: a listing answers nothing only once the context ended, which rejected above.
 				const listing = listings[index]!;
-				if (listing.kind === "gone") continue;
+				if (listing.kind === "gone") {
+					observed.vanished.add(dir);
+					continue;
+				}
 				if (listing.kind === "unknown") {
 					observed.adopt.set(dir, UNLISTED);
 					observed.unlisted.push(dir);
@@ -574,7 +582,8 @@ export class PluginWatcher extends Source {
 			this.#unwatchDirs(dir);
 			this.#markBeneath(dir);
 		}
-		for (const [dir, seen] of observed.adopt) this.#adopt(dir, seen);
+		for (const [dir, seen] of observed.adopt)
+			this.#adopt(dir, seen.kind === "listed" ? listedWithout(dir, seen, observed.vanished) : seen);
 	}
 
 	/** Watches and tracks directory `dir` of a tree, as `seen` (not tracked yet). */
@@ -774,9 +783,10 @@ export class PluginWatcher extends Source {
 		let marked = true;
 		const plugin = this.#discovery.plugins.find((each) => owns(each, path));
 		if (plugin === undefined) {
-			// A root itself (made again) or anything under one.
-			if (this.#roots.some((root) => root === path || inside(root, path))) this.#set = generation;
-			else marked = false;
+			// A root itself (made again) or anything under one, or a `package.json` discovery read (a root may link to it).
+			if (this.#manifests.has(path) || this.#roots.some((root) => root === path || inside(root, path))) {
+				this.#set = generation;
+			} else marked = false;
 		} else if (plugin.layout === "file") {
 			if (!existsSync(path)) this.#set = generation;
 			this.#dirty.set(plugin.name, generation);
@@ -784,7 +794,11 @@ export class PluginWatcher extends Source {
 			this.#install.add(plugin.name);
 			this.#manifest = generation;
 		} else {
-			if (path === plugin.dir || (dirname(path) === plugin.dir && this.#isFacetFile(basename(path)))) {
+			if (
+				path === plugin.dir ||
+				(dirname(path) === plugin.dir && this.#isFacetFile(basename(path))) ||
+				this.#manifests.has(path)
+			) {
 				this.#set = generation;
 			}
 			this.#dirty.set(plugin.name, generation);
@@ -909,10 +923,10 @@ export class PluginWatcher extends Source {
 	#watchTree(dir: string): void {
 		if (this.#trees.has(dir)) return;
 		this.#trees.add(dir);
-		// The tree's own directory stays tracked while it is missing (a hold of its own, its state the one its tracking
-		// sees): a sweep sees it come (back).
-		this.#seenOf(dir).holdDirectory(dir, MISSING);
 		this.#watchDirs(dir);
+		// The tree's own directory stays tracked while it is missing (a hold of its own, which keeps what another hold
+		// saw: a directory tracked by another tree too keeps its listing): a sweep sees it come (back).
+		this.#seenOf(dir).anchorDirectory(dir);
 	}
 
 	/** Stops watching the tree at `dir`. */
@@ -1062,6 +1076,8 @@ type Observed = {
 	readonly adopt: Map<string, DirectoryState>;
 	readonly files: string[];
 	readonly unlisted: string[];
+	/** The directories gone before they could be listed. */
+	readonly vanished: Set<string>;
 	error: unknown;
 };
 

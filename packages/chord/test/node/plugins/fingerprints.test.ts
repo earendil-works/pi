@@ -20,7 +20,7 @@ const hashOf = (text: string) => contentHash(new TextEncoder().encode(text));
 /** Looks (nothing read elsewhere) and commits the listings. */
 async function look(seen: Fingerprints): Promise<Look> {
 	const looked = await seen.look(new ContentReads(), () => false, context);
-	looked.commit();
+	looked.commit(new Set());
 	return looked;
 }
 
@@ -104,6 +104,32 @@ describe("directories", () => {
 		expect(
 			change?.kind === "new" && [[...change.listing.directories], change.listing.entries.get("link")! > 0],
 		).toEqual([["sub"], true]);
+	});
+
+	it("reports an entry that is another kind now (a file replaced by a directory of its name) as changed (Astra 1, round 6)", async () => {
+		const dir = await tempRoot();
+		await writeFile(join(dir, "feature"), "marker");
+		const seen = new Fingerprints();
+		seen.holdDirectory(dir, UNLISTED);
+		await look(seen);
+		await rm(join(dir, "feature"));
+		await mkdir(join(dir, "feature"));
+		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: dir, names: ["feature"] }]);
+	});
+
+	it("keeps what was seen at an anchor's hold, and leaves entries that vanished out of a commit", async () => {
+		const dir = await tempRoot();
+		await mkdir(join(dir, "gone"));
+		await writeFile(join(dir, "kept.ts"), "");
+		const seen = new Fingerprints();
+		seen.holdDirectory(dir, UNLISTED);
+		seen.anchorDirectory(dir);
+		const looked = await seen.look(new ContentReads(), () => false, context);
+		looked.commit(new Set([join(dir, "gone")]));
+		// Not seen: the next look finds it new.
+		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: dir, names: ["gone"] }]);
+		seen.anchorDirectory(dir);
+		expect(await changesOf(seen)).toEqual([]);
 	});
 
 	it("reports a link renamed over another of the same name as a changed entry (Astra, round 3, must 4)", async () => {

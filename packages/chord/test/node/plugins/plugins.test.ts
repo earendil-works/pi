@@ -948,6 +948,54 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 		});
 	});
 
+	it("ships the plugin a package linked into a root selects after its chord.plugins changed (Astra 4, round 6)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(await realpath(await tempRoot()), "package");
+			await writePlugin(pack, "one", "@test/one", { "web.ts": "export default 1;" });
+			await writePlugin(pack, "two", "@test/two", { "web.ts": "export default 2;" });
+			const listing = (folder: string) => JSON.stringify({ name: "@test/pack", chord: { plugins: [folder] } });
+			writeFileSync(join(pack, "package.json"), listing("one"));
+			symlinkSync(pack, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/one"]);
+				writeFileSync(join(pack, "package.json"), listing("two"));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/two"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("discovers a plugin linked into a root whose invalid package.json was repaired (Astra 4, round 6)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", {
+				"web.ts": "export default 1;",
+			});
+			symlinkSync(dir, join(root, "p"), "dir");
+			writeFileSync(join(dir, "package.json"), "{");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await plugins.scripts("web", context)).toEqual([]);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/p", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context)).map(({ plugin }) => plugin.name)).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
 	it("reads nothing under node_modules at an apply: a root's plugin linked into node_modules (Astra 4, round 5)", async () => {
 		await deaf(async () => {
 			const dir = await realpath(await tempRoot());

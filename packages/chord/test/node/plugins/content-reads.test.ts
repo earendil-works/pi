@@ -36,8 +36,8 @@ vi.mock("node:crypto", async (importOriginal) => {
 	};
 });
 
-/** Opens held until `release`, counted: how many are open at once, how many were asked. */
-const opens = vi.hoisted(() => ({ held: false, waiting: [] as (() => void)[], open: 0, most: 0, asked: 0 }));
+/** Opens held until `release`, counted: how many are open at once, how many were asked, how many reads they made. */
+const opens = vi.hoisted(() => ({ held: false, waiting: [] as (() => void)[], open: 0, most: 0, asked: 0, reads: 0 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const actual = await importOriginal<typeof FsPromises>();
@@ -49,6 +49,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			opens.most = Math.max(opens.most, opens.open);
 			if (opens.held) await new Promise<void>((resolve) => opens.waiting.push(resolve));
 			const handle = await actual.open(path, flags);
+			const read = handle.read.bind(handle) as (...args: unknown[]) => ReturnType<typeof handle.read>;
+			handle.read = ((...args: unknown[]) => {
+				opens.reads++;
+				return read(...args);
+			}) as typeof handle.read;
 			const close = handle.close.bind(handle);
 			handle.close = async () => {
 				opens.open--;
@@ -123,6 +128,17 @@ describe("what a read gives", () => {
 		// 64 KiB a step, each hashed after its own read: the event loop turns between them.
 		expect([Math.max(...steps.sizes), steps.sizes.length]).toEqual([64 * 1024, 65]);
 		expect(turns).toBeGreaterThan(32);
+		// A file read to its end in as many reads as it takes, no more: a short read is its end (Fable, round 6).
+		const small = join(await tempRoot(), "small.ts");
+		await writeFile(small, "export {};");
+		const steady = join(await tempRoot(), "steady.wasm");
+		await writeFile(steady, randomBytes(2 * 64 * 1024));
+		opens.reads = 0;
+		await new ContentReads().read(small, context);
+		const readsOfSmall = opens.reads;
+		opens.reads = 0;
+		await new ContentReads().read(steady, context);
+		expect([readsOfSmall, opens.reads]).toEqual([1, 3]);
 		const empty = join(await tempRoot(), "empty.ts");
 		await writeFile(empty, "");
 		expect(await new ContentReads().read(empty, context)).toEqual({

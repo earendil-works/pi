@@ -63,7 +63,7 @@ export class ContentReads {
 
 	/** Lists the directory at `path` once a descriptor is free; `undefined` when `context` ended first. */
 	list(path: string, context: Context): Promise<Listing | undefined> {
-		return this.#run(() => listOnce(path), context);
+		return this.#run(() => listOnce(path, context), context);
 	}
 
 	/** Runs `read` with a descriptor of its own, or nothing once `context` ended. */
@@ -134,8 +134,9 @@ async function readOnce(path: string, context: Context): Promise<ContentRead | u
 		for (;;) {
 			const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
 			if (ended(context)) return undefined;
-			if (bytesRead === 0) return { kind: "bytes", hash: hash.digest("hex") };
 			hash.update(buffer.subarray(0, bytesRead));
+			// A regular file's read short of the buffer is its end (a file that grew fills it and is read on).
+			if (bytesRead < buffer.length) return { kind: "bytes", hash: hash.digest("hex") };
 		}
 	} catch (error) {
 		const code = codeOf(error);
@@ -147,11 +148,18 @@ async function readOnce(path: string, context: Context): Promise<ContentRead | u
 	}
 }
 
-/** Lists the directory at `path` (not following a link to it). */
-async function listOnce(path: string): Promise<Listing> {
+/**
+ * Lists the directory at `path`, never through a link: a link (or anything but a directory) there is no directory, gone
+ * for the watcher. `undefined` once `context` ended (checked before each step: none starts after it).
+ */
+async function listOnce(path: string, context: Context): Promise<Listing | undefined> {
 	try {
-		const identity = identityOf(await lstat(path, { bigint: true }));
+		const stats = await lstat(path, { bigint: true });
+		if (ended(context)) return undefined;
+		if (!stats.isDirectory()) return { kind: "gone" };
+		const identity = identityOf(stats);
 		const read = await readdir(path, { withFileTypes: true });
+		if (ended(context)) return undefined;
 		const links = read.filter((entry) => entry.isSymbolicLink());
 		const inodes = await Promise.all(
 			links.map((link) =>
