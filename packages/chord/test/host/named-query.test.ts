@@ -2146,6 +2146,22 @@ describe("a facade: a gap in the path is no failure (D125)", () => {
 		await close();
 	});
 
+	it("a provider on the path that failed is no gap: a re-read through it fails the list", async () => {
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		let fail = (): void => {};
+		const failing = (each: () => void): void => {
+			fail = each;
+		};
+		const { screen, kinds, close } = await screenHost([personStore(probe, { failing }), facade()], "people");
+		// The store fails live (its retry waits out its backoff); the screen reads again through it meanwhile.
+		fail();
+		await flushed();
+		await screen.show("b,c", context);
+		await delivered();
+		expect(kinds()).toEqual([expect.stringContaining("the runtime failed")]);
+		await close();
+	});
+
 	it("arguments the schema refuses, or a builder that throws, on a re-read still fail the list", async () => {
 		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
 		const refused = await screenHost([personStore(probe), facade()], "people");
