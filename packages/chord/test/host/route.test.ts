@@ -1077,6 +1077,129 @@ forEachCodec(() => {
 	});
 });
 
+// ERNDL-1296 round 4 (D176): the workers component's resolve of a failed address throws its failure synchronously, so
+// that no rejection unwinds for a rollout's recovery to land in. The route must treat that throw exactly as a
+// rejection: each case runs both ways with the same expectations.
+describe("a resolve that throws synchronously is handled as its rejection (D176)", () => {
+	type Body = (address: { readonly key: string }, made: () => Resolved) => Resolved;
+	/** A resolve running `body`: its throw synchronous (`throws`), or as the returned promise's rejection (`rejects`). */
+	const ending =
+		(how: "throws" | "rejects", body: Body) =>
+		(address: { readonly key: string }, made: () => Resolved): Promise<Resolved> =>
+			how === "throws" ? Promise.resolve(body(address, made)) : Promise.resolve().then(() => body(address, made));
+
+	for (const how of ["throws", "rejects"] as const) {
+		it(`${how}: fails its holders waiting with its error, reports resolve_failed, ends its span failed`, async () => {
+			const telemetry = new InMemoryTelemetryContext();
+			const { tab, server, errors } = await relayed({
+				telemetry: { server: telemetry },
+				resolve: ending(how, () => {
+					throw new Error("no worker");
+				}),
+			});
+			// One relayed from the tab, then one the server's own: a new hold of a failed address resolves it again.
+			const notes = tab.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			const own = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			for (const ref of [notes, own]) {
+				expect(ref.state.value).toMatchObject({
+					kind: "failed",
+					cause: { kind: "waiting", error: { code: "unavailable", message: "session|S1: no worker" } },
+				});
+			}
+			const failed = { kind: "resolve_failed", address: "session|S1" };
+			expect(errors.server).toMatchObject([failed, failed]);
+			const spans = telemetry.getSpans().filter(({ name }) => name === "chord.resolve");
+			const span = ["failed", { status: "error", error: { name: "resolve_failed", message: "no worker" } }];
+			expect(spans.map(({ attributes, status }) => [attributes.outcome, status])).toEqual([span, span]);
+			await server.close(context);
+		});
+
+		it(`${how}: settles before it reports: an onError that suspends the address leaves its holders suspended`, async () => {
+			let reports = 0;
+			const server = createHost<TestPrincipal>({
+				address: Server(),
+				principal: { kind: "server" },
+				onError: (error) => {
+					if (error.kind !== "resolve_failed") return;
+					reports++;
+					route.suspend(Session({ id: "S1" }));
+				},
+			});
+			const route = server.route(
+				Session,
+				{
+					authorize: () => true,
+					resolve: (address) =>
+						ending(how, () => {
+							throw new Error("start failed");
+						})(address, () => {
+							throw new Error("unused");
+						}),
+				},
+				context,
+			);
+			await server.load([], context);
+			const first = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			const second = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			for (const ref of [first, second]) {
+				expect(ref.state.value).toMatchObject({
+					kind: "failed",
+					cause: { kind: "waiting", error: { message: "session|S1: suspended" } },
+				});
+			}
+			expect(reports).toBe(1);
+			await server.close(context);
+		});
+
+		it(`${how}: a suspension made while it runs serves nobody: not reported, the holders wait suspended until retry`, async () => {
+			let attempts = 0;
+			const relay: { route?: Awaited<ReturnType<typeof relayed>>["route"] } = {};
+			const { server, route, errors } = await relayed({
+				resolve: ending(how, (_address, made) => {
+					if (attempts++ > 0) return made();
+					relay.route!.suspend(Session({ id: "S1" }));
+					throw new Error("the worker died before its link");
+				}),
+			});
+			relay.route = route;
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			expect(errors.server).toEqual([]);
+			expect(notes.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { code: "unavailable", message: "session|S1: suspended" } },
+			});
+			route.retry(Session({ id: "S1" }));
+			await transported();
+			expect(notes.state.value).toEqual({ kind: "live" });
+			await server.close(context);
+		});
+
+		it(`${how}: a suspension lifted while it runs resolves again: nothing reported, the holder binds the next link`, async () => {
+			let attempts = 0;
+			const relay: { route?: Awaited<ReturnType<typeof relayed>>["route"] } = {};
+			const { server, route, resolves, errors } = await relayed({
+				resolve: ending(how, (_address, made) => {
+					if (attempts++ > 0) return made();
+					relay.route!.suspend(Session({ id: "S1" }));
+					relay.route!.retry(Session({ id: "S1" }));
+					throw new Error("the worker died before its link");
+				}),
+			});
+			relay.route = route;
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			expect([attempts, resolves, errors.server]).toEqual([2, ["session|S1"], []]);
+			expect(notes.state.value).toEqual({ kind: "live" });
+			await server.close(context);
+		});
+	}
+});
+
 describe("resolve spans (slice 9)", () => {
 	it("marks a resolve that rejected failed (`resolve_failed`), a root linked to the hold that started it", async () => {
 		const telemetry = new InMemoryTelemetryContext();

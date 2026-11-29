@@ -4185,7 +4185,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   queries").
 
 - **A worker says what it runs; the rollout decides at its turn (ERNDL-1296, closes ERNDL-1196; decided by the main
-  session, reversible; D110, D144, D145, D150, D164):** the problem: the workers component guessed what a worker ran from the set its start
+  session, reversible; D110, D144, D145, D150, D164, D176):** the problem: the workers component guessed what a worker ran from the set its start
   message or its last reload without failures carried (`shipped`, compared as a joined key). After a reload in part
   the guess stayed the earlier set, so a rollout back to it shipped nothing while the worker ran the newer code of the
   plugins that applied; after a start in part the guess was the whole start set, so a plugin that failed at the start
@@ -4219,10 +4219,18 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   set, both within the start timer; before `ready` the start message's builds decide (a script at its digest, a failed
   build the same build object, so a new failing build is a change); after `ready`, what the worker said, where a
   failed build ships every time; a starting child keeps only its start set's digests and failed builds (identity),
-  never the builds' sources. A failure while the route's resolve of the address still unwinds (the start that recorded
-  it, or a new hold's resolve the failed address rejected at once, review round 3) is recovered once that resolve's
-  promise settled, in a reaction registered after the route's own await of it (`createWorkers` passes it unwrapped),
-  which settles the rejection with no await before it, so the recovery resolves anew. The crossing of
+  never the builds' sources. A failure whose start is still in flight belongs to that start (a failed address starts
+  nothing else): the rollout recovers it once that start settled, in a reaction registered after the route's own await
+  of it (`createWorkers` passes it unwrapped), which settles the rejection with no await before it, so the recovery
+  resolves anew. A new hold's resolve of a failed address throws the recorded failure synchronously (D176, review
+  round 4: a fast rejected promise left a window, and a second hold a microtask later started another resolve before
+  a recovery waiting on the first rejection ran; that recovery then cleared the failure during the second resolve);
+  the route calls `resolve` inside its try, so the throw is settled in the call, exactly as a rejection (failure,
+  report, settle before report, the suspension rules: tested both ways). Rejected for this: re-checking a recorded
+  resolve recursively (it reorders two rollouts), an explicit recovery reservation with ordered waiters (more state for
+  a window the synchronous throw removes). One difference is inherent: holds arriving within microtasks of each other
+  no longer share one rejection; each new hold of a failed address resolves and reports on its own, as any hold after
+  a settled rejection already did. The crossing of
   errors and reports is exported from `workers/child` (the same functions, not copies) for an app's own runner.
   Options weighed: keeping `shipped` as a fast path beside `runs` (two sources of the same fact); rejecting `ready` at
   the link's loss (the start's error lost); waiting for a starting worker's `ready` (unbounded once it connected), a

@@ -155,8 +155,8 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   listed; after `ready` a set it runs only in part (a plugin that failed at a reload or its start, or whose build
   failed) ships again; before it an unchanged start set ships nothing, a failed build in it too. A worker whose start
   has not recorded its set yet, and a start another step recovered, are decided once they started, within the 60 s
-  start timer; any other start before its fork reads the newest set itself. A failure while the route's resolve still
-  unwinds (its failing start, or a new hold's rejection) is recovered once that resolve settled. The step's
+  start timer; any other start before its fork reads the newest set itself. A failure whose start still unwinds is
+  recovered once that start settled; a new hold's resolve of a failed address throws its failure synchronously (D176). The step's
   context bounds only its wait (an abort lists the waiting ones with the abort's error; a late reply still frees the
   child's slot).
 - **The child** (`workerMain`): reads the start message, takes the lock, makes its parent link (`started` on the app's

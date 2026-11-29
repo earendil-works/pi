@@ -202,7 +202,8 @@ export function createWorkers<P extends Principal, N extends string, Q extends P
 			},
 			// The address is the route's, of `Kind` (the component works on any kind's); the principal is
 			// `options.principal`'s, a `P`.
-			// The component's own promise, unwrapped: its recovery relies on the route awaiting exactly it (`#recoverAfter`).
+			// The component's own promise (or its synchronous throw), unwrapped: its recovery relies on the route awaiting
+			// exactly it (`#recoverAfter`).
 			resolve: (address, routing) =>
 				component.resolve(address as unknown as Address<HostKind>, routing) as Promise<Resolved<P>>,
 			...(options.admit === undefined ? {} : { admit: options.admit }),
@@ -316,11 +317,6 @@ type Routed = {
 	starting: Starting | undefined;
 	/** Set only while a rollout recovers it (`RouteHandle.recover`): the set the start that recovery queues loads. */
 	recovering: readonly PluginScript[] | undefined;
-	/**
-	 * The promise the route awaits for its running resolve (a start's, or the rejection of a failed address), until it
-	 * settled: the route ignores a recovery meanwhile.
-	 */
-	resolving: Promise<Resolved<Principal>> | undefined;
 	/** When it last recovered from a lost link (`#recovers`). */
 	recovered: number | undefined;
 };
@@ -428,7 +424,7 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * The route's `resolve`: a failed address rejects at once with its (public) failure, nothing forks; otherwise a
+	 * The route's `resolve`: a failed address throws its (public) failure synchronously, nothing forks; otherwise a
 	 * start, after the previous child's exit.
 	 */
 	resolve(address: Address<HostKind>, routing: Context): Promise<Resolved<Principal>> {
@@ -437,7 +433,9 @@ class WorkersComponent implements Workers<HostKind> {
 			this.#closeWith(routing);
 		}
 		const routed = this.#routed(address);
-		if (routed.failure !== undefined) return this.#resolving(routed, Promise.reject(uncrossed(routed.failure.error)));
+		// Thrown, not a rejected promise: the route settles it in this call, so no rejection unwinds for a rollout's
+		// recovery to land in (D176).
+		if (routed.failure !== undefined) throw uncrossed(routed.failure.error);
 		if (this.#closing.signal.aborted) return Promise.reject(closed());
 		// The queued start runs after this assignment: it reads its own record.
 		const starting: Starting = {
@@ -452,20 +450,7 @@ class WorkersComponent implements Workers<HostKind> {
 			() => this.#settled(routed, starting),
 			() => this.#settled(routed, starting),
 		);
-		return this.#resolving(routed, starting.started);
-	}
-
-	/**
-	 * `resolved`, the promise the route awaits for `routed` (a start's, or a failed address's rejection), kept as
-	 * `routed.resolving` until it settled: a recovery waits for it (`#recoverAfter`).
-	 */
-	#resolving(routed: Routed, resolved: Promise<Resolved<Principal>>): Promise<Resolved<Principal>> {
-		routed.resolving = resolved;
-		const settled = (): void => {
-			if (routed.resolving === resolved) routed.resolving = undefined;
-		};
-		void resolved.then(settled, settled);
-		return resolved;
+		return starting.started;
 	}
 
 	async stop(address: Address<HostKind>, context: Context): Promise<void> {
@@ -536,7 +521,6 @@ class WorkersComponent implements Workers<HostKind> {
 				failure: undefined,
 				starting: undefined,
 				recovering: undefined,
-				resolving: undefined,
 				recovered: undefined,
 			};
 			this.#addresses.set(address.key, routed);
@@ -970,8 +954,8 @@ class WorkersComponent implements Workers<HostKind> {
 	/**
 	 * The rollout step (§4): the set as this rollout applied it, read now (before another rollout changes it); the
 	 * failures recorded before it cleared and the held ones recovered (`RouteHandle.recover`: a stopped address stays
-	 * suspended; listed once ready or failed, its start loading this rollout's set), a failure whose resolve still unwinds
-	 * once that resolve settled; the set shipped, in parallel, to every other worker that does not run it, decided at its
+	 * suspended; listed once ready or failed, its start loading this rollout's set), a failure whose start still unwinds
+	 * once that start settled; the set shipped, in parallel, to every other worker that does not run it, decided at its
 	 * address's turn, reserved now (listed only when shipped). `context`'s abort ends only this wait: the entries still
 	 * waiting are listed with its error.
 	 */
@@ -984,11 +968,11 @@ class WorkersComponent implements Workers<HostKind> {
 			if (routed.failure === undefined) continue;
 			recovered.add(routed);
 			const host = routed.address.key;
-			// A resolve still unwinds (the start that recorded the failure, or a new hold's rejection of the failed address):
-			// the route ignores a recovery until it settled that rejection.
-			const resolving = routed.resolving;
+			// A failure with a start in flight is that start's (a failed address starts nothing else: a new hold's resolve
+			// throws at once, D176): it still unwinds, and the route ignores a recovery until it settled the rejection.
+			const failing = routed.starting;
 			const entry =
-				resolving === undefined ? this.#recover(routed, scripts) : this.#recoverAfter(routed, resolving, scripts);
+				failing === undefined ? this.#recover(routed, scripts) : this.#recoverAfter(routed, failing, scripts);
 			if (entry !== undefined) entries.push({ host, entry });
 		}
 		for (const routed of this.#addresses.values()) {
@@ -1018,15 +1002,15 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * `#recover` once `resolving`, the promise the route awaits for `routed`'s running resolve, settled; a turn of its
-	 * own when another rollout recovered it meanwhile. The callbacks are registered on that promise after the route's own
-	 * wait for it (its resolve's `await` of the very promise `resolve` returned: `createWorkers` passes it through
-	 * unwrapped): the route settles the rejection in that reaction, with no await before it, so they run once its
-	 * `recover` resolves again (tests pin it).
+	 * `#recover` once `failing`, the start whose failure `routed` records, settled; a turn of its own when another
+	 * rollout recovered it meanwhile. The callbacks are registered on `started` after the route's own wait for it (its
+	 * resolve's `await` of the very promise `resolve` returned: `createWorkers` passes it through unwrapped): the route
+	 * settles the rejection in that reaction, with no await before it, so they run once its `recover` resolves again (a
+	 * test pins it).
 	 */
 	#recoverAfter(
 		routed: Routed,
-		resolving: Promise<Resolved<Principal>>,
+		failing: Starting,
 		scripts: readonly PluginScript[],
 	): Promise<RolloutHost | undefined> {
 		const settled = (): Promise<RolloutHost | undefined> | undefined => {
@@ -1034,7 +1018,7 @@ class WorkersComponent implements Workers<HostKind> {
 			const target = targetOf(routed);
 			return target === undefined ? undefined : this.#turn(routed, target, scripts);
 		};
-		return resolving.then(settled, settled);
+		return failing.started.then(settled, settled);
 	}
 
 	/** A retried address's entry: its start's load report once ready, or its error. */

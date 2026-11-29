@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { withAbortSignal } from "../../../src/context/index.ts";
-import { arr, local, method, obj, str } from "../../../src/contracts/index.ts";
+import { arr, local, method, obj, remote, str } from "../../../src/contracts/index.ts";
 import { isChordError } from "../../../src/data/index.ts";
 import { defineState } from "../../../src/documents/index.ts";
 import { allow, createHost, defineFacet, deny } from "../../../src/host/index.ts";
@@ -1007,6 +1007,24 @@ const tagsPlugin = (label: string) => ({
 	"label.ts": label,
 });
 
+/** A third object the workers serve at a session: `test.extra`. */
+const Extra = remote("test.extra", {
+	version: 1,
+	params: { id: str() },
+	hostAddress: ({ id }) => Session({ id }),
+	state: { label: str() },
+});
+
+/** A worker plugin `@test/extra` serving `Extra`. */
+const EXTRA = {
+	"worker.ts": [
+		'import { constant, defineFacet, hostKind, remote, str } from "@earendil-works/chord";',
+		'const Session = hostKind("session", { id: str() });',
+		'const Extra = remote("test.extra", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Session({ id }), state: { label: str() } });',
+		'export default defineFacet((host) => host.serve(Extra, () => ({ label: constant("extra") })));',
+	].join("\n"),
+};
+
 /** A worker plugin `@test/broken` whose facet's setup throws: its host leaves it out. */
 const BROKEN = {
 	"worker.ts": [
@@ -1400,6 +1418,62 @@ describe("a start a rollout recovers loads that rollout's set; later rollouts sh
 		control.release();
 		held.release();
 	});
+
+	// ERNDL-1296 round 4 (Astra; D176): a second new hold one microtask after the first started its own resolve before
+	// the recovery waiting on the first hold's rejection ran; the recovery cleared the failure during it and the address
+	// was lost. A failed address's resolve now throws at once, so no rejection unwinds for a recovery to land in. With a
+	// later rollout too, which must come after the first one's set.
+	it.each([
+		["alone", false],
+		["followed by a later rollout", true],
+	])(
+		"a rollout recovers the held address when two new holds of it arrive a microtask apart (%s)",
+		async (_case, later) => {
+			let attempts = 0;
+			const { server, workers, plugins, label } = await fleet({
+				plugins: { extra: EXTRA },
+				start: async () => {
+					attempts++;
+					if (attempts === 1) throw new Error("the first start fails");
+					return {};
+				},
+			});
+			const notes = server.hold(Notes, { id: "S1" }, context);
+			await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+			await label("fixed");
+			await until(() => plugins.state.value.dirty.includes("@test/notes"));
+			const fixed = await plugins.build(["@test/notes"], context);
+			if (later) await label("latest");
+			const latest = later ? await plugins.build(["@test/notes"], context) : fixed;
+			const first = plugins.rollout([workers.step("recover")], fixed, context);
+			const control = server.hold(Control, { id: "S1" }, context);
+			const arriving = Promise.resolve().then(() => server.hold(Extra, { id: "S1" }, context));
+			const second = later ? plugins.rollout([workers.step("next")], latest, context) : undefined;
+			const extra = await arriving;
+			const results = [await first, ...(second === undefined ? [] : [await second])];
+			const unchanged = await plugins.rollout(
+				[workers.step("unchanged")],
+				await plugins.build([], context),
+				context,
+			);
+			expect({
+				listed: results.map((result) => outcomes(result)),
+				unchanged: unchanged.steps[0]!.hosts,
+				attempts,
+				state: stateOf(workers.state.value, "S1")?.status,
+				dirty: plugins.state.value.dirty,
+			}).toEqual({
+				listed: results.map(() => [["session|S1", []]]),
+				unchanged: [],
+				attempts: 2,
+				state: "running",
+				dirty: [],
+			});
+			await until(() => notes.state.value.kind === "live" && extra.state.value.kind === "live");
+			expect(notes.label.value).toBe(later ? "S1 latest" : "S1 fixed");
+			for (const ref of [extra, control, notes]) ref.release();
+		},
+	);
 
 	it("a rollout started by the published failure recovers the held address with a new start once the failing one settled", async () => {
 		let attempts = 0;

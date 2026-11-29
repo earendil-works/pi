@@ -360,7 +360,9 @@ host.route(Session, {
   sends on the link (the workers component records it in its state, §23); never for a link that closes before its
   handshake.
 - **Failure and re-resolve** (slice 10 R2, owner, 2026-10-30; replaces the per-address backoff): a route has no
-  timer. A rejected `resolve` (reported `resolve_failed`) or a returned link already closed fails the route's holders
+  timer. A rejected `resolve` (reported `resolve_failed`; a `resolve` that throws synchronously is the same rejection,
+  settled in the call that started it: the workers component's resolve of a failed address does that, D176) or a
+  returned link already closed fails the route's holders
   with its error (`failed`, not an endless `loading`); the route resolves again only for a new hold (a reference
   joining a held remote object on such an address, §7, counts as one), on
   `RouteHandle.retry(address)`, or once after the address's link dropped while holds exist (a drop of a healthy link
@@ -3443,9 +3445,10 @@ draining old holder without polling).
   also when the server dropped the link before `ready`. A start a rollout recovers loads that rollout's set, so its
   entry reports that load (D150); a later rollout that finds it before its fork takes its turn at once and decides
   once the start started, from its start message (the start timer bounds the wait); any other start before its fork
-  is not listed, since it has not read its set yet and reads the newest when it forks. A failure while the route's
-  resolve of the address still unwinds (the start that recorded it, or a new hold's resolve the failed address
-  rejected at once) is recovered once that resolve settled, with a new start, never joined (D164). Before `ready` a
+  is not listed, since it has not read its set yet and reads the newest when it forks. A failure whose start still
+  unwinds (published before the route settled that start's rejection) is recovered once that start settled, with a
+  new start, never joined (D164); a new hold's resolve of a failed address throws its failure synchronously, so no
+  rejection of it unwinds for a recovery to land in (D176). Before `ready` a
   starting worker keeps only its start set's digests and failed builds, never the builds' sources.
 
 ### The app kit (`chord/app`; slice 13)
