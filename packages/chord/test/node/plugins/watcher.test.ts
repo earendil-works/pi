@@ -10,7 +10,12 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { type BuiltFacet, discoverPlugins, type PackageResolution } from "../../../src/node/plugins/index.ts";
+import {
+	type BuiltFacet,
+	discoverPlugins,
+	type PackageResolution,
+	type Plugin,
+} from "../../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered } from "../../support.ts";
@@ -207,6 +212,52 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292)", () 
 		watcher.built(script("@test/b", [], { probed: [probe] }), watcher.building());
 		watcher.mark(probe);
 		expect(watcher.value).toMatchObject({ dirty: ["@test/b", "@test/contracts"] });
+		watcher.close();
+	});
+
+	it("never marks a build with a change made before it started, while another build ran (Fable FB4)", async () => {
+		const { root, watcher } = await watched();
+		const contract = join(root, "contracts", "contract.ts");
+		const running = watcher.building();
+		watcher.mark(contract);
+		const later = watcher.snapshot(["@test/d"]);
+		watcher.built(script("@test/d", [contract]), watcher.building());
+		watcher.applied(["@test/d"], later);
+		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["@test/d"]) });
+		watcher.built(undefined, running);
+		watcher.close();
+	});
+
+	it("forgets the packages a facet no longer resolves: a plugin of that name appearing marks nothing (Fable FB1)", async () => {
+		const { watcher } = await watched();
+		watcher.built(script("@test/e", [], { resolved: [{ name: "@x/gone", dir: undefined }] }), watcher.building());
+		watcher.built(script("@test/e", []), watcher.building());
+		const gone: Plugin = {
+			name: "@x/gone",
+			dir: "/far/gone",
+			root: "/far",
+			required: false,
+			layout: "directory",
+			facets: {},
+			dependencies: [],
+			external: [],
+		};
+		expect(watcher.markReaders(new Map(), [gone])).toEqual([]);
+		watcher.close();
+	});
+
+	it("marks a failed build's plugin dirty, a new one's too, and keeps its last successful record", async () => {
+		const { root, watcher } = await watched();
+		const contract = join(root, "contracts", "contract.ts");
+		watcher.built({ kind: "failed", plugin: "@test/f", facet: "worker", errors: ["x"] }, watcher.building());
+		expect(watcher.value).toMatchObject({ dirty: ["@test/f"] });
+		const snapshot = watcher.snapshot(["@test/f"]);
+		watcher.built(script("@test/f", [contract]), watcher.building());
+		watcher.applied(["@test/f"], snapshot);
+		watcher.built({ kind: "failed", plugin: "@test/f", facet: "worker", errors: ["x"] }, watcher.building());
+		watcher.applied(["@test/f"], watcher.snapshot(["@test/f"]));
+		watcher.mark(contract);
+		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b", "@test/contracts", "@test/f"] });
 		watcher.close();
 	});
 

@@ -119,7 +119,7 @@ export class PluginWatcher extends Source {
 	/** The start of each build under way (`building` to `built`), oldest first: changes since the oldest are kept. */
 	readonly #starts: number[] = [];
 	/** The plugin files changed since the oldest build under way started, oldest first, with each change's generation. */
-	readonly #pending: { readonly path: string; readonly generation: number }[] = [];
+	readonly #pending: Change[] = [];
 	#value: JsonValue | undefined;
 	#scheduled = false;
 
@@ -200,17 +200,24 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * The build that started at `since` ended with `built` (`undefined`: it threw): a script's files (inputs, copies,
-	 * probed paths) and resolved packages replace its facet's (a failed build keeps the last successful one's), and a
-	 * change of one of its files since it started dirties its plugin at that change's generation. Once no build is
-	 * under way, the kept changes go.
+	 * The build that started at `since` ended with `built` (`undefined`: it threw, or a newer build of its facet
+	 * started, or its plugin was forgotten): a script's files (inputs, copies, probed paths) and resolved packages
+	 * replace its facet's, and a change of one of its files since it started dirties its plugin at that change's
+	 * generation; a failed build keeps the last successful one's record and marks its plugin dirty. The changes no build
+	 * under way can still need go.
 	 */
 	built(built: BuiltFacet | undefined, since: number): void {
+		// A failed build holds a retry mark until a build succeeds, also a new plugin's first one (D122).
+		if (built?.kind === "failed") {
+			this.#dirty.set(built.plugin, this.#generation++);
+			this.#changed();
+		}
 		if (built?.kind === "script") {
 			const files = this.#record(built);
 			let changed = false;
-			for (const { path, generation } of this.#pending) {
-				if (generation < since || !files.has(path)) continue;
+			for (const change of this.#pending) {
+				const { generation } = change;
+				if (generation < since || !touches(change, files)) continue;
 				if ((this.#dirty.get(built.plugin) ?? 0) < generation) this.#dirty.set(built.plugin, generation);
 				changed = true;
 			}
@@ -460,7 +467,7 @@ export class PluginWatcher extends Source {
 			this.#dirty.set(plugin.name, generation);
 		}
 		for (const { plugin: user, files } of this.#used.values()) if (files.has(path)) this.#dirty.set(user, generation);
-		if (this.#starts.length > 0) this.#pending.push({ path, generation });
+		if (this.#starts.length > 0) this.#pending.push({ kind: "file", path, generation });
 	}
 
 	/** Drops facet `key`'s record of what it used, and its entries in the package index. */
@@ -623,11 +630,32 @@ export class PluginWatcher extends Source {
 		const name = basename(path);
 		if (!IGNORED.has(name)) {
 			if (isDirectory(path)) {
-				if (this.#watchers.has(path) && this.#replaced(path)) this.#unwatchDirs(path);
+				if (this.#watchers.has(path) && this.#replaced(path)) {
+					this.#unwatchDirs(path);
+					this.#markBeneath(path);
+				}
 				this.#watchDirs(path);
-			} else if (this.#watchers.has(path)) this.#unwatchDirs(path);
+			} else if (this.#watchers.has(path)) {
+				this.#unwatchDirs(path);
+				this.#markBeneath(path);
+			}
 		}
 		this.mark(path);
+	}
+
+	/**
+	 * The watched directory at `path` was removed or replaced (moved aside, another moved in): every file beneath it
+	 * may be another now, so every facet that used one is dirty, and so is a build under way that will say it did. Only
+	 * for a directory's own event: an ordinary file write matches its path alone.
+	 */
+	#markBeneath(path: string): void {
+		if (ignored(path)) return;
+		const generation = this.#generation++;
+		const change: Change = { kind: "beneath", path, generation };
+		for (const { plugin, files } of this.#used.values())
+			if (touches(change, files)) this.#dirty.set(plugin, generation);
+		if (this.#starts.length > 0) this.#pending.push(change);
+		this.#changed();
 	}
 
 	/** Stops watching `dir` and the directories under it (it was removed, or its tree is not watched any more). */
@@ -667,6 +695,14 @@ type Used = {
 	/** The directory of the loaded plugin each package resolved by the shared rule took, by name (`undefined`: none). */
 	readonly resolved: ReadonlyMap<string, string | undefined>;
 };
+
+/** A change of a plugin file at `path`, or of everything beneath the directory at `path`, at `generation`. */
+type Change = { readonly kind: "file" | "beneath"; readonly path: string; readonly generation: number };
+
+/** Whether `change` concerns one of `files`. */
+function touches(change: Change, files: ReadonlySet<string>): boolean {
+	return change.kind === "file" ? files.has(change.path) : readsIn(files, [change.path]);
+}
 
 /** Whether one of `files` lies in one of `dirs`. */
 function readsIn(files: ReadonlySet<string>, dirs: readonly string[]): boolean {

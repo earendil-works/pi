@@ -55,9 +55,8 @@ export type DiscoveryOptions = { readonly kinds: readonly string[] };
  * Lists every root: its packages' plugins (by their manifests or by convention) and its single-file plugins. Reported,
  * not plugins: a directory without any `package.json`, an invalid one, name or manifest, two files of one facet kind,
  * a name an earlier root (or an earlier entry of the same root) has already, a plugin inside or around an earlier
- * one's directory (or files); a single-file plugin named like a directory plugin of its root loses to it; a required root that does not
- * exist. A missing root that is not required
- * is empty. Plugins sorted by name.
+ * one's directory (or files); a single-file plugin named like a directory plugin of its root loses to it; a required
+ * root that does not exist. A missing root that is not required is empty. Plugins sorted by name.
  */
 export async function discoverPlugins(
 	roots: readonly PluginRoot[],

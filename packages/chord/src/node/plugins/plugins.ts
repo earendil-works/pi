@@ -182,6 +182,14 @@ class PluginsComponent implements Plugins {
 	#discovered = false;
 	/** The latest build of every (plugin, kind) built so far, by `plugin\u0000kind`. */
 	readonly #built = new Map<string, BuiltFacet>();
+	/**
+	 * The latest build started of every (plugin, kind), by `plugin\u0000kind`: only it publishes what it built (the
+	 * cache above, the watcher's record), so a late, older build never replaces a newer one's or revives a facet
+	 * discovery forgot (D122).
+	 */
+	readonly #latest = new Map<string, number>();
+	/** The number the next build started takes. */
+	#builds = 0;
 	/** The current set of each kind used so far, by plugin name. */
 	readonly #current = new Map<string, Map<string, PluginScript>>();
 	/** Each kind's first set while it is made: every first use meanwhile waits for the same builds. */
@@ -380,10 +388,15 @@ class PluginsComponent implements Plugins {
 			context,
 		);
 		this.#discovered = true;
-		// A plugin no longer discovered loses its builds: a name added again is built anew, never served an old build.
-		for (const key of this.#built.keys()) {
-			const name = key.slice(0, key.indexOf("\u0000"));
-			if (!this.#discovery.plugins.some((plugin) => plugin.name === name)) this.#built.delete(key);
+		// A plugin no longer discovered loses its builds, those under way too: a name added again is built anew, never
+		// served an old build.
+		const names = new Set(this.#discovery.plugins.map(({ name }) => name));
+		for (const keys of [this.#built.keys(), this.#latest.keys()]) {
+			for (const key of keys) {
+				if (names.has(key.slice(0, key.indexOf("\u0000")))) continue;
+				this.#built.delete(key);
+				this.#latest.delete(key);
+			}
 		}
 		this.#watcher.know(this.#discovery, seen);
 	}
@@ -428,7 +441,11 @@ class PluginsComponent implements Plugins {
 		return set;
 	}
 
-	/** Builds `plugin`'s facet of `kind` and keeps it as the latest; the watcher learns what it read. */
+	/**
+	 * Builds `plugin`'s facet of `kind`. While it is the latest build started of that facet (D122), it is kept as the
+	 * latest and the watcher learns what it used; built against a discovery that changed meanwhile, it is marked dirty
+	 * when a package it resolved now resolves elsewhere. A superseded or forgotten build only returns its result.
+	 */
 	async #buildOne(plugin: Plugin, kind: string, context: Context): Promise<BuiltFacet> {
 		const { kinds, publicPath, api, shared } = this.#options;
 		// Discovery finds facet files of the app's kinds only.
@@ -442,14 +459,24 @@ class PluginsComponent implements Plugins {
 			...(publicPath === undefined ? {} : { publicPath }),
 			...(shared === undefined ? {} : { shared }),
 		} as const;
+		const key = `${plugin.name}\u0000${kind}`;
+		const build = ++this.#builds;
+		this.#latest.set(key, build);
+		const discovery = this.#discovery;
 		const since = this.#watcher.building();
 		let built: BuiltFacet | undefined;
 		try {
 			built = await buildFacet(plugin, kind, options, context);
 		} finally {
-			this.#watcher.built(built, since);
+			const latest = this.#latest.get(key) === build;
+			this.#watcher.built(latest ? built : undefined, since);
+			if (latest && built !== undefined) this.#built.set(key, built);
 		}
-		this.#built.set(`${plugin.name}\u0000${kind}`, built);
+		if (this.#latest.get(key) === build && discovery !== this.#discovery) {
+			// A discovery ran while it built: what it resolved may be stale already (a plugin appeared over its package).
+			const before = new Map(discovery.plugins.map((each) => [each.name, each]));
+			this.#watcher.markReaders(before, this.#discovery.plugins);
+		}
 		return built;
 	}
 }

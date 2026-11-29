@@ -553,7 +553,7 @@ class ImportRules {
 	#sharedImport(specifier: string, name: string): Resolution | undefined {
 		if (this.#shared.length === 0) return undefined;
 		const entry = specifier.slice(name.length + 1);
-		const plugin = this.#loaded(name);
+		const plugin = this.#resolvePlugin(name);
 		if (plugin === undefined) {
 			const installed = this.#own.dependencies.includes(name) || this.#own.external.includes(name);
 			if (!this.#shared.includes(entry) || installed) return undefined;
@@ -573,19 +573,18 @@ class ImportRules {
 	 */
 	#copiedImport(specifier: string, from: Plugin): Resolution {
 		const name = packageName(specifier);
-		if (!this.#shared.includes(specifier.slice(name.length + 1))) {
-			return { kind: "error", text: `"${specifier}": ${this.#copiedRule(from)}` };
-		}
-		const plugin = this.#loaded(name);
+		const entry = specifier.slice(name.length + 1);
+		if (!this.#shared.includes(entry)) return { kind: "error", text: `"${specifier}": ${this.#copiedRule(from)}` };
+		const plugin = this.#resolvePlugin(name);
 		if (plugin === undefined) return { kind: "error", text: `"${specifier}": no plugin "${name}" is loaded` };
-		return { kind: "shared", plugin, entry: specifier.slice(name.length + 1) };
+		return { kind: "shared", plugin, entry };
 	}
 
 	/**
 	 * The loaded directory plugin named `name` (this one included), recorded as what the build's import of that
 	 * package resolved to: if it later resolves to another plugin or none, the build is stale.
 	 */
-	#loaded(name: string): Plugin | undefined {
+	#resolvePlugin(name: string): Plugin | undefined {
 		const plugin = this.#own.name === name ? this.#own : this.#others.find((each) => each.name === name);
 		this.#resolved.set(name, plugin?.dir);
 		return plugin;
