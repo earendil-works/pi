@@ -79,8 +79,8 @@ type Mount = {
 };
 
 /**
- * Where an observer's release finds its observer: none until it is registered (a release before that drops
- * nothing).
+ * Where an observer's release finds its observer: none until it is registered;
+ * a release before that drops nothing.
  */
 type ObserverSlot = { observer: Observer<TaskGraph> | undefined };
 
@@ -130,8 +130,9 @@ export class TaskGraphView {
 	 * governs only the attachment.
 	 */
 	async observe(observer: Observer<TaskGraph>, context: Context): Promise<Observation<TaskGraph>> {
-		// The first revision comes back from `#attach`, never captured here: every closure made in this scope (the guard's
-		// report, `create`) keeps the scope for the observer's life, and with it a captured revision (ERNDL-1289).
+		// The first revision comes back from `#attach`, never captured here: a closure made in this scope keeps the scope,
+		// and with it a captured revision, for as long as it is kept: the guard's report for the observer's life (and
+		// `create`, were anything to keep it) (ERNDL-1289).
 		const attached = await this.#attach(
 			(_value, release) => guardObserver(observer, release, (error) => this.#session.report(error)),
 			context,

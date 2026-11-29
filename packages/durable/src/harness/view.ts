@@ -98,8 +98,8 @@ type Windowed = {
 };
 
 /**
- * Where an observer's release finds its `Windowed`: none until it is registered (a release before that drops
- * nothing).
+ * Where an observer's release finds its `Windowed`: none until it is registered;
+ * a release before that drops nothing.
  */
 type WindowSlot = { windowed: Windowed | undefined };
 
@@ -188,8 +188,9 @@ export class ConversationViews {
 		context: Context,
 		window?: ConversationWindow,
 	): Promise<Observation<ConversationView>> {
-		// The first revision comes back from `attach`, never captured here: every closure made in this scope (the guard's
-		// report, `create`) keeps the scope for the observer's life, and with it a captured revision (ERNDL-1289).
+		// The first revision comes back from `attach`, never captured here: a closure made in this scope keeps the scope,
+		// and with it a captured revision, for as long as it is kept: the guard's report for the observer's life (and
+		// `create`, were anything to keep it) (ERNDL-1289).
 		const attached = await this.attach(
 			id,
 			window,
@@ -230,7 +231,7 @@ export class ConversationViews {
 	 * publication and nothing earlier. `release` drops it, and the mount with its last observer. Resolves with the
 	 * observer, its release as `detach`, and that first revision, which the mount stops keeping at the next one. The
 	 * mount is looked up after the window's read: one its last observer let go of meanwhile missed the publications
-	 * since, so it is hydrated again rather than put back stale.
+	 * since, so it is hydrated again rather than put back stale. An absent conversation is rejected before the read.
 	 */
 	async attach<O extends ViewObserver>(
 		id: ConversationId,
@@ -240,9 +241,12 @@ export class ConversationViews {
 	): Promise<{ observer: O; detach: () => void; value: ConversationView }> {
 		const bounds = resolveWindow(window);
 		return this.#session.readOnLine(async (storage) => {
+			// The record never changes: a mount's, else the stored one (the read `#build` made before), absent rejected first.
+			const conversation = this.#mounts.get(id)?.conversation ?? (await storage.conversation(id, context));
+			if (conversation === undefined) throw new Error(`Conversation ${id} does not exist`);
 			const { entries, before } = await loadWindow(storage, id, bounds, context);
 			// No await between this lookup and the registration below: a mount found here is the one publications advance.
-			const mount = this.#mounts.get(id) ?? (await this.#build(storage, id, context));
+			const mount = this.#mounts.get(id) ?? (await this.#build(conversation, context));
 			const value = view(mount.conversation, entries, before, mount.docs);
 			const slot: WindowSlot = { windowed: undefined };
 			const detach = this.#release(id, mount, slot);
@@ -269,14 +273,12 @@ export class ConversationViews {
 		};
 	}
 
-	/** Hydrate a mount on the line, through the line's `storage`. */
-	async #build(storage: Storage, id: ConversationId, context: Context): Promise<Mount> {
-		const conversation = await storage.conversation(id, context);
-		if (conversation === undefined) throw new Error(`Conversation ${id} does not exist`);
+	/** Hydrate a mount of `conversation` on the line: its documents, read through the line. */
+	async #build(conversation: ConversationRecord, context: Context): Promise<Mount> {
 		const docs: Record<string, JsonObject> = {};
 		const incarnations = new Map<string, { id: DocumentId; version: number }>();
 		for (const token of MOUNTED) {
-			const loaded = await this.#session.conversationDocumentOnLine(token, id, context);
+			const loaded = await this.#session.conversationDocumentOnLine(token, conversation.id, context);
 			if (loaded === undefined) continue;
 			docs[token.definition.kind] = loaded.value;
 			incarnations.set(token.definition.kind, { id: loaded.record.id, version: loaded.version });

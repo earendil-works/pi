@@ -900,7 +900,8 @@ describe("the follower across stand-in harnesses (Opus, round 1 of the follower)
 
 	const marker = (value: unknown) => (value as { marker?: string } | null)?.marker;
 
-	// ERNDL-1289 round 1 (Astra M2): the first observation's view stayed in the follower while it waited for a next harness.
+	// ERNDL-1289 round 1 (Astra M2): the first observation's view stayed in the follower while it waited for a next
+	// harness.
 	it("keeps no first view of a harness withdrawn while it attached, while it waits for the next", async () => {
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();

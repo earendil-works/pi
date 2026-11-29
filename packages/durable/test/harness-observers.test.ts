@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import type { WatchCall } from "@earendil-works/chord/watch";
 import {
+	type ConversationId,
 	type ConversationView,
 	defineDoc,
 	defineExtension,
@@ -16,7 +17,9 @@ import {
 } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import type { SessionImpl } from "../src/session/session.ts";
+import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
 import { ControlledStorage, context, flush, onValue } from "./session-support.ts";
+import { openStoreStorage } from "./store-storage-support.ts";
 import { completed, deferred, eventually, openTasks, settled } from "./task-support.ts";
 
 type Step = { phase: "run" };
@@ -342,8 +345,29 @@ describe("observeConversation and observeTaskGraph", () => {
 });
 
 // ERNDL-1289 round 1 (Astra M1): a reader that reused a mount put it back after its last observer let it go, though
-// it missed the publications since.
+// it missed the publications since; round 2: an absent conversation keeps its rejection.
 describe("a mount at an observer's attachment", () => {
+	const storages = {
+		memory: async () => new MemoryStorage(),
+		sqlite: () => openNodeSqliteStorage(":memory:"),
+		store: () => openStoreStorage(":memory:"),
+	};
+	for (const [name, open] of Object.entries(storages)) {
+		it(`is never made for an absent conversation, which rejects as before (${name})`, async () => {
+			const { harness } = await openTasks(await open(), []);
+			const rejected = await harness
+				.observeConversation(12345 as ConversationId, { advance() {}, end() {} }, context)
+				.then(
+					() => undefined,
+					(error: Error) => error,
+				);
+			// The Session stays usable.
+			await harness.root(context);
+			await harness.close(context);
+			expect([rejected?.name, rejected?.message]).toEqual(["Error", "Conversation 12345 does not exist"]);
+		});
+	}
+
 	it("is hydrated again when its last observer leaves while a new one reads its window", async () => {
 		const storage = new ControlledStorage();
 		const { harness } = await openTasks(storage, []);
