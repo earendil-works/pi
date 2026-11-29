@@ -25,7 +25,7 @@ import { host } from "../../src/store/host-column.ts";
 import { OpenQuery } from "../../src/store/open-query.ts";
 import { type Query, query } from "../../src/store/query.ts";
 import type { ReadRun } from "../../src/store/read.ts";
-import { type Range, ReadPlan, type ShapeSlot, type StoredRead } from "../../src/store/read-plan.ts";
+import { PAIRED_ROWS, type Range, ReadPlan, type ShapeSlot, type StoredRead } from "../../src/store/read-plan.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -342,6 +342,21 @@ describe("uses and the probe", () => {
 		);
 		const use = visiblePlan.uses.find(({ role }) => role === "exists")!;
 		expect([use.pairedBy, use.pairs, use.keyed, use.stable]).toEqual([["session"], ["id"], true, true]);
+	});
+
+	// D61: a window's keyed lookup bound its `LIMIT ?`, which SQLite ran about 10 µs slower per lookup than a limit in
+	// the text (slice-14's touch: 0.032 against 0.005 ms a lookup), and ordered rows the window places itself.
+	it("pairs a written row by one keyed lookup with its limit in the text and no order", async () => {
+		const tables = await seeded();
+		const q = query(Sessions)
+			.where((s) => eq(s.app, "club"))
+			.orderBy((s) => s.lastTouch, "desc");
+		const plan = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads);
+		const paired = plan.paired({ through: [10, "s1"] }, ["id"], ["s1"]);
+		expect(paired.sql).toMatch(new RegExp(`t\\."id" = \\? LIMIT ${PAIRED_ROWS}$`));
+		expect(paired.sql).not.toMatch(/ORDER BY/);
+		expect(paired.params).toEqual(["club", 10, "s1", "s1"]);
+		expect(await explained(paired)).toMatch(/^SEARCH t USING PRIMARY KEY \(id=\?\)/);
 	});
 
 	it("has no keyed probe where the own table has no index for the match", async () => {

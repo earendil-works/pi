@@ -7,7 +7,7 @@ import { type Context, withAbortSignal } from "../context/index.ts";
 import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts";
 import type { ReadRun } from "../store/read.ts";
 import type { Position, StoredRead } from "../store/read-plan.ts";
-import type { WindowFrom } from "../store/window.ts";
+import type { WindowChange, WindowFrom, WindowOutcome } from "../store/window.ts";
 import type { ReadKey } from "./list-requests.ts";
 import type { NamedTarget } from "./named-query.ts";
 
@@ -36,6 +36,8 @@ export class ListWindow {
 	readonly #loads: Context;
 	#read: OpenRead | undefined;
 	#rows: readonly StoredRead[] | undefined;
+	/** How its last run's rows came from the rows before: whole, or the rows before changed by splices. */
+	#change: WindowChange | undefined;
 	#end: Position | undefined;
 	#failure: { readonly error: unknown } | undefined;
 	/** Set while a load runs (`#load`): a request or an adoption meanwhile loads again after it, not beside it. */
@@ -99,6 +101,11 @@ export class ListWindow {
 		return this.#rows ?? NO_ROWS;
 	}
 
+	/** How its last good run's rows came from the rows before it (`undefined` before its first). */
+	get change(): WindowChange | undefined {
+		return this.#change;
+	}
+
 	/** Opens the window `from` a first page or a kept end, and resolves once its load settled. */
 	async open(from: WindowFrom): Promise<void> {
 		const sink = { adopt: (run: ReadRun): void => this.#adopt(run) };
@@ -141,19 +148,17 @@ export class ListWindow {
 	}
 
 	#adopt(run: ReadRun): void {
-		if (run.kind === "rows") {
-			this.#rows = run.result.rows;
-			// A window's run says where it ends.
-			this.#end = run.result.kept.window?.end;
+		// A window's read runs to window runs and failures (`store/window.ts`).
+		const outcome = run as WindowOutcome;
+		if (outcome.kind === "window") {
+			this.#rows = outcome.rows;
+			this.#change = outcome.change;
+			this.#end = outcome.state.end;
 			this.#failure = undefined;
-		} else {
-			// A window's run is rows or a failure: a count is another read's.
-			this.#failure = { error: (run as Extract<ReadRun, { readonly kind: "failed" }>).error };
-			this.#read?.forget();
-		}
+		} else this.#failure = { error: outcome.error };
 		this.#owner.adopted();
 		// A request asked while this run read (a `more` asked of a window still opening): loaded after it.
-		if (run.kind === "rows" && this.#read?.asked === true) void this.#load();
+		if (outcome.kind === "window" && this.#read?.asked === true) void this.#load();
 	}
 }
 

@@ -1,17 +1,18 @@
-// A list's window (`window.ts`; decision "A list is its query's rows through one end"): how a step's writes are
-// followed. The written rows leave and the rows read again enter in one pass over the window, however many rows one
-// transaction wrote.
+// A list's window (`window.ts`; decisions "A list is its query's rows through one end", D61): how a step's writes are
+// followed. Only the written rows and the rows they pair with are read and visited: the rows they change are found by
+// key, their places by a binary search, and the run's row array is one copy that reads no row.
 
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, str } from "../../src/contracts/index.ts";
 import { query } from "../../src/store/query.ts";
-import type { ReadResult } from "../../src/store/read.ts";
 import { ReadPlan, type StoredRead } from "../../src/store/read-plan.ts";
 import type { Change } from "../../src/store/skip.ts";
+import type { Step } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
-import { followWindow } from "../../src/store/window.ts";
+import { Window, type WindowState } from "../../src/store/window.ts";
+import { WindowRows } from "../../src/store/window-rows.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { memoryStore } from "../support.ts";
 
@@ -27,77 +28,116 @@ afterEach(async () => {
 	store = undefined;
 });
 
-describe("following a step's writes", () => {
-	// Round 2 (Astra 6): each deleted row filtered every row of the window: 8.4 million row visits for 4,096 deletes.
-	it("a transaction deleting every row of a long window visits each row a bounded number of times", async () => {
-		store = await memoryStore();
-		const plan = new ReadPlan(
-			query(Rows).orderBy((r) => r.touched, "desc"),
-			"app.rows:rows",
-			{},
-			"rows",
-			store.reads,
-		);
-		const count = 4096;
-		let visits = 0;
-		const ids = Array.from({ length: count }, (_, at) => count - at);
-		const rows: StoredRead[] = ids.map((id) => ({
+/** A plan of the rows newest first. */
+async function newestFirst(): Promise<ReadPlan> {
+	store = await memoryStore();
+	return new ReadPlan(
+		query(Rows).orderBy((r) => r.touched, "desc"),
+		"app.rows:rows",
+		{},
+		"rows",
+		store.reads,
+	);
+}
+
+/** Rows `count` down to 1, each counting the reads of its columns in `visits`. */
+function counted(count: number, visits: { n: number }): StoredRead[] {
+	return Array.from({ length: count }, (_, at) => {
+		const id = count - at;
+		return {
 			get id() {
-				visits++;
+				visits.n++;
 				return id;
 			},
-			touched: id,
-		}));
-		const latest: ReadResult = {
-			rows,
-			more: false,
-			kept: { kind: "rows", keys: new Set(ids), paired: new Map(), past: undefined },
-			ids: undefined,
+			get touched() {
+				visits.n++;
+				return id;
+			},
 		};
-		const changes: Change[] = ids.map((id) => ({
+	});
+}
+
+/** A window that adopted `rows`, standing at `state`. */
+function adopted(plan: ReadPlan, rows: readonly StoredRead[], state: WindowState): Window {
+	const filing = { refile() {}, keysChanged() {} };
+	const window = new Window(plan, { kind: "window", first: 50, from: { kind: "first", asked: 0 } }, filing);
+	window.adopt({ kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows) } });
+	return window;
+}
+
+/** A commit step whose keyed reads return `read` (a step of its own backend transaction). */
+function stepReading(read: readonly StoredRead[]): Step {
+	return { executor: {}, all: async () => read, get: async () => undefined } as unknown as Step;
+}
+
+const metrics = chordMetrics(context.telemetry.metrics);
+
+describe("following a step's writes", () => {
+	// D61: a write in front of a list of 10,000 loaded rows decoded, rebuilt and diffed every row.
+	it("a row put in front of a long window visits only the rows its place's binary search compares", async () => {
+		const plan = await newestFirst();
+		const visits = { n: 0 };
+		const window = adopted(plan, counted(10_000, visits), { end: [1, 1], mores: 0 });
+		visits.n = 0;
+		const put: Change[] = [{ table: "app.rows:rows", kind: "put", key: { id: 20_000 }, assigned: undefined }];
+		const run = await window.follow(put, stepReading([{ id: 20_000, group: "a", touched: 20_000 }]), metrics);
+		if (run === "run" || run === undefined) throw new Error("expected a spliced run");
+		expect(run.rows.length).toBe(10_001);
+		expect(run.change.kind === "spliced" && run.change.splices.map(({ at }) => at)).toEqual([0]);
+		// About log2(10,000) comparisons, each reading the stored row's order columns.
+		expect(visits.n).toBeLessThanOrEqual(2 * 2 * 15);
+	});
+
+	// Round 2 (Astra 6): each deleted row filtered every row of the window: 8.4 million row visits for 4,096 deletes.
+	it("a transaction deleting every row of a long window visits each row a logarithmic number of times", async () => {
+		const plan = await newestFirst();
+		const count = 4096;
+		const visits = { n: 0 };
+		const window = adopted(plan, counted(count, visits), { end: undefined, mores: 0 });
+		visits.n = 0;
+		const changes: Change[] = Array.from({ length: count }, (_, at) => ({
 			table: "app.rows:rows",
 			kind: "delete",
-			key: { id },
+			key: { id: at + 1 },
 			assigned: undefined,
 		}));
-		const step = { all: async () => [], get: async () => undefined };
-		const metrics = chordMetrics(context.telemetry.metrics);
-		const run = await followWindow(plan, changes, latest, { end: undefined, mores: 0 }, step, metrics);
+		const run = await window.follow(changes, stepReading([]), metrics);
 		expect(run !== "run" && run?.rows.length).toBe(0);
-		expect(visits).toBeLessThanOrEqual(4 * count);
+		expect(visits.n).toBeLessThanOrEqual(2 * 2 * 13 * count);
 	});
 
 	// Round 3 (Fable): the one pass ran also for a written row the window does not hold and that does not enter it,
 	// building every row's key: a write beside a window of 2,000 rows cost 1.2 ms where it had cost 0.4.
 	it("a write the window does not hold and that does not enter it visits no row", async () => {
-		store = await memoryStore();
-		const plan = new ReadPlan(
-			query(Rows).orderBy((r) => r.touched, "desc"),
-			"app.rows:rows",
-			{},
-			"rows",
-			store.reads,
-		);
-		let visits = 0;
-		const ids = Array.from({ length: 1000 }, (_, at) => 1000 - at);
-		const rows: StoredRead[] = ids.map((id) => ({
-			get id() {
-				visits++;
-				return id;
-			},
-			touched: id,
-		}));
-		const latest: ReadResult = {
-			rows,
-			more: true,
-			kept: { kind: "rows", keys: new Set(ids), paired: new Map(), past: undefined },
-			ids: undefined,
-		};
+		const plan = await newestFirst();
+		const visits = { n: 0 };
+		const window = adopted(plan, counted(1000, visits), { end: [1, 1], mores: 0 });
+		visits.n = 0;
 		// A row put behind the window's end: its keyed read through the end returns nothing.
 		const changes: Change[] = [{ table: "app.rows:rows", kind: "put", key: { id: 5000 }, assigned: undefined }];
-		const step = { all: async () => [], get: async () => undefined };
-		const metrics = chordMetrics(context.telemetry.metrics);
-		const run = await followWindow(plan, changes, latest, { end: [1, 1], mores: 0 }, step, metrics);
-		expect([run, visits]).toEqual([undefined, 0]);
+		const run = await window.follow(changes, stepReading([]), metrics);
+		expect([run, visits.n]).toEqual([undefined, 0]);
+	});
+
+	it("a row read again replaces the row of its key where it now stands, and the adopted rows change by key", async () => {
+		const plan = await newestFirst();
+		const rows = [3, 2, 1].map((id) => ({ id, group: "a", touched: id }));
+		const window = adopted(plan, rows, { end: undefined, mores: 0 });
+		const moved = { id: 1, group: "a", touched: 9 };
+		const edit: Change[] = [{ table: "app.rows:rows", kind: "update", key: { id: 1 }, assigned: ["touched"] }];
+		const run = await window.follow(edit, stepReading([moved]), metrics);
+		if (run === "run" || run === undefined) throw new Error("expected a spliced run");
+		expect(run.rows.map((row) => row.id)).toEqual([1, 3, 2]);
+		expect(run.change.kind === "spliced" && run.change.splices).toEqual([
+			{ at: 0, removed: [], inserted: [moved] },
+			{ at: 2, removed: [rows[2]], inserted: [] },
+		]);
+		window.adopt(run);
+		const second = await window.follow(edit, stepReading([{ ...moved, touched: 10 }]), metrics);
+		if (second === "run" || second === undefined) throw new Error("expected a spliced run");
+		// Found by key in the adopted rows: the row it replaces is the moved one, at the front.
+		expect(second.change.kind === "spliced" && second.change.splices.map(({ at, removed }) => [at, removed])).toEqual(
+			[[0, [moved]]],
+		);
 	});
 });

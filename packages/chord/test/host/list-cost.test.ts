@@ -1,15 +1,17 @@
 // Counted work of one list per commit (decision "A list is its query's rows through one end", ERNDL-1177): query
 // runs, probes (a window's keyed lookups count as probes) and rows read, through the write's context. A write costs
-// what it wrote, never the list's length: no run, at most one keyed lookup and one row per written row.
+// what it wrote, never the list's length: no run, at most one keyed lookup and one row per written row. And what the
+// list makes of it (D61): only the rows it changed are decoded, and its frame is their splices, not a diff.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, bool, int, local, method, obj, queries, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
+import { DecodedRows } from "../../src/store/decoded-rows.ts";
 import { eq } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
 import { defineTable } from "../../src/store/table.ts";
-import { flushed, memoryStore, metered } from "../support.ts";
+import { flushed, framesOf, memoryStore, metered } from "../support.ts";
 
 const Rows = defineTable("rows", {
 	version: 1,
@@ -195,4 +197,64 @@ describe("counted work per commit", () => {
 			await store.close(context);
 		});
 	}
+});
+
+describe("the frame of a followed commit", () => {
+	// D61: each commit decoded every loaded row again and diffed the whole value (1,000 rows per frame).
+	it("decodes only the rows it put in and sends their splices, at 1,000 loaded rows", async () => {
+		const { store, host, rows, screen } = await hosted(50, 1200);
+		for (let n = 0; n < 19; n++) await screen.more(context);
+		const frames = framesOf(await screen.list.watch(context));
+		await flushed();
+		const [whole, spliced] = [DecodedRows.prototype.decode, DecodedRows.prototype.spliced];
+		const calls = { whole: 0, spliced: 0 };
+		DecodedRows.prototype.decode = function (this: DecodedRows, ...args) {
+			calls.whole++;
+			return whole.apply(this, args);
+		};
+		DecodedRows.prototype.spliced = function (this: DecodedRows, ...args) {
+			calls.spliced++;
+			return spliced.apply(this, args);
+		};
+		try {
+			const at = (n: number) => screen.list.value.rows[n]!;
+			const writes: [string, () => Promise<unknown>, (row: { id: number }) => unknown][] = [
+				[
+					"added in front",
+					() => rows.put([{ id: 5000, group: "a", touched: 5000 }], context),
+					() => [["p", ["rows"], 0, 0, [{ id: 5000, touched: 5000, title: "" }]]],
+				],
+				[
+					"renamed where it stands",
+					() => rows.rename({ id: at(500).id, title: "new" }, context),
+					() => [["a", ["rows", 500, "title"], "new"]],
+				],
+				[
+					"touched to the top",
+					() => rows.touch({ id: at(500).id, at: 6000 }, context),
+					(row) => [
+						["p", ["rows"], 0, 0, [{ ...row, touched: 6000 }]],
+						["p", ["rows"], 501, 1, []],
+					],
+				],
+				["deleted", () => rows.drop(at(500).id, context), () => [["p", ["rows"], 500, 1, []]]],
+			];
+			for (const [what, write, expected] of writes) {
+				const row = at(500);
+				frames.length = 0;
+				[calls.whole, calls.spliced] = [0, 0];
+				await write();
+				await flushed();
+				expect([what, frames.map(([, ops]) => ops), calls]).toEqual([
+					what,
+					[expected(row)],
+					{ whole: 0, spliced: 1 },
+				]);
+			}
+		} finally {
+			[DecodedRows.prototype.decode, DecodedRows.prototype.spliced] = [whole, spliced];
+		}
+		await host.close(context);
+		await store.close(context);
+	});
 });

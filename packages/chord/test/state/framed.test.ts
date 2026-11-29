@@ -1,10 +1,10 @@
 // Tests of framed sources (design §11): one frame per batch however often the batch set the source, of the state the
-// batch left, diffed from the value its watches had before the batch; failures and recoveries within one batch; its
-// dependents marked by every change; nothing listed while unwatched.
+// batch left, diffed from the value its watches had before the batch, or made of the ops its changes said (`update`);
+// failures and recoveries within one batch; its dependents marked by every change; nothing listed while unwatched.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { applyImmutable } from "../../src/delta/index.ts";
+import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch, Derive, type FramedOwner, FramedSource, type Subscriber } from "../../src/state/internal.ts";
 import type { WatchCall } from "../../src/watch.ts";
@@ -16,6 +16,10 @@ class Fed extends FramedSource {
 
 	put(value: JsonValue): void {
 		this.set(value);
+	}
+
+	change(value: JsonValue, ops: readonly Op[]): void {
+		this.update(value, ops);
 	}
 
 	fail(error: unknown): void {
@@ -233,5 +237,55 @@ describe("sources handed the same values (a shared read's subscribers)", () => {
 		await expectCollected(later);
 		expect(held).toEqual({ step: 0 });
 		expect(batch.diffs.size).toBe(0);
+	});
+});
+
+describe("a framed source changed with its ops (D61)", () => {
+	const opsOf = (call: WatchCall<JsonValue> | undefined) => (call?.kind === "value" ? call.ops : undefined);
+
+	it("sends the ops its changes said, every change of the batch in order, and diffs nothing", () => {
+		const before = { rows: [1, 2], more: true };
+		const { source, batch, calls, subscribe } = fed(before);
+		subscribe();
+		// Ops that are not what a diff makes: the frame is what the changes said.
+		batch.commit(() => {
+			source.change({ rows: [0, 1, 2], more: true }, [["p", ["rows"], 0, 0, [0]]]);
+			source.change({ rows: [0, 1], more: false }, [
+				["p", ["rows"], 2, 1, []],
+				["s", ["more"], false],
+			]);
+		}, context);
+		expect(calls).toHaveLength(1);
+		const [call] = calls;
+		if (call?.kind !== "value") throw new Error("no value call");
+		expect(call.ops).toEqual([
+			["p", ["rows"], 0, 0, [0]],
+			["p", ["rows"], 2, 1, []],
+			["s", ["more"], false],
+		]);
+		expect(applyImmutable(before, call.ops)).toEqual(call.value);
+	});
+
+	it("diffs the batch when a whole value was set in it, and replaces whole after a failure", () => {
+		const { source, batch, calls, subscribe } = fed({ rows: [1] });
+		subscribe();
+		batch.commit(() => {
+			source.change({ rows: [1, 2] }, [["p", ["rows"], 1, 0, [2]]]);
+			source.put({ rows: [3] });
+			source.change({ rows: [3, 4] }, [["p", ["rows"], 1, 0, [4]]]);
+		}, context);
+		expect(calls[0]).toMatchObject({ kind: "value", value: { rows: [3, 4] } });
+		expect(applyImmutable({ rows: [1] }, opsOf(calls[0])!)).toEqual({ rows: [3, 4] });
+		batch.commit(() => source.fail(new Error("broken")), context);
+		batch.commit(() => source.change({ rows: [3, 4, 5] }, [["p", ["rows"], 2, 0, [5]]]), context);
+		expect(calls.at(-1)).toMatchObject({ kind: "value", ops: [["r", { rows: [3, 4, 5] }]] });
+	});
+
+	it("keeps no ops while unwatched", () => {
+		const { source, batch, calls, subscribe } = fed({ rows: [1] });
+		batch.commit(() => source.change({ rows: [1, 2] }, [["p", ["rows"], 1, 0, [2]]]), context);
+		subscribe();
+		batch.commit(() => source.change({ rows: [1, 2, 3] }, [["p", ["rows"], 2, 0, [3]]]), context);
+		expect(calls.map(opsOf)).toEqual([[["p", ["rows"], 2, 0, [3]]]]);
 	});
 });

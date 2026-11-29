@@ -391,6 +391,7 @@ export function commit(
 export function shown(run: ReadRun | undefined): unknown {
 	if (run === undefined) return "no run";
 	if (run.kind === "rows") return { rows: run.result.rows, more: run.result.more };
+	if (run.kind === "window") return { rows: run.rows, more: run.state.end !== undefined };
 	return run.kind === "count" ? run.count : `failed: ${String(run.error)}`;
 }
 

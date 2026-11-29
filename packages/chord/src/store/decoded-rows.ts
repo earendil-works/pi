@@ -7,9 +7,10 @@ import type { JsonValue } from "../json.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
 import { identity, type StoredRead } from "./read-plan.ts";
 import type { LiveTarget } from "./shared-read.ts";
+import type { WindowSplice } from "./window-rows.ts";
 
-/** No rows decoded yet: the shared empty map. */
-const NO_ROWS: ReadonlyMap<unknown, Entry> = new Map();
+/** No rows decoded yet: the shared empty map, never changed. */
+const NO_ROWS: Map<unknown, Entry> = new Map();
 
 /**
  * The decoded rows of a live source's last value, by key: a row whose stored columns are all the same in the next
@@ -24,7 +25,7 @@ export class DecodedRows {
 	 */
 	readonly #keeps: "values" | "rows";
 	/** By key (`identity`); the one entry itself after a run of one row (a map of one costs 184 B), its key `#oneId`. */
-	#byKey: ReadonlyMap<unknown, Entry> | Entry = NO_ROWS;
+	#byKey: Map<unknown, Entry> | Entry = NO_ROWS;
 	#oneId: unknown;
 	/** The columns of the rows decoded since the last reset: their entries share the list. */
 	#columns: readonly string[] | undefined;
@@ -61,6 +62,28 @@ export class DecodedRows {
 		return rows;
 	}
 
+	/**
+	 * The rows `splices` put in, decoded per splice (a row of a key a splice took out, with the same stored columns, is
+	 * reused), and its rows by key changed to match: only the splices' rows are visited (a list's window changed by a
+	 * commit's splices, D61). A row the code cannot read throws, changing nothing.
+	 */
+	spliced(splices: readonly WindowSplice[], target: LiveTarget, context: Context): JsonValue[][] {
+		const key = target.spec.query.table.key;
+		const ids = splices.map(({ inserted }) => inserted.map((stored) => identity(key, stored)));
+		const entries = splices.map(({ inserted }, at) =>
+			inserted.map((stored, index) => this.#reused(ids[at]![index], stored, target, context)),
+		);
+		const byKey = this.#changeable();
+		for (const { removed } of splices) for (const stored of removed) byKey.delete(identity(key, stored));
+		for (let at = 0; at < entries.length; at++) {
+			const keys = ids[at]!;
+			entries[at]!.forEach((entry, index) => {
+				byKey.set(keys[index], entry);
+			});
+		}
+		return entries.map((each) => each.map((entry) => entry.row));
+	}
+
 	/** Forgets the last value's rows: another target decodes its own way, nothing of the previous one is reused. */
 	reset(): void {
 		this.#byKey = NO_ROWS;
@@ -85,6 +108,20 @@ export class DecodedRows {
 		if (entry !== undefined && sameStored(entry, stored)) return entry;
 		if (this.#keeps === "rows") return new KeptRow(stored, target.decode(stored, context));
 		return this.#decoded(stored, target, context);
+	}
+
+	/** Its rows by key as a map of its own it may change (a run of one row keeps its entry alone, `decode`). */
+	#changeable(): Map<unknown, Entry> {
+		const before = this.#byKey;
+		const byKey =
+			before === NO_ROWS
+				? new Map<unknown, Entry>()
+				: before instanceof Map
+					? before
+					: new Map([[this.#oneId, before]]);
+		this.#byKey = byKey;
+		this.#oneId = undefined;
+		return byKey;
 	}
 
 	#decoded(stored: StoredRead, target: LiveTarget, context: Context): Decoded {

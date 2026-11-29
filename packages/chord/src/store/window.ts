@@ -1,25 +1,37 @@
-// A list's window (decision "A list is its query's rows through one end", ERNDL-1177): the rows of a query's order
-// from its start through one end position, or all of them while it has none. Its first run reads a first page; a
-// later run the rows through the end (no limit: every row a commit brought into the range is in), and `first` rows
-// behind it per `more` asked since. A commit follows its written rows instead of running: the query's own statement
-// restricted to the rows each written row pairs with, applied to the rows the window has. A read of this kind is
-// registered as any other (`read.ts`); this file is what it reads.
+// A list's window (decision "A list is its query's rows through one end", ERNDL-1177; D61, D70): the rows of a query's
+// order from its start through one end position, or all of them while it has none, and its progress (the `more`
+// requests asked and taken, where its last good run left it). Its first run reads a first page; a later run the rows
+// through the end (no limit: every row a commit brought into the range is in), and `first` rows behind it per `more`
+// asked since. A commit follows its written rows instead of running: the query's own statement restricted to the rows
+// each written row pairs with, applied to the rows the window has as splices (`window-rows.ts`). A read of this kind
+// is registered as any other (`read.ts`), which hands its window's work to this class.
 
-import type { SqliteValue } from "../sqlite/index.ts";
-import type { chordMetrics } from "../telemetry.ts";
-import { compareScalar } from "./evaluate.ts";
-import type { ReadExecutor, ReadResult } from "./read.ts";
+import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
+import type { ChordMetrics } from "../telemetry.ts";
+import type { ReadExecutor } from "./read.ts";
+import type { KeyView } from "./read-index.ts";
 import {
+	type Bounds,
 	identity,
 	identityOf,
+	PAIRED_ROWS,
 	type Position,
 	type Range,
 	type ReadPlan,
 	type StoredRead,
 	type Use,
 } from "./read-plan.ts";
-import type { Scalar } from "./rows.ts";
 import type { Change } from "./skip.ts";
+import type { Step } from "./step.ts";
+import {
+	type ChangedKeys,
+	GroupRows,
+	spliced,
+	splicesOf,
+	WindowRows,
+	type WindowSplice,
+	type WindowView,
+} from "./window-rows.ts";
 
 /**
  * Where a window stands after a run: its end (`undefined`: the whole order) and how many `more` requests the run had
@@ -38,25 +50,252 @@ export type WindowFrom =
 /** A window's read: `first` rows per page; its first run reads a first page, or through the end it opens `from`. */
 export type WindowKind = { readonly kind: "window"; readonly first: number; readonly from: WindowFrom };
 
-/** The rows a window's run leaves it with, and where it stands. */
-export type WindowRun = { readonly rows: readonly StoredRead[]; readonly state: WindowState };
+/**
+ * How a window run's rows came from the rows before it: read whole (`held`: them by key and pair), or the rows the
+ * run started from (`base`) changed by `splices`.
+ */
+export type WindowChange =
+	| { readonly kind: "whole"; readonly held: WindowRows }
+	| { readonly kind: "spliced"; readonly base: readonly StoredRead[]; readonly splices: readonly WindowSplice[] };
+
+/** A window's run as its read hands it on: its rows in order, where it stands, and how it changed the rows. */
+export type WindowRun = {
+	readonly kind: "window";
+	readonly rows: readonly StoredRead[];
+	readonly state: WindowState;
+	readonly change: WindowChange;
+};
+
+/** What a window's read runs to: a window run, or the failure of one. */
+export type WindowOutcome = WindowRun | { readonly kind: "failed"; readonly error: unknown };
+
+/** Who files a window by its keys (its read, for the commit index): told when its views or their keys change. */
+export type WindowFiling = {
+	/** The key views (`Window.kept`) changed: filed again by them. */
+	refile(): void;
+	/** Keys of a view it kept left or entered it. */
+	keysChanged(keys: ChangedKeys): void;
+};
+
+/**
+ * A step's run not adopted yet, with the backend transaction it ran in (another transaction's is a rolled-back
+ * group's), where its group's last good run in that transaction left the window (a later step's failure moves
+ * nothing), and the window as the group's later steps read it (`undefined` after a failed run: they run it).
+ */
+type Tentative = {
+	readonly transaction: SqliteExecutor;
+	readonly run: WindowOutcome;
+	readonly stood: WindowState | undefined;
+	readonly view: WindowRows | GroupRows | undefined;
+};
+
+/**
+ * A list's window as its read keeps it: its `more` requests, where its last good adopted run left it, its adopted
+ * rows (by order, key and pair), and a commit group's run not adopted yet. A new registration of the read (a binding
+ * changed) takes its predecessor's requests and place: a `more` asked before is not lost, a failed run after it heals
+ * at its end.
+ */
+export class Window {
+	readonly #plan: ReadPlan;
+	readonly #what: WindowKind;
+	readonly #filing: WindowFiling;
+	/** Its `more` requests so far: a run takes the ones the run before it had not. */
+	#mores: number;
+	/** Where its last good adopted run left it: a failed run moves no end and takes no `more`. */
+	#stood: WindowState | undefined;
+	/** Its adopted rows, standing at `#stood`; `undefined` before its first run and after a failed one. */
+	#rows: WindowRows | undefined;
+	#tentative: Tentative | undefined;
+
+	constructor(plan: ReadPlan, what: WindowKind, filing: WindowFiling, previous?: Window) {
+		this.#plan = plan;
+		this.#what = what;
+		this.#filing = filing;
+		this.#mores = previous === undefined ? what.from.asked : previous.#mores;
+		this.#stood = previous === undefined ? undefined : previous.#stood;
+	}
+
+	/** It takes `first` rows more behind its end at its next run (a load, or a commit's: it runs then). */
+	more(): void {
+		this.#mores++;
+	}
+
+	/**
+	 * Whether it was asked for more than its last good adopted run took. A window without an end has nothing behind
+	 * it: whatever it is asked is taken (no load, no run for it).
+	 */
+	get asked(): boolean {
+		const stood = this.#stood;
+		return stood !== undefined && stood.end !== undefined && stood.mores < this.#mores;
+	}
+
+	/** How many `more` requests its good adopted runs took: all of them while it has no end. */
+	get took(): number {
+		const stood = this.#stood;
+		if (stood === undefined) return 0;
+		return stood.end === undefined ? this.#mores : stood.mores;
+	}
+
+	/**
+	 * The keys the commit index files it by: its adopted rows' and those of a group's run not adopted yet (a whole
+	 * run's rows, the keys the group changed); `undefined` while it has no adopted rows or the group's run failed: no
+	 * write can be ruled out.
+	 */
+	kept(): readonly KeyView[] | undefined {
+		const rows = this.#rows;
+		const tentative = this.#tentative;
+		if (rows === undefined) return undefined;
+		if (tentative === undefined) return [rows.byKey];
+		const { view } = tentative;
+		if (view === undefined) return undefined;
+		if (view instanceof WindowRows) return view === rows ? [rows.byKey] : [rows.byKey, view.byKey];
+		return view.base === rows ? [rows.byKey, view.changed] : [rows.byKey, view.base.byKey, view.changed];
+	}
+
+	/**
+	 * One run on `reader`. A load asked for more (it runs between commits, `transaction` undefined) reads only the rows
+	 * behind the adopted end, appended as one splice; any other run reads whole, from where `#before` says.
+	 */
+	async fetch(
+		reader: ReadExecutor,
+		metrics: ChordMetrics,
+		transaction: SqliteExecutor | undefined,
+	): Promise<WindowRun> {
+		const plan = this.#plan;
+		const { first } = this.#what;
+		const adopted = this.#rows;
+		if (transaction === undefined && adopted !== undefined && this.asked) {
+			const base = adopted.rows;
+			const { behind, state } = await loadBehind(plan, first, this.#stood!, this.#mores, reader, metrics);
+			const splices = behind.length === 0 ? NO_SPLICES : [{ at: base.length, removed: NO_ROWS, inserted: behind }];
+			const rows = spliced(base, splices, () => behind);
+			return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
+		}
+		const { rows, state } = await runWindow(plan, first, this.#before(transaction), this.#mores, reader, metrics);
+		return { kind: "window", rows, state, change: { kind: "whole", held: new WindowRows(plan, rows) } };
+	}
+
+	/**
+	 * Its run after a step's `changes`, from the window as the step finds it (its group's run in the step's transaction,
+	 * else its adopted rows): the written rows read again by key, as splices; `undefined` when no change can have
+	 * changed it; `"run"` when it must run (a change it cannot follow, no rows to follow from, more asked than taken).
+	 */
+	async follow(changes: readonly Change[], step: Step, metrics: ChordMetrics): Promise<WindowRun | "run" | undefined> {
+		this.#dropStale(step.executor);
+		const tentative = this.#tentative;
+		const view = tentative === undefined ? this.#rows : tentative.view;
+		const state = tentative === undefined ? this.#stood : tentative.stood;
+		// Asked for more than it took: it runs (a window without an end has nothing behind it to load).
+		if (view === undefined || state === undefined || (state.end !== undefined && state.mores < this.#mores)) {
+			return "run";
+		}
+		const splices = await followWindow(this.#plan, changes, view, state, step, metrics);
+		if (splices === "run" || splices === undefined) return splices;
+		const base = view.rows;
+		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
+		return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
+	}
+
+	/** A step's `run`, kept for the later steps of its group (in `transaction`) until it is adopted. */
+	ran(transaction: SqliteExecutor, run: WindowOutcome): void {
+		this.#dropStale(transaction);
+		const before = this.#tentative;
+		if (run.kind === "failed") {
+			this.#tentative = { transaction, run, stood: before?.stood, view: undefined };
+			this.#filing.refile();
+			return;
+		}
+		const { change } = run;
+		if (change.kind === "whole") {
+			this.#tentative = { transaction, run, stood: run.state, view: change.held };
+			this.#filing.refile();
+			return;
+		}
+		// Spliced on the view the step followed: the group's, else the adopted rows.
+		const followed = before?.view ?? this.#rows!;
+		const group = followed instanceof GroupRows ? followed : new GroupRows(this.#plan, followed);
+		const keys = group.apply(run.rows, change.splices);
+		this.#tentative = { transaction, run, stood: run.state, view: group };
+		if (group === followed) this.#filing.keysChanged(keys);
+		else this.#filing.refile();
+	}
+
+	/**
+	 * The step that ran `run` rolled back or was refused: its run goes (its rows and the keys the index filed by it),
+	 * unless a later step's run replaced it already.
+	 */
+	discard(run: WindowOutcome): void {
+		if (this.#tentative?.run !== run) return;
+		this.#tentative = undefined;
+		this.#filing.refile();
+	}
+
+	/**
+	 * Adopts `run`: whole rows replace its rows, splices change them by key (the run started from them: commits and
+	 * loads adopt in the order they ran). A failed run leaves it without rows (never skipped: the next commit runs it)
+	 * and where it stood.
+	 */
+	adopt(run: WindowOutcome): void {
+		if (this.#tentative?.run === run) this.#tentative = undefined;
+		if (run.kind === "failed") {
+			this.#rows = undefined;
+			this.#filing.refile();
+			return;
+		}
+		this.#stood = run.state;
+		const { change } = run;
+		if (change.kind === "whole") {
+			this.#rows = change.held;
+			this.#filing.refile();
+			return;
+		}
+		const keys = this.#rows!.apply(run.rows, change.splices);
+		this.#filing.refile();
+		this.#filing.keysChanged(keys);
+	}
+
+	/** A group's run of another backend transaction is a rolled-back group's: it goes, and the keys filed by it. */
+	#dropStale(transaction: SqliteExecutor): void {
+		if (this.#tentative === undefined || this.#tentative.transaction === transaction) return;
+		this.#tentative = undefined;
+		this.#filing.refile();
+	}
+
+	/**
+	 * Where a run starts from: where its group's last good run in `transaction` left it (a failed step after it moved
+	 * nothing), else where its last good adopted run did, else the end a list kept (`from`); `undefined`: a first page.
+	 */
+	#before(transaction: SqliteExecutor | undefined): WindowState | undefined {
+		const tentative = this.#tentative;
+		const group = tentative !== undefined && tentative.transaction === transaction ? tentative.stood : undefined;
+		if (group !== undefined) return group;
+		if (this.#stood !== undefined) return this.#stood;
+		const { from } = this.#what;
+		// Started from a kept end: its first run takes the requests its list had asked (`from.asked`) and the later ones.
+		return from.kind === "first" ? undefined : { end: from.end, mores: 0 };
+	}
+}
+
+/** No splice, no row: shared empty lists. */
+const NO_SPLICES: readonly WindowSplice[] = [];
+const NO_ROWS: readonly StoredRead[] = [];
 
 /** All rows: SQLite's `LIMIT -1`. */
 const ALL = -1;
 
 /**
- * One run of a window on `reader`: a first page (`before` undefined) and `first` rows more per `more` asked of it,
- * else the rows through `before`'s end and `first` rows behind it per `more` asked since (`mores`); one row more as
+ * One whole run of a window on `reader`: a first page (`before` undefined) and `first` rows more per `more` asked of
+ * it, else the rows through `before`'s end and `first` rows behind it per `more` asked since (`mores`); one row more as
  * the witness that the order goes on.
  */
-export async function runWindow(
+async function runWindow(
 	plan: ReadPlan,
 	first: number,
 	before: WindowState | undefined,
 	mores: number,
 	reader: ReadExecutor,
-	metrics: ReturnType<typeof chordMetrics>,
-): Promise<WindowRun> {
+	metrics: ChordMetrics,
+): Promise<{ readonly rows: readonly StoredRead[]; readonly state: WindowState }> {
 	if (before === undefined) {
 		// A first page, and the pages asked of it before it ran (a `more` asked of a window still opening).
 		const pages = (mores + 1) * first;
@@ -66,35 +305,29 @@ export async function runWindow(
 		return { rows, state: { end: positionOf(plan, rows.at(-1)!), mores } };
 	}
 	const range = before.end === undefined ? { limit: ALL } : { through: before.end, limit: ALL };
-	return loadBehind(
-		plan,
-		first,
-		{ rows: await select(plan, range, reader, metrics), state: before },
-		mores,
-		reader,
-		metrics,
-	);
+	const rows = await select(plan, range, reader, metrics);
+	const { behind, state } = await loadBehind(plan, first, before, mores, reader, metrics);
+	return { rows: behind.length === 0 ? rows : rows.concat(behind), state };
 }
 
 /**
- * `at`, the rows a window has through its end at the state `reader` reads, and `first` rows behind its end per `more`
- * asked since (`mores`): only the rows behind are read (a load beside no commit, its rows still the database's).
+ * The rows behind the end of a window standing at `state`, `first` per `more` asked since (`mores`), and where it
+ * stands with them: only the rows behind are read (a load beside no commit, or a run that read through the end).
  */
-export async function loadBehind(
+async function loadBehind(
 	plan: ReadPlan,
 	first: number,
-	at: WindowRun,
+	state: WindowState,
 	mores: number,
 	reader: ReadExecutor,
-	metrics: ReturnType<typeof chordMetrics>,
-): Promise<WindowRun> {
-	const { rows, state } = at;
+	metrics: ChordMetrics,
+): Promise<{ readonly behind: readonly StoredRead[]; readonly state: WindowState }> {
 	const asked = (mores - state.mores) * first;
-	if (asked === 0 || state.end === undefined) return { rows, state: { end: state.end, mores } };
+	if (asked === 0 || state.end === undefined) return { behind: NO_ROWS, state: { end: state.end, mores } };
 	const behind = await select(plan, { after: state.end, limit: asked + 1 }, reader, metrics);
-	if (behind.length <= asked) return { rows: [...rows, ...behind], state: { end: undefined, mores } };
+	if (behind.length <= asked) return { behind, state: { end: undefined, mores } };
 	behind.length = asked;
-	return { rows: [...rows, ...behind], state: { end: positionOf(plan, behind.at(-1)!), mores } };
+	return { behind, state: { end: positionOf(plan, behind.at(-1)!), mores } };
 }
 
 /** The rows of `range` of the plan's statement, counted. */
@@ -102,7 +335,7 @@ async function select(
 	plan: ReadPlan,
 	range: Range,
 	reader: ReadExecutor,
-	metrics: ReturnType<typeof chordMetrics>,
+	metrics: ChordMetrics,
 ): Promise<StoredRead[]> {
 	const { sql, params } = plan.select(range);
 	const stored = await reader.all<StoredRead>(sql, ...params);
@@ -110,43 +343,46 @@ async function select(
 	return stored;
 }
 
+/** The position of `row` in the plan's order. */
+function positionOf(plan: ReadPlan, row: StoredRead): Position {
+	return plan.order.columns.map((name) => row[name]!);
+}
+
 /**
- * How many rows one written row may pair with, and how many written rows one step asks about at least: past either
- * the window runs. A long window asks about more (an eighth of its rows): a keyed statement costs about what five
- * rows of a run do (`benchmarks.md`: a probe 4 µs, a run 0.85 µs per row), and a run reads every row it has.
+ * How many rows one written row may pair with (`PAIRED_ROWS` reads one more), and how many written rows one step asks
+ * about at least: past either the window runs. A long window asks about more (an eighth of its rows): a keyed statement
+ * costs about what five rows of a run do (`benchmarks.md`: a probe 4 µs, a run 0.85 µs per row), and a run reads every
+ * row it has.
  */
-const FOLLOWED = 8;
+const FOLLOWED = PAIRED_ROWS - 1;
 const FOLLOWED_PER_STEP = 8;
 
 /**
- * The window after a step's `changes`, from what it has (`latest`: its group's latest run, else its adopted one,
- * standing at `state`) and the rows each written row pairs with now, read by key through its end: no row nobody wrote
- * is read. The rows the written ones paired with leave and the rows read enter, in one pass over the window however
- * many rows were written, and in none when it holds none of them and none enters. `undefined`: no change can have
- * changed it; `"run"`: a change names no row (a bulk write), pairs with unknown rows, or is one of too many: the
- * window runs instead.
+ * The splices a step's `changes` make of the window as `view` has it, standing at `state`: the rows each written row
+ * pairs with now, read by key through its end, enter; the rows the written ones paired with, and the rows of the keys
+ * read again, leave. No row nobody wrote is read or visited. `undefined`: no change can have changed it; `"run"`: a
+ * change names no row (a bulk write), pairs with unknown rows, or is one of too many: the window runs instead.
  */
-export async function followWindow(
+async function followWindow(
 	plan: ReadPlan,
 	changes: readonly Change[],
-	latest: ReadResult,
+	view: WindowView,
 	state: WindowState,
 	step: ReadExecutor,
-	metrics: ReturnType<typeof chordMetrics>,
-): Promise<WindowRun | "run" | undefined> {
+	metrics: ChordMetrics,
+): Promise<WindowSplice[] | "run" | undefined> {
 	const { end } = state;
-	const range: Range = end === undefined ? { limit: FOLLOWED + 1 } : { through: end, limit: FOLLOWED + 1 };
+	const bounds: Bounds = end === undefined ? {} : { through: end };
 	const written = writtenRows(plan, changes);
 	if (written === "run") return "run";
-	const { keys, paired } = latest.kept;
-	const most = Math.max(FOLLOWED_PER_STEP, latest.rows.length >> 3);
-	// What leaves, by the use and pair values of its written row, and what enters, by its key.
-	const leaving = new Map<Use, Set<unknown>>();
+	const key = plan.query.table.key;
+	const most = Math.max(FOLLOWED_PER_STEP, view.rows.length >> 3);
+	// What leaves and what enters, by key.
+	const leaving = new Map<unknown, StoredRead>();
 	const entering = new Map<unknown, StoredRead>();
 	let asked = 0;
 	for (const { use, values, id, change } of written.values()) {
-		const fetched = use.role === "own" ? keys : paired.get(use);
-		const held = fetched?.has(id) === true;
+		const held = use.role === "own" ? view.row(id) !== undefined : !isEmpty(view.paired(use, id));
 		const leaves = change.kind === "delete" || (change.kind === "update" && !assigns(change.assigned, use.enters));
 		// Not among its rows, and it cannot enter them by leaving or by a change of no deciding column.
 		if (!held && use.role !== "exists" && leaves) continue;
@@ -155,21 +391,23 @@ export async function followWindow(
 			if (!use.keyed || asked++ === most) return "run";
 			metrics.counter("chord.query.probes").add(1);
 			// Checked by `writtenRows`: it names a row and pairs with own rows.
-			const { sql, params } = plan.paired(range, use.pairs!, values);
+			const { sql, params } = plan.paired(bounds, use.pairs!, values);
 			const read = await step.all<StoredRead>(sql, ...params);
 			metrics.counter("chord.query.rows").add(read.length);
 			if (read.length > FOLLOWED) return "run";
-			for (const row of read) entering.set(identity(plan.query.table.key, row), row);
+			for (const row of read) entering.set(identity(key, row), row);
 		}
-		// Only a row the window holds leaves it (a write beside it costs its keyed read, no pass over the rows).
 		if (!held) continue;
-		const ids = leaving.get(use);
-		if (ids === undefined) leaving.set(use, new Set([id]));
-		else ids.add(id);
+		if (use.role === "own") leaving.set(id, view.row(id)!);
+		else for (const row of view.paired(use, id)) leaving.set(identity(key, row), row);
+	}
+	// A row read again replaces the row of its key the window holds.
+	for (const id of entering.keys()) {
+		const row = view.row(id);
+		if (row !== undefined) leaving.set(id, row);
 	}
 	if (leaving.size === 0 && entering.size === 0) return undefined;
-	const rows = merged(plan, latest.rows, leaving, entering);
-	return rows === undefined ? undefined : { rows, state };
+	return splicesOf(plan, view.rows, leaving.values(), entering.values());
 }
 
 /** A written row as a window follows it: the use of its table, what it pairs by, and its write. */
@@ -203,48 +441,10 @@ function writtenRows(plan: ReadPlan, changes: readonly Change[]): Map<string, Wr
 	return written;
 }
 
-/**
- * `rows` without the ones a written row paired with (`leaving`) or that read again (`entering`, by key), and with the
- * read ones in their places: one pass over `rows`. `undefined` when nothing changed.
- */
-function merged(
-	plan: ReadPlan,
-	rows: readonly StoredRead[],
-	leaving: ReadonlyMap<Use, ReadonlySet<unknown>>,
-	entering: ReadonlyMap<unknown, StoredRead>,
-): StoredRead[] | undefined {
-	const key = plan.query.table.key;
-	const kept = rows.filter((row) => {
-		if (entering.size > 0 && entering.has(identity(key, row))) return false;
-		// Checked by `writtenRows`: a written row's use pairs with own rows.
-		for (const [use, ids] of leaving) if (ids.has(identity(use.pairs!, row))) return false;
-		return true;
-	});
-	if (entering.size === 0 && kept.length === rows.length) return undefined;
-	const added = [...entering.values()].sort((a, b) => compareRows(plan, a, b));
-	const result: StoredRead[] = new Array(kept.length + added.length);
-	let [at, from, next] = [0, 0, 0];
-	while (from < kept.length || next < added.length) {
-		const take = next === added.length || (from < kept.length && compareRows(plan, kept[from]!, added[next]!) <= 0);
-		result[at++] = take ? kept[from++]! : added[next++]!;
-	}
-	return result;
-}
-
-/** The position of `row` in the plan's order. */
-function positionOf(plan: ReadPlan, row: StoredRead): Position {
-	return plan.order.columns.map((name) => row[name]!);
-}
-
-/** How `a` and `b` compare in the plan's order: negative when `a` comes first. */
-function compareRows(plan: ReadPlan, a: StoredRead, b: StoredRead): number {
-	const { columns, direction } = plan.order;
-	for (const name of columns) {
-		// Order columns are non-`opt` `str` or `int` ones (checked when the query was built).
-		const order = compareScalar(a[name] as Scalar, b[name] as Scalar);
-		if (order !== 0) return direction === "asc" ? order : -order;
-	}
-	return 0;
+/** Whether `rows` yields none. */
+function isEmpty(rows: Iterable<StoredRead>): boolean {
+	for (const _ of rows) return false;
+	return true;
 }
 
 /** Whether a write that assigned `assigned` (`undefined`: every column) may have assigned one of `columns`. */

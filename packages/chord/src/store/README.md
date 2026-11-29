@@ -64,7 +64,9 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   skip test (`skip.ts`: the columns an `update` assigns, the keys a read kept, then one keyed probe, the read's own
   statement limited to the rows the written row pairs with) and runs the others again. `read-plan.ts` compiles a
   query against the bindings, checks every column and match, and renders the statements; `open-query.ts` keeps a
-  query compiled while bindings change, with one read per range; `page.ts` reads one page with a cursor (a table
+  query compiled while bindings change, with its one read (a range, a count or a list's window); a list's window
+  (`window.ts`: its progress, runs and follows; `window-rows.ts`: its rows by order, key and pair, changed by splices,
+  D61) follows a commit by the rows it wrote instead of the skip test; `page.ts` reads one page with a cursor (a table
   handle's `page` and a named query's). Counters: `chord.query.runs`, `chord.query.probes`, `chord.query.skips`,
   `chord.query.rows`.
 - Writes in `self.tx`: `put` (an upsert), `update(key, set)`, `delete(key)`, `updateWhere(where, set)`,

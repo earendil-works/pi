@@ -191,17 +191,17 @@ export class OpenRead implements RunSink {
 
 	/** A window takes one page more behind its end at its next run. */
 	more(): void {
-		this.#read?.more();
+		this.#read?.window?.more();
 	}
 
 	/** Whether its window was asked for more than its last good adopted run took. */
 	get asked(): boolean {
-		return this.#read?.asked === true;
+		return this.#read?.window?.asked === true;
 	}
 
 	/** How many `more` requests its window's good adopted runs took (across its registrations). */
 	get took(): number {
-		return (this.#read ?? this.#last)?.took ?? 0;
+		return (this.#read ?? this.#last)?.window?.took ?? 0;
 	}
 
 	/** Whether a table it reads is being created or migrated: it runs once the table is ready. */
@@ -209,11 +209,6 @@ export class OpenRead implements RunSink {
 		const read = this.#read;
 		const { reads } = this.#query.site.store;
 		return read?.plan.uses.some((use) => reads.isHeld(use.table)) === true;
-	}
-
-	/** Its result is unknown from now on: the next commit over its tables runs it, whatever it writes. */
-	forget(): void {
-		this.#read?.forget();
 	}
 
 	/**
@@ -259,7 +254,7 @@ export class OpenRead implements RunSink {
 
 	/** `turn`'s run, at its turn: only while its window still asks for more than its runs took. */
 	async #extended(turn: ExtendTurn, context: Context): Promise<ReadRun | undefined> {
-		const run = this.#read?.asked === true ? await this.#run(context) : undefined;
+		const run = this.#read?.window?.asked === true ? await this.#run(context) : undefined;
 		if (this.#turn === turn) this.#turn = undefined;
 		return run;
 	}

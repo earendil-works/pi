@@ -9,9 +9,11 @@
 // LIST_SEEDS=n (default 40), LIST_STEPS=n (default 300), LIST_REPORT=path (JSON lines of the failures per seed).
 
 import { appendFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, bool, int, local, method, obj, opt, queries, type Static, str } from "../../src/contracts/index.ts";
+import { applyImmutable } from "../../src/delta/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
 import { eq } from "../../src/store/expression.ts";
@@ -255,6 +257,17 @@ async function world(first: number, seedRows: number, found: Found) {
 		if (list.length < 3) list.push(`${label}: ${detail}`);
 		else if (list.length === 3) list.push("…");
 	};
+	// What a watcher keeps: its first value with every frame's ops applied. A run that spliced the rows sends its
+	// splices' ops (D61), never a diff of the whole value: each frame's ops must make the frame's value of the last.
+	let replica: unknown;
+	(await screen.list.watch(context)).start(async (call) => {
+		if (call.kind !== "value") return;
+		replica = applyImmutable(replica, call.ops);
+		if (!isDeepStrictEqual(replica, call.value)) {
+			fail("frame.ops", probe.label, `ops ${JSON.stringify(call.ops).slice(0, 300)}`);
+			replica = call.value;
+		}
+	});
 	/** The value as the holder has it, or why it has none. */
 	const value = (): { rows: readonly Row[]; moreAfter: boolean } | string => {
 		try {

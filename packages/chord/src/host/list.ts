@@ -5,10 +5,13 @@
 // moves the end `first` rows on. The object keeps the end across its attempts.
 
 import { awaitWithContext, type Context } from "../context/index.ts";
+import { diffRevisions, type NonEmptyPath, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { type FramedOwner, FramedSource } from "../state/internal.ts";
 import { DecodedRows } from "../store/decoded-rows.ts";
 import type { ReadSite } from "../store/open-query.ts";
+import type { StoredRead } from "../store/read-plan.ts";
+import { spliced } from "../store/window-rows.ts";
 import { type KeptEnd, ListRequests, readKeyOf, sameRead } from "./list-requests.ts";
 import { ListWindow } from "./list-window.ts";
 import type { NamedQueryHandle, NamedTarget } from "./named-query.ts";
@@ -26,6 +29,12 @@ export type ListOptions = {
  */
 export type ListMemory = { readonly kind: "none" } | ({ readonly kind: "kept" } & KeptEnd);
 
+/** A list's value: its rows, and whether rows may follow them. */
+type ListValue = { readonly rows: JsonValue[]; readonly moreAfter: boolean };
+
+/** What a list's value shows: a value made of the rows of `stored`, a run of `window`. */
+type Shown = { readonly window: ListWindow; readonly stored: readonly StoredRead[]; readonly value: ListValue };
+
 /**
  * A list as a JSON source, read as a reader reads (`Reading`): each `read` opens a window for the new target, from
  * the kept end when the target is the same read (query, order and arguments: a restart shows the rows through it,
@@ -39,6 +48,8 @@ export class List extends FramedSource implements Reading {
 	/** What its object keeps of it; set each time it shows rows. */
 	readonly #kept: { memory: ListMemory };
 	readonly #rows = new DecodedRows();
+	/** What its value shows, while it has one from a window: a window run spliced from those rows changes it by ops. */
+	#shown: Shown | undefined;
 	/** The window its value is of, and the one that replaces it once it ran. */
 	#current: ListWindow | undefined;
 	#next: ListWindow | undefined;
@@ -96,6 +107,7 @@ export class List extends FramedSource implements Reading {
 	/** Its attempt ended: no commit runs its window again, reads throw `error`, its watches end. */
 	detach(error: Error): void {
 		this.#closeWindows();
+		this.#shown = undefined;
 		this.#requests.ended();
 		this.end(error);
 	}
@@ -176,9 +188,10 @@ export class List extends FramedSource implements Reading {
 			this.failWith(failure.error);
 			return;
 		}
-		let rows: JsonValue[];
+		let value: ListValue;
+		let ops: Op[] | undefined;
 		try {
-			rows = this.#rows.decode(window.rows(), window.target, window.context);
+			({ value, ops } = this.#valueOf(window));
 		} catch (error) {
 			// Rows it cannot show (a mapping that throws on a loaded row): the `more` calls waiting were not served, and
 			// the object keeps the end it showed last (with the requests served then).
@@ -186,11 +199,46 @@ export class List extends FramedSource implements Reading {
 			this.failWith(error);
 			return;
 		}
-		this.set({ rows, moreAfter: window.moreAfter });
+		this.#shown = { window, stored: window.rows(), value };
+		if (ops === undefined) this.set(value);
+		else this.update(value, ops);
 		if (!latest) return;
 		// One checkpoint, once the list shows the rows: the end the object keeps and the requests served by it.
 		this.#keep(window);
 		this.#requests.shown(window.took);
+	}
+
+	/**
+	 * Its next value, of `window`'s last run: when that run spliced the rows its value shows, the value changed by the
+	 * splices and the ops that make it of the value shown (only the splices' rows decoded, D61); else the rows decoded
+	 * whole. A row the mapping cannot read throws.
+	 */
+	#valueOf(window: ListWindow): { readonly value: ListValue; readonly ops: Op[] | undefined } {
+		const change = window.change;
+		const shown = this.#shown;
+		const moreAfter = window.moreAfter;
+		if (change?.kind !== "spliced" || shown?.window !== window || shown.stored !== change.base) {
+			const rows = this.#rows.decode(window.rows(), window.target, window.context);
+			return { value: { rows, moreAfter }, ops: undefined };
+		}
+		const { splices } = change;
+		const inserted = this.#rows.spliced(splices, window.target, window.context);
+		const before = shown.value.rows;
+		const ops: Op[] = [];
+		let shift = 0;
+		for (let at = 0; at < splices.length; at++) {
+			const { at: place, removed } = splices[at]!;
+			const put = inserted[at]!;
+			const index = place + shift;
+			if (removed.length === 1 && put.length === 1) {
+				// A row replaced where it stands: only what changed in it, nothing when it decodes to the same row.
+				if (before[place] !== put[0])
+					for (const op of diffRevisions(before[place]!, put[0]!)) ops.push(under(["rows", index], op));
+			} else ops.push(["p", ["rows"], index, removed.length, put]);
+			shift += put.length - removed.length;
+		}
+		if (moreAfter !== shown.value.moreAfter) ops.push(["s", ["moreAfter"], moreAfter]);
+		return { value: { rows: spliced(before, splices, (at) => inserted[at]!), moreAfter }, ops };
 	}
 
 	/** Keeps `window`'s end as what the object restores; a new memory only when it changed (most runs keep the end). */
@@ -198,5 +246,25 @@ export class List extends FramedSource implements Reading {
 		const memory = this.#kept.memory;
 		if (memory.kind === "kept" && memory.end === window.end && sameRead(memory.read, window.read)) return;
 		this.#kept.memory = { kind: "kept", read: window.read, end: window.end };
+	}
+}
+
+/** `op`, made on a row, as the op on that row at `path` of the list's value. */
+function under(path: NonEmptyPath, op: Op): Op {
+	switch (op[0]) {
+		case "r":
+			return ["s", path, op[1]];
+		case "s":
+			return ["s", [...path, ...op[1]], op[2]];
+		case "d":
+			return ["d", [...path, ...op[1]]];
+		case "a":
+			return ["a", [...path, ...op[1]], op[2]];
+		case "t":
+			return ["t", [...path, ...op[1]], op[2]];
+		case "p":
+			return ["p", [...path, ...op[1]], op[2], op[3], op[4]];
+		case "m":
+			return ["m", [...path, ...op[1]], op[2]];
 	}
 }

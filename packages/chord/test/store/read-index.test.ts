@@ -27,6 +27,8 @@ import { openStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
+import type { WindowRun } from "../../src/store/window.ts";
+import { spliced, splicesOf } from "../../src/store/window-rows.ts";
 import { expectCollected, memoryStore, metered, tableIn } from "../support.ts";
 import {
 	closeWorld,
@@ -607,7 +609,7 @@ describe("composite keys, compared by the base's identity (hot-path review)", ()
 		const what = { kind: "rows", range: { limit: 20 } } as const;
 		await openRead(w, { name: "teams", query: query(Teams), table: Teams, what }, BACKGROUND_CONTEXT);
 		const read = w.store.reads.on(w.handles.teams.sql.table)?.values().next().value;
-		expect(read?.kept()?.[0]?.size).toBe(2);
+		expect([...(read?.kept()?.[0]?.keys() ?? [])].length).toBe(2);
 	});
 
 	it("six more integer columns in a composite key do not quadruple a filed read's retained memory", async () => {
@@ -635,7 +637,6 @@ describe("composite keys, compared by the base's identity (hot-path review)", ()
 				read.adopt(run);
 				measured.push((heapNow() - before) / count);
 				index.delete(read);
-				read.forget();
 			}
 			return measured.sort((a, b) => a - b)[1]!;
 		};
@@ -651,3 +652,76 @@ function heapNow(): number {
 
 setFlagsFromString("--expose-gc");
 const gcNow = runInNewContext("gc") as () => void;
+
+describe("a list window's keys (D61)", () => {
+	const Items = defineTable("items", {
+		version: 1,
+		columns: { id: int(), kind: str(), at: int() },
+		key: ["id"],
+		indexes: { by_kind: ["kind", "at"] },
+	});
+
+	it("are filed by the keys its splices put in and unfiled by those they took out, a dropped group's too", async () => {
+		store = await memoryStore();
+		const { table } = (await tableIn(store, Items)).sql;
+		const q = query(Items)
+			.where((i) => eq(i.kind, "a"))
+			.orderBy((i) => i.at, "desc");
+		const plan = new ReadPlan(q, table, {}, "rows", store.reads);
+		const read = new Read(plan, { kind: "window", first: 10, from: { kind: "first", asked: 0 } }, { adopt() {} }, 0);
+		const index = new ReadIndex();
+		index.add(read);
+		const row = (id: number) => ({ id, kind: "a", at: id });
+		const whole = await read.fetch(
+			{ all: async () => [row(3), row(2), row(1)] as never, get: async () => undefined },
+			BACKGROUND_CONTEXT,
+		);
+		read.adopt(whole);
+		/** The window's run that takes `out` out of its rows and puts `rows` in. */
+		const splicing = (base: readonly ReturnType<typeof row>[], out: number[], rows: number[]): WindowRun => {
+			const splices = splicesOf(
+				plan,
+				base,
+				base.filter((each) => out.includes(each.id as number)),
+				rows.map(row),
+			);
+			const state = { end: undefined, mores: 0 };
+			return {
+				kind: "window",
+				rows: spliced(base, splices, (at) => splices[at]!.inserted),
+				state,
+				change: { kind: "spliced", base, splices },
+			};
+		};
+		/** The keys of `ids` a deletion finds the window filed under. */
+		const filed = async (...ids: number[]): Promise<number[]> => {
+			const found: number[] = [];
+			for (const id of ids) {
+				const into = new Map();
+				const change: KeyedChange = { table, kind: "delete", key: { id }, assigned: undefined };
+				await index.candidates(table, [change], { get: async () => undefined } as never, into);
+				if (into.has(read)) found.push(id);
+			}
+			return found;
+		};
+		expect(await filed(1, 2, 3, 4)).toEqual([1, 2, 3]);
+		const step = {} as never;
+		const first = splicing([row(3), row(2), row(1)], [2], [4]);
+		read.ran(step, first);
+		// A group's run not adopted yet: its rows' keys are filed, and the adopted ones stay.
+		expect(await filed(1, 2, 3, 4)).toEqual([1, 2, 3, 4]);
+		read.adopt(first);
+		expect(await filed(1, 2, 3, 4)).toEqual([1, 3, 4]);
+		const dropped = splicing(first.rows as ReturnType<typeof row>[], [], [5]);
+		read.ran({} as never, dropped);
+		expect(await filed(5)).toEqual([5]);
+		read.discard(dropped);
+		expect(await filed(1, 3, 4, 5)).toEqual([1, 3, 4]);
+		// A run of another backend transaction drops a stale group's run, and its keys.
+		read.ran({} as never, splicing(first.rows as ReturnType<typeof row>[], [], [6]));
+		read.ran({} as never, splicing(first.rows as ReturnType<typeof row>[], [], [7]));
+		expect(await filed(6, 7)).toEqual([7]);
+		index.delete(read);
+		expect(await filed(1, 3, 4, 7)).toEqual([]);
+	});
+});

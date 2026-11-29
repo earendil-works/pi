@@ -419,7 +419,8 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   member of `{ rows, moreAfter }` and a method. A list is the query's rows from the start of its order through one
   end position (all of them while it has none; `moreAfter` is "it has an end"): one read of the store, a window,
   which follows each commit by the rows it wrote (the query's statement restricted to what a written row pairs
-  with), or runs through its end for a write it cannot follow. `more` moves the end `first` rows on. The object keeps
+  with) and changes only those rows, as splices its frame sends as ops (`store/window-rows.ts`, D61), or runs through
+  its end for a write it cannot follow. `more` moves the end `first` rows on. The object keeps
   a list's end by its name across attempts (`ChordObject.listMemory`): the same query, order and arguments open
   through it, other arguments a first page. One source for now.
 - Admission (slice 14; `admission.ts`, `route-admission.ts`): a remote contract may declare `admission: schema`;

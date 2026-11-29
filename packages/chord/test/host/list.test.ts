@@ -1463,7 +1463,7 @@ describe("a rolled-back commit", () => {
 		await expect(rows.write(many, context)).rejects.toThrow();
 		store.commit = commit;
 		expect(ids(screen.list.value)).toEqual([2, 1]);
-		expect(read!.kept()?.map((keys) => keys.size)).toEqual([2]);
+		expect(read!.kept()?.map((keys) => [...keys.keys()].length)).toEqual([2]);
 		await close();
 	});
 });
