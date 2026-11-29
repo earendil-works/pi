@@ -157,8 +157,7 @@ export function splicesOf(
 	const at = ins.map(([, row]) => placeOf(plan, rows, row));
 	const keyed = plan.query.table.key.length > 1;
 	const splices: WindowSplice[] = [];
-	let o = 0;
-	let i = 0;
+	let [o, i] = [0, 0];
 	while (o < out.length || i < ins.length) {
 		let cursor = i < ins.length && (o === out.length || at[i]! <= out[o]!) ? at[i]! : out[o]!;
 		const ids: unknown[] | undefined = keyed ? [] : undefined;
@@ -198,8 +197,7 @@ export function spliced<T>(
 	let length = base.length;
 	for (let at = 0; at < splices.length; at++) length += inserted(at).length - splices[at]!.removed.length;
 	const result = new Array<T>(length);
-	let from = 0;
-	let to = 0;
+	let [from, to] = [0, 0];
 	for (let index = 0; index < splices.length; index++) {
 		const splice = splices[index]!;
 		while (from < splice.at) result[to++] = base[from++]!;
@@ -223,8 +221,7 @@ function compareRows(plan: ReadPlan, a: StoredRead, b: StoredRead): number {
 
 /** Where `row` stands in `rows`, or would: the number of rows before it in the plan's order. */
 function placeOf(plan: ReadPlan, rows: readonly StoredRead[], row: StoredRead): number {
-	let low = 0;
-	let high = rows.length;
+	let [low, high] = [0, rows.length];
 	while (low < high) {
 		const middle = (low + high) >>> 1;
 		if (compareRows(plan, rows[middle]!, row) < 0) low = middle + 1;
