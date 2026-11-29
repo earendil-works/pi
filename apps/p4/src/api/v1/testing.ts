@@ -246,7 +246,10 @@ export type TestServer = {
 	readonly idleMs: number;
 	/** A new client over WebSocket, as a browser's page is (closed with the server), signed in as `principal`. */
 	client(principal: P4Principal, context: Context): Promise<Host<P4Principal>>;
-	/** A new token signed in as `principal`, for a request's `Authorization: Bearer <token>` (an HTTP route's test). */
+	/**
+	 * A new token signed in as `principal`, for a request's `Authorization: Bearer <token>` (an HTTP route's test); its
+	 * tokens and their principals go when the server stops.
+	 */
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
@@ -329,6 +332,7 @@ async function startTestServer(
 				await server.close(ctx);
 				closed = true;
 			} finally {
+				signIns.close();
 				await rm(tested, { recursive: true, force: true });
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");

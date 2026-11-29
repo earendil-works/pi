@@ -12,13 +12,13 @@ import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, local, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, local, type P4Principal, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { ANN, letIn, PROBE } from "./support.ts";
-import { within } from "./until.ts";
+import { collected, within } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
 const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });
@@ -115,6 +115,24 @@ describe("testServer", () => {
 			assert.deepEqual(await signedIn.json(), ANN);
 			assert.equal((await asked({})).status, 401);
 			assert.equal((await asked({ authorization: "Bearer not-a-token" })).status, 401);
+		} finally {
+			await t.close(context);
+		}
+	});
+
+	// Astra (should), ERNDL-1295 review round 1: the tokens' principals stayed for the handle's life, not the server's.
+	it("lets go of the principals it signed in once the server stopped, and signs nobody in after", async () => {
+		const t = await testServer({}, context);
+		try {
+			const issued = (): WeakRef<object> => {
+				const principal: P4Principal = { kind: "person", id: "ephemeral", name: "Ephemeral" };
+				t.token(principal);
+				return new WeakRef(principal);
+			};
+			const ref = issued();
+			await t.stop(context);
+			assert.ok(await collected([ref]), "the stopped server still keeps the principal it signed in");
+			assert.throws(() => t.token(ANN), /the server stopped/);
 		} finally {
 			await t.close(context);
 		}
