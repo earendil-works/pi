@@ -185,7 +185,8 @@ export class Fingerprints {
 		const files: FileLook[] = [];
 		const directories: DirectoryChange[] = [];
 		const unlisted: string[] = [];
-		const seen: [DirectoryEntry, string, DirectoryState][] = [];
+		// Each directory with what this look saw of it (`undefined`: no answer, what was seen stays, but its omissions).
+		const seen: [DirectoryEntry, string, DirectoryState | undefined][] = [];
 		let error: unknown;
 		for (const [index, [path, entry]] of tracked.entries()) {
 			// Defined: a read answers nothing only once the context ended, which rejected above.
@@ -198,6 +199,8 @@ export class Fingerprints {
 			if (listing.kind === "unknown") {
 				unlisted.push(path);
 				error = listing.error;
+				// A child the sweep knows is gone leaves what was seen of its parent too, without a fresh listing of it.
+				seen.push([entry, path, undefined]);
 				continue;
 			}
 			const change = changeOf(path, entry.seen, listing);
@@ -208,10 +211,15 @@ export class Fingerprints {
 		return { files, elsewhere: others, directories, unlisted, error, commit };
 	}
 
-	/** Makes what a look saw of the directories what was last seen, but the entries `omitted` names. */
-	#commit(seen: readonly [DirectoryEntry, string, DirectoryState][], omitted: Omitted): void {
-		for (const [entry, path, state] of seen)
+	/**
+	 * Makes what a look saw of the directories what was last seen (a directory it could not list keeps what was seen),
+	 * but the entries `omitted` names.
+	 */
+	#commit(seen: readonly [DirectoryEntry, string, DirectoryState | undefined][], omitted: Omitted): void {
+		for (const [entry, path, saw] of seen) {
+			const state = saw ?? entry.seen;
 			entry.seen = state.kind === "listed" ? listedWithout(path, state, omitted) : state;
+		}
 	}
 }
 
@@ -220,7 +228,9 @@ export class Fingerprints {
  * stays: that entry is there); the listing itself when there are none.
  */
 export function listedWithout(dir: string, listing: Listed, omitted: Omitted): Listed {
-	const names = [...(omitted.get(dir) ?? [])].filter((name) => listing.directories.has(name));
+	const named = omitted.get(dir);
+	if (named === undefined) return listing;
+	const names = [...named].filter((name) => listing.directories.has(name));
 	if (names.length === 0) return listing;
 	const entries = new Map(listing.entries);
 	const directories = new Set(listing.directories);

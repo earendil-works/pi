@@ -1961,22 +1961,22 @@ trees alternating, the medians (each run's figures in `/tmp/rework/1304/r4/bench
 
 
 ## A base change answers restart needed (2026-11-29; ERNDL-1294, D129, D130, D136, D154, D172)
-An apply rebuilds no base: it answers the changed base files (`restartNeeded`); it first reads and hashes every file
-the watcher tracks (in 64 KiB steps, a short read the file's end) and lists every tracked directory, so every save
-completed before it counts, without trusting a timestamp (D136, D172, D179; one hash per reader, contents read at most 8
-at once, D154); a plugin's published files are encoded once and shared by the sets kept; the scan of the server's own
-code runs in the base child (`design.md` §21, §23; decision "A base change answers restart needed"). A = this change
-(`497d006c1`), B = origin/main `ec4f8c0e3`; the same `test/bench/surfaces.ts` on both sides (copied into a worktree of
-B; feature detection for the surface's signature and where `nodeBaseInputs` lives), alternating A and B over 4 rounds,
-each a process of its own with `--expose-gc --no-flush-bytecode`. A server host with the web surface over a root of 20
-web plugins (each about 4 KB of script); the page base is example 56's page entry (React, react-dom, Chord's page),
-kept by using its `start`, its inputs recorded with `watchBase` (251 files outside `node_modules`, about 2.4 MiB; the
-10 under `node_modules` are not recorded). The read-all rows record 1,000 and 3,000 base files (20 directories) on a
-component without plugins. The asset rows: one web plugin whose build read a 10 MiB WebAssembly file, no-op applies,
-and the longest gap of a setImmediate chain during each. The heap row: a watcher given one facet's build of 10,000
-files, heap after a GC, the build's inputs kept alive (and flat strings, as esbuild's metafile gives them) as the
-plugins component keeps its latest build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source
-layout, through `heavy.sh bench` (CPUs 0-7, peak 1-minute load 9.50).
+An apply rebuilds no base: it answers the changed base files (`restartNeeded`); it first reads and hashes every file the
+watcher tracks (in 64 KiB steps, ended by a read of nothing or by a short read once the size `fstat` gave is in) and
+lists every tracked directory, so every save completed before it counts, without trusting a timestamp (D136, D172, D179;
+one hash per reader, contents read at most 8 at once, D154); a plugin's published files are encoded once and shared by
+the sets kept; the scan of the server's own code runs in the base child (`design.md` §21, §23; decision "A base change
+answers restart needed"). A = this change (`497d006c1`), B = origin/main `ec4f8c0e3`; the same `test/bench/surfaces.ts`
+on both sides (copied into a worktree of B; feature detection for the surface's signature and where `nodeBaseInputs`
+lives), alternating A and B over 4 rounds, each a process of its own with `--expose-gc --no-flush-bytecode`. A server
+host with the web surface over a root of 20 web plugins (each about 4 KB of script); the page base is example 56's page
+entry (React, react-dom, Chord's page), kept by using its `start`, its inputs recorded with `watchBase` (251 files
+outside `node_modules`, about 2.4 MiB; the 10 under `node_modules` are not recorded). The read-all rows record 1,000 and
+3,000 base files (20 directories) on a component without plugins. The asset rows: one web plugin whose build read a 10
+MiB WebAssembly file, no-op applies, and the longest gap of a setImmediate chain during each. The heap row: a watcher
+given one facet's build of 10,000 files, heap after a GC, the build's inputs kept alive (and flat strings, as esbuild's
+metafile gives them) as the plugins component keeps its latest build. Medians of the rounds (range in brackets). slayer,
+Node 24.4.1, source layout, through `heavy.sh bench` (CPUs 0-7, peak 1-minute load 9.50).
 
 | Measurement | A | B |
 | --- | --- | --- |

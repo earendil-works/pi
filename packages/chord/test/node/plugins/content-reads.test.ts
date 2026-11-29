@@ -36,8 +36,21 @@ vi.mock("node:crypto", async (importOriginal) => {
 	};
 });
 
-/** Opens held until `release`, counted: how many are open at once, how many were asked, how many reads they made. */
-const opens = vi.hoisted(() => ({ held: false, waiting: [] as (() => void)[], open: 0, most: 0, asked: 0, reads: 0 }));
+/**
+ * Opens held until `release`, counted: how many are open at once, how many were asked, how many `fstat`s and reads they
+ * made; an `fstat` waits for `statHeld` once it has its answer and reports `statSize` when set.
+ */
+const opens = vi.hoisted(() => ({
+	held: false,
+	waiting: [] as (() => void)[],
+	open: 0,
+	most: 0,
+	asked: 0,
+	reads: 0,
+	stats: 0,
+	statHeld: undefined as Promise<void> | undefined,
+	statSize: undefined as number | undefined,
+}));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const actual = await importOriginal<typeof FsPromises>();
@@ -49,6 +62,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 			opens.most = Math.max(opens.most, opens.open);
 			if (opens.held) await new Promise<void>((resolve) => opens.waiting.push(resolve));
 			const handle = await actual.open(path, flags);
+			const stat = handle.stat.bind(handle);
+			handle.stat = (async () => {
+				opens.stats++;
+				const stats = await stat();
+				if (opens.statHeld !== undefined) await opens.statHeld;
+				// As if the file grew after its `fstat`: the size seen then.
+				return opens.statSize === undefined ? stats : Object.assign(stats, { size: opens.statSize });
+			}) as typeof handle.stat;
 			const read = handle.read.bind(handle) as (...args: unknown[]) => ReturnType<typeof handle.read>;
 			handle.read = ((...args: unknown[]) => {
 				opens.reads++;
@@ -84,6 +105,48 @@ describe("what a read gives", () => {
 		expect(await reads.read(join(dir, "pipe.ts"), context)).toEqual({ kind: "other" });
 		expect(await reads.read(dir, context)).toEqual({ kind: "other" });
 	});
+
+	it("reads a small file that grew since its fstat in steps, not a byte at a time (Astra 4, round 8)", async () => {
+		const file = join(await tempRoot(), "grown.ts");
+		const bytes = randomBytes(2048);
+		await writeFile(file, bytes);
+		opens.statSize = 0;
+		opens.reads = 0;
+		try {
+			expect(await new ContentReads().read(file, context)).toEqual({ kind: "bytes", hash: contentHash(bytes) });
+			// The 1-byte buffer fills, then one step reads the rest, and its short read once past the size ends it.
+			expect(opens.reads).toBe(2);
+		} finally {
+			opens.statSize = undefined;
+		}
+	});
+
+	it.each(["open", "fstat"])(
+		"starts no next step of a file's read once its context ended during its %s (Astra 5, round 8)",
+		async (step) => {
+			const file = join(await tempRoot(), "a.ts");
+			await writeFile(file, "x");
+			const controller = new AbortController();
+			const held = Promise.withResolvers<void>();
+			Object.assign(opens, { stats: 0, reads: 0, open: 0 });
+			if (step === "open") opens.held = true;
+			else opens.statHeld = held.promise;
+			try {
+				const read = new ContentReads().read(file, withAbortSignal(controller.signal, context));
+				await vi.waitFor(() => expect(step === "open" ? opens.waiting.length : opens.stats).toBe(1));
+				controller.abort(new Error("cancel Apply"));
+				release();
+				held.resolve();
+				expect(await read).toBeUndefined();
+				// Nothing after the step that was under way; the descriptor closed.
+				expect([opens.stats, opens.reads, opens.open]).toEqual([step === "open" ? 0 : 1, 0, 0]);
+			} finally {
+				opens.statHeld = undefined;
+				release();
+				held.resolve();
+			}
+		},
+	);
 
 	it("tells two directories with one inode apart by their birth time (Opus, round 5)", () => {
 		const stats = (ino: bigint, birthtimeNs: bigint) => ({ ino, birthtimeNs }) as BigIntStats;

@@ -121,17 +121,19 @@ const CHUNK = 64 * 1024;
 /**
  * Reads the file at `path`: opened without blocking (a pipe put there opens without waiting for a writer), checked to
  * be a regular file on that descriptor before its bytes count (a pipe's end of input is no empty file), hashed as it is
- * read in steps of `CHUNK` (the digest `contentHash` gives the whole bytes); `undefined` once `context` ended (the read
- * stops there).
+ * read in steps of `CHUNK` (the digest `contentHash` gives the whole bytes); `undefined` once `context` ended (checked
+ * after each step: none starts after it; the descriptor is closed whatever happens).
  */
 async function readOnce(path: string, context: Context): Promise<ContentRead | undefined> {
 	let handle: FileHandle | undefined;
 	try {
 		handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+		if (ended(context)) return undefined;
 		const stats = await handle.stat();
+		if (ended(context)) return undefined;
 		if (!stats.isFile()) return { kind: "other" };
 		// A small file takes a buffer of its size (one more byte finds its end), a large one a step's.
-		const buffer = Buffer.allocUnsafe(Math.min(stats.size + 1, CHUNK));
+		let buffer = Buffer.allocUnsafe(Math.min(stats.size + 1, CHUNK));
 		const hash = createHash("sha256");
 		let total = 0;
 		for (;;) {
@@ -143,6 +145,8 @@ async function readOnce(path: string, context: Context): Promise<ContentRead | u
 			// in one read). A short read before that is a partial read: it reads on.
 			if (bytesRead === 0 || (bytesRead < buffer.length && total >= stats.size))
 				return { kind: "bytes", hash: hash.digest("hex") };
+			// A small file's buffer filled: it grew since its `fstat`; the rest is read a step at a time.
+			if (bytesRead === buffer.length && buffer.length < CHUNK) buffer = Buffer.allocUnsafe(CHUNK);
 		}
 	} catch (error) {
 		const code = codeOf(error);

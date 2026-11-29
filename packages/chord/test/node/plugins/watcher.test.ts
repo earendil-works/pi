@@ -1730,6 +1730,30 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		});
 	});
 
+	it("leaves a child it knows is gone out of what was seen of a parent it could not list (Astra 1, round 8)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const sub = join(dir, "sub");
+			const file = join(sub, "new.ts");
+			mkdirSync(sub);
+			const { watcher, unread } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				rmSync(sub, { recursive: true });
+				reads.unavailable.add(dir);
+				expect(await watcher.changedBase(context)).toEqual([]);
+				expect(unread.map(({ paths }) => paths)).toEqual([[dir]]);
+				reads.unavailable.delete(dir);
+				mkdirSync(sub);
+				writeFileSync(file, "new");
+				expect([await watcher.changedBase(context), await watcher.changedBase(context)]).toEqual([[file], [file]]);
+			} finally {
+				reads.unavailable.clear();
+				watcher.close();
+			}
+		});
+	});
+
 	it("never reads base paths given under node_modules or .git (Astra 4, round 5)", async () => {
 		await deaf(async () => {
 			const dir = await realpath(await tempRoot());
