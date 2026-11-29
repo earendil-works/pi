@@ -136,26 +136,16 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `host/follow.ts` (each attachment its own observer; a failed member retried with backoff; `follow_failed`;
   `chord.follow.attaches`), the `over` check (`followedOver`, also in staging); tests in `test/host/follow.test.ts`
   (the describes "over a changing source: …"); example 79.
-- **Shared entries across plugin roots** (built 2026-11-29, no slice of its own; decision "A plugin's shared entries are
-  imported from the plugin the app runs", ERNDL-1292): `PluginsOptions.shared`, `BuildOptions.shared` and
-  `TestPluginOptions.shared`; a bare `<package>/<entry>` of a shared entry resolved to the loaded plugin's file in any
-  root and inlined as a copy, from a plugin's own code or a copied entry (`build.ts`: `#sharedImport`, `#copiedImport`,
-  `#sharedEntry`, `sharedEntryFile`; every other plugin's file a `copied` place, the root rule in `#checkFile`); a
-  script's `probed` and `resolved`, watched (`PluginWatcher.built`, the readers a discovery made stale by `markReaders`,
-  changes during builds kept until each says what it used, a directory replaced in place dirtying what was used beneath
-  it); only the latest build started of a facet publishing (`Plugins` `#latest`, D122); a failed build dirty until an
-  apply ships a successful build, whatever the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a
-  newer build replaced (`Plugins.apply`); builds and records retired per facet (`facetKeys`); overlapping plugins
-  refused (`discover.ts`, `PathOwners`); tests in `test/node/plugins/build.test.ts`, `plugins.test.ts`,
-  `watcher.test.ts`, `discover.test.ts`, `testing.test.ts`; example 81; `test/bench/plugins.ts` (shared imports).
-- **A facade over named queries** (built 2026-11-29, no slice of its own; decision "A facade re-exposes a reference's
-  named queries", ERNDL-1290, D115): a `queries` member implemented with a reference's (`QueriesImplementation`,
-  `resolveQueries` and `ReferenceQueries.source` in `host/named-query.ts`), the member check of its listed queries'
-  schemas (`checkReexposed` in `host/members.ts`), reads resolved through every facade (`Attempt.queryMember`); the
-  tagged changes readers are told (`QueriesChange`, `QueryFollower` in `host/named-query.ts`; `Binding.followQueries`,
-  `Holder.queriesChanged`, `ChordObject.queriesChanged`), a facade's follows of its sources and its `gone` at its end
-  (`host/query-facade.ts`, `Attempt.#endFacade`), readers retiring (`Reading.retire`: `LiveQuery`, `List`); tests in
-  `test/host/named-query.test.ts` (the describes "a facade: …"); example 83; `test/bench/query-facade.ts`.
+- **Builds staying current** (built 2026-11-29 with ERNDL-1292's shared entries, no slice of its own; the shared
+  entries removed again by ERNDL-1305, D149, decision "A plugin's shared entries are imported from the plugin the app
+  runs", reversed in part): changes during builds kept until each says what it used (`PluginWatcher.building`,
+  `built`), the readers of a removed plugin's directory marked and built (`markReaders`, also after a build made while
+  discovery changed), a directory replaced in place dirtying what was used beneath it; only the latest build started of
+  a facet publishing (`Plugins` `#latest`, D122); a failed build dirty until an apply ships a successful build, whatever
+  the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a newer build replaced, with a retry mark
+  (`Plugins.apply`, `PluginWatcher.retry`); builds and records retired per facet (`facetKey`, `facetKeys`); overlapping
+  plugins refused (`discover.ts`, `PathOwners`); tests in `test/node/plugins/plugins.test.ts`, `watcher.test.ts`,
+  `discover.test.ts`.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.

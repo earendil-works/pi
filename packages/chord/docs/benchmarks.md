@@ -1710,6 +1710,11 @@ plugin's top and handed to esbuild as a path, while a relative specifier goes th
 (`builder.resolve`) first, as before this change; (c) is two such builds plus the rollout. The relative path's cost is
 unchanged from main (A against B relative).
 
+Shared entries were removed again (2026-11-29; ERNDL-1305, D149, D152): `test/bench/plugins.ts` is back to its cases
+before ERNDL-1292 (the 20-plugin set, a rebuild, a reload, the heap after 100 reloads), and the numbers above are a
+record. A kind other plugins use is now a contract of the app's API (a host package, never bundled) or a pinned
+dependency (case (a)'s path, a bare import from the plugin's `node_modules`); the removal adds no work to any build.
+
 ## A facade over named queries (2026-11-29; ERNDL-1290)
 
 Decision "A facade re-exposes a reference's named queries". `test/bench/query-facade.ts <via> 1000 21`: 1,000 reader

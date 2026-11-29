@@ -232,7 +232,6 @@ state (the app's API shows it): another incarnation is another run.
 | its own files (`./label.ts`, `./icon.svg?url` in web facets) | inlined into its script |
 | the app's API, a version in the path: `@acme/app/v3`, its kind's module `@acme/app/v3/worker` | the app's own instance (a host package), never copied |
 | another plugin of the same root (one repository): `../notes/contract.ts` | inlined (a copy, frozen at this build) |
-| an entry the app shares, of a loaded plugin of any root: `@acme/polls/kind` (an app sharing `kind`); also from a shared entry (`coding/kind.ts` importing `@acme/notes/kind`) | its `kind.ts` inlined (a copy, rebuilt whenever it, a file beside it or the plugin taking that name changes) |
 | a package in `dependencies`: `@bob/notes`, `@bob/notes/web` | inlined from `node_modules` at the installed version, through the package's `exports` |
 | a plugin inside a dependency on a whole repository of several: `@bob/plugins/notes/contract.ts` | inlined, as any package file |
 | a `chord.external` package, a Node builtin (Node facets) | loaded when the script runs |
@@ -244,12 +243,7 @@ Refused at build, each with the file, line and rule:
   another kind's module (`@acme/app/v3/web` from a worker facet); two API versions in one facet.
 - Chord itself (`@earendil-works/chord`): the app's API re-exports what plugins may use.
 - A relative path leaving the plugin's root (base code, another root); a file of a directory that is no plugin.
-- In an app that shares entries: any other path of a loaded plugin's package (`@acme/polls/rules`, `@acme/polls`;
-  the loaded plugin wins over a dependency of the same name), a shared entry of a plugin that is not loaded (and not
-  a package in `dependencies` or `chord.external`; from a shared entry or another copied file, never), a plugin with
-  no such file or two (`kind.ts` and `kind.js`), an entry whose file links out of its plugin or to nothing.
-- A file copied from another plugin importing anything but the API, its own plugin's files and loaded plugins'
-  shared entries.
+- A file copied from another plugin importing anything but the API and its own plugin's files.
 - A per-kind file (`contract.web.tsx`, `contract.Web.ts` alike) or another kind's facet file (`web.tsx`) reached from
   a facet of another kind, directly or through other files (the error names the chain). Files inside npm packages are
   checked only when the package is plugin code (its `package.json`, or one above it in the package, has a `chord`
@@ -301,13 +295,10 @@ or a cause.
 A plugin carries the contract it was written against. Plugins changing together (one root, one repository) import each
 other's contract files by relative path. A plugin from another repository takes the contracts as a dependency pinned to
 a version: an npm version, or a git ref (`"@bob/notes": "github:bob/notes#<commit>"`, `"git+https://...#v2"`). The app's
-own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). An app may also share entries across
-roots (`createPlugins({ shared: ["kind"] })`): then `@acme/polls/kind` is the `kind.ts` of the polls plugin the app
-runs, wherever it is installed, and an edit of it, a second kind file beside it, or another plugin taking the name (one
-installed over your npm copy, another root's) rebuilds every plugin importing it. A removed plugin's importers build
-again: a shared import fails naming the plugin (or takes your own package of that name, if you have one), a relative one
-names its path; a failed importer keeps its code and stays dirty until an apply ships a successful build. Each importer
-runs its own copy of such a file, so compare what it declares by name (a contract binds by name, version and
+own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). An edit of a contract file copied by
+relative path rebuilds every plugin importing it; when its plugin is removed, its importers fail naming the file, keep
+their code and stay dirty until an apply ships a successful build. Each importer runs its own copy of a contract file
+(copied or from its pinned dependency), so compare what it declares by name (a contract binds by name, version and
 fingerprint), never by object. When a contract changes shape, bump its `version`; the provider serves older consumers
 through `accepts`, else they wait "contract mismatch" (visible, never wrong data).
 
@@ -414,18 +405,14 @@ The plugin is built as production builds it and loaded on an in-memory host (a `
 facets with fake data; `hostStubs(host, store)` makes stubs once the test's host exists, for an app registry that
 hands out the host or its store. A test imports the API by its package name and the plugin's own contracts from its
 `contract.ts` (the build bundles its own copy; contracts are data: the same name, version and schema bind); contracts
-of plugins it has no files of, it declares again, as `Notes` above. In an app that shares entries, pass the same
-`shared` (`shared: ["kind"]`): a shared entry of a plugin of the tested plugin's root is inlined as in production.
-A plugin of another repository is not there: list it in your `dependencies` (a dev dependency is not bundled), and
-the test takes that package where no plugin of the name is loaded.
+of plugins it has no files of, it declares again, as `Notes` above.
 
 ## Checklist
 
 1. `package.json` with a valid name (or a single file `<name>.<kind>.ts`).
 2. One facet file per kind it runs on; each default-exports `defineFacet(...)`.
-3. Imports: the app's API at one version, own files, same-root contract files by relative path, the app's shared
-   entries of other plugins by package name (`@acme/polls/kind`), other repositories' by package name pinned in
-   `dependencies`.
+3. Imports: the app's API at one version, own files, same-root contract files by relative path, other repositories'
+   by package name pinned in `dependencies`.
 4. Contracts prefixed with the plugin's name; a version bump for every change of shape.
 5. Live rows of a table through `self.query(table, q, limit)` (your own windows) or a named query read with
    `self.liveQuery` (other objects), never a read in `self.open`; an index named for every named query; touches as

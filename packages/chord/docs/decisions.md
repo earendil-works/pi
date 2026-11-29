@@ -4040,7 +4040,8 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   it go, missing the publications since (the mount is now looked up after the read), and the transcript follower kept
   a withdrawn first observation's view while it waited for the next harness.
 - **A plugin's shared entries are imported from the plugin the app runs (main session, 2026-11-29, D5 and D98 of the p4
-  rework, ERNDL-1292; Chord changes are Mario's area, reversible before the push):** the problem: an app's third-party
+  rework, ERNDL-1292; Chord changes are Mario's area, reversible before the push; reversed in part, D149, ERNDL-1305,
+  below):** the problem: an app's third-party
   kinds are imported by package name (`import { PollsKind } from "@acme/p3-polls/kind"`, p3's target API §2), and an
   apply of a plugin's `kind.ts` must rebuild what imports it (p3's decision 139). Under "Contracts come from where the
   plugin's code came from" a plugin of another root could take it only as an npm dependency: a second copy, drifting
@@ -4077,7 +4078,20 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   orders, host kinds' params) give each copy its own equal entry. An app's layer above Chord (kinds, family members,
   registries of kinds) follows the same rule: by name, never by the object. Rejected: the npm dependency (the drift
   above); one shared module instance per host (a module map Chord's loader does not have; every plugin script is
-  evaluated alone, old generations collected).
+  evaluated alone, old generations collected). **Reversed in part (Mario, 2026-11-29, D149 of the p4 rework,
+  ERNDL-1305):** the shared entries are removed: `createPlugins`' and `testPlugin`'s `shared`, the resolution of a bare
+  `<package>/<entry>` to a loaded plugin (and chains of entries), the copied-file rules for entries, a script's `probed`
+  and `resolved`, and the readers marked by the package they resolved. The app's built-in kinds that other plugins use
+  are promised through its versioned API, and third-party kinds are dependencies pinned to a version (as every contract
+  of another repository, "Contracts come from where the plugin's code came from"), so the mechanism served kinds alone;
+  a bare import of another loaded plugin's package is again a package the plugin must have in its `dependencies`.
+  Kept, as general rules of builds (design §21, "Builds staying current"): changes made during a build are matched
+  against what it used; a removed plugin's importers by relative path are built again and marked; a build made against
+  a discovery that changed meanwhile is checked against the new one (for the plugin directories gone); only the latest
+  build started of a facet publishes, an apply never ships a superseded facet and gives its plugin a retry mark, builds
+  and records are retired per facet; a directory replaced in place dirties what was used beneath it; a plugin whose build
+  fails stays dirty until an apply ships a successful build; plugins never overlap. The no-identity rule stays too: it
+  holds for every copy of a contract file, copied by relative path or bundled from a pinned dependency.
 
 - **A resolve that completes while its address is still suspended serves nobody; a rollout recovers (ERNDL-1293;
   decided by the main session, reversible; D47, D100, D112, D120, D131):** the problem: a stop asked while an
