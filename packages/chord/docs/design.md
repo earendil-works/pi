@@ -3450,7 +3450,11 @@ loop. Chord has no stream type (it would need its own rules for drops, cancellat
   Harness; the object stays live. While no Harness is given the member keeps its last view. A failed first
   attachment fails the object `transient` as any activation's: `self.retryOn(harness)` wakes it on the next Harness
   (without it, it waits for its backoff). `registryReader`'s listener runs inside Chord's batch: it only wakes
-  Durable's scheduler (a Chord call there throws `invalid/reentrant`).
+  Durable's scheduler (a Chord call there throws `invalid/reentrant`). A followed source keeps of an attachment only
+  its `detach` (`FollowAttachment.detach: (this: void) => void`, called on its own), never the attachment: its first
+  value goes once a later one replaced it, in both forms (decision "A followed source keeps only its attachment's
+  detach", ERNDL-1289). The runtime keeps none either: Durable's mounts keep each observer's latest revision only, and
+  an adapter between them (p3's transcript follower) keeps only Durable's detach.
 - `HarnessModels` and `HarnessEnvironments` start with one contribution each, from the models and envs plugins'
   objects that own the natives; several providers or environment kinds are their `compose`. After a models reload
   the next request uses the new runtime; a running stream finishes on the old one.

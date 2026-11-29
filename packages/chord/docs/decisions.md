@@ -4017,6 +4017,20 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   Fable's review): to `FollowSource` the form over a changing source is one attachment, so a plain follow pays nothing for
   it; its one new rule: a `failed` call fails the member until the next value, which replaces it whole (Durable
   never sends one: it ends its observer). `self.follow(attach)` keeps R4 otherwise.
+- **A followed source keeps only its attachment's detach (ERNDL-1289; main session, D27, reversible before the push;
+  Durable's part D92, D95):** the problem: `FollowSource.attach` kept a closure over the whole attachment
+  `{ value, detach }` and the form over a changing source stored its current attachment whole, so every followed
+  source kept its first value reachable for its attempt's life, however often it changed (p3's things: one answers
+  record per workspace and caller; the transcript: its first conversation view). Bounded, one value per follow, but
+  held for nothing. Options: keep only `detach`; or leave Chord and accept one stale value per follow. Taken: Chord
+  takes the attachment apart and keeps `detach` alone, called on its own (also at a plain follow's end, which called it
+  as a method of its state); `FollowAttachment.detach` is `readonly detach: (this: void) => void`, so "called without
+  a receiver" is part of its type (every known runtime passes an arrow: Durable's observations, p3's things and
+  transcript, the follow over a changing source). The runtime must not keep it either: Durable's conversation view and
+  task graph mounts kept each observer's first revision through their release closure (its scope held `create`, whose
+  caller's scope held that revision); they now build the release apart and hand the first revision back with the
+  attachment. GC tests fail on each old closure (`test/host/follow.test.ts` "GC"; Durable's
+  `harness-observers.test.ts`; p3's transcript worker test).
 
 ## Still valid from `target-design.md`
 
