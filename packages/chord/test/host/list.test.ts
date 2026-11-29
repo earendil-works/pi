@@ -2266,6 +2266,81 @@ describe("page requests in the commit queue", () => {
 		});
 	}
 
+	// Round 10: a window's first load took a request whose own load waits behind a commit; that commit's whole run starts
+	// from the first run and must take no fewer requests than it took (it read every row behind the end).
+	it("a commit's whole run after a first load took a queued load's request reads no further than that request", async () => {
+		const { screen, rows, store, close } = await hosted(2, 6);
+		await rows.write(
+			[15, 14, 13, 12, 11].map((id) => ({ put: { id, group: "b", touched: id } })),
+			context,
+		);
+		const parts = store.export(context);
+		const fetch = Read.prototype.fetch;
+		const opening = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		Read.prototype.fetch = async function (this: Read, ...args) {
+			if (this.what.kind === "window" && args[2].kind === "between") {
+				Read.prototype.fetch = fetch;
+				opening.resolve();
+				await go.promise;
+			}
+			return fetch.apply(this, args);
+		};
+		try {
+			await parts.next();
+			// A bulk write: the window runs whole at its step.
+			const queued = nextCommitQueued(store);
+			const cleared = rows.clear("c", context);
+			await queued;
+			await screen.show("b", context);
+			await opening.promise;
+			// Asked before the first load read: it takes it; its own load is queued behind the bulk write.
+			const more = screen.more(context);
+			await flushed();
+			go.resolve();
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([15, 14, 13, 12]);
+			await parts.return?.(undefined);
+			await Promise.all([cleared, more]);
+			expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[15, 14, 13, 12], true]);
+		} finally {
+			Read.prototype.fetch = fetch;
+			go.resolve();
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	it("queues no second load for requests a queued load takes when a commit's run is adopted before it", async () => {
+		const { screen, rows, store, close } = await hosted(2, 8);
+		const parts = store.export(context);
+		const inLine = store.inLine.bind(store);
+		let loads = 0;
+		store.inLine = (work) => {
+			loads++;
+			return inLine(work);
+		};
+		try {
+			await parts.next();
+			// A commit the window follows (a loaded row touched to the top), queued before the request: its run is adopted
+			// while the request is its queued load's, which reads the page after it; no other load is queued for it.
+			const queued = nextCommitQueued(store);
+			const touched = rows.touch({ id: 7, at: 70 }, context);
+			await queued;
+			const more = screen.more(context);
+			await flushed();
+			// Something queued after the load: a load queued now would be another.
+			const switched = store.setOutbox(true, context);
+			await parts.return?.(undefined);
+			await Promise.all([more, touched, switched]);
+			expect([ids(screen.list.value), loads]).toEqual([[7, 8, 6, 5], 1]);
+		} finally {
+			store.inLine = inLine;
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
 	it("keeps no closed window through the loads it queued behind an export", async () => {
 		const { screen, rows, store, close } = await hosted(2, 8);
 		await rows.write([{ put: { id: 20, group: "b", touched: 20 } }], context);
