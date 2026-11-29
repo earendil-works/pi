@@ -49,7 +49,7 @@ const route = server.route(
 			const start = ++starts;
 			console.log(`start #${start} of ${address.key}`);
 			await boot.promise;
-			if (address.params.id === "S3" && start === 4) throw new Error("the worker died while it booted");
+			if (address.params.id === "S3") throw new Error("the worker died while it booted");
 			const [up, down] = memoryLinkPair();
 			const worker = createHost<P>({
 				address,

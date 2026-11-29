@@ -3,7 +3,8 @@
 // on `RouteHandle.retry`, or once after its link dropped while held; a rejected `resolve` (or a link closed before its
 // handshake) fails its holders `failed { waiting }` until then, and a suspended address resolves nothing while held:
 // a `resolve` that completes while the address is still suspended (or once the host closes) serves nobody, its link
-// refused (`refused` told before the close), its rejection no failure.
+// refused (`refused` told before the close), its rejection no failure; a rejection of one that ran under a suspension
+// lifted since resolves the address again (D120).
 // Each `resolve` is a `chord.resolve` root span linked to the hold that started it (slice 9). A route with an
 // admission (slice 14 §2.3, `route-admission.ts`) resolves an address only for holds its decisions allow.
 
@@ -34,8 +35,9 @@ export type RouteOptions<P extends Principal, K extends KindShape> = {
 	 * host's first call runs; never for a link that closes before its handshake. It must not throw. `refused` is called
 	 * when the route does not take the link, right before it closes it: the address is still suspended when this
 	 * resolve completes (`RouteHandle.suspend`, not lifted since), or this host is closing; never for a link it takes.
-	 * It must not throw, and neither may the link's close listener. A rejection that completes while the address is
-	 * still suspended served nobody either: it is not reported (`resolve_failed`) and is no failure of the address.
+	 * It must not throw, and neither may the link's close listener. A rejection of a resolve that ran under a
+	 * suspension served nobody either: it is not reported (`resolve_failed`) and is no failure of the address; the
+	 * address resolves again if the suspension was lifted meanwhile and a holder wants it.
 	 */
 	resolve(
 		address: Address<K>,
@@ -83,9 +85,11 @@ export type RouteHandle<K extends KindShape> = {
 	/**
 	 * Resolves nothing for `address` while it has holders: they wait `failed { waiting }` ("suspended") once its link is
 	 * gone, and a `resolve` running meanwhile serves nobody unless the suspension ended first (its link is refused,
-	 * closed with its `refused` told; its rejection is no failure); the suspension ends with its last holder or `retry`.
+	 * closed with its `refused` told; its rejection is no failure, and once the suspension was lifted the address
+	 * resolves again); the suspension ends with its last holder or `retry`. Whether it suspended the address (`false`:
+	 * nobody holds it, nothing is kept).
 	 */
-	suspend(address: Address<K>): void;
+	suspend(address: Address<K>): boolean;
 };
 
 /** What a `resolve` gives back: the link and how to take it. */
@@ -104,6 +108,11 @@ type Routed = {
 	/** A rejected `resolve`, or a link closed before its handshake: its holders fail with it until the next resolve. */
 	failure: ChordError | undefined;
 	suspended: boolean;
+	/**
+	 * A suspension was in force while the running `resolve` ran (reset when one starts): its rejection served nobody
+	 * even once the suspension was lifted (a `retry`, the last holder's release), which asks for a start (D120).
+	 */
+	stoppedDuring: boolean;
 };
 
 /**
@@ -163,6 +172,7 @@ export class Route {
 				span: undefined,
 				failure: undefined,
 				suspended: false,
+				stoppedDuring: false,
 			};
 			routed = made;
 			this.#addresses.set(address.key, made);
@@ -184,12 +194,17 @@ export class Route {
 		if (this.#addresses.get(key)?.suspended !== true) this.retry(key);
 	}
 
-	/** `RouteHandle.suspend`: a held address resolves nothing until `retry` or its last holder; unheld, nothing is kept. */
-	suspend(key: string): void {
+	/**
+	 * `RouteHandle.suspend`: a held address resolves nothing until `retry` or its last holder; unheld, nothing is kept.
+	 * Whether it suspended the address.
+	 */
+	suspend(key: string): boolean {
 		const routed = this.#addresses.get(key);
-		if (routed === undefined || !routed.path.held) return;
+		if (routed === undefined || !routed.path.held) return false;
 		routed.suspended = true;
-		if (routed.path.link === undefined && !routed.resolving) routed.path.unreachable(suspended(routed));
+		if (routed.resolving) routed.stoppedDuring = true;
+		else if (routed.path.link === undefined) routed.path.unreachable(suspended(routed));
+		return true;
 	}
 
 	/** One of this route's links completed its handshake: a later drop of it resolves its address again. */
@@ -278,6 +293,7 @@ export class Route {
 			trigger.addLink({ context: span.span });
 		}
 		routed.resolving = true;
+		routed.stoppedDuring = false;
 		routed.span = span?.span;
 		let resolved: Resolved;
 		try {
@@ -295,10 +311,11 @@ export class Route {
 	}
 
 	/**
-	 * A rejected resolve. Once the host closes, nothing follows. While its address is still suspended it served nobody
-	 * (a stop asked while it ran): it is no failure of the route, its span ends `refused` with the error, and its holders
-	 * wait suspended; a starter reports a failure of its own itself. Otherwise it is reported (`resolve_failed`) and
-	 * fails the holders with its error until the next resolve.
+	 * A rejected resolve. Once the host closes, nothing follows. One that ran under a suspension served nobody (a stop
+	 * asked while it ran): it is no failure of the route and its span ends `refused` with the error; a starter reports a
+	 * failure of its own itself. Its holders wait suspended while the suspension lasts; once it was lifted (a `retry`,
+	 * the last holder's release) the address resolves again now if a holder wants it, else it goes (D120). Any other
+	 * rejection fails the holders with its error until the next resolve, then it is reported (`resolve_failed`).
 	 */
 	#rejected(routed: Routed, error: unknown, span: OpenSpan<"chord.resolve"> | undefined): void {
 		if (this.#host.closing) {
@@ -310,9 +327,17 @@ export class Route {
 			routed.path.unreachable(suspended(routed));
 			return;
 		}
+		if (routed.stoppedDuring) {
+			resolveEnded(span, { kind: "refused", error });
+			if (routed.path.held) this.#resolveIfHeld(routed);
+			else this.#addresses.delete(routed.address.key);
+			return;
+		}
 		resolveEnded(span, { kind: "failed", error });
-		this.#host.report({ kind: "resolve_failed", address: routed.address.key, error });
+		// Settled before the report: an `onError` that suspends the address (a circuit breaker) acts on the settled
+		// address, and nothing of this resolve tells its holders anything after it.
 		this.#settle(routed, asChordError(error, routed.address.key));
+		this.#host.report({ kind: "resolve_failed", address: routed.address.key, error });
 	}
 
 	/**

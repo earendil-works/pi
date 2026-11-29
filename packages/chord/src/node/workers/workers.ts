@@ -148,12 +148,14 @@ export interface Workers<K extends KindShape> {
 	readonly built: WorkersBuilt | undefined;
 	/**
 	 * Suspends `address` while it has holders (`RouteHandle.suspend`), then stops its worker: one a start under way forks
-	 * too (the route refuses the link it returns while the address is still suspended), as a stop, never a failure.
+	 * too (the route refuses the link it returns while the address is still suspended), as a stop, never a failure. A
+	 * suspension lifted before that start's link (a `retry`, the last holder's release) drops the stop (D120).
 	 */
 	stop(address: Address<K>, context: Context): Promise<void>;
 	/**
-	 * Clears `address`'s failure and suspension: it starts again now if held (`RouteHandle.retry`). A stop asked during
-	 * a start under way is lifted with it: that start's child no longer ends as the stop.
+	 * Clears `address`'s failure and suspension: it starts again now if held (`RouteHandle.retry`). During a start whose
+	 * stop it lifts, that start's link serves the holders (the stop queued behind it is dropped), and a child of it that
+	 * dies before its link is followed by a new start (D120).
 	 */
 	retry(address: Address<K>, context: Context): Promise<void>;
 	/** A rollout step shipping the kind's current set to every worker, one result per worker (§4). */
@@ -257,12 +259,18 @@ type Child = {
 };
 
 /**
- * A start queued and not settled: its promise, and whether a stop was asked while it ran (and no `retry` lifted it
- * since), which makes its child's end that stop (`child`: the one it forked, once it did).
+ * A start queued and not settled, and what decides the stops asked while it ran (D120): `stopAsked` makes its child's
+ * end before its link that stop, never a failure (whatever the route then does with its rejection, it agrees: still
+ * suspended, it served nobody; lifted, the address resolves again); `stopSuspended` whether such a stop suspended the
+ * address (it was held); `linked` and `refused` how the route answered its link. `child`: the one it forked, once it
+ * did.
  */
 type Starting = {
 	readonly started: Promise<Resolved<Principal>>;
 	stopAsked: boolean;
+	stopSuspended: boolean;
+	linked: boolean;
+	refused: boolean;
 	child: Child | undefined;
 };
 
@@ -315,6 +323,7 @@ type Resolved<P extends Principal> = {
 	readonly principal: P;
 	readonly trusted: true;
 	readonly opened: (incarnation: string) => void;
+	readonly refused: () => void;
 };
 
 class WorkersComponent implements Workers<HostKind> {
@@ -390,27 +399,36 @@ class WorkersComponent implements Workers<HostKind> {
 		const starting: Starting = {
 			started: this.#enqueue(routed, () => this.#start(routed, starting, routing)),
 			stopAsked: false,
+			stopSuspended: false,
+			linked: false,
+			refused: false,
 			child: undefined,
 		};
 		routed.starting = starting;
 		void starting.started.then(
-			() => this.#settled(routed, starting),
+			() => {
+				starting.linked = true;
+				this.#settled(routed, starting);
+			},
 			() => this.#settled(routed, starting),
 		);
 		return starting.started;
 	}
 
 	async stop(address: Address<HostKind>, context: Context): Promise<void> {
-		this.route.suspend(address);
+		const suspended = this.route.suspend(address);
 		const routed = this.#addresses.get(address.key);
 		if (routed === undefined) return;
 		const starting = routed.starting;
 		if (starting !== undefined) {
 			starting.stopAsked = true;
+			starting.stopSuspended ||= suspended;
 			if (starting.child !== undefined) starting.child.stopping = true;
 		}
 		await awaitWithContext(
-			this.#enqueue(routed, () => this.#stop(routed)),
+			this.#enqueue(routed, () =>
+				starting === undefined ? this.#stop(routed) : this.#stopStarted(routed, starting),
+			),
 			context,
 		);
 	}
@@ -419,13 +437,6 @@ class WorkersComponent implements Workers<HostKind> {
 		const routed = this.#addresses.get(address.key);
 		if (routed !== undefined) {
 			routed.failure = undefined;
-			// A stop asked during the start under way is lifted with its suspension (its queued stop still runs after the
-			// start, as for any stop): that start's child ends as it ends, a failure if it dies before returning its link.
-			const starting = routed.starting;
-			if (starting !== undefined) {
-				starting.stopAsked = false;
-				if (starting.child !== undefined) starting.child.stopping = false;
-			}
 			this.#state.refresh();
 			this.#forget(routed);
 		}
@@ -568,6 +579,10 @@ class WorkersComponent implements Workers<HostKind> {
 				principal: this.#options.principal(address),
 				trusted: true,
 				opened: (incarnation) => this.#opened(routed, child, incarnation),
+				// The route did not take the link: the stop queued behind this start stops its child.
+				refused: () => {
+					starting.refused = true;
+				},
 			};
 		} catch (error) {
 			// Closing is a stop (no failure); anything else fails the start.
@@ -792,6 +807,17 @@ class WorkersComponent implements Workers<HostKind> {
 		});
 		this.#state.refresh();
 		return uncrossed(cause.public);
+	}
+
+	/**
+	 * A stop asked while `starting` ran, at its turn (after the start settled and the route answered it): dropped when
+	 * the route took that start's link after the stop's suspension was lifted (a `retry`, the last holder's release:
+	 * D120), so a retried start is not stopped again; the stop otherwise (a refused link's child, already stopping, or a
+	 * stop that suspended nothing because nobody held the address).
+	 */
+	async #stopStarted(routed: Routed, starting: Starting): Promise<void> {
+		if (starting.stopSuspended && starting.linked && !starting.refused) return;
+		await this.#stop(routed);
 	}
 
 	/** A stop: `shutdown`, the grace, then the tree killed; resolves once its exit was published. */

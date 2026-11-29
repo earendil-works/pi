@@ -264,7 +264,7 @@ host). The workers component (§23) does this.
 | `reload([{ name, facet }], context)` | the complete new plugin set after `load` (a facet passed as the same object is an unchanged plugin): staging, then one commit, then every object of a changed or removed plugin takes its fate; resolves with a report (a plugin whose new code fails keeps its old code, listed in `failed`); an invalid plugin name throws before anything changes; one at a time (section 21, slice 7b) |
 | `connect(link, { principal, trusted?, codec? }, context)` | the link to the parent, at most one open; once it closed (a drop), `connect` takes the next, and every remote reference over the parent is held again on it. `principal` = who the parent is |
 | `accept(link, { principal, trusted?, codec? }, context)` | a link from a child; holds and calls on it act as `principal` |
-| `route(Kind, { authorize, resolve, admit? }, context)` | how to reach hosts of a kind (below); called before `load`, once per kind; work arriving on its links runs under `context`; returns a `RouteHandle`: `retry(address)` resolves the address again (D10b), `suspend(address)` stops resolving it until `retry` (R1), `recover(address)` clears its failure without ending a suspension (ERNDL-1293) |
+| `route(Kind, { authorize, resolve, admit? }, context)` | how to reach hosts of a kind (below); called before `load`, once per kind; work arriving on its links runs under `context`; returns a `RouteHandle`: `retry(address)` resolves the address again (D10b), `suspend(address)` stops resolving it until `retry` (R1) and says whether it suspended (held), `recover(address)` is `retry` except that it leaves a suspended address as it is (ERNDL-1293) |
 | `get(Type, params, context, { readyTimeout? })` | a reference once its object is live, waiting through `loading`, `failed { transient }` and `failed { waiting }` up to its `readyTimeout` (section 7); before `load` it rejects `not_ready` at once |
 | `hold(Type, params, context, { readyTimeout? })` | a reference at once that follows its object until released (section 7); before `load` it throws `not_ready` |
 | `close(context)` | closes the links (children, routes, then the parent), then ends every object at once and tears them down, the last to go live first (reason `close`); rejects with an `AggregateError` of the native closes that threw |
@@ -348,8 +348,10 @@ host.route(Session, {
   A rejection (the started worker died before it returned its link) is no failure of the route: not reported
   (`resolve_failed`), not kept as the address's failure; the holders wait suspended. A starter whose start failed
   for a reason of its own reports that itself (the workers component's `worker_failed`). "Still suspended" is at the
-  moment the `resolve` completes: a suspension ended meanwhile (a `retry`, the last holder's release) takes the link,
-  or fails the holders with the rejection, as usual. The `chord.resolve` span of either ends `refused` (no error
+  moment the `resolve` completes: a suspension ended meanwhile (a `retry`, the last holder's release) takes the link
+  as usual; a rejection of a `resolve` that ran under a suspension lifted since served nobody too, and the address
+  resolves again now if a holder wants it, else it goes (D120: the lift asks for a start; the new `resolve` ran
+  under no suspension of its own, so its rejection is a failure). The `chord.resolve` span of either ends `refused` (no error
   status; a rejection's message in its `error` attribute). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
   `opened(incarnation)`, when returned, is called once at the link's handshake with the incarnation of the host at
   the other end (its calls' `ctx.incarnation`), before anything else that host sent is handled and before this host
@@ -3199,9 +3201,11 @@ draining old holder without polling).
   that start's stop** (ERNDL-1293): the route refuses the link that start returns while the address is still
   suspended, and a child that loses its link before it returned one (also before the stop was asked: the grace
   decides when it ends) is reaped after the grace and its start's rejection served nobody; either ends as the stop
-  (no failure, no `worker_failed`, no `resolve_failed`), never as a failed start. A `retry` during that start lifts
-  the stop with the suspension: its child then ends as it ends (a failed start if it dies before its link; the stop
-  queued behind the start still runs). A running worker's lost link (killed
+  (no failure, no `worker_failed`, no `resolve_failed`), never as a failed start. A suspension lifted during that
+  start (a `retry`, the last holder's release; D120) drops the stop queued behind it when the route takes the start's
+  link (it serves the holders; one taken with nobody holding idles out), and a child that dies before its link is
+  followed by a new start (the route resolves again, below). A stop of an address nobody holds suspends nothing
+  (`RouteHandle.suspend` says so) and stops the worker the start makes. A running worker's lost link (killed
   after a 5 s grace) is a stop its holders start a new worker after (`worker_link_lost`); a second within a minute of
   the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a

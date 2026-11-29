@@ -528,7 +528,8 @@ describe("stop", () => {
 		const stopping = workers.stop(Session({ id: "S1" }), context);
 		gated.open();
 		await stopping;
-		await until(() => stateOf(workers.state.value, "S1") === undefined);
+		// The stop resolves once the refused child's exit was published (its turn knew the route refused the link).
+		expect(stateOf(workers.state.value, "S1")).toBeUndefined();
 		expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
 		expect(notes.state.value).toMatchObject({
 			kind: "failed",
@@ -580,7 +581,8 @@ describe("stop", () => {
 
 	// ERNDL-1293 round 1 (Astra M1): the grace took the cause it captured when it was armed, before the stop.
 	it("a stop asked after a starting child dropped its link, before its grace ends, is that stop", async () => {
-		const { server, workers, errors, behaviours } = await fleet();
+		const telemetry = new InMemoryTelemetryContext();
+		const { server, workers, errors, hostErrors, behaviours } = await fleet({ telemetry });
 		behaviours.set("S1", { disconnectBeforeConnect: true });
 		const grace = holdTimer(5_000);
 		try {
@@ -591,32 +593,150 @@ describe("stop", () => {
 			grace.held()!();
 			await stopping;
 			await until(() => stateOf(workers.state.value, "S1") === undefined);
-			expect(errors).toEqual([]);
+			expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
 			notes.release();
 		} finally {
 			grace.restore();
 		}
 	}, 20_000);
 
-	// ERNDL-1293 round 1 (Opus 1b): a retry lifted the suspension but not the stop, so a child that then died before its
-	// link was a clean stop for the workers while the route failed its holder.
-	it("a retry during the start lifts its stop: a child that then drops its link before started is a failed start, the same everywhere", async () => {
-		const gated = gatedStart({ disconnectBeforeConnect: true });
-		const { server, workers, errors, hostErrors } = await fleet({ start: gated.start });
+	// ERNDL-1293 round 1 (Opus 1b) and round 2 (Fable M1, D120): a stop, then a retry during the start, then the child
+	// drops its link before started. The route resolves again (the start ran under a stop the retry lifted): a new
+	// worker serves the holder, before or after the fork.
+	it("a retry during the start, then the child drops its link before started: the route resolves again and a new worker serves the holder", async () => {
+		for (const forked of [false, true]) {
+			// Before the fork: the start waits for its start data. After: the child waits a second before it drops its link.
+			const gated = gatedStart({ disconnectBeforeConnect: true });
+			const { server, workers, errors, hostErrors, behaviours, starts } = await fleet(
+				forked ? {} : { start: gated.start },
+			);
+			if (forked) behaviours.set("S1", { connectMs: 1_000, disconnectBeforeConnect: true });
+			const notes = server.hold(Notes, { id: "S1" }, context);
+			if (forked) {
+				await until(() => stateOf(workers.state.value, "S1")?.status === "starting");
+				behaviours.delete("S1");
+			} else {
+				await gated.entered;
+			}
+			const stopping = workers.stop(Session({ id: "S1" }), context);
+			await workers.retry(Session({ id: "S1" }), context);
+			gated.open();
+			await stopping;
+			await until(() => notes.state.value.kind === "live", 15_000);
+			expect([forked, starts, errors, hostErrors]).toEqual([forked, ["session|S1", "session|S1"], [], []]);
+			expect(stateOf(workers.state.value, "S1")?.status).toBe("running");
+			notes.release();
+		}
+	}, 45_000);
+
+	// ERNDL-1293 round 2 (Astra M1, trace a): the last release lifted the route's suspension, the workers' marker stayed,
+	// and the new holder failed while the workers' state showed nothing a rollout would recover.
+	it("a stop, the last release and a new hold, then the child exits before started: a new worker serves the new holder", async () => {
+		const gated = gatedStart({ exit: 0 });
+		const { server, workers, errors, hostErrors, starts, plugins } = await fleet({ start: gated.start });
+		const first = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		first.release();
+		const next = server.hold(Notes, { id: "S1" }, context);
+		gated.open();
+		await stopping;
+		await until(() => next.state.value.kind === "live", 15_000);
+		expect([starts, errors, hostErrors]).toEqual([["session|S1", "session|S1"], [], []]);
+		// A rollout finds nothing left to recover.
+		await plugins.rollout([workers.step("workers")], await plugins.build([], context), context);
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		next.release();
+	}, 30_000);
+
+	// ERNDL-1293 round 2 (Astra M1, trace b): the exit was read as the stop before its publication; a retry meanwhile
+	// came too late for the workers' marker, and the holder failed.
+	it("a stop, the child exits before started, a retry before the exit is published: a new worker serves the holder", async () => {
+		const store = await memoryStore();
+		const gated = gatedStart({ exit: 0 });
+		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start, store });
+		const publishing = Promise.withResolvers<void>();
+		const publish = Promise.withResolvers<void>();
+		const settled = vi.spyOn(store, "settled").mockImplementationOnce(() => {
+			publishing.resolve();
+			return publish.promise;
+		});
+		try {
+			const notes = server.hold(Notes, { id: "S1" }, context);
+			await gated.entered;
+			const stopping = workers.stop(Session({ id: "S1" }), context);
+			gated.open();
+			await publishing.promise;
+			await workers.retry(Session({ id: "S1" }), context);
+			publish.resolve();
+			await stopping;
+			await until(() => notes.state.value.kind === "live", 15_000);
+			expect([starts, errors, hostErrors]).toEqual([["session|S1", "session|S1"], [], []]);
+			notes.release();
+		} finally {
+			publish.resolve();
+			settled.mockRestore();
+			await workers.close(context);
+			await server.close(context);
+			await store.close(context);
+		}
+	}, 30_000);
+
+	// ERNDL-1293 round 2 (keeper's note 1, D120): after a retry during a start the route took the healthy child's link,
+	// then the stop queued behind the start stopped it and the route started another (start, stop, start). The route's
+	// answer to the start comes before the queued stop's turn (both follow the start's promise, the stop one step
+	// later): this case pins that order.
+	it("a retry during the start drops the stop queued behind it: the healthy child it started keeps serving, one start", async () => {
+		const gated = gatedStart();
+		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start });
 		const notes = server.hold(Notes, { id: "S1" }, context);
 		await gated.entered;
 		const stopping = workers.stop(Session({ id: "S1" }), context);
 		await workers.retry(Session({ id: "S1" }), context);
 		gated.open();
 		await stopping;
-		await until(() => stateOf(workers.state.value, "S1")?.status === "failed", 15_000);
-		expect(stateOf(workers.state.value, "S1")?.error?.message).toBe("worker failed to start");
-		expect(errors.map(({ kind }) => kind)).toContain("worker_failed");
-		await until(() => notes.state.value.kind === "failed");
-		expect(notes.state.value).toMatchObject({ cause: { error: { message: "worker failed to start" } } });
-		expect(hostErrors.map(({ kind }) => kind)).toEqual(["resolve_failed"]);
+		await until(() => notes.state.value.kind === "live");
+		const pid = stateOf(workers.state.value, "S1")?.pid;
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect([starts, errors, hostErrors]).toEqual([["session|S1"], [], []]);
+		expect(stateOf(workers.state.value, "S1")).toMatchObject({ status: "running", pid });
+		expect(notes.state.value.kind).toBe("live");
 		notes.release();
-	}, 30_000);
+	});
+
+	it("the last release during the start drops the stop queued behind it too: the route keeps the link, the worker idles out later", async () => {
+		const gated = gatedStart();
+		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		notes.release();
+		gated.open();
+		await stopping;
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect([starts, errors, hostErrors]).toEqual([["session|S1"], [], []]);
+		expect(stateOf(workers.state.value, "S1")?.status).toBe("running");
+	});
+
+	// ERNDL-1293 round 1 (Opus's repro 2): a stop on an address nobody holds suspends nothing; it still stops the worker
+	// the start makes.
+	it("a stop during a start of an address nobody holds stops the worker that start makes; a later hold starts a new one", async () => {
+		const gated = gatedStart();
+		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start });
+		const first = server.hold(Notes, { id: "S1" }, context);
+		await gated.entered;
+		first.release();
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		gated.open();
+		await stopping;
+		expect(stateOf(workers.state.value, "S1")).toBeUndefined();
+		expect([errors, hostErrors]).toEqual([[], []]);
+		const later = server.hold(Notes, { id: "S1" }, context);
+		await until(() => later.state.value.kind === "live");
+		expect(starts).toEqual(["session|S1", "session|S1"]);
+		later.release();
+	});
 
 	// ERNDL-1293 round 1 (Astra, should 1): the stop marks the start under way, never the address's previous child.
 	it("a stop while a replacement waits for the previous child's exit leaves that child's own exit a crash", async () => {

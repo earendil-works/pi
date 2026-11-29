@@ -4080,28 +4080,39 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   evaluated alone, old generations collected).
 
 - **A resolve that completes while its address is still suspended serves nobody; a rollout recovers (ERNDL-1293;
-  decided by the main session, reversible; D47, D100, D112):** the problem: a stop asked while an address's worker
-  started (`suspend` while its `resolve` ran) did not stop that start: the link it returned was taken, served the
-  holders until the queued stop closed it, and a starter that saw the close before its own stop counted the worker's
-  exit a crash (p3's runner; a wrap adapting the link made any inference from the close fail); a start whose worker
-  died before returning its link was reported `resolve_failed` and failed the route for a clean stop. The rule: when
-  a `resolve` completes and its address is still suspended (or the host closes), its outcome serves nobody. A link is
-  refused: the route calls the result's `refused()`, then closes the link; holders of an address still suspended
-  after that close wait `failed { waiting }` "suspended". `refused` is how the starter learns it (a close alone is no
-  sign: the heartbeat closes links too); it is never called for a taken link. A rejection is not reported and kept as
-  no failure (round 1 of the review, D112: refusing a dead link instead, from the workers component, left a holder a
-  `retry` had lifted failing on a closed link); a starter reports a failure of its own itself. A suspension that
-  ended before the resolve completed (a `retry`, the last holder's release) takes the outcome as before.
-  `RouteHandle.recover(address)` is `retry` except that a suspended address is left as it is: the workers
-  component's rollout recovers instead of retrying, so it no longer ends a stop's suspension (Q2 of "Slice 10's
-  points", changed); `retry` still ends both. The workers component makes a stop asked while a start runs that
-  start's stop (its child starts, or is marked, stopping; a `retry` during that start lifts it again), so the
-  refused link, or a child that closes its link before it returned one (reaped after the grace, which reads the
-  stop when it ends), ends as the stop; it needs no `refused` of its own, since that callback cannot cover the child
-  that dies before a link is returned. A refused resolve's span ends `refused`, not as an error (a rejection's
-  message kept as its `error`). Options weighed: inferring the refusal from the link's close (breaks under a
-  link-adapting wrap); `refused` only at host close, no behaviour change (leaves the race); the route owning the
-  suspension with `recover` (taken), not a starter's flag that cannot see route changes.
+  decided by the main session, reversible; D47, D100, D112, D120):** the problem: a stop asked while an address's
+  worker started (`suspend` while its `resolve` ran) did not stop that start: the link it returned was taken, served
+  the holders until the queued stop closed it, and a starter that saw the close before its own stop counted the
+  worker's exit a crash (p3's runner; a wrap adapting the link made any inference from the close fail); a start whose
+  worker died before returning its link was reported `resolve_failed` and failed the route for a clean stop. The
+  rule: when a `resolve` completes and its address is still suspended (or the host closes), its outcome serves
+  nobody. A link is refused: the route calls the result's `refused()`, then closes the link; holders of an address
+  still suspended after that close wait `failed { waiting }` "suspended". `refused` is how the starter learns it (a
+  close alone is no sign: the heartbeat closes links too); it is never called for a taken link. A rejection is not
+  reported and kept as no failure (round 1, D112: refusing a dead link instead, from the workers component, left a
+  holder a `retry` had lifted failing on a closed link). **A suspension lifted while the resolve ran** (a `retry`,
+  the last holder's release; both lift it, design §3) lets its link be taken as before, and its rejection serves
+  nobody too: the address resolves again now if a holder wants it, else it goes (round 2, D120). Only the route's own
+  state decides, at its one decision point: any flag on the starter's side is read some microtasks earlier, so a
+  release or retry in between split the two (a holder failed while the workers' state showed nothing to recover).
+  The new resolve ran under no suspension of its own, so its rejection is a failure: no loop. `RouteHandle.suspend`
+  says whether it suspended (the address was held). `RouteHandle.recover(address)` is `retry` except that a
+  suspended address is left as it is: the workers component's rollout recovers instead of retrying, so it no longer
+  ends a stop's suspension (Q2 of "Slice 10's points", changed); `retry` still ends both. The workers component makes
+  a stop asked while a start runs that start's stop (its child starts, or is marked, stopping), so a child that
+  closes its link before it returned one (reaped after the grace, which reads the stop when it ends) is no failure of
+  the workers; the route's answer agrees either way (still suspended: served nobody; lifted: resolved again, so a
+  clean end gets a new start and a recorded failure, a hook that failed, rejects that start at once as a failure).
+  It drops the stop queued behind that start when the route took the start's link after the stop's suspension was
+  lifted (a retried start is not stopped again; one taken with nobody holding idles out), and runs it otherwise (a
+  refused link's child; a stop of an address nobody held, which suspended nothing). It needs no `refused` to decide a
+  child's end, since that callback cannot cover the child that dies before a link is returned; it uses `refused` to
+  know the link was not taken. A refused resolve's span ends `refused`, not as an error (a rejection's message kept as
+  its `error`). Options weighed: inferring the refusal from the link's close (breaks under a link-adapting wrap);
+  `refused` only at host close (leaves the race); the workers following the route through a new hook
+  (`settled(address, outcome)`: a second notification beside `refused`, and an exit published clean turned into a late
+  failure) or reading the suspension themselves (the microtask gap stays); the route owning the suspension with
+  `recover` and the lift rule (taken), not a starter's flag that cannot see route changes.
 
 ## Still valid from `target-design.md`
 
