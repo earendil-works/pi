@@ -373,6 +373,34 @@ describe("the local runner's rollouts", () => {
 		assert.deepEqual(await worker.next(), { event: "reload", scripts: "1,1" });
 	});
 
+	// Fable M2 and Astra M3, ERNDL-1295 review round 1: a worker kept the whole set it was started with (each plugin's
+	// built script and source map) for its life, though only `ready` read it.
+	it("a worker keeps nothing of the set it was started with but its digests: the builds go once nothing else holds them", async () => {
+		let built: WeakRef<object> | undefined;
+		t.scripts = async () => {
+			const scripts = scriptsOf("1");
+			built = new WeakRef(scripts[0]?.built ?? assert.fail("no script"));
+			return scripts;
+		};
+		const { worker } = await ready(t);
+		t.scripts = async () => scriptsOf("2");
+		assert.deepEqual(await rollout(t), [{ kind: "reloaded", host: "a" }]);
+		await worker.next();
+		assert.ok(built !== undefined && (await collected([built])), "the start's build is still held");
+	});
+
+	// Astra M3, ERNDL-1295 review round 1: the reload queue kept the last reload's whole result until the next one.
+	it("keeps no reload's result once its caller let go of it, also after an apply with nothing to ship", async () => {
+		const { worker } = await ready(t);
+		t.scripts = async () => scriptsOf("2");
+		const result = new WeakRef(
+			(await t.runner.reload(undefined, context)).hosts[0] ?? assert.fail("nothing shipped"),
+		);
+		await worker.next();
+		assert.deepEqual(await rollout(t), []);
+		assert.ok(await collected([result]), "the shipped reload's result is still held");
+	});
+
 	// Opus S4 and Fable S3, review round 3: no test pinned that an apply ends a crash's failure (ERNDL-954).
 	it("clears a crashed session's failure: the route resolves it again and the next start forks", async () => {
 		const { worker } = await ready(t);

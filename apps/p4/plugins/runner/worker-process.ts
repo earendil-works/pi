@@ -3,27 +3,40 @@
 // fork. It ships reloads one after another, knows what the worker runs from what the worker says (`PluginRuntime.runs`
 // with `ready` and each reload's answer), and counts its exit only once its link closed and the commits its calls
 // queued in the server's store settled, so nothing it reported lands after it. A worker whose link is gone, by either
-// side, gets the grace to exit and is killed after it.
+// side (Chord's `TellingLink` tells which), gets the grace to exit and is killed after it. It decides a rollout as
+// Chord's workers do (`sameStart` before `ready`, `runsAll` after) and keeps no plugin code for it.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
-import { type Context, type IpcPort, ipcLink, reportError } from "@earendil-works/p4/v1";
+import { type Context, type IpcPort, ipcLink, reportError, TellingLink } from "@earendil-works/p4/v1";
 import {
 	type FromWorker,
 	type PluginScript,
 	type RolloutHost,
 	type Runs,
+	runsAll,
 	type ServerRuntime,
+	type StartSet,
+	sameStart,
+	startSetOf,
 	type ToWorker,
 	uncrossed,
 	uncrossedReport,
 	workerControl,
 	workerMessage,
 } from "@earendil-works/p4/v1/server";
-import { type LinkClosed, TellingLink } from "./telling-link.ts";
 
 /** How a worker's exit ended: asked (a stop, or the worker leaving idle), or a crash with its reason. */
 export type Exit = { readonly kind: "clean" } | { readonly kind: "crash"; readonly reason: string };
+
+/**
+ * What it runs as a rollout decides from it: until `ready` the set it was started with (its digests and failed builds,
+ * never the builds' sources; D144: a starting worker is decided without waiting for `ready`), then what it said it runs
+ * with `ready` and each reload's answer.
+ */
+type WorkerRuns =
+	| { readonly kind: "starting"; readonly start: StartSet }
+	| { readonly kind: "said"; readonly runs: Runs };
 
 /**
  * What settles a reload: the worker's answer; a send that failed (the worker never got it); its exit (a reload it never
@@ -47,14 +60,12 @@ export class WorkerProcess {
 	readonly #session: string;
 	/** The start's context: what the worker reports later is reported in it. */
 	readonly #context: Context;
-	/** The set it was started with: a rollout of that set has nothing to ship while it starts. */
-	readonly #startSet: readonly PluginScript[];
-	/** What it runs, as it said with `ready` and each reload's answer; `undefined` until `ready`. */
-	#runs: Runs | undefined;
+	/** What it runs, as a rollout decides from it. */
+	#runs: WorkerRuns;
 	/** Settles once it is ready or exited: the worker takes reloads only after its start. */
 	readonly #started = Promise.withResolvers<void>();
-	/** Its reloads, one after another, the first after its start. */
-	#reloading: Promise<unknown> = this.#started.promise;
+	/** Its reloads, one after another, the first after its start: only that each ended, never a reload's result. */
+	#reloading: Promise<void> = this.#started.promise;
 	/** How many reloads are queued and not settled: with none, a rollout is decided at once. */
 	#queued = 0;
 	#reloaded: ((reply: ReloadReply) => void) | undefined;
@@ -80,7 +91,7 @@ export class WorkerProcess {
 	) {
 		this.#session = start.session;
 		this.#context = context;
-		this.#startSet = start.scripts;
+		this.#runs = { kind: "starting", start: startSetOf(start.scripts) };
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
 		const options: ForkOptions & Pick<SpawnOptions, "windowsHide"> = {
 			execArgv: [...runtime.worker.execArgv],
@@ -92,7 +103,10 @@ export class WorkerProcess {
 		};
 		this.#process = fork(runtime.worker.entry, [], options);
 		// A forked child is an IPC port.
-		this.link = new TellingLink(ipcLink(this.#process as unknown as IpcPort), (closed) => this.#linkClosed(closed));
+		this.link = new TellingLink(ipcLink(this.#process as unknown as IpcPort), {
+			linkLost: () => this.#linkGone("server"),
+			linkClosed: () => this.#linkGone("worker"),
+		});
 		const exited = Promise.withResolvers<Exit>();
 		this.gone = exited.promise;
 		this.#startTimer = setTimeout(() => {
@@ -165,7 +179,8 @@ export class WorkerProcess {
 		if (this.#queued === 0 && this.#exit === undefined && this.#runsNow(scripts)) return Promise.resolve(undefined);
 		this.#queued++;
 		const reload = this.#reloading.then(() => this.#turn(scripts));
-		this.#reloading = reload;
+		// The queue keeps that the reload ended: its result is its caller's alone.
+		this.#reloading = reload.then(() => {});
 		return reload;
 	}
 
@@ -183,9 +198,8 @@ export class WorkerProcess {
 	 * and lives on): its exit decides. Either way it gets the grace to exit, then its group is killed. Never told after
 	 * its exit: the exit ends the link without telling.
 	 */
-	#linkClosed(closed: LinkClosed): void {
-		if (closed.by === "server" && this.status !== "stopping")
-			this.#cause ??= "its link was lost (closed by the server)";
+	#linkGone(by: "server" | "worker"): void {
+		if (by === "server" && this.status !== "stopping") this.#cause ??= "its link was lost (closed by the server)";
 		this.#grace ??= setTimeout(() => {
 			// Read when the grace ends: a stop asked after the close is that stop.
 			if (this.status !== "stopping")
@@ -196,12 +210,15 @@ export class WorkerProcess {
 
 	/** Whether it runs `scripts` now: what it says once ready, else the set it was started with. */
 	#runsNow(scripts: readonly PluginScript[]): boolean {
-		return this.#runs === undefined ? sameSet(this.#startSet, scripts) : runsAll(this.#runs, scripts);
+		return this.#runs.kind === "starting" ? sameStart(this.#runs.start, scripts) : runsAll(this.#runs.runs, scripts);
 	}
 
-	/** A reload's turn: nothing when it runs `scripts` already, else it ships them (settled by its exit, once it exited). */
+	/**
+	 * A reload's turn, after its start: nothing when it runs `scripts` already, else it ships them (settled by its exit,
+	 * once it exited). A worker that exited before `ready` is still `starting`: its turn ships, and the exit settles it.
+	 */
 	#turn(scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
-		if (this.#exit !== undefined || this.#runs === undefined || !runsAll(this.#runs, scripts))
+		if (this.#exit !== undefined || this.#runs.kind === "starting" || !runsAll(this.#runs.runs, scripts))
 			return this.#ship(scripts);
 		this.#queued--;
 		return Promise.resolve(undefined);
@@ -250,7 +267,7 @@ export class WorkerProcess {
 			case "ready":
 				clearTimeout(this.#startTimer);
 				if (this.status === "starting") this.status = "running";
-				this.#runs = message.runs;
+				this.#runs = { kind: "said", runs: message.runs };
 				this.#started.resolve();
 				if (message.report.failed.length > 0) {
 					reportError(`p4 runner: ${this.#session}: plugins failed`, message.report.failed, this.#context);
@@ -262,7 +279,7 @@ export class WorkerProcess {
 				return;
 			case "reloaded":
 			case "reload_failed":
-				this.#runs = message.runs;
+				this.#runs = { kind: "said", runs: message.runs };
 				this.#reloaded?.(message);
 		}
 	}
@@ -277,28 +294,4 @@ export class WorkerProcess {
 			this.#process.kill("SIGKILL");
 		}
 	}
-}
-
-/**
- * Whether a start's set is `scripts`: the same plugins, each script at its digest, each failed build the same build
- * (an unchanged plugin keeps its build in the plugins component's set; a new failing build is a change).
- */
-function sameSet(started: readonly PluginScript[], scripts: readonly PluginScript[]): boolean {
-	if (started.length !== scripts.length) return false;
-	const builds = new Map(started.map(({ plugin, built }) => [plugin.name, built]));
-	return scripts.every(({ plugin, built }) => {
-		const before = builds.get(plugin.name);
-		return built.kind === "script" ? before?.kind === "script" && before.digest === built.digest : before === built;
-	});
-}
-
-/**
- * Whether a worker that says it runs `runs` runs exactly `scripts`: the same plugins, each at its script's digest. A
- * plugin whose build failed is never run: its set ships every time (a fixed build ships at once).
- */
-function runsAll(runs: Runs, scripts: readonly PluginScript[]): boolean {
-	return (
-		runs.size === scripts.length &&
-		scripts.every(({ plugin, built }) => built.kind === "script" && runs.get(plugin.name) === built.digest)
-	);
 }
