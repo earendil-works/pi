@@ -143,16 +143,19 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   stopped, new starts reject `released/closed`; the host's close (the route's context) closes it too, and no exit
   after that is a failure.
 - **`step(name)`** (§4): clears the failures from before it and recovers the held ones (`RouteHandle.recover`: an
-  address stopped after it failed stays stopped until `retry`; listed `{ kind: "reloaded", host, report }` with
-  their load report once ready, or `{ kind: "failed", host, error }`), then ships the kind's current set, in parallel,
+  address stopped after it failed stays stopped until `retry`; their starts load this step's set; listed
+  `{ kind: "reloaded", host, report }` with their load report once ready, or `{ kind: "failed", host, error }`), then
+  ships the kind's current set, in parallel,
   to every worker that does not run it, one reload outstanding per child: `{ kind: "reloaded", host, report }`,
   `{ kind: "stopped", host }` (stopped cleanly meanwhile) or `{ kind: "failed", host, error }` (a crash, a failed
   reload, the link lost). Whether a worker runs the set is decided at its turn (after its earlier reloads) from what it
   runs (`runs`, sent with `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's set, so no
   rollout waits for a starting worker's `ready`; ERNDL-1296, D144): the same plugins at the same digests ship nothing
   and are not listed; a set it runs only in part (a plugin that failed at a reload, or at its start once it is ready)
-  ships again. The step's context bounds only its wait (an abort lists the
-  waiting ones with the abort's error; a late reply still frees the child's slot).
+  ships again. A start another step recovered is shipped to once it started (its start message's set decides), in the
+  steps' order, within its 60 s start timer; any other start before its fork reads the newest set itself. The step's
+  context bounds only its wait (an abort lists the waiting ones with the abort's error; a late reply still frees the
+  child's slot).
 - **The child** (`workerMain`): reads the start message, takes the lock, makes its parent link (`started` on the app's
   `connect`), gives the app `plugins` (`WorkerPlugins.load(host, { kind, core })` over the shipped scripts, with the
   child's own `hostPackages`), applies `reload` messages once the app's function returned (none while shutting down),

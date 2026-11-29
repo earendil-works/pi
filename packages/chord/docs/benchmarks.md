@@ -1862,24 +1862,40 @@ member source.
 | three state members derived from its document | 5.32 KiB (client 3.03) | 5.37 KiB (client 3.06) |
 | a local object with one live query every object shares | 4.73 KiB | 4.75 KiB |
 
+## What a worker runs decides a rollout (2026-11-29; ERNDL-1296, D110, D144, D150)
 
-## What a worker runs decides a rollout (2026-11-29; ERNDL-1296, D110)
-
-**`test/bench/workers-rollout.ts`** (new), one `heavy.sh bench` run (CPUs 0-7, peak 1-minute load 3.35), three
-alternating rounds: A is origin/main `c73abdc92`, B the branch (`7c23e1444`). 20 running fixture workers with 20 worker
-plugins each (the fixture's notes and 19 generated ones); 20 rollouts per case, the median (min-max); the heap after 80
-rollouts and two GCs. Node 26.11.1. Values per round, A then B.
+**`test/bench/workers-rollout.ts`** (new), one `heavy.sh bench` run (CPUs 0-7, peak 1-minute load 17.0), three
+alternating rounds: A is origin/main `70cfa42bc`, B the branch (`2083ace05`, review round 2). 20 running fixture
+workers with 20 worker plugins each (the fixture's notes and 19 generated ones); 20 rollouts per case, the median
+(min-max) in ms to the microsecond; the heap after 80 rollouts and two GCs. Node 26.11.1. Values per round, A then B;
+log `/tmp/rework/1296/bench/ab-2083ace05.log`.
 
 | Measurement | A: main (`shipped` key) | B: what the worker runs |
 | --- | --- | --- |
-| rollout of an unchanged set | 0.0 / 0.0 / 0.0 ms (max 0.6-0.7) | 0.1 / 0.0 / 0.1 ms (max 0.8-0.9) |
-| rollout with one changed plugin | 4.6 / 4.4 / 4.4 ms (3.0-13.0) | 4.8 / 4.4 / 4.7 ms (3.3-13.0) |
-| server heap per idle worker | 82.0 / 82.1 / 82.3 KiB | 85.4 / 84.8 / 85.3 KiB |
-| `ready` / `reloaded` at 20 plugins (V8-serialized) | 133 / 129 B | 1,812 / 1,808 B |
-| `ready` / `reloaded` at 1 plugin | 133 / 129 B | 225 / 221 B |
+| rollout of an unchanged set | 0.039 / 0.071 / 0.034 ms (max 0.72-0.91) | 0.062 / 0.091 / 0.046 ms (max 0.84-1.03) |
+| rollout with one changed plugin | 5.81 / 7.48 / 5.40 ms (3.9-31.8) | 6.68 / 7.22 / 4.82 ms (3.8-16.9) |
+| server heap per idle worker | 83.3 / 83.4 / 83.2 KiB | 86.7 / 86.8 / 86.8 KiB |
 
-Both rollouts stay within the rounds' spread. An unchanged set now takes one queued turn per worker and a lookup per
-plugin instead of a string comparison: below the printed 0.1 ms resolution either way. Each idle worker costs the
-server about 3 KiB more: its `runs` map, 20 plugin names and 64-character digests as the IPC channel delivered them,
-where main kept one joined key string. The control messages grow by about 84 bytes per plugin, once per worker per
-`ready` and per reload; nothing on the client links changes.
+- **An unchanged set costs about 20 µs more per rollout across 20 workers, about 1 µs per worker:** each worker takes
+  a queued turn (a few promises) and a lookup per plugin (`runsAll`, field by field), where main compared one key
+  string. Once per worker per rollout, never per call.
+- **A changed plugin:** both sides within the rounds' spread (one reload per worker dominates).
+- **Heap: about +3.4 KiB per idle worker.** It is the worker's `runs` map, 20 plugin names and 64-character digests as
+  the IPC channel delivered them. It does not grow with rollouts, by construction: each `ready`, `reloaded` and
+  `reload_failed` replaces it. The comparison above is after rollouts, where main kept one key string shared by every
+  worker (that rollout's); a worker started after the last rollout kept its own key on main (about 1.5 KB at 20
+  plugins), so such a worker costs about +1.5 KiB over main. Before its `ready` a starting worker holds the map of its
+  start message's set (D144), built from the server's own strings.
+
+**Message sizes**, V8-serialized as the IPC channel sends them, computed by the bench from its own shipped scripts
+(their real names and digests: `ready` lists every plugin added, `reloaded` one changed). Both sides compute the same
+shapes (the bench builds main's message without `runs`), so this is a size, not a measured A/B:
+
+| Message | 1 plugin | 20 plugins |
+| --- | --- | --- |
+| `ready`: main / with `runs` | 144 / 230 B | 365 / 1,926 B |
+| `reloaded`: main / with `runs` | 140 / 226 B | 140 / 1,701 B |
+| the `reload` request it answers | 1,925 B | 38,125 B |
+
+About 78 bytes per plugin on `ready` and `reloaded` (5.3x at 20 plugins), once per worker per start and reload, on the
+IPC channel only; a reply stays about 4 % of the request it answers. Nothing on the client links changes.
