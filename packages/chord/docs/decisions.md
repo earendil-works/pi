@@ -4220,8 +4220,16 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   directory gone before the sweep could list it is left out of its parent's committed listing (option (b), taken over a
   tombstone held for it: nothing is kept, and one made there later is new); a change of any held `package.json` that is
   not a plugin's own asks for discovery, also one a root links to outside it; a listing starts no step once its context
-  ended; a read short of its buffer is a file's end (one read for a small file); a tree's own hold of a directory keeps
-  what another tree's walk saw of it.
+  ended; a tree's own hold of a directory keeps what another tree's walk saw of it.
+  **From review round 7** (main session, D184, D185): option (b) whenever the two observations disagree, for a tracked
+  child as for a new one (its own listing finds it gone while its parent's names it as a directory; a file or link of
+  that name stays an entry); omissions indexed by parent. A positive short read is no end of file (a read may return
+  fewer bytes than asked): a read ends at a read of nothing, or at a short read once the bytes read reach the size
+  `fstat` gave (a small file stays one read). A `package.json` discovery looked for in vain where a root's link leads
+  outside the root, or where such a link leads to nothing, is a `ManifestRead` of kind missing (D185: the union `read |
+  missing`), held as absent while a link names it, so its coming back asks for discovery; inside a root the root's
+  listing already sees it come. A path two roots reach is the earlier root's (as plugins are), so an installed root's
+  duplicate neither holds nor drops it. A read admitted after its context ended starts nothing.
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view
