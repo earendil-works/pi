@@ -69,9 +69,9 @@ reference has Read's members only.
 2. **Its reference has what its ticks give, plus every member no tick gives.** Members another tick gives are absent:
    Leo's reference has no `add`, and a hand-made call to `add` fails on the server.
 
-A tick declares `label`, `gives` (member names) and `for` (`"people"`, `"agents"` or `"all"`, the default). Read and
-Write are for everyone and agents alike. Forgetting to put a member under a tick leaves it open to everyone let in; the
-API doesn't guard against that, so list every member under a tick on purpose.
+A tick declares `label`, `gives` (member names, or other ticks) and `for` (`"people"`, `"agents"` or `"all"`, the
+default). Read and Write are for everyone and agents alike. Forgetting to put a member under a tick leaves it open to
+everyone let in; the API doesn't guard against that, so list every member under a tick on purpose.
 
 *What each tick gives: a party's reference has exactly the members its ticks give (plus `name`).*
 
@@ -214,10 +214,10 @@ export const messages = defineMessages("notes", {
 `noNote` and `orderChanged` are refusals the server sends as messages, so Leo or Anna read them in their language
 (below).
 
-### `kind.ts`
+### `contract.ts`
 
 ```ts
-// notes/kind.ts
+// notes/contract.ts
 import { arr, defineThing, int, listOf, lit, method, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p3/v1";
 import { messages } from "./messages.ts";
 
@@ -269,7 +269,10 @@ export const NotesKind = defineThing("notes.notes", {
 
 - **Every member is under a tick now.** Nothing is left open to "everyone let in" by accident.
 - **`version` stays 1** although the contract changed: until Monday 2026-11-30 stored data may be wiped and contracts
-  change in place; from then on a change like this bumps `version` (chapter 15).
+  change in place. From then on this change could not be a next version: `list`, `more` and `page` were members no
+  tick gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would
+  start a new history, and the grant rows written before it would count for nothing (chapter 15). So decide what each
+  tick gives in version 1.
 - **`NotesPage` names its order,** because a page is a position in one order (the cursor below).
 - **New notebooks start with both ticks** for everyone and the agents. Groceries, linked since chapter 1, keeps its
   rows: Write for Everyone here and the agents. Read is a new tick, so nobody holds it there yet (next section).
@@ -282,7 +285,7 @@ The store gets a table for each notebook's order, the order as an argument of th
 ```ts
 // notes/store.ts
 import { Caller, defineTable, eq, type FacetHost, int, invalid, json, local, method, obj, type P3Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p3/v1";
-import { NotesOrder, NoteText } from "./kind.ts";
+import { NotesOrder, NoteText } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** A note as stored: the author as their admission said (a person's id, not their name). */
@@ -394,7 +397,7 @@ function noNote(notebook: string, id: string) {
 // notes/server.ts
 import { type Ctx, defineFacet, invalid, type Reference, type Self, type Watchable } from "@earendil-works/p3/v1";
 import { People, thingServer } from "@earendil-works/p3/v1/server";
-import { type Note, NotesKind, type NotesOrder, type NotesPage } from "./kind.ts";
+import { type Note, NotesKind, type NotesOrder, type NotesPage } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
 
@@ -491,10 +494,10 @@ function named(notes: readonly StoredNote[], persons: readonly { person: string;
 }
 ```
 
-- **Grantable members are built only for granted callers.** `order: () => ...` and `list: () => ...` are builders: Chord
-  (the layer under p3 that runs every object and its live reads) runs one only for a caller granted that member, so its
-  reads are declared only then. A write-only caller declares no read at all; a reader has no `add` to call. `implement`
-  itself never checks a tick.
+- **Members a tick gives are built only for granted callers.** `order: () => ...` and `list: () => ...` are builders:
+  Chord (the layer under p3 that runs every object and its live reads) runs one only for a caller granted that member,
+  so its reads are declared only then. A write-only caller declares no read at all; a reader has no `add` to call.
+  `implement` itself never checks a tick.
 - **`order` stays live** for a caller with Read even while the list sleeps (the Settings part watches only `order`).
   The list derives its arguments from the order, so `setOrder` restarts every open list at its first page.
 - **The cursor names its order:** reading on in the other order after `setOrder` would skip or repeat notes, so `page`
@@ -508,7 +511,7 @@ Add the Settings part to `thingPage`:
 // notes/web.tsx
 import { defineFacet, Translations } from "@earendil-works/p3/v1";
 import { DescriptionIcon, thingPage } from "@earendil-works/p3/v1/web";
-import { NotesKind } from "./kind.ts";
+import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings, NotesView } from "./notes-view.tsx";
 
@@ -530,7 +533,7 @@ export default defineFacet((_host, self) => {
 import { withGranted } from "@earendil-works/p3/v1";
 import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p3/v1/web";
 import { useState } from "react";
-import { type Author, type Note, NotesKind, type NotesOrder } from "./kind.ts";
+import { type Author, type Note, NotesKind, type NotesOrder } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
@@ -660,15 +663,15 @@ change (add, edit, remove, order). Replace the file:
 // notes/worker.ts
 import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withGranted } from "@earendil-works/p3/v1";
 import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
-import { NotesKind, NotesOrder, NotesPage, NoteText } from "./kind.ts";
+import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 /** A notebook the agent holds. */
 type Notebook = HeldThing<typeof NotesKind>;
 
 export default defineFacet((_host, self) => {
   thingHarness(self, NotesKind, (things) => {
-    const readable = things.filter((n) => n.granted.has("page"));
-    const writable = things.filter((n) => n.granted.has("add"));
+    const readable = things.filter((n) => n.granted.has("read"));
+    const writable = things.filter((n) => n.granted.has("write"));
     return {
       namespace: { name: "notes", description: "Notebooks: lists of notes everyone here sees." },
       tools: [
@@ -689,7 +692,7 @@ function notesList(things: readonly Notebook[]) {
     structuredOutputSchema: arr(obj({ id: str(), name: str(), read: bool(), write: bool() })),
     replay: "safe",
     execute: async () => {
-      const rows = things.map(({ thing, ref, granted }) => ({ id: thing, name: ref.name.value, read: granted.has("page"), write: granted.has("add") }));
+      const rows = things.map(({ thing, ref, granted }) => ({ id: thing, name: ref.name.value, read: granted.has("read"), write: granted.has("write") }));
       return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
     },
   });
@@ -751,8 +754,8 @@ function find(things: readonly Notebook[], id: string): Notebook {
 }
 ```
 
-- **`granted.has("page")` and `granted.has("add")`** stand for Read and Write: a tick with `gives` puts the members it
-  gives into `granted`, not its own name.
+- **`granted.has("read")` and `granted.has("write")`** ask for the ticks: `granted` holds the ticks granted and the
+  members they give, so `granted.has("add")` would answer the same as `granted.has("write")`.
 - **One write tool with a tagged change** keeps the namespace at one tool per verb; each branch is a method Write
   gives, so one `withGranted` covers them all.
 - **An agent with Write but not Read** gets `notes_list` and `notes_write` only: it may add to a drop box it can't
@@ -783,6 +786,6 @@ him: it leaves Family's list on his phone, and his open view shows "denied".
 | `thingPage(..., { Settings })` | the kind's part in a thing's Settings view |
 | state + method behind a tick (`order`, `setOrder`) | what a "setting" is in p3 |
 | `invalid("args", text, { message })` | a refusal with a text for logs and agents and a message for people |
-| `HeldThing.granted.has(member)` | which tools to offer, by the members a tick gives |
+| `HeldThing.granted.has(tick)` | which tools to offer: `granted` holds the ticks granted and the members they give |
 
 Next: [4 · Making things](04-making-things.md), where Anna and the agent make new notebooks.

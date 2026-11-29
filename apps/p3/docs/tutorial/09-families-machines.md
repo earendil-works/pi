@@ -20,11 +20,11 @@ designed yet (end of "The code"); until then build-box serves Files and Terminal
 - **The machine's ticks and `env`:** Use (people), Work (agents), Edit; the harness part's `env(location, ctx)` and
   `session.location`.
 - **Pickers and Make:** the location picker on `useMachines` (the machine rule), `useFamilyMembers`, Make per family
-  member with `makeTick(Kind, FamilyMember)`, and a family member's create step (`Create`, `CreateProps`).
+  member with `makeTick(Kind, FamilyMember)`, and a family member's make step (`Make`, `MakeProps`).
 
 ## What Anna sees
 
-*Pi's add dialog after Anna picks "Machine": the family members she may make, then SSH host's own create step.*
+*Pi's add dialog after Anna picks "Machine": the family members she may make, then SSH host's own make step.*
 
 ```mock
 <div class="win">
@@ -82,12 +82,12 @@ meaning two things.
 **Example.** The environments plugin declares one kind, the **family** `environments.machine`: its ticks Use, Work and
 Edit, its default grants, its view and its harness part, once. It contributes the **family member**
 `environments.this-device`, with a `connect` on the server and an `env` on the worker. The ssh plugin, written by
-someone else, contributes `ssh.host` with a server `connect` and a page `Create` step; its worker `env` is still
+someone else, contributes `ssh.host` with a server `connect` and a page `Make` step; its worker `env` is still
 undecided (end of "The code"). Nothing else of the family changes, and the Who may table of build-box looks exactly like
 This device's.
 
 **Rule.** Ticks, views, default grants and the harness part exist once, on the family; consumers see only the family.
-Each family member brings a shared declaration (data: name, version, `makers`, `config` schema, create input) and one
+Each family member brings a shared declaration (data: name, version, `makers`, `config` schema, make input) and one
 part per host. Every thing stores its kind and its family member, so the family finds the right code for each thing.
 
 *One family, two family members, three hosts: the family's code calls the family member's part on each host.*
@@ -96,7 +96,7 @@ part per host. Every thing stores its kind and its family member, so the family 
 flowchart TB
   subgraph PAGE["Page · Anna"]
     ADD["AddThing<br/><small>offers family members</small>"]
-    SPG["SshHost.page<br/><small>title, icon, Create</small>"]
+    SPG["SshHost.page<br/><small>title, icon, Make</small>"]
   end
   subgraph WORKER["Worker · Deploy fix"]
     HP["machine harness part<br/><small>env(location, ctx)</small>"]
@@ -108,7 +108,7 @@ flowchart TB
     SSS["SshHost.server<br/><small>connect: over SSH</small>"]
     TS[("things store<br/><small>kind, family member, config</small>")]
   end
-  ADD -- "draws Create" --> SPG
+  ADD -- "draws Make" --> SPG
   SPG -- "make(MachineKind, { familyMember, input })" --> FAM
   HP == "familyMembers.worker.value.get(name)" ==> TDW
   FAM -. "held list: machines with Work" .-> HP
@@ -154,13 +154,14 @@ rename, and makes it again if it is deleted. Server code finds it with `OneThing
 
 The environments plugin gains a family; a new plugin, ssh, adds a family member. File by file.
 
-### `environments/kind.ts`: the family and This device
+### `environments/contract.ts`: the family and This device
 
-The family lives in the plugin's `kind.ts`: data only, imported by every facet and by plugins that contribute family
-members. Next to it, one type per host says what a family member supplies there.
+The family lives in the plugin's `contract.ts`: data only, imported by every facet of the plugin; plugins that
+contribute family members get it through `/v1`, where p3 promises every built-in kind. Next to it, one type per host
+says what a family member supplies there.
 
 ```ts
-// environments/kind.ts: the machine family. One kind for every machine, whatever connects it: its ticks, default
+// environments/contract.ts: the machine family. One kind for every machine, whatever connects it: its ticks, default
 // grants and one thing (this device's machine) are declared here once; family members (this file's ThisDevice, other
 // plugins' own) supply the code per host.
 
@@ -177,7 +178,7 @@ import {
   oneOf,
   unknown,
 } from "@earendil-works/p3/v1";
-import type { CreateProps } from "@earendil-works/p3/v1/web";
+import type { MakeProps } from "@earendil-works/p3/v1/web";
 import type { ExecutionEnv } from "@earendil-works/p3/v1/worker";
 import type { MachineHost } from "./host.ts";
 import { messages } from "./messages.ts";
@@ -191,8 +192,8 @@ export type MachineServer = { connect(thing: string, ctx: Ctx): Promise<MachineH
 /** What a family member supplies on a session's worker: the execution environment at a location on its machine. */
 export type MachineWorker = { env(thing: string, location: Location, ctx: Context): Promise<ExecutionEnv> };
 
-/** What a family member supplies on the page: how it is named and shown, and its create step if it asks for input. */
-export type MachinePage = { title: MessageData; Icon: ComponentType; Create?: ComponentType<CreateProps<unknown>> };
+/** What a family member supplies on the page: how it is named and shown, and its make step if it asks for input. */
+export type MachinePage = { title: MessageData; Icon: ComponentType; Make?: ComponentType<MakeProps<unknown>> };
 
 export const MachineKind = defineThingFamily("environments.machine", {
   version: 1,
@@ -202,8 +203,8 @@ export const MachineKind = defineThingFamily("environments.machine", {
   // Checked against the family member's config schema.
   methods: { setConfig: method(obj({ config: unknown() })) },
   ticks: {
-    use: { label: messages.message("tickUse"), for: "people" },     // a flag: may run my sessions and files here
-    work: { label: messages.message("tickWork"), for: "agents" },   // a flag: the agents run commands there
+    use: { label: messages.message("tickUse"), for: "people" },     // gives no member: may run my sessions and files here
+    work: { label: messages.message("tickWork"), for: "agents" },   // gives no member: the agents run commands there
     edit: { label: messages.message("tickEdit"), for: "people", gives: ["config", "setConfig"] },
   },
   defaultGrants: { everyone: ["use"], agents: ["work"] },
@@ -216,7 +217,7 @@ export const ThisDevice = MachineKind.familyMember("environments.this-device", {
   version: 1,
   makers: "plugin",
   config: obj({}),
-  create: { input: obj({}) },
+  input: obj({}),
 });
 ```
 
@@ -227,8 +228,9 @@ What is new over `defineThing`:
   `worker(part)` and `page(part)` turn each host's part into that registry's entry; no part casts.
 - **`config: unknown()` on the family.** Each family member brings its own schema; the family stores and shows it, and
   the family member's schema checks it when it is written.
-- **Use is a flag for people, Work a flag for agents.** Machines are the kind where people's tick and agents' tick
-  differ in meaning: Leo with Use may start his sessions there; the agents with Work run commands there.
+- **Use (for people) and Work (for agents) give no member;** the family reads them with `granted.has`. Machines are
+  the kind where people's tick and agents' tick differ in meaning: Leo with Use may start his sessions there; the
+  agents with Work run commands there.
 
 ### `environments/server.ts`: the family's object and This device's `connect`
 
@@ -237,7 +239,7 @@ What is new over `defineThing`:
 
 import { constant, defineFacet, Translations } from "@earendil-works/p3/v1";
 import { thingServer } from "@earendil-works/p3/v1/server";
-import { MachineKind, ThisDevice } from "./kind.ts";
+import { MachineKind, ThisDevice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { localHost } from "./this-device.ts";
 
@@ -284,7 +286,7 @@ import {
   type PromptSection,
   thingHarness,
 } from "@earendil-works/p3/v1/worker";
-import { MachineKind, ThisDevice } from "./kind.ts";
+import { MachineKind, ThisDevice } from "./contract.ts";
 
 /** A machine the agent holds. */
 type Machine = HeldThing<typeof MachineKind>;
@@ -340,7 +342,7 @@ function whereSection(session: HarnessSession, working: (machine: string) => Mac
 
 import { defineFacet, Translations } from "@earendil-works/p3/v1";
 import { BuildIcon, ComputerIcon, pluginTitle, thingPage } from "@earendil-works/p3/v1/web";
-import { MachineKind, ThisDevice } from "./kind.ts";
+import { MachineKind, ThisDevice } from "./contract.ts";
 import { MachineView } from "./machine-view.tsx";
 import { messages } from "./messages.ts";
 
@@ -364,12 +366,12 @@ The ssh plugin imports the family through `/v1`, where the machine family is pro
 connects with the server's own SSH keys, so it stores no secret.
 
 ```ts
-// ssh/kind.ts: the SSH host, a family member of the machine family. People make one with its address; it connects
+// ssh/contract.ts: the SSH host, a family member of the machine family. People make one with its address; it connects
 // with the server's own SSH keys, so no secret is stored.
 
 import { int, MachineKind, obj, opt, str } from "@earendil-works/p3/v1";
 
-/** An SSH host's address: the readable config, and what the create step asks for. */
+/** An SSH host's address: the readable config, and what the make step asks for. */
 export const SshAddress = obj({
   host: str({ min: 1, max: 253 }),
   user: str({ min: 1, max: 64 }),
@@ -380,7 +382,7 @@ export const SshHost = MachineKind.familyMember("ssh.host", {
   version: 1,
   makers: "people",
   config: SshAddress,
-  create: { input: obj({ config: SshAddress }) },        // the things layer stores `config` as the first config
+  input: obj({ config: SshAddress }),        // the things layer stores `config` as the first config
 });
 ```
 
@@ -390,7 +392,7 @@ export const SshHost = MachineKind.familyMember("ssh.host", {
 
 import { defineFacet, invalid, MachineKind, Translations } from "@earendil-works/p3/v1";
 import { probe, sshHost } from "./connection.ts";
-import { SshHost } from "./kind.ts";
+import { SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
@@ -398,7 +400,7 @@ export default defineFacet((_host, self) => {
     SshHost.server({
       connect: (config, _thing, ctx) => sshHost(config, ctx),
       // Before the commit that makes the machine: a throw makes nothing.
-      created: async ({ input }, ctx) => {
+      making: async ({ input }, ctx) => {
         const reached = await probe(input.config, ctx);
         if (reached.kind === "failed") {
           throw invalid("args", `ssh: ${input.config.host} is not reachable: ${reached.error}`, {
@@ -412,26 +414,26 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-- **A family member's server part takes `thingServer`'s hooks too** (`created`, `made`, `deleted`, ...). The family's
+- **A family member's server part takes `thingServer`'s hooks too** (`making`, `made`, `deleted`, ...). The family's
   hook runs first, then the family member's.
 - **`probe` and `sshHost`** (`ssh/connection.ts`) are the plugin's SSH transport, not p3 API.
 
 ```tsx
-// ssh/web.tsx: the SSH host's page part: its look and its create step, a form for the address.
+// ssh/web.tsx: the SSH host's page part: its look and its make step, a form for the address.
 
 import { useState } from "react";
 import { defineFacet, MachineKind, type Static, Translations } from "@earendil-works/p3/v1";
-import { CloudIcon, type CreateProps, useMessages } from "@earendil-works/p3/v1/web";
-import { SshAddress, SshHost } from "./kind.ts";
+import { CloudIcon, type MakeProps, useMessages } from "@earendil-works/p3/v1/web";
+import { SshAddress, SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
-  self.contribute(MachineKind.familyMembers.page, [SshHost.page({ title: messages.message("sshHost"), Icon: CloudIcon, Create: SshCreate })]);
+  self.contribute(MachineKind.familyMembers.page, [SshHost.page({ title: messages.message("sshHost"), Icon: CloudIcon, Make: SshMake })]);
   self.contribute(Translations, messages.translations);
 });
 
-/** The create step: host, user and an optional port; the server checks the input against `SshAddress`. */
-function SshCreate({ onReady }: CreateProps<{ config: Static<typeof SshAddress> }>) {
+/** The make step: host, user and an optional port; the server checks the input against `SshAddress`. */
+function SshMake({ onReady }: MakeProps<{ config: Static<typeof SshAddress> }>) {
   const { t } = useMessages(messages);
   const [host, setHost] = useState("");
   const [user, setUser] = useState("");
@@ -453,7 +455,7 @@ function SshCreate({ onReady }: CreateProps<{ config: Static<typeof SshAddress> 
 ```
 
 `AddThing` (chapter 4) needs nothing new: limited to the machine family, it lists the family members `makes` offers
-(`useFamilyMembers(MachineKind)` filtered with `mayMake`), then draws the chosen one's `Create`. The name comes from
+(`useFamilyMembers(MachineKind)` filtered with `mayMake`), then draws the chosen one's `Make`. The name comes from
 the add dialog, beside the input.
 
 **Not designed yet: the SSH host's worker part.** A worker part gets no config (an agent holding a machine with Work
@@ -527,11 +529,11 @@ function sameLocation(a: Location | null, b: Location | null): boolean {
   (build-box's bash still waits for its worker part). A machine Leo may use but the agents may not work on would start
   a session whose bash can't run. The label reads "agents have Work" (`agentsWorkHere`).
 - The coding plugin's `messages.ts` gains `agentsWorkHere` and `notUsable`. The new-session form
-  ([chapter 11](11-sessions.md)) and the project's create step ([chapter 12](12-an-app.md)) use the picker.
+  ([chapter 11](11-sessions.md)) and the project's make step ([chapter 12](12-an-app.md)) use the picker.
 
 ## What happens when Anna adds build-box
 
-*Making an SSH host: the page picks the family member and its Create step hands over the input; the server checks
+*Making an SSH host: the page picks the family member and its Make step hands over the input; the server checks
 Make for that exact pair before anything is written.*
 
 ```mermaid
@@ -540,10 +542,10 @@ sequenceDiagram
   participant W as Server: Workspace (Pi)
   participant H as Server: ssh.host part
   participant S as Server: things store
-  P->>P: AddThing → Machine → SSH host, draws SshCreate
+  P->>P: AddThing → Machine → SSH host, draws SshMake
   P->>W: make(MachineKind, { familyMember: SshHost, name: "build-box", input })
   W->>W: Make for SSH hosts? input fits SshAddress?
-  W->>H: created({ input })
+  W->>H: making({ input })
   H-->>W: reachable
   rect rgb(255,244,229)
   W->>S: commit: thing, link, config, Everyone's Use, Agents' Work, Anna's maker rows
@@ -553,9 +555,9 @@ sequenceDiagram
 
 1. Anna opens Add in Pi and picks Machine. `AddThing` lists the machine family members `makes` offers her: SSH host.
    This device is `makers: "plugin"`, so it isn't offered.
-2. She types `build-box.local` and `anna`. `SshCreate` hands `{ config: { host, user } }` to `onReady`.
-3. The page calls `Workspace.make({ kind: "environments.machine", familyMember: "ssh.host", name: "build-box", input })`.
-   The server checks Make for that pair and the input against `SshAddress`, then runs the family's `created` (none)
+2. She types `build-box.local` and `anna`. `SshMake` hands `{ config: { host, user } }` to `onReady`.
+3. The page calls `Workspace.makeThing({ kind: "environments.machine", familyMember: "ssh.host", name: "build-box", input })`.
+   The server checks Make for that pair and the input against `SshAddress`, then runs the family's `making` (none)
    and `SshHost`'s, which probes the host.
 4. One commit makes the thing (kind `environments.machine`, family member `ssh.host`) with its config, links it in
    Pi, writes the family's default grants (Everyone's Use, the Agents' Work) and Anna's maker rows (Use, Edit).
@@ -578,7 +580,7 @@ Reinstalling the plugin brings it back as it was.
 |---|---|
 | `defineThingFamily(name, {...})` | declares a family: a kind whose family members come from plugins ([reference](16-reference.md)) |
 | `familyMemberParts<{ server; worker; page }>()` | one registry per host, typed by that host's part |
-| `Family.familyMember(name, { version, makers, config, create })` | a family member's shared declaration, with `server()`, `worker()`, `page()` helpers |
+| `Family.familyMember(name, { version, makers, config, input })` | a family member's shared declaration, with `server()`, `worker()`, `page()` helpers |
 | `Family.familyMembers.server` / `.worker` / `.page` | the per-host registries; a facet contributes one array; `.value.get(name)` finds a family member |
 | `implement`'s `familyMember`, `config`, `writeConfig` | a thing's family member part (`undefined` when uninstalled), its stored config, the checked write |
 | `one: { familyMember, name, input }`, `OneThing { kind }` | the family's single thing (This device), made in Pi; found from server code |

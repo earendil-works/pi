@@ -16,7 +16,7 @@ agent carries on with Claude.
 - **The vault:** `Secrets.put`, `get`, `replace`, with a sign-in attempt as the only way a secret comes in; vaults are
   a family whose `one` thing (`secrets.file`) sits in Pi.
 - **Requests:** an agent's `thing_request` (`session.request`), the inbox, `Workspace.completeRequest` and
-  `declineRequest`, and a request from a page (`Workspace.request`) or from server code (`requestThing`).
+  `declineRequest`, and a request from a page (`Workspace.requestThing`) or from server code (`requestThing`).
 
 ## What Anna sees
 
@@ -93,11 +93,11 @@ unlinking it (Link); the last link deletes it.
 
 ### The credential lives in a vault
 
-**Problem.** If the OAuth token sat in the login's state, its create input or a hook's stored input, it would show up in
+**Problem.** If the OAuth token sat in the login's state, its make input or a hook's stored input, it would show up in
 references, exports and logs. And every plugin with a secret would need its own sealed storage.
 
 **Example.** Anna's sign-in finishes on the server as a **sign-in attempt**, held by the providers plugin and bound to
-her. The add dialog hands the login's create step only the attempt's id. The login's `created` adopts the attempt once,
+her. The add dialog hands the login's make step only the attempt's id. The login's `making` adopts the attempt once,
 puts the credential into the vault with `Secrets.put`, and keeps only the token it gets back. When an agent's model
 request needs auth, `authorize` reads the credential with `Secrets.get` on the server and answers the request auth, in
 memory, to the session's worker.
@@ -112,13 +112,13 @@ of one request.*
 ```mermaid
 flowchart TB
   subgraph PAGE["Page · Anna"]
-    SI["OpenAI.page Create<br/><small>sign-in, hands { attempt }</small>"]
+    SI["OpenAI.page Make<br/><small>sign-in, hands { attempt }</small>"]
   end
   subgraph WORKER["Worker · Deploy fix"]
     LP["login harness part<br/><small>providers, ready</small>"]
   end
   subgraph SERVER["Server"]
-    LK["providers.login<br/><small>created, authorize</small>"]
+    LK["providers.login<br/><small>making, authorize</small>"]
     V[("secrets.file vault<br/><small>sealed credentials</small>")]
     LS[("LoginStore<br/><small>thing → token</small>")]
   end
@@ -148,13 +148,13 @@ answer either: a person may take hours, and the run would sit busy.
 **Example.** The agent calls `thing_request`, which every agent has (in the namespace `things`, behind code mode). The
 tool answers at once: `{ request, status: "waiting for a person" }`. The things plugin raises an **inbox** item for
 the people present in the session who may make Anthropic logins there. Anna opens it; the item draws the Anthropic
-family member's own `Create` part, the sign-in form the add dialog uses. When she is done, the inbox calls
+family member's own `Make` part, the sign-in form the add dialog uses. When she is done, the inbox calls
 `Workspace.completeRequest`, which makes the login through `make`'s path and consumes the request in the same commit.
 The agent gets a notice in its conversation and continues.
 
 **Rule.** A request asks people for a thing the asker can't make. The answer always goes back where the ask came from,
 never to an address the asker chose. Requests show in the inbox, never in the transcript. A plugin writes nothing for
-the inbox: a kind whose create needs a form already has its `Create` part.
+the inbox: a kind whose make needs a form already has its `Make` part.
 
 *A request's path: the agent asks and carries on; the inbox shows the request to people who may make the thing; one of
 them completes it; the answer comes back to the conversation.*
@@ -168,10 +168,10 @@ sequenceDiagram
   W->>T: thing_request: an Anthropic login, why
   T-->>W: waiting for a person
   T->>P: inbox item (Make for Anthropic logins)
-  P->>P: Anthropic's Create: Anna signs in
+  P->>P: Anthropic's Make: Anna signs in
   rect rgb(255,244,229)
   P->>T: completeRequest({ request, input })
-  T->>L: created: adopt, Secrets.put
+  T->>L: making: adopt, Secrets.put
   T->>T: one commit: login, link, request done
   end
   T->>W: notice: made (requestId)
@@ -179,13 +179,14 @@ sequenceDiagram
 
 ## The code
 
-### `providers/kind.ts`: the family and its family members
+### `providers/contract.ts`: the family and its family members
 
 ```ts
-// providers/kind.ts: the login family. One kind for every sign-in at a model provider: its state, ticks and default
-// grants once. One family member per provider (this tutorial plugin has four; the real one has every pi-ai built-in)
-// supplies the sign-in form (page), the model list (server) and the request code (worker). The credential is in no state, input or result
-// but `authorize`'s, which only a session's worker gets.
+// excerpt: providers/contract.ts
+// the login family. One kind for every sign-in at a model provider: its state, ticks and default grants once. One
+// family member per provider (this tutorial plugin has four; the real one has every pi-ai built-in) supplies the
+// sign-in form (page), the model list (server) and the request code (worker). The credential is in no state, input or
+// result but `authorize`'s, which only a session's worker gets.
 
 import type { ComponentType } from "react";
 import {
@@ -205,9 +206,10 @@ import {
   str,
   union,
 } from "@earendil-works/p3/v1";
-import type { CreateProps } from "@earendil-works/p3/v1/web";
-import { ModelInfo, RequestAuth, SignInMethod } from "./contract.ts";
+import type { MakeProps } from "@earendil-works/p3/v1/web";
 import { messages } from "./messages.ts";
+
+// ModelInfo, RequestAuth and SignInMethod, the schemas the facets share, stand above in this file (not shown).
 
 /** A login as everyone let in sees it: provider, how it signs in, whether its credential works, its models. */
 export const LoginInfo = obj({
@@ -218,7 +220,7 @@ export const LoginInfo = obj({
   models: arr(ModelInfo),
 });
 
-/** What a create step hands over: a finished sign-in attempt of its maker, never a secret. */
+/** What a make step hands over: a finished sign-in attempt of its maker, never a secret. */
 export const LoginInput = obj({ attempt: str() });
 
 /**
@@ -230,8 +232,8 @@ export type LoginServer = { models(credential: string, ctx: Ctx): Promise<readon
 /** What a family member supplies on a session's worker: the provider's request code, loaded on the first request. */
 export type LoginWorker = { requestCode(): Promise<Provider> };
 
-/** What a family member supplies on the page: its name and icon, and its sign-in form as the create step. */
-export type LoginPage = { title: MessageData; Icon: ComponentType; Create: ComponentType<CreateProps<Static<typeof LoginInput>>> };
+/** What a family member supplies on the page: its name and icon, and its sign-in form as the make step. */
+export type LoginPage = { title: MessageData; Icon: ComponentType; Make: ComponentType<MakeProps<Static<typeof LoginInput>>> };
 
 export const LoginKind = defineThingFamily("providers.login", {
   version: 1,
@@ -251,9 +253,9 @@ export const LoginKind = defineThingFamily("providers.login", {
   familyMembers: familyMemberParts<{ server: LoginServer; worker: LoginWorker; page: LoginPage }>(),
 });
 
-/** One login family member per provider: the same create input, no config. */
+/** One login family member per provider: the same make input, no config. */
 function loginFamilyMember(provider: string) {
-  return LoginKind.familyMember(`providers.${provider}`, { version: 1, makers: "people", config: obj({}), create: { input: LoginInput } });
+  return LoginKind.familyMember(`providers.${provider}`, { version: 1, makers: "people", config: obj({}), input: LoginInput });
 }
 
 export const OpenAI = loginFamilyMember("openai");
@@ -266,17 +268,17 @@ export const Compatible = loginFamilyMember("compatible");
   Manage.
 - **No `everyone` grant.** Leo isn't let in on Anna's login: it isn't in his lists. His sessions' agents still get its
   models, through the Agents row.
-- **The create input is an attempt id.** The things layer stores a pending make's input; an attempt id is safe to store,
+- **The make input is an attempt id.** The things layer stores a pending make's input; an attempt id is safe to store,
   a token isn't.
 
 ### `providers/server.ts`: the login on the server, the credential in the vault
 
-`Secrets` is a server-only object (`/v1/server`). Each provider's family member puts the credential in its `created`;
+`Secrets` is a server-only object (`/v1/server`). Each provider's family member puts the credential in its `making`;
 the family's object replaces it when a manager signs in again.
 
 ```ts
 // providers/server.ts: the login family's object: its info for everyone let in, `authorize` for the agents (Use), sign
-// in again for its managers (Manage). Each provider's family member brings its model definitions and a `created` that
+// in again for its managers (Manage). Each provider's family member brings its model definitions and a `making` that
 // closes over its provider: the credential goes from the maker's finished sign-in attempt into the vault, and the
 // login's store keeps only the token.
 
@@ -284,7 +286,7 @@ import { type Ctx, defineFacet, forbidden, invalid, type Source, Translations } 
 import { callerOf, Secrets, thingServer } from "@earendil-works/p3/v1/server";
 import { catalogOf } from "./catalog.ts";
 import { LoginAttempts, LoginStore } from "./contract.server.ts";
-import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./kind.ts";
+import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { loginOf } from "./login-info.ts";
 import { messages } from "./messages.ts";
 import { serveLoginAttempts } from "./sign-in.ts";
@@ -325,14 +327,14 @@ export default defineFacet((host, self) => {
 });
 
 /**
- * One provider's server part: its model definitions for a credential, `created` closing over the provider, and the
- * `deleted` that undoes what `created` wrote (the hooks of the part whose `created` ran are the ones that run).
+ * One provider's server part: its model definitions for a credential, `making` closing over the provider, and the
+ * `deleted` that undoes what `making` wrote (the hooks of the part whose `making` ran are the ones that run).
  */
 function serverPart(provider: string) {
   return {
     models: (_config: Record<string, never>, credential: string, ctx: Ctx) => catalogOf(provider, credential, ctx),
-    created: loginCreated(provider),
-    // Safe to repeat: after a make refused past `created`, and after the last unlink.
+    making: loginMaking(provider),
+    // Safe to repeat: after a make refused past `making`, and after the last unlink.
     deleted: async (thing: string, ctx: Ctx) => (await ctx.get(LoginStore, {})).remove({ thing }, ctx),
   };
 }
@@ -341,7 +343,7 @@ function serverPart(provider: string) {
  * Before the commit that makes a `provider` login: adopts the maker's own finished attempt, once, refuses one for
  * another provider, and puts the credential into the vault (the nearest at or above `workspace`, where it is made).
  */
-function loginCreated(provider: string) {
+function loginMaking(provider: string) {
   return async ({ thing, workspace, input, by }: { thing: string; workspace: string; input: { attempt: string }; by: Source }, ctx: Ctx) => {
     const maker = callerOf(by);
     if (maker.kind !== "person") throw forbidden("providers: a login is made by a person signing in");
@@ -366,23 +368,23 @@ await secrets.replace({ token, owner: thing, value: refreshed }, ctx);   // an O
 
 - **`LoginAttempts { person }`** is the providers plugin's own object, one per person (main's `SignIns { owner }`): a
   finished sign-in waits there, in memory, for its person. Both paths open the object of the person who acts (the
-  maker in `created`, the caller in `signInAgain`), so an attempt id someone else started finds nothing.
+  maker in `making`, the caller in `signInAgain`), so an attempt id someone else started finds nothing.
 - **`adopt({ attempt, thing })`** takes the attempt once and answers `{ provider, credential }`. The login's provider
-  comes from where the code runs, never from a data field: each family member's `created` closes over its provider
-  (`loginCreated("openai")`), and `signInAgain` compares with the provider stored for the login. A sign-in for another
+  comes from where the code runs, never from a data field: each family member's `making` closes over its provider
+  (`loginMaking("openai")`), and `signInAgain` compares with the provider stored for the login. A sign-in for another
   provider makes or renews nothing. Neither checks that the account is the same: signing in again may switch the
   login to another account at that provider.
-- **The part that writes cleans up:** `created` writes the login's store row, so the same part's `deleted` removes it,
-  both when the commit is refused after `created` (Anna lost Make meanwhile) and when the last link goes. The family
-  has no `created`, so it has no `deleted` either.
+- **The part that writes cleans up:** `making` writes the login's store row, so the same part's `deleted` removes it,
+  both when the commit is refused after `making` (Anna lost Make meanwhile) and when the last link goes. The family
+  has no `making`, so it has no `deleted` either.
 - **Every family member registers here:** `LoginKind.familyMembers.server` gets one server part per provider, its
   `models` (full definitions from the plugin's `catalogOf`, from which the catalog loop derives the pickers'
-  `ModelInfo`), its `created` and its `deleted`. The server's registry is what "installed" means (chapter 9), so a
+  `ModelInfo`), its `making` and its `deleted`. The server's registry is what "installed" means (chapter 9), so a
   provider missing here is in no `makes`. These are the complete files of a tutorial plugin with four providers on
   purpose; the real providers plugin registers every pi-ai built-in provider the same way. The facet also serves the
   plugin's private store and sign-in objects.
-- **`put` happens before the commit.** If `created` throws after it, or the make is refused afterwards (Anna lost Make
-  while `created` awaited), the things layer removes the secret with the failed make. After the login's `deleted`, its
+- **`put` happens before the commit.** If `making` throws after it, or the make is refused afterwards (Anna lost Make
+  while `making` awaited), the things layer removes the secret with the failed make. After the login's `deleted`, its
   secret goes too: the kind writes no cleanup for it.
 - **The vault is bound at `put`.** Linking the login elsewhere, or a nearer vault added later, changes nothing: `get`
   resolves by the token's binding.
@@ -416,7 +418,7 @@ import {
   withAbortSignal,
 } from "@earendil-works/p3/v1";
 import { type HarnessSession, type HeldThing, lazyStream, thingHarness } from "@earendil-works/p3/v1/worker";
-import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./kind.ts";
+import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { requestCodeOf } from "./request-code.ts";
 
 /** A login the agent holds. */
@@ -532,11 +534,11 @@ function loginProvider({ thing, ref, familyMember }: Login, catalog: Catalog): P
 
 ```tsx
 // providers/web.tsx: the login family's page side: its title and Settings part (sign in again, for its managers), and
-// each provider's look and sign-in form as its create step.
+// each provider's look and sign-in form as its make step.
 
 import { defineFacet, Translations, withGranted } from "@earendil-works/p3/v1";
-import { type CreateProps, KeyIcon, pluginTitle, thingPage, type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p3/v1/web";
-import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./kind.ts";
+import { KeyIcon, type MakeProps, pluginTitle, thingPage, type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p3/v1/web";
+import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SignInFlow } from "./sign-in.tsx";
 
@@ -544,17 +546,17 @@ export default defineFacet((_host, self) => {
   pluginTitle(self, { title: messages.message("plugin"), Icon: KeyIcon });
   thingPage(self, LoginKind, { title: messages.message("login"), Icon: KeyIcon, views: [], Settings: LoginSettings });
   self.contribute(LoginKind.familyMembers.page, [
-    OpenAI.page({ title: messages.message("openai"), Icon: KeyIcon, Create: signInStep("openai") }),
-    Anthropic.page({ title: messages.message("anthropic"), Icon: KeyIcon, Create: signInStep("anthropic") }),
-    GitHubCopilot.page({ title: messages.message("githubCopilot"), Icon: KeyIcon, Create: signInStep("github-copilot") }),
-    Compatible.page({ title: messages.message("compatible"), Icon: KeyIcon, Create: signInStep("compatible") }),
+    OpenAI.page({ title: messages.message("openai"), Icon: KeyIcon, Make: signInStep("openai") }),
+    Anthropic.page({ title: messages.message("anthropic"), Icon: KeyIcon, Make: signInStep("anthropic") }),
+    GitHubCopilot.page({ title: messages.message("githubCopilot"), Icon: KeyIcon, Make: signInStep("github-copilot") }),
+    Compatible.page({ title: messages.message("compatible"), Icon: KeyIcon, Make: signInStep("compatible") }),
   ]);
   self.contribute(Translations, messages.translations);
 });
 
-/** A provider's create step: its sign-in flow, which hands the finished attempt's id, never the credential. */
+/** A provider's make step: its sign-in flow, which hands the finished attempt's id, never the credential. */
 function signInStep(provider: string) {
-  return function SignInStep({ onReady }: CreateProps<{ attempt: string }>) {
+  return function SignInStep({ onReady }: MakeProps<{ attempt: string }>) {
     return <SignInFlow provider={provider} onDone={(attempt) => onReady({ attempt })} />;
   };
 }
@@ -626,7 +628,7 @@ type RequestOutcome = { kind: "made"; request: string; thing: string } | { kind:
 
 - **Completing is bound to the request.** The thing is made in the stored workspace, of the stored kind and family
   member, through `make`'s path: the responder must be present with Make for exactly that pair, the input is checked,
-  and all of it again at the commit after `created`. That commit consumes the request.
+  and all of it again at the commit after `making`. That commit consumes the request.
 - **One winner.** If Leo also opened the item and finishes second, his completion is refused ("already done"), makes
   nothing, and his sign-in attempt is discarded.
 - **A request naming no family member** ("a login, any provider") is completed with one the person picks from `makes`.
@@ -649,12 +651,12 @@ export function AskForLogin({ workspace }: { workspace: string }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(workspace);             // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
-  const ask = ws && withGranted(ws, "request");                  // everyone present but guests
+  const ask = ws && withGranted(ws, "requestThing");             // everyone present but guests
   const action = useAction();
   if (ask === undefined) return null;
   return (
     <>
-      <button onClick={() => action.run((ctx) => ask.request({ kind: LoginKind.name, why: t("needLoginWhy") }, ctx))}>{t("askForLogin")}</button>
+      <button onClick={() => action.run((ctx) => ask.requestThing({ kind: LoginKind.name, why: t("needLoginWhy") }, ctx))}>{t("askForLogin")}</button>
       {action.error && <p role="alert">{action.error}</p>}
     </>
   );
@@ -685,9 +687,9 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 2. The things plugin raises an inbox item in Deploy fix. Anna is present there and, as the session's maker, holds
    `@make:*`; logins are `makers: "people"`, so Make for an Anthropic login counts for her. Leo, if present, gets the
    item only if his Make there covers logins.
-3. Anna opens the item. It draws Anthropic's `Create`: `SignInFlow` runs the OAuth flow; the server holds the
+3. Anna opens the item. It draws Anthropic's `Make`: `SignInFlow` runs the OAuth flow; the server holds the
    credential as Anna's attempt; `onReady({ attempt })`.
-4. The inbox calls `completeRequest({ request, name: "Anthropic", input: { attempt } })`. The login's `created` adopts
+4. The inbox calls `completeRequest({ request, name: "Anthropic", input: { attempt } })`. The login's `making` adopts
    the attempt, puts the credential into Pi's file vault (the nearest at or above Deploy fix) and stores the token.
    One commit makes the login in Deploy fix, writes the Agents' Use and Anna's Manage, consumes the request and stores
    the reply. The request named no workspace, so the login sits in the session and serves only it; asking for
@@ -712,7 +714,7 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 | `Secrets.get` / `replace` / `remove` | read, refresh in place, drop a secret, always with its owner |
 | `secrets.vault`, `secrets.file` (`VaultKind`) | the vault family and its sealed-file family member, Pi's `one` vault |
 | `thing_request`, `session.request(args, api, ctx)` | an agent asks people for a thing; answers at once, the reply comes as a notice |
-| `Workspace.request({ kind, familyMember?, why })` | a person asks (not guests) |
+| `Workspace.requestThing({ kind, familyMember?, why })` | a person asks (not guests) |
 | `requestThing(things, Kind, { workspace, why, key, by }, ctx)` | server code asks; one open request per plugin and key; no reply |
 | `Workspace.completeRequest`, `declineRequest` | the inbox's answers, bound to the request, one winner |
 

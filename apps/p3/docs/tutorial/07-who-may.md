@@ -134,8 +134,8 @@ would keep Write from Everyone here.
 
 **Rule.** No precedence: a party's ticks are the union of every route it counts as. The routes:
 - Everyone here, the person's groups, rows written above (for a thing linked above), being the maker, being an owner,
-  and other ticks that give the same flag (a **flag** is a tick that gives no member, only a yes the kind checks;
-  chapter 8 has examples).
+  and other ticks that give this one (a tick may give another tick: chapter 13b's Moderate gives Export, a tick that
+  gives no member, only a yes the kind checks with `granted.has("export")`).
 
 Withholding:
 - **✕ on a person's own row withholds the tick by every route** for that person, here and below, the owner route
@@ -319,7 +319,7 @@ clicks. Each click is one `setTick` on the workspace itself:
 ```ts
 // excerpt: page code
 import { makeTick } from "@earendil-works/p3/v1";
-import { NotesKind } from "@earendil-works/p3-notes/kind";
+import { NotesKind } from "@earendil-works/p3/v1";
 
 // what Anna's four clicks write: Leo may make notebooks, link, hide and rename in Kids' corner
 // (ws: Kids' corner's Workspace, from useWorkspace, narrowed with withGranted(ws, "setTick"): Anna's Manage ticks)

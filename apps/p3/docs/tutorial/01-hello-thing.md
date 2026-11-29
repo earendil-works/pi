@@ -13,8 +13,8 @@ reference to Groceries; the server writes one row; Leo's open list shows "Milk Â
 
 **Before you start.** This tutorial teaches p3's target API (`apps/p3/docs/target-api.md` and its decisions), the API
 the rework builds; it isn't released yet, so the code is for reading, not for running against a published package. Every
-code block says what it is on its first line: `// notes/kind.ts` (a path, perhaps followed by what the file is for) is
-that whole file as of the chapter; `// excerpt: notes/server.ts` is part of one. An excerpt that belongs to no single
+code block says what it is on its first line: `// notes/contract.ts` (a path, perhaps followed by what the file is for)
+is that whole file as of the chapter; `// excerpt: notes/server.ts` is part of one. An excerpt that belongs to no single
 file names its place instead: `page code`, `worker code`, a code-mode script, or an API entry point it quotes. File
 listings (the plugin's folder) carry no marker.
 
@@ -163,7 +163,7 @@ reference shape for Groceries; only the server decides what each caller's refere
 Every change goes through a reference: there is no side door from the page or a tool straight into the store, so the
 same checks apply to every caller.
 
-*Where each file runs: `kind.ts` and `messages.ts` are shared data; only the server touches the store.*
+*Where each file runs: `contract.ts` and `messages.ts` are shared data; only the server touches the store.*
 
 ```mermaid
 flowchart TB
@@ -211,7 +211,7 @@ The plugin's files after this chapter:
 plugins/notes/
   package.json      the package
   messages.ts       every text a person sees
-  kind.ts           the kind: types, members, the Write tick (shared by every host)
+  contract.ts       the kind: types, members, the Write tick (shared by every host)
   store.ts          the plugin's store object (server only)
   server.ts         the server facet: thingServer
   web.tsx           the page facet: thingPage
@@ -220,8 +220,9 @@ plugins/notes/
 
 ### `package.json`
 
-The package only names the plugin; p3 finds the facets by file name. `kind.ts` is what other plugins may import
-(`@earendil-works/p3-notes/kind`).
+The package only names the plugin; p3 finds the facets by file name. Other plugins never import its files: p3 promises
+every built-in kind through `@earendil-works/p3/v1`, so another plugin imports `NotesKind` from there (a third party's
+kind comes as a pinned dependency instead: the target API, section 2).
 
 ```jsonc
 // notes/package.json
@@ -257,12 +258,13 @@ export const messages = defineMessages("notes", {
 The first catalog (`en`) is the fallback. Another plugin may add a language by contributing a catalog for the namespace
 `notes`; keys it leaves out fall back to English.
 
-### `kind.ts`
+### `contract.ts`
 
-The kind, as data. Every host imports this file, and so may other plugins; it holds no server, page or worker code.
+The kind, as data. Every facet of the plugin imports this file (other plugins get `NotesKind` through `/v1`); it holds
+no server, page or worker code.
 
 ```ts
-// notes/kind.ts
+// notes/contract.ts
 import { defineThing, int, listOf, lit, method, obj, type Static, str, union } from "@earendil-works/p3/v1";
 import { messages } from "./messages.ts";
 
@@ -305,6 +307,9 @@ export const NotesKind = defineThing("notes.notes", {
 - **No `for` on the tick** means `"all"`: people and agents. `defaultGrants` names only `everyone` (the people in the
   workspace) for now; chapter 2 gives the agents Write too.
 - **`name`** is on every reference without being declared; the things layer keeps it (Groceries' name).
+- **One Chord contract.** `defineThing` hands the members and the tick (its label and what it gives) to Chord, the
+  layer under p3 that runs every object: `NotesKind.contract` is that contract, with one `version` for members and
+  ticks together. `defaultGrants` and the rest are the things layer's own data beside it.
 
 ### `store.ts`
 
@@ -317,7 +322,7 @@ write in its own transaction. It checks no caller: only the plugin's server code
 ```ts
 // notes/store.ts
 import { Caller, defineTable, eq, type FacetHost, int, json, local, method, obj, type P3Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p3/v1";
-import { NoteText } from "./kind.ts";
+import { NoteText } from "./contract.ts";
 
 /** A note as stored: the author as their admission said (a person's id, not their name). */
 export const StoredNote = obj({ id: str(), text: str(), at: int(), author: Caller });
@@ -397,7 +402,7 @@ members do; the things layer decides who gets them.
 // notes/server.ts
 import { type Ctx, defineFacet, type Reference, type Self, type Watchable } from "@earendil-works/p3/v1";
 import { People, thingServer } from "@earendil-works/p3/v1/server";
-import { type Note, NotesKind } from "./kind.ts";
+import { type Note, NotesKind } from "./contract.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
 
 /** How many notes a page holds. */
@@ -482,7 +487,7 @@ plugin's texts.
 // notes/web.tsx
 import { defineFacet, Translations } from "@earendil-works/p3/v1";
 import { DescriptionIcon, thingPage } from "@earendil-works/p3/v1/web";
-import { NotesKind } from "./kind.ts";
+import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesView } from "./notes-view.tsx";
 
@@ -509,7 +514,7 @@ Plain HTML, so the example shows only the API; a real plugin uses the design sys
 // notes/notes-view.tsx
 import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p3/v1/web";
 import { useState } from "react";
-import { type Author, type Note, NotesKind } from "./kind.ts";
+import { type Author, type Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The notebook: an add box for a caller with Write, then the notes, newest first. */

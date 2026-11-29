@@ -16,7 +16,8 @@ everything keeps running. You write none of this; knowing it explains the rules 
 - **The access index:** who gets what, computed in memory, top down, from grants, links, presence and switches.
 - **Admission and seals:** how a kind's object learns a caller's ticks (`admitThing`, `Gives`) and loses members at
   once.
-- **Deletion (option R)** and **data and migrations** (`evolveTable`, `ticksVersion`, `migrateTicks`).
+- **Deletion (option R)** and **data and migrations** (`evolveTable`, a kind's next version with `Kind.evolve`, grant
+  rows read through `tickMapping`).
 - **Changing code while p3 runs:** a plugin change reloads in place; a base change asks for a restart, after which
   pages reload and Durable resumes the workers; why p3's code is one shared copy.
 
@@ -89,7 +90,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | `things.links` | a thing linked in a workspace, with its kind; the last link going takes the thing |
 | `things.workspace-members` | a party put into a workspace, and by whom |
 | `things.switches` | a thing or party from above, shown or hidden in a workspace by hand |
-| `things.grants` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's ticks version |
+| `things.grants` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's version (its contract's) |
 | `things.persons`, `groups`, `group-members`, `group-managers`, `invites`, `sign-outs` | people (the owner flag on a person), groups and who manages them, invite links (hashed), sign-ins still to end |
 | `things.pending`, `things.removing` | bookkeeping, each row written in the commit that makes it due: hook runs still owed, workspace removals in progress |
 
@@ -105,7 +106,7 @@ or none.
 | Table (target) | One row is |
 |---|---|
 | `things.things` (new columns) | a thing's `familyMember`, `version` and `config` |
-| `things.pending-makes` | a make from `created` until its `made` has run: new id, parent, kind, family member and version, resolved input, source, phase (`created`, then `committed`), retry state; a restart finds a committed make whose `made` didn't finish and runs `made` again |
+| `things.pending-makes` | a make from `making` until its `made` has run: new id, parent, kind, family member and version, resolved input, source, phase (`making`, then `committed`), retry state; a restart finds a committed make whose `made` didn't finish and runs `made` again |
 | `things.seeds` | a seed key per workspace and kind, and its thing, or `removed` once people removed it, so a retried `made` doesn't bring it back |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |
 | `things.approvals` | an approval record (chapter 14) |
@@ -152,7 +153,8 @@ hidden-names rule (chapter 5) is applied there, once, for every list.
 
 How does Leo's notebook object learn his ticks? Every kind gets one admission, `admitThing(Kind)`, built in by
 `thingServer`. It reads `Gives`, a local object per workspace and caller that follows the index: the server is granted
-everything; anyone else what their answer for the thing gives, expanded to the kind's members (Write gives `add`,
+everything; anyone else the ticks their answer for the thing holds (`allow({ granted: ["read"] })`). Chord takes their
+closure and builds only the members they give (Read gives `order`, `list`, `more`, `page`; Write would add `add`,
 `edit`, `remove`, `setOrder`). No answer: denied, with a message the person sees.
 
 *Anna's ✕ reaches Leo's open page: the commit, the index's new answer, the admission's new decision, Chord's seal.*
@@ -167,7 +169,7 @@ sequenceDiagram
   S->>S: commit, then read Family again
   rect rgb(255,244,229)
   S-->>N: Gives: Leo's answer on Groceries = Read
-  N->>N: admitThing: allowed, granted Read's members only, attempt sealed
+  N->>N: admitThing: allowed, granted [read]: Read's members only, attempt sealed
   end
   N-->>L: reference loses add, edit, remove, setOrder
   L->>L: withGranted(ref, "add", ...) is undefined: add box gone
@@ -177,8 +179,8 @@ sequenceDiagram
   grant. Nobody waits for running calls.
 - **Had his answer gone** (Kids taken out of Family), the decision would be a denial: running calls rejected as
   revoked, his reference shown denied.
-- **A kind's ticks version** is checked too: while the index still reads a thing's grants at another ticks version
-  than the kind's (its plugin just reloaded), the caller is denied briefly, "catching up", rather than given names
+- **A kind's version** is checked too: while the index still reads a thing's grants at another version than the
+  registered kind's (its plugin just reloaded), the caller is denied briefly, "catching up", rather than given names
   that mean something else.
 - **This is why chapter 2's tools check at the call:** `HeldThing.granted` is the offer; the reference is the truth.
 
@@ -281,8 +283,8 @@ existence check per write), C (a Chord-level `ownedBy` declaration checked in th
 
 - **Until Monday 2026-11-30 stored data may be wiped:** tables change in place, nobody writes migrations, and p3-base
   starts fresh at its next deploy.
-- **From Monday** a table change bumps its version with `evolveTable`, a contract change bumps its `version`, and a
-  tick name that changes meaning bumps the kind's `ticksVersion` with `migrateTicks`.
+- **From Monday** a table change bumps its version with `evolveTable`, and a kind's change, of its members or its
+  ticks, is its next version (below).
 - **A thing's data lives as long as its thing:** `deleted` clears it (above).
 
 A table version, as main's session defaults went through them: each version is one `evolveTable` over the one before,
@@ -309,15 +311,24 @@ const SettingsV3 = evolveTable(Settings, (t) =>
 ```
 
 A history is never edited in place: a Pi that deployed version 2 has cells of version 2's shape. Ticks work the same
-way: grant rows record the `ticksVersion` they were written at, and a kind that renames or re-means a tick bumps it
-and gives `migrateTicks(ticks, from)`. Main's canvas did it when its unused Export tick went:
+way, through the kind's one version. A kind's ticks are part of its Chord contract, so a tick renamed, split, removed
+or giving other members is the kind's next version, written with `Kind.evolve(editor, data?)`: the editor takes Chord's
+`evolve` edits (`addTick`, `removeTick`, `renameTick`, `changeTick`, `splitTick`, and the member edits), `data` the
+things layer's own data that changes with it. Grant rows record the version they were written at; the access index
+reads an older row through Chord's `tickMapping(Kind.contract, row.version)`: a renamed tick under its new name, a
+split one as each target, a removed one as nothing. Rows are written back at the current version with their next
+write. The canvas, dropping its unused Export tick, in the target form (main's canvas still has `ticksVersion: 2` and
+`migrateTicks`):
 
 ```ts
-// excerpt: canvas/kind.ts
-// main's
-ticksVersion: 2,
-migrateTicks: (ticks) => ticks.filter((tick) => tick !== "export"),
+// excerpt: canvas/contract.ts
+// the target form: version 2 drops Export; rows written at version 1 naming it count for nothing
+export const CanvasKind = CanvasKindV1.evolve((e) => e.removeTick("export"));
 ```
+
+What `evolve` can't do is change whether a member is given by a tick: a member no tick gave that a tick now gives (or
+the reverse) starts a new history (a new `defineThing` with its own version), and grant rows written before it count
+for nothing. Decide what each tick gives in version 1.
 
 ## Changing code while p3 runs
 
@@ -331,8 +342,8 @@ one runs on the new. Nothing restarted.
 
 | Changed | What happens |
 |---|---|
-| a plugin's files | **Live reload, nothing restarts.** The server, every worker and every page load the plugin's new code in place. Its objects switch over: calls already running finish on the old code (old work, at most 5 s), new calls wait and run on the new; tables and stored data stay. A view remounts in place, with its loading state for a moment; no page reloads. A plugin whose new code fails keeps its old code, and the others apply. A third-party plugin's changed `kind.ts` (imported as `<package>/kind`) also rebuilds the plugins that import it. |
-| the base: p3's shared code (`/v1`, `/v1/web`, `/v1/worker`, the things layer, and the built-in plugins' promised declarations they re-export, such as things', sessions' and providers' `kind.ts` and contracts) | **Restart needed.** The apply changes nothing of the base and answers "restart needed" with the changed files (`p3 apply` prints them). The server's restart applies it: every session's worker starts again and Durable resumes each session from what it stored (conversations go on, a tool call that was running runs again if it is `replay: "safe"`, chapter 2, and otherwise shows as interrupted, a parked approval stays parked, chapter 14); open pages reconnect and reload when the page base changed. |
+| a plugin's files | **Live reload, nothing restarts.** The server, every worker and every page load the plugin's new code in place. Its objects switch over: calls already running finish on the old code (old work, at most 5 s), new calls wait and run on the new; tables and stored data stay. A view remounts in place, with its loading state for a moment; no page reloads. A plugin whose new code fails keeps its old code, and the others apply. Each apply also looks at the plugin folders again: a plugin added or removed there since is loaded or dropped by that apply. A built-in kind's `contract.ts` is not a plugin file here: `/v1` re-exports it, so it belongs to the base (next row). A third-party kind an importer pinned changes for that importer only when that importer bumps its pinned dependency. The plugins a release ships are installed: never watched or read again by an apply, they change only with an upgrade, which restarts p3. |
+| the base: p3's shared code (`/v1`, `/v1/web`, `/v1/worker`, the things layer, and the built-in plugins' promised declarations they re-export: every built-in kind's `contract.ts`, the things', sessions' and providers' contracts) | **Restart needed.** The apply changes nothing of the base and answers "restart needed" with the changed files (`p3 apply` prints them). The server's restart applies it: every session's worker starts again and Durable resumes each session from what it stored (conversations go on, a tool call that was running runs again if it is `replay: "safe"`, chapter 2, and otherwise shows as interrupted, a parked approval stays parked, chapter 14); open pages reconnect and reload when the page base changed. |
 
 **Why one shared copy.** Every facet imports p3 only through the four entry points (chapter 1), and each host process
 holds one copy of that code, not one bundled into each plugin. There are two reasons:
@@ -391,7 +402,7 @@ clears "Milk". No call from before the restart can still be running.
 | the access index | answers computed top down, kept per workspace, re-read only where a commit touched |
 | `admitThing`, `Gives`, seals | a reference loses members the moment a tick goes; running calls are rejected |
 | option R (pending row, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
-| `evolveTable`, `version`, `ticksVersion` + `migrateTicks` | stored data and grants survive changes from Monday 2026-11-30 on |
+| `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from Monday 2026-11-30 on |
 | live reload, restart needed | a plugin change restarts nothing; a base change is named by the apply and applied by a restart, after which pages reload and Durable resumes the workers |
 
 Next: [16 · Reference](16-reference.md), every API by host with the chapter that introduces it.

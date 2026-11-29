@@ -13,8 +13,8 @@ introduced, plus one new member type and three small additions.
 
 - **Events:** a kind member that announces that something happened (`events: { voted }`), lossy and never stored,
   beside the live state (the tally): served from one `local` per poll, read with `useEvents` on the page.
-- **A complete plugin** from earlier chapters' pieces: a kind with a people-only tick that gives a flag, a store with
-  three tables, `thingServer` with `created` and `deleted`, `thingPage` with a view, a Settings part and a `Create`
+- **A complete plugin** from earlier chapters' pieces: a kind with a people-only tick that gives another tick, a store
+  with three tables, `thingServer` with `making` and `deleted`, `thingPage` with a view, a Settings part and a `Make`
   step, a `toolCard` that renders a live thing in the transcript, and a `thingHarness` with `poll_create`.
 - **Three small additions:** `useThing(Kind, workspace, thing)` holds a thing by id outside its own view (loading,
   denied or ready); a card's call names its session (`call.session`) and a tool result's `details` name the thing; a
@@ -63,14 +63,14 @@ Caren's kind definition carries over nearly line by line. The differences are wh
 
 | Caren's sketch (old API) | Here (target API) | Why |
 |---|---|---|
-| `settings: anonymous, closes`, changed through `configure` | `anonymous` is create input, kept as state; `closed` is state with `close` and `reopen` behind Moderate | no settings: a setting is state plus a method behind a tick (chapter 3) |
+| `settings: anonymous, closes`, changed through `configure` | `anonymous` is make input, kept as state; `closed` is state with `close` and `reopen` behind Moderate | no settings: a setting is state plus a method behind a tick (chapter 3) |
 | `closes` (a closing time) | left out | it needs a timer; Moderate closes by hand |
-| `ThingKinds`, `ThingsHooks` (`create`, `configure`, `delete`) | `thingServer` with `created` and `deleted` | one helper per host (chapter 1) |
-| `ThingParts` (title, icon), `Views` | `thingPage` with `title`, `Icon`, `views`, `Settings`, `Create` | chapter 1, chapter 4 |
+| `ThingKinds`, `ThingsHooks` (`create`, `configure`, `delete`) | `thingServer` with `making` and `deleted` | one helper per host (chapter 1) |
+| `ThingParts` (title, icon), `Views` | `thingPage` with `title`, `Icon`, `views`, `Settings`, `Make` | chapter 1, chapter 4 |
 | `PluginTitles` | `pluginTitle` | |
 | `ToolRenderers` (`poll-create`, `poll-show`) | `toolCard(self, "poll_create", ...)` with a `Result` | the card of the creating call renders the live poll, so no `polls_show` tool is needed |
 | `ThingHarnessParts` (`polls-create`, `polls-read`, `polls-show`) | `thingHarness` with `poll_create` (direct, so its card can show the live poll), `poll_list` and `poll_read` behind code mode | tool names `<kind noun>_<verb>` (chapter 2) |
-| Vote (all), Moderate (people, gives close, reopen, voters), Export (people, a flag) | the same; `voters` is called `ballots` (who, and what unless anonymous); Moderate also gives the Export flag | a ✕ on Export with Moderate given leaves the flag in effect, and the table notes "still given by Moderate" (chapter 7) |
+| Vote (all), Moderate (people, gives close, reopen, voters), Export (people, a flag) | the same; `voters` is called `ballots` (who, and what unless anonymous), the method Vote gives is `castVote` (one name is never a member and a tick); Moderate also gives the Export tick, which gives no member | a ✕ on Export with Moderate given leaves Export in effect, and the table notes "still given by Moderate" (chapter 7) |
 
 *The poll across the three hosts: the agent makes it, the server keeps it, every person's page holds its own
 reference through the tool card. Votes change state (live) and fire an event (once).*
@@ -90,8 +90,8 @@ flowchart TB
     ST[("PollsStore<br/><small>polls, counts, votes</small>")]
   end
   PART -- "session.make(PollsKind)" --> THINGS
-  THINGS -- "created: store.create" --> ST
-  CARD -- "vote({ choice })" --> OBJ
+  THINGS -- "making: store.create" --> ST
+  CARD -- "castVote({ choice })" --> OBJ
   OBJ == "store.vote" ==> ST
   OBJ -- "announce" --> EV
   ST -. "tally (live)" .-> CARD
@@ -108,7 +108,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
 Who gets what, from the rules you know:
-- **Everyone here votes:** `defaultGrants.everyone: ["vote"]`, so Anna, Leo and Gran are let in and have `vote`.
+- **Everyone here votes:** `defaultGrants.everyone: ["vote"]`, so Anna, Leo and Gran are let in and have `castVote`.
 - **The agent is let in as the maker:** agents get no default tick, but the maker gets every tick that fits it, and
   Vote is `for: "all"`. So the agent holds the poll and reads its tally; the part offers no tool to vote.
 - **Moderate is for people,** given by nobody by default: Anna holds it because the owner gets every tick for people.
@@ -124,11 +124,11 @@ The plugin's files, in the order a reader needs them:
 plugins/polls/
   package.json
   messages.ts      texts
-  kind.ts          PollsKind
+  contract.ts      PollsKind
   store.ts         PollsStore: polls, counts, votes
   voted.ts         PollVoted: one poll's voted events
   server.ts        thingServer
-  poll-view.tsx    the poll, its moderation part, its create step, its tool card
+  poll-view.tsx    the poll, its moderation part, its make step, its tool card
   web.tsx          thingPage, pluginTitle, toolCard
   worker.ts        thingHarness
 ```
@@ -179,10 +179,10 @@ export const messages = defineMessages("polls", {
 });
 ```
 
-### `kind.ts`
+### `contract.ts`
 
 ```ts
-// polls/kind.ts
+// polls/contract.ts
 import { arr, bool, defineThing, int, lit, method, nul, obj, opt, type Static, str, union } from "@earendil-works/p3/v1";
 import { messages } from "./messages.ts";
 
@@ -214,7 +214,7 @@ export type Voted = Static<typeof Voted>;
 
 /**
  * A poll: everyone let in sees the question, the choices, the tally and their own vote; Vote votes (again: changes
- * the vote); Moderate, for people, closes and reopens, sees the ballots and gives the Export flag.
+ * the vote); Moderate, for people, closes and reopens, sees the ballots and gives Export.
  */
 export const PollsKind = defineThing("polls.poll", {
   version: 1,
@@ -229,25 +229,25 @@ export const PollsKind = defineThing("polls.poll", {
     ballots: arr(Ballot),                   // Moderate's: a session's people, tens of rows
   },
   methods: {
-    vote: method(obj({ choice: Choice })),
+    castVote: method(obj({ choice: Choice })),
     close: method(),
     reopen: method(),
   },
   events: { voted: Voted },
   ticks: {
-    vote: { label: messages.message("tickVote"), gives: ["vote"] },
+    vote: { label: messages.message("tickVote"), gives: ["castVote"] },
     moderate: { label: messages.message("tickModerate"), for: "people", gives: ["close", "reopen", "ballots", "export"] },
-    export: { label: messages.message("tickExport"), for: "people" },   // a flag: may download the results
+    export: { label: messages.message("tickExport"), for: "people" },   // gives no member: may download the results
   },
   defaultGrants: { everyone: ["vote"], agents: [], guests: [] },
-  create: { input: obj({ question: Question, choices: Choices, anonymous: opt(bool()) }) },
+  input: obj({ question: Question, choices: Choices, anonymous: opt(bool()) }),
 });
 ```
 
 - **Members no tick gives** (`question`, `choices`, `anonymous`, `closed`, `tally`, `mine`, `voted`) are there for
   everyone let in: one tick is enough to see the poll and watch it move.
-- **`export` is a flag:** it gives no member. Moderate gives it, and it can be given alone (to Gran, who keeps the
-  family's records). A flag guards what the plugin decides; here the view offers the download only with it. The tally
+- **`export` gives no member:** Moderate gives it, and it can be given alone (to Gran, who keeps the family's
+  records). Such a tick guards what the plugin decides; here the view offers the download only with it. The tally
   is readable by everyone let in anyway, so Export is a convenience, not a secret; the ballots in a download still need
   `ballots`, Moderate's.
 - **`ballots` is a plain array,** not a `listOf`: a poll's voters are the people and agents of one session, and the
@@ -258,7 +258,7 @@ export const PollsKind = defineThing("polls.poll", {
 ```ts
 // polls/store.ts
 import { and, arr, bool, Caller, defineTable, eq, type FacetHost, forbidden, int, invalid, json, local, method, obj, type P3Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p3/v1";
-import { Choice, Choices, Question } from "./kind.ts";
+import { Choice, Choices, Question } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** A poll as stored. */
@@ -392,7 +392,7 @@ Every caller holds their own object of the poll, but an event must reach all of 
 ```ts
 // polls/voted.ts
 import { event, type FacetHost, local, method, type P3Principal, str } from "@earendil-works/p3/v1";
-import { Voted } from "./kind.ts";
+import { Voted } from "./contract.ts";
 
 /** One poll's `voted` events, and `announce`, which each caller's object calls after a vote. Nothing is stored. */
 export const PollVoted = local("polls.voted", {
@@ -422,7 +422,7 @@ export function serveVoted(host: FacetHost<P3Principal>): void {
 // polls/server.ts
 import { type Ctx, defineFacet, type JsonValue, type Reference, type Self, type Watchable } from "@earendil-works/p3/v1";
 import { People, thingServer } from "@earendil-works/p3/v1/server";
-import { BALLOTS, type Ballot, PollsKind } from "./kind.ts";
+import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
 import { PollsStore, serveStore, type StoredPoll, type StoredVote, voterKeyOf } from "./store.ts";
 import { PollVoted, serveVoted } from "./voted.ts";
 
@@ -451,7 +451,7 @@ export default defineFacet((host) => {
         mine: self.derive([mine], ([{ rows }]) => rows[0]?.choice ?? null),
         voted: events.voted,
         ballots: () => ballotsOf(self, store, people, thing, poll),     // a builder: only for Moderate
-        vote: async ({ choice }, ctx) => {
+        castVote: async ({ choice }, ctx) => {
           // Announced only after a committed change: the same choice again flashes nothing.
           if (await store.vote({ poll: thing, voter: caller, choice }, ctx)) await events.announce({ choice }, ctx);
           return null;
@@ -462,7 +462,7 @@ export default defineFacet((host) => {
     },
 
     /** A new poll: its question, choices and zero counts, before the commit that makes the thing. */
-    created: async ({ thing, input }, ctx) => {
+    making: async ({ thing, input }, ctx) => {
       const store = await ctx.get(PollsStore, {});
       await store.create({ poll: thing, question: input.question, choices: input.choices, anonymous: input.anonymous ?? false }, ctx);
     },
@@ -515,9 +515,9 @@ The poll body is shared by the full view and the tool card. Plain HTML, so the e
 ```tsx
 // polls/poll-view.tsx
 import { type JsonValue, withGranted } from "@earendil-works/p3/v1";
-import { type CreateProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p3/v1/web";
+import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p3/v1/web";
 import { useEffect, useState } from "react";
-import { BALLOTS, type Ballot, PollsKind } from "./kind.ts";
+import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 type PollRef = ThingViewProps<typeof PollsKind>["ref"];
@@ -556,7 +556,7 @@ function PollBody({ poll }: { poll: PollRef }) {
   const mine = useWatch(poll.mine);
   const closed = useWatch(poll.closed);
   const ballots = useWatch(withGranted(poll, "ballots")?.ballots);    // undefined without Moderate
-  const vote = withGranted(poll, "vote");                              // undefined without Vote
+  const vote = withGranted(poll, "castVote");                          // undefined without Vote
   const flashed = useFlash(poll);
   const action = useAction();
   const { t } = useMessages(messages);
@@ -565,7 +565,7 @@ function PollBody({ poll }: { poll: PollRef }) {
       <h3>{question}</h3>
       {choices.map((choice, index) => (
         <div key={index}>
-          <button disabled={vote === undefined || closed} onClick={() => vote && action.run((ctx) => vote.vote({ choice: index }, ctx))}>
+          <button disabled={vote === undefined || closed} onClick={() => vote && action.run((ctx) => vote.castVote({ choice: index }, ctx))}>
             {choice} {mine === index ? "✓" : ""}
           </button>{" "}
           <span>{tally[index] ?? 0} {t("votes")}</span> {flashed === index && <span>+1</span>}
@@ -640,8 +640,8 @@ export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
   );
 }
 
-/** The add dialog's create step: a person asks a question with its choices. */
-export function PollCreate({ onReady }: CreateProps<{ question: string; choices: string[]; anonymous?: boolean }>) {
+/** The add dialog's make step: a person asks a question with its choices. */
+export function PollMake({ onReady }: MakeProps<{ question: string; choices: string[]; anonymous?: boolean }>) {
   const [question, setQuestion] = useState("");
   const [choices, setChoices] = useState("");
   const [anonymous, setAnonymous] = useState(false);
@@ -665,7 +665,7 @@ export function PollCreate({ onReady }: CreateProps<{ question: string; choices:
   `loading`, so nobody reads "can't open" by mistake. The transcript still shows that the agent asked (the card's
   `describe` label), because she has Read on the session's agent thing.
 - **Narrowed by tick, as in chapter 3:** `vote` and `ballots` are `undefined` without their ticks; the Export link
-  reads the flag with `granted.has`.
+  reads the tick with `granted.has("export")`.
 
 ### `web.tsx`
 
@@ -673,9 +673,9 @@ export function PollCreate({ onReady }: CreateProps<{ question: string; choices:
 // polls/web.tsx
 import { defineFacet, Translations } from "@earendil-works/p3/v1";
 import { HowToVoteIcon, pluginTitle, thingPage, toolCard } from "@earendil-works/p3/v1/web";
-import { PollsKind } from "./kind.ts";
+import { PollsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { PollCard, PollCreate, PollModeration, PollView } from "./poll-view.tsx";
+import { PollCard, PollMake, PollModeration, PollView } from "./poll-view.tsx";
 
 export default defineFacet((_host, self) => {
   pluginTitle(self, { title: messages.message("plugin"), Icon: HowToVoteIcon });
@@ -684,7 +684,7 @@ export default defineFacet((_host, self) => {
     Icon: HowToVoteIcon,
     views: [{ view: "polls.poll", title: messages.message("view"), area: "main", View: PollView }],
     Settings: PollModeration,
-    Create: PollCreate,
+    Make: PollMake,
   });
   toolCard(self, "poll_create", {
     describe: (call) => ({ label: { kind: "tool", verb: messages.message("cardAsked"),
@@ -707,7 +707,7 @@ export default defineFacet((_host, self) => {
 // polls/worker.ts
 import { arr, bool, defineFacet, invalid, mayMake, obj, opt, str, int } from "@earendil-works/p3/v1";
 import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
-import { Choices, PollsKind, Question } from "./kind.ts";
+import { Choices, PollsKind, Question } from "./contract.ts";
 
 /** A poll the agent holds. */
 type Poll = HeldThing<typeof PollsKind>;
@@ -801,11 +801,11 @@ sequenceDiagram
   participant G as Gran's page
   participant L as Leo's page
   W->>S: poll_create → session.make(PollsKind, { question, choices })
-  S->>S: created: store.create (poll, zero counts), then the commit: linked, everyone Vote
+  S->>S: making: store.create (poll, zero counts), then the commit: linked, everyone Vote
   S-->>W: { thing, held }
   W-->>L: tool result, details { poll }
   L->>S: useThing(PollsKind, call.session, poll) as Leo
-  G->>S: vote({ choice: 1 }) as Gran
+  G->>S: castVote({ choice: 1 }) as Gran
   rect rgb(255,244,229)
   S->>S: store.vote: Saturday 0 → 1, then announce({ choice: 1 })
   S-->>L: tally [2, 1] (live state)
@@ -814,7 +814,7 @@ sequenceDiagram
 ```
 
 1. The agent calls `poll_create({ question: "Pizza on Friday or Saturday?", choices: ["Friday", "Saturday"] })`
-   directly, not from a script (`direct: true`). `session.make` makes the poll in the session; `created` writes its rows
+   directly, not from a script (`direct: true`). `session.make` makes the poll in the session; `making` writes its rows
    before the commit, and the commit links it with Everyone's Vote and the agent's maker rows.
 2. The result carries `details`; every page showing the transcript renders `PollCard`, which holds the poll as its
    reader.
@@ -840,9 +840,9 @@ votes: 3 }, { choice: "Saturday", votes: 0 }] }`, and writes "Pizza on Friday it
 | API | What it does here |
 |---|---|
 | `events: { voted }`, `event(Schema)`, `self.events()`, `useEvents(member, listener)` | announce what happened, delivered to whoever watches, never stored; a worker listens with `member.on(listener, ctx)` ([16 · Reference](16-reference.md)) |
-| a flag given by a tick (`moderate` gives `export`) | `granted.has("export")`, still in effect when ✕ on Export but Moderate given |
-| `created`, `deleted` | the poll's rows, before the commit; gone with the poll |
-| `thingPage` `Create` | the add dialog's form for the create input |
+| a tick given by a tick (`moderate` gives `export`) | `granted.has("export")`, still in effect when ✕ on Export but Moderate given |
+| `making`, `deleted` | the poll's rows, before the commit; gone with the poll |
+| `thingPage` `Make` | the add dialog's form for the make input |
 | `toolCard(..., { hasResult, Result })` | the creating call's card renders the live thing |
 | `useThing(Kind, workspace, thing)` | a thing's reference as the reader, by id: `loading`, `denied` or `ready` |
 | `call.session`, tool result `details` | the card's session, and which thing the tool made there |

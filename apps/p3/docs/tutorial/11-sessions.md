@@ -12,11 +12,11 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 ## What you'll learn
 
 - **The session workspace and its agent thing:** the family member `sessions.session` (leaf, `agent: true`), the agent
-  thing `harness.agent` (`AgentKind`) made as a **fixed seed** (`createThing(..., { fixed, seed })`), served on the
+  thing `harness.agent` (`AgentKind`) made as a **fixed seed** (`makeThing(..., { fixed, seed })`), served on the
   server.
 - **The agent thing's ticks:** Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive; private
   sessions (`shared: false`).
-- **Starting a session:** `makeIn` with the session's create input, start locations, the model picker
+- **Starting a session:** `makeIn` with the session's make input, start locations, the model picker
   (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useNearest`), and `useOpenWorkspace`
   to open the new session.
 - **Working in it:** `useHere(AgentKind, session)`, `useSessionModels`, `Transcript`, the agent's `location_move`, and a
@@ -95,9 +95,9 @@ Read without Send on A.
 
 | Tick on A | For | Gives |
 |---|---|---|
-| Read (`read`) | people and agents | see the transcripts (a flag) |
-| Send (`send`) | people | write to the agents (a flag) |
-| Stop (`stop`) | people | stop a run (a flag) |
+| Read (`read`) | people and agents | see the transcripts (gives no member) |
+| Send (`send`) | people | write to the agents (gives no member) |
+| Stop (`stop`) | people | stop a run (gives no member) |
 | Model & location (`steer`) | people and agents | `setModel`, `moveLocation` |
 | Archive (`archive`) | people | `setArchived` |
 
@@ -150,7 +150,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 **Problem.** "Rotate keys" must not show up for Leo at all, not even for a moment between two commits.
 
-**Example.** The new-session form sends `shared: false`. The session's `created` answers `showsPeople: false`, so
+**Example.** The new-session form sends `shared: false`. The session's `making` answers `showsPeople: false`, so
 people from above aren't present in S; and A is made `without: { everyone: ["read", "send"] }`. The workspace, Anna's
 maker rows and the switch land in one commit.
 
@@ -179,7 +179,7 @@ rechecked just before the commit. Where the session starts is decided by one tab
 
 "May use" is the machine rule of [chapter 9](09-families-machines.md), checked in the session's parent at the commit.
 
-*Making Deploy fix: `created` resolves the input before the commit; the agent thing comes right after it, as a fixed
+*Making Deploy fix: `making` resolves the input before the commit; the agent thing comes right after it, as a fixed
 seed.*
 
 ```mermaid
@@ -189,7 +189,7 @@ sequenceDiagram
   participant X as Server: sessions plugin
   participant S as Server: things store
   P->>W: make(WorkspaceKind, { familyMember: SessionWorkspace, input: { model } })
-  W->>X: created: nearest defaults fill location, shared
+  W->>X: making: nearest defaults fill location, shared
   X-->>W: { input: resolved, requires: [Use on This device, model offered] }
   W->>W: recheck requires
   rect rgb(255,244,229)
@@ -197,7 +197,7 @@ sequenceDiagram
   end
   S-->>P: { thing: Deploy fix }
   S->>X: made(...)
-  X->>S: createThing(AgentKind, { fixed: true, seed: "agent" })
+  X->>S: makeThing(AgentKind, { fixed: true, seed: "agent" })
 ```
 
 ## The code
@@ -205,10 +205,10 @@ sequenceDiagram
 The sessions and harness plugins are built in; their declarations show what a session is. The coding app's page code
 (the new-session form, the session pane) and two additions to the environments plugin are what you write.
 
-### `sessions/kind.ts` and `harness/kind.ts`: the two declarations
+### `sessions/contract.ts` and `harness/contract.ts`: the two declarations
 
 ```ts
-// excerpt: sessions/kind.ts
+// excerpt: sessions/contract.ts
 // the session family member
 /** Where a new session starts: a checked location, a folder of its own on this device's machine, or nowhere. */
 export const StartLocation = union([
@@ -222,18 +222,16 @@ export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
   leaf: true,
   agent: true,                                       // its own agent is present in it
   makers: "anyone",                                  // people, and agents with the Make tick
-  create: {
-    // What the form may set; a field left out comes from the nearest defaults. location null: a folder of its own.
-    input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull) }),
-    // What `created` resolves; the pending make stores it and `made` gets it.
-    resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
-  },
+  // What the form may set; a field left out comes from the nearest defaults. location null: a folder of its own.
+  input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull) }),
+  // What `making` resolves; the pending make stores it and `made` gets it.
+  resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
   defaultGrants: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
 });
 ```
 
 ```ts
-// excerpt: harness/kind.ts
+// excerpt: harness/contract.ts
 // the agent thing, one per session
 export const AgentKind = defineThing("harness.agent", {
   version: 1,
@@ -262,7 +260,7 @@ export const AgentKind = defineThing("harness.agent", {
 });
 ```
 
-- **`create.resolved`** is new: what `created` resolves is stored with the pending make and handed to `made`, so the
+- **`resolved`** is new: what `making` resolves is stored with the pending make and handed to `made`, so the
   seed sees the final `shared`, not the form's.
 - **`agents` is observed, the rest desired.** `settings`, `model`, `location`, `archived` are what people and agents
   chose. `agents` is what the worker last reported. A report never writes a setting; the worker follows the settings.
@@ -277,7 +275,7 @@ The sessions plugin's server part, in shape (the resolving follows the tables ab
 // excerpt: sessions/server.ts
 // the session family member's server part, in shape
 SessionWorkspace.server({
-  created: async ({ workspace, parent, input, by }, ctx) => {
+  making: async ({ workspace, parent, input, by }, ctx) => {
     const resolved = await resolveStart(parent, input, by, ctx);          // nearest defaults as the server, start table
     await (await ctx.get(SessionsStore, {})).insert({ session: workspace, ...resolved }, ctx);   // S's row and folder
     return {
@@ -289,7 +287,7 @@ SessionWorkspace.server({
     };
   },
   made: async ({ workspace, input, by }, ctx) =>
-    createThing(await ctx.get(Things, {}), AgentKind, {
+    makeThing(await ctx.get(Things, {}), AgentKind, {
       workspace, name: "Agent", by, fixed: true, seed: "agent", input: {},
       without: input.shared ? undefined : { everyone: ["read", "send"] },
     }, ctx),
@@ -297,10 +295,10 @@ SessionWorkspace.server({
 });
 ```
 
-- **`createThing(things, Kind, { workspace, name, by, seed, fixed, without, input }, ctx)`** is the server's make
+- **`makeThing(things, Kind, { workspace, name, by, seed, fixed, without, input }, ctx)`** is the server's make
   (`/v1/server`), trusted server code. `fixed` and `seed` exist only here: no page or agent can pass them.
 - **`made` runs after the commit and is retried until it succeeds;** the seed key keeps a retry from making a second A.
-- **`requires`** is checked again after `created`'s await and in the commit, so a Use taken away meanwhile refuses the
+- **`requires`** is checked again after `making`'s await and in the commit, so a Use taken away meanwhile refuses the
   make.
 
 ### `coding/new-session.tsx`: the "+" form
@@ -376,11 +374,11 @@ function Field({ known, children }: { known: boolean; children: ReactNode }) {
 ```
 
 - **`makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name, input }, ctx)`** is the page's make; the
-  server checks that `makes` offers the session family member in p3, then runs `created`.
+  server checks that `makes` offers the session family member in p3, then runs `making`.
 - **Shown is not sent.** Each field shows the nearest defaults Anna may read, live; a field she leaves alone stays out
-  of the input, and the server fills it from the nearest defaults in `created`. Defaults she can't read, or not yet
+  of the input, and the server fills it from the nearest defaults in `making`. Defaults she can't read, or not yet
   loaded, show "Use workspace default", never an invented value.
-- **The server has the last word.** What the sheet shows is what the server would use now, not a promise. `created`
+- **The server has the last word.** What the sheet shows is what the server would use now, not a promise. `making`
   resolves the left-out fields once; a preset location Anna may no longer use falls back by the start table above (a
   folder of its own on This device, or no machine). Then `requires` rechecks the model just before the commit and her
   use of the machine in the commit: a model no longer offered, or Use lost meanwhile, refuses the make. A resolved
@@ -558,7 +556,7 @@ toolCard(self, "location_move", {
 **Anna starts Deploy fix and Leo looks.**
 1. Anna presses "+" on p3. The sheet shows p3's defaults: gpt-5.5, This device, `~/p3-things`, shared. She changes
    nothing and presses Start. The input is `{}`.
-2. `created` reads p3's nearest defaults as the server: gpt-5.5, location This device, `~/p3-things`, shared. Anna has
+2. `making` reads p3's nearest defaults as the server: gpt-5.5, location This device, `~/p3-things`, shared. Anna has
    Use on This device, so the start is `at` that folder. `requires` names her Use and the model.
 3. The commit writes S, puts Anna and S's agent party in, gives Anna every workspace tick in S. `made` makes A, fixed,
    with A's defaults: Everyone here Read and Send, guests Read, the agents `steer`, Anna every tick.
@@ -575,7 +573,7 @@ device and the folder, and stores it. The card reads "Moved to /home/anna/p3-rel
 move to build-box is accepted the same way, but bash there waits for the ssh plugin's worker part (the open point of
 [chapter 9](09-families-machines.md)).
 
-**Anna starts "Rotate keys" privately.** `shared: false`: `created` answers `showsPeople: false`, and A is made without
+**Anna starts "Rotate keys" privately.** `shared: false`: `making` answers `showsPeople: false`, and A is made without
 Everyone's Read and Send. Leo isn't present in S: it isn't in his rail, not even as a name, and p3's session count he
 sees doesn't change.
 
@@ -583,10 +581,10 @@ sees doesn't change.
 
 | API | What it does |
 |---|---|
-| `sessions.session` (`SessionWorkspace`) | the session family member: a leaf with `agent: true`; its create input and `create.resolved` ([reference](16-reference.md)) |
+| `sessions.session` (`SessionWorkspace`) | the session family member: a leaf with `agent: true`; its make input and `resolved` ([reference](16-reference.md)) |
 | `harness.agent` (`AgentKind`) | the agent thing: Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive (`setArchived`) |
-| `createThing(things, Kind, { ..., seed, fixed, without }, ctx)` | the server's make; `seed` makes it retry-safe, `fixed` ties it to its workspace |
-| `create.resolved`, `requires`, `showsPeople` in `created`'s answer | what `made` gets; checks redone before the commit; a private session |
+| `makeThing(things, Kind, { ..., seed, fixed, without }, ctx)` | the server's make; `seed` makes it retry-safe, `fixed` ties it to its workspace |
+| `resolved`, `requires`, `showsPeople` in `making`'s answer | what `made` gets; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()` | the page's make in any workspace |
 | `useOpenWorkspace()` | opens a workspace in its app (the new session) |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |

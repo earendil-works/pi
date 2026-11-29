@@ -105,7 +105,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 |---|---|---|
 | server | kernel: Object Manager + Security Reference Monitor | owns every named object; the single hub |
 | plugin | a kernel-mode driver (server facet) plus a user-mode DLL in every process (worker facet) | trusted, unconfined; loaded and unloaded at runtime |
-| kind | object type (File, Event, Section) | with type procedures: `created`, `made`, `deleted`, `workspaceGone` |
+| kind | object type (File, Event, Section) | with type procedures: `making`, `made`, `deleted`, `workspaceGone` |
 | family, family member | one object type, several drivers behind it | a File object over NTFS or over the SMB redirector; a machine over this device or an SSH host |
 | thing | named object of that type | lives in the kernel; outlives processes |
 | workspace | directory object | `\Pi\Family` |

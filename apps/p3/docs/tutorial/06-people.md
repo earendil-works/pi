@@ -202,12 +202,12 @@ Who is here and the invite dialog are built in: `<WhoIsHere workspace />` lists 
 switches and an Invite button, `<Invite workspace onClose />` is the dialog. Use them wherever they fit. Below: the
 notes kind's one-line grant for guests, then two places in p3 that need narrower forms, with the same calls.
 
-### `kind.ts`: a grant for guests
+### `contract.ts`: a grant for guests
 
 Until now notebooks gave guests nothing under a Read share. One line in the notes kind changes that:
 
 ```ts
-// excerpt: notes/kind.ts
+// excerpt: notes/contract.ts
 // NotesKind as in chapter 4, with `guests` added to its default grants
   defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 ```

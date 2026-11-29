@@ -12,7 +12,7 @@ its first note. This chapter lets people and agents make notebooks, and says who
 - **Make:** the workspace tick that lets a party make things of a kind there (`@make:notes.notes`), what a workspace
   offers to make (`makes`) and the make itself (`make`), the same on every host.
 - **`makers`:** the kind's cap on who may make it at all (`"anyone"`, `"people"`, `"plugin"`).
-- **Creating:** `create.input` and the `created` hook, which writes a new notebook's first note before it exists.
+- **Making:** `input` and the `making` hook, which writes a new notebook's first note before it exists.
 - **The add dialog** (`pluginTitle`) on the page, and `notes_create` with `session.makes` and `session.make` for the
   agent.
 - **The maker's ticks:** what the party who made a thing holds on it.
@@ -74,10 +74,10 @@ notebooks in its own session: a session gives the agents of its session Make for
   each kind's `makers`. For an agent it also holds only kinds that give agents at least one tick (`for: "agents"` or
   `"all"`): an agent never makes a thing it couldn't hold. The add dialog shows what `makes` offers; the agent's part
   reads `session.makes`.
-- **`make`** accepts only what `makes` offers at its commit, and checks the input against the kind's schema on the
-  server; after `created` it checks again that the caller still has Make there and the parent is still there. The
+- **The make** accepts only what `makes` offers at its commit, and checks the input against the kind's schema on the
+  server; after `making` it checks again that the caller still has Make there and the parent is still there. The
   call has one shape on every host, `make(Kind, { name, input }, ctx)`, answering the new `thing`: the add dialog calls
-  the workspace's `make`, the agent's tool `session.make`, server code `createThing` (chapter 11).
+  the workspace's `makeThing`, the agent's tool `session.make`, server code `makeThing(things, Kind, ...)` (chapter 11).
 
 ### `makers`: the kind's cap
 
@@ -118,20 +118,20 @@ classDef store fill:#f1f3f6,stroke:#9aa3ad,color:#1d2126;
 classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
-## Creating: `create.input` and `created`
+## Making: `input` and `making`
 
 **Problem.** The agent was asked for a packing list "blanket first". If it made an empty notebook and then added the
 note, there would be a moment with an empty Picnic, and a failure between the two calls would leave it empty for good.
 
 **Example.** `notes_create` passes `{ name: "Picnic", input: { text: "Blanket" } }`. The things layer calls the notes
-plugin's `created` hook *before* the commit that makes the thing; `created` writes the first note. Then the commit
+plugin's `making` hook *before* the commit that makes the thing; `making` writes the first note. Then the commit
 links Picnic in Weekly shop. Readers never see it without its note.
 
 **Rule.**
-- **`create.input`** is the schema of what a make hands over (an object; `{}` when nothing is asked). Notebooks take an
+- **`input`** is the schema of what a make hands over (an object; `{}` when nothing is asked). Notebooks take an
   optional first note.
-- **`created({ thing, workspace, input, by }, ctx)`** runs before the commit and prepares the thing's contents. A
-  throw makes nothing. If the make is refused after `created` wrote (the caller lost Make meanwhile), the things layer
+- **`making({ thing, workspace, input, by }, ctx)`** runs before the commit and prepares the thing's contents. A
+  throw makes nothing. If the make is refused after `making` wrote (the caller lost Make meanwhile), the things layer
   runs `deleted`, so the first note goes too.
 - **`by`** is who made it, as a **source** (whoever caused the make: a person, an agent, a thing, a sign-in provider
   or a plugin); `callerOf(by)` turns it into the note's author: a person or a session's agent
@@ -151,7 +151,7 @@ people and all, an agent those for agents and all. The default grants are writte
 set later on the Agents row (chapter 7) still vetoes every agent route, the agent maker's included. At the make there
 is none yet: a thing just made has no grant rows, so the agent that made it always holds it.
 
-*Anna makes Hardware store: the make is checked against `makes`, `created` runs before the commit, and the commit
+*Anna makes Hardware store: the make is checked against `makes`, `making` runs before the commit, and the commit
 writes the link, the default grants and Anna's maker rows together.*
 
 ```mermaid
@@ -159,9 +159,9 @@ sequenceDiagram
   participant P as Anna's page: add dialog
   participant T as Server: things store
   participant N as Server: notes (thingServer)
-  P->>T: Workspace.make({ kind: "notes.notes", name: "Hardware store", input: {} })
+  P->>T: Workspace.makeThing({ kind: "notes.notes", name: "Hardware store", input: {} })
   T->>T: makes offers notebooks to Anna in Family?
-  T->>N: created({ thing, workspace: Family, input: {}, by: Anna })
+  T->>N: making({ thing, workspace: Family, input: {}, by: Anna })
   N-->>T: done (no first note)
   rect rgb(255,244,229)
   Note over T: one commit: the thing, its link in Family, default grants, Anna's maker rows
@@ -174,12 +174,12 @@ sequenceDiagram
 Five small changes: the kind says who may make one and what a make hands over, the server writes the first note, the
 page gives the add dialog its heading, and the agent gets `notes_create`.
 
-### `kind.ts`
+### `contract.ts`
 
-Add `makers` and `create` to `NotesKind`; everything else stays as in chapter 3:
+Add `makers` and `input` to `NotesKind`; everything else stays as in chapter 3:
 
 ```ts
-// excerpt: notes/kind.ts
+// excerpt: notes/contract.ts
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
   makers: "anyone",                                   // new: people and agents, where Make offers it
@@ -197,11 +197,11 @@ export const NotesKind = defineThing("notes.notes", {
     write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
   },
   defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"] },
-  create: { input: obj({ text: opt(NoteText) }) },    // new: an optional first note
+  input: obj({ text: opt(NoteText) }),    // new: an optional first note
 });
 ```
 
-### `server.ts`: `created`
+### `server.ts`: `making`
 
 Import `callerOf` from `/v1/server` and add the hook beside `deleted`:
 
@@ -210,15 +210,15 @@ Import `callerOf` from `/v1/server` and add the hook beside `deleted`:
 import { callerOf, People, thingServer } from "@earendil-works/p3/v1/server";
 
     /** A new notebook: its first note, if the make gave one, before the commit that makes the thing. */
-    created: async ({ thing, input, by }, ctx) => {
+    making: async ({ thing, input, by }, ctx) => {
       if (input.text === undefined) return;
       await (await ctx.get(NotesStore, {})).add({ notebook: thing, text: input.text, author: callerOf(by) }, ctx);
     },
 ```
 
-- **`created` is a hook, not a caller's object:** it runs outside `implement`, so it reaches the store with `ctx.get`,
+- **`making` is a hook, not a caller's object:** it runs outside `implement`, so it reaches the store with `ctx.get`,
   as `deleted` does.
-- **`input` is typed** by `create.input`: `input.text` is `string | undefined`.
+- **`input` is typed** by the kind's `input` schema: `input.text` is `string | undefined`.
 - **Nothing checks that the notebook exists yet:** `thing` is the new id, reserved for this make. If the commit is
   refused, `deleted` clears the note (`clear` is safe to repeat).
 
@@ -237,7 +237,7 @@ and register it in `web.tsx`:
 // notes/web.tsx
 import { defineFacet, Translations } from "@earendil-works/p3/v1";
 import { DescriptionIcon, pluginTitle, thingPage } from "@earendil-works/p3/v1/web";
-import { NotesKind } from "./kind.ts";
+import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings, NotesView } from "./notes-view.tsx";
 
@@ -254,8 +254,8 @@ export default defineFacet((_host, self) => {
 ```
 
 - **The dialog is p3's own** (`AddThing`): it lists what the workspace's `makes` offers the person, under each plugin's
-  heading, with each kind's title and icon from `thingPage`, and calls the workspace's `make` with the name typed.
-- **No `Create` step:** a kind whose input needs a form gives `thingPage` a `Create` component (a sign-in, chapter 10).
+  heading, with each kind's title and icon from `thingPage`, and calls the workspace's `makeThing` with the name typed.
+- **No `Make` step:** a kind whose input needs a form gives `thingPage` a `Make` component (a sign-in, chapter 10).
   A notebook's only input field is optional, so the dialog asks only for the name and makes it with an empty input.
 
 ### `worker.ts`: `notes_create`
@@ -267,12 +267,12 @@ The part now uses its second argument, `session`. Change the imports and the par
 // the imports, the part and the new tool; notesList, notesRead, Change, notesWrite and find stay as in chapter 3
 import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withGranted } from "@earendil-works/p3/v1";
 import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
-import { NotesKind, NotesOrder, NotesPage, NoteText } from "./kind.ts";
+import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
   thingHarness(self, NotesKind, (things, session) => {
-    const readable = things.filter((n) => n.granted.has("page"));
-    const writable = things.filter((n) => n.granted.has("add"));
+    const readable = things.filter((n) => n.granted.has("read"));
+    const writable = things.filter((n) => n.granted.has("write"));
     return {
       namespace: { name: "notes", description: "Notebooks: lists of notes everyone here sees." },
       tools: [
@@ -326,17 +326,17 @@ for (const text of ["Plates", "Lemonade"]) await tools.notes_write({ notebook: i
 ```
 
 3. `notes_create` calls `session.make`. The server checks that `makes` still offers notebooks to the agent in Weekly
-   shop and that `{ text: "Blanket" }` fits `create.input`.
-4. The things layer calls `created`: the store adds "Blanket" with the agent as author. Then one commit links Picnic
+   shop and that `{ text: "Blanket" }` fits `input`.
+4. The things layer calls `making`: the store adds "Blanket" with the agent as author. Then one commit links Picnic
    in Weekly shop with the default grants (everyone and the agents: Read and Write) and the agent's maker rows.
 5. The server publishes the agent's new held list with Picnic; the worker calls the part again, and `notes_write` now
    accepts Picnic's id. Only then does `session.make` answer `{ thing, held }`, and the tool `{ id }`.
 6. The script has the id as a value and writes the two notes; the next call finds Picnic because the held list already
-   has it. Had Anna taken away the agents' Make in Weekly shop while `created` ran, the make would have been refused
-   after `created` (its note cleared again), and the script would have stopped with that error.
+   has it. Had Anna taken away the agents' Make in Weekly shop while `making` ran, the make would have been refused
+   after `making` (its note cleared again), and the script would have stopped with that error.
 7. Anna sees Picnic in the session with its three notes.
 
-*An agent makes a notebook from a script: the make goes through the session's Make, `created` writes the first note,
+*An agent makes a notebook from a script: the make goes through the session's Make, `making` writes the first note,
 and the new notebook reaches the part before the next tool call.*
 
 ```mermaid
@@ -347,7 +347,7 @@ sequenceDiagram
   participant N as Server: notes (thingServer)
   C->>P: tools.notes_create({ name: "Picnic", text: "Blanket" })
   P->>T: session.make(NotesKind, { name, input: { text } })
-  T->>N: created: add "Blanket" (author: the agent)
+  T->>N: making: add "Blanket" (author: the agent)
   rect rgb(255,244,229)
   Note over T: commit: link in Weekly shop, default grants, the agent's maker rows
   end
@@ -364,8 +364,8 @@ sequenceDiagram
 | Make (`@make:<kind>`, `@make:*`) | the workspace tick that lets a party make things of a kind there ([reference](16-reference.md)) |
 | `makes` | what the caller may make in a workspace: Make ticks capped by each kind's `makers` |
 | `makers: "anyone" \| "people" \| "plugin"` | who may make things of the kind at all; `"plugin"` by default |
-| `create: { input }` | the schema of what a make hands over |
-| `created({ thing, workspace, input, by }, ctx)` | prepares a new thing before the commit; a throw makes nothing |
+| `input` | the schema of what a make hands over |
+| `making({ thing, workspace, input, by }, ctx)` | prepares a new thing before the commit; a throw makes nothing |
 | `callerOf(by)` | the maker as a `Caller` (person, agent, or the server) |
 | `pluginTitle(self, { title, Icon })` | the plugin's heading in the add dialog |
 | `mayMake(makes, Kind)` | whether `makes` offers the kind |

@@ -1,6 +1,6 @@
 # The p3 tutorial
 
-Building plugins and apps on p3's target API ([`../target-api.md`](../target-api.md), decisions 1 to 169 in
+Building plugins and apps on p3's target API ([`../target-api.md`](../target-api.md), decisions 1 to 173 in
 [`../things-decisions.md`](../things-decisions.md)), one running story: Anna's family Pi and her coding app. It
 teaches the API the rework builds; it is not released yet. Each chapter builds on the ones before it.
 

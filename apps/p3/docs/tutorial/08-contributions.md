@@ -79,7 +79,7 @@ Both built-in kinds are declared by the prompt plugin and exported from `@earend
 (make them when a workspace is made, chapter 12):
 
 ```ts
-// excerpt: prompt/kind.ts
+// excerpt: prompt/contract.ts
 // the parts this chapter uses
 export const InstructionsKind = defineThing("prompt.instructions", {
   version: 1,
@@ -92,7 +92,7 @@ export const InstructionsKind = defineThing("prompt.instructions", {
     edit: { label: messages.message("instructionsTickEdit"), for: "people", gives: ["text", "language", "set"] },
   },
   defaultGrants: { everyone: ["read"], agents: ["use"] },            // Edit: the maker and the owner only
-  create: { input: obj({ text: opt(InstructionsText), language: opt(Language) }) },
+  input: obj({ text: opt(InstructionsText), language: opt(Language) }),
 });
 
 export const SkillsKind = defineThing("prompt.skills", {
@@ -109,18 +109,17 @@ export const SkillsKind = defineThing("prompt.skills", {
     edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["skills", "folder", "setFolder"] },
   },
   defaultGrants: { everyone: ["read"], agents: ["use"] },
-  create: { input: obj({ folder: opt(str()) }) },
+  input: obj({ folder: opt(str()) }),
 });
 ```
 
 - **Each audience its tick, the same members:** a member may sit in several ticks. Read gives people the text, Use
   gives agents the same, Edit gives it with `set`. Leo, present in Family, reads Family's instructions through
   Everyone here's Read; without Edit he can't change them.
-- **What the harness part checks:** instructions' Use gives `text`, so the part checks `granted.has("text")`; a
-  person's Read never reaches an agent (`for: "people"`). Skills' Use also gives the method `readSkill`, so the part checks
-  `granted.has("readSkill")`. A person with Read sees the list, not a skill's text. The method isn't called `read`:
-  that name is the people tick's, and one name for a tick and a member it doesn't give would make
-  `withGranted(ref, "read")` and the Who may column mean two different things.
+- **What the harness part checks:** the tick itself, `granted.has("use")` (`granted` holds the ticks granted and the
+  members they give); a person's Read never reaches an agent (`for: "people"`). Skills' Use also gives the method
+  `readSkill`; a person with Read sees the list, not a skill's text. The method isn't called `read`: that name is the
+  people tick's, and one name is never both a tick and a member (the kind's contract refuses it).
 
 ## Prompt sections
 
@@ -215,7 +214,7 @@ Defaults as a whole and ignores Coding's (`"nearest"`, chapter 12).
   defaults, coding tools and subagents stack `"nearest"`.
 
 ```ts
-// excerpt: sessions/kind.ts
+// excerpt: sessions/contract.ts
 // chapter 12: one whole thing applies, the nearest
 export const SessionDefaultsKind = defineThing("sessions.defaults", {
   version: 1,
@@ -233,15 +232,15 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
 
 import { defineFacet, forbidden, invalid, obj, str } from "@earendil-works/p3/v1";
 import { againWhen, defineTool, type HeldThing, type PromptSection, thingHarness } from "@earendil-works/p3/v1/worker";
-import { InstructionsKind, type Language, SkillsKind, SkillText } from "./kind.ts";
+import { InstructionsKind, type Language, SkillsKind, SkillText } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
   thingHarness(self, InstructionsKind, (things) => ({
-    prompt: things.filter(({ granted }) => granted.has("text")).map(instructionsSection),     // Use gives `text`
+    prompt: things.filter(({ granted }) => granted.has("use")).map(instructionsSection),      // Use: the prompt section
   }));
 
   thingHarness(self, SkillsKind, (things) => {
-    const usable = things.filter(({ granted }) => granted.has("readSkill"));    // Use gives `readSkill`
+    const usable = things.filter(({ granted }) => granted.has("use"));         // Use gives `readSkill`
     const listed = usable.filter(({ ref }) => ref.skills.value.length > 0);
     // A list turning empty or non-empty changes the tools; that isn't a grant, so follow it.
     const again = againWhen(usable.map(({ ref }) => ref.skills), (skills) => skills.length > 0);
@@ -333,7 +332,7 @@ People change the text through the same reference, with Edit:
 import { withGranted } from "@earendil-works/p3/v1";
 import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p3/v1/web";
 import { useState } from "react";
-import { InstructionsKind, type Language } from "./kind.ts";
+import { InstructionsKind, type Language } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The languages an instructions text may be written in (the worker's `BASE` has a line for each). */

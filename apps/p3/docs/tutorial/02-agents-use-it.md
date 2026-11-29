@@ -67,7 +67,7 @@ answers "these tools", and the harness installs them.
 **Rule.**
 - A **held thing** is `{ thing, workspace, depth, familyMember, ref, granted }`: the thing's id, where the agent holds
   it, the agent's live **reference** (`ref`, as the agent) and what its ticks gave when the list was published
-  (`granted`, a set of member names and flags).
+  (`granted`, a set of the ticks granted and the members they give).
 - A **harness part** is a function `(things, session) => { ... }` registered with `thingHarness(self, Kind, fn)` in
   `worker.ts`. `things` is every held thing of the kind, nearest last. It may be empty: the part checks for that.
 - **It is called again** whenever the list or a grant changes, so the tools always match what the agent may do.
@@ -177,13 +177,13 @@ the agents. The script's next call is `notes_write` for "Coffee".
 The agent needs three changes: the kind gets a read for tools (`page`) and gives the agents Write by default, the
 server implements `page`, and a new `worker.ts` holds the part and its tools.
 
-### `kind.ts`: a page read, and Write for the agents
+### `contract.ts`: a page read, and Write for the agents
 
 **Why a second read.** `list` is followed live while a view watches it, which suits a page. A tool wants one page now,
 not followed, and a cursor to the next. Add `NotesPage` below `Note`, and change `NotesKind`:
 
 ```ts
-// excerpt: notes/kind.ts
+// excerpt: notes/contract.ts
 // add to the imports: arr, opt
 
 /** A page of notes read now, newest first; `next` goes into `after` for the next page (absent: no more). */
@@ -210,8 +210,8 @@ export const NotesKind = defineThing("notes.notes", {
 
 - **`agents`** is the party "the agents of every session here and below": a notebook linked in Family gives Weekly
   shop's agent Write because the session is in Family.
-- **`page` is under no tick,** like `list`: everyone let in may read. So it is never in `granted`, which holds what
-  ticks give (here only `add`).
+- **`page` is under no tick,** like `list`: everyone let in may read. So it is never in `granted`, which holds the
+  granted ticks and what they give (here `write` and `add`).
 - **Defaults are written when a thing is linked.** Changing `defaultGrants` changes what new links start with;
   Groceries' link in Family keeps the rows it got in chapter 1, Write for Everyone here only. So Anna gives the agents
   Write on Groceries once, with one click in its Share modal (the Agents row, Write; chapter 7 explains the table).
@@ -227,7 +227,7 @@ Add `page` to the members `implement` returns:
         page: ({ after }, ctx) => pageOf(store, people, { notebook: thing, after }, ctx),
 ```
 
-and this helper below `notesList` (import `type NotesPage` from `./kind.ts`):
+and this helper below `notesList` (import `type NotesPage` from `./contract.ts`):
 
 ```ts
 // excerpt: notes/server.ts
@@ -257,7 +257,7 @@ The worker facet: one harness part with three tools.
 // notes/worker.ts
 import { arr, bool, defineFacet, forbidden, invalid, obj, opt, str } from "@earendil-works/p3/v1";
 import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
-import { NotesKind, NotesPage, NoteText } from "./kind.ts";
+import { NotesKind, NotesPage, NoteText } from "./contract.ts";
 
 /** A notebook the agent holds. */
 type Notebook = HeldThing<typeof NotesKind>;

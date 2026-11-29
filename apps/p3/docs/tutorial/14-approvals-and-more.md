@@ -106,7 +106,7 @@ the API's example; which calls the coding tools gate is the plugin's choice, ope
 // tools/worker.ts: the coding tools' part, plus `gates`
 import { defineFacet } from "@earendil-works/p3/v1";
 import { createCodingTools, thingHarness } from "@earendil-works/p3/v1/worker";
-import { CodingToolsKind } from "./kind.ts";
+import { CodingToolsKind } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
   thingHarness(self, CodingToolsKind, (things) => {
@@ -334,7 +334,7 @@ imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promis
 ```
 
 - **Never copied:** secrets, sign-in attempts, grants and their sources. The importer is the maker of what an import
-  makes; `created` doesn't run for it. A login comes over without its credential.
+  makes; `making` doesn't run for it. A login comes over without its credential.
 - **References to other things** go through `out.ref(thing)` and `input.ref(ref)`: one in the same archive resolves to
   its new id; one that isn't is dropped and shown.
 - **Still to decide:** who may export and import (an export policy, Make at the destination), what a workspace export
