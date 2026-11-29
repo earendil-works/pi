@@ -2,8 +2,9 @@
 // { first })` is a named query a screen loads more of. A list is the query's rows from the start of its order through
 // one end position (all of them while it has none), one read the store keeps current by the rows each commit wrote.
 // So: loaded rows stay live; "load more" moves the end and sends only the new rows; a row that moves to the top (a
-// list by last touch) moves in the same commit, with no gap and no duplicate; a list that shows everything takes
-// every row that arrives; a reload of the list's plugin opens the list through the end it had.
+// list by last touch) moves in the same commit, with no gap and no duplicate, and the frame is that move: the splices
+// of the rows the commit changed (D61), whatever the number of rows loaded; a list that shows everything takes every
+// row that arrives; a reload of the list's plugin opens the list through the end it had.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/71-lists.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -99,11 +100,17 @@ const loaded = screen.list.value.rows;
 await screen.more(context);
 console.log("2. after more:    ", shown(), "| loaded rows kept:", screen.list.value.rows[0] === loaded[0]);
 
-// 3. A child in the second page gets a message and moves to the top. It leaves its page's range and enters the first
-//    page's in the same commit: one frame, the list never without it and never with it twice.
+// 3. A child in the second page gets a message and moves to the top, in one commit: one frame, the list never without
+//    it and never with it twice. The frame is the change, not the list: a splice taking the child out where it stood
+//    and one putting it in at the top (`["p", ["rows"], at, removed, rows]`); its other rows are not walked.
 const watch = await screen.list.watch(context);
+const spliceOf = (op: readonly unknown[]): string =>
+	op[0] === "p"
+		? `at ${op[2]}: -${op[3]} +[${(op[4] as { id: number }[]).map((child) => child.id)}]`
+		: (op[0] as string);
 watch.start(async (call) => {
-	console.log("3. one frame:     ", call.kind === "value" ? shown() : call.kind);
+	if (call.kind === "value")
+		console.log("3. one frame:     ", shown(), "| its ops:", call.ops.map(spliceOf).join(", "));
 });
 await children.message(5, context);
 await new Promise((resolve) => setTimeout(resolve, 5));
@@ -119,7 +126,7 @@ await host.reload([storePlugin, { name: "@example/list", facet: listFacet() }], 
 await new Promise((resolve) => setTimeout(resolve, 5));
 console.log("4. after a reload:", shown());
 
-// 5. To the end: the last page is open while no row is behind it, so a child spawned later appears by itself.
+// 5. To the end: a list without an end shows everything, so a child spawned later appears by itself.
 while (screen.list.value.moreAfter) await screen.more(context);
 console.log("5. everything:    ", shown());
 
