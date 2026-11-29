@@ -54,8 +54,6 @@ export class List extends FramedSource implements Reading {
 	/** The window its value is of, and the one that replaces it once it ran. */
 	#current: ListWindow | undefined;
 	#next: ListWindow | undefined;
-	/** The `more` calls in turn: one at a time per list. */
-	#loading: Promise<unknown> = Promise.resolve();
 	/** Its `more` requests: what they were asked of, and what its windows took. */
 	readonly #requests = new ListRequests();
 
@@ -118,34 +116,36 @@ export class List extends FramedSource implements Reading {
 
 	/**
 	 * Asks for `first` rows more behind the end and resolves once the list shows them (or switched to another read, or
-	 * ended). A list that failed with nothing to extend (no end, no window) rejects with its error at once and keeps no
-	 * request; a call waiting when the list fails, or asking of a failed list that has an end, rejects with the failure
-	 * while its request stays: the run that heals the list, or a window of the same read, takes it. A call asked while
-	 * a new window is pending is that window's (its first run takes it); one asked while the provider restarts is its
-	 * successor's. Calls run one at a time. The caller's wait ends with `context`; the load goes on.
+	 * ended). The request is asked of the window it was called on, as it is called (two calls on A are A's, whatever
+	 * the list reads by the time a load runs); the window's loads run one at a time. A list that failed with nothing to
+	 * extend (no end, no window) rejects with its error at once and keeps no request; a call waiting when the list
+	 * fails, or asking of a failed list that has an end, rejects with the failure while its request stays: the run that
+	 * heals the list, or a window of the same read, takes it. A call asked while a new window is pending is that
+	 * window's (its first run takes it); one asked while the provider restarts is its successor's. The caller's wait
+	 * ends with `context`; the load goes on.
 	 */
 	more(context: Context): Promise<null> {
-		const loaded = this.#loading.then(async () => {
-			const window = this.#next ?? this.#current;
-			const failure = this.failure;
-			if (window?.retired === true) {
-				// Its provider retired: its closed query reads nothing; the successor's first window takes the request.
-				await this.#requests.askNext();
-				return null;
-			}
-			if (this.#next === undefined && window?.moreAfter !== true) {
-				// Nothing to extend: no end (a list that shows everything, or one whose rows failed before it had an end).
-				if (failure !== undefined) throw failure.error;
-				return null;
-			}
-			const shown = this.#requests.ask();
-			window!.more();
-			await shown;
+		return awaitWithContext(this.#ask(), context);
+	}
+
+	/** One `more`'s request, asked of the window it is called on; resolves once the list shows its rows. */
+	async #ask(): Promise<null> {
+		const window = this.#next ?? this.#current;
+		if (window?.retired === true) {
+			// Its provider retired: its closed query reads nothing; the successor's first window takes the request.
+			await this.#requests.askNext();
 			return null;
-		});
-		// A failed load is its caller's; the next call runs after it either way.
-		this.#loading = loaded.catch(() => {});
-		return awaitWithContext(loaded, context);
+		}
+		if (this.#next === undefined && window?.moreAfter !== true) {
+			// Nothing to extend: no end (a list that shows everything, or one whose rows failed before it had an end).
+			const failure = this.failure;
+			if (failure !== undefined) throw failure.error;
+			return null;
+		}
+		const shown = this.#requests.ask();
+		window!.more();
+		await shown;
+		return null;
 	}
 
 	#closeWindows(): void {

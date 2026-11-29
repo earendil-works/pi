@@ -334,9 +334,8 @@ describe("pages", () => {
 		await delivered();
 		expect(ids(screen.list.value)).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
 		for (const [index, row] of loaded.entries()) expect(screen.list.value.rows[index]).toBe(row);
-		// Two calls in turn, each one frame that adds its page's rows.
+		// Two calls at once: both asked as they were called, one load takes both pages, one frame adds their rows.
 		expect(calls.map((call) => (call.kind === "value" ? ids(call.value) : call.kind))).toEqual([
-			[8, 7, 6, 5, 4, 3],
 			[8, 7, 6, 5, 4, 3, 2, 1],
 		]);
 		watch.stop();
@@ -1837,6 +1836,53 @@ describe("requests across windows", () => {
 			await parts.return?.(undefined);
 			await flushed();
 			expect(ids(screen.list.value)).toEqual([6, 5, 4, 3]);
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	// Round 7 (Astra M3): `more` calls ran one after another, each choosing its window when its turn came: two calls
+	// asked of A while an export held the queue were A's and B's once the arguments switched to B, and B loaded a page
+	// nobody asked of it.
+	it("asked twice of A while a load waits are A's: a switch to B drops both", async () => {
+		const { screen, rows, store, close } = await hosted(2, 6);
+		await bRows(rows);
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			const asked = [screen.more(context), screen.more(context)];
+			await flushed();
+			await screen.show("b", context);
+			await flushed();
+			await parts.return?.(undefined);
+			await Promise.all(asked);
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([15, 14]);
+		} finally {
+			await parts.return?.(undefined);
+			await close();
+		}
+	});
+
+	it("asked twice of A while a load waits stay A's through refused arguments: both pages load when A comes back", async () => {
+		const { screen, store, close } = await hosted(2, 6);
+		const parts = store.export(context);
+		try {
+			await parts.next();
+			const outcomes = [screen.more(context), screen.more(context)].map((call) =>
+				call.then(
+					() => "shown",
+					(error: unknown) => (error as Error).message,
+				),
+			);
+			await flushed();
+			await screen.show("refused", context);
+			expect((await Promise.all(outcomes)).every((outcome) => /args/.test(outcome))).toBe(true);
+			await screen.show("a", context);
+			await parts.return?.(undefined);
+			await flushed();
+			expect(ids(screen.list.value)).toEqual([6, 5, 4, 3, 2, 1]);
 		} finally {
 			await parts.return?.(undefined);
 			await close();
