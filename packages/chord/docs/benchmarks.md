@@ -1686,3 +1686,26 @@ Each attachment reads its own window, so each first view has 50 entries decoded 
 entries are still in the observer's latest window on both sides; A also keeps the first view object and its entry
 array (0.82 KiB per observer). After 100 commits the window spliced its first entries out: B frees them (27.3 KiB per
 observer), A keeps them through the first view, 28 MB for 1,000 readers.
+
+## Shared entries across plugin roots (2026-11-29; ERNDL-1292, D5, D72, D98)
+
+**`test/bench/plugins.ts`**, one `heavy.sh bench` run (CPUs 0-7, peak 1-minute load 13.66), three alternating rounds:
+A is origin/main `4a5b4a0f0`'s Chord source with the kind imported by relative path within one root (the only way
+there), B the branch (`8b547b4cf`) with the kind imported by package name from another root, and B with the relative
+import. Each shared case: the first run apart, then the median (min-max) of 20. Node 24.4.1.
+
+| Measurement | A: main, relative | B: package name, another root | B: relative |
+| --- | --- | --- | --- |
+| (a) build of a facet with an npm dependency's bare import | 8.23-8.87 ms (first 9.40-10.04) | 8.49-9.08 ms (first 9.27-10.30) | 8.41-9.03 ms (first 9.53-10.38) |
+| (b) build of a facet importing the kind (and its `title.ts`) | 15.49-16.46 ms (first 15.32-16.11) | 8.48-9.22 ms (first 9.12-9.58) | 15.62-16.12 ms (first 15.56-16.37) |
+| (c) apply after an edit of the kind until both importers are rebuilt and reloaded | 18.67-19.98 ms (first 18.55-21.39) | 10.53-11.38 ms (first 10.24-11.88) | 18.79-19.48 ms (first 19.49-20.43) |
+| cold build of the 20-plugin set | 80.8-82.8 ms | 81.9-88.2 ms | 81.9-84.6 ms |
+| rebuild of one facet | 15.0-15.6 ms | 15.2-16.8 ms | 16.0-16.1 ms |
+| reload of one plugin; heap after 100 reloads | 0.40-0.42 ms; +301-302 KiB | 0.40-0.42 ms; +301 KiB | 0.40-0.41 ms; +301 KiB |
+
+The resolver adds nothing measurable to a bare import that is no shared entry ((a), and the 20-plugin set, whose
+copied contract is relative, within the rounds' spread). A kind by package name builds in about 8.5 ms where the same
+kind by relative path takes about 15.5 ms on both sides: the shared entry's file is found by one `readdir` of the
+plugin's top and handed to esbuild as a path, while a relative specifier goes through esbuild's own resolution
+(`builder.resolve`) first, as before this change; (c) is two such builds plus the rollout. The relative path's cost is
+unchanged from main (A against B relative).
