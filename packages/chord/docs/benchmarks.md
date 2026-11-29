@@ -1958,49 +1958,58 @@ trees alternating, the medians (each run's figures in `/tmp/rework/1304/r4/bench
   composed only when a stored row or an older consumer asks for it (round 3: round 2 composed every older version's
   images at every `evolve`, quadratic in the history's length, 762 µs and 13.2 KiB per added version).
 
-## A base change answers restart needed (2026-11-29; ERNDL-1294, D129, D130, D136, D154)
 
-An apply rebuilds no base: it answers the changed base files (`restartNeeded`); it first sweeps the fingerprints of
-every path the watcher tracks, so every save completed before it counts (D136; one baseline per reader, contents read
-at most 8 at once, D154); a plugin's published files are encoded once and shared by the sets kept; the scan of the
-server's own code runs in the base child (`design.md` §21, §23; decision "A base change answers restart needed").
-A = this change (`b6a6ae521`), B = origin/main `741ea775c`; the same `test/bench/surfaces.ts` on both sides (copied
-into a worktree of B; feature detection for the surface's signature and where `nodeBaseInputs` lives), alternating A
-and B over 4 rounds, each a process of its own with `--expose-gc --no-flush-bytecode`. A server host with the web
-surface over a root of 20 web plugins (each about 4 KB of script); the page base is example 56's page entry (React,
-react-dom, Chord's page), kept by using its `start`, its inputs recorded with `watchBase` (about 300 files under the
-source tree). The sweep rows record 1,000 and 3,000 base files (20 directories) on a component without plugins.
-Medians of the rounds (range in brackets). slayer, Node 24.4.1, source layout, through `heavy.sh bench` (CPUs 0-7,
-peak 1-minute load 9.70).
+## A base change answers restart needed (2026-11-29; ERNDL-1294, D129, D130, D136, D154, D172)
+An apply rebuilds no base: it answers the changed base files (`restartNeeded`); it first reads and hashes every file
+the watcher tracks and lists every tracked directory, so every save completed before it counts, without trusting a
+timestamp (D136, D172; one hash per reader, contents read at most 8 at once, D154); a plugin's published files are
+encoded once and shared by the sets kept; the scan of the server's own code runs in the base child (`design.md` §21,
+§23; decision "A base change answers restart needed"). A = this change (run at `2baaad30b` on `b5e16044e`;
+rebased onto `ec4f8c0e3` the range adds tests, docs and ERNDL-1296's workers changes, which this bench does not
+exercise), B = origin/main `b5e16044e`;
+the same `test/bench/surfaces.ts` on both sides (copied into a worktree of B; feature detection for the surface's
+signature and where `nodeBaseInputs` lives), alternating A and B over 4 rounds, each a process of its own with
+`--expose-gc --no-flush-bytecode`. A server host with the web surface over a root of 20 web plugins (each about 4 KB
+of script); the page base is example 56's page entry (React, react-dom, Chord's page), kept by using its `start`, its
+inputs recorded with `watchBase` (251 files outside `node_modules`, about 2.4 MiB; the 10 under `node_modules` are not
+recorded). The read-all rows record 1,000 and 3,000 base files (20 directories) on a component without plugins. The
+heap row: a watcher given one facet's build of 10,000 files, heap after a GC, the build's inputs kept alive as the
+plugins component keeps its latest build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source
+layout, through `heavy.sh bench` (CPUs 0-7, peak 1-minute load 4.44).
 
 | Measurement | A | B |
 | --- | --- | --- |
-| apply, nothing changed (A: its sweep and the base answer) | 1.32 ms (1.24-1.60) | 0.035 ms (0.034-0.038) |
-| apply after one web plugin's edit, cold | 6.10 ms (5.83-7.19) | 5.18 ms (5.03-5.90) |
-| apply after one web plugin's edit, warm | 5.17 ms (5.04-7.09) | 3.20 ms (3.13-3.78) |
-| apply after a page-base edit, cold (A: the files named) | 2.09 ms (1.92-2.53) | 0.064 ms (0.063-0.069) |
-| apply after a page-base edit, warm | 1.39 ms (1.28-1.58) | 0.044 ms (0.042-0.057) |
-| apply, nothing changed, 1,000 base files recorded | 3.67 ms (3.55-4.92) | 0.003 ms |
-| apply, nothing changed, 3,000 base files recorded | 11.96 ms (10.89-15.79) | 0.003 ms |
-| `changedBase` alone, 1,000 / 3,000 base files (A only) | 3.86 / 11.83 ms | — |
-| heap after a GC, after 1 / 10 / 50 plugin edits | 21.33 / 21.49 / 21.70 MiB | 21.23 / 21.53 / 21.72 MiB |
-| `arrayBuffers`, after 1 / 10 / 50 plugin edits | 1.12 / 1.26 / 1.28 MiB | 4.07 / 4.35 / 4.38 MiB |
-| scan of example 53's start script, cold | 285 ms (280-317) | 184 ms (183-247) |
-| scan, warm | 277 ms (271-322) | 158 ms (155-215) |
-| files the scan records | 308 | 304 |
-| server RSS growth after 1 scan (the kit's one per start) | 2.43 MiB (1.31-4.93) | 23.00 MiB (21.68-23.71) |
-| server RSS growth after 5 scans | 2.62 MiB | 25.35 MiB |
-| server heap growth after 5 scans, after a GC | 0.25 MiB | 0.64 MiB |
+| apply, nothing changed (A: it reads every tracked path and answers the base) | 8.28 ms (8.03-8.51) | 0.034 ms (0.033-0.044) |
+| apply after one web plugin's edit, cold | 11.31 ms (10.63-11.65) | 5.06 ms (4.99-5.17) |
+| apply after one web plugin's edit, warm | 11.38 ms (11.04-11.62) | 3.16 ms (3.12-3.17) |
+| apply after a page-base edit, cold (A: the files named) | 10.71 ms (10.00-11.14) | 0.065 ms (0.062-0.068) |
+| apply after a page-base edit, warm | 8.73 ms (8.21-8.89) | 0.041 ms (0.040-0.042) |
+| apply, nothing changed, 1,000 base files recorded | 21.12 ms (20.61-22.02) | 0.003 ms |
+| apply, nothing changed, 3,000 base files recorded | 70.38 ms (67.70-72.36) | 0.003 ms |
+| `changedBase` alone, 1,000 / 3,000 base files (A only) | 20.67 / 70.44 ms | — |
+| heap kept per file of a facet's build (10,000 files) | 135 B | 33 B |
+| heap kept per file once the facet is forgotten | -1 B | -1 B |
+| heap after a GC, after 1 / 10 / 50 plugin edits | 21.59 / 21.72 / 21.89 MiB | 21.45 / 21.75 / 21.94 MiB |
+| `arrayBuffers`, after 1 / 10 / 50 plugin edits | 1.14 / 1.29 / 1.30 MiB | 4.08 / 4.37 / 4.39 MiB |
+| scan of example 53's start script, cold | 289 ms (285-293) | 184 ms (179-192) |
+| scan, warm | 275 ms (270-282) | 161 ms (159-164) |
+| files the scan records | 311 | 307 |
+| server RSS growth after 1 scan (the kit's one per start) | 1.73 MiB (1.20-2.39) | 22.10 MiB (21.83-24.01) |
+| server RSS growth after 5 scans | 1.78 MiB | 23.33 MiB |
+| server heap growth after 5 scans, after a GC | 0.23 MiB | 0.62 MiB |
 
-- **The sweep** is what an apply now costs on top: one async stat per tracked path, about 3.8 µs (1,000 paths 3.8 ms,
-  3,000 paths 12 ms, the file metadata cached), plus reading, at most 8 at once, the bytes of the files whose stats
-  moved or are racily clean. The no-op apply with the page grows from 0.035 to 1.3 ms (about 320 tracked paths); the
-  apply after a plugin edit by about 2 ms (the sweep, and the edited file's bytes compared with its build's). It buys
-  the rule that an apply sees every save completed before it, whatever events arrived (D136: rejected, waiting one
-  poll phase, exact on Linux only and blind to lost events). An apply is a person's or an agent's action, not a hot
-  path. Memory: about 234 B per tracked path (10,000 files held by one reader each, heap after a GC: a map slot and
-  one entry with its stamp inline; 254 B after two sweeps; a second reader of a file adds a small map), released with
-  the path; 3,000 paths about 0.7 MiB.
+- **Reading every tracked path** is what an apply now costs on top: each tracked file opened, checked, read and
+  hashed (SHA-256) through the 8-descriptor limiter, each tracked directory listed: about 23 µs per file (1,000 files
+  21 ms, 3,000 files 70 ms, the pages cached; the hashing runs on the event loop file by file, no long stall). The
+  no-op apply with the page grows from 0.034 to 8.3 ms (251 base files, the 20 plugins' files and directories); the
+  apply after a plugin edit by about 8 ms. It buys the rule that an apply sees every save completed before it,
+  whatever events arrived and whatever the file system's timestamps say (D172: the stat sweep that came first cost
+  about 3.8 µs per path but trusted timestamps, and four review rounds found bugs in that logic; rejected too, waiting
+  one poll phase, exact on Linux only and blind to lost events). An apply is a person's or an agent's action that
+  already builds (3 to 100 ms per plugin), not a hot path. Nothing under `node_modules` is read: a build records no
+  package file and a base record drops them (a dependency changes by an install). Memory: about 100 B per tracked file
+  a build used (135 B against main's 33 B for the facet's record alone: one entry with its reader and hash, the path
+  and hash strings shared with the build), released with the facet (-1 B: back to where it was).
 - **Published sets:** each set B kept encoded every plugin's script, stylesheet and the combined file again; A encodes
   a plugin's files once and shares them across the four kept sets, so `arrayBuffers` holds about 3 MiB less for 20
   plugins (it scales with the plugins times the sets kept).
