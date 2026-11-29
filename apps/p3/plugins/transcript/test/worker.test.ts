@@ -48,10 +48,11 @@ const OWNER: P3Principal = { kind: "person", id: "owner", name: "Owner" };
 const ALICE: P3Principal = { kind: "person", id: "alice", name: "Alice" };
 
 /**
- * A stand-in harness: Durable on the worker's store answering "ok", counting the followers of conversations. With
- * `opens`, its first open fails and it opens on its retry (a second later), so it is not open yet after the load.
+ * A stand-in harness: Durable on the worker's store answering "ok", counting the followers of conversations and
+ * keeping each observation's first view weakly (`firstViews`). With `opens`, its first open fails and it opens on its
+ * retry (a second later), so it is not open yet after the load.
  */
-function standInHarness(counts: { observers: number; opens?: number }) {
+function standInHarness(counts: Counts) {
 	return defineFacet((host) => {
 		host.serve(SessionHarness, { compose: (table) => table[0]?.value });
 		contribute(host, "test.harness", (self) => {
@@ -75,7 +76,10 @@ function standInHarness(counts: { observers: number; opens?: number }) {
 					// Counts the follows; every other member is Durable's own, on Durable.
 					return new Proxy(opened.value, {
 						get: (target, key) => {
-							if (key === "observeConversation") counts.observers++;
+							if (key === "observeConversation") {
+								counts.observers++;
+								return observedWeakly(target, counts.firstViews);
+							}
 							const value = Reflect.get(target, key, target);
 							return typeof value === "function" ? value.bind(target) : value;
 						},
@@ -90,6 +94,18 @@ function standInHarness(counts: { observers: number; opens?: number }) {
 			self.contribute(SessionHarness, harness);
 		});
 	});
+}
+
+/** What `standInHarness` counts and keeps. */
+type Counts = { observers: number; opens?: number; readonly firstViews: WeakRef<ConversationView>[] };
+
+/** `durable.observeConversation`, keeping each observation's first view in `firstViews` weakly. */
+function observedWeakly(durable: Harness, firstViews: WeakRef<ConversationView>[]): Harness["observeConversation"] {
+	return async (...args) => {
+		const observation = await durable.observeConversation(...args);
+		firstViews.push(new WeakRef(observation.value));
+		return observation;
+	};
 }
 
 /**
@@ -176,12 +192,14 @@ function texts(view: unknown): string[] {
 
 describe("the transcript plugin on a worker", () => {
 	let t: TestedPlugin<P3Principal>;
-	let counts: { observers: number; opens?: number };
+	let counts: Counts;
 	let server: ReturnType<typeof standIns>["control"];
 
 	beforeEach(async (c) => {
 		// The case about a harness not open yet: its first open fails.
-		counts = c.name.includes("not open yet") ? { observers: 0, opens: 0 } : { observers: 0 };
+		counts = c.name.includes("not open yet")
+			? { observers: 0, opens: 0, firstViews: [] }
+			: { observers: 0, firstViews: [] };
 		const stand = standIns(sessionRow(SESSION, "/tmp"), []);
 		server = stand.control;
 		server.ticks("person:alice", ["read"]);
@@ -307,6 +325,22 @@ describe("the transcript plugin on a worker", () => {
 			{ principal: OWNER },
 		);
 		assert.equal(counts.observers, 1);
+	});
+
+	// ERNDL-1289 (D92, D95): Chord keeps only the follow's detach and Durable's mount only the latest view; the follower
+	// kept the first view in its own observation and in the scope its Durable observer closes over.
+	it("keeps no first view of the conversation once a later one replaced it, while read", async () => {
+		await t.root(
+			async (ctx) => {
+				const writer = withGranted(await ctx.get(Transcript, { session: SESSION }), "view", "send")!;
+				assert.equal(counts.firstViews.length, 1);
+				await writer.send({ text: "hello", requestId: "r1" }, ctx);
+				await until(writer.view, (view) => texts(view).includes("ok: hello"), within("the answer", ctx));
+				assert.equal(await collected(counts.firstViews), true);
+			},
+			context,
+			{ principal: OWNER },
+		);
 	});
 
 	it("denies a caller given nothing any more while holding the transcript", async () => {
