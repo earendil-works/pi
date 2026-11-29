@@ -3892,7 +3892,9 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   requests before it, or follows); a failure of the list (a failed run or load, a row the mapping cannot read) voids the
   loads queued for the calls it rejected, so nothing loads again until the next commit's run or a request asked after
   it. A keeper's refresh is one async frame (`ReadRefresh` makes the run), and a window's adoption asks only its newest
-  queued load whether its requests are covered.
+  queued load whether its requests are covered. A request carried into a new window by a binding change or a provider
+  restart is read at that window's first run, wherever it falls (the main session for the owner, D88): the switch reads
+  the target again; a new registration's window still carries the first request a queued load takes.
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

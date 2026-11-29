@@ -1816,6 +1816,9 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
     (asked while the window's first load read, or left by a failed load or a failure of the list): a request with a
     queued load is that load's, read at its place (the step follows the window, or runs it through the requests before
     that load's). A load and the commits queued after it keep their order: a turn in line starts a new commit group.
+    One exception: a request carried into a new window (a binding change, a provider restarted with the same query and
+    order) is read at that window's first run, wherever it falls (a commit's run of the new window before the request's
+    load included): the switch reads the target again, from the end the list kept.
   - **First loads.** A window's first load (a first page, a restore through a kept end) extends nothing and runs outside
     the queue, as other reads do: until it has a result, every commit over the window's tables runs the window, and that
     run's adoption drops a load that read before it; a request asked while it read is loaded after it.
