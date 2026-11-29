@@ -2867,23 +2867,23 @@ rule underneath: a plugin carries what it was written against, never the running
   `@bob/notes/web`, pinned by an npm version or a git ref `github:bob/notes#<commit>`; a plugin inside a
   multi-plugin repository through a dependency on the whole repository, by path into it or its `exports`). A package
   lists the plugins it provides in `chord.plugins` (as pi's manifest). One facet imports one API version only.
-- **Builds staying current** (ERNDL-1292, D113, D122; the shared entries that came with it were removed, D149,
-  ERNDL-1305): a build records the files it read and copied, and a change of any of them dirties the plugin; the next
-  apply rebuilds it on every host. An edit of a copied contract dirties every importer, and a directory removed or
-  replaced in place dirties everything a build used beneath it. A change made during a build to a file the build reads
-  for the first time still dirties it (the watcher keeps changes while builds run and matches them against what each
-  says it used). A removed plugin's importers (a contract copied by relative path) build again unnamed and fail naming
-  the file, and a build made against a discovery that changed meanwhile is checked against the new one. Only the latest
-  build started of a facet publishes what it used (D122): a late, older one, or one of a facet discovery forgot
-  meanwhile, only returns its result, and an apply never ships such a facet over the newer one (its plugin stays dirty,
-  with a retry mark if it had none); builds and their records are retired per facet. **A plugin whose build fails keeps
-  its loaded facet and stays dirty until an apply ships a successful build** (D122), its first build too and whether or
-  not a host reported it. Plugins never overlap: a plugin inside or around another's directory (a root inside another
-  root's plugin) is a discovery problem, so every path has one owner. **No identity across plugins:** each importer
-  runs its own copy of a contract file it imports (copied by relative path, or bundled from a pinned dependency: one
-  module instance per plugin script, a new one at every rebuild), so nothing compares the declarations in it
-  (contracts, registries, column sets, an app's kinds) by object identity across plugins: Chord matches them by name,
-  version and fingerprint, and an app's layer above it does the same.
+- **Builds staying current** (ERNDL-1292, D113, D122): a build records the files it read and copied, and a change of any
+  of them dirties the plugin; the next apply rebuilds it on every host. An edit of a copied contract dirties every
+  importer, and a directory removed or replaced in place dirties everything a build used beneath it. A change made
+  during a build to a file the build reads for the first time still dirties it (the watcher keeps changes while builds
+  run and matches them against what each says it used). When a plugin is removed, the plugins that copied a file of it
+  (a contract imported by relative path) are built again though no one named them, and fail naming the file; a build
+  made against a discovery that changed meanwhile is checked the same way against the new one, for the plugin
+  directories that went. Only the latest build started of a facet publishes what it used (D122): a late, older one, or
+  one of a facet discovery forgot meanwhile, only returns its result, and an apply never ships such a facet over the
+  newer one (its plugin stays dirty, with a retry mark if it had none); builds and their records are retired per facet.
+  **A plugin whose build fails keeps its loaded facet and stays dirty until an apply ships a successful build** (D122),
+  its first build too and whether or not a host reported it. Plugins never overlap: a plugin inside or around another's
+  directory (a root inside another root's plugin) is a discovery problem, so every path has one owner. **No identity
+  across plugins:** each importer runs its own copy of a contract file it imports (copied by relative path, or bundled
+  from a pinned dependency: one module instance per plugin script, a new one at every rebuild), so nothing compares the
+  declarations in it (contracts, registries, column sets, an app's kinds) by object identity across plugins: Chord
+  matches them by name, version and fingerprint, and an app's layer above it does the same.
 - **Versions:** the app lists the API versions it provides; an unlisted one is a build error naming the available ones.
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.

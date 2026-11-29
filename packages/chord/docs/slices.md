@@ -142,10 +142,19 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `built`), the readers of a removed plugin's directory marked and built (`markReaders`, also after a build made while
   discovery changed), a directory replaced in place dirtying what was used beneath it; only the latest build started of
   a facet publishing (`Plugins` `#latest`, D122); a failed build dirty until an apply ships a successful build, whatever
-  the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a newer build replaced, with a retry mark
-  (`Plugins.apply`, `PluginWatcher.retry`); builds and records retired per facet (`facetKey`, `facetKeys`); overlapping
-  plugins refused (`discover.ts`, `PathOwners`); tests in `test/node/plugins/plugins.test.ts`, `watcher.test.ts`,
-  `discover.test.ts`.
+  the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a newer build replaced, its plugin given a
+  retry mark (`Plugins` `#rollout` through `#retryLeft`, `PluginWatcher.retry`); builds and records retired per facet
+  (`facetKey`, `facetKeys`); overlapping plugins refused (`discover.ts`, `PathOwners`); tests in
+  `test/node/plugins/plugins.test.ts`, `watcher.test.ts`, `discover.test.ts`, and `build.test.ts` (a bare import of
+  another loaded plugin refused without a dependency).
+- **A facade over named queries** (built 2026-11-29, no slice of its own; decision "A facade re-exposes a reference's
+  named queries", ERNDL-1290, D115): a `queries` member implemented with a reference's (`QueriesImplementation`,
+  `resolveQueries` and `ReferenceQueries.source` in `host/named-query.ts`), the member check of its listed queries'
+  schemas (`checkReexposed` in `host/members.ts`), reads resolved through every facade (`Attempt.queryMember`); the
+  tagged changes readers are told (`QueriesChange`, `QueryFollower` in `host/named-query.ts`; `Binding.followQueries`,
+  `Holder.queriesChanged`, `ChordObject.queriesChanged`), a facade's follows of its sources and its `gone` at its end
+  (`host/query-facade.ts`, `Attempt.#endFacade`), readers retiring (`Reading.retire`: `LiveQuery`, `List`); tests in
+  `test/host/named-query.test.ts` (the describes "a facade: …"); example 83; `test/bench/query-facade.ts`.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.

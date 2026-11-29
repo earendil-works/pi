@@ -4041,57 +4041,57 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   a withdrawn first observation's view while it waited for the next harness.
 - **A plugin's shared entries are imported from the plugin the app runs (main session, 2026-11-29, D5 and D98 of the p4
   rework, ERNDL-1292; Chord changes are Mario's area, reversible before the push; reversed in part, D149, ERNDL-1305,
-  below):** the problem: an app's third-party
-  kinds are imported by package name (`import { PollsKind } from "@acme/p3-polls/kind"`, p3's target API §2), and an
-  apply of a plugin's `kind.ts` must rebuild what imports it (p3's decision 139). Under "Contracts come from where the
-  plugin's code came from" a plugin of another root could take it only as an npm dependency: a second copy, drifting
-  from the version the server runs, never rebuilt when the real plugin is applied. The rule: an app names the entries
-  plugins share (`createPlugins({ shared: ["kind"] })`, `testPlugin`'s `shared`, which sees the tested plugin's root
-  only); a bare `<package>/<entry>` with a shared entry resolves to `<entry>.<ext>` (a facet file's extensions, D113;
-  two are refused) at the top of the loaded directory plugin of that name, in any root, inlined as a copy (listed in
-  `copied` and `inputs`, so the watcher dirties every importer when it changes and the next apply rebuilds them on every
-  host). It is a copied file: it imports host packages, files of its own plugin and other loaded plugins' shared entries
-  (a chain of kinds, as tutorial chapter 12's `coding/kind.ts` importing notes' kind), never a package; a relative path
-  into another root stays refused. The loaded plugin wins over an npm package of the same name, for every subpath (only
-  its shared entries are importable; one package is never two copies in one app); with none loaded, the importer's own
-  `dependencies` or `chord.external` package of that name, else `no plugin "<name>" is loaded`. **Staying current**
-  (review round 1): what a build's result depends on beyond the files it read is recorded and watched: an entry's
-  candidate files (`probed`) and the plugin each package resolved to (`resolved`); after a discovery the builds it made
-  stale (a plugin appeared over an npm package, another root's won the name, it went, or a file of a plugin gone was
-  copied) are marked dirty and built in the same build. Changes that arrive while builds run are kept and matched
-  against what each build says it used (D113: no I/O, nothing kept between builds), so a file a build reads for the
-  first time and that is saved before it ends still dirties it. Review round 2 (D122): only the latest build started of
-  a facet publishes what it used (a late, older one, or one of a plugin discovery forgot meanwhile, only returns its
-  result); a build made against a discovery that changed meanwhile is checked against the new one; a directory removed
-  or replaced in place dirties what a build used beneath it; a plugin whose build fails stays dirty until an apply ships
-  a successful build, its first build too and whether or not a host reported it. Review round 3: an apply never ships a
-  facet of its build that a newer build replaced meanwhile (a worker's first use): the newer one stays current and the
-  plugin stays dirty while its facet is discovered (with a retry mark if it had none, round 4); builds and records are
-  retired per facet (a facet's file gone, its plugin's other facets kept), not only per plugin. Plugins never overlap (a
-  root inside another root's plugin is a discovery problem, D113): every path has one owner. **Copies and identity**
-  (the keeper's Q-13, D60): every importer runs its own copy of the entry (a module instance per script, rebuilt on
-  every apply of it), so nothing may compare the declarations in it by object identity across plugins: Chord matches
-  contracts by name, version and fingerprint (a served type by name, a binding by its kind, version and fingerprint, a
-  remote hold by name and fingerprint), registries by name and version, column sets, documents, jobs, events and routes
-  by name; the identity checks it has (a table handle, a job definition, a named query's table, staging's recorded
-  table) stay inside one object's own code, and its caches keyed by a declaration (contract data, grant shapes, member
-  orders, host kinds' params) give each copy its own equal entry. An app's layer above Chord (kinds, family members,
-  registries of kinds) follows the same rule: by name, never by the object. Rejected: the npm dependency (the drift
-  above); one shared module instance per host (a module map Chord's loader does not have; every plugin script is
-  evaluated alone, old generations collected). **Reversed in part (Mario, 2026-11-29, D149 of the p4 rework,
-  ERNDL-1305):** the shared entries are removed: `createPlugins`' and `testPlugin`'s `shared`, the resolution of a bare
-  `<package>/<entry>` to a loaded plugin (and chains of entries), the copied-file rules for entries, a script's `probed`
-  and `resolved`, and the readers marked by the package they resolved. The app's built-in kinds that other plugins use
-  are promised through its versioned API, and third-party kinds are dependencies pinned to a version (as every contract
-  of another repository, "Contracts come from where the plugin's code came from"), so the mechanism served kinds alone;
-  a bare import of another loaded plugin's package is again a package the plugin must have in its `dependencies`.
-  Kept, as general rules of builds (design §21, "Builds staying current"): changes made during a build are matched
-  against what it used; a removed plugin's importers by relative path are built again and marked; a build made against
-  a discovery that changed meanwhile is checked against the new one (for the plugin directories gone); only the latest
-  build started of a facet publishes, an apply never ships a superseded facet and gives its plugin a retry mark, builds
-  and records are retired per facet; a directory replaced in place dirties what was used beneath it; a plugin whose build
-  fails stays dirty until an apply ships a successful build; plugins never overlap. The no-identity rule stays too: it
-  holds for every copy of a contract file, copied by relative path or bundled from a pinned dependency.
+  below):** the problem: an app's third-party kinds are imported by package name (`import { PollsKind } from
+  "@acme/p3-polls/kind"`, p3's target API §2), and an apply of a plugin's `kind.ts` must rebuild what imports it (p3's
+  decision 139). Under "Contracts come from where the plugin's code came from" a plugin of another root could take it
+  only as an npm dependency: a second copy, drifting from the version the server runs, never rebuilt when the real
+  plugin is applied. The rule: an app names the entries plugins share (`createPlugins({ shared: ["kind"] })`,
+  `testPlugin`'s `shared`, which sees the tested plugin's root only); a bare `<package>/<entry>` with a shared entry
+  resolves to `<entry>.<ext>` (a facet file's extensions, D113; two are refused) at the top of the loaded directory
+  plugin of that name, in any root, inlined as a copy (listed in `copied` and `inputs`, so the watcher dirties every
+  importer when it changes and the next apply rebuilds them on every host). It is a copied file: it imports host
+  packages, files of its own plugin and other loaded plugins' shared entries (a chain of kinds, as tutorial chapter 12's
+  `coding/kind.ts` importing notes' kind), never a package; a relative path into another root stays refused. The loaded
+  plugin wins over an npm package of the same name, for every subpath (only its shared entries are importable; one
+  package is never two copies in one app); with none loaded, the importer's own `dependencies` or `chord.external`
+  package of that name, else `no plugin "<name>" is loaded`. **Staying current** (review round 1): what a build's result
+  depends on beyond the files it read is recorded and watched: an entry's candidate files (`probed`) and the plugin each
+  package resolved to (`resolved`); after a discovery the builds it made stale (a plugin appeared over an npm package,
+  another root's won the name, it went, or a file of a plugin gone was copied) are marked dirty and built in the same
+  build. Changes that arrive while builds run are kept and matched against what each build says it used (D113: no I/O,
+  nothing kept between builds), so a file a build reads for the first time and that is saved before it ends still
+  dirties it. Review round 2 (D122): only the latest build started of a facet publishes what it used (a late, older one,
+  or one of a plugin discovery forgot meanwhile, only returns its result); a build made against a discovery that changed
+  meanwhile is checked against the new one; a directory removed or replaced in place dirties what a build used beneath
+  it; a plugin whose build fails stays dirty until an apply ships a successful build, its first build too and whether or
+  not a host reported it. Review round 3: an apply never ships a facet of its build that a newer build replaced
+  meanwhile (a worker's first use): the newer one stays current and the plugin stays dirty while its facet is discovered
+  (with a retry mark if it had none, round 4); builds and records are retired per facet (a facet's file gone, its
+  plugin's other facets kept), not only per plugin. Plugins never overlap (a root inside another root's plugin is a
+  discovery problem, D113): every path has one owner. **Copies and identity** (the keeper's Q-13, D60): every importer
+  runs its own copy of the entry (a module instance per script, rebuilt on every apply of it), so nothing may compare
+  the declarations in it by object identity across plugins: Chord matches contracts by name, version and fingerprint (a
+  served type by name, a binding by its kind, version and fingerprint, a remote hold by name and fingerprint),
+  registries by name and version, column sets, documents, jobs, events and routes by name; the identity checks it has (a
+  table handle, a job definition, a named query's table, staging's recorded table) stay inside one object's own code,
+  and its caches keyed by a declaration (contract data, grant shapes, member orders, host kinds' params) give each copy
+  its own equal entry. An app's layer above Chord (kinds, family members, registries of kinds) follows the same rule: by
+  name, never by the object. Rejected: the npm dependency (the drift above); one shared module instance per host (a
+  module map Chord's loader does not have; every plugin script is evaluated alone, old generations collected).
+  **Reversed in part (Mario, 2026-11-29, D149 of the p4 rework, ERNDL-1305):** the shared entries are removed:
+  `createPlugins`' and `testPlugin`'s `shared`, the resolution of a bare `<package>/<entry>` to a loaded plugin (and
+  chains of entries), the copied-file rules for entries, a script's `probed` and `resolved`, and the readers marked by
+  the package they resolved. The app's built-in kinds that other plugins use are promised through its versioned API, and
+  third-party kinds are dependencies pinned to a version (as every contract of another repository, "Contracts come from
+  where the plugin's code came from"), so the mechanism served kinds alone; a bare import of another loaded plugin's
+  package is again a package the plugin must have in its `dependencies`. Kept, as general rules of builds (design §21,
+  "Builds staying current"): changes made during a build are matched against what it used; a removed plugin's importers
+  by relative path are built again and marked; a build made against a discovery that changed meanwhile is checked
+  against the new one (for the plugin directories gone); only the latest build started of a facet publishes, an apply
+  never ships a superseded facet and gives its plugin a retry mark, builds and records are retired per facet; a
+  directory replaced in place dirties what was used beneath it; a plugin whose build fails stays dirty until an apply
+  ships a successful build; plugins never overlap. The no-identity rule stays too: it holds for every copy of a contract
+  file, copied by relative path or bundled from a pinned dependency.
 
 - **A resolve that completes while its address is still suspended serves nobody; a rollout recovers (ERNDL-1293;
   decided by the main session, reversible; D47, D100, D112, D120, D131):** the problem: a stop asked while an
