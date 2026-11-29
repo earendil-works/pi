@@ -20,6 +20,7 @@
 
 ### Changed
 
+- A reader of a named query whose arguments change while its provider restarts (no old attempt serving) keeps its last value and its requests and reads the successor once it is live, instead of failing `not_ready`; a provider that failed or ended, refused arguments and a builder's own error still fail it ([ERNDL-1290 Chord: expose another object's named query through a facade object](https://linear.app/earendil/issue/ERNDL-1290), D125).
 - A list (`self.list`) is its query's rows from the start of its order through one end, or all of them while it has none: one read, a window, follows each commit by the rows it wrote ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 - A list that shows everything takes a row that arrives behind it (it set `moreAfter`); every row one commit brings into the range is in that commit's frame (the pages cut at four pages' rows and loaded the rest after) ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 - Other arguments open a first page; a restart with the same arguments opens through the kept end; a restart into another named query opens a first page ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).

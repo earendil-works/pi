@@ -4142,10 +4142,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   reader is told once per change, also with two members or two references over one store), told to its holders. Its
   follows end with the attempt (a sealed one tells nothing); a change a successor not yet live passes on finds the
   readers' path not bound and they wait (D125: round 2's guard "told only while the attempt is its object's instance"
-  went with it, no case left that it changed). A facade that ends (seal, failure, removal) releases its follows and tells `gone` for its members; its
-  readers retire as on a provider's retirement (a live query or count unsubscribes and keeps its value, a list closes
-  its windows' queries, so a `more` in the gap is the successor's) and read through the successor's path when it is
-  told. Cost: a facade's restart re-runs the reads its readers alone held, as a provider's restart does for direct
+  went with it, no case left that it changed). A facade that ends (seal, failure, removal) releases its follows and
+  tells `gone` for its members; its readers retire as on a provider's retirement (a live query or count unsubscribes
+  and keeps its value, a list lets go of its windows, so a `more` in the gap is the successor's) and read through the
+  successor's path when it is told. Cost: a facade's restart re-runs the reads its readers alone held, as a provider's restart does for direct
   readers. Rejected: pausing instead of unsubscribing (a removed facade's readers would keep the owner's reads running
   for nobody); per-adoption checks of the path's seal tokens (same, and `more` would need them); follower sets per
   member (a map per reference); skipping a move whose ultimate declaration did not change (it erases a real facade
@@ -4158,8 +4158,12 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   requests and reads at the next move, which that object's going live tells; refused arguments, a throwing builder, a
   failed provider and a mismatch still fail. Rejected: checking the whole path's liveness before resolving (duplicates
   the resolution and races it); a gap flag cleared by the next notice (an outer facade's `instance` clears it while the
-  middle is still loading). A list through a facade keeps its end by the facade's path (provider, member, name). Bench
-  `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named queries").
+  middle is still loading). **Review round 3 (Astra):** only the path's resolution makes a gap (a builder's own
+  `not_ready` on a live path fails the reader: the re-read resolves the path, then builds, each with its own catch);
+  a failure after a gap ends it (a failed list without an end rejects a `more` at once and asks nothing, §11). The
+  instance guard of the first build went: with D125 no case needed it. A list through a facade keeps its end by the
+  facade's path (provider, member, name). Bench `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named
+  queries").
 
 ## Still valid from `target-design.md`
 

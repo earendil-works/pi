@@ -1805,19 +1805,21 @@ self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50
   computed before adopts into nothing) and keeps its rows, its kept end and its requests, so a `more` asked in the gap
   is the successor's (as one asked while a provider restarts). When the successor is live the readers are told
   (`instance` through their own reference, `moved` from a restarted inner facade) and read through the new path: a
-  list from its kept end with the requests asked meanwhile. A removed facade's readers keep their rows.
-- **A gap in the path is no failure** (D125): a reader that reads again (a move, or its arguments changed) while an
-  object on its path is not live yet (loading, or activating with no old attempt serving: `not_ready` from the
-  resolution) keeps its last value and its requests and reads at the next move, which that object's going live tells
-  (it is followed by the link before it: the reader's own reference or a facade's forwarder). So an outer facade live
-  before its middle one, or arguments changed while a facade's successor opens, wait; a direct reader whose arguments
-  change while its provider restarts waits the same way. Arguments the schema refuses, a builder that throws, a failed
-  or ended provider and a contract mismatch still fail the reader. The owner
+  list from its kept end with the requests asked meanwhile. A removed facade's readers keep their rows. The owner
   tells no `gone`: its reads retire with its attempt, for direct and facade readers alike. **Restart cost:** a facade's
   restart costs its readers what a provider's restart costs a direct reader: each live query or count it alone held
   runs again on the successor (a read a direct reader keeps open is taken at once), each list reopens through its
   kept end; equal rows send no frame. The owner's restart under a live facade costs facade readers what it costs
   direct ones. A list through a facade keeps its end by the facade's path (the facade, its member, the name).
+- **A gap in the path is no failure** (D125): a reader that reads again (a move, or its arguments changed) while
+  resolving its path finds an object on it not live yet (loading, or activating with no old attempt serving:
+  `not_ready` from the resolution, before any builder runs) keeps its last value and its requests and reads at the
+  next move, which that object's going live tells (it is followed by the link before it: the reader's own reference
+  or a facade's forwarder). So an outer facade live before its middle one, or arguments changed while a facade's
+  successor opens, wait; a direct reader whose arguments change while its provider restarts waits the same way. A
+  failed or ended provider on the path, a contract mismatch, arguments the schema refuses and a builder that throws
+  (whatever its error, `not_ready` too) fail the reader; a failure ends the gap (a list's `more` is then the failed
+  list's, as above: one without an end rejects at once).
 
 **Lists** (slice 14, `slice-14.md` §4; decision "A list is its query's rows through one end", ERNDL-1177):
 `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }`: `value` is a `Watchable` of `{ rows,
