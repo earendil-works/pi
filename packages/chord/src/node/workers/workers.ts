@@ -812,7 +812,7 @@ class WorkersComponent implements Workers<HostKind> {
 			await this.#stop(routed);
 			return;
 		}
-		starting.stopAsked = false;
+		// The start settled: only its child still reads the mark.
 		if (starting.child !== undefined) starting.child.stopping = false;
 	}
 

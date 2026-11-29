@@ -251,7 +251,7 @@ export class Route {
 		switch (event.kind) {
 			case "released":
 				routed.suspended = false;
-				if (routed.path.link === undefined && !routed.resolving) this.#addresses.delete(routed.address.key);
+				this.#forgetIfUnused(routed);
 				return;
 			case "attached":
 				if (routed.suspended) event.holder.unreachable(suspended(routed));
@@ -259,13 +259,26 @@ export class Route {
 				else if (routed.span !== undefined) event.holder.span?.addLink({ context: routed.span });
 				return;
 			case "dropped":
-				if (!routed.path.held) this.#addresses.delete(routed.address.key);
+				if (this.#forgetIfUnused(routed)) return;
 				// Held only by holds its admission holds back: nothing resolves for them.
-				else if (!routed.path.wanted) return;
+				if (!routed.path.wanted) return;
 				else if (routed.suspended) routed.path.unreachable(suspended(routed));
 				else if (routed.failure !== undefined) routed.path.unreachable(routed.failure);
 				else void this.#resolve(routed);
 		}
+	}
+
+	/**
+	 * Forgets `routed` when nothing keeps it (no holder, no link, no running `resolve`) and it is still its address's
+	 * record: a callback the route ran (`refused`, a link's close listener) may have released it and held the address
+	 * anew under a record of its own, which stays. Whether it forgot it.
+	 */
+	#forgetIfUnused(routed: Routed): boolean {
+		const { path, address } = routed;
+		if (path.held || path.link !== undefined || routed.resolving) return false;
+		if (this.#addresses.get(address.key) !== routed) return false;
+		this.#addresses.delete(address.key);
+		return true;
 	}
 
 	/**
@@ -333,8 +346,7 @@ export class Route {
 		}
 		if (routed.stoppedDuring) {
 			resolveEnded(span, { kind: "refused", error });
-			if (routed.path.held) this.#resolveIfHeld(routed);
-			else this.#addresses.delete(routed.address.key);
+			if (!this.#forgetIfUnused(routed)) this.#resolveIfHeld(routed);
 			return;
 		}
 		resolveEnded(span, { kind: "failed", error });
@@ -357,13 +369,11 @@ export class Route {
 			resolved.refused?.();
 			resolved.link.close();
 			if (this.#host.closing) return;
-			// The link's close listener may have lifted the suspension (a `retry` resolving again) or released the last
-			// holder, which forgets this record and its suspension: only a record still suspended has holders to tell.
-			// An unheld one with nothing under way goes.
+			// `refused` or the link's close listener may have lifted the suspension (a `retry` resolving again) or released
+			// the last holder, which forgets this record and its suspension (a hold made then has a record of its own):
+			// only a record still suspended has holders to tell; an unheld one with nothing under way goes.
 			if (routed.suspended) routed.path.unreachable(suspended(routed));
-			else if (!routed.path.held && routed.path.link === undefined && !routed.resolving) {
-				this.#addresses.delete(key);
-			}
+			else this.#forgetIfUnused(routed);
 			return;
 		}
 		const { link: made, opened, refused: _refused, ...options } = resolved;
@@ -386,10 +396,7 @@ export class Route {
 	 * on its path for its next link), or the address goes when nobody holds it any more.
 	 */
 	#settle(routed: Routed, error: ChordError): void {
-		if (!routed.path.held) {
-			this.#addresses.delete(routed.address.key);
-			return;
-		}
+		if (this.#forgetIfUnused(routed)) return;
 		routed.failure = error;
 		routed.path.unreachable(error);
 	}

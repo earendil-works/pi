@@ -551,6 +551,61 @@ forEachCodec(() => {
 			await server.close(context);
 		});
 
+		// ERNDL-1293 round 4 (Astra): the cleanup of the refused, now unheld record deleted the record a hold made in
+		// `refused` or the link's close listener had made for the address, so `suspend` no longer found its holder and
+		// another hold started a resolve beside the running one.
+		for (const inCallback of ["refused", "close"] as const) {
+			it(`a hold made in the refused link's ${inCallback} after the last release keeps its own record: suspended by suspend, joined by later holds`, async () => {
+				const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+				let attempts = 0;
+				let replacement: Reference<typeof PlacedNotes> | undefined;
+				const swap = () => {
+					notes.release();
+					replacement = server.hold(PlacedNotes, { session: "S1" }, context);
+				};
+				const { server, route } = await relayed({
+					resolve: async (_address, made) => {
+						const attempt = attempts++;
+						const gate = gates[attempt];
+						if (gate !== undefined) await gate.promise;
+						const resolved = made();
+						if (attempt > 0) return resolved;
+						if (inCallback === "refused") return { ...resolved, refused: swap };
+						const { link } = resolved;
+						const closing: Link = {
+							send: (message) => link.send(message),
+							onMessage: (listener) => link.onMessage(listener),
+							onClose: (listener) => link.onClose(listener),
+							close: () => {
+								link.close();
+								swap();
+							},
+						};
+						return { ...resolved, link: closing };
+					},
+				});
+				const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+				await transported();
+				expect(route.suspend(Session({ id: "S1" }))).toBe(true);
+				gates[0]!.resolve();
+				await transported();
+				// The replacement's resolve runs on its own record: a later hold joins it, `suspend` finds its holder.
+				const joined = server.hold(PlacedNotes, { session: "S1" }, context);
+				await transported();
+				expect(attempts).toBe(2);
+				expect(route.suspend(Session({ id: "S1" }))).toBe(true);
+				gates[1]!.resolve();
+				await transported();
+				for (const ref of [replacement!, joined]) {
+					expect(ref.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
+				}
+				route.retry(Session({ id: "S1" }));
+				await transported();
+				expect([attempts, replacement!.state.value.kind, joined.state.value.kind]).toEqual([3, "live", "live"]);
+				await server.close(context);
+			});
+		}
+
 		it("a rejection after a lifted suspension with nobody holding the address keeps nothing; the next resolve's own rejection is a failure", async () => {
 			const gate = Promise.withResolvers<void>();
 			let attempts = 0;
