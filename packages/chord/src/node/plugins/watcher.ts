@@ -1,9 +1,9 @@
 // The watcher and its marks (slice 7c §5, slice 12 §4): `fs.watch` on every directory of the plugin roots and the app's
 // base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed and
-// never applies it. A changed file dirties every plugin whose facets used it (a copied contract every user), whose
-// directory contains it or which is a single-file plugin of it; a changed `package.json` asks for an install (and for
-// its metadata to be read again); a plugin directory, a facet file or a single-file plugin's file added or removed asks
-// for discovery again. Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly while a
+// never applies it. A changed file dirties every plugin whose facets used it (a copied contract or a shared entry every
+// user), whose directory contains it or which is a single-file plugin of it; a changed `package.json` asks for an
+// install (and for its metadata to be read again); a plugin directory, a facet file or a single-file plugin's file
+// added or removed asks for discovery again; a build that finds a plugin removed asks who read its files (`readersOf`). Base code is compared, not latched: `base` (the app restarts its hosts) is true exactly while a
 // file differs from what a running base artifact read (its bytes' hash: the server's own code hashed at start, each
 // base bundle's record), is gone, or is a source file new in a base directory; checked once when its watch starts and
 // again at each event, the reads of one path in order. The marks are a JSON watchable; each plugin mark records the
@@ -189,6 +189,34 @@ export class PluginWatcher extends Source {
 			const files = new Set([...facet.inputs.map(({ file }) => file), ...facet.copied]);
 			this.#used.set(`${facet.plugin}\u0000${facet.facet}`, { plugin: facet.plugin, files });
 		}
+	}
+
+	/**
+	 * The discovered plugins whose last build read a file of one of `removed` (plugins no longer discovered): a shared
+	 * entry or a contract copied from it. A failed build records nothing, so a reader keeps its last successful build's.
+	 */
+	readersOf(removed: readonly Plugin[]): string[] {
+		const dirs = removed.filter(({ layout }) => layout === "directory").map(({ dir }) => dir);
+		if (dirs.length === 0) return [];
+		const readers = new Set<string>();
+		for (const { plugin, files } of this.#used.values()) {
+			if (readers.has(plugin)) continue;
+			for (const file of files) {
+				if (dirs.some((dir) => inside(dir, file))) {
+					readers.add(plugin);
+					break;
+				}
+			}
+		}
+		return [...readers].sort();
+	}
+
+	/** Marks `names` dirty (a change they did not see in their files: a plugin they read was removed). */
+	markDirty(names: readonly string[]): void {
+		if (names.length === 0) return;
+		const generation = this.#generation++;
+		for (const name of names) this.#dirty.set(name, generation);
+		this.#changed();
 	}
 
 	/** The marks a build of `names` starts from: each one's latest change. */

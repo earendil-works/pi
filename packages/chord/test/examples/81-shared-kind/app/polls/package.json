@@ -1,0 +1,5 @@
+{
+	"name": "@example/polls",
+	"private": true,
+	"type": "module"
+}

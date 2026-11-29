@@ -723,6 +723,153 @@ describe("plugins whose files move, and removed plugins (slice 12 fix round 2, S
 	});
 });
 
+describe("shared entries across roots (ERNDL-1292, D5, D60 Q-13)", () => {
+	/** The polls plugin's kind file: a contract of version `version` and a kind labelled `label`. */
+	const pollsKind = (version: number, label: string) =>
+		[
+			'import { int, local } from "@earendil-works/chord";',
+			`export const Tally = local("polls.tally", { version: ${version}, params: {}, members: { votes: int() } });`,
+			`export const PollsKind = { name: "polls.poll", label: ${JSON.stringify(label)} };`,
+		].join("\n");
+	const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });
+
+	/** A facet serving `Shown`, labelled with the kind's label and its contract's version (from the imported copy). */
+	const showsKind = [
+		'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+		'import { PollsKind, Tally } from "@a/polls/kind";',
+		'const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });',
+		'export default defineFacet((host) => host.serve(Shown, () => ({ label: constant(PollsKind.label + " v" + Tally.version) })));',
+	].join("\n");
+
+	/** The component over `roots`, sharing `kind`. */
+	async function shared(roots: readonly string[]): Promise<Plugins> {
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{ roots, kinds: kindsOf(HOST_PACKAGES), shared: ["kind"], onError: () => {} },
+			context,
+		);
+		await settleFileEvents();
+		return plugins;
+	}
+
+	it("dirties the importer in another root on an edit of the kind; an apply rebuilds it on every host", async () => {
+		const a = await tempRoot();
+		const b = await tempRoot();
+		await writePlugin(a, "polls", "@a/polls", { "kind.ts": pollsKind(1, "first") });
+		await writePlugin(b, "voter", "@b/voter", {
+			"server.ts": showsKind,
+			"worker.ts": showsKind,
+		});
+		const plugins = await shared([a, b]);
+		const server = createHost({ onError: () => {} });
+		const worker = createHost({ onError: () => {} });
+		await plugins.load(server, { kind: "server", core: [], modules: HOST_PACKAGES }, context);
+		await plugins.load(worker, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
+		const label = async (host: Host) => (await host.get(Shown, {}, context)).label.value;
+		expect([await label(server), await label(worker)]).toEqual(["first v1", "first v1"]);
+		await writeFile(join(a, "polls", "kind.ts"), pollsKind(2, "second"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/polls", "@b/voter"]), { timeout: 5_000 });
+		const rolled = await plugins.apply([plugins.step("server", server), plugins.step("worker", worker)], context);
+		expect(rolled.steps.map(({ name, hosts }) => [name, reportOf(hosts).plugins.changed])).toEqual([
+			["server", ["@b/voter"]],
+			["worker", ["@b/voter"]],
+		]);
+		expect([await label(server), await label(worker)]).toEqual(["second v2", "second v2"]);
+		expect(plugins.state.value.dirty).toEqual([]);
+		await server.close(context);
+		await worker.close(context);
+		plugins.close();
+	});
+
+	it("matches the kind's contract by name across two importers' copies; one apply of the kind rebuilds both", async () => {
+		const a = await tempRoot();
+		const b = await tempRoot();
+		const c = await tempRoot();
+		await writePlugin(a, "polls", "@a/polls", { "kind.ts": pollsKind(1, "first") });
+		// Each importer inlines its own copy of the kind: the server of the contract and its user share no object.
+		await writePlugin(b, "counter", "@b/counter", {
+			"worker.ts": [
+				'import { constant, defineFacet } from "@earendil-works/chord";',
+				'import { Tally } from "@a/polls/kind";',
+				"export default defineFacet((host) => host.serve(Tally, () => ({ votes: constant(Tally.version * 10) })));",
+			].join("\n"),
+		});
+		await writePlugin(c, "shower", "@c/shower", {
+			"worker.ts": [
+				'import { defineFacet, local, str } from "@earendil-works/chord";',
+				'import { PollsKind, Tally } from "@a/polls/kind";',
+				'const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });',
+				"export default defineFacet((host) => host.serve(Shown, (_, self) => ({",
+				'  label: self.derive([self.get(Tally, {}).votes], ([votes]) => PollsKind.label + " " + votes),',
+				"})));",
+			].join("\n"),
+		});
+		const plugins = await shared([a, b, c]);
+		const host = createHost({ onError: () => {} });
+		await plugins.load(host, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
+		const copies = (await plugins.scripts("worker", context)).map(({ built }) =>
+			built.kind === "script" ? built.copied.map((file) => file.slice(file.lastIndexOf("/") + 1)) : [],
+		);
+		expect(copies).toEqual([["kind.ts"], ["kind.ts"]]);
+		const shown = await host.get(Shown, {}, context);
+		expect(shown.label.value).toBe("first 10");
+		await writeFile(join(a, "polls", "kind.ts"), pollsKind(2, "second"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/polls", "@b/counter", "@c/shower"]), {
+			timeout: 5_000,
+		});
+		const rolled = await plugins.apply([plugins.step("worker", host)], context);
+		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["@b/counter", "@c/shower"]);
+		expect(failedNames(reportOf(rolled.steps[0]!.hosts))).toEqual([]);
+		// The old attempt of the reader serves until its successor's request of the new contract binds (a restart).
+		await vi.waitFor(() => expect(shown.label.value).toBe("second 20"));
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("builds again what read a removed plugin, unnamed: it fails naming the plugin, keeps its facet, stays dirty", async () => {
+		const a = await tempRoot();
+		const b = await tempRoot();
+		await writePlugin(a, "polls", "@a/polls", { "kind.ts": pollsKind(1, "first") });
+		// A same-root importer by relative path (a copied contract) is a reader as well.
+		await writePlugin(a, "near", "@a/near", {
+			"server.ts": showsKind.replace('"@a/polls/kind"', '"../polls/kind.ts"'),
+		});
+		await writePlugin(b, "voter", "@b/voter", { "worker.ts": showsKind });
+		const plugins = await shared([a, b]);
+		const server = createHost({ onError: () => {} });
+		const worker = createHost({ onError: () => {} });
+		await plugins.load(server, { kind: "server", core: [], modules: HOST_PACKAGES }, context);
+		await plugins.load(worker, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
+		const steps = [plugins.step("server", server), plugins.step("worker", worker)];
+		// The plugin goes by its package.json: its kind file stays, so no file a reader read changes and only the readers
+		// rule builds and marks them (they are not named, and no event of theirs comes).
+		rmSync(join(a, "polls", "package.json"));
+		const built = await plugins.build(["@a/polls"], context);
+		expect(built.removed).toEqual(["@a/polls"]);
+		expect(built.facets.map((facet) => [facet.plugin, facet.kind === "failed" ? facet.errors : []])).toEqual([
+			["@a/near", ['server.ts:2:34: "../polls/kind.ts": not a file of a plugin in this root']],
+			["@b/voter", ['worker.ts:2:34: "@a/polls/kind": no plugin "@a/polls" is loaded']],
+		]);
+		const rolled = await plugins.rollout(steps, built, context);
+		expect(rolled.steps.map(({ hosts }) => failedNames(reportOf(hosts)))).toEqual([["@a/near"], ["@b/voter"]]);
+		expect([
+			(await server.get(Shown, {}, context)).label.value,
+			(await worker.get(Shown, {}, context)).label.value,
+		]).toEqual(["first v1", "first v1"]);
+		expect(plugins.state.value.dirty).toEqual(["@a/near", "@b/voter"]);
+		// The plugin returns: the next apply builds its readers again, and their marks clear.
+		await writePlugin(a, "polls", "@a/polls", { "kind.ts": pollsKind(2, "back") });
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		const back = await plugins.apply(steps, context);
+		expect(back.steps.map(({ hosts }) => reportOf(hosts).plugins.changed)).toEqual([["@a/near"], ["@b/voter"]]);
+		expect((await worker.get(Shown, {}, context)).label.value).toBe("back v2");
+		expect(plugins.state.value.dirty).toEqual([]);
+		await server.close(context);
+		await worker.close(context);
+		plugins.close();
+	});
+});
+
 describe("GC", () => {
 	it("collects old facets over 200 reloads; the heap stays flat after warm-up", async () => {
 		const root = await tempRoot();

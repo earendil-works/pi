@@ -146,6 +146,31 @@ describe("testPlugin", () => {
 		).toMatchObject({ message: expect.stringMatching(/^testPlugin: setup failed: plugin "@acme\/throwing": no$/) });
 	});
 
+	it("builds a plugin importing another plugin's kind by package name with shared, refuses it without (ERNDL-1292)", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "polls", "@acme/polls", {
+			"kind.ts": 'export const PollsKind = { name: "polls.poll", title: "Polls" };',
+		});
+		const voter = await writePlugin(root, "voter", "@acme/voter", {
+			"worker.ts": [
+				'import { constant, defineFacet, local, str } from "@acme/app/v3";',
+				'import { PollsKind } from "@acme/polls/kind";',
+				'const Title = local("acme.title", { version: 1, params: {}, members: { title: str() } });',
+				"export default defineFacet((host) => host.serve(Title, () => ({ title: constant(PollsKind.title) })));",
+			].join("\n"),
+		});
+		const options = { kind: "worker", api: API, modules: MODULES } as const;
+		const t = await testPlugin(voter, { ...options, shared: ["kind"] }, context);
+		const Title = local("acme.title", { version: 1, params: {}, members: { title: str() } });
+		expect((await t.host.get(Title, {}, context)).title.value).toBe("Polls");
+		await t.close(context);
+		expect(await rejection(testPlugin(voter, options, context))).toMatchObject({
+			message: expect.stringContaining(
+				'"@acme/polls/kind": neither a host package nor in the dependencies of plugin "@acme/voter"',
+			),
+		});
+	});
+
 	it("builds as production by default: the per-kind check active, api required with versioned modules (Opus M5)", async () => {
 		const root = await tempRoot();
 		const dir = await writePlugin(root, "peek", "@acme/peek", {

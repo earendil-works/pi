@@ -149,6 +149,25 @@ describe("the watcher's marks", () => {
 	});
 });
 
+describe("the readers of removed plugins (ERNDL-1292)", () => {
+	it("names the plugins whose last build read a file of a removed plugin; marks them dirty", async () => {
+		const { root, watcher } = await watched();
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		const contracts = discovery.plugins.find(({ name }) => name === "@test/contracts")!;
+		const a = discovery.plugins.find(({ name }) => name === "@test/a")!;
+		expect(watcher.readersOf([contracts])).toEqual(["@test/a", "@test/b"]);
+		// Only a read its own files (its record still here: `know` drops a removed plugin's own before a build asks).
+		expect(watcher.readersOf([a])).toEqual(["@test/a"]);
+		expect(watcher.readersOf([])).toEqual([]);
+		watcher.markDirty(["@test/b"]);
+		expect(watcher.value).toMatchObject({ dirty: ["@test/b"] });
+		const snapshot = watcher.snapshot(["@test/b"]);
+		watcher.applied(["@test/b"], snapshot);
+		expect(watcher.value).toMatchObject({ dirty: [] });
+		watcher.close();
+	});
+});
+
 describe("the watcher and single-file plugins (slice 12 §4)", () => {
 	it("dirties a single-file plugin for a change of its file; a file appearing or disappearing at a root's top sets set", async () => {
 		const { root, watcher } = await watched();

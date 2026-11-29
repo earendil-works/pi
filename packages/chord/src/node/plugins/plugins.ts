@@ -46,6 +46,11 @@ export type PluginsOptions = {
 	readonly base?: readonly string[];
 	/** Where the app serves browser builds' assets: the URL prefix their imports evaluate to. */
 	readonly publicPath?: string;
+	/**
+	 * The entries plugins import from each other by package name (`["kind"]`: `@acme/polls/kind` is the loaded plugin
+	 * `@acme/polls`'s `kind.ts`, in any root), inlined as copies: an edit of one dirties its importers. None by default.
+	 */
+	readonly shared?: readonly string[];
 	/** How `installDependencies` runs npm. */
 	readonly install?: InstallOptions;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
@@ -100,7 +105,8 @@ export interface Plugins {
 	/**
 	 * Builds every facet of `names` (and of plugins discovered since the last build; discovery runs again first when
 	 * the plugin set changed, or when a named plugin is unknown to it or its files are gone before the watcher said
-	 * so): plain data. It changes no current set: a rollout ships it.
+	 * so): plain data. It changes no current set: a rollout ships it. A plugin whose last build read a file of a plugin
+	 * no longer discovered is marked dirty and built too: it fails naming the missing plugin and keeps its loaded facet.
 	 */
 	build(names: readonly string[], context: Context): Promise<Built>;
 	/**
@@ -220,10 +226,19 @@ class PluginsComponent implements Plugins {
 			await this.#discover(context);
 		const now = this.#discovery.plugins;
 		const removed = [...before.keys()].filter((name) => !now.some((plugin) => plugin.name === name));
+		// What read a removed plugin's files (its shared entry, a contract copied by relative path) builds again: else it
+		// would keep running a copy of code the app no longer has, its mark latched until someone named it.
+		const readers = this.#watcher.readersOf(removed.map((name) => before.get(name)!));
+		this.#watcher.markDirty(readers);
 		// A plugin whose files moved (a single file became a directory, a facet file came or went) is built again too.
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
-			return names.includes(plugin.name) || previous === undefined || !sameFiles(previous, plugin);
+			return (
+				names.includes(plugin.name) ||
+				readers.includes(plugin.name) ||
+				previous === undefined ||
+				!sameFiles(previous, plugin)
+			);
 		});
 		const snapshot = this.#watcher.snapshot([...wanted.map(({ name }) => name), ...removed]);
 		const facets = await Promise.all(
@@ -413,7 +428,7 @@ class PluginsComponent implements Plugins {
 
 	/** Builds `plugin`'s facet of `kind` and keeps it as the latest; the watcher learns what it read. */
 	async #buildOne(plugin: Plugin, kind: string, context: Context): Promise<BuiltFacet> {
-		const { kinds, publicPath, api } = this.#options;
+		const { kinds, publicPath, api, shared } = this.#options;
 		// Discovery finds facet files of the app's kinds only.
 		const { platform, hostPackages } = kinds[kind]!;
 		const options = {
@@ -423,6 +438,7 @@ class PluginsComponent implements Plugins {
 			plugins: this.#discovery.plugins,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
+			...(shared === undefined ? {} : { shared }),
 		} as const;
 		const built = await buildFacet(plugin, kind, options, context);
 		this.#built.set(`${plugin.name}\u0000${kind}`, built);
