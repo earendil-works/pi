@@ -861,17 +861,35 @@ const titled = (text: string) => `export const title = ${JSON.stringify(text)};`
 /** A step of `worker` facets with no running hosts (a workers step with no sessions). */
 const noHosts: RolloutStep = { name: "workers", kinds: ["worker"], reload: async () => ({ hosts: [] }) };
 
-/** The component over `roots`, and what plugin `name`'s current worker script shows (its value or its errors). */
-async function readerComponent(roots: readonly string[]) {
-	await settleFileEvents();
-	const plugins = createPlugins({ roots, kinds: kindsOf(HOST_PACKAGES), onError: () => {} }, context);
-	await settleFileEvents();
-	const shows = (name = "@a/reader") => {
-		const built = plugins.current("worker")?.find(({ plugin }) => plugin.name === name)?.built;
+/** The component over `root`, and what `@a/reader`'s current worker script shows (its value or its errors). */
+async function readerComponent(root: string) {
+	const { plugins } = await component(root);
+	const shows = () => {
+		const built = plugins.current("worker")?.find(({ plugin }) => plugin.name === "@a/reader")?.built;
 		if (built === undefined) return undefined;
 		return built.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : built.errors.join("; ");
 	};
 	return { plugins, shows };
+}
+
+/** The `VALUE_*` that plugin `@b/reader`'s current script of `kind` shows, `undefined` without a script. */
+function showsOf(plugins: Plugins, kind: string): string | undefined {
+	const built = plugins.current(kind)?.find(({ plugin }) => plugin.name === "@b/reader")?.built;
+	return built?.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : undefined;
+}
+
+/** A server and a worker step with no hosts, and the facets each was given, step after step. */
+function recordingSteps(): { readonly steps: RolloutStep[]; readonly shipped: string[][] } {
+	const shipped: string[][] = [];
+	const steps: RolloutStep[] = ["server", "worker"].map((kind) => ({
+		name: kind,
+		kinds: [kind],
+		reload: async (built) => {
+			shipped.push(built.facets.map(({ facet }) => facet));
+			return { hosts: [] };
+		},
+	}));
+	return { steps, shipped };
 }
 
 describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)", () => {
@@ -879,7 +897,7 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		const a = await tempRoot();
 		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
 		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
-		const { plugins } = await readerComponent([a]);
+		const { plugins } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		rmSync(join(polls, "package.json"));
 		const built = await plugins.build(["@a/polls"], context);
@@ -894,7 +912,7 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		const a = await tempRoot();
 		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
 		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": 'export default "no contract yet";' });
-		const { plugins, shows } = await readerComponent([a]);
+		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		await writeFile(join(dir, "worker.ts"), reader);
 		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/reader"]), { timeout: 5_000 });
@@ -922,7 +940,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const a = await tempRoot();
 		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_OLD") });
 		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
-		const { plugins, shows } = await readerComponent([a]);
+		const { plugins, shows } = await readerComponent(a);
 		holdRead(join(await realpath(dir), "worker.ts"));
 		try {
 			const loading = plugins.scripts("worker", context);
@@ -950,7 +968,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const old = await writePlugin(a, "old", "@a/old", { "contract.ts": titled("VALUE_OLD") });
 		const fresh = await writePlugin(a, "new", "@a/new", { "contract.ts": titled("VALUE_NEW") });
 		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": readerOf("old") });
-		const { plugins, shows } = await readerComponent([a]);
+		const { plugins, shows } = await readerComponent(a);
 		const newContract = join(await realpath(fresh), "contract.ts");
 		const registered = Promise.withResolvers<void>();
 		const real = PluginWatcher.prototype.built;
@@ -989,7 +1007,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const a = await tempRoot();
 		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_OLD") });
 		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
-		const { plugins } = await readerComponent([a]);
+		const { plugins } = await readerComponent(a);
 		holdRead(join(await realpath(polls), "contract.ts"));
 		try {
 			const loading = plugins.scripts("worker", context);
@@ -1015,7 +1033,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const a = await tempRoot();
 		// A directory that is no plugin yet: no package.json.
 		await writeFiles(join(a, "polls"), { "contract.ts": titled("VALUE_LOOSE") });
-		const { plugins, shows } = await readerComponent([a]);
+		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
 		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
@@ -1034,7 +1052,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const a = await tempRoot();
 		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
 		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": 'export default "unrelated";' });
-		const { plugins, shows } = await readerComponent([a]);
+		const { plugins, shows } = await readerComponent(a);
 		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
 		// The server started; no worker yet, so no worker facet was built.
 		await plugins.scripts("server", context);
@@ -1061,27 +1079,16 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
+
 	it("ships a plugin's facet a newer build left alone and leaves out the one it replaced, keeping the plugin dirty", async () => {
-		const a = await tempRoot();
 		const b = await tempRoot();
 		const dir = await writePlugin(b, "reader", "@b/reader", {
 			"server.ts": 'export default "VALUE_FIRST";',
 			"worker.ts": 'export default "VALUE_OLD";',
 		});
-		const { plugins } = await readerComponent([a, b]);
-		const shipped: string[][] = [];
-		const steps: RolloutStep[] = ["server", "worker"].map((kind) => ({
-			name: kind,
-			kinds: [kind],
-			reload: async (built) => {
-				shipped.push(built.facets.map(({ facet }) => facet));
-				return { hosts: [] };
-			},
-		}));
-		const shows = (kind: string) => {
-			const built = plugins.current(kind)?.find(({ plugin }) => plugin.name === "@b/reader")?.built;
-			return built?.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : undefined;
-		};
+		const { plugins } = await component(b);
+		const { steps, shipped } = recordingSteps();
+		const shows = (kind: string) => showsOf(plugins, kind);
 		await plugins.scripts("server", context);
 		await writeFile(join(dir, "server.ts"), 'export default "VALUE_NEW_SERVER";');
 		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@b/reader"), { timeout: 5_000 });
@@ -1112,20 +1119,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			"server.ts": 'export default "VALUE_SERVER";',
 			"worker.ts": 'export default "VALUE_WORKER";',
 		});
-		const { plugins } = await readerComponent([a]);
-		const shipped: string[][] = [];
-		const steps: RolloutStep[] = ["server", "worker"].map((kind) => ({
-			name: kind,
-			kinds: [kind],
-			reload: async (built) => {
-				shipped.push(built.facets.map(({ facet }) => facet));
-				return { hosts: [] };
-			},
-		}));
-		const shows = (kind: string) => {
-			const built = plugins.current(kind)?.find(({ plugin }) => plugin.name === "@b/reader")?.built;
-			return built?.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : undefined;
-		};
+		const { plugins } = await component(a);
+		const { steps, shipped } = recordingSteps();
+		const shows = (kind: string) => showsOf(plugins, kind);
 		// Both sets exist: a new plugin's scripts reach them only through a rollout.
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
@@ -1159,20 +1155,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			"server.ts": 'export default "VALUE_SERVER";',
 			"worker.ts": 'export default "VALUE_WORKER";',
 		});
-		const { plugins } = await readerComponent([a]);
-		const shipped: string[][] = [];
-		const steps: RolloutStep[] = ["server", "worker"].map((kind) => ({
-			name: kind,
-			kinds: [kind],
-			reload: async (built) => {
-				shipped.push(built.facets.map(({ facet }) => facet));
-				return { hosts: [] };
-			},
-		}));
-		const shows = (kind: string) => {
-			const built = plugins.current(kind)?.find(({ plugin }) => plugin.name === "@b/reader")?.built;
-			return built?.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : undefined;
-		};
+		const { plugins } = await component(a);
+		const { steps, shipped } = recordingSteps();
+		const shows = (kind: string) => showsOf(plugins, kind);
 		// Both sets exist: a new plugin's scripts reach them only through a rollout.
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
@@ -1213,7 +1198,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			"server.ts": 'export default "unrelated";',
 			"worker.ts": reader,
 		});
-		const { plugins } = await readerComponent([a]);
+		const { plugins } = await readerComponent(a);
 		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
 		holdRead(join(await realpath(polls), "contract.ts"));
 		try {
@@ -1247,7 +1232,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
 		const next = await writePlugin(stage, "next", "@a/polls", { "contract.ts": titled("VALUE_SECOND") });
 		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
-		const { plugins, shows } = await readerComponent([a]);
+		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		expect(shows()).toBe("VALUE_FIRST");
 		await rename(polls, join(stage, "old"));

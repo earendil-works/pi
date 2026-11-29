@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, constants, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from "node:fs";
 import { chmod, mkdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import type * as Path from "node:path";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
@@ -15,6 +16,20 @@ import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered } from "../../support.ts";
 import { KINDS, settleFileEvents, tempRoot, writeFiles, writePlugin } from "./support.ts";
+
+/** The path comparisons against directory `from` (`relative(from, …)`), counted while `from` is set (Astra, ERNDL-1305). */
+const comparisons = vi.hoisted(() => ({ from: "", count: 0 }));
+
+vi.mock("node:path", async (importOriginal) => {
+	const original = await importOriginal<typeof Path>();
+	return {
+		...original,
+		relative: (from: string, to: string) => {
+			if (from === comparisons.from) comparisons.count++;
+			return original.relative(from, to);
+		},
+	};
+});
 
 /** A root with plugins `a` (worker), `b` (server) and the contracts fixture, a base directory, and a watcher of both. */
 async function watched() {
@@ -171,6 +186,27 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "@test/contracts");
 		expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["@test/a", "@test/b"]);
 		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b"] });
+		watcher.close();
+	});
+
+	it("walks no other facet of a plugin one of its facets already marked (Astra, ERNDL-1305 round 1)", async () => {
+		const { root, watcher } = await watched();
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		const contracts = join(root, "contracts");
+		// a's worker facet copied the contract; its server facet read 1,000 files of its own.
+		const own = Array.from({ length: 1_000 }, (_, i) => join(root, "a", `own-${i}.ts`));
+		watcher.built({ ...script("@test/a", own), facet: "server" } as BuiltFacet, watcher.building());
+		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "@test/contracts");
+		comparisons.from = contracts;
+		comparisons.count = 0;
+		try {
+			expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["@test/a", "@test/b"]);
+			// The facets that mark their plugins (a's worker, b's server) compare their two files each; a's server facet,
+			// registered after a was marked, is not walked (1,000 comparisons without the skip).
+			expect(comparisons.count).toBe(4);
+		} finally {
+			comparisons.from = "";
+		}
 		watcher.close();
 	});
 

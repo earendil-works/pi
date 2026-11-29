@@ -328,7 +328,7 @@ describe("building a facet: the import table", () => {
 		await writePlugin(first, "named", "@test/named", {
 			"worker.ts": [
 				'import { name } from "@test/contracts/contract";',
-				// A loaded plugin of another root is no package either (ERNDL-1305: no resolution of plugins by name).
+				// A loaded plugin of another root is no package either: a bare import needs it in `dependencies`.
 				'import { far } from "@test/elsewhere/contract";',
 				"export default { setup: () => [name, far] };",
 			].join("\n"),

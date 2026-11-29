@@ -244,7 +244,10 @@ export class PluginWatcher extends Source {
 		if (gone.length === 0) return [];
 		// Only when a plugin directory went: a walk of what every facet read.
 		const readers = new Set<string>();
-		for (const { plugin, files } of this.#used.values()) if (readsIn(files, gone)) readers.add(plugin);
+		for (const { plugin, files } of this.#used.values()) {
+			// A plugin already marked by one of its facets needs no walk of its others.
+			if (!readers.has(plugin) && readsIn(files, gone)) readers.add(plugin);
+		}
 		if (readers.size > 0) {
 			const generation = this.#generation++;
 			for (const name of readers) this.#dirty.set(name, generation);
@@ -658,9 +661,9 @@ function readsIn(files: ReadonlySet<string>, dirs: readonly string[]): boolean {
 	return false;
 }
 
-/** The directory of `plugin` when it is a directory plugin; `undefined` for a single-file plugin or none. */
-function directoryOf(plugin: Plugin | undefined): string | undefined {
-	return plugin?.layout === "directory" ? plugin.dir : undefined;
+/** The directory of `plugin` when it is a directory plugin; `undefined` for a single-file plugin. */
+function directoryOf(plugin: Plugin): string | undefined {
+	return plugin.layout === "directory" ? plugin.dir : undefined;
 }
 
 /** Whether `path` is `plugin`'s: in its directory, or one of a single-file plugin's files. */
