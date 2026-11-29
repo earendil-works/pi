@@ -1337,6 +1337,60 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		plugins.close();
 	});
 
+	it("gives that retry mark also when a step stops the rollout after the facets were left out", async () => {
+		const a = await tempRoot();
+		const stage = await tempRoot();
+		const dir = await writePlugin(stage, "reader", "@b/reader", {
+			"server.ts": 'export default "VALUE_SERVER";',
+			"worker.ts": 'export default "VALUE_WORKER";',
+		});
+		const { plugins } = await component2([a]);
+		const shipped: string[][] = [];
+		const steps: RolloutStep[] = ["server", "worker"].map((kind) => ({
+			name: kind,
+			kinds: [kind],
+			reload: async (built) => {
+				shipped.push(built.facets.map(({ facet }) => facet));
+				return { hosts: [] };
+			},
+		}));
+		const shows = (kind: string) => {
+			const built = plugins.current(kind)?.find(({ plugin }) => plugin.name === "@b/reader")?.built;
+			return built?.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : undefined;
+		};
+		// Both sets exist: a new plugin's scripts reach them only through a rollout.
+		await plugins.scripts("server", context);
+		await plugins.scripts("worker", context);
+		await rename(dir, join(a, "reader"));
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		expect(plugins.state.value.dirty).toEqual([]);
+		holdRead(join(await realpath(a), "reader", "worker.ts"));
+		try {
+			const stopping: RolloutStep = {
+				...steps[1]!,
+				reload: async (built, ctx) => {
+					await steps[1]!.reload(built, ctx);
+					throw new Error("worker step unavailable");
+				},
+			};
+			const applying = plugins.apply([steps[0]!, stopping], context);
+			await reads.reached.promise;
+			// A newer build of both facets, never rolled out.
+			const newer = await plugins.build(["@b/reader"], context);
+			expect(newer.facets.map(({ kind }) => kind)).toEqual(["script", "script"]);
+			reads.resume.resolve();
+			expect((await applying).stopped?.step).toBe("worker");
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shipped).toEqual([[], []]);
+		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
+		await plugins.apply(steps, context);
+		expect([shows("server"), shows("worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
 	it("retires the records and builds of a facet whose file went, keeping its plugin's other facets'", async () => {
 		const a = await tempRoot();
 		const b = await tempRoot();

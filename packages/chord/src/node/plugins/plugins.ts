@@ -323,8 +323,8 @@ class PluginsComponent implements Plugins {
 
 	/**
 	 * `rollout`, leaving out at each step the facets `superseded` says a newer build replaced (apply's own builds): they
-	 * are not shipped, and their plugins stay dirty while discovered, with a retry mark if they had none (a forgotten
-	 * one is never dirtied again).
+	 * are not shipped, and their plugins stay dirty while discovered, with a retry mark if they had none (also when a
+	 * step stops the rollout; a forgotten one is never dirtied again).
 	 */
 	async #rollout(
 		steps: readonly RolloutStep[],
@@ -345,6 +345,8 @@ class PluginsComponent implements Plugins {
 				for (const { kind, set } of sets) ship(set, kind, shipping);
 				hosts = (await step.reload(shipping, context)).hosts;
 			} catch (error) {
+				// Stopped: no mark clears, but a facet left out so far still needs its retry mark.
+				this.#retryLeft(left);
 				return { steps: done, stopped: { step: step.name, error } };
 			}
 			for (const kind of step.kinds) shipped.add(kind);
@@ -357,13 +359,7 @@ class PluginsComponent implements Plugins {
 		// A plugin with a built kind no step shipped is not applied everywhere it runs: it stays dirty (a failed build
 		// holds the watcher's retry mark). So does one whose facet a newer build superseded, while discovered.
 		for (const { plugin, facet } of built.facets) if (!shipped.has(facet)) failed.add(plugin);
-		if (left.size > 0) {
-			const facets = facetKeys(this.#discovery);
-			const discovered = [...left].filter(({ plugin, facet }) => facets.has(facetKey(plugin, facet)));
-			for (const { plugin } of discovered) failed.add(plugin);
-			// A plugin first discovered by this build had no mark to keep: it gets one (a newer one is kept).
-			this.#watcher.retry(discovered.map(({ plugin }) => plugin));
-		}
+		for (const plugin of this.#retryLeft(left)) failed.add(plugin);
 		const snapshot = this.#snapshots.get(built);
 		if (snapshot !== undefined) {
 			this.#watcher.applied(
@@ -372,6 +368,20 @@ class PluginsComponent implements Plugins {
 			);
 		}
 		return { steps: done, stopped: undefined };
+	}
+
+	/**
+	 * The plugins of the facets `left` out as superseded that discovery still has (a forgotten one is never dirtied
+	 * again), each given a retry mark: a plugin first discovered by the build had no mark to keep (a newer one is kept).
+	 */
+	#retryLeft(left: ReadonlySet<BuiltFacet>): string[] {
+		if (left.size === 0) return [];
+		const facets = facetKeys(this.#discovery);
+		const plugins = [...left]
+			.filter(({ plugin, facet }) => facets.has(facetKey(plugin, facet)))
+			.map(({ plugin }) => plugin);
+		this.#watcher.retry(plugins);
+		return plugins;
 	}
 
 	apply(steps: readonly RolloutStep[], context: Context): Promise<RolloutResult> {
