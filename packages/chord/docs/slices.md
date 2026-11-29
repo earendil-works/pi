@@ -68,7 +68,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   and the keyed probe (`read.ts`, `reads.ts`, `skip.ts`, `open-query.ts`, `page.ts`), `self.query` rebuilt over
   them; the `queries` member kind and `self.queries`, `self.liveQuery`, `self.count`, `page` (`host/named-query.ts`,
   `host/query-reader.ts`, `host/read-declarations.ts`); lists over one source, `self.list` (`host/list.ts`,
-  `host/list-window.ts`, `host/list-requests.ts`, `store/window.ts` and `store/window-rows.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71 and 72; `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
+  `host/list-window.ts`, `host/list-requests.ts`, `store/window.ts` and `store/window-rows.ts` since ERNDL-1177; `state/framed.ts`); examples 70, 71, 72 and 80 (a long list's frames as splices, ERNDL-1177); `test/bench/slice-14.ts`. The rest of the slice is under "Carry-over".
 - **Slice 14, second part** (built 2026-11-15, `slice-14.md` §2, §6; not committed): admission with a typed value
   (`admission` in a remote contract, `host.serve(Type, factory, { admit })`, `host/admission.ts`: the decision an
   attempt parks on, hands its factory and follows; the seal on a change in `host/object.ts`; staging's rehearsal by
@@ -237,7 +237,8 @@ pattern, no code. Decided cuts are noted where they apply.
 | 11 | live queries (`self.query(table, q, limit)`: run before live, re-run per touching commit, diffed) | after 11 |
 | 10 | column sets (`defineColumns`, `exposes`), `exists`, `existsNode`, the one-to-one `join`, conditions as data (`compile`, `whereNode`), the store's reads, the skip test and the probe | 14 |
 | 11 | named queries (`queries`, `self.queries`), `self.liveQuery` (arguments that follow a value), `self.count`, `page` | 14 |
-| 11 | lists over one named query (`self.list`: the rows through one end, `more`, the end across a reload; pages until ERNDL-1177) | 14 |
+| 11 | lists over one named query (`self.list`: the rows through one end, one window per list followed by key, `more`, the end across a reload; pages until ERNDL-1177) | 14 |
+| 11 | a followed commit touches only the rows it changed: splices by key and binary search, the commit index's keys and the decoded rows by the splices, a frame of splice ops; one flat copy of the row arrays per list and commit (D61, D70) | 14 (ERNDL-1177) |
 | 11 | lists over several named queries merged into one | 14 (carry-over) |
 | 11 | the commit index: a commit skip-tests only the reads its writes can concern (buckets by equality, kept keys) | 15 |
 | 3 | why a link closed (`chord.links.closed { reason }`), a heartbeat close reported (`link_closed`); a stall leaves no holder live and old | 15 |
@@ -489,7 +490,7 @@ Left by the first part itself:
   changes. A `queries` member is carried over unchanged by `evolve` today.
 - **A partner's row type in `map`** is `{ [column: string]: unknown }`: typed from the joined set when a second
   user asks.
-- `self.list`'s carry-over of the spec's §12 (opening at a bookmark, `more` towards the start, a live `moreAfter`,
+- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the start, a live `moreAfter`,
   sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left join,
   aggregates, `matches`.
 

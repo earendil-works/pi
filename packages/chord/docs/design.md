@@ -1711,7 +1711,7 @@ successor; the last reader to leave closes the read. A shared read keeps nothing
 site, its context, its signal): each load has its own signal, and an overtaken or closed read's loads are aborted. So
 that equal arguments are one key, **a query's arguments are JSON only** (a `bytes()` leaf in their schema is refused
 at declaration, a value that is not strict JSON when the key is made) and **a builder reads them as canonical JSON does**: the order of an object's keys is no part of them
-(an order that matters is an array), and `-0` is `0`. Lists do not share their pages yet (`slices.md`, "Carry-over").
+(an order that matters is an array), and `-0` is `0`. Lists do not share their windows yet (`slices.md`, "Carry-over").
 
 **Named queries** (slice 14, `slice-14.md` §3): a `local` contract lists them, `members: { sessions:
 queries(SessionRow, { visible: argsSchema, one: argsSchema }) }`, the argument schemas part of the fingerprint. The
