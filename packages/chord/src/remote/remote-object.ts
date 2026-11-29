@@ -116,6 +116,24 @@ type ConsumerFollows = {
 	telling: boolean;
 };
 
+/** A state entry's fresh starts by member index, with their follow sets' numbers; `undefined` for an entry with none. */
+export type FreshIndex = ReadonlyMap<number, number> | undefined;
+
+/**
+ * Indexes `entry`'s fresh starts once (ERNDL-1242), so a wide entry costs O(members), not O(members × fresh starts);
+ * an entry without any (the usual one) allocates nothing. A member started twice in one entry is a protocol error.
+ */
+export function freshIndex(entry: StateEntry): FreshIndex {
+	const { fresh } = entry;
+	if (fresh.length === 0) return undefined;
+	const index = new Map<number, number>();
+	for (const { member, n } of fresh) {
+		if (index.has(member)) throw new Error(`hold ${entry.hold}: member ${member} fresh twice in one state`);
+		index.set(member, n);
+	}
+	return index;
+}
+
 /** The replica of state member `index` of binding `bound`; throws on one outside it (a protocol error of hold `id`). */
 function replicaAt(bound: Bound, id: number, index: number): Replica {
 	const name = bound.names.state[index];
@@ -371,8 +389,15 @@ export class RemoteObject implements Target {
 		const n = ++follows.n;
 		follows.told = now;
 		const names = sortedState(currentVersion(this.contract));
-		for (const index of now) if (!before.includes(index)) follows.startedAt.set(names[index]!, n);
-		const gone = before.filter((index) => !now.includes(index));
+		// Both ascending: one merge walk finds the members started and gone, O(both), no search per member.
+		const gone: number[] = [];
+		let at = 0;
+		for (const index of now) {
+			while (at < before.length && before[at]! < index) gone.push(before[at++]!);
+			if (at < before.length && before[at] === index) at++;
+			else follows.startedAt.set(names[index]!, n);
+		}
+		while (at < before.length) gone.push(before[at++]!);
 		if (gone.length === 0) return;
 		for (const index of gone) follows.startedAt.delete(names[index]!);
 		const replicas = this.#bound?.replicas;
@@ -412,9 +437,11 @@ export class RemoteObject implements Target {
 	#unseen(bound: Bound): ReadonlyMap<string, number> {
 		const live = this.#state.kind === "live";
 		const unseen = new Map<string, number>();
+		// Indexed once per join: a search of the binding's names per member made a join O(members²).
+		const granted = new Set(bound.names.state);
 		for (const member of currentMembers(this.contract).state.keys()) {
 			const replica = bound.replicas.get(member);
-			const good = live && bound.names.state.includes(member) && replica?.start().kind === "value";
+			const good = live && granted.has(member) && replica?.start().kind === "value";
 			if (!good) unseen.set(member, replica?.generation ?? 0);
 		}
 		return unseen;
@@ -785,22 +812,21 @@ export class RemoteObject implements Target {
 	}
 
 	/** Whether a state entry's part of member `index` is taken (`takes`) by a live binding; the consumer asks before it inflates. */
-	takesPart(entry: StateEntry, index: number): boolean {
-		return this.#state.kind === "live" && this.#bound !== undefined && this.takes(entry, index);
+	takesPart(entry: StateEntry, index: number, fresh: FreshIndex): boolean {
+		const bound = this.#bound;
+		if (this.#state.kind !== "live" || bound === undefined) return false;
+		return this.#takes(replicaAt(bound, entry.hold, index), index, fresh);
 	}
 
 	/**
-	 * Whether a state entry's ops or failure of member `index` are this object's (it is bound): a member the entry
-	 * starts fresh, when its follow set is one the member is followed under (`#startsAt`); any other, when it has a
-	 * value or a failure here. Others are dropped unopened (ERNDL-1242: a followed member it does not follow, or whose
-	 * fresh start it waits for). Throws on an index outside the binding (a protocol error).
+	 * Whether a state entry's ops or failure of member `index` (replica `target`) are this object's (it is bound): a
+	 * member the entry starts fresh (`fresh`, its entry's index), when its follow set is one the member is followed
+	 * under (`#startsAt`); any other, when it has a value or a failure here. Others are dropped unopened (ERNDL-1242: a
+	 * followed member it does not follow, or whose fresh start it waits for).
 	 */
-	takes(entry: StateEntry, index: number): boolean {
-		const bound = this.#bound!;
-		const target = replicaAt(bound, entry.hold, index);
-		for (const fresh of entry.fresh)
-			if (fresh.member === index) return this.#startsAt(bound.names.state[index]!, fresh.n);
-		return !target.empty;
+	#takes(target: Replica, index: number, fresh: FreshIndex): boolean {
+		const n = fresh?.get(index);
+		return n === undefined ? !target.empty : this.#startsAt(this.#bound!.names.state[index]!, n);
 	}
 
 	/**
@@ -903,16 +929,23 @@ export class RemoteObject implements Target {
 	 * Throws on an entry that does not fit (a protocol error), and `too_large/part` for ops past the link's limits.
 	 */
 	prepare(entry: StateEntry, link: HostLink): () => void {
-		const { hold: id, members, failed, retired, fresh } = entry;
+		const { hold: id, members, failed, retired } = entry;
 		const bound = this.#bound;
 		if (this.#state.kind !== "live" || bound === undefined) throw new Error(`hold ${id}: state before bound`);
-		// Fresh starts first (ERNDL-1242): a followed member started for its set decodes anew from here (`takes`).
-		for (const { member } of fresh) if (this.takes(entry, member)) replicaAt(bound, id, member).restart();
+		// Indexed once per entry (none for the usual entry without fresh starts): each member asks it in O(1).
+		const fresh = freshIndex(entry);
+		// Fresh starts first (ERNDL-1242): a followed member started for its set decodes anew from here (`#takes`).
+		if (fresh !== undefined) {
+			for (const member of fresh.keys()) {
+				const target = replicaAt(bound, id, member);
+				if (this.#takes(target, member, fresh)) target.restart();
+			}
+		}
 		// Made by the first retirement (rare): no allocation per message otherwise.
 		let retirements: Set<Replica> | undefined;
 		for (const member of retired) {
-			if (!this.takes(entry, member)) continue;
 			const target = replicaAt(bound, id, member);
+			if (!this.#takes(target, member, fresh)) continue;
 			retirements ??= new Set();
 			if (retirements.has(target)) throw new Error(`hold ${id}: member ${member} retired twice in one state`);
 			retirements.add(target);
@@ -930,14 +963,14 @@ export class RemoteObject implements Target {
 			if (twice) throw new Error(`hold ${id}: member ${member} twice in one state`);
 			changed?.add(target);
 			// Not followed here: dropped unopened, as an event nobody listens to.
-			if (!this.takes(entry, member)) continue;
+			if (!this.#takes(target, member, fresh)) continue;
 			const { value, ops: decoded } = target.decode(parsePart(link.openPart(ops, link.limits, link.context)));
 			updates.push({ target, value, ops: decoded });
 		}
 		const failures: { readonly target: Replica; readonly error: unknown }[] = [];
 		for (const { member, error } of failed) {
-			if (this.takes(entry, member))
-				failures.push({ target: replicaAt(bound, id, member), error: errorFromWire(error) });
+			const target = replicaAt(bound, id, member);
+			if (this.#takes(target, member, fresh)) failures.push({ target, error: errorFromWire(error) });
 		}
 		return () => {
 			for (const { target, value, ops } of updates) target.adopt(value, ops, retirements?.has(target) === true);

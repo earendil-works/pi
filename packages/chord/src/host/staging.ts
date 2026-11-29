@@ -457,7 +457,7 @@ class RecordingSelf {
 		this.#requests.push({ kind: "type", contract: Type, params: checked.params });
 		const { followed } = currentVersion(Type);
 		if (followed.size === 0) return INERT;
-		// Its followed members are followed sources to the list rule (decision 138); anything else of it is inert.
+		// Its followed members are followed members to the list rule (decision 138); anything else of it is inert.
 		const members = new Map<string, never>();
 		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
 		return inert((handle) => handle, members);

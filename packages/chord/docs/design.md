@@ -731,13 +731,13 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   members of both kinds (remote `state`, local flat members), inside `grantable(...)` too (`grantable(listOf(Note))`);
   elsewhere (methods, events, keyed members, nested in a schema) declaration refuses them. A version lists its followed
   members (`VersionData.followed`); a followed member's node in the normal form is `{ state, followed: true }`, so a
-  contract without one keeps its fingerprint. **The list rule** (decision 138): a plain member may not reach a
-  followed source. A `self.list` value may back only a followed member, and a reference's followed member may feed
+  contract without one keeps its fingerprint. **The list rule** (decision 138): a plain member may not read a list or
+  a followed member. A `self.list` value may back only a followed member, and a reference's followed member may feed
   only a followed member: a plain member whose value reaches a list or a reference's followed member (directly,
   through derives, through a reader's arguments) breaks the attempt naming both (`state member "count" reaches list
   "notes": …`, `… reaches followed member "rows" of app.feed: …`), and a reload's staging refuses such code (its
-  recorded `self.get` hands out its followed members as followed sources). Without it a plain member, which its object
-  follows for its life, would keep the list running for every holder.
+  recorded `self.get` hands out its followed members as such to the walk). Without it a plain member, which its
+  object follows for its life, would keep the list running for every holder.
 - **Admission** (slice 14; slice 15 §1.2): a remote contract may declare `admission: obj(...)`, the data its factory
   is handed about a caller besides `granted` (`AdmittedOf<C>`: the data and `granted: ReadonlySet<GrantableName<C>>`);
   a declared schema is an object without a field `granted`. It is not part of the fingerprint and is never validated
@@ -1755,7 +1755,9 @@ conversation) lives in Durable.
 **Live queries** (decision "Live queries over an object's own tables", owner, 2026-11-03): `self.query(table, q,
 limit)` in the factory of the table's owner returns a `Watchable` of `q`'s rows (at most `limit`, in its order): a
 state member, a derive source, an `on` source. Chord runs it before the object goes live (with its documents and
-tables, section 10) and again in the commit step of every commit that can change it (the skip test, section 10);
+tables, section 10, inside the host data gate; in a version with followed members at the reader step instead, only
+when something follows it then, and outside that gate as a named reader's first read is: its read is in the store's
+index as any read, so a host data operation after it runs it again; section 11, "Followed members and demand") and again in the commit step of every commit that can change it (the skip test, section 10);
 the rows are adopted in the commit's batch and published as `diffRevisions` ops (W1), unchanged rows kept the same
 objects so the diff compares them by identity. Rules: its own unnamed read (other objects read named queries); the
 query is fixed for the attempt (params decide it); **a limit is required** (`invalid/args` at declaration; the store's query language keeps the limit
@@ -1995,7 +1997,7 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   changes travel. In a version with followed members the object follows its plain members and the readers (own
   queries included) no followed member alone reads for the attempt's life (section 6), so everything unmarked runs as
   before. A version without followed members follows nothing at all and arms no reader (D134): with decision 138's
-  rule (below) nothing of it can reach a followed source.
+  rule (below) nothing of it can reach a list or a followed member.
 - **Availability is part of a source's state.** A source's start is a value, a failure (with its last good value) or
   `none`: no value because nothing follows it or it has not run yet (`valueless` asks for `none`, nothing is thrown to
   find out). Framed sources, derives and reference members keep what their watches have as none, a value or a failure
@@ -2013,8 +2015,10 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   paused reader neither follows nor computes its arguments (their source no longer marks it) and forgets the
   arguments it read; it reads them anew when it resumes. An unfollow and a follow in one turn keep the read. A reader
   is `declared`, `opening` (its attempt waits on it), `reading`, `paused`, `waiting` (followed, it cannot read yet:
-  arguments that read a followed member with no value yet, a provider not live, a target that failed; a move tries
-  again) or `closed`; a pause from reading or waiting always vacates its source. The owner's own `self.query` of such
+  arguments that read a followed member with no value yet, a path not bound yet, a target that failed; a move tries
+  again) or `closed`; a pause from reading, waiting or opening always vacates its source. Whether it waits or fails
+  is decided by its path's resolution (D125: only an unresolved path is a gap), never by an error's code: a live
+  provider's builder that throws fails its member, whatever it throws. The owner's own `self.query` of such
   a version loads at the reader step when something follows it then (a failure of that first load fails the
   activation `broken`, as before), else when followed.
 - **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it:
@@ -2022,9 +2026,13 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   and every holder of an older version that has the member plain (§27: that version's promise, for the holder's life).
   Whichever attempt the object runs follows the member's source while its count is above 0: a restart's successor
   opens what its holders read before they move (a hold waiting for a window slot keeps a list's loaded end), and lets
-  go when the last holder left, also while it activates (a read nothing follows any more is not waited for; calls
-  behind the gate go on). A holder of such an older version is hydrated (a reference `live`, a hold's `bound`) once
-  those members have their first outcome.
+  go when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own
+  query's first load included, and a reader its holders let go of during the reader step lets go of its arguments too,
+  so a reader that only those arguments read is let go of with it (calls behind the gate go on). A holder of such an
+  older version is hydrated once those members have their first outcome: until then its reference shows `loading`
+  (`ref.state`, getters, the dependencies of the objects that declared it) and a hold sends no `bound`. Waiting for
+  that outcome observes the member (as a dependent) and follows nothing, so a getter cancelled meanwhile leaves the
+  member with no follower.
 - **A source with no value yet.** `watch` on a source whose start is `none` (a paused reader, a derive over one, a
   reference's or replica's followed member) follows it until its first value or failure, then opens the watch at that
   value (`openWhenValued`; a first failure rejects, as for a source that never had a value). A UI binding

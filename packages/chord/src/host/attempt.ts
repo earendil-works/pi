@@ -319,6 +319,9 @@ export type Factory<C extends Contract, P extends Principal = Principal> = Shape
 /** A parked attempt whose check found nothing to wait for: the shared answer. */
 const READY: Parking = { kind: "ready" };
 
+/** What a wait its object's holders let go of ends with (`#whileDemanded`). */
+const DROPPED: unique symbol = Symbol("dropped");
+
 /** A reader check its holders' demand ended: still loading, and checked again at once (its move is recorded). */
 const RECHECK: Parking = { kind: "parked", shown: LOADING, firstPass: false, cause: undefined };
 
@@ -423,7 +426,7 @@ type AttemptExtras = {
 	 * While its reader step waits on reads (ERNDL-1242): resolved when its object's holders let go of a member it
 	 * follows for them, so a read nothing follows any more is not waited for.
 	 */
-	demandDropped: PromiseWithResolvers<void> | undefined;
+	demandDropped: PromiseWithResolvers<typeof DROPPED> | undefined;
 	/**
 	 * What it follows for its life, from its member check on (`#followMembers`): its plain state members and the readers
 	 * not only followed members read; only a version with followed members has any (nothing pauses otherwise).
@@ -1804,7 +1807,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			source.unfollow();
 			if (this.#isLive) return;
 			this.dependencyMoved();
-			this.#extras?.demandDropped?.resolve();
+			this.#extras?.demandDropped?.resolve(DROPPED);
 		}
 	}
 
@@ -1873,19 +1876,40 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		long: ParkedLong,
 		label: string,
 	): Promise<Parking> {
-		const dropped = Promise.withResolvers<void>();
+		// Last to first: a reader its holders let go of lets go of its arguments too, so an earlier reader that only
+		// those arguments read is let go of in the same pass (a chain is released whole, never waited on).
+		for (let at = readers.length - 1; at >= 0; at--) {
+			const reader = readers[at]!;
+			if (reader.source.followers === 0) reader.pause();
+		}
+		const opening = openReaders(
+			readers.filter((reader) => reader.source.followers > 0),
+			wake,
+			long,
+			label,
+			this.#opening,
+		);
+		const opened = await this.#whileDemanded(opening);
+		return opened === DROPPED ? RECHECK : opened;
+	}
+
+	/**
+	 * `work` (a reader step's check, an own query's first load), until it settles or its object's holders let go of a
+	 * member this attempt follows for them (`demand`), whichever comes first: `DROPPED` then, `work` left to settle into
+	 * nothing (its own rejection observed here, never unhandled). A rejection of `work` before that throws.
+	 */
+	async #whileDemanded<T>(work: Promise<T>): Promise<T | typeof DROPPED> {
+		const dropped = Promise.withResolvers<typeof DROPPED>();
 		this.#more().demandDropped = dropped;
+		const settled = work.then(
+			(value) => ({ kind: "value", value }) as const,
+			(error: unknown) => ({ kind: "error", error }) as const,
+		);
 		try {
-			return await Promise.race([
-				openReaders(
-					readers.filter((reader) => reader.source.followers > 0),
-					wake,
-					long,
-					label,
-					this.#opening,
-				),
-				dropped.promise.then(() => RECHECK),
-			]);
+			const outcome = await Promise.race([settled, dropped.promise]);
+			if (outcome === DROPPED) return DROPPED;
+			if (outcome.kind === "error") throw outcome.error;
+			return outcome.value;
 		} finally {
 			this.#extras!.demandDropped = undefined;
 		}
@@ -1966,8 +1990,13 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		if (followed.size > 0 && this.#queries.length > 0) {
 			for (const query of this.#queries) {
 				if (query.live.followers === 0) continue;
+				const loading = query.load(this.#opening);
+				// A load its holders let go of meanwhile is not waited for (its rows go at its pause, once armed).
 				try {
-					await query.load(this.#opening);
+					for (;;) {
+						const loaded = await this.#whileDemanded(loading);
+						if (loaded !== DROPPED || query.live.followers === 0) break;
+					}
 				} catch (error) {
 					return this.#broken(error);
 				}

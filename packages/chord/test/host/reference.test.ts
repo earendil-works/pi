@@ -4,6 +4,7 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	withAbortSignal,
+	withCancel,
 } from "../../src/context/index.ts";
 import {
 	arr,
@@ -34,7 +35,9 @@ import { Binding } from "../../src/host/reference.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { RemoteObject } from "../../src/remote/remote-object.ts";
 import { constant } from "../../src/state/index.ts";
+import type { Source } from "../../src/state/internal.ts";
 import type { Store } from "../../src/store/index.ts";
+import { Read } from "../../src/store/read.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import type { NativeWatchable, Watchable } from "../../src/watch.ts";
 import {
@@ -60,6 +63,7 @@ import {
 	settledHeap,
 	statesOf,
 	type TestPrincipal,
+	until,
 	valuesOf,
 	waitLive,
 } from "../support.ts";
@@ -1082,6 +1086,89 @@ describe("a reference's followed member (ERNDL-1242)", () => {
 		await flushed();
 		expect(older.n.value).toBe(2);
 		await world.close();
+	});
+
+	it.each([
+		["shows it loading", "state"],
+		["holds a dependent's plain derive back", "dependent"],
+		["lets go of the member when its getter is cancelled", "cancel"],
+	] as const)("of an older contract, while its first read is held, %s", async (_case, mode) => {
+		const V1 = local("app.implied", { version: 1, params: {}, members: { n: int() } });
+		const V2 = evolve(V1, (e) => e.state("n", whileFollowed(int())));
+		// With params: not an object of the host's life (one with empty params would hold V1 from the start).
+		const Summary = local("app.summary", { version: 1, params: { s: str() }, members: { n: int() } });
+		const world = await followedWorld();
+		const sources: { n?: unknown } = {};
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/implied",
+					facet: defineFacet<TestPrincipal>((h) => {
+						h.serve(
+							V2,
+							(_params, self) => {
+								const n = self.count(self.get(FollowedStore, {}).notes.of, { board: "b" });
+								sources.n = n;
+								return { n };
+							},
+							{ accepts: { 1: { state: { n: (n) => n } } } },
+						);
+						h.serve(Summary, (_params, self) => ({ n: self.derive([self.get(V1, {}).n], ([n]) => n + 1) }));
+					}),
+				},
+			],
+			context,
+		);
+		await world.server.get(FollowedStore, {}, context);
+		// A holder of the current version: the object is live, its count paused.
+		const current = await world.server.get(V2, {}, context);
+		const entered = Promise.withResolvers<void>();
+		const held = Promise.withResolvers<void>();
+		const fetch = Read.prototype.fetch;
+		Read.prototype.fetch = async function (...args) {
+			const run = await fetch.apply(this, args);
+			entered.resolve();
+			await held.promise;
+			return run;
+		};
+		try {
+			if (mode === "state") {
+				const older = world.server.hold(V1, {}, context);
+				await entered.promise;
+				await flushed();
+				expect(older.state.value.kind).toBe("loading");
+				held.resolve();
+				await until(() => older.state.value.kind === "live");
+				expect(older.n.value).toBe(0);
+				older.release();
+			} else if (mode === "dependent") {
+				let seen = "waiting";
+				const getting = world.server.get(Summary, { s: "1" }, context).then((summary) => {
+					seen = String(summary.n.value);
+				});
+				await entered.promise;
+				await flushed();
+				expect(seen).toBe("waiting");
+				held.resolve();
+				await getting;
+				expect(seen).toBe("1");
+			} else {
+				const cancel = withCancel(context);
+				const getting = world.server.get(V1, {}, cancel.context).catch(() => undefined);
+				await entered.promise;
+				cancel.cancel();
+				await getting;
+				await flushed();
+				expect((sources.n as Source).followers).toBe(0);
+			}
+		} finally {
+			held.resolve();
+			Read.prototype.fetch = fetch;
+			await flushed();
+			current.release();
+			await world.close();
+		}
 	});
 
 	it("of an older contract that has it plain is followed for the reference's life: hydrated once it has a value", async () => {

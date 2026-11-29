@@ -30,7 +30,7 @@ import { carrierOf } from "../telemetry.ts";
 import { CallWindow, type QueuedCall } from "./calls.ts";
 import { actingFor } from "./hold.ts";
 import type { HostLink } from "./host-link.ts";
-import type { RemoteObject } from "./remote-object.ts";
+import { type FreshIndex, freshIndex, type RemoteObject } from "./remote-object.ts";
 
 /** No more fields: what a hold that follows nothing spreads into its message (no object per hold). */
 const NO_FIELDS = {};
@@ -403,8 +403,16 @@ export class ConsumerSide {
 		for (const entry of entries) {
 			const holder = this.#entries.get(entry.hold);
 			if (holder === undefined) continue;
+			let fresh: FreshIndex;
+			let indexed = false;
 			for (const { member, ops } of entry.members) {
-				if (!this.#link.inflates(ops, limits) || !holder.takesPart(entry, member)) continue;
+				if (!this.#link.inflates(ops, limits)) continue;
+				// Indexed once per entry, and only for one with a deflated part.
+				if (!indexed) {
+					fresh = freshIndex(entry);
+					indexed = true;
+				}
+				if (!holder.takesPart(entry, member, fresh)) continue;
 				deflated ??= [];
 				deflated.push([ops, limits.decoded]);
 			}

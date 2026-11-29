@@ -1457,6 +1457,74 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 		await store.close(context);
 	});
 
+	it.each([
+		["its own self.query", "own"],
+		["a count whose arguments read another count", "chain"],
+	] as const)(
+		"lets a restart's activation go once its last follower left, its read behind %s",
+		async (_case, kind) => {
+			const Counter = local("app.screen", {
+				version: 1,
+				params: {},
+				members: { n: whileFollowed(int()), which: method(undefined, str()) },
+			});
+			const Items = defineTable("screen_items", { version: 1, columns: { id: int() }, key: ["id"] });
+			const world = await followedWorld();
+			const provider = {
+				name: "@test/followed",
+				facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)),
+			};
+			const screen = (board: string) => ({
+				name: "@test/screen",
+				facet: defineFacet<TestPrincipal>((h) =>
+					h.serve(Counter, (_params, self) => {
+						if (kind === "own") {
+							const rows = self.query(self.table(Items), query(Items), 10);
+							return { n: self.derive([rows], ([found]) => found.length), which: async () => board };
+						}
+						const notes = self.get(FollowedStore, {}).notes;
+						const inner = self.count(notes.of, { board });
+						const args = self.derive([inner], ([size]) => ({ board: `${board}${size}` }));
+						return { n: self.count(notes.of, args), which: async () => board };
+					}),
+				),
+			});
+			await world.server.reload([provider, screen("a")], context);
+			await world.server.get(FollowedStore, {}, context);
+			const counter = await world.server.get(Counter, {}, context);
+			const watch = await counter.n.watch(context);
+			expect(watch.value).toBe(0);
+			// The successor's first read is held in flight while its holder follows the count.
+			const entered = Promise.withResolvers<void>();
+			const held = Promise.withResolvers<void>();
+			const fetch = Read.prototype.fetch;
+			Read.prototype.fetch = async function (...args) {
+				const result = await fetch.apply(this, args);
+				entered.resolve();
+				await held.promise;
+				return result;
+			};
+			try {
+				const reload = world.server.reload([provider, screen("b")], context);
+				await entered.promise;
+				await watch.stop();
+				let which = "waiting";
+				const call = counter.which(context).then((value) => {
+					which = value;
+				});
+				await flushed();
+				expect(which).toBe("b");
+				held.resolve();
+				await reload;
+				await call;
+			} finally {
+				held.resolve();
+				Read.prototype.fetch = fetch;
+				await world.close();
+			}
+		},
+	);
+
 	it("lets a restart's activation go once its last follower left: no call waits on a read nothing follows", async () => {
 		const Counter = local("app.screen", {
 			version: 1,

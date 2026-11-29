@@ -9,7 +9,7 @@
 import type { Contract } from "../contracts/index.ts";
 import { contractData, currentVersion, type VersionData } from "../contracts/internal.ts";
 import { NO_ITEMS } from "../lists.ts";
-import { type DeriveSource, Source, type Subscriber } from "../state/internal.ts";
+import { type Dependent, type DeriveSource, Source } from "../state/internal.ts";
 import type { Holder } from "./object.ts";
 
 /** The object whose demand it counts. */
@@ -37,13 +37,16 @@ export interface DemandInstance {
  * The holders' demand of one object's followed members: made by the first holder that follows one or holds it at a
  * version that has one of them plain; objects without followed members never make one.
  */
-export class MemberDemand implements Subscriber {
+export class MemberDemand implements Dependent {
 	readonly #owner: DemandOwner;
 	/** How many holders demand each member, explicitly or implied; a member at 0 is not listed. */
 	readonly #counts = new Map<string, number>();
 	/** The members each holder of an older version demands implicitly, as last counted. */
 	readonly #implied = new Map<Holder, readonly string[]>();
-	/** The members a holder waits for the first outcome of (`hydratedFor`): subscribed until it comes. */
+	/**
+	 * The members a holder waits for the first outcome of (`hydratedFor`): it is their dependent until it comes, which
+	 * follows nothing (their demand is the implied holders' alone, and goes with them).
+	 */
 	#waits: Set<Source> | undefined;
 
 	constructor(owner: DemandOwner) {
@@ -96,32 +99,28 @@ export class MemberDemand implements Subscriber {
 			this.#waits ??= new Set();
 			if (this.#waits.has(source)) continue;
 			this.#waits.add(source);
-			source.subscribe(this);
+			source.dependents.add(this);
 		}
 		return hydrated;
 	}
 
-	/** A member waited for got its first outcome (inside its batch): the holders check again once it ended. */
-	advance(): void {
+	/**
+	 * A member waited for changed (its first outcome, or it ended or paused), inside its batch: the holders check again
+	 * once the batch ended.
+	 */
+	invalidate(): void {
 		this.#endWaits();
 		queueMicrotask(() => this.#owner.holdersMoved());
 	}
 
-	/** A member waited for ended with its attempt: the holders follow the object's next state anyway. */
-	end(): void {
-		this.#endWaits();
-	}
+	sourceRetired(): void {}
 
-	endAfterDelivery(): void {
-		this.#endWaits();
-	}
-
-	/** Stops waiting for every member: one outcome, or an end, has the holders check again. */
+	/** Stops waiting for every member: one change has the holders check again, and nobody implied waits any more. */
 	#endWaits(): void {
 		const waits = this.#waits;
 		if (waits === undefined) return;
 		this.#waits = undefined;
-		for (const source of waits) source.unsubscribe(this);
+		for (const source of waits) source.dependents.delete(this);
 	}
 
 	/** Counts `members` as what `holder` demands implicitly now, instead of what it was counted for before. */
@@ -132,6 +131,8 @@ export class MemberDemand implements Subscriber {
 		for (const member of before) this.followed(member, false);
 		if (members === NO_ITEMS) this.#implied.delete(holder);
 		else this.#implied.set(holder, members);
+		// The last holder that waited left (a getter cancelled): nothing waits for a first outcome any more.
+		if (this.#implied.size === 0) this.#endWaits();
 	}
 }
 

@@ -2687,15 +2687,6 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 			peer.send(items(hold, [["r", ["x"]]], 3));
 			expect((await again).value).toEqual(["x"]);
 		});
-
-		it("takes a start a relay's re-hold made for its later set, and a bound made after the set that started it", async () => {
-			const { peer, hold, feed: f } = await feed();
-			const watching = f.items.watch(context);
-			await peer.next("follow");
-			// A rebind made after a later set (a relay held again upstream with set 5): its snapshot is the member's.
-			peer.send(boundWith(hold, ["rebound"], 5));
-			expect((await watching).value).toEqual(["rebound"]);
-		});
 	});
 
 	describe("an empty replica (none) is unseen, not an error", () => {
@@ -2826,6 +2817,64 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 		await peer.next("ack");
 		expect(counts()["chord.link.inflates"] ?? 0).toBe(0);
 		expect(() => f.items.value).toThrow("a followed member has a value only while something follows it");
+	});
+
+	it("costs O(members) to take a wide entry of fresh starts: its inspections grow with the members, not their square", async () => {
+		/** How often taking one entry that starts `width` followed members fresh reads a fresh start's member. */
+		const inspections = async (width: number): Promise<number> => {
+			const names = Array.from({ length: width }, (_, at) => `m${String(at).padStart(3, "0")}`);
+			const Wide = remote(`app.wide${width}`, {
+				version: 1,
+				params: {},
+				hostAddress: () => Server(),
+				state: Object.fromEntries(names.map((name) => [name, whileFollowed(int())])),
+			});
+			const { client, peer } = await rawProvider();
+			const got = client.get(Wide, {}, context);
+			const { hold } = await peer.next("hold");
+			peer.send({ kind: "bound", holds: [{ hold, granted: [], members: [], failed: [] }] });
+			const wide = await got;
+			const watching = Promise.all(
+				names.map((name) => (wide as Record<string, Watchable<number>>)[name]!.watch(context)),
+			);
+			const { members, n } = await peer.next("follow");
+			// Each fresh start's member read counted where the entry is taken (after the codec decoded it).
+			let reads = 0;
+			const prepare = RemoteObject.prototype.prepare;
+			RemoteObject.prototype.prepare = function (entry, link) {
+				const fresh = entry.fresh.map(({ member, n: number }) => ({
+					n: number,
+					get member() {
+						reads++;
+						return member;
+					},
+				}));
+				return prepare.call(this, { ...entry, fresh }, link);
+			};
+			try {
+				peer.send({
+					kind: "state",
+					holds: [
+						{
+							hold,
+							members: members.map((member) => ({ member, ops: jsonPart([["r", member]]) })),
+							failed: [],
+							retired: [],
+							fresh: members.map((member) => ({ member, n })),
+						},
+					],
+				});
+				await delivered();
+			} finally {
+				RemoteObject.prototype.prepare = prepare;
+			}
+			expect((await watching).map((watch) => watch.value)).toEqual(members);
+			await client.close(context);
+			return reads;
+		};
+		const narrow = await inspections(48);
+		const wide = await inspections(96);
+		expect(wide, `${narrow} inspections at 48 members, ${wide} at 96`).toBeLessThanOrEqual(2 * narrow);
 	});
 
 	it("names what its references follow in each hold: a re-hold on a new link asks for it again", async () => {

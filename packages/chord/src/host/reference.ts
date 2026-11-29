@@ -422,7 +422,10 @@ export class Binding implements Holder, UnboundRequest {
 		if (state.kind === "bound") {
 			// A bound reference keeps its contract until it is released.
 			const { version, fingerprint } = this.#contract!;
-			return state.target.stateFor(version, fingerprint);
+			const shown = state.target.stateFor(version, fingerprint);
+			// Live once its members have values (ERNDL-1242: a member its version has plain that its object's version
+			// has followed has its first outcome): its getters, dependents and `ref.state` wait until then.
+			return shown.kind === "live" && !state.target.hydratedFor(version) ? LOADING : shown;
 		}
 		if (state.kind === "waiting") return state.failure ?? LOADING;
 		if (state.kind === "refused") return state.failure;
@@ -714,13 +717,12 @@ export class Binding implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * Resolves when the reference is live and its members have values (a member its version has plain that its object's
-	 * has followed has its first outcome, ERNDL-1242); rejects with a broken or denied failure's error (neither heals by
-	 * waiting), or its end. Getters wait for it.
+	 * Resolves when the reference is live (its members have values: `refState`); rejects with a broken or denied
+	 * failure's error (neither heals by waiting), or its end. Getters wait for it.
 	 */
 	live(context: Context): Promise<void> {
 		return this.#until((state) => {
-			if (state.kind === "live") return this.#hydratedNow() ? DONE : WAIT;
+			if (state.kind === "live") return DONE;
 			if (state.kind !== "failed") return WAIT;
 			const { kind, error } = state.cause;
 			return kind === "broken" || kind === "denied" ? { kind: "failed", error } : WAIT;

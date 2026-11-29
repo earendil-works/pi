@@ -4222,7 +4222,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
   and inside `grantable(...)`, refused elsewhere; the version lists them (`VersionData.followed`), the normal form's
   node says `followed: true`. A member becoming followed or plain is an evolve edit (no new base: following has no
   refusal per version, the provider reads the consumer's version from the hold). The list rule: a plain member reaches
-  no followed source, neither a `self.list` value nor a reference's followed member (checked at activation and at
+  no list and no followed member, neither its own `self.list` value nor a reference's followed member (checked at activation and at
   staging, through derives and readers' arguments).
 - **Demand:** a follower count per JSON source, passed on through derives, reference members, readers' arguments and
   admissions' decisions on 0↔1 only; in a version with followed members the object follows its plain members and the
@@ -4232,7 +4232,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
   successor); a reader whose arguments read a followed member waits for their first value. `watch` on a source with no
   value follows it until its first value or failure (`openWhenValued`).
 - **Nothing for objects without followed members (D134):** a version without followed members follows nothing and
-  arms no reader; decision 138's rule for references guarantees nothing of it reaches a followed source. Rejected:
+  arms no reader; decision 138's rule for references guarantees nothing of it reaches a list or a followed member. Rejected:
   paying the follows for every object (+2.7 µs and +0.8 KiB per hold and release in round 1's bench).
 - **Availability is part of a source's state (D135):** a start is a value, a failure or `none`; framed sources,
   derives and reference members keep none / value / told apart, so a first failure reaches watchers waiting for a first
@@ -4253,6 +4253,12 @@ Everything else from earlier lists is decided (see the entries above and `packag
   desynchronizes Delta's per-member path interning and can show a stale `r`; ignoring the next fresh entry, not exact
   since the cancelled follow may have produced none; implicit counting of `follow` messages, which a relay's re-hold on
   a new link breaks).
+- **Review round 2's corrections:** a reader waits or fails by its path's resolution (D125), never by an error's
+  code; a reference of an older version shows `loading` until its implied members have their first outcome, and
+  waiting for that outcome observes the member without following it; a restart's activation waits on no read its
+  holders let go of (an own query's first load, a reader chain's arguments); a state entry's fresh starts are indexed
+  once (taking an entry is O(members)). The fence keeps "that set or later" (confirmed with a relay's re-hold in both
+  codecs).
 - **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
   when something follows it, and then reads only while something does. Admission readers run for their decision's
   life (a decision always runs).

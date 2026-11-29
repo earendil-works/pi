@@ -6,7 +6,7 @@ import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import { applyImmutable, type Decoder, decoder, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { type Batch, handedOut, Source, type WatchStart } from "../state/internal.ts";
+import { type Batch, handedOut, NONE_START, Source, type WatchStart } from "../state/internal.ts";
 
 /**
  * Where a replica stands: a value, a failed member (reads throw; the provider's member failed, or a new binding
@@ -98,7 +98,7 @@ export class Replica extends Source {
 	start(): WatchStart {
 		const state = this.#state;
 		if (state.kind === "value" || state.kind === "failed") return state;
-		if (state.kind === "none") return { kind: "none", error: notSent() };
+		if (state.kind === "none") return NONE_START;
 		return { kind: "failed", error: state.error, last: undefined };
 	}
 

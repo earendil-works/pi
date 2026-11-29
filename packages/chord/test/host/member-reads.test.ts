@@ -52,7 +52,7 @@ const facets = (shape: Shape, world: Awaited<ReturnType<typeof followedWorld>>):
 	{ name: "@test/screen", facet: defineFacet<TestPrincipal>((h) => serveScreen(h, shape)) },
 ];
 
-const RULE = "a list or a followed member backs only a listOf (or whileFollowed) member";
+const RULE = "a plain member may not read a list or a followed member (mark it listOf or whileFollowed)";
 
 describe("the list rule at activation", () => {
 	for (const [shape, list] of [

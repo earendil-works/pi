@@ -13,7 +13,6 @@ import {
 	type Dependent,
 	type DeriveSource,
 	type FramedSource,
-	notReady,
 	Source,
 	valueless,
 } from "../state/internal.ts";
@@ -68,6 +67,12 @@ export type Reading = FramedSource & {
  */
 type ReaderState = "declared" | "opening" | "reading" | "paused" | "waiting" | "closed";
 
+/** What a reader's target is in a gap: its path not bound yet. */
+const GAP: unique symbol = Symbol("gap");
+
+/** What a reader's target is once its member was failed: nothing to read. */
+const FAILED: unique symbol = Symbol("failed");
+
 /**
  * One reader of an attempt: opened before the attempt goes live when something follows it then, closed at its end. It
  * opens its `reading` once the provider is live, and reads again whenever what it reads moves. Once its attempt arms
@@ -117,6 +122,7 @@ export class Reader implements Demand, GivenFollower {
 	 */
 	async open(context: Context): Promise<Opened> {
 		if (this.#state === "declared") this.#begin(context);
+		else if (this.#state === "paused") this.#reopen();
 		if (this.#state === "opening") {
 			let target: NamedTarget;
 			try {
@@ -164,11 +170,13 @@ export class Reader implements Demand, GivenFollower {
 	}
 
 	/**
-	 * Nothing follows it any more: from reading or waiting it pauses, its read stops and its source lets go of its value
-	 * or failure, its arguments are neither followed nor computed.
+	 * Nothing follows it any more: from reading or waiting (once armed), or opening (its attempt's reader step let go of
+	 * it), it pauses, its read stops and its source lets go of its value or failure, its arguments are neither followed
+	 * nor computed.
 	 */
 	pause(): void {
-		if (this.#state !== "reading" && this.#state !== "waiting") return;
+		const state = this.#state;
+		if (state !== "reading" && state !== "waiting" && state !== "opening") return;
 		this.#state = "paused";
 		this.#given.undemand();
 		this.#reading.pause();
@@ -183,6 +191,15 @@ export class Reader implements Demand, GivenFollower {
 		this.#reading.detach(error);
 	}
 
+	/**
+	 * Its attempt opens it again (something follows it again while its reader step runs, after a pause there): it follows
+	 * its arguments' source again, and reads what it targets then.
+	 */
+	#reopen(): void {
+		this.#given.demand();
+		this.#state = "opening";
+	}
+
 	/** It opens under `context`: it follows what it reads, and its arguments' source. */
 	#begin(context: Context): void {
 		this.#context = context;
@@ -191,19 +208,15 @@ export class Reader implements Demand, GivenFollower {
 		this.#state = "opening";
 	}
 
-	/** Reads what its query targets once it can (its arguments have a value, its provider is live); else it waits. */
+	/**
+	 * Reads what its query targets once it can, else it waits (a move tries again): arguments that read a followed
+	 * member with no value yet, and a path not bound yet (by its state, D125), are waited for; a failed path, refused
+	 * arguments and a builder that throws (whatever its error's code) fail its member.
+	 */
 	#tryRead(): void {
 		const context = this.#context!;
-		let target: NamedTarget | undefined;
-		try {
-			target = this.#given.targetOnceValued(context);
-		} catch (error) {
-			this.#state = "waiting";
-			// A provider not live yet is waited for (its next live instance moves it); anything else fails its member.
-			if (!notReady(error)) this.#reading.fail(error, context);
-			return;
-		}
-		if (target === undefined) {
+		const target = this.#given.argumentsPending() ? undefined : this.#targetNow(context);
+		if (target === undefined || target === GAP || target === FAILED) {
 			this.#state = "waiting";
 			return;
 		}
@@ -239,27 +252,33 @@ export class Reader implements Demand, GivenFollower {
 		}
 	}
 
-	/** Reading, it reads what its query targets now (`moved`). */
+	/** Reading, it reads what its query targets now (`moved`); in a gap it keeps its last value (`retire`). */
 	#reread(): void {
 		const context = this.#context!;
+		const target = this.#targetNow(context);
+		if (target === GAP) this.#reading.retire();
+		// A failure of the run is the member's (a failed member with its last value); nothing awaits it.
+		else if (target !== FAILED) void this.#reading.read(target, context);
+	}
+
+	/**
+	 * What its query targets now, by its path's resolution (D125): `GAP` while the path is not bound yet (no failure);
+	 * `FAILED` once its member was failed with a failed path's error, refused arguments or a builder's throw (whatever
+	 * that error's code).
+	 */
+	#targetNow(context: Context): NamedTarget | typeof GAP | typeof FAILED {
 		const resolved = this.#given.handle.resolve();
-		if (resolved.kind === "loading") {
-			this.#reading.retire();
-			return;
-		}
+		if (resolved.kind === "loading") return GAP;
 		if (resolved.kind === "failed") {
 			this.#reading.fail(resolved.error, context);
-			return;
+			return FAILED;
 		}
-		let target: NamedTarget;
 		try {
-			target = this.#given.targetOf(resolved.query, context);
+			return this.#given.targetOf(resolved.query, context);
 		} catch (error) {
 			this.#reading.fail(error, context);
-			return;
+			return FAILED;
 		}
-		// A failure of the run is the member's (a failed member with its last value); nothing awaits it.
-		void this.#reading.read(target, context);
 	}
 }
 
@@ -326,17 +345,15 @@ export class GivenQuery implements Dependent, QueryFollower {
 	}
 
 	/**
-	 * As `target`, after its activation (ERNDL-1242): `undefined` while the arguments read a followed member that has
-	 * no value yet (they move once it has one).
+	 * Whether the arguments read a followed member that has no value yet (ERNDL-1242): they move once it has one, and
+	 * nothing is read meanwhile.
 	 */
-	targetOnceValued(context: Context): NamedTarget | undefined {
+	argumentsPending(): boolean {
 		const args = this.#args;
-		if (args.kind === "following" && args.source instanceof Source && valueless(args.source)) {
-			// Nothing read: their first value is a move, whatever was read before a pause.
-			this.#read = undefined;
-			return undefined;
-		}
-		return this.target(context);
+		if (args.kind !== "following" || !(args.source instanceof Source) || !valueless(args.source)) return false;
+		// Nothing read: their first value is a move, whatever was read before a pause.
+		this.#read = undefined;
+		return true;
 	}
 
 	/**
@@ -367,6 +384,7 @@ export class GivenQuery implements Dependent, QueryFollower {
 	 */
 	undemand(): void {
 		const source = this.#source;
+		// Memory only: the next read sets it anew (`targetOf`), and nothing compares while paused.
 		this.#read = undefined;
 		if (source === undefined) return;
 		this.#source = undefined;

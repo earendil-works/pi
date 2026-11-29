@@ -16,6 +16,7 @@ export {
 	Constant,
 	type Dependent,
 	handedOut,
+	NONE_START,
 	notReady,
 	openWhenValued,
 	Source,

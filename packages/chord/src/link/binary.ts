@@ -197,8 +197,7 @@ function encodeFields(message: Message, writer: Writer): void {
 					writer.varint(member);
 					writer.part(value);
 				}
-				writer.failed(failed);
-				writer.varint(follows ?? 0);
+				writer.failedAndFollows(failed, follows);
 			}
 			return;
 		case "state":
@@ -378,9 +377,11 @@ function readBoundEntry(reader: Reader): BoundEntry {
 	const hold = reader.varint();
 	const granted = reader.list(readVarint);
 	const members = reader.list(readBoundMember);
-	const failed = reader.failed();
-	const follows = reader.varint();
-	return follows === 0 ? { hold, granted, members, failed } : { hold, granted, members, failed, follows };
+	// The failure count times two, plus one when a follow set's number follows (ERNDL-1242).
+	const flags = reader.varint();
+	const failed = reader.failedEntries(Math.floor(flags / 2));
+	if ((flags & 1) === 0) return { hold, granted, members, failed };
+	return { hold, granted, members, failed, follows: reader.varint() };
 }
 
 function readBoundMember(reader: Reader): BoundEntry["members"][number] {
@@ -634,6 +635,16 @@ class Writer {
 	}
 
 	/**
+	 * A bound entry's failures and the number of the follow set its snapshot was made after (ERNDL-1242): the failure
+	 * count times two, plus one when that number follows, so an entry made after no set costs no byte more.
+	 */
+	failedAndFollows(failed: readonly FailedMember[], follows: number | undefined): void {
+		this.varint(failed.length * 2 + (follows === undefined ? 0 : 1));
+		this.#failedEntries(failed);
+		if (follows !== undefined) this.varint(follows);
+	}
+
+	/**
 	 * A state entry's failures, retirements and fresh members (each its index and the number of the follow set that
 	 * started it): the failure count times four, plus one when retirements follow, plus two when fresh members follow,
 	 * so an entry with neither costs no byte more than its failures.
@@ -759,7 +770,7 @@ function partsLength(message: Message, count: (text: string) => number): number 
 		case "bound":
 			for (const { hold, granted, members, failed, follows } of message.holds) {
 				bytes += varintBytes(hold) + varintBytes(granted.length) + varintBytes(members.length) + failures(failed);
-				bytes += varintBytes(follows ?? 0);
+				if (follows !== undefined) bytes += varintBytes(follows);
 				for (const index of granted) bytes += varintBytes(index);
 				for (const { member, value } of members) bytes += varintBytes(member) + partLength(value, count);
 			}

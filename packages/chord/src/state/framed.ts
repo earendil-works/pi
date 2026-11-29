@@ -7,7 +7,7 @@ import { ChordError } from "../data/index.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { Batch } from "./batch.ts";
-import { handedOut, Source, type WatchStart } from "./watchable.ts";
+import { handedOut, NONE_START, Source, type WatchStart } from "./watchable.ts";
 
 /** Who a framed source belongs to: named in errors, and told its failures after its first value (once per episode). */
 export type FramedOwner = {
@@ -100,7 +100,7 @@ export abstract class FramedSource extends Source {
 	override start(): WatchStart {
 		const state = this.#state;
 		if (state.kind === "value" || state.kind === "failed") return state;
-		if (state.kind === "loading") return { kind: "none", error: this.#notReady() };
+		if (state.kind === "loading") return NONE_START;
 		return { kind: "failed", error: state.error, last: undefined };
 	}
 

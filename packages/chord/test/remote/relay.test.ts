@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
-import { type EventSource, int, local, method, remote, str } from "../../src/contracts/index.ts";
+import { type EventSource, int, local, method, remote, str, whileFollowed } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, untilAborted } from "../../src/host/index.ts";
 import { type Compression, type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { binaryCodec, jsonPart, type Message, textCodec } from "../../src/link/internal.ts";
@@ -1432,4 +1432,84 @@ describe("follows at a relay (ERNDL-1242)", () => {
 		// Its fresh starts and bound echo this number: they still name the consumer's follows.
 		expect((await second.next("hold")).follows).toEqual({ members: [1, 2], n: 2 });
 	});
+});
+
+describe("the fence across a relay's re-hold (ERNDL-1242, Astra round 2)", () => {
+	forEachCodec(() =>
+		it("a start for the relay's later set opens an unchanged member's watch on the new upstream; an old one does not", async () => {
+			const Pair = remote("app.pair", {
+				version: 1,
+				params: {},
+				hostAddress: () => Session({ id: "S1" }),
+				state: { a: whileFollowed(int()), b: whileFollowed(int()) },
+			});
+			const workers: RawPeer[] = [];
+			const { tab, server } = await relayed({ resolve: rawWorkers(workers) });
+			const getting = tab.get(Pair, {}, context);
+			await transported();
+			const one = workers[0]!;
+			const first = await one.next("hold");
+			type Held = typeof first;
+			const bind = (peer: RawPeer, held: Held, follows?: number) =>
+				peer.send({
+					kind: "bound",
+					origin: held.origin,
+					holds: [
+						{
+							hold: held.hold,
+							granted: [],
+							members: [],
+							failed: [],
+							...(follows === undefined ? {} : { follows }),
+						},
+					],
+				});
+			const start = (peer: RawPeer, held: Held, n: number, member: number, value: number) =>
+				peer.send({
+					kind: "state",
+					origin: held.origin,
+					holds: [
+						{
+							hold: held.hold,
+							members: [{ member, ops: jsonPart([["r", value]]) }],
+							failed: [],
+							retired: [],
+							fresh: [{ member, n }],
+						},
+					],
+				});
+			bind(one, first);
+			const pair = await getting;
+			// a followed (#1), unfollowed (#2), followed again (#3); then b too (#4).
+			const cancelled = withCancel(context);
+			const abandoned = pair.a.watch(cancelled.context).catch(() => undefined);
+			expect((await one.next("follow")).n).toBe(1);
+			cancelled.cancel();
+			await abandoned;
+			expect((await one.next("follow")).n).toBe(2);
+			const a = pair.a.watch(context);
+			expect((await one.next("follow")).n).toBe(3);
+			const b = pair.b.watch(context);
+			expect((await one.next("follow")).n).toBe(4);
+			// The first follow's late start: not a's (it started with #3).
+			start(one, first, 1, 0, 10);
+			await transported();
+			expect(() => pair.a.value).toThrow("a followed member has a value only while something follows it");
+			one.close();
+			await transported();
+			const two = workers[1]!;
+			const second = await two.next("hold");
+			// The relay holds again with the consumer's latest set: its starts echo #4, later than a's #3.
+			expect(second.follows).toEqual({ members: [0, 1], n: 4 });
+			bind(two, second, 4);
+			start(two, second, 4, 0, 30);
+			start(two, second, 4, 1, 40);
+			try {
+				expect([(await a).value, (await b).value]).toEqual([30, 40]);
+			} finally {
+				await tab.close(context);
+				await server.close(context);
+			}
+		}),
+	);
 });

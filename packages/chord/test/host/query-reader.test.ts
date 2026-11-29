@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, bool, int, local, method, obj, queries, str, whileFollowed } from "../../src/contracts/index.ts";
-import type { ChordError } from "../../src/data/index.ts";
+import { ChordError } from "../../src/data/index.ts";
 import { createHost, defineFacet, type FacetHost, type HostError, type StoreSelf } from "../../src/host/index.ts";
 import type { Source } from "../../src/state/internal.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
@@ -833,6 +833,52 @@ describe("a reader's pause (ERNDL-1242)", () => {
 		expect(computes.arguments).toBe(before);
 		await counter.change("b", context);
 		expect((await counter.n.watch(context)).value).toBe(0);
+		await world.close();
+	});
+});
+
+describe("a reader's first read after activation (ERNDL-1242)", () => {
+	it("fails its member when a live provider's builder throws, whatever the error's code (by the path's state, D125)", async () => {
+		const Rows = defineTable("reader_rows", { version: 1, columns: { id: int() }, key: ["id"] });
+		const Provider = local("reader.provider", {
+			version: 1,
+			params: {},
+			members: { items: queries(obj({ id: int() }), { all: obj({}) }) },
+		});
+		const Counter = local("reader.followed", { version: 1, params: {}, members: { n: whileFollowed(int()) } });
+		const world = await followedWorld();
+		let builds = 0;
+		const probe = { throws: true };
+		await world.server.reload(
+			[
+				{
+					name: "@test/provider",
+					facet: defineFacet<TestPrincipal>((h) => {
+						h.serve(Provider, (_params, self) => ({
+							items: self.queries(
+								self.table(Rows),
+								{ map: (row) => ({ id: row.id }), reads: ["id"] },
+								{
+									all: (_args: Record<string, never>) => {
+										builds++;
+										// Chord's own code from plugin code: the path is live, so it is no gap.
+										if (probe.throws)
+											throw new ChordError({ code: "not_ready", message: "the builder's own not_ready" });
+										return query(Rows);
+									},
+								},
+							),
+						}));
+						h.serve(Counter, (_params, self) => ({ n: self.count(self.get(Provider, {}).items.all, {}) }));
+					}),
+				},
+			],
+			context,
+		);
+		await world.server.get(Provider, {}, context);
+		const counter = await world.server.get(Counter, {}, context);
+		await expect(counter.n.watch(context)).rejects.toThrow("the builder's own not_ready");
+		expect(builds).toBe(1);
 		await world.close();
 	});
 });

@@ -6,7 +6,14 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import type { JsonValue } from "../../src/json.ts";
-import { Batch, Derive, type FramedOwner, FramedSource, type Subscriber } from "../../src/state/internal.ts";
+import {
+	Batch,
+	Derive,
+	type FramedOwner,
+	FramedSource,
+	NONE_START,
+	type Subscriber,
+} from "../../src/state/internal.ts";
 import type { WatchCall } from "../../src/watch.ts";
 import { expectCollected } from "../support.ts";
 
@@ -378,7 +385,8 @@ describe("a framed source's demand (ERNDL-1242)", () => {
 describe("a framed source's availability (ERNDL-1242)", () => {
 	it("starts at none before its first value and once its reader paused, at its failure while failed", () => {
 		const { source, batch } = fed();
-		expect(source.start()).toMatchObject({ kind: "none" });
+		// The shared start: nothing is built to say it has none (the not_ready is built only where a read throws it).
+		expect(source.start()).toBe(NONE_START);
 		const error = new Error("first run failed");
 		batch.commit(() => source.fail(error), context);
 		expect(source.start()).toEqual({ kind: "failed", error, last: undefined });

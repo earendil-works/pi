@@ -14,6 +14,7 @@ import {
 	type Dependent,
 	type DeriveSource,
 	handedOut,
+	NONE_START,
 	notReady,
 	Source,
 	type Subscriber,
@@ -71,7 +72,7 @@ const NOTHING: unique symbol = Symbol("nothing");
 type Shown = JsonValue | typeof TOLD | typeof NOTHING;
 
 /** What `#keep` keeps of a followed member nothing follows: nothing (ERNDL-1242). */
-const NOTHING_KEPT: WatchStart = { kind: "none", error: undefined };
+const NOTHING_KEPT: WatchStart = NONE_START;
 
 /**
  * One member (or key) of one reference. Bound, it is a dependent of the instance's member (its own dependents are
@@ -196,7 +197,7 @@ export class ReferenceSource extends Source implements Dependent {
 	 */
 	start(): WatchStart {
 		const state = this.#state;
-		if (this.#asleep && state.kind !== "ended") return { kind: "none", error: this.#notFollowed() };
+		if (this.#asleep && state.kind !== "ended") return NONE_START;
 		switch (state.kind) {
 			case "bound":
 				return this.#startOf(state.source);
@@ -209,7 +210,7 @@ export class ReferenceSource extends Source implements Dependent {
 			case "unbound": {
 				// Its reference's own state says why: not live yet (none) or failed before its first value.
 				const error = this.#owner.none();
-				return notReady(error) ? { kind: "none", error } : { kind: "failed", error, last: undefined };
+				return notReady(error) ? NONE_START : { kind: "failed", error, last: undefined };
 			}
 			case "ended":
 				return { kind: "failed", error: state.error, last: undefined };
@@ -229,7 +230,8 @@ export class ReferenceSource extends Source implements Dependent {
 		let start: WatchStart;
 		try {
 			start = this.start();
-			if (start.kind === "none" || (start.kind === "failed" && start.last === undefined)) throw start.error;
+			if (start.kind === "none") throw this.unreadable();
+			if (start.kind === "failed" && start.last === undefined) throw start.error;
 			const value = start.kind === "value" ? start.value : start.last!;
 			watch = new Watch(value, () => this.unsubscribe(watch), this.batch.reportListener);
 			this.subscribe(watch);

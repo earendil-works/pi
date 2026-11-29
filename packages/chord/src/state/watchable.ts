@@ -32,12 +32,18 @@ export interface Subscriber {
 /**
  * What a new watch of a source starts at (design §11): its value, or, while it is failed, the failure and its last good
  * value (`undefined` when it never had one: a watch cannot start then, there is nothing to start at), or none (ERNDL-1242:
- * no value because nothing follows it, or it has not run yet; `error` is the `not_ready` a read throws then).
+ * no value because nothing follows it, or it has not run yet).
  */
 export type WatchStart =
 	| { readonly kind: "value"; readonly value: JsonValue }
 	| { readonly kind: "failed"; readonly error: unknown; readonly last: JsonValue | undefined }
-	| { readonly kind: "none"; readonly error: unknown };
+	| { readonly kind: "none" };
+
+/**
+ * No value to start at (a `WatchStart`), shared: nothing is built to say so; the `not_ready` a read throws is built
+ * only where it is thrown (`Source.unreadable`).
+ */
+export const NONE_START: WatchStart = { kind: "none" };
 
 /**
  * An error Chord hands to apps (a failure call, a report), its stack made text first: until then V8 keeps the frames'
@@ -127,7 +133,8 @@ export abstract class Source implements Watchable<JsonValue> {
 	openWatch(context: Context): Watch<JsonValue> {
 		this.batch.assertOutside("watch");
 		const start = this.start();
-		if (start.kind === "none" || (start.kind === "failed" && start.last === undefined)) throw start.error;
+		if (start.kind === "none") throw this.unreadable();
+		if (start.kind === "failed" && start.last === undefined) throw start.error;
 		const value = start.kind === "value" ? start.value : start.last!;
 		this.#watches ??= new Set();
 		const watches = this.#watches;
@@ -144,6 +151,20 @@ export abstract class Source implements Watchable<JsonValue> {
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
 		if (start.kind === "failed") watch.fail(start.error, context);
 		return watch;
+	}
+
+	/**
+	 * What a read of it throws while its start is `none` (the `not_ready` that says why), built only when asked: a
+	 * watch that cannot start throws it.
+	 */
+	unreadable(): unknown {
+		try {
+			void this.value;
+		} catch (error) {
+			return error;
+		}
+		// A source whose start is none has no value to read: never reached.
+		return undefined;
 	}
 
 	/** What a new watch starts at; a source that can fail and recover tells its failure (`WatchStart`). */

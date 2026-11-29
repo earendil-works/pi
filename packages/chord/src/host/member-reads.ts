@@ -1,10 +1,10 @@
 // What an attempt's state members read (ERNDL-1242): the graph from each member through the derives it reads and the
 // arguments of the readers it reads. Two rules walk it, once per attempt, right after its derives are attached:
-// - the list rule (decision 138): a plain state member may not reach a followed source: a `self.list` value of its
-//   own, or a followed member of a reference (`listOf`, `whileFollowed`). A plain member is followed by its object for
-//   as long as the object lives, so a list behind it would run for every holder, watched or not. Staging's recording
-//   `self` makes the same check on the handles it recorded (a reload whose new code breaks the rule keeps the plugin
-//   on its old code).
+// - the list rule (decision 138): a plain state member may not reach a list or a followed member: a `self.list` value
+//   of its own, or a followed member of a reference (`listOf`, `whileFollowed`). A plain member is followed by its
+//   object for as long as the object lives, so a list behind it would run for every holder, watched or not. Staging's
+//   recording `self` makes the same check on the handles it recorded (a reload whose new code breaks the rule keeps
+//   the plugin on its old code).
 // - which readers run only while followed: those the followed members read and no plain member does. Every other
 //   reader (one a plain member reads, or one only a method reads, through a derive's `value`) runs as long as its
 //   object lives, as before followed members.
@@ -15,9 +15,9 @@ import type { Reader } from "./query-reader.ts";
 import { ReferenceSource } from "./reference-source.ts";
 
 /**
- * What one node of an implementation's graph is to the walk: a followed source (`what` names it: a list, a reference's
- * followed member) or another node, with what it reads (`undefined` from `nodeOf` for a node that reads nothing the
- * walk follows).
+ * What one node of an implementation's graph is to the walk: a list or a followed member (`what` names it: a list, a
+ * reference's followed member) or another node, with what it reads (`undefined` from `nodeOf` for a node that reads
+ * nothing the walk follows).
  */
 export type ReadNode =
 	| { readonly kind: "followed"; readonly what: string; readonly sources: readonly unknown[] }
@@ -39,9 +39,8 @@ export function checkListRule(
 		if (followed.has(member)) continue;
 		const reached = walk(source, nodeOf, visited, pending);
 		if (reached !== undefined) {
-			throw new Error(
-				`state member "${member}" reaches ${reached}: a list or a followed member backs only a listOf (or whileFollowed) member`,
-			);
+			const rule = "a plain member may not read a list or a followed member (mark it listOf or whileFollowed)";
+			throw new Error(`state member "${member}" reaches ${reached}: ${rule}`);
 		}
 	}
 }
@@ -78,8 +77,8 @@ export function followedReads(
 
 /**
  * Walks from `source` through what each node reads, each node once (`visited`, shared across walks; `pending` the
- * walk's own stack, reused); what the first followed source it reaches that it had not visited is, `undefined` for
- * none.
+ * walk's own stack, reused); what the first list or followed member it reaches that it had not visited is,
+ * `undefined` for none.
  */
 function walk(
 	source: unknown,
@@ -101,7 +100,7 @@ function walk(
 }
 
 /**
- * What a node of an attempt is to the walk: a list or a reference's followed member (followed sources), a derive's
+ * What a node of an attempt is to the walk: a list or a reference's followed member (`followed` nodes), a derive's
  * sources, another reader's arguments' source (`readers`, by their sources); anything else (a document, a reference's
  * plain member) reads nothing it follows.
  */
