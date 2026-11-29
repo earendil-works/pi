@@ -940,7 +940,7 @@ class WorkersComponent implements Workers<HostKind> {
 	 * failures recorded before it cleared and the held ones recovered (`RouteHandle.recover`: a stopped address stays
 	 * suspended; listed once ready or failed, its start loading this rollout's set); the set shipped, in parallel, to
 	 * every other worker that does not run it, decided at each one's turn (listed only when shipped), a start another
-	 * rollout recovered once it forked (D150). `context`'s abort ends only this wait: the entries still waiting are
+	 * rollout recovered once it started (D150). `context`'s abort ends only this wait: the entries still waiting are
 	 * listed with its error.
 	 */
 	async #rollout(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
@@ -973,7 +973,8 @@ class WorkersComponent implements Workers<HostKind> {
 				continue;
 			}
 			// A start before its fork reads the newest set when it forks, unless a rollout recovered it: it loads that
-			// rollout's set, so this one ships after it, in rollout order (D150; the start timer bounds the wait, D151).
+			// rollout's set, so this one ships once it started, in rollout order (D150; the start timer bounds the wait,
+			// D151).
 			if (starting?.scripts === undefined) continue;
 			entries.push({ host, entry: this.#reloadForked(host, starting, scripts) });
 		}

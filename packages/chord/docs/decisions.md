@@ -4207,7 +4207,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   (also when the server drops it), so a retried address's entry keeps its start's own error. **A start a rollout
   recovers loads that rollout's set** (D150, after a review found a later rollout's set loaded by that start and
   reported as the earlier rollout's, the later one listing nothing and clearing its dirty mark): its entry reports that
-  load; a later rollout that finds it before its fork ships after it forked, decided from its start message, in
+  load; a later rollout that finds it before its fork ships once it started, decided from its start message, in
   rollout order, the wait bounded by the start timer (decision "One start timer covers the app's start hook"); any
   other start before its fork is not waited for, since it reads the newest set when it forks. The crossing of
   errors and reports is exported from `workers/child` (the same functions, not copies) for an app's own runner.

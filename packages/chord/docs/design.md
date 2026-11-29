@@ -3427,8 +3427,8 @@ draining old holder without polling).
   script its facet came from, as of its last settled load or reload (a plugin whose new code failed keeps its loaded
   digest, one never loaded has none, a reload aborted past its commit gives what the commit applied; a reload still
   pending shows the earlier set, decision "A worker says what it runs"); `workerMain` sends it with `ready`, `reloaded` and
-  `reload_failed`, so it is known also after a reload that threw. A worker's reload turn (after `ready` or its link's
-  loss, whichever comes first, and after its earlier reloads) ships the set unless the worker runs exactly it (the same
+  `reload_failed`, so it is known also after a reload that threw. A worker's reload turn (after its earlier reloads)
+  ships the set unless the worker runs exactly it (the same
   plugins at the same digests; a plugin whose build failed is never run, so its set ships every time): a set it runs
   only in part (a plugin that failed at its start or at a reload) ships again, a rollout back to an earlier set after a
   reload in part ships it, and a set it runs ships nothing and lists nothing. A rollout never waits for a starting
@@ -3438,7 +3438,7 @@ draining old holder without polling).
   loses its link before answering ends at the loss (`failed`, "its link is gone"), not at its exit, and a retried
   address's entry keeps its start's own error, also when the server dropped the link before `ready`. A start a rollout
   recovers loads that rollout's set, so its entry reports that load (D150); a later rollout that finds it before its
-  fork ships after it forked, decided from its start message, in rollout order (the start timer bounds the wait); any
+  fork ships once it started, decided from its start message, in rollout order (the start timer bounds the wait); any
   other start before its fork is not listed, since it reads the newest set when it forks.
 
 ### The app kit (`chord/app`; slice 13)
