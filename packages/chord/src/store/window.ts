@@ -4,7 +4,7 @@
 // through the end (no limit: every row a commit brought into the range is in), and `first` rows behind it per `more`
 // asked since. A commit follows its written rows instead of running: the query's own statement restricted to the rows
 // each written row pairs with, applied to the rows the window has as splices (`window-rows.ts`). A read of this kind
-// is registered as any other (`read.ts`), which hands its window's work to this class.
+// is registered as any other (`read.ts`); this class is its keeper.
 
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";

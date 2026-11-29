@@ -1,6 +1,7 @@
 // Reads (slice 14 §3.2, §3.3): one statement the store keeps current. A read is registered with the store under
-// every table it uses; a commit that writes one of them runs the skip test and, unless it skips, runs the read again
-// in its step. What a read does with its rows is its sink's business (a live query's rows, a list's window, a count).
+// every table it uses; a commit that writes one of them refreshes it in its step through its keeper: a range or a
+// count is skip-tested and, unless it skips, run again (`Ranged`); a list's window follows the written rows
+// (`window.ts`). What a read does with its rows is its sink's business (a live query's rows, a list's window, a count).
 
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor } from "../sqlite/index.ts";
