@@ -900,6 +900,38 @@ describe("the follower across stand-in harnesses (Opus, round 1 of the follower)
 
 	const marker = (value: unknown) => (value as { marker?: string } | null)?.marker;
 
+	// ERNDL-1289 round 1 (Astra M2): the first observation's view stayed in the follower while it waited for a next harness.
+	it("keeps no first view of a harness withdrawn while it attached, while it waits for the next", async () => {
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const detached = Promise.withResolvers<void>();
+		let withdrawn: WeakRef<object> | undefined;
+		control.give!(
+			fake(async () => {
+				entered.resolve();
+				await gate.promise;
+				const snapshot = view("withdrawn");
+				withdrawn = new WeakRef(snapshot);
+				return { value: snapshot, detach: () => detached.resolve() };
+			}),
+		);
+		const reading = t.root(
+			async (ctx) => withGranted(await ctx.get(Transcript, { session: SESSION }), "view")!.view.value,
+			context,
+			{ principal: OWNER },
+		);
+		await entered.promise;
+		// Withdrawn while it attaches: its observation resolves after, and is let go of; no harness is given yet.
+		control.give!(undefined);
+		gate.resolve();
+		await detached.promise;
+		await turn();
+		const goneWhileWaiting = await collected([withdrawn!]);
+		control.give!(fake(at("usable")));
+		assert.equal(marker(await reading), "usable");
+		assert.equal(goneWhileWaiting, true);
+	});
+
 	describe("a harness given while its observation attaches", () => {
 		it("shows the new harness's latest view when it changed while being attached", async () => {
 			await t.root(

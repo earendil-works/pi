@@ -163,25 +163,32 @@ async function followAcross(
 	};
 	try {
 		// The first harness observed while it is the one given: one replaced while it attached (it failed or not) is let
-		// go of, and the one given now is observed instead (Astra, round 2 of this change).
-		let first: Observed;
+		// go of, and the one given now is observed instead (Astra, round 2 of this change). Each attempt's view stays in
+		// its iteration: one let go of is not kept while the loop waits for the next harness (ERNDL-1289 round 1).
+		let firstValue: ConversationView;
 		for (;;) {
+			// Declared before the wait: the suspended function keeps a binding's last value until its declaration runs
+			// again, so one declared after it would keep the view let go of while the loop waits.
+			let observed: Observed;
 			const given = await until(harness, (value) => value !== undefined, context);
 			if (given === undefined) throw new Error("transcript: no harness");
 			followed = given;
 			try {
-				first = await observe(given);
+				observed = await observe(given);
 			} catch (error) {
 				if (harness.value === given) throw error;
 				followed = undefined;
 				continue;
 			}
-			observation = first.attached;
-			if (harness.value === given) break;
+			observation = observed.attached;
+			if (harness.value === given) {
+				firstValue = observed.value;
+				// Given before the attachment resolves: Chord applies them on its value (`FollowAttach`).
+				observed.attached.release();
+				break;
+			}
 			letGo();
 		}
-		// Given before the attachment resolves: Chord applies them on its value (`FollowAttach`).
-		first.attached.release();
 		// The watch calls one at a time, in the order the harnesses came.
 		watch.start(async (call) => {
 			const next = call.kind === "value" ? call.value : undefined;
@@ -209,7 +216,7 @@ async function followAcross(
 			observed.attached.release();
 		});
 		return {
-			value: first.value,
+			value: firstValue,
 			detach: () => {
 				detached = true;
 				letGo();
