@@ -1285,9 +1285,13 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 		});
 	});
 
-	it("holds nothing from a discovery that ends after the close (Astra 5, round 5)", async () => {
+	it("holds nothing from a discovery that ends after the close: a linked plugin's tree is not watched (Astra 5, round 5)", async () => {
 		const root = await realpath(await tempRoot());
-		const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+		// Linked from outside the root: a discovery that knows it watches its directory as a tree of its own.
+		const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", {
+			"web.ts": "export default 1;",
+		});
+		symlinkSync(dir, join(root, "p"), "dir");
 		const plugins = createPlugins(
 			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 			context,

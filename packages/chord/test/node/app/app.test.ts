@@ -791,11 +791,14 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 		const file = join(dir, "server.ts");
 		await writeFile(file, "v1");
 		const { app } = await testApp({ base: [file] });
+		// Its event marks nothing (as when it is not delivered yet): the apply's own sweep answers.
+		const mark = vi.spyOn(PluginWatcher.prototype, "mark").mockImplementation(() => {});
 		try {
 			await app.baseWatched;
 			writeFileSync(file, "v2");
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([file]);
 		} finally {
+			mark.mockRestore();
 			await app.close(context);
 		}
 	});
