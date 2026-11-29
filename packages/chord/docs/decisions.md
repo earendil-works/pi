@@ -3842,10 +3842,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   restart staying `loading`). The rule: a list is the query's rows from the start of its order through one end position,
   all of them while it has none; `moreAfter` is "it has an end". (D1) A list that shows everything takes a row that
   arrives behind it. (D2) No cap: every row one commit brings into the range is in that commit's frame; the commit reads
-  what it wrote. (D3, built with ERNDL-1242, not yet) A list nobody follows has no window; followed again it opens a
-  first page. (D4, with ERNDL-1242) The marker is ERNDL-1180's option C, named `whileFollowed(schema)` by decision 141;
-  a marked reader nobody follows does not run at activation. (D5, with ERNDL-1242) A UI binding keeps its watch while
-  its component is mounted, hidden or not. (D6) Built now: one window per list (`store/window.ts`) following each commit
+  what it wrote. (D3, built with ERNDL-1242) A list nobody follows has no window; followed again it opens a first
+  page. (D4, built with ERNDL-1242) The marker is ERNDL-1180's option C, named `whileFollowed(schema)` by decision 141
+  (`listOf(Row)` implies it); a reader only followed members read does not run at activation. (D5) A UI binding keeps
+  its watch while its component is mounted, hidden or not. (D6) Built now: one window per list (`store/window.ts`) following each commit
   by key (the query's statement restricted to what a written row pairs with; a write it cannot follow runs it through
   its end); other arguments open a first page; a restart with the same arguments, order and table opens through the kept
   end, exactly. Next, with ERNDL-1176: one window per target shared by readers' ends. Measured
@@ -4211,3 +4211,48 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - p3 domain points (decided per domain when p3 is designed): `SessionFiles {session}` (proposed), session delete,
   connection pools, config files with a single writer, file formats as versioned interfaces, the terminal host
   process as a revision artifact.
+
+## Followed members (ERNDL-1242, 2026-11-29; decisions 138, 141; the main session's D96 for the owner)
+
+- **The problem:** a list member and the reads behind it ran and crossed the link for every holder of a reference,
+  also for one that never looks at it (notes2's measurement for ERNDL-1180: an agent holding a notebook only to add
+  doubled the server's list runs, received 296 KB and grew a 1,049-row unread list over 1,000 notes).
+- **The marks:** `listOf(Row)` (a list member, `{ rows, moreAfter }`) and `whileFollowed(schema)` mark a state member
+  followed; both are classes like `grantable(...)`'s (schemas stay JSON Schema), allowed on state members of both kinds
+  and inside `grantable(...)`, refused elsewhere; the version lists them (`VersionData.followed`), the normal form's
+  node says `followed: true`. A member becoming followed or plain is an evolve edit (no new base: following has no
+  refusal per version, the provider reads the consumer's version from the hold). The list rule: a plain member reaches
+  no followed source, neither a `self.list` value nor a reference's followed member (checked at activation and at
+  staging, through derives and readers' arguments).
+- **Demand:** a follower count per JSON source, passed on through derives, reference members, readers' arguments and
+  admissions' decisions on 0↔1 only; in a version with followed members the object follows its plain members and the
+  readers (own queries included) no followed member alone reads (a reader only a method reads keeps running); readers
+  are armed after activation and resume or pause a microtask after their followers changed (a flip in one turn keeps
+  the read); a paused list drops its window, requests and kept end (a sealed attempt's list leaves the end to its
+  successor); a reader whose arguments read a followed member waits for their first value. `watch` on a source with no
+  value follows it until its first value or failure (`openWhenValued`).
+- **Nothing for objects without followed members (D134):** a version without followed members follows nothing and
+  arms no reader; decision 138's rule for references guarantees nothing of it reaches a followed source. Rejected:
+  paying the follows for every object (+2.7 µs and +0.8 KiB per hold and release in round 1's bench).
+- **Availability is part of a source's state (D135):** a start is a value, a failure or `none`; framed sources,
+  derives and reference members keep none / value / told apart, so a first failure reaches watchers waiting for a first
+  outcome and duplicates stay suppressed; a derive over a source with none is none; a reference member's followed
+  member getting or losing its value marks its derives; a reader's pause always vacates. Rejected: one `NO_VALUE` for
+  loading and a told failure (a first failure reached nobody).
+- **Object-level demand (D135):** an object counts its holders' follows per followed member (references, holds bound
+  or waiting) and the members an older holder's version has plain; whichever attempt runs follows exactly those, so a
+  restart keeps a following holder's rows until it moves and lets go when the last leaves (a read nothing follows is
+  not waited for). Rejected: a one-time carry released at `live()` (too early for a hold waiting for a slot, too late
+  for a follower that left) and releasing the carry per holder as it rebinds (still a copy of demand, not demand).
+- **The wire (`PROTOCOL_VERSION` 3):** `hold.follows { members, n }` and the control message `follow { members, n }`
+  (coalesced per hold a microtask after a change, sent only when the set differs) name the followed members a consumer
+  follows, as indexes into the version's sorted state members, numbered per hold; relays forward it and keep the
+  latest for a re-hold. A `state` entry's `fresh` lists the members whose encoder starts there with the number of the
+  set they were started for, a `bound` entry's `follows` the set applied before its snapshot; a consumer takes a start
+  or snapshot only for the set that started the member or a later one (D135; rejected: "accept the next `r`", which
+  desynchronizes Delta's per-member path interning and can show a stale `r`; ignoring the next fresh entry, not exact
+  since the cancelled follow may have produced none; implicit counting of `follow` messages, which a relay's re-hold on
+  a new link breaks).
+- **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
+  when something follows it, and then reads only while something does. Admission readers run for their decision's
+  life (a decision always runs).

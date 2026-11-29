@@ -1782,3 +1782,52 @@ The head's bench with the restart (`query-facade.ts <via> 1000 21`; the facades 
   (compiled code, the reload's records), not something per reader.
 - The direct per-read spread (89 to 110 µs) is again the measure's noise: facade and chain do that work and more.
 
+## Followed members (2026-11-29; ERNDL-1242)
+
+What a holder that never looks at a list costs, and what the follower counts cost every object. A: origin/main
+`4a5b4a0f0` (ERNDL-1177 landed; measured before ERNDL-1297 and ERNDL-1289 landed beside this item, which change
+neither the statements, rows and bytes counted nor the fields measured). B: rw-1242 (`listOf`/`whileFollowed`,
+demand, the `follow` message) on the same base. Same machine
+(slayer, Node 26.11.1), one `heavy.sh bench` run (bench CPUs 0-7), A and B alternating; the bench file is copied into
+A's checkout for its side.
+
+**The unread list** (`apps/p3/bench/notes-unread-list.ts`: one notebook, Ann watching her list and writing; a client
+admitted as session s1's worker holds it without reading `list` (`held`), watches it (`read`) or does not hold it
+(`none`); 50 seed notes, then 1,000 more; each mode its own process; two rounds agree exactly). Since ERNDL-1177 a list
+follows each write by keyed statements, so a list's cost per write shows as statements and rows read, not query runs
+(0 on both sides):
+
+| mode | statements A | statements B | rows read A | rows read B | bytes to the agent A | B | heap growth A | B | agent's rows A | B |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | 3,000 | 3,000 | 1,000 | 1,000 | 0 | 0 | 5.58 MiB | 5.58 MiB | none | none |
+| held | 4,000 | 3,000 | 2,000 | 1,000 | 294,914 | 0 | 10.57 MiB | 5.59 MiB | 1,050 | none |
+| read | 4,000 | 4,000 | 2,000 | 2,000 | 294,914 | 294,914 | 10.58 MiB | 10.36 MiB | 1,050 | 1,050 |
+
+A holder that never reads the list now costs what no holder costs: the agent's list is no read on the server (its
+1,000 keyed lookups and rows are gone; the 2,000 other statements are the writes), nothing crosses its link, and the
+process grows by Ann's share alone. Watched, it costs what it did (0.2 MiB less heap: the test harness's own watches
+now take their frames).
+
+**The heap per held object** (`test/bench/hold-heap.ts`, as in "Hold memory"): +0.03 to +0.12 KiB per object, the
+follower count of every source (8 B), the attempt's three fields, a reader's demand and arming, a hold's follows and
+fresh count, a remote object's follows.
+
+| Case | A | B |
+| --- | --- | --- |
+| a local object with a constant member, with its reference | 2.53 KiB | 2.56 KiB |
+| the same with one derive | 3.15 KiB | 3.18 KiB |
+| the same with a reference to a store | 3.77 KiB | 3.79 KiB |
+| the same with one live query of that store | 7.21 KiB | 7.33 KiB |
+| a remote object held over a link, no admission | 2.33 KiB (client 2.57) | 2.37 KiB (client 2.60) |
+| the same, a constant admission granting two names | 3.16 KiB (client 2.98) | 3.20 KiB (client 3.01) |
+| the same, its admission a derive over one reference | 6.77 KiB (client 2.98) | 6.84 KiB (client 3.01) |
+| three state members derived from its document | 5.32 KiB (client 3.03) | 5.43 KiB (client 3.08) |
+| a local object with one live query every object shares | 4.94 KiB | 5.06 KiB |
+
+**The hot paths** (`test/bench/hot-paths.ts`, 170 admitted objects over an in-memory link, 60 rounds; two runs per
+side): hold and release allocate 50.4 and 50.6 KiB per object (A 49.5, 49.9), a rebuild 32.8 and 33.2 KiB (A 33.3,
+33.4). Times in this run are noisy (the machine's load reached 23.8 of the 24 the bench refuses at; A's own two runs
+differ by 2.5 µs and 5 µs): hold and release 64.6 and 58.5 µs (A 53.4, 55.9), rebuild 38.5 and 27.2 µs (A 41.4, 36.5).
+An earlier run on a quieter machine, before two allocations were removed (a walk of every attempt's members without a
+list to reach, a generator per hold), measured hold and release at 38.5 µs on both B runs against 37.6 and 37.5 on A,
+and 2.9 to 3.1 KiB more allocated per object; the remaining +1 KiB per hold is the members' follower bookkeeping.
