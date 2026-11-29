@@ -130,8 +130,10 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
 - **`stop(address, ctx)`:** `RouteHandle.suspend`, then the stop: holders see `failed { waiting }` ("suspended") until
   their last release; a later hold starts it on demand; `retry` lifts it at once. A stop asked while a start runs is
   that start's (ERNDL-1293): the route refuses the link the start returns while the address is still suspended, and a
-  child that closes its link before it returned one is reaped after the grace (5 s, not the 60 s start timer); either
-  ends as the stop, no failure.
+  child that closes its link before it returned one is reaped after the grace (5 s, not the 60 s start timer; the
+  grace reads the stop when it ends, so a stop asked after the close counts too) while its start's rejection serves
+  nobody; either ends as the stop, no failure (no `worker_failed`, no `resolve_failed`). A `retry` during that start
+  lifts the stop with the suspension: its child ends as it ends (a failed start if it dies before its link).
 - **`close(ctx)`:** starts waiting in `start(address)` are aborted, the worker base's file removed, every child
   stopped, new starts reject `released/closed`; the host's close (the route's context) closes it too, and no exit
   after that is a failure.

@@ -364,21 +364,22 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   called once at its handshake with the incarnation of the host at the other end, before anything else that host sent is
   handled: the workers component records it); it runs at most once at a time per address, later holds wait for it, and
   `context` is aborted only when the host closes (a link it returns later is refused). A `resolve` whose holds were all
-  released meanwhile finishes and its link is kept. A link returned while the address is still suspended is refused too
-  (ERNDL-1293): the route calls `refused()`, then closes the link (neither may throw, nor the link's close listener), so
-  the starter stops that worker as a stop; the holders, if the address is still suspended after the close, wait `failed
-  { waiting }` "suspended". A suspension lifted before the resolve completes (a `retry`, the last holder's release)
-  takes the link; `refused` is never called for a taken link. A route has no timer (slice 10 R2): a rejection
+  released meanwhile finishes and its link is kept. A `resolve` that completes while the address is still suspended
+  serves nobody (ERNDL-1293): a link is refused (the route calls `refused()`, then closes the link; neither may throw,
+  nor the link's close listener), so the starter stops that worker as a stop; a rejection is not reported and is no
+  failure of the address; the holders, if the address is still suspended afterwards, wait `failed { waiting }`
+  "suspended". A suspension lifted before the resolve completes (a `retry`, the last holder's release) takes its outcome
+  as usual; `refused` is never called for a taken link. A route has no timer (slice 10 R2): a rejection
   (`resolve_failed`), a link closed already, or a link closing before its handshake fails the address's holders `failed
   { waiting }` with that error (they stay on its path: its next link binds them); the address resolves again only for a
   new hold, on `retry`, or once after a link that completed its handshake dropped while held. It returns a
   `RouteHandle`: `retry(address)` ends the address's failure and suspension and resolves it now if held;
-  `recover(address)` ends only its failure and resolves it now if held and not suspended (a rollout keeps a stopped
-  address stopped); `suspend(address)` resolves nothing for it while it has holders (they fail `waiting`, "<key>:
-  suspended", once its link is gone), forgotten with its last holder. A `resolve` returns the link before the worker
-  loaded (the worker connects first): waiting for its `load` could deadlock. Chord closes a route link itself only at
-  `host.close`, on the heartbeat and on a protocol error. When this host holds over a route link it sends whom each hold
-  acts for (the table in `remote/`): a guest's handler that `ctx.get`s a worker type reaches the worker as the guest.
+  `recover(address)` is `retry` except that a suspended address is left as it is (a rollout keeps a stopped address
+  stopped); `suspend(address)` resolves nothing for it while it has holders (they fail `waiting`, "<key>: suspended",
+  once its link is gone), forgotten with its last holder. A `resolve` returns the link before the worker loaded (the
+  worker connects first): waiting for its `load` could deadlock. Chord closes a route link itself only at `host.close`,
+  on the heartbeat and on a protocol error. When this host holds over a route link it sends whom each hold acts for (the
+  table in `remote/`): a guest's handler that `ctx.get`s a worker type reaches the worker as the guest.
 - `host.close(ctx)`: aborts every route's `resolve`, closes its links first, children, routes, then the parent (no
   `gone` goes out), ends every remote reference (`released/closed`, parked calls rejected with it), every request
   still unbound (waiting for the publication or a provider) and every waiting `host.registry` (`released/closed`, at

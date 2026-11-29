@@ -446,6 +446,34 @@ forEachCodec(() => {
 			await server.close(context);
 		});
 
+		// ERNDL-1293 round 1 (Opus M1, Fable M1): a start that failed while a stop waited was reported `resolve_failed` and
+		// recorded as the address's failure.
+		it("a rejection that completes while its address is still suspended served nobody: not reported, the holders wait suspended until retry", async () => {
+			const gate = Promise.withResolvers<void>();
+			let attempts = 0;
+			const { server, route, errors } = await relayed({
+				resolve: async (_address, made) => {
+					if (attempts++ > 0) return made();
+					await gate.promise;
+					throw new Error("the worker died before its link");
+				},
+			});
+			const notes = server.hold(PlacedNotes, { session: "S1" }, context);
+			await transported();
+			route.suspend(Session({ id: "S1" }));
+			gate.resolve();
+			await transported();
+			expect(errors.server).toEqual([]);
+			expect(notes.state.value).toMatchObject({
+				kind: "failed",
+				cause: { kind: "waiting", error: { code: "unavailable", message: "session|S1: suspended" } },
+			});
+			route.retry(Session({ id: "S1" }));
+			await transported();
+			expect(notes.state.value).toEqual({ kind: "live" });
+			await server.close(context);
+		});
+
 		it("a suspension lifted while the resolve runs takes its link: a retry, or the last holder's release and a new hold (one resolve, its link serves the new holder)", async () => {
 			const gate = Promise.withResolvers<void>();
 			const seen: string[] = [];
@@ -512,8 +540,7 @@ forEachCodec(() => {
 				cause: { kind: "waiting", error: { message: "session|S1: suspended" } },
 			});
 			expect(resolves).toEqual(["session|S1"]);
-			// A failure while suspended (a retry's resolve that rejects, then a new suspension): recover clears it, the
-			// suspension stays.
+			// A failed address suspended since: recover leaves it as it is, retry lifts both.
 			fail = true;
 			route.retry(Session({ id: "S1" }));
 			await transported();
@@ -814,29 +841,41 @@ describe("resolve spans (slice 9)", () => {
 	});
 
 	// ERNDL-1293: a refused link is a stop, not a failure.
-	it("marks a resolve whose link the route refused `refused`, not an error: its address still suspended, or the host closing", async () => {
+	it("marks a resolve the route refused `refused`, not an error: a link or a rejection while its address is still suspended (the rejection's message kept), a link once the host closes", async () => {
 		const telemetry = new InMemoryTelemetryContext();
-		const gates = { S1: Promise.withResolvers<void>(), S2: Promise.withResolvers<void>() };
+		const gates = {
+			S1: Promise.withResolvers<void>(),
+			S2: Promise.withResolvers<void>(),
+			S3: Promise.withResolvers<void>(),
+		};
 		const { server, route } = await relayed({
 			telemetry: { server: telemetry },
 			resolve: async (address, made) => {
-				await gates[address.params.id as "S1" | "S2"].promise;
+				const id = address.params.id as "S1" | "S2" | "S3";
+				await gates[id].promise;
+				if (id === "S3") throw new Error("no worker");
 				return made();
 			},
 		});
-		server.hold(PlacedNotes, { session: "S1" }, context);
-		server.hold(PlacedNotes, { session: "S2" }, context);
+		for (const session of ["S1", "S2", "S3"]) server.hold(PlacedNotes, { session }, context);
 		await transported();
 		route.suspend(Session({ id: "S1" }));
+		route.suspend(Session({ id: "S3" }));
 		gates.S1.resolve();
+		gates.S3.resolve();
 		await transported();
 		await server.close(context);
 		gates.S2.resolve();
 		await transported();
 		const resolves = telemetry.getSpans().filter(({ name }) => name === "chord.resolve");
-		expect(resolves.map(({ attributes, status }) => [attributes.address, attributes.outcome, status])).toEqual([
-			["session|S1", "refused", { status: "ok" }],
-			["session|S2", "refused", { status: "ok" }],
+		expect(
+			resolves
+				.map(({ attributes, status }) => [attributes.address, attributes.outcome, attributes.error, status])
+				.sort(),
+		).toEqual([
+			["session|S1", "refused", undefined, { status: "ok" }],
+			["session|S2", "refused", undefined, { status: "ok" }],
+			["session|S3", "refused", "no worker", { status: "ok" }],
 		]);
 	});
 });

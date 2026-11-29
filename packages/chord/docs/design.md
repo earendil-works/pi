@@ -337,16 +337,20 @@ host.route(Session, {
   link. The returned principal is stamped on that link; `trusted` and `codec` as for `accept`. Its `context` is
   aborted only when the host closes; a link it returns after that is refused. A `resolve` whose holds were all
   released meanwhile finishes and its link is kept (a worker start that produced a link finishes even if its first
-  requester left). **A link returned while its address is still suspended is refused** (decision "A link returned
-  while its address is still suspended is refused", ERNDL-1293): a stop asked while a worker starts suspends the
-  address, and the link that start returns serves nobody. Refusing is: `refused()`, when the result has one, then the
-  link closed; the holders, if the address is still suspended after that close (its close listener may `retry`, or
-  release the last holder, which forgets the suspension), wait `failed { waiting }` "suspended". `refused` is how the
-  starter learns it, so it stops that worker as a stop, not a crash (a close alone is no sign: the heartbeat closes
-  links too, and a wrap adapting the link may close it otherwise); it is never called for a link the route takes,
-  and neither it nor the link's close listener may throw. "Still suspended" is at the moment the `resolve` completes:
-  a suspension ended meanwhile (a `retry`, the last holder's release) takes the link as usual. The `chord.resolve`
-  span of a refused link ends `refused` (no error). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
+  requester left). **A `resolve` that completes while its address is still suspended serves nobody** (decision "A
+  resolve that completes while its address is still suspended serves nobody", ERNDL-1293): a stop asked while a
+  worker starts suspends the address, and that start's outcome, a link or a rejection, is the stop's. A link is
+  refused: `refused()`, when the result has one, then the link closed; the holders, if the address is still suspended
+  after that close (its close listener may `retry`, or release the last holder, which forgets the suspension), wait
+  `failed { waiting }` "suspended". `refused` is how the starter learns it, so it stops that worker as a stop, not a
+  crash (a close alone is no sign: the heartbeat closes links too, and a wrap adapting the link may close it
+  otherwise); it is never called for a link the route takes, and neither it nor the link's close listener may throw.
+  A rejection (the started worker died before it returned its link) is no failure of the route: not reported
+  (`resolve_failed`), not kept as the address's failure; the holders wait suspended. A starter whose start failed
+  for a reason of its own reports that itself (the workers component's `worker_failed`). "Still suspended" is at the
+  moment the `resolve` completes: a suspension ended meanwhile (a `retry`, the last holder's release) takes the link,
+  or fails the holders with the rejection, as usual. The `chord.resolve` span of either ends `refused` (no error
+  status; a rejection's message in its `error` attribute). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
   `opened(incarnation)`, when returned, is called once at the link's handshake with the incarnation of the host at
   the other end (its calls' `ctx.incarnation`), before anything else that host sent is handled and before this host
   sends on the link (the workers component records it in its state, §23); never for a link that closes before its
@@ -357,10 +361,11 @@ host.route(Session, {
   joining a held remote object on such an address, §7, counts as one), on
   `RouteHandle.retry(address)`, or once after the address's link dropped while holds exist (a drop of a healthy link
   recovers at once; whether a crashed worker comes back is the `resolve`'s answer). `RouteHandle.suspend(address)`
-  (R1) stops resolving an address (its holders stay `loading`) until `retry`; a reference made meanwhile holds on its
-  own and fails `unavailable` (it joins no held object, §7). `RouteHandle.recover(address)` clears the address's
-  failure and resolves it now if it is held, unlinked and not suspended: unlike `retry` it never ends a suspension
-  (a rollout clearing failures keeps a stopped address stopped). A network route that wants to reconnect
+  (R1) stops resolving an address while it has holders, until `retry` or its last holder: they wait `failed {
+  waiting }` "suspended" once its link is gone (a `resolve` running meanwhile serves nobody, above); a reference made
+  meanwhile holds on its own and fails `unavailable` (it joins no held object, §7). `RouteHandle.recover(address)` is
+  `retry`, except that a suspended address is left as it is: a failed address resolves again now if held, a
+  suspended one stays suspended (a rollout clearing failures keeps a stopped address stopped). A network route that wants to reconnect
   keeps its own policy in its `resolve`. The workers component answers a failed address's `resolve` with its stored
   failure at once: workers never restart by themselves (§23).
 - **A route's admission** (slice 14, `slice-14.md` §2.3; `host/route-admission.ts`): with `admit`, the route asks
@@ -3192,8 +3197,11 @@ draining old holder without polling).
   the held ones (Q2); a rollout recovers (`RouteHandle.recover`), so an address stopped after it failed stays stopped
   until `retry`. `stop` suspends the address while it has holders (R1, Q3). **A stop asked while a start runs is
   that start's stop** (ERNDL-1293): the route refuses the link that start returns while the address is still
-  suspended, and a child that loses its link before it returned one is reaped after the grace; either ends as the
-  stop (no failure, no `worker_failed`), never as a failed start. A running worker's lost link (killed
+  suspended, and a child that loses its link before it returned one (also before the stop was asked: the grace
+  decides when it ends) is reaped after the grace and its start's rejection served nobody; either ends as the stop
+  (no failure, no `worker_failed`, no `resolve_failed`), never as a failed start. A `retry` during that start lifts
+  the stop with the suspension: its child then ends as it ends (a failed start if it dies before its link; the stop
+  queued behind the start still runs). A running worker's lost link (killed
   after a 5 s grace) is a stop its holders start a new worker after (`worker_link_lost`); a second within a minute of
   the last recovery fails the address (`worker lost its link`; decision "A lost worker link is recovered from").
 - **A worker's exit** (decision "A worker's exit is published after its link's work ended", 2026-11-15): when a

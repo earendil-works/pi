@@ -5,6 +5,7 @@ import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { afterEach } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { remote, str } from "../../../src/contracts/index.ts";
@@ -86,6 +87,8 @@ export async function fleet(
 		readonly store?: Store;
 		/** Called with each error of the component as it is reported (also collected in `errors`). */
 		readonly onError?: (error: WorkersError) => void;
+		/** The server host's telemetry (its spans: the route's resolves among them). */
+		readonly telemetry?: TelemetryContext;
 	} = {},
 ): Promise<Fleet> {
 	const root = await mkdtemp(join(tmpdir(), "chord-workers-"));
@@ -107,6 +110,7 @@ export async function fleet(
 		onError: (error) => hostErrors.push(error),
 		...(options.heartbeat === undefined ? {} : { heartbeat: options.heartbeat }),
 		...(options.store === undefined ? {} : { store: options.store }),
+		...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
 	});
 	const workers = createWorkers(
 		server,

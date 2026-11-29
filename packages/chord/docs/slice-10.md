@@ -244,8 +244,9 @@ channel component (D6); telemetry spans for requests (slice 9).
   the route's holders `failed { waiting }` with its error (they stay on the address's path, Q1) and resolves nothing
   more; the route resolves again only for a new hold, on `retry`, or once after a link that had completed its handshake
   dropped while holds exist; a suspended address resolves nothing while it has holders and forgets the suspension with
-  the last one (since ERNDL-1293 also: a link its `resolve` returns while it is still suspended is refused, `refused()`
-  then the close; `RouteHandle.recover` clears a failure without ending a suspension).
+  the last one (since ERNDL-1293 also: a `resolve` that completes while it is still suspended serves nobody, its link
+  refused, `refused()` then the close, its rejection no failure; `RouteHandle.recover` is `retry` except that a
+  suspended address is left as it is).
 - `host.root(fn, ctx, { principal: undefined })` runs anonymous (`ctx.principal` undefined); only an omitted
   `principal` takes the host's (a public-API change of `RootOptions`: `"principal" in options`).
 - Origins only from relays (decision, 2026-10-31, security audit): `origin` is read only on parent and route links;

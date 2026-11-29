@@ -2,8 +2,8 @@
 // makes the link of one address, at most once at a time. No timer (slice 10 R2): an address resolves for a new hold,
 // on `RouteHandle.retry`, or once after its link dropped while held; a rejected `resolve` (or a link closed before its
 // handshake) fails its holders `failed { waiting }` until then, and a suspended address resolves nothing while held:
-// a link its `resolve` returns while the address is still suspended (or once the host closes) is refused, `refused`
-// told before the close.
+// a `resolve` that completes while the address is still suspended (or once the host closes) serves nobody, its link
+// refused (`refused` told before the close), its rejection no failure.
 // Each `resolve` is a `chord.resolve` root span linked to the hold that started it (slice 9). A route with an
 // admission (slice 14 §2.3, `route-admission.ts`) resolves an address only for holds its decisions allow.
 
@@ -15,7 +15,7 @@ import { ChordError, forbidden, type Principal } from "../data/index.ts";
 import { asChordError, checkAddress, invalid } from "../data/internal.ts";
 import type { Codec, Link, PartLimits } from "../link/index.ts";
 import { type HostLink, Path, type PathEvent, type Upstream } from "../remote/internal.ts";
-import { capped, OpenSpan, spanFailed, untraced } from "../telemetry.ts";
+import { capped, OpenSpan, spanFailed, spanMessage, untraced } from "../telemetry.ts";
 import type { Watchable } from "../watch.ts";
 import type { Admission, AdmitSelf } from "./admission.ts";
 import type { AnyHost } from "./host.ts";
@@ -34,7 +34,8 @@ export type RouteOptions<P extends Principal, K extends KindShape> = {
 	 * host's first call runs; never for a link that closes before its handshake. It must not throw. `refused` is called
 	 * when the route does not take the link, right before it closes it: the address is still suspended when this
 	 * resolve completes (`RouteHandle.suspend`, not lifted since), or this host is closing; never for a link it takes.
-	 * It must not throw, and neither may the link's close listener.
+	 * It must not throw, and neither may the link's close listener. A rejection that completes while the address is
+	 * still suspended served nobody either: it is not reported (`resolve_failed`) and is no failure of the address.
 	 */
 	resolve(
 		address: Address<K>,
@@ -75,17 +76,20 @@ export type RouteHandle<K extends KindShape> = {
 	 */
 	retry(address: Address<K>): void;
 	/**
-	 * Clears `address`'s failure and resolves it now if it has holders, no link and no suspension: unlike `retry`, it
-	 * never ends a suspension (a rollout clearing failures keeps a stopped address stopped).
+	 * `retry`, except that a suspended address is left as it is: a failed one resolves again now if held, a suspended
+	 * one stays suspended (a rollout clearing failures keeps a stopped address stopped).
 	 */
 	recover(address: Address<K>): void;
 	/**
 	 * Resolves nothing for `address` while it has holders: they wait `failed { waiting }` ("suspended") once its link is
-	 * gone, and a link a `resolve` running meanwhile returns is refused (closed, its `refused` told) unless the
-	 * suspension ended first; the suspension ends with its last holder or `retry`.
+	 * gone, and a `resolve` running meanwhile serves nobody unless the suspension ended first (its link is refused,
+	 * closed with its `refused` told; its rejection is no failure); the suspension ends with its last holder or `retry`.
 	 */
 	suspend(address: Address<K>): void;
 };
+
+/** What a `resolve` gives back: the link and how to take it. */
+type Resolved = Awaited<ReturnType<RouteOptions<Principal, KindShape>["resolve"]>>;
 
 /**
  * One address of a route: its path, whether its `resolve` runs (and its span, when recorded), why it fails its holders,
@@ -175,12 +179,9 @@ export class Route {
 		this.#resolveIfHeld(routed);
 	}
 
-	/** `RouteHandle.recover`: the address's failure ends; it resolves now if held, unlinked and not suspended. */
+	/** `RouteHandle.recover`: `retry`, except that a suspended address is left as it is. */
 	recover(key: string): void {
-		const routed = this.#addresses.get(key);
-		if (routed === undefined) return;
-		routed.failure = undefined;
-		if (!routed.suspended) this.#resolveIfHeld(routed);
+		if (this.#addresses.get(key)?.suspended !== true) this.retry(key);
 	}
 
 	/** `RouteHandle.suspend`: a held address resolves nothing until `retry` or its last holder; unheld, nothing is kept. */
@@ -260,8 +261,7 @@ export class Route {
 
 	/**
 	 * Runs `resolve` once for the address, in a `chord.resolve` root span linked to `trigger` (the span of the hold that
-	 * started it, which links back). A rejection, or a link closed already, fails its holders with the error until the
-	 * next resolve; a link returned after the host closed, or while the address is still suspended, is refused.
+	 * started it, which links back), then hands its outcome on: `#rejected` or `#completed`.
 	 */
 	async #resolve(routed: Routed, trigger?: TelemetrySpan): Promise<void> {
 		const key = routed.address.key;
@@ -279,23 +279,52 @@ export class Route {
 		}
 		routed.resolving = true;
 		routed.span = span?.span;
-		let resolved: Awaited<ReturnType<RouteOptions<Principal, KindShape>["resolve"]>>;
+		let resolved: Resolved;
 		try {
 			const context = span === undefined ? this.#context : withTelemetry(span.span, this.#context);
 			resolved = await this.#options.resolve(routed.address, context);
 		} catch (error) {
 			routed.resolving = false;
 			routed.span = undefined;
-			resolveEnded(span, error);
-			if (this.#host.closing) return;
-			this.#host.report({ kind: "resolve_failed", address: key, error });
-			this.#settle(routed, asChordError(error, key));
+			this.#rejected(routed, error, span);
 			return;
 		}
 		routed.resolving = false;
 		routed.span = undefined;
+		this.#completed(routed, resolved, span);
+	}
+
+	/**
+	 * A rejected resolve. Once the host closes, nothing follows. While its address is still suspended it served nobody
+	 * (a stop asked while it ran): it is no failure of the route, its span ends `refused` with the error, and its holders
+	 * wait suspended; a starter reports a failure of its own itself. Otherwise it is reported (`resolve_failed`) and
+	 * fails the holders with its error until the next resolve.
+	 */
+	#rejected(routed: Routed, error: unknown, span: OpenSpan<"chord.resolve"> | undefined): void {
+		if (this.#host.closing) {
+			resolveEnded(span, { kind: "failed", error });
+			return;
+		}
+		if (routed.suspended) {
+			resolveEnded(span, { kind: "refused", error });
+			routed.path.unreachable(suspended(routed));
+			return;
+		}
+		resolveEnded(span, { kind: "failed", error });
+		this.#host.report({ kind: "resolve_failed", address: routed.address.key, error });
+		this.#settle(routed, asChordError(error, routed.address.key));
+	}
+
+	/**
+	 * A resolve that returned a link. Once the host closes, or while its address is still suspended, the link serves
+	 * nobody: refused (`refused`, then closed). Otherwise it is taken; one closed already fails the holders.
+	 */
+	#completed(routed: Routed, resolved: Resolved, span: OpenSpan<"chord.resolve"> | undefined): void {
+		const key = routed.address.key;
 		if (this.#host.closing || routed.suspended) {
-			refuse(resolved, span);
+			resolveEnded(span, { kind: "refused" });
+			resolved.refused?.();
+			resolved.link.close();
 			// The link's close listener may have lifted the suspension (a `retry` resolving again) or released the last
 			// holder, which forgets this record and its suspension: only a record still suspended has holders to tell.
 			if (routed.suspended && !this.#host.closing) routed.path.unreachable(suspended(routed));
@@ -305,11 +334,11 @@ export class Route {
 		const link = this.#host.routeLink(made, options, this.#context, opened);
 		if (!link.open) {
 			const error = new ChordError({ code: "unavailable", message: `${key}: the link closed before its handshake` });
-			resolveEnded(span, error);
+			resolveEnded(span, { kind: "failed", error });
 			this.#settle(routed, error);
 			return;
 		}
-		resolveEnded(span, undefined);
+		resolveEnded(span, { kind: "linked" });
 		routed.failure = undefined;
 		// A peer that greeted first had its `hello` handled while the link was made, before it was registered here.
 		this.#links.set(link, { routed, greeted: link.greeted });
@@ -317,8 +346,8 @@ export class Route {
 	}
 
 	/**
-	 * A resolve failed with `error`: its holders fail `failed { waiting }` with it (they stay on its path for its next
-	 * link), or the address goes when nobody holds it any more.
+	 * A resolve failed with `error` (its address not suspended): its holders fail `failed { waiting }` with it (they stay
+	 * on its path for its next link), or the address goes when nobody holds it any more.
 	 */
 	#settle(routed: Routed, error: ChordError): void {
 		if (!routed.path.held) {
@@ -326,28 +355,26 @@ export class Route {
 			return;
 		}
 		routed.failure = error;
-		routed.path.unreachable(routed.suspended ? suspended(routed) : error);
+		routed.path.unreachable(error);
 	}
 }
 
-/** A link the route does not take: its `refused` told, then the link closed; the resolve's span ends `refused`. */
-function refuse(
-	resolved: { readonly link: Link; readonly refused?: () => void },
-	span: OpenSpan<"chord.resolve"> | undefined,
-): void {
-	if (span !== undefined) {
-		span.span.setAttributes({ outcome: "refused" });
-		span.end();
-	}
-	resolved.refused?.();
-	resolved.link.close();
-}
+/**
+ * How a resolve ended, for its span: its link taken, refused (a link or a rejection that served nobody; no error
+ * status), or failed.
+ */
+type ResolveEnd =
+	| { readonly kind: "linked" }
+	| { readonly kind: "refused"; readonly error?: unknown }
+	| { readonly kind: "failed"; readonly error: unknown };
 
-/** A resolve's span ends: `linked`, or `failed` with `error`. */
-function resolveEnded(span: OpenSpan<"chord.resolve"> | undefined, error: unknown): void {
+/** A resolve's span ends with `end` as its outcome: a failure with error status, a refused rejection's error kept. */
+function resolveEnded(span: OpenSpan<"chord.resolve"> | undefined, end: ResolveEnd): void {
 	if (span === undefined) return;
-	if (error !== undefined) spanFailed(span.span, "resolve_failed", error);
-	span.span.setAttributes({ outcome: error === undefined ? "linked" : "failed" });
+	if (end.kind === "failed") spanFailed(span.span, "resolve_failed", end.error);
+	else if (end.kind === "refused" && end.error !== undefined)
+		span.span.setAttributes({ error: spanMessage(end.error) });
+	span.span.setAttributes({ outcome: end.kind });
 	span.end();
 }
 

@@ -13,6 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { withAbortSignal } from "../../../src/context/index.ts";
 import { arr, local, method, obj, str } from "../../../src/contracts/index.ts";
@@ -47,6 +48,48 @@ const stateOf = (state: unknown, id: string) =>
 	(state as Record<string, { status: string; pid?: number; incarnation?: string; error?: { message: string } }>)[
 		`session|${id}`
 	];
+
+/**
+ * A worker `start` whose first call tells `entered`, waits until `open()` and starts its child with `first`; later starts
+ * are plain.
+ */
+function gatedStart(first: WorkerBehaviour = {}) {
+	const entered = Promise.withResolvers<void>();
+	const gate = Promise.withResolvers<void>();
+	let gated = true;
+	const start = async (): Promise<WorkerBehaviour> => {
+		if (!gated) return {};
+		gated = false;
+		entered.resolve();
+		await gate.promise;
+		return first;
+	};
+	return { start, entered: entered.promise, open: () => gate.resolve() };
+}
+
+/** The outcomes of the server's `chord.resolve` spans, in the order they ended. */
+function resolveOutcomes(telemetry: InMemoryTelemetryContext): unknown[] {
+	return telemetry
+		.getSpans()
+		.filter(({ name }) => name === "chord.resolve")
+		.map(({ attributes }) => attributes.outcome);
+}
+
+/** Holds the timers of `ms` (the test fires one with `held()`); the others run. `restore` ends it. */
+function holdTimer(ms: number) {
+	const original = globalThis.setTimeout;
+	let held: (() => void) | undefined;
+	const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+		fn: () => void,
+		delay?: number,
+		...args: unknown[]
+	) => {
+		if (delay !== ms) return original(fn, delay, ...args);
+		held = fn;
+		return original(() => {}, 60_000);
+	}) as typeof setTimeout);
+	return { held: () => held, restore: () => spy.mockRestore() };
+}
 
 /** The server's journal of its workers' reports. */
 const Journal = local("test.journal", {
@@ -477,26 +520,16 @@ describe("stop", () => {
 	// ERNDL-1293: the route refuses the link a start returns while its address is still suspended; that close was taken
 	// for a lost link of a starting child, a failed start.
 	it("a stop asked before the start forked: the link the route refuses is that stop, no failure; retry starts it again", async () => {
-		const entered = Promise.withResolvers<void>();
-		const gate = Promise.withResolvers<void>();
-		let gated = true;
-		const { server, workers, errors, starts } = await fleet({
-			start: async () => {
-				if (gated) {
-					gated = false;
-					entered.resolve();
-					await gate.promise;
-				}
-				return {};
-			},
-		});
+		const telemetry = new InMemoryTelemetryContext();
+		const gated = gatedStart();
+		const { server, workers, errors, hostErrors, starts } = await fleet({ start: gated.start, telemetry });
 		const notes = server.hold(Notes, { id: "S1" }, context);
-		await entered.promise;
+		await gated.entered;
 		const stopping = workers.stop(Session({ id: "S1" }), context);
-		gate.resolve();
+		gated.open();
 		await stopping;
 		await until(() => stateOf(workers.state.value, "S1") === undefined);
-		expect(errors).toEqual([]);
+		expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
 		expect(notes.state.value).toMatchObject({
 			kind: "failed",
 			cause: { kind: "waiting", error: { message: "session|S1: suspended" } },
@@ -504,50 +537,106 @@ describe("stop", () => {
 		await workers.retry(Session({ id: "S1" }), context);
 		await until(() => notes.state.value.kind === "live");
 		expect(starts).toEqual(["session|S1", "session|S1"]);
+		expect(resolveOutcomes(telemetry)).toEqual(["refused", "linked"]);
 		notes.release();
 	});
 
 	it("a stop asked after the start forked, before it returned its link: the refused link is that stop, no failure", async () => {
-		const { server, workers, errors, behaviours } = await fleet();
-		behaviours.set("S1", { connectMs: 300 });
+		const telemetry = new InMemoryTelemetryContext();
+		const { server, workers, errors, hostErrors, behaviours } = await fleet({ telemetry });
+		// Two seconds between the fork and the link: the stop lands in them.
+		behaviours.set("S1", { connectMs: 2_000 });
 		const notes = server.hold(Notes, { id: "S1" }, context);
 		await until(() => stateOf(workers.state.value, "S1")?.status === "starting");
 		await workers.stop(Session({ id: "S1" }), context);
 		await until(() => stateOf(workers.state.value, "S1") === undefined);
-		expect(errors).toEqual([]);
+		expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
 		expect(notes.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
 		notes.release();
 	});
 
-	it("a child that drops its link before started while a stop waits on its start is reaped by the grace, as that stop", async () => {
-		const entered = Promise.withResolvers<void>();
-		const gate = Promise.withResolvers<void>();
-		let gated = true;
-		const { server, workers, errors } = await fleet({
-			start: async () => {
-				const behaviour: WorkerBehaviour = gated ? { disconnectBeforeConnect: true } : {};
-				if (gated) {
-					gated = false;
-					entered.resolve();
-					await gate.promise;
-				}
-				return behaviour;
-			},
-		});
+	// ERNDL-1293 round 1 (Opus M1, Fable M1): the start's rejection was reported `resolve_failed` and failed the span.
+	it("a child that drops its link, or exits, before started while a stop waits on its start ends as that stop: reaped by the grace, no failure anywhere", async () => {
+		for (const behaviour of [{ disconnectBeforeConnect: true }, { exit: 0 }] satisfies WorkerBehaviour[]) {
+			const telemetry = new InMemoryTelemetryContext();
+			const gated = gatedStart(behaviour);
+			const { server, workers, errors, hostErrors } = await fleet({ start: gated.start, telemetry });
+			const notes = server.hold(Notes, { id: "S1" }, context);
+			await gated.entered;
+			const stopping = workers.stop(Session({ id: "S1" }), context);
+			gated.open();
+			const started = Date.now();
+			await stopping;
+			// The grace (5 s), not the start timer (60 s).
+			expect(Date.now() - started).toBeLessThan(15_000);
+			await until(() => stateOf(workers.state.value, "S1") === undefined);
+			expect([errors, hostErrors, resolveOutcomes(telemetry)]).toEqual([[], [], ["refused"]]);
+			expect(notes.state.value).toMatchObject({ cause: { error: { message: "session|S1: suspended" } } });
+			await workers.retry(Session({ id: "S1" }), context);
+			await until(() => notes.state.value.kind === "live");
+			notes.release();
+		}
+	}, 45_000);
+
+	// ERNDL-1293 round 1 (Astra M1): the grace took the cause it captured when it was armed, before the stop.
+	it("a stop asked after a starting child dropped its link, before its grace ends, is that stop", async () => {
+		const { server, workers, errors, behaviours } = await fleet();
+		behaviours.set("S1", { disconnectBeforeConnect: true });
+		const grace = holdTimer(5_000);
+		try {
+			const notes = server.hold(Notes, { id: "S1" }, context);
+			await until(() => grace.held() !== undefined);
+			expect(stateOf(workers.state.value, "S1")?.status).toBe("starting");
+			const stopping = workers.stop(Session({ id: "S1" }), context);
+			grace.held()!();
+			await stopping;
+			await until(() => stateOf(workers.state.value, "S1") === undefined);
+			expect(errors).toEqual([]);
+			notes.release();
+		} finally {
+			grace.restore();
+		}
+	}, 20_000);
+
+	// ERNDL-1293 round 1 (Opus 1b): a retry lifted the suspension but not the stop, so a child that then died before its
+	// link was a clean stop for the workers while the route failed its holder.
+	it("a retry during the start lifts its stop: a child that then drops its link before started is a failed start, the same everywhere", async () => {
+		const gated = gatedStart({ disconnectBeforeConnect: true });
+		const { server, workers, errors, hostErrors } = await fleet({ start: gated.start });
 		const notes = server.hold(Notes, { id: "S1" }, context);
-		await entered.promise;
+		await gated.entered;
 		const stopping = workers.stop(Session({ id: "S1" }), context);
-		gate.resolve();
-		const started = Date.now();
-		await stopping;
-		// The grace (5 s), not the start timer (60 s).
-		expect(Date.now() - started).toBeLessThan(15_000);
-		await until(() => stateOf(workers.state.value, "S1") === undefined);
-		expect(errors).toEqual([]);
 		await workers.retry(Session({ id: "S1" }), context);
-		await until(() => notes.state.value.kind === "live");
+		gated.open();
+		await stopping;
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed", 15_000);
+		expect(stateOf(workers.state.value, "S1")?.error?.message).toBe("worker failed to start");
+		expect(errors.map(({ kind }) => kind)).toContain("worker_failed");
+		await until(() => notes.state.value.kind === "failed");
+		expect(notes.state.value).toMatchObject({ cause: { error: { message: "worker failed to start" } } });
+		expect(hostErrors.map(({ kind }) => kind)).toEqual(["resolve_failed"]);
 		notes.release();
 	}, 30_000);
+
+	// ERNDL-1293 round 1 (Astra, should 1): the stop marks the start under way, never the address's previous child.
+	it("a stop while a replacement waits for the previous child's exit leaves that child's own exit a crash", async () => {
+		const { server, workers, starts, errors, behaviours } = await fleet();
+		behaviours.set("S1", { disconnectAndBlock: true });
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		// The child closed its channel and blocks, alive: the route queued its replacement behind its exit.
+		await until(() => notes.state.value.kind !== "live");
+		const previous = stateOf(workers.state.value, "S1");
+		expect(previous?.status).toBe("running");
+		behaviours.delete("S1");
+		const stopping = workers.stop(Session({ id: "S1" }), context);
+		// Its exit before its grace ends: nobody asked it to stop.
+		process.kill(previous!.pid!, "SIGKILL");
+		await stopping;
+		expect(errors.map(({ kind }) => kind)).toEqual(["worker_exited", "worker_failed"]);
+		expect(starts).toEqual(["session|S1"]);
+		expect(stateOf(workers.state.value, "S1")?.status).toBe("failed");
+		notes.release();
+	}, 25_000);
 
 	it("runs the worker's closers in reverse order at its stop", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "chord-workers-log-"));
