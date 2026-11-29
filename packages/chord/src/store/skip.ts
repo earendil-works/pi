@@ -6,7 +6,7 @@
 import type { Context } from "../context/index.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
 import { chordMetrics } from "../telemetry.ts";
-import type { KeptRows, Read } from "./read.ts";
+import type { KeptRows, Ranged } from "./read.ts";
 import { identity, type Use } from "./read-plan.ts";
 import type { Step } from "./step.ts";
 
@@ -37,7 +37,7 @@ const PROBES_PER_READ = 8;
  * Whether `changes` (the writes of one step, already applied) leave `read`'s result as it is: every change is
  * skipped for every use of its table by the read. A read without a result (loading, failed) is never skipped.
  */
-export async function skips(read: Read, changes: readonly Change[], step: Step, context: Context): Promise<boolean> {
+export async function skips(read: Ranged, changes: readonly Change[], step: Step, context: Context): Promise<boolean> {
 	const latest = read.latest(step.executor);
 	if (latest === undefined) return false;
 	const result = latest.kind === "rows" ? latest : undefined;
@@ -53,7 +53,7 @@ export async function skips(read: Read, changes: readonly Change[], step: Step, 
 
 /** One change against one use of its table (the table of slice 14 §3.3, row by row). */
 async function skipped(
-	read: Read,
+	read: Ranged,
 	use: Use,
 	change: Change,
 	result: KeptRows | undefined,
@@ -95,7 +95,7 @@ function assigns(change: Change, columns: ReadonlySet<string>): boolean {
 
 /** The probe: whether, after the step's writes, a row with `values` in `columns` is in the read's range. */
 async function probe(
-	read: Read,
+	read: Ranged,
 	columns: readonly string[],
 	values: readonly SqliteValue[],
 	result: KeptRows,

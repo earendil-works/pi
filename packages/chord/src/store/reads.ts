@@ -10,7 +10,7 @@ import type { Query } from "./query.ts";
 import type { Read, ReadRun } from "./read.ts";
 import { ReadIndex } from "./read-index.ts";
 import type { Bindings, Bound } from "./read-plan.ts";
-import { type Change, type KeyedChange, skips } from "./skip.ts";
+import type { Change, KeyedChange } from "./skip.ts";
 import type { StagedWrite, Step } from "./step.ts";
 import type { StoreWrite } from "./writes.ts";
 
@@ -271,13 +271,8 @@ export class ReadRefresh {
 		for (const [read, changes] of chosen) {
 			// Held: a table it reads is being created or migrated; it runs once when the table is ready.
 			if (read.plan.uses.some((use) => this.#reads.isHeld(use.table))) continue;
-			// A window follows the written rows: it reads the rows they pair with, not its range (`window.ts`).
-			const run =
-				read.what.kind === "window"
-					? await read.follow(changes, step, this.#context)
-					: (await skips(read, changes, step, this.#context))
-						? undefined
-						: await read.run(step, this.#context);
+			// Skip-tested, or a window's follow of the written rows (`window.ts`); a window that changed nothing counts too.
+			const run = await read.refresh(changes, step, this.#context);
 			if (run === undefined) {
 				metrics.counter("chord.query.skips").add(1);
 				continue;

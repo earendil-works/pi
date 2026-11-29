@@ -28,7 +28,7 @@ import {
 	ThingHarnessParts,
 } from "../contract.worker.ts";
 import type { ThingKind } from "../kind.ts";
-import { type Telemetry, type World, world } from "./world.ts";
+import { type Recording, type World, world } from "./world.ts";
 
 /** A person's principal. */
 export type Person = Extract<P3Principal, { kind: "person" }>;
@@ -103,7 +103,7 @@ export async function kindServer<C extends Contract>(
 	Kind: ThingKind<C>,
 	context: Context,
 	beside: readonly PluginFacet<P3Principal>[] = [],
-	recording: Telemetry = "recorded",
+	recording: Recording = "recorded",
 ): Promise<KindServer<C>> {
 	const w = await world(context, [...beside, { name: plugin.name, facet: plugin.server }], undefined, recording);
 	const { host } = w;

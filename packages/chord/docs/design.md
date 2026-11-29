@@ -1658,7 +1658,8 @@ Spec `host-keyed/spec.md` §2 to §5.
   serializes them and keeps activations' load phases out while one is exclusive; the operation holds the lines of
   every live owner (of host-keyed documents of the kind, of tables with a host column of it, of the archive's and
   stored records), reads what they hold of the address inside its commit step (documents through the step, live
-  queries re-run) and adopts it all in one `host.batch.commit` after `COMMIT`, as an ordinary commit (W1). The commit
+  queries re-run: chosen in the step, after its writes, so a read opened while the commit waited in the queue runs
+  too) and adopts it all in one `host.batch.commit` after `COMMIT`, as an ordinary commit (W1). The commit
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
@@ -1740,65 +1741,81 @@ plan test.
 **Lists** (slice 14, `slice-14.md` §4; decision "A list is its query's rows through one end", ERNDL-1177):
 `self.list(name, [[namedQuery, args]], { first })` returns `{ value, more }`: `value` is a `Watchable` of `{ rows,
 moreAfter }` (a state member), `more(ctx)` a method's body. A list is **the query's rows from the start of its order
-through one end** (a position: the order columns' values), or all of them while it has none; `moreAfter` is "it has
-an end" (true may be stale: the `more` that loads nothing turns it false; false never is). After every commit the
-value is exactly those rows as the commit left them, one frame per commit that changed it. So a loaded row leaves only
-when it left the query (deleted, no longer matching, its joined row gone), moved behind the end, or the arguments
-changed; never because rows arrived, never by a count, never for one frame and back. (Coming with ERNDL-1180: a list
-nobody follows has no window, so its rows also go then; until it lands, a list runs while its object lives.) A list that shows everything takes every row that arrives, in front, between or behind; every row a commit
-brings into the range is in that commit's frame (no cap: what a commit reads follows what it wrote).
+through one end** (a position: the order columns' values), or all of them while it has none; `moreAfter` is "it has an
+end" (true may be stale: the `more` that loads nothing turns it false; false never is). After every commit the value is
+exactly those rows as the commit left them, one frame per commit that changed it. So a loaded row leaves only when it
+left the query (deleted, no longer matching, its joined row gone), moved behind the end, or the arguments changed; never
+because rows arrived, never by a count, never for one frame and back. (Coming with ERNDL-1242, ERNDL-1180's option C: a
+list nobody follows has no window, so its rows also go then; until it lands, a list runs while its object lives.) A list
+that shows everything takes every row that arrives, in front, between or behind; every row a commit brings into the
+range is in that commit's frame (no cap: what a commit reads follows what it wrote).
 - **The end** is set by the first run (with more than `first` rows: the `first`-th row's position; else none) and by
   `more` (the next `first` rows behind it, the end moved to the last of them, or gone when none follows); deleting or
   moving the row it was taken from changes nothing.
 - **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
   query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
-  with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, at most 9 rows, no order), applied to
-  the rows the window has as splices; nothing for a delete or an update of no used column outside the window,
-  nothing for a row of another bucket. A write that names no row (`updateWhere`, `deleteWhere`, host data), a pairing
-  that is not keyed or not stable, or too many written or paired rows run the window through its end instead (all
-  its rows, no limit). A key written twice in a transaction is asked once: the database says what the writes left.
-  Cost per written row: one keyed statement returning its paired rows, never the list's length except the fallbacks;
-  a step asks about at most `max(8, rows / 8)` written rows before it runs the window instead.
-- **Only the changed rows are touched (D61, ERNDL-1177)** (`store/window-rows.ts`): the window keeps its rows in the
-  query's order, by key, and by the value each pairs with in another table. The rows a written row changes are found by
-  key (the rows of its key, or that pair with it), their places by a binary search in the order, and the change is a
-  list of splices (at a place: the rows taken out, the rows put in). The splices alone change the adopted rows' maps,
-  the keys the commit index files the window by (the keys put in are filed; a key taken out is unfiled with the group's
-  view of the keys it touched, once the group is adopted), the list's decoded rows (only the rows put in are decoded)
-  and its frame: the splices' ops, `["p", ["rows"], at, removed, rows]`, and a row replaced where it stands as the diff
-  of that row at `["rows", i]` (none when it decodes to the same row); no whole-value diff. A run (a first page, a
-  restore, a fallback) reads whole and the list decodes and diffs whole. A `more`'s load appends its rows as one splice.
-  **The one O(n) term (D70):** per list and committed batch the run's row array and the value's rows array are each one
-  flat copy of the new array (never per row: one copy whatever the splices). The value is a JSON array its readers keep
-  (immutable by convention: a watch's `before`, a reader holding the old value); removing the copy would change the
-  list's value type, an API change. Measured (`test/bench/list-heap.ts`, `benchmarks.md` "Lists through one end"): 3 to
-  4.5 µs per 1,000 loaded rows per list and commit (one list: 63 µs a message at 10,000 loaded rows, 34 µs at 50; 35
-  lists of 10,000: 1.7 ms). In a commit group a later step reads the window as the group's earlier steps left it: their
-  changes laid over the rows before the group, kept with the group's backend transaction, so the adopted rows change
-  only when a run is adopted (in commit order), a rolled-back group's changes are dropped with it, and a refused step's
-  run is released at once.
+  with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, no order), applied to the rows the
+  window has as splices; nothing for a delete or an update of no used column outside the window, nothing for a row of
+  another bucket. A key written twice in a transaction is asked once: the database says what the writes left. Cost
+  per written row: one keyed statement returning its paired rows, never the list's length. A write that names no row
+  (`updateWhere`, `deleteWhere`, host data), a pairing that is not keyed or not stable, a written row that pairs with
+  more than 8 rows (the statement reads at most 9, `PAIRED_ROWS`), or more written rows in one step than
+  `max(8, rows / 8)` run the window through its end instead (all its rows, no limit). These two numbers are no caps
+  (past them the window is read whole, as correct): they are where following stops paying. A keyed statement costs
+  about what 3 to 6 rows of a run cost in the store (2.0 µs against 0.36 to 0.59 µs a row, measured with the limit in
+  the text, ERNDL-1177 round 7), and a run of a list also decodes and diffs every row it has; so a step follows up to
+  an eighth of the window's rows, and a written row that pairs with many (a partner row many rows join) is no keyed
+  change of a few rows.
+- **Only the changed rows are touched (D61, ERNDL-1177)** (`store/window-rows.ts`):
+  - **Rows and splices.** The window keeps its rows in the query's order, by key, and by the value each pairs with in
+    another table. The rows a written row changes are found by key (the rows of its key, or that pair with it), their
+    places by a binary search in the order, and the change is a list of splices (at a place: the rows taken out, the
+    rows put in). A run (a first page, a restore, a fallback) reads whole, and the list decodes and diffs it whole; a
+    `more`'s load appends its rows as one splice.
+  - **What the splices change.** The adopted rows' maps (by key, at adoption); the keys the commit index files the
+    window by (the keys put in are filed; the keys an adopted splice took out are unfiled unless a view still kept,
+    the group's not adopted yet, has them; a group's own view of the keys it touched goes when the group is adopted or
+    dropped); the list's decoded rows (only the rows put in are decoded; the rows taken out leave them); and the
+    list's frame: within a splice, a row put in where the row of its key went out is replaced where it stands and sent
+    as that row's diff at `["rows", i]` (nothing when it decodes to the same row), and the other rows taken out and
+    put in are splices, `["p", ["rows"], at, removed, rows]`. No whole-value diff.
+  - **The one O(n) term (D70).** Per list and committed batch the run's row array and the value's rows array are each
+    one flat copy of the new array (never per row: one copy whatever the splices). The value is a JSON array its
+    readers keep (immutable by convention: a watch's `before`, a reader holding the old value); removing the copy would
+    change the list's value type, an API change. Measured (`test/bench/list-heap.ts`, `benchmarks.md` "Lists through
+    one end"): 3 to 4.5 µs per 1,000 loaded rows per list and commit (one list: 63 µs a message at 10,000 loaded rows,
+    34 µs at 50; 35 lists of 10,000: 1.7 ms).
+  - **Commit groups.** A later step of a group reads the window as the group's earlier steps left it: their changes
+    laid over the rows before the group, kept with the group's backend transaction, so the adopted rows change only
+    when a run is adopted (in commit order), a rolled-back group's changes are dropped with it, and a refused step's
+    run is released at once.
+  - **What a list keeps.** Its value, and while it has a window, the rows the value was made from: a list that failed
+    or switched lets go of the window it was made from (its rows, their decoding, its provider's query) and keeps its
+    last value alone.
 - **`more`** asks the window for `first` rows behind its end; the request lives above the read's registration and the
-  window it was asked of (a binding that changes, a table that is held while a migration runs: the next window is
-  opened with it). A `more`'s load runs in the store's commit queue, between commits (`ChordStore.inLine`): after
-  every commit queued before it was adopted, so it extends rows that are the database's and no commit comes between
-  its read and its adoption (it waits as a commit does, also behind an export that holds the queue). It reads only the
-  rows behind the end and one witness, appended to the rows the window has; a commit queued before it that takes the
-  request leaves it nothing to read. A window's first load (a first page, a restore through a kept end) extends
-  nothing and runs outside the queue, as other reads do: until it has a result, every commit over the window's tables
-  runs the window, and that run's adoption drops a load that read before it. `more` resolves once the list shows the
-  rows it asked for (or switched to other arguments or ended). A request belongs to the read it was asked of
+  window it was asked of (a binding that changes, a table that is held while a migration runs: the next window is opened
+  with it). A `more`'s load runs in the store's commit queue, between commits (`ChordStore.inLine`): after every commit
+  queued before it was adopted, so it extends rows that are the database's and no commit comes between its read and its
+  adoption (it waits as a commit does, also behind an export that holds the queue). It reads only the rows behind the
+  end and one witness, appended to the rows the window has; a commit queued before it that takes the request leaves it
+  nothing to read. A window's first load (a first page, a restore through a kept end) extends nothing and runs outside
+  the queue, as other reads do: until it has a result, every commit over the window's tables runs the window, and that
+  run's adoption drops a load that read before it. `more` resolves once the list shows the rows it asked for (or
+  switched to other arguments or ended). A request is asked of the window the list reads (or is about to) when `more` is
+  called, not when an earlier call's load is done: two calls on A are A's, whatever the list reads by then; the window's
+  loads run one at a time, a load taking every request asked so far. A request belongs to the read it was asked of
   (`host/list-requests.ts`): a new window of the same read (a binding that changed, a provider restarted with the same
   query and order) takes it over and its first run reads a first page and a page per such request, a window of another
-  read drops it, and one asked while the provider restarts (no successor bound) is the successor's, whatever it reads.
-  A request asked of a window that shows everything is taken when it shows its rows (nothing to load: no turn in the
+  read drops it, and one asked while the provider restarts (no successor bound) is the successor's, whatever it reads. A
+  request asked of a window that shows everything is taken when it shows its rows (nothing to load: no turn in the
   queue). When the list fails while a call waits (a failed run, a row the mapping cannot read, a new target's failed
   first run, arguments the provider refuses), the call rejects with the failure and its request stays: the run that
   heals the list takes it, and a `more` after a rejected one loads both pages. A call on a failed list that has an end
   asks too (rejecting only if the list is still failed when its page would be shown); one on a failed list without an
-  end rejects at once and asks nothing. The end the object keeps and the requests served by it are one checkpoint,
-  taken once the list shows the rows (a page whose rows cannot be mapped moves neither). A `more`'s load and the
-  commits queued after it keep their order: a turn in line starts a new commit group. A window's loads end with it,
-  also when its provider retires (its query's close): a load that fails late is aborted, no failure of the store.
+  end rejects at once and asks nothing. The end the object keeps and the requests served by it are one checkpoint, taken
+  once the list shows the rows (a page whose rows cannot be mapped moves neither). A `more`'s load and the commits
+  queued after it keep their order: a turn in line starts a new commit group. A window's loads end with it, also when
+  its provider retires (its query's close): a load that fails late is aborted, no failure of the store.
 - **Arguments and restarts:** other arguments (canonical JSON) or another order open a first page; the holder sees the
   old value until it ran, then one frame. The object keeps each list's end by its name across its attempts
   (`ChordObject.listMemory`, with the table, order and arguments it is a position of): a restart of the list's object,

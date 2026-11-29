@@ -616,14 +616,14 @@ describe("a list against its model", () => {
 					probe.frames = false;
 					const [read] = [...(w.store.reads.on("app.club:team-rows") ?? [])];
 					if (read === undefined) throw new Error(`no window at ${label}`);
-					const follow = read.follow.bind(read);
-					read.follow = async () => {
-						read.follow = follow;
+					const follow = read.refresh.bind(read);
+					read.refresh = async () => {
+						read.refresh = follow;
 						return { kind: "failed", error: new Error("a failed run") };
 					};
 					await sessionsTx(1 + r.int(2));
 					await settle();
-					read.follow = follow;
+					read.refresh = follow;
 					if (typeof w.value() !== "string") w.fail("failed-run.shown", label, "the list did not fail");
 					// The healing commit, checked as any.
 					probe.label = `${label} (healed)`;
@@ -701,9 +701,9 @@ describe("the bugs found so far", () => {
 		await settle();
 		expect(shownOf(w)).toEqual(["s6 s5 s4 s3", true]);
 		const [read] = [...(w.store.reads.on("app.club:team-rows") ?? [])];
-		const follow = read!.follow.bind(read);
-		read!.follow = async () => {
-			read!.follow = follow;
+		const follow = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = follow;
 			return { kind: "failed", error: new Error("a failed step") };
 		};
 		const frames: unknown[] = [];

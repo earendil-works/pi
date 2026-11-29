@@ -107,11 +107,13 @@ export abstract class FramedSource extends Source {
 		const state = this.#state;
 		if (state.kind === "detached") return;
 		this.#failing = false;
-		const listed = this.#framed !== undefined;
-		const follows = state.kind === "value" && (!listed || this.#ops !== undefined);
+		const changedInBatch = this.#framed !== undefined;
+		const allSaidOps = state.kind === "value" && (!changedInBatch || this.#ops !== undefined);
 		this.#change({ kind: "value", value });
-		if (this.#framed === undefined || !follows) this.#ops = undefined;
-		else this.#ops = listed ? [...this.#ops!, ...ops] : [...ops];
+		if (this.#framed === undefined || !allSaidOps) this.#ops = undefined;
+		// Its own list from the batch's first change on: the later ones push onto it.
+		else if (changedInBatch) this.#ops!.push(...ops);
+		else this.#ops = [...ops];
 	}
 
 	/** Fails with `error`, inside a batch, keeping its last good value for a watch opened meanwhile. */

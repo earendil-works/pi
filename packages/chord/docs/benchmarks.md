@@ -1583,3 +1583,10 @@ one read after 10,000 touches (A: 26 pages).
 The keyed lookup has its limit in the statement's text (`PAIRED_ROWS`) and no `ORDER BY`: with a bound `LIMIT ?`
 SQLite ran the same lookup on slice-14's sidebar conditions in 11 µs instead of 0.9 µs (a probe measured 0.032 ms
 before the change).
+
+**The follow's two thresholds** (round 7, `heavy.sh bench`, load 1.97): a written row that pairs with more than 8 rows,
+or more written rows in one step than `max(8, rows / 8)`, run the window instead of following it. Measured on a store
+of 5,000 rows (one session's, by time), through the store's guarded read: the keyed lookup (`ReadPlan.paired`, limit in
+the text) 2.0 µs; a run through the end 29.6 µs for 50 rows (0.59 µs a row) and 355 µs for 1,000 (0.36 µs a row). So a
+lookup costs what 3 to 6 rows of a run cost, before the list decodes and diffs a run's every row: following up to an
+eighth of the window's rows stays below a run.

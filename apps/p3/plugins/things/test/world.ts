@@ -77,7 +77,7 @@ export type World = {
  * How a test host records telemetry: every measurement in memory (counted work), or not at all (a bench's memory and
  * timing passes: the recorder keeps one record per counter add).
  */
-export type Telemetry = "recorded" | "none";
+export type Recording = "recorded" | "none";
 
 /**
  * A host at `Server()` with the things plugin, the base's runtime (`RUNTIME`, unless `more` brings one), the test kind
@@ -88,7 +88,7 @@ export async function world(
 	context: Context,
 	more: readonly PluginFacet<P3Principal>[] = [],
 	at?: string,
-	recording: Telemetry = "recorded",
+	recording: Recording = "recorded",
 ): Promise<World> {
 	const dir = await mkdtemp(join(tmpdir(), "p3-things-"));
 	const path = at ?? join(dir, "store.sqlite");

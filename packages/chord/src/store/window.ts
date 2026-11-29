@@ -6,9 +6,10 @@
 // each written row pairs with, applied to the rows the window has as splices (`window-rows.ts`). A read of this kind
 // is registered as any other (`read.ts`), which hands its window's work to this class.
 
+import type { Context } from "../context/index.ts";
 import type { SqliteExecutor, SqliteValue } from "../sqlite/index.ts";
-import type { ChordMetrics } from "../telemetry.ts";
-import type { ReadExecutor } from "./read.ts";
+import { type ChordMetrics, chordMetrics } from "../telemetry.ts";
+import type { Keeper, KeptFiling, ReadExecutor, ReadRun } from "./read.ts";
 import type { KeyView } from "./read-index.ts";
 import {
 	type Bounds,
@@ -26,6 +27,7 @@ import type { Step } from "./step.ts";
 import {
 	GroupRows,
 	identities,
+	NO_ROWS,
 	spliced,
 	splicesOf,
 	WindowRows,
@@ -70,15 +72,22 @@ export type WindowRun = {
 /** What a window's read runs to: a window run, or the failure of one. */
 export type WindowOutcome = WindowRun | { readonly kind: "failed"; readonly error: unknown };
 
-/** Who files a window by its keys (its read, for the commit index): told when its views or their keys change. */
-export type WindowFiling = {
-	/** The key views (`Window.kept`) changed: filed again by them. */
-	refile(): void;
-	/** Keys entered a view it keeps: filed now. */
-	keysEntered(keys: readonly unknown[]): void;
-	/** Keys left its adopted rows: unfiled unless a view it keeps (a group's not adopted yet) still has them. */
-	keysLeft(keys: readonly unknown[]): void;
-};
+/**
+ * What a step's follow of the window gives: its rows changed by splices, nothing changed, or that it must run (a
+ * change it cannot follow, no rows to follow from, more asked than taken).
+ */
+type Followed =
+	| {
+			readonly kind: "spliced";
+			readonly base: readonly StoredRead[];
+			readonly state: WindowState;
+			readonly splices: readonly WindowSplice[];
+	  }
+	| { readonly kind: "unchanged" }
+	| { readonly kind: "run" };
+
+const UNCHANGED: Followed = { kind: "unchanged" };
+const RUN: Followed = { kind: "run" };
 
 /**
  * A step's run not adopted yet, with the backend transaction it ran in (another transaction's is a rolled-back
@@ -98,10 +107,11 @@ type Tentative = {
  * changed) takes its predecessor's requests and place: a `more` asked before is not lost, a failed run after it heals
  * at its end.
  */
-export class Window {
+export class Window implements Keeper {
+	readonly kind = "window";
 	readonly #plan: ReadPlan;
 	readonly #what: WindowKind;
-	readonly #filing: WindowFiling;
+	readonly #filing: KeptFiling;
 	/** Its `more` requests so far: a run takes the ones the run before it had not. */
 	#mores: number;
 	/** Where its last good adopted run left it: a failed run moves no end and takes no `more`. */
@@ -110,7 +120,7 @@ export class Window {
 	#rows: WindowRows | undefined;
 	#tentative: Tentative | undefined;
 
-	constructor(plan: ReadPlan, what: WindowKind, filing: WindowFiling, previous?: Window) {
+	constructor(plan: ReadPlan, what: WindowKind, filing: KeptFiling, previous?: Window) {
 		this.#plan = plan;
 		this.#what = what;
 		this.#filing = filing;
@@ -151,7 +161,8 @@ export class Window {
 		if (tentative === undefined) return [rows.byKey];
 		const { view } = tentative;
 		if (view === undefined) return undefined;
-		if (view instanceof WindowRows) return view === rows ? [rows.byKey] : [rows.byKey, view.byKey];
+		// A whole run's rows are its own (a tentative's rows are never the adopted ones).
+		if (view.kind === "rows") return [rows.byKey, view.byKey];
 		return view.base === rows ? [rows.byKey, view.changed] : [rows.byKey, view.base.byKey, view.changed];
 	}
 
@@ -184,26 +195,42 @@ export class Window {
 	/**
 	 * Its run after a step's `changes`, from the window as the step finds it (its group's run in the step's transaction,
 	 * else its adopted rows): the written rows read again by key, as splices; `undefined` when no change can have
-	 * changed it; `"run"` when it must run (a change it cannot follow, no rows to follow from, more asked than taken).
+	 * changed it; `run()` (its read's run in the step) when it must run. Never throws.
 	 */
-	async follow(changes: readonly Change[], step: Step, metrics: ChordMetrics): Promise<WindowRun | "run" | undefined> {
+	async refresh(
+		changes: readonly Change[],
+		step: Step,
+		context: Context,
+		run: () => Promise<ReadRun>,
+	): Promise<ReadRun | undefined> {
+		let followed: Followed;
+		try {
+			followed = await this.#follow(changes, step, chordMetrics(context.telemetry.metrics));
+		} catch (error) {
+			return { kind: "failed", error };
+		}
+		if (followed.kind === "run") return run();
+		if (followed.kind === "unchanged") return undefined;
+		const { base, state, splices } = followed;
+		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
+		return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
+	}
+
+	/** The follow of a step's `changes`: splices of the window as the step finds it, or what keeps it from following. */
+	async #follow(changes: readonly Change[], step: Step, metrics: ChordMetrics): Promise<Followed> {
 		this.#dropStale(step.executor);
 		const tentative = this.#tentative;
 		const view = tentative === undefined ? this.#rows : tentative.view;
 		const state = tentative === undefined ? this.#stood : tentative.stood;
 		// Asked for more than it took: it runs (a window without an end has nothing behind it to load).
-		if (view === undefined || state === undefined || (state.end !== undefined && state.mores < this.#mores)) {
-			return "run";
-		}
-		const splices = await followWindow(this.#plan, changes, view, state, step, metrics);
-		if (splices === "run" || splices === undefined) return splices;
-		const base = view.rows;
-		const rows = spliced(base, splices, (at) => splices[at]!.inserted);
-		return { kind: "window", rows, state, change: { kind: "spliced", base, splices } };
+		if (view === undefined || state === undefined || (state.end !== undefined && state.mores < this.#mores))
+			return RUN;
+		return followWindow(this.#plan, changes, view, state, step, metrics);
 	}
 
 	/** A step's `run`, kept for the later steps of its group (in `transaction`) until it is adopted. */
-	ran(transaction: SqliteExecutor, run: WindowOutcome): void {
+	ran(transaction: SqliteExecutor, done: ReadRun): void {
+		const run = outcomeOf(done);
 		this.#dropStale(transaction);
 		const before = this.#tentative;
 		if (run.kind === "failed") {
@@ -219,7 +246,7 @@ export class Window {
 		}
 		// Spliced on the view the step followed: the group's, else the adopted rows.
 		const followed = before?.view ?? this.#rows!;
-		const group = followed instanceof GroupRows ? followed : new GroupRows(this.#plan, followed);
+		const group = followed.kind === "group" ? followed : new GroupRows(this.#plan, followed);
 		const { entered } = group.apply(run.rows, change.splices);
 		this.#tentative = { transaction, run, stood: run.state, view: group };
 		if (group === followed) this.#filing.keysEntered(entered);
@@ -230,7 +257,7 @@ export class Window {
 	 * The step that ran `run` rolled back or was refused: its run goes (its rows and the keys the index filed by it),
 	 * unless a later step's run replaced it already.
 	 */
-	discard(run: WindowOutcome): void {
+	discard(run: ReadRun): void {
 		if (this.#tentative?.run !== run) return;
 		this.#tentative = undefined;
 		this.#filing.refile();
@@ -241,7 +268,8 @@ export class Window {
 	 * loads adopt in the order they ran). A failed run leaves it without rows (never skipped: the next commit runs it)
 	 * and where it stood.
 	 */
-	adopt(run: WindowOutcome): void {
+	adopt(done: ReadRun): void {
+		const run = outcomeOf(done);
 		if (this.#tentative?.run === run) this.#tentative = undefined;
 		if (run.kind === "failed") {
 			this.#rows = undefined;
@@ -285,9 +313,13 @@ export class Window {
 	}
 }
 
-/** No splice, no row: shared empty lists. */
+/** `run` as a window's: a window's read runs to window runs and failures only (`fetch`, `refresh`). */
+function outcomeOf(run: ReadRun): WindowOutcome {
+	return run as WindowOutcome;
+}
+
+/** No splice: the shared empty list. */
 const NO_SPLICES: readonly WindowSplice[] = [];
-const NO_ROWS: readonly StoredRead[] = [];
 
 /** All rows: SQLite's `LIMIT -1`. */
 const ALL = -1;
@@ -369,7 +401,7 @@ const FOLLOWED_PER_STEP = 8;
 /**
  * The splices a step's `changes` make of the window as `view` has it, standing at `state`: the rows each written row
  * pairs with now, read by key through its end, enter; the rows the written ones paired with, and the rows of the keys
- * read again, leave. No row nobody wrote is read or visited. `undefined`: no change can have changed it; `"run"`: a
+ * read again, leave. No row nobody wrote is read or visited. Unchanged: no change can have changed it; to run: a
  * change names no row (a bulk write), pairs with unknown rows, or is one of too many: the window runs instead.
  */
 async function followWindow(
@@ -379,11 +411,11 @@ async function followWindow(
 	state: WindowState,
 	step: ReadExecutor,
 	metrics: ChordMetrics,
-): Promise<WindowSplice[] | "run" | undefined> {
+): Promise<Followed> {
 	const { end } = state;
 	const bounds: Bounds = end === undefined ? {} : { through: end };
 	const written = writtenRows(plan, changes);
-	if (written === "run") return "run";
+	if (written === undefined) return RUN;
 	const key = plan.query.table.key;
 	const most = Math.max(FOLLOWED_PER_STEP, view.rows.length >> 3);
 	// What leaves and what enters, by key.
@@ -397,13 +429,13 @@ async function followWindow(
 		if (!held && use.role !== "exists" && leaves) continue;
 		// An own or a joined row that was deleted pairs with no row any more.
 		if (use.role === "exists" || change.kind !== "delete") {
-			if (!use.keyed || asked++ === most) return "run";
+			if (!use.keyed || asked++ === most) return RUN;
 			metrics.counter("chord.query.probes").add(1);
 			// Checked by `writtenRows`: it names a row and pairs with own rows.
 			const { sql, params } = plan.paired(bounds, use.pairs!, values);
 			const read = await step.all<StoredRead>(sql, ...params);
 			metrics.counter("chord.query.rows").add(read.length);
-			if (read.length > FOLLOWED) return "run";
+			if (read.length > FOLLOWED) return RUN;
 			for (const row of read) entering.set(identity(key, row), row);
 		}
 		if (!held) continue;
@@ -415,8 +447,8 @@ async function followWindow(
 		const row = view.row(id);
 		if (row !== undefined) leaving.set(id, row);
 	}
-	if (leaving.size === 0 && entering.size === 0) return undefined;
-	return splicesOf(plan, view.rows, leaving.values(), entering);
+	if (leaving.size === 0 && entering.size === 0) return UNCHANGED;
+	return { kind: "spliced", base: view.rows, state, splices: splicesOf(plan, view.rows, leaving.values(), entering) };
 }
 
 /** A written row as a window follows it: the use of its table, what it pairs by, and its write. */
@@ -424,9 +456,9 @@ type Written = { readonly use: Use; readonly values: SqliteValue[]; readonly id:
 
 /**
  * The rows `changes` wrote, by the use they are of and what they pair by: one written twice is asked about once, as a
- * put (what its writes left is what the database says). `"run"` when one names no row or pairs unstably.
+ * put (what its writes left is what the database says). `undefined` when one names no row or pairs unstably.
  */
-function writtenRows(plan: ReadPlan, changes: readonly Change[]): Map<string, Written> | "run" {
+function writtenRows(plan: ReadPlan, changes: readonly Change[]): Map<string, Written> | undefined {
 	const written = new Map<string, Written>();
 	for (const change of changes) {
 		for (let at = 0; at < plan.uses.length; at++) {
@@ -434,7 +466,7 @@ function writtenRows(plan: ReadPlan, changes: readonly Change[]): Map<string, Wr
 			if (use.table !== change.table) continue;
 			// An `update` that assigns none of the columns the window depends on in that table.
 			if (change.kind !== "put" && change.kind !== "delete" && !assigns(change.assigned, use.depends)) continue;
-			if (change.kind === "bulk" || !use.stable || use.pairs === undefined) return "run";
+			if (change.kind === "bulk" || !use.stable || use.pairs === undefined) return undefined;
 			const values = use.pairedBy.map((name) => change.key[name]!);
 			const id = identityOf(values);
 			const key = `${at}:${typeof id}:${String(id)}`;

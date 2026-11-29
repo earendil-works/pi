@@ -380,12 +380,11 @@ describe("a refresh applied again", () => {
 		const adopted: unknown[] = [];
 		let runs = 0;
 		// Stubs: the refresh takes the reads over the written table from the index, runs and adopts them, and hands the
-		// step through. A read without a result is never skipped.
+		// step through (a read without a result is never skipped: its refresh runs it).
 		const stub = {
 			plan: { uses: [{ table: "t" }], table: "t" },
 			what: { kind: "count" },
-			latest: () => undefined,
-			run: async () => ({ kind: "count", count: ++runs }),
+			refresh: async () => ({ kind: "count", count: ++runs }),
 			ran: () => {},
 			discard: () => {},
 			adopt: (run: unknown) => void adopted.push(run),

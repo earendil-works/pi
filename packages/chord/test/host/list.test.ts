@@ -721,9 +721,9 @@ describe("a failed run", () => {
 		await screen.more(context);
 		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3], true]);
 		const [read] = [...store.reads.on("app.rows:rows")!];
-		const follow = read!.follow.bind(read);
-		read!.follow = async () => {
-			read!.follow = follow;
+		const follow = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = follow;
 			return { kind: "failed", error: new Error("run failure") };
 		};
 		await rows.touch({ id: 4, at: 10 }, context);
@@ -740,9 +740,9 @@ describe("a failed run", () => {
 		await screen.more(context);
 		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[6, 5, 4, 3, 2, 1], false]);
 		const [read] = [...store.reads.on("app.rows:rows")!];
-		const follow = read!.follow.bind(read);
-		read!.follow = async () => {
-			read!.follow = follow;
+		const follow = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = follow;
 			return { kind: "failed", error: new Error("once") };
 		};
 		await rows.touch({ id: 1, at: 100 }, context);
@@ -834,9 +834,9 @@ describe("a failed run", () => {
 		await screen.more(context);
 		expect(ids(screen.list.value)).toEqual([6, 5, 4, 3]);
 		const [read] = [...store.reads.on("app.rows:rows")!];
-		const follow = read!.follow.bind(read);
-		read!.follow = async () => {
-			read!.follow = follow;
+		const follow = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = follow;
 			return { kind: "failed", error: new Error("run failure") };
 		};
 		await rows.touch({ id: 4, at: 10 }, context);
@@ -1216,9 +1216,9 @@ describe("more", () => {
 	it("rejects with a failed run's error; its request stays, and the run that heals the list takes it", async () => {
 		const { rows, screen, store, close } = await hosted(2, 6);
 		const [read] = [...store.reads.on("app.rows:rows")!];
-		const follow = read!.follow.bind(read);
-		read!.follow = async () => {
-			read!.follow = follow;
+		const follow = read!.refresh.bind(read);
+		read!.refresh = async () => {
+			read!.refresh = follow;
 			return { kind: "failed", error: new Error("a failed run") };
 		};
 		const held = holdNextCommit(store);

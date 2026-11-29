@@ -4,12 +4,12 @@
 
 import type { Context } from "../context/index.ts";
 import type { SqliteExecutor } from "../sqlite/index.ts";
-import { chordMetrics } from "../telemetry.ts";
+import { type ChordMetrics, chordMetrics } from "../telemetry.ts";
 import type { KeyView } from "./read-index.ts";
 import { identity, type Position, type Range, type ReadPlan, type StoredRead, type Use } from "./read-plan.ts";
-import type { Change } from "./skip.ts";
+import { type Change, skips } from "./skip.ts";
 import type { Step } from "./step.ts";
-import { Window, type WindowFiling, type WindowKind, type WindowOutcome, type WindowRun } from "./window.ts";
+import { Window, type WindowKind, type WindowRun } from "./window.ts";
 
 /**
  * The rows of one run, at most the range's `limit`; `more` says a further row followed inside the range. The keys
@@ -81,22 +81,55 @@ export type KeptKeysWatcher = {
 export type ReadKind = { readonly kind: "rows"; readonly range: Range } | { readonly kind: "count" } | WindowKind;
 
 /**
- * A read registered with the store. It keeps what the skip test needs of its last adopted run, and of a run a
- * commit group has not adopted yet (`tentative`: a later step of the group tests against it). A list's window keeps
- * its rows and progress in its `Window` instead, and follows a commit's written rows rather than being skip-tested.
+ * What a read keeps of its runs and how it runs, behind its registration: a range's or a count's last runs for the skip
+ * test (`Ranged`), or a list's window (`Window`). A read forwards to it.
  */
-export class Read implements WindowFiling {
+export interface Keeper {
+	/** Which it is. */
+	readonly kind: "ranged" | "window";
+	/** The keys the commit index files the read by; `undefined`: no write can be ruled out. */
+	kept(): readonly KeyView[] | undefined;
+	/** One run on `reader`, counted; `transaction`: the commit step's it runs in. A backend error throws. */
+	fetch(reader: ReadExecutor, metrics: ChordMetrics, transaction: SqliteExecutor | undefined): Promise<ReadRun>;
+	/**
+	 * Its run after a commit step's `changes`, or `undefined` when they cannot have changed it (`run`: the read's run
+	 * in the step, for when it must run). Never throws.
+	 */
+	refresh(
+		changes: readonly Change[],
+		step: Step,
+		context: Context,
+		run: () => Promise<ReadRun>,
+	): Promise<ReadRun | undefined>;
+	/** A step's run, kept for the later steps of its group (in `transaction`) until it is adopted. */
+	ran(transaction: SqliteExecutor, run: ReadRun): void;
+	/** The step that ran `run` rolled back or was refused: its run goes, unless a later step's replaced it. */
+	discard(run: ReadRun): void;
+	/** Takes `run` as its state. */
+	adopt(run: ReadRun): void;
+}
+
+/** Who a keeper tells when the keys it keeps change: its read, which tells the commit index. */
+export type KeptFiling = {
+	/** The key views (`Keeper.kept`) changed: filed again by them. */
+	refile(): void;
+	/** Keys entered a view it keeps: filed now. */
+	keysEntered(keys: readonly unknown[]): void;
+	/** Keys left its adopted view: unfiled unless another view it keeps (a group's not adopted yet) still has them. */
+	keysLeft(keys: readonly unknown[]): void;
+};
+
+/**
+ * A read registered with the store: its plan, what it reads, who takes its runs, and its keeper, which keeps what the
+ * skip test needs (a range, a count) or a list's rows and progress (a window, which follows a commit's written rows).
+ */
+export class Read implements KeptFiling {
 	readonly plan: ReadPlan;
 	readonly what: ReadKind;
 	readonly sink: RunSink;
 	/** Which registration of its open read it is. */
 	readonly registration: number;
-	/** A list's window: its rows and progress (`window.ts`); `undefined` for a range or a count. */
-	readonly window: Window | undefined;
-	/** What it keeps of its last adopted run; `undefined` while loading or failed: such a read is never skipped. */
-	#adopted: Kept | undefined;
-	/** A step's run not adopted yet, with the backend transaction it ran in (a rolled-back group's is stale). */
-	#tentative: { readonly transaction: SqliteExecutor; readonly run: ReadRun } | undefined;
+	readonly keeper: Ranged | Window;
 	/** The commit index that files it by its kept keys, if one does. */
 	#watcher: KeptKeysWatcher | undefined;
 
@@ -109,7 +142,13 @@ export class Read implements WindowFiling {
 		this.what = what;
 		this.sink = sink;
 		this.registration = registration;
-		this.window = what.kind === "window" ? new Window(plan, what, this, previous?.window) : undefined;
+		this.keeper =
+			what.kind === "window" ? new Window(plan, what, this, previous?.window) : new Ranged(plan, what, this);
+	}
+
+	/** Its window, for a list's window's read (its requests and loads, `open-query.ts`). */
+	get window(): Window | undefined {
+		return this.keeper.kind === "window" ? this.keeper : undefined;
 	}
 
 	/** Tells `watcher` from now on whenever `kept` changes. */
@@ -117,28 +156,95 @@ export class Read implements WindowFiling {
 		this.#watcher = watcher;
 	}
 
-	/** Its window's key views changed: the commit index files it again by them. */
+	/** Its keeper's key views changed: the commit index files it again by them. */
 	refile(): void {
 		this.#watcher?.kept(this);
 	}
 
-	/** Keys entered its window's views. */
+	/** Keys entered its keeper's views. */
 	keysEntered(keys: readonly unknown[]): void {
 		this.#watcher?.keysEntered(this, keys);
 	}
 
-	/** Keys left its window's adopted rows. */
+	/** Keys left its keeper's adopted view. */
 	keysLeft(keys: readonly unknown[]): void {
 		this.#watcher?.keysLeft(this, keys);
 	}
 
+	/** The keys the commit index files it by (`Keeper.kept`). */
+	kept(): readonly KeyView[] | undefined {
+		return this.keeper.kept();
+	}
+
+	/** Runs the read inside a commit step, after its writes: the run, or the failure; it never throws. */
+	async run(step: Step, context: Context): Promise<ReadRun> {
+		try {
+			return await this.fetch(step, context, step.executor);
+		} catch (error) {
+			return { kind: "failed", error };
+		}
+	}
+
+	/**
+	 * One run on `reader`, counted where it happens; a backend error throws (the store's guarded read takes it).
+	 * `transaction`: the commit step's backend transaction it runs in (a window starts from its group's run in it).
+	 */
+	fetch(reader: ReadExecutor, context: Context, transaction?: SqliteExecutor): Promise<ReadRun> {
+		const metrics = chordMetrics(context.telemetry.metrics);
+		metrics.counter("chord.query.runs").add(1);
+		return this.keeper.fetch(reader, metrics, transaction);
+	}
+
+	/** Its run after a commit step's `changes`: skip-tested, or a window's follow; `undefined` when unchanged. */
+	refresh(changes: readonly Change[], step: Step, context: Context): Promise<ReadRun | undefined> {
+		return this.keeper.refresh(changes, step, context, () => this.run(step, context));
+	}
+
+	/** A step's run, kept for the later steps of its group until it is adopted. */
+	ran(transaction: SqliteExecutor, run: ReadRun): void {
+		this.keeper.ran(transaction, run);
+	}
+
+	/**
+	 * The step that ran `run` rolled back or was refused: its run goes (its rows and the keys the index filed by it),
+	 * unless a later step's run replaced it already.
+	 */
+	discard(run: ReadRun): void {
+		this.keeper.discard(run);
+	}
+
+	/** Takes `run` as its state and hands it to the sink. */
+	adopt(run: ReadRun): void {
+		this.keeper.adopt(run);
+		this.sink.adopt(run, this);
+	}
+}
+
+/**
+ * What a range's or a count's read keeps for the skip test: what it kept of its last adopted run, and of a run a commit
+ * group has not adopted yet (`tentative`: a later step of the group tests against it).
+ */
+export class Ranged implements Keeper {
+	readonly kind = "ranged";
+	readonly plan: ReadPlan;
+	readonly #what: Exclude<ReadKind, WindowKind>;
+	readonly #filing: KeptFiling;
+	/** What it keeps of its last adopted run; `undefined` while loading or failed: such a read is never skipped. */
+	#adopted: Kept | undefined;
+	/** A step's run not adopted yet, with the backend transaction it ran in (a rolled-back group's is stale). */
+	#tentative: { readonly transaction: SqliteExecutor; readonly run: ReadRun } | undefined;
+
+	constructor(plan: ReadPlan, what: Exclude<ReadKind, WindowKind>, filing: KeptFiling) {
+		this.plan = plan;
+		this.#what = what;
+		this.#filing = filing;
+	}
+
 	/**
 	 * The keys of the rows a skip test of this read may compare against: its adopted run's, and a group's run not
-	 * adopted yet (a window's: `Window.kept`); `undefined` while some such run is no rows (loading, failed, a count):
-	 * then no write can be ruled out.
+	 * adopted yet; `undefined` while some such run is no rows (loading, failed, a count): then no write can be ruled out.
 	 */
 	kept(): readonly KeyView[] | undefined {
-		if (this.window !== undefined) return this.window.kept();
 		const adopted = this.#adopted;
 		const tentative = this.#tentative?.run;
 		if (adopted?.kind !== "rows" || (tentative !== undefined && tentative.kind !== "rows")) return undefined;
@@ -155,95 +261,53 @@ export class Read implements WindowFiling {
 		return keptOf(tentative.run);
 	}
 
-	/** Runs the read inside a commit step, after its writes: the run, or the failure; it never throws. */
-	async run(step: Step, context: Context): Promise<ReadRun> {
-		try {
-			return await this.fetch(step, context, step.executor);
-		} catch (error) {
-			return { kind: "failed", error };
-		}
+	/** The range its probe asks about: the read's own, ending at the row past its limit when there is one. */
+	probed(kept: KeptRows): Range {
+		// A count keeps no rows: only a range's are probed (slice 14 §3.3).
+		const { range } = this.#what as Extract<ReadKind, { readonly kind: "rows" }>;
+		return kept.past === undefined ? { ...range, limit: 1 } : { ...range, through: kept.past, limit: 1 };
 	}
 
-	/**
-	 * One run on `reader`, counted where it happens; a backend error throws (the store's guarded read takes it).
-	 * `transaction`: the commit step's backend transaction it runs in (a window starts from its group's run in it).
-	 */
-	async fetch(reader: ReadExecutor, context: Context, transaction?: SqliteExecutor): Promise<ReadRun> {
-		const metrics = chordMetrics(context.telemetry.metrics);
-		metrics.counter("chord.query.runs").add(1);
-		const what = this.what;
-		if (this.window !== undefined) return this.window.fetch(reader, metrics, transaction);
+	async fetch(reader: ReadExecutor, metrics: ChordMetrics): Promise<ReadRun> {
+		const what = this.#what;
 		if (what.kind === "count") {
 			const { sql, params } = this.plan.count();
 			const row = await reader.get<{ readonly count: number }>(sql, ...params);
 			return { kind: "count", count: row?.count ?? 0 };
 		}
-		// A range: a window's read has its `Window`.
-		const { range } = what as Extract<ReadKind, { readonly kind: "rows" }>;
 		// One row more than asked for: whether a further row exists, and where the range ends.
-		const { sql, params } = this.plan.select({ ...range, limit: range.limit + 1 });
+		const { sql, params } = this.plan.select({ ...what.range, limit: what.range.limit + 1 });
 		const stored = await reader.all<StoredRead>(sql, ...params);
 		metrics.counter("chord.query.rows").add(stored.length);
-		return { kind: "rows", result: this.#result(stored, range) };
+		return { kind: "rows", result: this.#result(stored, what.range) };
 	}
 
-	/** A step's run, kept for the later steps of its group until it is adopted. */
+	/** Skip-tested (`skip.ts`): `undefined` when the changes leave its result as it is, else its run. */
+	async refresh(
+		changes: readonly Change[],
+		step: Step,
+		context: Context,
+		run: () => Promise<ReadRun>,
+	): Promise<ReadRun | undefined> {
+		if (await skips(this, changes, step, context)) return undefined;
+		return run();
+	}
+
 	ran(transaction: SqliteExecutor, run: ReadRun): void {
-		if (this.window !== undefined) {
-			// A window's read runs to window runs and failures.
-			this.window.ran(transaction, run as WindowOutcome);
-			return;
-		}
 		this.#tentative = { transaction, run };
-		this.#watcher?.kept(this);
+		this.#filing.refile();
 	}
 
-	/**
-	 * The step that ran `run` rolled back or was refused: its run goes (its rows and the keys the index filed by it),
-	 * unless a later step's run replaced it already.
-	 */
 	discard(run: ReadRun): void {
-		if (this.window !== undefined) {
-			this.window.discard(run as WindowOutcome);
-			return;
-		}
 		if (this.#tentative?.run !== run) return;
 		this.#tentative = undefined;
-		this.#watcher?.kept(this);
+		this.#filing.refile();
 	}
 
-	/** Takes `run` as its state and hands it to the sink. */
 	adopt(run: ReadRun): void {
-		if (this.window !== undefined) this.window.adopt(run as WindowOutcome);
-		else {
-			if (this.#tentative?.run === run) this.#tentative = undefined;
-			this.#adopted = keptOf(run);
-			this.#watcher?.kept(this);
-		}
-		this.sink.adopt(run, this);
-	}
-
-	/** The range its probe asks about: the read's own, ending at the row past its limit when there is one. */
-	probed(kept: KeptRows): Range {
-		// A count is never probed (slice 14 §3.3), a window follows its writes instead (`follow`).
-		const range = (this.what as Extract<ReadKind, { readonly kind: "rows" }>).range;
-		return kept.past === undefined ? { ...range, limit: 1 } : { ...range, through: kept.past, limit: 1 };
-	}
-
-	/**
-	 * A window's run after a step's `changes` (`Window.follow`): its rows with the written rows read again by key,
-	 * `undefined` when no change can have changed it; a change it cannot follow, or a window that has no rows to follow
-	 * from (or was asked for more), runs it. Never throws.
-	 */
-	async follow(changes: readonly Change[], step: Step, context: Context): Promise<ReadRun | undefined> {
-		// Only a window's reads follow (`ReadRefresh`).
-		const window = this.window!;
-		try {
-			const followed = await window.follow(changes, step, chordMetrics(context.telemetry.metrics));
-			return followed === "run" ? await this.run(step, context) : followed;
-		} catch (error) {
-			return { kind: "failed", error };
-		}
+		if (this.#tentative?.run === run) this.#tentative = undefined;
+		this.#adopted = keptOf(run);
+		this.#filing.refile();
 	}
 
 	#result(stored: readonly StoredRead[], range: Range): ReadResult {

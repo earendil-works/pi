@@ -119,7 +119,7 @@ const shown = async (what: string, write: () => Promise<unknown>) => {
 	await write();
 	await new Promise((resolve) => setTimeout(resolve, 5));
 	const ops = frames.flat().map(describe);
-	console.log(`${what}: ${decoded} row decoded, frame [${ops.join(", ")}]`);
+	console.log(`${what}: ${decoded} ${decoded === 1 ? "row" : "rows"} decoded, frame [${ops.join(", ")}]`);
 };
 
 // 2. A new post: one splice at the top, the one new row decoded.

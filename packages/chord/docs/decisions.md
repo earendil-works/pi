@@ -3838,44 +3838,43 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   the order between bookmarks, and every bug found lived in that device (a full first page dropping its last row when
   rows arrived in front, ERNDL-1177; one transaction's two writes giving another list by their order and a commit group
   publishing a frame without an unwritten row, Astra; a switch loading every row in front of the old bookmark, Opus; a
-  restart staying `loading`). The rule: a list is the query's rows from the start of its order through one end
-  position, all of them while it has none; `moreAfter` is "it has an end". (D1) A list that shows everything takes a
-  row that arrives behind it. (D2) No cap: every row one commit brings into the range is in that commit's frame; the
-  commit reads what it wrote. (D3, built with ERNDL-1180, not yet) A list nobody follows has no window; followed
-  again it opens a first page. (D4, with ERNDL-1180) The marker is ERNDL-1180's option C, `followed(schema)`; a marked
-  reader nobody follows does not run at activation. (D5, with ERNDL-1180) A UI binding keeps its watch while its
-  component is mounted, hidden or not. (D6) Built now:
-  one window per list (`store/window.ts`) following each commit by key (the query's statement restricted to what a
-  written row pairs with; a write it cannot follow runs it through its end); other arguments open a first page; a
-  restart with the same arguments, order and table opens through the kept end, exactly. Next, with ERNDL-1176: one
-  window per target shared by readers' ends. Measured
-  (`test/host/list-cost.test.ts`): a write in front, a touch or a rename of a loaded row costs no run, one keyed
-  lookup and one row at 50, 500 and 1,000 loaded rows (the pages ran 52 to 502 rows); a delete or a row of another
-  bucket nothing. Review round 2 (Opus, Astra, Fable) added, each with its reproduction as a test: a `more` waits for
-  a run that takes its request (a commit's adoption overtaking the load, a held table, a binding change carry it on);
-  a warm `more` reads only the rows behind the end (51 rows at 1,000 loaded, was 1,051), adopted only while no
-  commit's run waits; a failed run heals through the last good end; the kept end names the named query; a replaced
-  window's loads are aborted; a refused step's run is released; one transaction's written rows are followed in one
-  pass (4,096 deletes: 8.4 million row visits before). Rounds 3 and 4: a `more`'s load runs in the store's commit
-  queue between commits (a turn there starts a new commit group), a window's first load outside it (an export that
-  holds the queue must not keep a list from opening); a named query is known by its object, the member that exposes
-  it and its name; `more` rejects when its rows cannot be shown (a failed run, a row the mapping cannot read, a new
-  target's failed first run). Round 5: the identity is the path the reader got the query through (provider, reference
-  member, name, compared one by one, never a joined text or a shared declaration's mutated name); the kept end and
-  the requests it served are one checkpoint taken once the rows are shown; a `more` asked of a pending window is its
-  first run's; a `more` on a failed list with an end still asks; refused arguments reject waiting calls; a closed
-  window's queued `more` keeps nothing. Round 6: a request belongs to the read it was asked of (`host/list-requests.ts`):
-  a window of the same read takes it over, a window of another read drops it, one asked while the provider restarts
-  is the successor's; refused arguments keep it for the same read; a window that shows everything takes it when it
-  shows its rows. Round 7 (main session for the owner, D61 and D70, 2026-11-28; the rule "no O(n) walk where an index
-  or a keyed read exists"): a followed commit touches only the rows it changed (`store/window-rows.ts`). The window
-  keeps its rows by order, key and pair; a commit's change is splices found by key and placed by binary search; the
-  splices alone change the adopted rows, the commit index's keys, the decoded rows and the frame (splice ops; a row
-  replaced where it stands as its own diff). The one O(n) term: one flat copy of the run's row array and of the
-  value's rows per list and committed batch (the value is a JSON array readers keep; removing it would change the
-  API). A commit group's later steps read the group's changes laid over the rows before it, kept by the backend
-  transaction (no undo). The window's progress is its own class (`store/window.ts`) beside `Read`. A window's keyed
-  lookup has its limit in the statement's text and no order (a bound `LIMIT ?` cost SQLite about 10 µs more a lookup).
+  restart staying `loading`). The rule: a list is the query's rows from the start of its order through one end position,
+  all of them while it has none; `moreAfter` is "it has an end". (D1) A list that shows everything takes a row that
+  arrives behind it. (D2) No cap: every row one commit brings into the range is in that commit's frame; the commit reads
+  what it wrote. (D3, built with ERNDL-1242, not yet) A list nobody follows has no window; followed again it opens a
+  first page. (D4, with ERNDL-1242) The marker is ERNDL-1180's option C, named `whileFollowed(schema)` by decision 141;
+  a marked reader nobody follows does not run at activation. (D5, with ERNDL-1242) A UI binding keeps its watch while
+  its component is mounted, hidden or not. (D6) Built now: one window per list (`store/window.ts`) following each commit
+  by key (the query's statement restricted to what a written row pairs with; a write it cannot follow runs it through
+  its end); other arguments open a first page; a restart with the same arguments, order and table opens through the kept
+  end, exactly. Next, with ERNDL-1176: one window per target shared by readers' ends. Measured
+  (`test/host/list-cost.test.ts`): a write in front, a touch or a rename of a loaded row costs no run, one keyed lookup
+  and one row at 50, 500 and 1,000 loaded rows (the pages ran 52 to 502 rows); a delete or a row of another bucket
+  nothing. Review round 2 (Opus, Astra, Fable) added, each with its reproduction as a test: a `more` waits for a run
+  that takes its request (a commit's adoption overtaking the load, a held table, a binding change carry it on); a warm
+  `more` reads only the rows behind the end (51 rows at 1,000 loaded, was 1,051), adopted only while no commit's run
+  waits; a failed run heals through the last good end; the kept end names the named query; a replaced window's loads are
+  aborted; a refused step's run is released; one transaction's written rows are followed in one pass (4,096 deletes: 8.4
+  million row visits before). Rounds 3 and 4: a `more`'s load runs in the store's commit queue between commits (a turn
+  there starts a new commit group), a window's first load outside it (an export that holds the queue must not keep a
+  list from opening); a named query is known by its object, the member that exposes it and its name; `more` rejects when
+  its rows cannot be shown (a failed run, a row the mapping cannot read, a new target's failed first run). Round 5: the
+  identity is the path the reader got the query through (provider, reference member, name, compared one by one, never a
+  joined text or a shared declaration's mutated name); the kept end and the requests it served are one checkpoint taken
+  once the rows are shown; a `more` asked of a pending window is its first run's; a `more` on a failed list with an end
+  still asks; refused arguments reject waiting calls; a closed window's queued `more` keeps nothing. Round 6: a request
+  belongs to the read it was asked of (`host/list-requests.ts`): a window of the same read takes it over, a window of
+  another read drops it, one asked while the provider restarts is the successor's; refused arguments keep it for the
+  same read; a window that shows everything takes it when it shows its rows. Round 7 (main session for the owner, D61
+  and D70, 2026-11-28; the rule "no O(n) walk where an index or a keyed read exists"): a followed commit touches only
+  the rows it changed (`store/window-rows.ts`). The window keeps its rows by order, key and pair; a commit's change is
+  splices found by key and placed by binary search; the splices alone change the adopted rows, the commit index's keys,
+  the decoded rows and the frame (splice ops; a row replaced where it stands as its own diff). The one O(n) term: one
+  flat copy of the run's row array and of the value's rows per list and committed batch (the value is a JSON array
+  readers keep; removing it would change the API). A commit group's later steps read the group's changes laid over the
+  rows before it, kept by the backend transaction (no undo). The window's progress is its own class (`store/window.ts`)
+  beside `Read`. A window's keyed lookup has its limit in the statement's text and no order (a bound `LIMIT ?` cost
+  SQLite about 10 µs more a lookup).
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the

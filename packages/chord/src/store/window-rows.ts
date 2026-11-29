@@ -34,6 +34,9 @@ export interface WindowView {
 	paired(use: Use, value: unknown): Iterable<StoredRead>;
 }
 
+/** No rows: the shared empty list (no rows pair with a value, none are behind an end, a window not run yet). */
+export const NO_ROWS: readonly StoredRead[] = [];
+
 /** The rows that pair with one value: the row itself while there is one, a set of them from the second on. */
 type Pairing = StoredRead | Set<StoredRead>;
 
@@ -43,6 +46,7 @@ type Pairing = StoredRead | Set<StoredRead>;
  * each adopted run of splices.
  */
 export class WindowRows implements WindowView {
+	readonly kind = "rows";
 	readonly #plan: ReadPlan;
 	#rows: readonly StoredRead[];
 	/** By the identity of each row's key: the commit index files the window by these keys (a live view). */
@@ -96,6 +100,7 @@ export class WindowRows implements WindowView {
  * they pair with. The base is never changed by it: a rolled-back group is dropped with it.
  */
 export class GroupRows implements WindowView {
+	readonly kind = "group";
 	readonly base: WindowRows;
 	readonly #plan: ReadPlan;
 	#rows: readonly StoredRead[];
@@ -289,9 +294,6 @@ function unpair(byValue: Map<unknown, Pairing>, use: Use, row: StoredRead): void
 		if (pairing.size === 0) byValue.delete(value);
 	} else if (pairing === row) byValue.delete(value);
 }
-
-/** No rows pair with a value: the shared empty list. */
-const NO_ROWS: readonly StoredRead[] = [];
 
 /** The rows of a pairing. */
 function rowsOf(pairing: Pairing | undefined): Iterable<StoredRead> {

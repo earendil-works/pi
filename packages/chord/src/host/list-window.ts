@@ -1,13 +1,15 @@
 // A list's window on one target (decision "A list is its query's rows through one end", ERNDL-1177): the open query
 // of the list's named query and arguments, and its one read, a window (`store/window.ts`): the rows from the start of
-// the order through the list's end, or all of them while it has none. A run is the whole value: nothing is cut,
-// merged or patched, and `more` moves the end `first` rows on.
+// the order through the list's end, or all of them while it has none. A run is the window's rows after a commit or a
+// load: read whole, or the rows before it changed by splices (`store/window-rows.ts`); `more` moves the end `first`
+// rows on.
 
 import { type Context, withAbortSignal } from "../context/index.ts";
 import { OpenQuery, type OpenRead, type ReadSite } from "../store/open-query.ts";
 import type { ReadRun } from "../store/read.ts";
 import type { Position, StoredRead } from "../store/read-plan.ts";
 import type { WindowChange, WindowFrom, WindowOutcome } from "../store/window.ts";
+import { NO_ROWS } from "../store/window-rows.ts";
 import type { ReadKey } from "./list-requests.ts";
 import type { NamedTarget } from "./named-query.ts";
 
@@ -156,5 +158,3 @@ export class ListWindow {
 		if (outcome.kind === "window" && this.#read?.asked === true) void this.#load();
 	}
 }
-
-const NO_ROWS: readonly StoredRead[] = [];

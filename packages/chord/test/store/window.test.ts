@@ -13,7 +13,6 @@ import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { Window, type WindowState } from "../../src/store/window.ts";
 import { WindowRows } from "../../src/store/window-rows.ts";
-import { chordMetrics } from "../../src/telemetry.ts";
 import { memoryStore } from "../support.ts";
 
 const Rows = defineTable("rows", {
@@ -71,7 +70,11 @@ function stepReading(read: readonly StoredRead[]): Step {
 	return { executor: {}, all: async () => read, get: async () => undefined } as unknown as Step;
 }
 
-const metrics = chordMetrics(context.telemetry.metrics);
+/** `window`'s run after a step's `changes`: spliced, `undefined` (unchanged), or "run" (it must run). */
+const followed = async (window: Window, changes: readonly Change[], step: Step) => {
+	const run = await window.refresh(changes, step, context, async () => ({ kind: "failed", error: new Error("run") }));
+	return run === undefined ? undefined : run.kind === "window" ? run : ("run" as const);
+};
 
 describe("following a step's writes", () => {
 	// D61: a write in front of a list of 10,000 loaded rows decoded, rebuilt and diffed every row.
@@ -81,7 +84,7 @@ describe("following a step's writes", () => {
 		const window = adopted(plan, counted(10_000, visits), { end: [1, 1], mores: 0 });
 		visits.n = 0;
 		const put: Change[] = [{ table: "app.rows:rows", kind: "put", key: { id: 20_000 }, assigned: undefined }];
-		const run = await window.follow(put, stepReading([{ id: 20_000, group: "a", touched: 20_000 }]), metrics);
+		const run = await followed(window, put, stepReading([{ id: 20_000, group: "a", touched: 20_000 }]));
 		if (run === "run" || run === undefined) throw new Error("expected a spliced run");
 		expect(run.rows.length).toBe(10_001);
 		expect(run.change.kind === "spliced" && run.change.splices.map(({ at }) => at)).toEqual([0]);
@@ -102,7 +105,7 @@ describe("following a step's writes", () => {
 			key: { id: at + 1 },
 			assigned: undefined,
 		}));
-		const run = await window.follow(changes, stepReading([]), metrics);
+		const run = await followed(window, changes, stepReading([]));
 		expect(run !== "run" && run?.rows.length).toBe(0);
 		expect(visits.n).toBeLessThanOrEqual(2 * 2 * 13 * count);
 	});
@@ -116,7 +119,7 @@ describe("following a step's writes", () => {
 		visits.n = 0;
 		// A row put behind the window's end: its keyed read through the end returns nothing.
 		const changes: Change[] = [{ table: "app.rows:rows", kind: "put", key: { id: 5000 }, assigned: undefined }];
-		const run = await window.follow(changes, stepReading([]), metrics);
+		const run = await followed(window, changes, stepReading([]));
 		expect([run, visits.n]).toEqual([undefined, 0]);
 	});
 
@@ -126,7 +129,7 @@ describe("following a step's writes", () => {
 		const window = adopted(plan, rows, { end: undefined, mores: 0 });
 		const moved = { id: 1, group: "a", touched: 9 };
 		const edit: Change[] = [{ table: "app.rows:rows", kind: "update", key: { id: 1 }, assigned: ["touched"] }];
-		const run = await window.follow(edit, stepReading([moved]), metrics);
+		const run = await followed(window, edit, stepReading([moved]));
 		if (run === "run" || run === undefined) throw new Error("expected a spliced run");
 		expect(run.rows.map((row) => row.id)).toEqual([1, 3, 2]);
 		expect(run.change.kind === "spliced" && run.change.splices).toEqual([
@@ -134,7 +137,7 @@ describe("following a step's writes", () => {
 			{ at: 2, removed: [rows[2]], inserted: [], ids: undefined },
 		]);
 		window.adopt(run);
-		const second = await window.follow(edit, stepReading([{ ...moved, touched: 10 }]), metrics);
+		const second = await followed(window, edit, stepReading([{ ...moved, touched: 10 }]));
 		if (second === "run" || second === undefined) throw new Error("expected a spliced run");
 		// Found by key in the adopted rows: the row it replaces is the moved one, at the front.
 		expect(second.change.kind === "spliced" && second.change.splices.map(({ at, removed }) => [at, removed])).toEqual(
