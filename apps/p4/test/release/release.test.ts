@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../../src/local-socket.ts";
 import { childrenOf, launch, PROBE } from "../support.ts";
 import { eventually } from "../until.ts";
@@ -88,6 +89,7 @@ describe("the installed release", () => {
 		}
 	});
 
+	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
 	it("builds the page's base bundle from the installed src/web and the compiled web API", async () => {
 		const dataDir = join(root, "page");
 		const server = await launch(P4, dataDir);
@@ -95,12 +97,19 @@ describe("the installed release", () => {
 			// An apply builds the page's base if no page asked for it yet: its web step fails when the build does.
 			const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 120_000);
 			assert.ok(applied.kind === "answered" && applied.answer.kind === "answer", JSON.stringify(applied));
-			const answer = applied.answer.value as { readonly stopped: unknown; readonly lines: readonly string[] };
+			// The control plugin's answer to `apply`, from the installed server.
+			const answer = applied.answer.value as ApplyAnswer;
 			assert.equal(answer.stopped, null, answer.lines.join("\n"));
-			assert.ok(
-				!answer.lines.some((line) => line.startsWith("web") && !line.endsWith("reloaded")),
+			assert.deepEqual(
+				answer.steps.find(({ name }) => name === "web")?.hosts,
+				[{ kind: "reloaded", host: "web", failed: [] }],
 				answer.lines.join("\n"),
 			);
+			// The page's base hash, public even without a sign-in: 503 when its build failed.
+			const base = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`);
+			assert.equal(base.status, 200);
+			const hash: unknown = await base.json();
+			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
 		} finally {
 			await server.stop();
 		}
