@@ -4,9 +4,10 @@ The workers component (slice 10 §3, §4, design §23, decision "Slice 10's poin
 of one host kind, started on demand by the route it owns, stopped when idle, never restarted by itself; forked from the
 kind's worker base, bundled once by `build` (a start waits for it); its plugins are built by the server and shipped.
 `workerMain` is the worker's side. Node-only. Exported as `@earendil-works/chord/workers`; the worker's side alone
-(`workerMain`, `processLock`, the crossing of errors and reports: `crossed`, `uncrossed`, `crossedReport`,
-`uncrossedReport`, for an app's own runner) as `@earendil-works/chord/workers/child`, which loads no esbuild: a worker
-entry imports that.
+(`workerMain`, `processLock`, and for an app's own runner the crossing of errors and reports, `crossed`, `uncrossed`,
+`crossedReport`, `uncrossedReport`, and the comparison of what a worker runs with a rollout's set, `startSetOf`,
+`sameStart`, `runsAll`) as `@earendil-works/chord/workers/child`, which loads no esbuild: a worker entry imports that.
+A runner's process link that tells who closed it is the root's `TellingLink`.
 
 ## For apps (`index.ts`)
 
@@ -181,5 +182,6 @@ is tagged with the incarnation).
 
 `base.ts` (the worker base: the entry bundled once), `child.ts` (the worker's side as its own entry point),
 `control.ts` (control messages and errors as they cross),
-`lock.ts` (process locks), `process.ts` (one forked worker as the server sees it), `workers.ts` (the component: the
-route, per-address records, idle stops, the rollout step, the state), `main.ts` (`workerMain`).
+`lock.ts` (process locks), `process.ts` (one forked worker as the server sees it), `runs.ts` (what a worker runs
+compared with a rollout's set), `workers.ts` (the component: the route, per-address records, idle stops, the rollout
+step, the state), `main.ts` (`workerMain`).

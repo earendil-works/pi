@@ -3482,9 +3482,11 @@ draining old holder without polling).
   that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
   The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
   them), removed at `close`. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
-  `processLock`, and the crossing of errors and reports over the control channel, `crossed`, `uncrossed`,
-  `crossedReport`, `uncrossedReport`, which an app's own runner uses to cross them as the component does): a worker
-  entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's
+  `processLock`, and what an app's own runner uses to work as the component does: the crossing of errors and reports
+  over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the rollout's comparison
+  of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set, D144) and `runsAll`
+  (a ready one by what it says); such a runner's process link is the root's `TellingLink`, which tells who closed it,
+  ERNDL-1309): a worker entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's
   built scripts. Cost: a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of
   code); a fork then loads the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source,
   p2's 350 ms instead of 760 ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded

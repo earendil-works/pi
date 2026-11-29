@@ -35,6 +35,10 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   link's listener is set are queued, so a child makes its link before awaiting its start message. `send` returning
   `false` is backpressure, not a failure; a thrown `send`, an error in its callback or `disconnect` closes the link once
   and removes its listeners.
+- `TellingLink(inner, { linkLost, linkClosed })`: `inner` that tells once who closed it first: this side (`close`,
+  `linkLost`) or the peer's (the inner link's close, `linkClosed`); `end()` closes it without telling (something else
+  tells why it ended, as a child process's exit). Its user's one close listener runs either way; once closed it keeps
+  neither the events nor the listener. The workers component's processes use it, and so does an app's own runner.
 - `webSocketLink(socket)`: over a WebSocket, the browser's or `ws`'s (`WebSocketLike`, typed structurally): binary
   frames, `binaryType = "arraybuffer"`; messages sent while it connects wait for `open`; a socket closing or closed
   already gives a closed link; `close`, `error` and a text frame close the link once. The transport's `maxPayload`
