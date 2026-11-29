@@ -1993,7 +1993,8 @@ validation and copies the v2 kernel added around Delta.
   (Q3, "a"; refines R1) A `stop`'s suspension lasts while the address has holders; they see `failed { waiting }`
   ("suspended"); with the last holder the record goes, and a later hold starts the worker on demand (as after an idle
   stop); whether an archived session may be opened is the app's (`authorize`, its views). Memory stays bounded.
-  (Q4, "a") The start timer (60 s) covers fork, lock and connect (`started`) only; after `started` a slow `load` is
+  (Q4, "a"; amended by decision "One start timer covers the app's start hook": the timer also covers the app's `start`
+  hook before the fork) The start timer (60 s) covers fork, lock and connect (`started`) only; after `started` a slow `load` is
   objects showing `loading`; `ready` sets `state` to `running` and lets idle stops begin; a `load` that never ends
   shows `starting` until `stop` (no kill, no retry).
   (Q5, "a"; refines R3) A worker's idleness is `references`, `jobs`, `lingering` and the app's `busy`, not `calls`: a
@@ -4184,24 +4185,51 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   queries").
 
 - **A worker says what it runs; the rollout decides at its turn (ERNDL-1296, closes ERNDL-1196; decided by the main
-  session, reversible; D110):** the problem: the workers component guessed what a worker ran from the set its start
+  session, reversible; D110, D144, D145, D150):** the problem: the workers component guessed what a worker ran from the set its start
   message or its last reload without failures carried (`shipped`, compared as a joined key). After a reload in part
   the guess stayed the earlier set, so a rollout back to it shipped nothing while the worker ran the newer code of the
   plugins that applied; after a start in part the guess was the whole start set, so a plugin that failed at the start
   was never tried again until the set changed. The rule: `PluginRuntime.runs(host)` gives each loaded plugin's name and
-  its script's digest (what `LoadedFacets` committed: a failed plugin keeps its loaded digest, one never loaded has
-  none, a reload aborted past its commit gives what the commit applied); `workerMain` sends it with `ready`,
-  `reloaded` and `reload_failed`; the component decides at each worker's reload turn (after `ready` or the link's
-  loss, then after its earlier reloads) whether the worker runs exactly the set, field by field, and ships it
-  otherwise. `shipped` and its key go. A reload that threw before its commit leaves the worker on the earlier set,
+  its script's digest as of the runtime's last settled load or reload (what `LoadedFacets` adopted: a failed plugin
+  keeps its loaded digest, one never loaded has none, a reload aborted past its commit gives what the commit applied;
+  a reload still pending, also after the host published its commit, shows the earlier set, D145, since every caller
+  reads it after settlement); `workerMain` sends it with `ready`, `reloaded` and `reload_failed`, and `ready`'s report
+  lists what loaded (the keys of `runs`, a required plugin's `PluginError` caught by the app included); the component
+  decides at each worker's reload turn (after its earlier reloads) whether the worker runs exactly the set, field by
+  field, and ships it otherwise. `shipped` and its key go. A reload that threw before its commit leaves the worker on the earlier set,
   which it says, so a rollout back to it ships nothing (ERNDL-1196's second case, turned around now that what the
-  worker runs is known). The first turn waits for `ready` or the link's loss (`readyOrEnded`), never for the exit;
-  `ready` itself still rejects only at the exit, so a retried address's entry keeps its start's own error (decision
-  15 of ERNDL-1061). A rollout therefore waits for a starting worker's `ready`, bounded by its context. The crossing of
+  worker runs is known). **A rollout never waits for a starting worker's `ready`** (D144, amending the plan's wait,
+  after a review found an apply hanging behind a worker that connected and never got ready, where nothing bounds
+  `ready`): before `ready` a worker is decided from its start message's set, nothing shipped when it is the rollout's,
+  else the reload sent at once (the worker applies it after `ready`); a worker that starts in part is retried by the
+  next rollout after its `ready`. A reload that a worker's lost link leaves unanswered settles at the loss, not at the
+  exit; `ready` still rejects only at the exit, and a failed start's public error is taken when its link is lost
+  (also when the server drops it), so a retried address's entry keeps its start's own error. **A start a rollout
+  recovers loads that rollout's set** (D150, after a review found a later rollout's set loaded by that start and
+  reported as the earlier rollout's, the later one listing nothing and clearing its dirty mark): its entry reports that
+  load; a later rollout that finds it before its fork ships after it forked, decided from its start message, in
+  rollout order, the wait bounded by the start timer (decision "One start timer covers the app's start hook"); any
+  other start before its fork is not waited for, since it reads the newest set when it forks. The crossing of
   errors and reports is exported from `workers/child` (the same functions, not copies) for an app's own runner.
   Options weighed: keeping `shipped` as a fast path beside `runs` (two sources of the same fact); rejecting `ready` at
-  the link's loss (the start's error lost); skipping a starting worker whose start set equals the rollout's (wrong
-  after a start in part).
+  the link's loss (the start's error lost); waiting for a starting worker's `ready` (unbounded once it connected), a
+  time limit on `ready` (a new arbitrary bound against slice 10's start timer) or bounded contexts from every caller
+  (every apply still waits the bound); `runs` adopted at the host's commit (a second authority nobody reads); a set
+  digest or interned digests instead of the map (2.5 KB per worker kept for the readable, exact data the decision
+  needs); every start snapshotting its set when queued, with every rollout waiting for any start before its fork
+  (every apply would wait on a slow start hook, against D144), or the later rollout handing its set to the unforked
+  start and listing it failed to keep its mark (a failure that did not happen in its report).
+
+- **One start timer covers the app's start hook (ERNDL-1296; decided by the main session, reversible; D151; amends
+  slice 10's Q4):** the problem: the 60 s start timer was armed at the fork, so the app's `start(address, ctx)` hook
+  before it was bounded only by `close`; a rollout waiting behind a recovered start (decision "A worker says what it
+  runs") would wait without bound for a hook that never settles. The rule: the timer is armed when the start begins its
+  own work, before the hook, so one 60 s covers the hook, fork, lock and connect; before the fork it aborts the hook's
+  context (and stops waiting for a hook that ignores it), after it kills the child; either way the start fails
+  (`worker failed to start`, `worker_failed` "did not start within 60 s"). The wait for the previous child's exit
+  (bounded by the grace and the store's settle) and the component's one base build stay outside. Options weighed:
+  bounding only the rollout's wait (the start runs on unbounded and the entry fails while the start may still succeed);
+  a second timer of its own for the hook (a new number for one start).
 
 ## Still valid from `target-design.md`
 

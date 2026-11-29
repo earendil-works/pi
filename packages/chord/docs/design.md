@@ -2951,7 +2951,9 @@ Order: the server, then every running worker by the same rules, then the clients
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
   `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the
   GC; V8's compilation cache turned off when the component is created. `pluginFile(path)` resolves a file of the
-  calling facet's own plugin. A plugin's dependencies are installed into its directory (`installDependencies`, as
+  calling facet's own plugin. The runtime that loads shipped scripts on a host (`createPluginRuntime`, a worker's)
+  reports what the host runs, `runs(host)`: each loaded plugin's script digest as of its last settled load or reload,
+  never a reload still pending (§23, decision "A worker says what it runs"). A plugin's dependencies are installed into its directory (`installDependencies`, as
   coding-agent does: `--omit=dev --legacy-peer-deps --ignore-scripts`). esbuild is an optional peer dependency.
 - **The reload loop:** a watcher marks plugins dirty from the files each facet used (a copied contract dirties every
   user; "Builds staying current" below; a plugin whose build fails stays dirty until an apply ships a successful build)
@@ -3340,8 +3342,9 @@ store, plugins, onOutput?, onError }, ctx)` (`admit`: the route's admission, pas
 for a principal it does not allow; `store`: the server host's, required, `undefined` only without one, see "A
 worker's exit" below) bundles the kind's worker base, then routes `Kind` itself (`host.route`, keeping its
 `RouteHandle`): a forked worker per address over IPC, the link made at the fork, a start message `{ address, start,
-scripts, lock }` with the app's start data and the kind's complete current scripts (`plugins.scripts(kind)`); the 60 s
-start timer covers fork, lock and connect only (Q4). `workers.state` (a JSON watchable per address key), `inputs`,
+scripts, lock }` with the app's start data and the kind's complete current scripts (`plugins.scripts(kind)`; a start a
+rollout recovers, that rollout's set); the 60 s start timer covers the app's `start` hook, fork, lock and connect,
+never the load after `started` (Q4, amended by decision "One start timer covers the app's start hook"). `workers.state` (a JSON watchable per address key), `inputs`,
 `stop`, `retry`, `step(name)`, `close`; `workerMain(fn, { hostPackages, redact, onError })` is the child's side
 (`fn({ address, start, parent, plugins, onClose }, ctx)`, `plugins` a `WorkerPlugins` evaluating the shipped scripts,
 closers in reverse order). One live worker per address (`processLock`: an abstract socket on Linux, a named pipe on
@@ -3421,16 +3424,22 @@ draining old holder without polling).
   does not run it (D12: `{ kind: "reloaded", host, report } | { kind: "stopped", host } | { kind: "failed", host,
   error }` per worker shipped to). **What a worker runs decides** (decision "A worker says what it runs; the rollout
   decides at its turn", ERNDL-1296): the runtime's `runs(host)` is each loaded plugin's name and the digest of the
-  script its facet came from (a plugin whose new code failed keeps its loaded digest, one never loaded has none, a
-  reload aborted past its commit gives what the commit applied); `workerMain` sends it with `ready`, `reloaded` and
+  script its facet came from, as of its last settled load or reload (a plugin whose new code failed keeps its loaded
+  digest, one never loaded has none, a reload aborted past its commit gives what the commit applied; a reload still
+  pending shows the earlier set, decision "A worker says what it runs"); `workerMain` sends it with `ready`, `reloaded` and
   `reload_failed`, so it is known also after a reload that threw. A worker's reload turn (after `ready` or its link's
   loss, whichever comes first, and after its earlier reloads) ships the set unless the worker runs exactly it (the same
   plugins at the same digests; a plugin whose build failed is never run, so its set ships every time): a set it runs
   only in part (a plugin that failed at its start or at a reload) ships again, a rollout back to an earlier set after a
-  reload in part ships it, and a set it runs ships nothing and lists nothing. A first turn waits for `ready`, so a
-  rollout reaching a starting worker decides once it loaded (bounded by the rollout's context); a worker that loses its
-  link first ends its turn at the loss (`failed`, "its link is gone"), not at its exit, and a retried address's entry
-  keeps its start's own error.
+  reload in part ships it, and a set it runs ships nothing and lists nothing. A rollout never waits for a starting
+  worker's `ready` (D144, after review): before `ready` the worker is decided from its start message's set (nothing to
+  ship when it is the rollout's; else the reload goes at once and the worker applies it after `ready`, as before this
+  change), so a worker that starts in part is retried by the next rollout after its `ready`. A reload a starting worker
+  loses its link before answering ends at the loss (`failed`, "its link is gone"), not at its exit, and a retried
+  address's entry keeps its start's own error, also when the server dropped the link before `ready`. A start a rollout
+  recovers loads that rollout's set, so its entry reports that load (D150); a later rollout that finds it before its
+  fork ships after it forked, decided from its start message, in rollout order (the start timer bounds the wait); any
+  other start before its fork is not listed, since it reads the newest set when it forks.
 
 ### The app kit (`chord/app`; slice 13)
 

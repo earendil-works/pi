@@ -205,7 +205,6 @@ pattern, no code. Decided cuts are noted where they apply.
 | 3 | `connect`, `accept`, memory link pair, incarnations in the handshake, protocol-version handshake | 3a |
 | 3 | host kinds, addresses, `route` (`authorize`, `resolve`), relayed holds and calls, re-resolve after a drop | 4a |
 | 3 | a resolve completing while its address is still suspended serves nobody (its link refused, the resolve result's `refused`; its rejection no failure, or a new resolve once the suspension was lifted for a holder; the last release alone refuses the link), `RouteHandle.recover`, `suspend`'s answer; §23: a stop asked during a start is that start's stop (the workers keep only route-decided stop state), the rollout recovers; example 82 | after 15 (ERNDL-1293) |
-| 21, 23 | `PluginRuntime.runs`; a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (after `ready` or its link's loss) and ships only a set it does not run; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
 | 3 | IPC and WebSocket links, trusted links, the ack-clocked window per origin (K unacked state messages, pending queues, call window N per origin), relays with flow control per origin (`origin`, `closed`, senders FIFO), heartbeat | 4a |
 | 3 | call windows by trust (`callWindow`, none announced on trusted links, optional `hello.calls`), relays honouring each upstream window (relayed calls queued per upstream link and origin); the event window per link and origin (`eventWindow`), event tickets, relays forwarding and filtering events without acks of their own | events |
 | 3 | timeouts: `closeTimeout`, call drain, `readyTimeout` (C13: two host timeouts) | 2 |
@@ -287,6 +286,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 20 | flows kept by their owner, the `steps` helper, the Questions service | doc (5); deferred decisions #9, #11 |
 | 21 | `host.reload`: staging, atomic commit, restarts with old work on old code, removal and re-serving | 7b, restart-only 2026-11-05 |
 | 21 | loading plugins (loader D), dev loop; the rollout across hosts is the app's (decision "Slice 7b's open points" (3)) | 7c |
+| 21, 23 | `PluginRuntime.runs`; a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (a starting worker from its start message) and ships only a set it does not run; a start a rollout recovers loads that rollout's set, later rollouts ship after its fork; the start timer covers the app's start hook; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
 | 22 | message format, header schema, unknown ids, one message per commit per link, consumers apply ops, plugin errors | 3a |
 | 22 | relays, size limits per part, compression at the origin, adapted bindings get diffs | 4a (relays), 4b (limits, compression), 7b |
 | 22 | trace carriers (R5) | 9 |

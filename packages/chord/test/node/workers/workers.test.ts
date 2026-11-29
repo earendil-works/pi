@@ -1031,21 +1031,65 @@ function failedIn(hosts: readonly RolloutHost[]): unknown {
 // without failures carried (`shipped`); a worker now says what it runs (`PluginRuntime.runs`) with `ready`, `reloaded`
 // and `reload_failed`, and each rollout decides at the worker's turn.
 describe("what a worker runs decides what a rollout ships", () => {
-	it("an unchanged set ships nothing, to a running worker and to one still starting once it is ready", async () => {
+	// ERNDL-1296 round 1 (Opus M1, R1; D144): the rollout waited for a starting worker's `ready`, which nothing bounds
+	// once it connected, so an apply behind a hung start never ended.
+	it("an unchanged set ships nothing, to a running worker and to one still starting, decided from its start message without waiting for its ready", async () => {
 		const { server, workers, plugins, behaviours } = await fleet();
 		const running = await server.get(Notes, { id: "S1" }, context);
-		behaviours.set("S2", { loadMs: 500 });
-		const starting = server.hold(Notes, { id: "S2" }, context);
-		await until(() => stateOf(workers.state.value, "S2")?.status === "starting");
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
+		behaviours.set("S2", { hang: true });
+		const hung = server.hold(Notes, { id: "S2" }, context);
+		await until(() => stateOf(workers.state.value, "S2")?.incarnation !== undefined);
 		expect(await applied(plugins, workers)).toEqual([]);
-		expect(stateOf(workers.state.value, "S2")?.status).toBe("running");
+		expect(stateOf(workers.state.value, "S2")?.status).toBe("starting");
 		running.release();
-		starting.release();
+		hung.release();
+	});
+
+	// D144: a starting worker whose start set is not the rollout's gets the reload at once; it applies it after `ready`.
+	it("a changed set ships to a worker still starting at once, decided from its start message; it applies it once ready", async () => {
+		const { server, workers, plugins, behaviours, label } = await fleet();
+		behaviours.set("S1", { loadMs: 5_000 });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.incarnation !== undefined);
+		await label("v2");
+		await until(() => plugins.state.value.dirty.length > 0);
+		const applying = plugins.apply([workers.step("workers")], context);
+		expect(stateOf(workers.state.value, "S1")?.status).toBe("starting");
+		expect(listed((await applying).steps[0]!.hosts)).toEqual([
+			["session|S1", { added: [], changed: ["@test/notes"], removed: [] }],
+		]);
+		await until(() => notes.state.value.kind === "live" && notes.label.value === "S1 v2");
+		notes.release();
+	}, 20_000);
+
+	// ERNDL-1296 round 1 (Opus S1, R2): nothing pinned that a rollout decides at its turn, not when it is queued.
+	it("decides at the worker's turn: a rollout back to the running set, queued behind one shipping another, still ships", async () => {
+		const { server, workers, plugins, label } = await fleet();
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
+		await label("v2");
+		const v2 = await plugins.build(["@test/notes"], context);
+		await label("v1");
+		const v1 = await plugins.build(["@test/notes"], context);
+		const [first, second] = await Promise.all([
+			plugins.rollout([workers.step("v2")], v2, context),
+			plugins.rollout([workers.step("v1")], v1, context),
+		]);
+		const kinds = (hosts: readonly RolloutHost[]) => hosts.map((host) => [host.host, host.kind]);
+		expect([kinds(first.steps[0]!.hosts), kinds(second.steps[0]!.hosts)]).toEqual([
+			[["session|S1", "reloaded"]],
+			[["session|S1", "reloaded"]],
+		]);
+		await until(() => notes.label.value === "S1 v1");
+		notes.release();
 	});
 
 	it("after a start in part the same set ships again (the failed plugin tried again), a set without it ships nothing, the empty set ships", async () => {
 		const { server, workers, plugins, root } = await fleet({ plugins: { broken: BROKEN } });
 		const notes = await server.get(Notes, { id: "S1" }, context);
+		// Decided from what it says it runs once it is ready (before, from its start message: D144).
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
 		const again = await plugins.apply([workers.step("workers")], context);
 		expect(failedIn(again.steps[0]!.hosts)).toEqual(["@test/broken"]);
 		await rm(join(root, "broken"), { recursive: true });
@@ -1062,6 +1106,7 @@ describe("what a worker runs decides what a rollout ships", () => {
 			plugins: { tags: tagsPlugin('export const label = "t1";\n') },
 		});
 		const notes = await server.get(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
 		await label("v2");
 		await writeFile(join(root, "tags", "label.ts"), 'throw new Error("evaluation failed");\n');
 		await until(() => plugins.state.value.dirty.length === 2);
@@ -1081,6 +1126,7 @@ describe("what a worker runs decides what a rollout ships", () => {
 		const { server, workers, plugins, behaviours, label } = await fleet();
 		behaviours.set("S1", { rejectReload: true });
 		const notes = await server.get(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "running");
 		await label("v2");
 		await until(() => plugins.state.value.dirty.length > 0);
 		const rejected = await plugins.apply([workers.step("workers")], context);
@@ -1119,6 +1165,137 @@ describe("what a worker runs decides what a rollout ships", () => {
 		lost.release();
 		failed.release();
 	}, 20_000);
+
+	// ERNDL-1296 round 1 (Opus S2, R3; D110 Q3): `ready` rejects only at the exit, so a retried start that connected and
+	// died before `ready` keeps its start's error (rejecting `ready` at the loss would list "its link is gone").
+	it("a retried start that connected and was killed before ready keeps 'worker failed to start'", async () => {
+		const { server, workers, plugins, behaviours, label } = await fleet();
+		behaviours.set("S1", { exit: 3 });
+		const held = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		behaviours.set("S1", { hang: true });
+		await label("v2");
+		await until(() => plugins.state.value.dirty.length > 0);
+		const applying = plugins.apply([workers.step("workers")], context);
+		await until(() => stateOf(workers.state.value, "S1")?.incarnation !== undefined);
+		process.kill(stateOf(workers.state.value, "S1")!.pid!, "SIGKILL");
+		expect((await applying).steps[0]!.hosts).toMatchObject([
+			{ kind: "failed", host: "session|S1", error: { message: "worker failed to start" } },
+		]);
+		held.release();
+	}, 20_000);
+
+	// ERNDL-1296 round 1 (Astra 2): the server dropping a retried start's link before `ready` (the heartbeat) recorded no
+	// public error, and its shutdown then made the exit read "worker exited (code 0)".
+	it("a retried start whose link the heartbeat closes before ready keeps 'worker failed to start'", async () => {
+		const { server, workers, plugins, behaviours } = await fleet({
+			heartbeat: { ping: 100, close: 300 },
+			plugins: {
+				slow: {
+					"worker.ts": [
+						'import { defineFacet } from "@earendil-works/chord";',
+						"export default defineFacet(() => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500); });",
+					].join("\n"),
+				},
+			},
+		});
+		behaviours.set("S1", { exit: 3 });
+		const held = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		behaviours.set("S1", { loadMs: 300 });
+		const result = await plugins.apply([workers.step("retry")], context);
+		expect(result.steps[0]!.hosts).toMatchObject([
+			{ kind: "failed", host: "session|S1", error: { message: "worker failed to start" } },
+		]);
+		held.release();
+	}, 15_000);
+});
+
+// ERNDL-1296 round 1 (Astra 1; D150, D151): a rollout's recovered start read the set at its fork, so a later rollout
+// that found it before its fork shipped nothing, cleared its dirty mark, and its set was reported as the first one's.
+describe("a start a rollout recovers loads that rollout's set; later rollouts ship after it", () => {
+	/** A fleet whose first start fails and whose second waits for `open()` in the app's start hook. */
+	async function recovering() {
+		const gate = Promise.withResolvers<void>();
+		let attempts = 0;
+		const fleeted = await fleet({
+			start: async () => {
+				attempts++;
+				if (attempts === 1) throw new Error("the first start fails");
+				await gate.promise;
+				return {};
+			},
+		});
+		const held = fleeted.server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(fleeted.workers.state.value, "S1")?.status === "failed");
+		return { ...fleeted, held, attempts: () => attempts, open: () => gate.resolve() };
+	}
+
+	/** Each host of a rollout's step: a load or reload as its failed plugins, else its kind. */
+	const outcomes = (result: { readonly steps: readonly { readonly hosts: readonly RolloutHost[] }[] }) =>
+		result.steps[0]!.hosts.map((host) => [
+			host.host,
+			host.kind === "reloaded" ? host.report.failed.map(({ plugin }) => plugin) : host.kind,
+		]);
+
+	it("each concurrent rollout reports its own set: the recovered start loads the first, the second ships after its fork and keeps its dirty mark", async () => {
+		const { workers, plugins, root, held, attempts, open } = await recovering();
+		const first = plugins.rollout([workers.step("good")], await plugins.build([], context), context);
+		await until(() => attempts() === 2);
+		await writeFile(join(root, "notes", "label.ts"), 'throw new Error("evaluation failed");\n');
+		await until(() => plugins.state.value.dirty.includes("@test/notes"));
+		const second = plugins.rollout([workers.step("bad")], await plugins.build(["@test/notes"], context), context);
+		open();
+		const [a, b] = await Promise.all([first, second]);
+		expect({ a: outcomes(a), b: outcomes(b), dirty: plugins.state.value.dirty }).toEqual({
+			a: [["session|S1", []]],
+			b: [["session|S1", ["@test/notes"]]],
+			dirty: ["@test/notes"],
+		});
+		held.release();
+	});
+
+	it("a later rollout of the same set lists nothing; the recovered start is listed once, by the rollout that recovered it", async () => {
+		const { workers, plugins, held, attempts, open } = await recovering();
+		const first = plugins.rollout([workers.step("first")], await plugins.build([], context), context);
+		await until(() => attempts() === 2);
+		const second = plugins.rollout([workers.step("second")], await plugins.build([], context), context);
+		open();
+		const [a, b] = await Promise.all([first, second]);
+		expect([outcomes(a), outcomes(b)]).toEqual([[["session|S1", []]], []]);
+		held.release();
+	});
+
+	it("a recovered start hanging in the app's start hook fails at the start timer (60 s), and a later rollout behind it ends then", async () => {
+		const { workers, plugins, held, attempts, errors } = await recovering();
+		const good = await plugins.build([], context);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const first = plugins.rollout([workers.step("first")], good, context);
+			await vi.waitFor(() => expect(attempts()).toBe(2), { timeout: 5_000 });
+			let settled = false;
+			const second = plugins.rollout([workers.step("second")], good, context).finally(() => {
+				settled = true;
+			});
+			await vi.advanceTimersByTimeAsync(59_000);
+			expect(settled).toBe(false);
+			await vi.advanceTimersByTimeAsync(1_000);
+			const [a, b] = await Promise.all([first, second]);
+			const failed = [["session|S1", "failed"]];
+			expect([outcomes(a), outcomes(b)]).toEqual([failed, failed]);
+			expect([...a.steps[0]!.hosts, ...b.steps[0]!.hosts]).toMatchObject([
+				{ error: { message: "worker failed to start" } },
+				{ error: { message: "worker failed to start" } },
+			]);
+			expect(stateOf(workers.state.value, "S1")?.error?.message).toBe("worker failed to start");
+			expect(errors.findLast(({ kind }) => kind === "worker_failed")).toMatchObject({
+				error: { message: expect.stringContaining("did not start within 60 s") },
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+		held.release();
+	});
 });
 
 describe("GC", () => {

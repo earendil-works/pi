@@ -116,7 +116,11 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   same objects, new scripts evaluated, loaded plugins not in `scripts` left out; a plugin whose build or evaluation
   failed is passed as its loaded facet (an added one left out) and named to `host.reload`'s `failed` option, so the
   host's closure rule sees it and its report lists it. What the host committed becomes the loaded set, also when the
-  reload rejects `aborted` after its commit (`details.committed`). Turns V8's compilation cache off (once per process).
+  reload rejects `aborted` after its commit (`details.committed`). `runs(host)` is each loaded plugin's name and its
+  script's digest as of the runtime's last settled load or reload (a failed plugin keeps its loaded digest, one never
+  loaded has none, a reload aborted past its commit gives what it applied; while a reload is pending, also after its
+  commit published, the earlier settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296).
+  Turns V8's compilation cache off (once per process).
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). It starts the
   watcher and uses a plugin runtime.

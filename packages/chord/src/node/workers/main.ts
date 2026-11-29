@@ -11,7 +11,7 @@ import type { JsonValue } from "../../json.ts";
 import { type IpcPort, ipcLink, type Link } from "../../link/index.ts";
 import type { Watchable } from "../../watch.ts";
 import type { HostPackages } from "../plugins/evaluate.ts";
-import { createPluginRuntime, type PluginScript } from "../plugins/runtime.ts";
+import { createPluginRuntime, PluginError, type PluginScript } from "../plugins/runtime.ts";
 import {
 	type CrossedError,
 	controlOf,
@@ -19,6 +19,7 @@ import {
 	crossedReport,
 	envelope,
 	type FromWorker,
+	type Runs,
 	type ToWorker,
 } from "./control.ts";
 import { processLock } from "./lock.ts";
@@ -113,20 +114,24 @@ class Worker {
 		await processLock(message.lock, this.#context);
 		const parent = new ParentLink(ipcLink(this.#port), () => this.#send({ kind: "started" }));
 		const runtime = createPluginRuntime();
+		let report: LoadReport = { failed: [] };
 		const plugins: WorkerPlugins = {
 			load: async (host, { kind, core }, context) => {
-				this.#loaded = { host: host as unknown as Host<Principal>, runtime };
-				return runtime.load(
-					host,
-					{ kind, core, scripts: message.scripts, modules: this.#options.hostPackages },
-					context,
-				);
-			},
-		};
-		let report: LoadReport = { failed: [] };
-		const loading: WorkerPlugins = {
-			load: async (host, options, context) => {
-				report = await plugins.load(host, options, context);
+				// A host this worker runs plugins on: its reloads and what it reports apply to it once its load settled.
+				const loaded = { host: host as unknown as Host<Principal>, runtime };
+				const options = { kind, core, scripts: message.scripts, modules: this.#options.hostPackages };
+				try {
+					report = await runtime.load(host, options, context);
+				} catch (error) {
+					// A required plugin failed: the host's load settled with the others loaded, and the app decides what
+					// follows (it may go on with them). Any other throw left no loaded host.
+					if (error instanceof PluginError) {
+						report = { failed: error.failed };
+						this.#loaded = loaded;
+					}
+					throw error;
+				}
+				this.#loaded = loaded;
 				return report;
 			},
 		};
@@ -134,7 +139,7 @@ class Worker {
 			address: message.address,
 			start: message.start,
 			parent,
-			plugins: loading,
+			plugins,
 			onClose: (closer) => void this.#closers.push(closer),
 		};
 		const result = await fn(start, this.#context);
@@ -142,11 +147,12 @@ class Worker {
 		this.#busy = result?.busy;
 		await this.#follow();
 		this.#ready = true;
-		const failed = new Set(report.failed.map(({ plugin }) => plugin));
-		const added = message.scripts.map(({ plugin }) => plugin.name).filter((name) => !failed.has(name));
+		// What loaded, as the runtime settled it: none when the app never loaded its plugins.
+		const runs = this.#runs();
+		const added = [...runs.keys()];
 		const loaded: ReloadReport = { plugins: { added, changed: [], removed: [] }, failed: report.failed, objects: [] };
 		this.#idle = this.#isIdle();
-		this.#send({ kind: "ready", idle: this.#idle, report: crossedReport(loaded), runs: this.#runs() });
+		this.#send({ kind: "ready", idle: this.#idle, report: crossedReport(loaded), runs });
 		void this.#applyReloads();
 	}
 
@@ -224,8 +230,8 @@ class Worker {
 		this.#flip();
 	}
 
-	/** What this worker runs: its loaded host's plugins and their digests; none before `plugins.load`. */
-	#runs(): ReadonlyMap<string, string> {
+	/** What this worker runs: its loaded host's plugins and their digests; none before its `plugins.load` settled. */
+	#runs(): Runs {
 		const loaded = this.#loaded;
 		return loaded === undefined ? new Map() : loaded.runtime.runs(loaded.host);
 	}

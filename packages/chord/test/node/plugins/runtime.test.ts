@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { local, str } from "../../../src/contracts/index.ts";
-import { createHost } from "../../../src/host/index.ts";
+import { createHost, defineFacet } from "../../../src/host/index.ts";
 import type { ChordHost } from "../../../src/host/internal.ts";
 import {
 	buildFacet,
@@ -17,6 +17,7 @@ import {
 	PluginError,
 	type PluginScript,
 } from "../../../src/node/plugins/index.ts";
+import { defineRegistry } from "../../../src/registries/index.ts";
 import { rejection } from "../../support.ts";
 import { HOST_PACKAGES, tempRoot, writePlugin } from "./support.ts";
 
@@ -172,6 +173,44 @@ describe("runs", () => {
 		});
 		reload.mockRestore();
 		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		await host.close(context);
+	});
+
+	// ERNDL-1296 round 1 (Astra 4; D145): `runs` describes the last settled load or reload, which is when a worker reads it.
+	it("is the last settled set: a registry listener of a reload's published value still reads the earlier digest, the settled reload the new one", async () => {
+		const root = await tempRoot();
+		const Revision = defineRegistry<string, string>("test.revision", { version: 1 });
+		const core = [
+			{
+				name: "core",
+				facet: defineFacet((host) => host.serve(Revision, { compose: (table) => table[0]?.value ?? "" })),
+			},
+		];
+		const contributing = (value: string) =>
+			[
+				'import { defineFacet, defineRegistry } from "@earendil-works/chord";',
+				'const Revision = defineRegistry("test.revision", { version: 1 });',
+				`export default defineFacet((host, self) => self.contribute(Revision, ${JSON.stringify(value)}));`,
+			].join("\n");
+		await plugin(root, "a", "", contributing("old"));
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const first = await shipped(root);
+		await runtime.load(host, { kind: "worker", core, scripts: first, modules: HOST_PACKAGES }, context);
+		const revision = await host.registry(Revision, context);
+		const watch = await revision.watch(context);
+		let seen: string | undefined;
+		watch.start(async (call) => {
+			if (call.kind === "value" && call.value === "new") seen = runtime.runs(host).get("@test/a");
+		});
+		await plugin(root, "a", "", contributing("new"));
+		const second = await shipped(root);
+		await runtime.reload(host, second, context);
+		expect(revision.value).toBe("new");
+		expect({ seen, settled: runtime.runs(host).get("@test/a") }).toEqual({
+			seen: digestsOf(first).get("@test/a"),
+			settled: digestsOf(second).get("@test/a"),
+		});
 		await host.close(context);
 	});
 

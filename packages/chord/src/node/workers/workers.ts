@@ -244,11 +244,6 @@ type Child = {
 	readonly started: PromiseWithResolvers<void>;
 	/** `ready`: its load report; rejected when it exits before, with its exit's public error. */
 	readonly ready: PromiseWithResolvers<CrossedReport>;
-	/**
-	 * Resolved at `ready` or once its link is gone, whichever comes first: its first reload's turn, which decides from
-	 * what it runs (`runs`, known from `ready`) or settles with its end, never waiting for its exit.
-	 */
-	readonly readyOrEnded: PromiseWithResolvers<void>;
 	/** Its exit was published (`#left`): its address's next start may go on. */
 	readonly gone: PromiseWithResolvers<void>;
 	/** Its host's incarnation, from its link's handshake on (`resolve`'s `opened`). */
@@ -257,15 +252,16 @@ type Child = {
 	idleSince: number | undefined;
 	/** An idle stop is queued (checked again when it runs). */
 	idleStop: boolean;
-	/** What it runs, as it last said (`ready`, `reloaded`, `reload_failed`); `undefined` before `ready`. */
-	runs: Runs | undefined;
 	/**
-	 * Its reloads, one outstanding at a time, the first after `readyOrEnded`; settles to nothing (a report kept as its
-	 * value would stay alive).
+	 * What it runs: from `ready` on, what it last said (`ready`, `reloaded`, `reload_failed`); before, its start
+	 * message's set (D144: a rollout decides a starting worker from it, never waiting for `ready`); `undefined` only
+	 * between its fork and its start's read of the set, which then reads the newest one.
 	 */
+	runs: Runs | undefined;
+	/** Its reloads, one outstanding at a time; settles to nothing (a report kept as its value would stay alive). */
 	reloading: Promise<void>;
 	/** The waiter of its outstanding reload. */
-	reloaded: ((reply: Extract<FromWorker, { readonly kind: "reloaded" | "reload_failed" }>) => void) | undefined;
+	reloaded: ((reply: ReloadReply) => void) | undefined;
 	/** Set once its link is gone or it exited: every reload queued behind settles with it. */
 	ended: Ended | undefined;
 	/** The grace timer of a stop or of a lost link. */
@@ -282,6 +278,11 @@ type Child = {
  */
 type Starting = {
 	readonly started: Promise<Resolved<Principal>>;
+	/**
+	 * The set it loads when a rollout recovered its address: that rollout's (its retried entry reports this start's
+	 * load, D150); otherwise read when it forks, the newest then.
+	 */
+	readonly scripts: readonly PluginScript[] | undefined;
 	stopAsked: boolean;
 	refused: boolean;
 	child: Child | undefined;
@@ -295,11 +296,13 @@ type Routed = {
 	child: Child | undefined;
 	failure: Failure | undefined;
 	starting: Starting | undefined;
+	/** Set only while a rollout recovers it (`RouteHandle.recover`): the set the start that recovery queues loads. */
+	recovering: readonly PluginScript[] | undefined;
 	/** When it last recovered from a lost link (`#recovers`). */
 	recovered: number | undefined;
 };
 
-/** Starts a worker may take until `started` (fork, lock, connect): 60 s. */
+/** What a start may take from the app's start hook until `started` (the hook, fork, lock, connect): 60 s. */
 const START_TIMEOUT = 60_000;
 
 /** How long a stopping worker (or one whose link is gone) gets before its tree is killed: 5 s. */
@@ -326,6 +329,11 @@ type Base =
 function builtOf(base: Base): WorkersBuilt {
 	return base.kind === "built" ? { kind: "built", inputs: base.base.inputs } : base;
 }
+
+/** What settles a reload's waiter: the worker's answer, or its link's loss (`#ended`, the reason as the error). */
+type ReloadReply =
+	| { readonly kind: "reloaded"; readonly report: CrossedReport }
+	| { readonly kind: "reload_failed"; readonly error: CrossedError };
 
 /** The link type a route's `resolve` returns. */
 type Link = WorkerProcess["link"];
@@ -411,6 +419,7 @@ class WorkersComponent implements Workers<HostKind> {
 		// The queued start runs after this assignment: it reads its own record.
 		const starting: Starting = {
 			started: this.#enqueue(routed, () => this.#start(routed, starting, routing)),
+			scripts: routed.recovering,
 			stopAsked: false,
 			refused: false,
 			child: undefined,
@@ -489,6 +498,7 @@ class WorkersComponent implements Workers<HostKind> {
 				child: undefined,
 				failure: undefined,
 				starting: undefined,
+				recovering: undefined,
 				recovered: undefined,
 			};
 			this.#addresses.set(address.key, routed);
@@ -526,9 +536,10 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * A start: the app's start data, the fork, the start message with the kind's current set, then `started` within the
-	 * start timer (fork, lock and connect only). Its failure fails the address; `close` ends it at any of its waits (an
-	 * app's `start` that ignores its signal too), a forked child is stopped.
+	 * A start: after the previous child's exit and the worker base's build, the app's start data, the fork, the start
+	 * message with its set, then `started`, all within one start timer (decision "One start timer covers the app's
+	 * start hook"). Its failure fails the address; `close` ends it at any of its waits (an app's `start` that ignores
+	 * its signal too), a forked child is stopped.
 	 */
 	async #start(routed: Routed, starting: Starting, routing: Context): Promise<Resolved<Principal>> {
 		const { address } = routed;
@@ -545,32 +556,68 @@ class WorkersComponent implements Workers<HostKind> {
 		});
 		if (this.#closing.signal.aborted) throw closed();
 		if (base.kind === "failed") throw this.#fail(routed, { error: base.error, public: START_FAILED }, undefined);
-		const context = withAbortSignal(this.#closing.signal, routing);
-		let data: JsonValue;
-		try {
-			data = await awaitWithContext(Promise.resolve(this.#options.start(address, context)), this.#closingContext);
-		} catch (error) {
-			if (this.#closing.signal.aborted) throw closed();
-			throw this.#fail(routed, { error, public: START_FAILED }, undefined);
-		}
-		// Checked in the same synchronous step as the fork, which writes the base's files (`file()`): never after the
-		// close (the kit releases the data directory's lock after it; a later start owns `baseDir` then).
-		if (this.#closing.signal.aborted) throw closed();
-		let child: Child;
-		try {
-			child = this.#fork(routed, starting, base.base);
-		} catch (error) {
-			throw this.#fail(routed, { error, public: START_FAILED }, undefined);
-		}
+		// The start's own work from here: before the fork the timer aborts the app's start hook, after it kills the child.
+		const expired = new AbortController();
+		let forked: Child | undefined;
 		const timer = setTimeout(() => {
 			const error = new Error(`worker ${address.key}: did not start within ${START_TIMEOUT / 1000} s`);
-			child.cause ??= { error, killed: true };
-			child.process.kill();
+			if (forked === undefined) {
+				expired.abort(error);
+				return;
+			}
+			forked.cause ??= { error, killed: true };
+			forked.process.kill();
 		}, START_TIMEOUT);
-		// Every app hook of the start runs in here: what one throws stays private (`worker_failed`), its holders and
-		// `state` get the fixed public message (Astra's recheck R3: `principal` threw through to a guest).
 		try {
-			const scripts = await this.#options.plugins.scripts(this.#options.kind, context);
+			const data = await this.#startData(routed, routing, expired.signal);
+			// Checked in the same synchronous step as the fork, which writes the base's files (`file()`): never after the
+			// close (the kit releases the data directory's lock after it; a later start owns `baseDir` then).
+			if (this.#closing.signal.aborted) throw closed();
+			try {
+				forked = this.#fork(routed, starting, base.base);
+			} catch (error) {
+				throw this.#fail(routed, { error, public: START_FAILED }, undefined);
+			}
+			return await this.#connect(routed, starting, forked, data, routing);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	/**
+	 * The app's start data for `routed`'s worker; aborted at `close` or when the start timer ends (`expired`), whose
+	 * error fails the start.
+	 */
+	async #startData(routed: Routed, routing: Context, expired: AbortSignal): Promise<JsonValue> {
+		const signal = AbortSignal.any([this.#closing.signal, expired]);
+		const context = withAbortSignal(signal, routing);
+		try {
+			const data = Promise.resolve(this.#options.start(routed.address, context));
+			return await awaitWithContext(data, withAbortSignal(signal, BACKGROUND_CONTEXT));
+		} catch (error) {
+			if (this.#closing.signal.aborted) throw closed();
+			const cause = expired.aborted ? expired.reason : error;
+			throw this.#fail(routed, { error: cause, public: START_FAILED }, undefined);
+		}
+	}
+
+	/**
+	 * The forked `child`'s start: its set (the recovering rollout's, else the newest), the lock's clear, the start
+	 * message, then `started`. Every app hook in here throws privately (`worker_failed`); holders and `state` get the
+	 * fixed public message (Astra's recheck R3: `principal` threw through to a guest).
+	 */
+	async #connect(
+		routed: Routed,
+		starting: Starting,
+		child: Child,
+		data: JsonValue,
+		routing: Context,
+	): Promise<Resolved<Principal>> {
+		const { address } = routed;
+		const context = withAbortSignal(this.#closing.signal, routing);
+		try {
+			const scripts = starting.scripts ?? (await this.#options.plugins.scripts(this.#options.kind, context));
+			child.runs = runsOf(scripts);
 			const lock = this.#options.lock(address);
 			// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails
 			// its successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one
@@ -598,8 +645,6 @@ class WorkersComponent implements Workers<HostKind> {
 			await child.gone.promise;
 			if (this.#closing.signal.aborted) throw closed();
 			throw uncrossed(routed.failure?.error ?? START_FAILED);
-		} finally {
-			clearTimeout(timer);
 		}
 	}
 
@@ -626,7 +671,6 @@ class WorkersComponent implements Workers<HostKind> {
 				exited: (exit) => this.#exited(routed, child, exit),
 			},
 		);
-		const readyOrEnded = Promise.withResolvers<void>();
 		child = {
 			process,
 			status: "starting",
@@ -635,13 +679,12 @@ class WorkersComponent implements Workers<HostKind> {
 			cause: undefined,
 			started: Promise.withResolvers(),
 			ready: Promise.withResolvers(),
-			readyOrEnded,
 			gone: Promise.withResolvers(),
 			incarnation: undefined,
 			idleSince: undefined,
 			idleStop: false,
 			runs: undefined,
-			reloading: readyOrEnded.promise,
+			reloading: Promise.resolve(),
 			reloaded: undefined,
 			ended: undefined,
 			grace: undefined,
@@ -677,7 +720,6 @@ class WorkersComponent implements Workers<HostKind> {
 				child.idleSince = message.idle ? Date.now() : undefined;
 				child.runs = message.runs;
 				child.ready.resolve(message.report);
-				child.readyOrEnded.resolve();
 				if (routed.child === child) this.#state.refresh();
 				return;
 			case "idle":
@@ -793,7 +835,7 @@ class WorkersComponent implements Workers<HostKind> {
 
 	/**
 	 * `child`'s link is gone or it exited (the first of these): its outstanding reload and every one queued behind it
-	 * settle, `stopped` when a stop asked for it, else failed; a first reload waiting for `ready` takes its turn now.
+	 * settle, `stopped` when a stop asked for it, else failed.
 	 */
 	#ended(child: Child): void {
 		if (child.ended !== undefined) return;
@@ -801,12 +843,7 @@ class WorkersComponent implements Workers<HostKind> {
 			child.stopping && child.cause === undefined
 				? { kind: "stopped" }
 				: { kind: "failed", error: new ChordError({ code: "unavailable", message: "worker: its link is gone" }) };
-		child.readyOrEnded.resolve();
-		child.reloaded?.({
-			kind: "reload_failed",
-			error: { message: "worker: its link is gone" },
-			runs: child.runs ?? new Map(),
-		});
+		child.reloaded?.({ kind: "reload_failed", error: { message: "worker: its link is gone" } });
 	}
 
 	/**
@@ -901,27 +938,44 @@ class WorkersComponent implements Workers<HostKind> {
 	/**
 	 * The rollout step (§4): the set as this rollout applied it, read now (before another rollout changes it); the
 	 * failures recorded before it cleared and the held ones recovered (`RouteHandle.recover`: a stopped address stays
-	 * suspended; listed once ready or failed); the set shipped, in parallel, to every worker that does not run it, decided
-	 * at each one's turn (listed only when shipped). `context`'s abort ends only this wait: the entries still waiting
-	 * are listed with its error.
+	 * suspended; listed once ready or failed, its start loading this rollout's set); the set shipped, in parallel, to
+	 * every other worker that does not run it, decided at each one's turn (listed only when shipped), a start another
+	 * rollout recovered once it forked (D150). `context`'s abort ends only this wait: the entries still waiting are
+	 * listed with its error.
 	 */
 	async #rollout(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
 		const { kind, plugins } = this.#options;
 		const scripts = plugins.current(kind) ?? (await plugins.scripts(kind, context));
 		const entries: { readonly host: string; readonly entry: Promise<RolloutHost | undefined> }[] = [];
+		const recovered = new Set<Routed>();
 		for (const routed of [...this.#addresses.values()]) {
 			if (routed.failure === undefined) continue;
 			routed.failure = undefined;
 			this.#state.refresh();
+			// The route resolves a held, unlinked, unsuspended address in this call: its start loads this rollout's set.
+			routed.recovering = scripts;
 			this.route.recover(routed.address);
+			routed.recovering = undefined;
 			const starting = routed.starting;
-			if (starting === undefined) this.#forget(routed);
-			else entries.push({ host: routed.address.key, entry: this.#retried(routed, starting.started) });
+			if (starting === undefined) {
+				this.#forget(routed);
+				continue;
+			}
+			recovered.add(routed);
+			entries.push({ host: routed.address.key, entry: this.#retried(routed, starting.started) });
 		}
 		for (const routed of this.#addresses.values()) {
-			const child = routed.child;
-			if (child === undefined || child.status === "stopping") continue;
-			entries.push({ host: routed.address.key, entry: this.#reload(routed.address.key, child, scripts) });
+			if (recovered.has(routed)) continue;
+			const { child, starting } = routed;
+			const host = routed.address.key;
+			if (child !== undefined) {
+				if (child.status !== "stopping") entries.push({ host, entry: this.#reload(host, child, scripts) });
+				continue;
+			}
+			// A start before its fork reads the newest set when it forks, unless a rollout recovered it: it loads that
+			// rollout's set, so this one ships after it, in rollout order (D150; the start timer bounds the wait, D151).
+			if (starting?.scripts === undefined) continue;
+			entries.push({ host, entry: this.#reloadForked(host, starting, scripts) });
 		}
 		const hosts = await Promise.all(entries.map(({ host, entry }) => bounded(host, entry, context)));
 		return { hosts: hosts.filter((host) => host !== undefined) };
@@ -941,10 +995,29 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * At `child`'s turn (after `ready` or its link's loss, and after its earlier reloads): nothing when it runs `scripts`
-	 * already, else ships them and settles on `reloaded`, its link's loss or its exit. Decided from what it last said it
-	 * runs, so a set it runs only in part (a plugin that failed at its start or a reload) ships again, and a set it runs
-	 * ships nothing.
+	 * `#reload` of the child `starting` forks, once it started (its start message's set decides, D144); the start's error
+	 * when it failed.
+	 */
+	async #reloadForked(
+		host: string,
+		starting: Starting,
+		scripts: readonly PluginScript[],
+	): Promise<RolloutHost | undefined> {
+		try {
+			await starting.started;
+		} catch (error) {
+			return { kind: "failed", host, error };
+		}
+		// A start resolves only after its fork, which set `child`.
+		return this.#reload(host, starting.child as Child, scripts);
+	}
+
+	/**
+	 * At `child`'s turn (after its earlier reloads): nothing when it runs `scripts` already, else ships them and settles
+	 * on `reloaded`, its link's loss or its exit. Decided from what it runs (`runs`): from `ready` on what it said, so a
+	 * set it runs only in part (a plugin that failed at a reload, or at its start once it is ready) ships again and a set
+	 * it runs ships nothing; before `ready` its start message's set, never waiting for `ready` (D144), and one not read
+	 * yet takes the newest set at its read.
 	 */
 	#reload(host: string, child: Child, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
 		const reload = child.reloading.then(
@@ -961,8 +1034,7 @@ class WorkersComponent implements Workers<HostKind> {
 						settle(child.ended);
 						return;
 					}
-					// Known from `ready` on: the turn comes after `readyOrEnded`, and an end settled above.
-					if (child.runs !== undefined && runsAll(child.runs, scripts)) {
+					if (child.runs === undefined || runsAll(child.runs, scripts)) {
 						resolve(undefined);
 						return;
 					}
@@ -997,11 +1069,12 @@ const LINK_LOST: CrossedError = { message: "worker lost its link", code: "unavai
 
 /**
  * The cause of `child`'s lost link (the heartbeat, a protocol error, its own close of its link) while it lives: after
- * `ready`, one its address may recover from; before it, a failed start.
+ * `ready`, one its address may recover from; before it, a failed start, its public error taken now (a shutdown that
+ * follows makes it `stopping`, whose exit would read as the shutdown's own).
  */
 function lostLink(child: Child): Cause {
 	const error = new Error("worker: link lost");
-	return child.status === "running" ? { error, public: LINK_LOST, lost: true } : { error };
+	return child.status === "running" ? { error, public: LINK_LOST, lost: true } : { error, public: START_FAILED };
 }
 
 /** The full error of an exit nobody asked for (the app's logs). */
@@ -1015,6 +1088,13 @@ function exitError(address: Address, { code, signal }: Exit, child: Child): Erro
 function publicExit({ code, signal }: Exit, child: Child): CrossedError {
 	if (child.status === "starting") return START_FAILED;
 	return { message: `worker exited (${signal ?? `code ${code}`})`, code: "unavailable" };
+}
+
+/** What a worker started with `scripts` runs once every plugin loads: each built script's digest by plugin name. */
+function runsOf(scripts: readonly PluginScript[]): Runs {
+	const runs = new Map<string, string>();
+	for (const { plugin, built } of scripts) if (built.kind === "script") runs.set(plugin.name, built.digest);
+	return runs;
 }
 
 /**

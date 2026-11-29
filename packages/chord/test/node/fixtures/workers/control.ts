@@ -54,6 +54,10 @@ export type WorkerBehaviour = {
 	readonly loadMs?: number;
 	/** Never load. */
 	readonly hang?: boolean;
+	/** Never call `plugins.load`: it runs its host with no plugin, as an app may. */
+	readonly noLoad?: boolean;
+	/** Catch the `PluginError` of a required plugin that failed at its load and go on with what loaded, as an app may. */
+	readonly catchLoad?: boolean;
 	/** A file the closers append their names to, in the order they run. */
 	readonly log?: string;
 	/** How long the second closer takes. */

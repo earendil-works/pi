@@ -91,7 +91,8 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   without `onOutput`), its IPC link made at once, the start message `{ address, start, scripts, lock }` (`scripts`:
   the kind's current set, `plugins.scripts(kind)`). The child takes the lock (waiting for an old holder without
   polling), makes its parent link and sends `started` when the app's host connects; `resolve` returns the link then.
-  The start timer (60 s) covers fork, lock and connect only. `ready` (after the app's function returned, with the idle
+  The start timer (60 s) covers the app's `start` hook, fork, lock and connect (ERNDL-1296; a hook or a child that has
+  not started by then fails the start), never the load after `started`. `ready` (after the app's function returned, with the idle
   state and the load report) makes the worker `running`.
 - **An exit is published after its link's work ended** (decision "A worker's exit is published after its link's work
   ended"). When a worker process exits (a stop, a crash, a kill), in this order: (1) its link is closed
@@ -146,10 +147,11 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   their load report once ready, or `{ kind: "failed", host, error }`), then ships the kind's current set, in parallel,
   to every worker that does not run it, one reload outstanding per child: `{ kind: "reloaded", host, report }`,
   `{ kind: "stopped", host }` (stopped cleanly meanwhile) or `{ kind: "failed", host, error }` (a crash, a failed
-  reload, the link lost). Whether a worker runs the set is decided at its turn (after `ready` or its link's loss, and
-  after its earlier reloads) from what it last said it runs (`runs`, sent with `ready`, `reloaded` and `reload_failed`;
-  ERNDL-1296): the same plugins at the same digests ship nothing and are not listed; a plugin that failed at its start
-  or a reload, or a set it runs only in part, ships again. The step's context bounds only its wait (an abort lists the
+  reload, the link lost). Whether a worker runs the set is decided at its turn (after its earlier reloads) from what it
+  runs (`runs`, sent with `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's set, so no
+  rollout waits for a starting worker's `ready`; ERNDL-1296, D144): the same plugins at the same digests ship nothing
+  and are not listed; a set it runs only in part (a plugin that failed at a reload, or at its start once it is ready)
+  ships again. The step's context bounds only its wait (an abort lists the
   waiting ones with the abort's error; a late reply still frees the child's slot).
 - **The child** (`workerMain`): reads the start message, takes the lock, makes its parent link (`started` on the app's
   `connect`), gives the app `plugins` (`WorkerPlugins.load(host, { kind, core })` over the shipped scripts, with the

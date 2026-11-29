@@ -1,7 +1,7 @@
 // Test support for the workers component (slice 10 §3, §4): a server routing `Session` to forked fixture workers, the
 // fixture plugins copied into a temporary root, each address's start data (its behaviour) chosen by the test.
 
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +21,7 @@ import {
 } from "../../../src/node/workers/index.ts";
 import type { Store } from "../../../src/store/index.ts";
 import { Server, Session, type WorkerBehaviour } from "../fixtures/workers/control.ts";
-import { settleFileEvents } from "../plugins/support.ts";
+import { settleFileEvents, writePlugin } from "../plugins/support.ts";
 
 /** The fixture plugin's notes at a worker. */
 export const Notes = remote("test.notes", {
@@ -95,7 +95,8 @@ export async function fleet(
 ): Promise<Fleet> {
 	const root = await mkdtemp(join(tmpdir(), "chord-workers-"));
 	await cp(PLUGINS, root, { recursive: true });
-	for (const [dir, files] of Object.entries(options.plugins ?? {})) await writePlugin(root, dir, files);
+	for (const [dir, files] of Object.entries(options.plugins ?? {}))
+		await writePlugin(root, dir, `@test/${dir}`, files);
 	await settleFileEvents();
 	const errors: WorkersError[] = [];
 	const hostErrors: HostError[] = [];
@@ -169,14 +170,6 @@ export async function fleet(
 			await settleFileEvents();
 		},
 	};
-}
-
-/** Writes worker plugin `@test/<dir>` into `root`: its `package.json` and `files` (path: source). */
-export async function writePlugin(root: string, dir: string, files: Readonly<Record<string, string>>): Promise<void> {
-	await mkdir(join(root, dir), { recursive: true });
-	const manifest = { name: `@test/${dir}`, private: true, type: "module" };
-	await writeFile(join(root, dir, "package.json"), `${JSON.stringify(manifest)}\n`);
-	for (const [path, source] of Object.entries(files)) await writeFile(join(root, dir, path), source);
 }
 
 /** Waits until `ready()` holds, polling every 10 ms, for at most `ms`. */

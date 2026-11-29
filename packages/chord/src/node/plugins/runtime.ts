@@ -80,9 +80,11 @@ export interface PluginRuntime {
 		context: Context,
 	): Promise<ReloadReport>;
 	/**
-	 * What `host` (loaded by `load`) runs: each loaded plugin's name and the digest of the script its facet came from. A
-	 * plugin whose new code failed keeps its loaded digest, one that never loaded has none; after a reload aborted past
-	 * its commit, what the commit applied. A new map per call.
+	 * What `host` (loaded by `load`) runs as of this runtime's last settled load or reload: each loaded plugin's name and
+	 * the digest of the script its facet came from. A plugin whose new code failed keeps its loaded digest, one that never
+	 * loaded has none; after a reload aborted past its commit, what the commit applied. While a reload is pending (also
+	 * once the host published its commit, before the reload settled) it is the earlier settled set: a worker reads it
+	 * after each settled load or reload. A new map per call.
 	 */
 	runs<P extends Principal>(host: Host<P>): ReadonlyMap<string, string>;
 }
