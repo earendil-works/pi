@@ -2014,14 +2014,17 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   drops its requests (a waiting `more` answers `null`) and its object's kept end (a sealed attempt's list leaves the end
   to its successor), and the source goes back to `none`, its value or failure gone and the derives over it marked. A
   paused reader neither follows nor computes its arguments (their source no longer marks it) and forgets the
-  arguments it read; it reads them anew when it resumes. An unfollow and a follow in one turn keep the read. A reader
+  arguments it read; it reads them anew when it resumes. A read forgets the arguments read last before it computes
+  them, so arguments that failed and come back the same are a move like any other. An unfollow and a follow in one turn keep the read. A reader
   is `declared`, `opening` (its attempt waits on it), `reading`, `paused`, `waiting` (followed, it cannot read yet:
   arguments that read a followed member with no value yet, a path not bound yet, a target that failed; a move tries
   again) or `closed`; a pause from reading, waiting or opening always vacates its source. Whether it waits or fails
   is decided by where it stops (D125: only an unresolved path is a gap), never by an error's code: a live provider's
   builder that throws, or arguments the provider refuses, fail its member (or, opened at activation, break the
-  attempt) whatever it throws; arguments that cannot be computed stay as before (refused or read from what has no
-  value then: its own code; a failed dependency: waited for). The owner's own `self.query` of such
+  attempt) whatever it throws; arguments that read a followed member with no value yet (a reference's member, which
+  following them made load) are waited for, at activation and in an admission too (their first value moves the reader
+  and wakes its attempt); other arguments that cannot be computed stay as before (refused or read from what has no
+  value then, a followed source or a native: its own code; a failed dependency: waited for). The owner's own `self.query` of such
   a version loads at the reader step when something follows it then (a failure of that first load fails the
   activation `broken`, as before), else when followed.
 - **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it:
@@ -2032,7 +2035,8 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   go when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own
   query's first load included (a failure it still meets is reported), and a reader its holders let go of during the
   reader step lets go of its arguments too, so a reader that only those arguments read is let go of with it; a check
-  given up on opens no further reader (calls behind the gate go on). A holder of such an
+  is given up on at the drop itself (not when the drop reaches its wait), and then opens no further reader and
+  installs no wake (calls behind the gate go on). A holder of such an
   older version is hydrated once those members have their first outcome: until then its reference shows `loading`
   (`ref.state`, getters, the dependencies of the objects that declared it) and a hold sends no `bound`; its event
   members tap the instance when it goes live, from the counter then (nothing emitted before is replayed). Waiting for

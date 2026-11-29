@@ -30,6 +30,7 @@ import {
 } from "../../src/host/index.ts";
 import { OwnQuery } from "../../src/host/named-query.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { Reader } from "../../src/host/query-reader.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
 import type { Source } from "../../src/state/internal.ts";
@@ -1527,7 +1528,11 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 		},
 	);
 
-	it("lets a restart's reader step open no reader its holders let go of meanwhile: a superseded check stops", async () => {
+	/**
+	 * A pair of followed counts `a` and `b`, both watched, that `restart` restarts (each reader reads board `<name><revision>`):
+	 * the boards its readers' builders are asked for, in order.
+	 */
+	const watchedPair = async () => {
 		const Pair = local("app.pair", {
 			version: 1,
 			params: {},
@@ -1556,13 +1561,27 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 		const ref = await world.server.get(Pair, {}, context);
 		const a = await ref.a.watch(context);
 		const b = await ref.b.watch(context);
-		// The boards each reader's builder was asked for, and the successor's first read held in flight.
 		const asked: string[] = [];
 		const target = OwnQuery.prototype.target;
 		OwnQuery.prototype.target = function (args, ctx) {
 			asked.push((args as { board: string }).board);
 			return target.call(this, args, ctx);
 		};
+		return {
+			ref,
+			a,
+			b,
+			asked,
+			restart: () => world.server.reload([provider, pair("2")], context),
+			close: async () => {
+				OwnQuery.prototype.target = target;
+				await world.close();
+			},
+		};
+	};
+
+	/** Holds every store read's first run once it fetched, until `held` resolves; `entered` resolves at the first. */
+	const holdFetches = () => {
 		const entered = Promise.withResolvers<void>();
 		const held = Promise.withResolvers<void>();
 		const fetch = Read.prototype.fetch;
@@ -1572,24 +1591,100 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 			await held.promise;
 			return result;
 		};
+		return {
+			entered: entered.promise,
+			release: () => held.resolve(),
+			restore: () => {
+				held.resolve();
+				Read.prototype.fetch = fetch;
+			},
+		};
+	};
+
+	it("lets a restart's reader step open no reader its holders let go of meanwhile: a superseded check stops", async () => {
+		const pair = await watchedPair();
+		const hold = holdFetches();
 		try {
-			const reload = world.server.reload([provider, pair("2")], context);
-			await entered.promise;
-			expect(asked).toEqual(["a2"]);
+			const reload = pair.restart();
+			await hold.entered;
+			expect(pair.asked).toEqual(["a2"]);
 			// Its holder lets go of b while a's read is held: the check that waits on a must not go on to b.
-			await b.stop();
+			await pair.b.stop();
 			await flushed();
-			held.resolve();
+			hold.release();
 			await reload;
 			await flushed();
-			expect(await ref.revision(context)).toBe("2");
-			expect(asked).toEqual(["a2"]);
-			await a.stop();
+			expect(await pair.ref.revision(context)).toBe("2");
+			expect(pair.asked).toEqual(["a2"]);
+			await pair.a.stop();
+		} finally {
+			hold.restore();
+			await pair.close();
+		}
+	});
+
+	it.each(Array.from({ length: 12 }, (_, k) => k))(
+		"lets a restart's reader step open no reader its holders let go of meanwhile, whatever the microtask of the drop: %i after the read's release",
+		async (k) => {
+			// Opus, review round 4: the check was given up on only when the drop reached its await, a few microtasks after
+			// it; a read resolving in between opened b after its holder let go of it.
+			const pair = await watchedPair();
+			const hold = holdFetches();
+			try {
+				const reload = pair.restart();
+				await hold.entered;
+				expect(pair.asked).toEqual(["a2"]);
+				hold.release();
+				for (let at = 0; at < k; at++) await Promise.resolve();
+				pair.asked.push("drop");
+				await pair.b.stop();
+				await reload;
+				await flushed();
+				expect(await pair.ref.revision(context)).toBe("2");
+				// b may open before its holder let go of it, never after.
+				const opened = pair.asked.indexOf("b2");
+				expect(opened === -1 || opened < pair.asked.indexOf("drop"), JSON.stringify(pair.asked)).toBe(true);
+				await pair.a.stop();
+			} finally {
+				hold.restore();
+				await pair.close();
+			}
+		},
+	);
+
+	it("lets a restart's reader step open no reader its holders let go of in the turn the open before it returns", async () => {
+		// Astra, review round 4: a's open returns in the turn b's holder lets go of b.
+		const pair = await watchedPair();
+		const entered = Promise.withResolvers<void>();
+		const held = Promise.withResolvers<void>();
+		const open = Reader.prototype.open;
+		let first = true;
+		Reader.prototype.open = async function (...args) {
+			const holds = first;
+			first = false;
+			const opened = await open.apply(this, args);
+			if (holds) {
+				entered.resolve();
+				await held.promise;
+			}
+			return opened;
+		};
+		try {
+			const reload = pair.restart();
+			await entered.promise;
+			expect(pair.asked).toEqual(["a2"]);
+			const stopped = pair.b.stop();
+			held.resolve();
+			await stopped;
+			await reload;
+			await flushed();
+			expect(await pair.ref.revision(context)).toBe("2");
+			expect(pair.asked).toEqual(["a2"]);
+			await pair.a.stop();
 		} finally {
 			held.resolve();
-			OwnQuery.prototype.target = target;
-			Read.prototype.fetch = fetch;
-			await world.close();
+			Reader.prototype.open = open;
+			await pair.close();
 		}
 	});
 
@@ -1651,6 +1746,59 @@ describe("what an attempt follows (ERNDL-1242)", () => {
 			await world.close();
 		},
 	);
+
+	it("waits at a restart for the first value of a followed member its reader's arguments read through a reference", async () => {
+		// Astra, review round 4: the successor's reader opened while the arguments' followed member (of another live
+		// object, never followed before) was loading, and broke as if they read a followed source or a native.
+		const Size = local("app.size", { version: 1, params: { board: str() }, members: { n: whileFollowed(int()) } });
+		const Counter = local("app.sized", {
+			version: 1,
+			params: {},
+			members: { n: whileFollowed(int()), revision: method(undefined, str()) },
+		});
+		const world = await followedWorld();
+		const provider = {
+			name: "@test/provider",
+			facet: defineFacet<TestPrincipal>((h) => {
+				serveFollowed(h, world.probe);
+				h.serve(Size, ({ board }, self) => ({ n: self.count(self.get(FollowedStore, {}).notes.of, { board }) }));
+			}),
+		};
+		const counter = (revision: string) => ({
+			name: "@test/counter",
+			facet: defineFacet<TestPrincipal>((h) =>
+				h.serve(Counter, (_params, self) => {
+					const size = self.get(Size, { board: revision });
+					const args = self.derive([size.n], ([n]) => ({ board: `out${n}` }));
+					return { n: self.count(self.get(FollowedStore, {}).notes.of, args), revision: async () => revision };
+				}),
+			),
+		});
+		await world.server.reload([provider, counter("old")], context);
+		await world.server.get(FollowedStore, {}, context);
+		// The successor's Size is live, its count followed by nobody.
+		const live = await world.server.get(Size, { board: "new" }, context);
+		const ref = await world.server.get(Counter, {}, context);
+		const watch = await ref.n.watch(context);
+		expect(watch.value).toBe(0);
+		const hold = holdFetches();
+		try {
+			const reload = world.server.reload([provider, counter("new")], context);
+			await hold.entered;
+			await flushed();
+			hold.release();
+			await reload;
+			await flushed();
+			expect(ref.state.value).toEqual({ kind: "live" });
+			expect(await ref.revision(context)).toBe("new");
+			expect(ref.n.value).toBe(0);
+			await watch.stop();
+			live.release();
+		} finally {
+			hold.restore();
+			await world.close();
+		}
+	});
 
 	it("lets a restart's activation go once its last follower left: no call waits on a read nothing follows", async () => {
 		const Counter = local("app.screen", {

@@ -9,7 +9,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { AllowedOf, Contract, NamedQuery, ParamsOf } from "../contracts/index.ts";
-import { currentVersion, isMessageData, NO_GRANTS } from "../contracts/internal.ts";
+import { isMessageData, NO_GRANTS } from "../contracts/internal.ts";
 import { ChordError, forbidden, type MessageData, type Principal } from "../data/index.ts";
 import { asChordError, checkParams, sameJson, stackless, waitingFor } from "../data/internal.ts";
 import type { JsonValue } from "../json.ts";
@@ -32,6 +32,7 @@ import {
 	waitingOn,
 } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
+import { getsFollowed } from "./member-reads.ts";
 import { attachDerives } from "./members.ts";
 import type { ChordObject, Served } from "./object.ts";
 import type { Reader } from "./query-reader.ts";
@@ -274,17 +275,7 @@ export class Decision implements AdmitSelf, Dependent, RegistryWaiter {
 		source.dependents.add(this);
 		// Followed for the decision's life (ERNDL-1242) when it can read a followed member (one of a contract it got): that
 		// member has its value while it decides. Any other decision follows nothing (no cost, D134).
-		if (this.#getsFollowed()) source.follow();
-	}
-
-	/** Whether it got a reference to a contract whose version has followed members (its references stay till release). */
-	#getsFollowed(): boolean {
-		const references = this.#references;
-		// Indexed: asked by every decision, most with no followed member to find.
-		for (let at = 0; at < references.length; at++) {
-			if (currentVersion(references[at]!.contract).followed.size > 0) return true;
-		}
-		return false;
+		if (getsFollowed(this.#references)) source.follow();
 	}
 
 	/**
@@ -351,7 +342,7 @@ export class Decision implements AdmitSelf, Dependent, RegistryWaiter {
 		const source = this.#source;
 		if (source instanceof Source) {
 			source.dependents.delete(this);
-			if (this.#getsFollowed()) source.unfollow();
+			if (getsFollowed(this.#references)) source.unfollow();
 		}
 		this.#source = undefined;
 		const wake = this.#readerWake;

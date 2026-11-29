@@ -8,7 +8,11 @@
 // - which readers run only while followed: those the followed members read and no plain member does. Every other
 //   reader (one a plain member reads, or one only a method reads, through a derive's `value`) runs as long as its
 //   object lives, as before followed members.
+// Whether anything can reach a followed member of a reference at all (`getsFollowed`) decides whether the list rule
+// walks, and whether an admission follows its decision.
 
+import type { Contract } from "../contracts/index.ts";
+import { currentVersion } from "../contracts/internal.ts";
 import { Derive, type DeriveInput } from "../state/internal.ts";
 import { List } from "./list.ts";
 import type { Reader } from "./query-reader.ts";
@@ -43,6 +47,18 @@ export function checkListRule(
 			throw new Error(`state member "${member}" reaches ${reached}: ${rule}`);
 		}
 	}
+}
+
+/**
+ * Whether `references` (an attempt's or a decision's, by the contract each got) include one to a contract whose version
+ * has followed members: only then can a plain member or a decision reach a followed member (decision 138).
+ */
+export function getsFollowed(references: readonly { readonly contract: Contract }[]): boolean {
+	// Indexed: asked by every attempt and decision, most with no followed member to find.
+	for (let at = 0; at < references.length; at++) {
+		if (currentVersion(references[at]!.contract).followed.size > 0) return true;
+	}
+	return false;
 }
 
 /** The node of a list named `name` reading `sources` (its arguments'; staging records one per `self.list`). */

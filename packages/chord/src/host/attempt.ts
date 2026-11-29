@@ -60,7 +60,7 @@ import { type FollowAttach, FollowSource } from "./follow.ts";
 import { type FollowOverAttach, followedOver, followOver } from "./follow-over.ts";
 import type { HostError } from "./host.ts";
 import type { ListOptions } from "./list.ts";
-import { attemptNodes, checkListRule, followedReads } from "./member-reads.ts";
+import { attemptNodes, checkListRule, followedReads, getsFollowed } from "./member-reads.ts";
 import {
 	attachDerives,
 	checkImplementation,
@@ -322,6 +322,12 @@ const READY: Parking = { kind: "ready" };
 /** What a wait its object's holders let go of ends with (`#whileDemanded`). */
 const DROPPED: unique symbol = Symbol("dropped");
 
+/**
+ * A wait its object's holders can end (`#whileDemanded`): when they let go of a member it follows for them (`demand`),
+ * `current` turns false at once and `dropped` resolves.
+ */
+type DemandWait = { readonly dropped: PromiseWithResolvers<typeof DROPPED>; current: boolean };
+
 /** A reader check its holders' demand ended: still loading, and checked again at once (its move is recorded). */
 const RECHECK: Parking = { kind: "parked", shown: LOADING, firstPass: false, cause: undefined };
 
@@ -423,10 +429,10 @@ type AttemptExtras = {
 	/** What a follow over a changing source waits for while it activates (a value of its source), for the deadline's error. */
 	followWaitingFor: string | undefined;
 	/**
-	 * While its reader step waits on reads (ERNDL-1242): resolved when its object's holders let go of a member it
-	 * follows for them, so a read nothing follows any more is not waited for.
+	 * While its reader step waits on reads or own loads (ERNDL-1242): ended when its object's holders let go of a member
+	 * it follows for them, so a read nothing follows any more is not waited for.
 	 */
-	demandDropped: PromiseWithResolvers<typeof DROPPED> | undefined;
+	demandWait: DemandWait | undefined;
 	/**
 	 * What it follows for its life, from its member check on (`#followMembers`): its plain state members and the readers
 	 * not only followed members read; only a version with followed members has any (nothing pauses otherwise).
@@ -1774,7 +1780,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			const loading = query.load(this.#opening);
 			try {
 				for (;;) {
-					const loaded = await this.#whileDemanded(loading);
+					const loaded = await this.#whileDemanded(loading, this.#demandWait());
 					if (loaded !== DROPPED) break;
 					if (query.live.followers > 0) continue;
 					// Let go of: a failure it still meets is reported (nobody awaits it to report it).
@@ -1803,21 +1809,11 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	 * built once for both.
 	 */
 	#checkMembers(state: ReadonlyMap<string, DeriveSource>, followed: ReadonlySet<string>): void {
-		const listRule = this.#extras?.listed !== undefined || this.#getsFollowed();
+		const listRule = this.#extras?.listed !== undefined || getsFollowed(this.#references);
 		if (!listRule && followed.size === 0) return;
 		const nodes = attemptNodes(this.#readers);
 		if (listRule) checkListRule(state, followed, nodes);
 		if (followed.size > 0) this.#followMembers(followed, followedReads(state, followed, nodes));
-	}
-
-	/** Whether it got a reference to a contract whose version has followed members. */
-	#getsFollowed(): boolean {
-		const references = this.#references;
-		// Indexed: asked by every attempt, most with no followed member to find.
-		for (let at = 0; at < references.length; at++) {
-			if (currentVersion(references[at]!.contract).followed.size > 0) return true;
-		}
-		return false;
 	}
 
 	/**
@@ -1858,7 +1854,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			source.unfollow();
 			if (this.#isLive) return;
 			this.dependencyMoved();
-			this.#extras?.demandDropped?.resolve(DROPPED);
+			const wait = extras.demandWait;
+			if (wait === undefined) return;
+			// Decided here, not when the drop reaches the wait's await a few microtasks later: a read resolving in between
+			// would let a reader check open the next reader.
+			wait.current = false;
+			wait.dropped.resolve(DROPPED);
 		}
 	}
 
@@ -1933,41 +1934,45 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			const reader = readers[at]!;
 			if (reader.source.followers === 0) reader.pause();
 		}
-		// Given up on at a drop: it then opens no further reader (the next check decides who is still wanted).
-		const check = { current: true };
+		// Given up on at a drop, at once (`demand`): it then opens no further reader and installs no wake (the next check
+		// decides who is still wanted).
+		const wait = this.#demandWait();
 		const opening = openReaders(
 			readers.filter((reader) => reader.source.followers > 0),
 			wake,
 			long,
 			label,
 			this.#opening,
-			() => check.current,
+			() => wait.current,
 		);
-		const opened = await this.#whileDemanded(opening);
-		if (opened !== DROPPED) return opened;
-		check.current = false;
-		return RECHECK;
+		const opened = await this.#whileDemanded(opening, wait);
+		return opened === DROPPED ? RECHECK : opened;
+	}
+
+	/** A wait its object's holders can end, from now until `#whileDemanded` over it settles. */
+	#demandWait(): DemandWait {
+		const wait: DemandWait = { dropped: Promise.withResolvers(), current: true };
+		this.#more().demandWait = wait;
+		return wait;
 	}
 
 	/**
 	 * `work` (a reader step's check, an own query's first load), until it settles or its object's holders let go of a
-	 * member this attempt follows for them (`demand`), whichever comes first: `DROPPED` then, `work` left to settle into
-	 * nothing (its own rejection observed here, never unhandled). A rejection of `work` before that throws.
+	 * member this attempt follows for them (`demand` ends `wait`), whichever comes first: `DROPPED` then, `work` left to
+	 * settle into nothing (its own rejection observed here, never unhandled). A rejection of `work` before that throws.
 	 */
-	async #whileDemanded<T>(work: Promise<T>): Promise<T | typeof DROPPED> {
-		const dropped = Promise.withResolvers<typeof DROPPED>();
-		this.#more().demandDropped = dropped;
+	async #whileDemanded<T>(work: Promise<T>, wait: DemandWait): Promise<T | typeof DROPPED> {
 		const settled = work.then(
 			(value) => ({ kind: "value", value }) as const,
 			(error: unknown) => ({ kind: "error", error }) as const,
 		);
 		try {
-			const outcome = await Promise.race([settled, dropped.promise]);
+			const outcome = await Promise.race([settled, wait.dropped.promise]);
 			if (outcome === DROPPED) return DROPPED;
 			if (outcome.kind === "error") throw outcome.error;
 			return outcome.value;
 		} finally {
-			this.#extras!.demandDropped = undefined;
+			this.#extras!.demandWait = undefined;
 		}
 	}
 
@@ -2199,7 +2204,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			runs: undefined,
 			endedEarly: undefined,
 			followWaitingFor: undefined,
-			demandDropped: undefined,
+			demandWait: undefined,
 			lifeFollows: undefined,
 			demanded: undefined,
 			registryDeclarations: undefined,

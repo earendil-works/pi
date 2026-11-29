@@ -547,42 +547,49 @@ describe("readers before natives (code review round 1)", () => {
 });
 
 describe("arguments that have no value when the reader opens (code review round 2)", () => {
-	it("break the attempt, naming the rule: a followed source attaches after the readers, so waiting would never end", async () => {
-		// Opus S1: the argument's derive threw `not_ready`, the reader waited, and nothing could wake the attempt.
-		const store = await memoryStore();
-		const host = createHost({ store, onError: () => {} });
-		const Following = local("app.following", {
-			version: 1,
-			params: {},
-			members: { notes: obj({ rows: arr(Note), more: bool() }) },
-		});
-		const facet = defineFacet((h) => {
-			serveStore(h);
-			h.serve(Following, (_, self) => {
-				const board = self.follow<{ board: string }>(async () => ({ value: { board: "a" }, detach: () => {} }));
-				const args = self.derive([board], ([followed]) => ({ board: followed.board }));
-				return { notes: self.liveQuery(self.get(NoteStore, {}).notes.ofBoard, args, { first: 5 }) };
+	it.each(["a derive over it", "the followed source itself"] as const)(
+		"break the attempt, naming the rule: a followed source attaches after the readers, so waiting would never end: %s",
+		async (given) => {
+			// Opus S1: the argument's derive threw `not_ready`, the reader waited, and nothing could wake the attempt. Given
+			// directly (review round 4), asking whether it has a value yet must not throw either.
+			const store = await memoryStore();
+			const host = createHost({ store, onError: () => {} });
+			const Following = local("app.following", {
+				version: 1,
+				params: {},
+				members: { notes: obj({ rows: arr(Note), more: bool() }) },
 			});
-		});
-		await host.load([{ name: "@test/following", facet }], context);
-		const view = host.hold(Following, {}, context);
-		await flushed();
-		expect(view.state.value).toMatchObject({
-			kind: "failed",
-			cause: {
-				kind: "broken",
-				error: {
-					code: "invalid",
-					message: expect.stringContaining(
-						"a reader's arguments read references, registries, writables and earlier reads, not a followed source or a native",
-					),
+			const facet = defineFacet((h) => {
+				serveStore(h);
+				h.serve(Following, (_, self) => {
+					const board = self.follow<{ board: string }>(async () => ({ value: { board: "a" }, detach: () => {} }));
+					const args =
+						given === "a derive over it"
+							? self.derive([board], ([followed]) => ({ board: followed.board }))
+							: board;
+					return { notes: self.liveQuery(self.get(NoteStore, {}).notes.ofBoard, args, { first: 5 }) };
+				});
+			});
+			await host.load([{ name: "@test/following", facet }], context);
+			const view = host.hold(Following, {}, context);
+			await flushed();
+			expect(view.state.value).toMatchObject({
+				kind: "failed",
+				cause: {
+					kind: "broken",
+					error: {
+						code: "invalid",
+						message: expect.stringContaining(
+							"a reader's arguments read references, registries, writables and earlier reads, not a followed source or a native",
+						),
+					},
 				},
-			},
-		});
-		view.release();
-		await host.close(context);
-		await store.close(context);
-	});
+			});
+			view.release();
+			await host.close(context);
+			await store.close(context);
+		},
+	);
 });
 
 describe("a provider's restart", () => {
@@ -879,6 +886,61 @@ describe("a reader's first read after activation (ERNDL-1242)", () => {
 		const counter = await world.server.get(Counter, {}, context);
 		await expect(counter.n.watch(context)).rejects.toThrow("the builder's own not_ready");
 		expect(builds).toBe(1);
+		await world.close();
+	});
+});
+
+describe("arguments that fail and recover (ERNDL-1242, review round 4)", () => {
+	it.each([
+		["a followed count, the same arguments back", true, "a", 1],
+		["a plain count, the same arguments back", false, "a", 1],
+		["a followed count, other arguments", true, "b", 0],
+	] as const)("heal the reader: %s", async (_case, followed, back, count) => {
+		// Astra: the arguments read last stayed remembered across the failure, so the same ones coming back looked unchanged.
+		const Counter = local("reader.recovering", {
+			version: 1,
+			params: {},
+			members: { n: followed ? whileFollowed(int()) : int(), board: method(str()) },
+		});
+		const world = await followedWorld();
+		await world.server.reload(
+			[
+				{ name: "@test/followed", facet: defineFacet<TestPrincipal>((h) => serveFollowed(h, world.probe)) },
+				{
+					name: "@test/counter",
+					facet: defineFacet<TestPrincipal>((h) =>
+						h.serve(Counter, (_params, self) => {
+							const board = self.writable("a");
+							const args = self.derive([board], ([value]) => {
+								if (value === "fail") throw new Error("bad arguments source");
+								return { board: value };
+							});
+							return {
+								n: self.count(self.get(FollowedStore, {}).notes.of, args),
+								board: async (value) => {
+									board.set(value);
+									return null;
+								},
+							};
+						}),
+					),
+				},
+			],
+			context,
+		);
+		const store = await world.server.get(FollowedStore, {}, context);
+		await store.add({ board: "a", id: 1, author: "1" }, context);
+		const counter = await world.server.get(Counter, {}, context);
+		const watch = await counter.n.watch(context);
+		expect(watch.value).toBe(1);
+		await counter.board("fail", context);
+		await flushed();
+		expect(() => counter.n.value).toThrow("bad arguments source");
+		await counter.board(back, context);
+		await flushed();
+		expect(counter.n.value).toBe(count);
+		await watch.stop();
+		counter.release();
 		await world.close();
 	});
 });

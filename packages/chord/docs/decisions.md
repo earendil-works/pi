@@ -4264,6 +4264,12 @@ Everything else from earlier lists is decided (see the entries above and `packag
   version's reference taps its events when it goes live after hydration; a hold's waiting failures are kept by member
   (a follow of N failed members is O(N)); an abandoned own load's failure is reported; an admission's decision is
   followed only when it got a reference to a contract with followed members.
+- **Review round 4's corrections:** a reader forgets the arguments read last before computing them, so arguments that
+  failed and come back the same heal it; a reader check is given up on synchronously at the holders' drop (a read
+  resolving before the drop reached the check's wait opened the next reader); a reader opening at activation or in an
+  admission waits for arguments that read a reference's followed member with no value yet, which only a reader
+  after activation did (a source's `start` is total, so asking a followed source with no value yet answers instead of
+  throwing).
 - **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
   when something follows it, and then reads only while something does. Admission readers run for their decision's
   life (a decision always runs).

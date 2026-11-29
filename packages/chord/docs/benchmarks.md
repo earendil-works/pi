@@ -1825,12 +1825,15 @@ closure, iterators over empty follow lists, and per-hold and per-remote-object f
 subscribed member).
 
 **Review rounds 3 and 4** (Fable's attribution copy of hot-paths' case 1, 200 sampled rounds). Round 3's review
-measured +0.22 KiB per hold and release: +112 B from `#ownSteps`' larger suspended frame (35 registers against
-main's 34) and about +100 B from the admission line's decision, followed for every admitted object. Both went: the
-steps only versions with followed members take moved to `#followedSteps` and the derive check to `#computeDerives`
-(`#ownSteps` has 32 registers), and an admission follows its decision only when it got a reference to a contract with
-followed members. Round 4's run (A = origin/main `741ea775c`, B = rw-1242 `1fc0e13d2`, ABBA twice in one
-`heavy.sh bench` run, peak 1-minute load 3.47; log `/tmp/rework/1242/bench-r4.log`):
+measured +0.22 KiB per hold and release. The proven part was `#ownSteps`' larger suspended frame: 48 registers against
+main's 34 (frame 384 B against 272 B, +112 B). It went: the steps only versions with followed members take moved to
+`#followedSteps` and the derive check to `#computeDerives` (`#ownSteps` has 32 registers). The other part, about +95 B
+at the admission line of the bench, was not the decision's follow: it is still there in round 4, offset by as much less
+in the admission's `declare`, which calls that admit callback; an inlining boundary moves the allocation from one side
+to the other, and the totals are equal. (Round 4 also has an admission follow its decision only when it got a
+reference to a contract with followed members, which a decision without one never needed.) Round 4's run (A =
+origin/main `741ea775c`, B = rw-1242 `1fc0e13d2`, ABBA twice in one `heavy.sh bench` run, peak 1-minute load 3.47; log
+`/tmp/rework/1242/bench-r4.log`):
 
 | | A | B |
 | --- | --- | --- |
@@ -1839,7 +1842,9 @@ followed members. Round 4's run (A = origin/main `741ea775c`, B = rw-1242 `1fc0e
 
 The measured remainder is none: B's allocation is A's within 0.1 KiB in every pair, and its time within A's spread.
 The per-function attribution shows no allocation of this item on the path, only inlining shifts (`message` against
-`#hold`, a derive's `start` against its `get value`).
+`#hold`, a derive's `start` against its `get value`). Review round 5 adds no work on this path (a `try` around a
+source's `start`; the given-up flag sits on the wait a reader step of a version with followed members already made),
+so it has no run.
 
 **The heap per held object** (`test/bench/hold-heap.ts`, as in "Hold memory"): +0 to +0.05 KiB per object, the
 follower count of every source (8 B, D135's one field per source) and one field per hold, remote object and reference

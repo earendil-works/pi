@@ -167,9 +167,17 @@ export abstract class Source implements Watchable<JsonValue> {
 		return undefined;
 	}
 
-	/** What a new watch starts at; a source that can fail and recover tells its failure (`WatchStart`). */
+	/**
+	 * What a new watch starts at; a source that can fail and recover tells its failure (`WatchStart`). Total: a value that
+	 * throws is a failure with nothing to start at (a followed source read before it attached), so a derive or a reader
+	 * asking whether a source has a value gets an answer.
+	 */
 	start(): WatchStart {
-		return { kind: "value", value: this.value };
+		try {
+			return { kind: "value", value: this.value };
+		} catch (error) {
+			return { kind: "failed", error, last: undefined };
+		}
 	}
 
 	/** Feeds `subscriber` every frame from now on, inside each batch; the caller took the current value first. */

@@ -108,11 +108,14 @@ export class FollowSource extends Source {
 		return this.#value;
 	}
 
-	/** Its value, or while it is a failed member its failure and last value. */
+	/**
+	 * Its value, or while it is a failed member its failure and last value; before it attached, its `not_ready` with
+	 * nothing to start at (`Source.start`).
+	 */
 	override start(): WatchStart {
 		const failed = this.#failed;
 		if (failed !== undefined) return { kind: "failed", error: failed.error, last: this.#value };
-		return { kind: "value", value: this.value };
+		return super.start();
 	}
 
 	/**
