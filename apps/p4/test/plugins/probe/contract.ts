@@ -15,10 +15,13 @@ export const Probe = remote("probe.probe", {
 		busy: method(num()),
 		/** Exits the worker with code 1. */
 		crash: method(),
+		/**
+		 * Leaves a process of a group of its own holding the worker's IPC channel (as a tool's process may), answers its
+		 * pid, then exits the worker with code 1: the worker's exit comes before its channel's close.
+		 */
+		vanish: method(obj({}), num()),
 		/** Switches the session store's outbox, as the backup plugin does (`store.setOutbox`). */
 		outbox: method(bool()),
-		/** Every line the worker reported since it loaded the probe (`reportError`, the host's `onError`). */
-		reported: method(obj({}), arr(str())),
 	},
 });
 

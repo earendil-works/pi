@@ -9,8 +9,8 @@
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
 import {
-	type ChordStore,
 	ChordError,
+	type ChordStore,
 	type Context,
 	type IpcPort,
 	ipcLink,

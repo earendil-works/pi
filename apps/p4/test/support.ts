@@ -10,7 +10,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { type Context, type Host, type P4Principal, remote, Session, str } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { Probe, ProbeAgents } from "./plugins/probe/contract.ts";
+import { ProbeAgents } from "./plugins/probe/contract.ts";
 
 /** The probe (`test/plugins/probe/`): a test server's plugin under test (`testServer({ plugins: [PROBE] })`). */
 export const PROBE = fileURLToPath(new URL("./plugins/probe/", import.meta.url));
@@ -47,14 +47,6 @@ export function shut(
 		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, caller: callerKey(principal) }, ctx),
 		context,
 	);
-}
-
-/**
- * What session `session`'s worker reported since its start (a failed object, a failure nobody awaited), read through
- * the probe as `client`: a worker's reports go to its stderr, never to the test server's `errors`.
- */
-export function workerReports(client: Host<P4Principal>, session: string, context: Context): Promise<string[]> {
-	return client.root(async (ctx) => (await ctx.get(Probe, { session })).reported({}, ctx), context);
 }
 
 /** Whether process `pid` lives. */

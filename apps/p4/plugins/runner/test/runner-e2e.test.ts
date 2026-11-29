@@ -6,7 +6,10 @@
 // none, starts again on it a start the old runner refused at its close, and resolves again a session whose worker the
 // old runner stopped before its handshake. A stop keeps a held session stopped until `retry`, also through an apply
 // after a crash; an apply after a crash starts a held session again; a retry while a stop waits for a start under way
-// leaves the holder live. A server's close stops its live workers cleanly: none is reported as a crash.
+// leaves the holder live. A server's close stops its live workers cleanly: none is reported as a crash. Through a wrap
+// that adapts the link (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before
+// its channel's close fails the session with the exit's reason and arms no kill after it, a stop asked while the start
+// ran is a stop.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -20,6 +23,7 @@ import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { ANN, alive, constantContract, constantPlugin, letIn, PROBE } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
+import { GRACE_MS } from "../worker-process.ts";
 
 /** The runner plugin's name, as its dirty mark names it. */
 const RUNNER = "@earendil-works/p4-runner";
@@ -27,6 +31,12 @@ const RUNNER = "@earendil-works/p4-runner";
 /** The worker plugin a test writes (`constantPlugin`) and its contract. */
 const MARKED = "marked";
 const Marked = constantContract(MARKED);
+
+/** The test plugin whose wrap adapts every start's link (outside the runner's directory: plugins never nest). */
+const BRIDGE = fileURLToPath(new URL("../../../test/plugins/bridge/", import.meta.url));
+
+/** How long a worker whose link is gone gets before its group is killed (`worker-process.ts`). */
+const GRACE = GRACE_MS;
 
 /** The checkout's built-in plugins, which a test copies. */
 const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
@@ -305,5 +315,91 @@ describe("a rollout after a crash, and a stop that races a retry", () => {
 		}
 		await until(holding.state, (state) => state.kind === "live", within("the holder live again", context, 10_000));
 		await holding.busy(0, context);
+	});
+});
+
+describe("a wrap that adapts the link (the bridge)", () => {
+	it("a hold through it reaches the worker; released, the worker's idle exit is clean", async () => {
+		const t = await testServer({ plugins: [PROBE, BRIDGE] }, context);
+		running = t;
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		await held.busy(0, context);
+		// Released, the worker idles out and leaves.
+		held.release();
+		await eventually(
+			() => t.workers(context),
+			(workers) => workers[id] === undefined,
+		);
+		assert.deepEqual(t.errors, []);
+	});
+
+	// clean-runner round 6 (Astra M1, found through this bridge): the exit's cleanup closed the link before it marked the
+	// exit, the bridge closed back from its close listener, and the close told then armed a kill of a process group that
+	// may be another process's by then.
+	it("an exit through it before its channel's close fails the session with the exit's reason, and arms no kill after it", async () => {
+		const t = await testServer({ plugins: [PROBE, BRIDGE] }, context);
+		running = t;
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		const pid = held.pid.value;
+		const kill = mock.method(process, "kill");
+		let orphan: number | undefined;
+		try {
+			orphan = await held.vanish({}, context);
+			const failed = await eventually(
+				() => t.workers(context),
+				(workers) => workers[id]?.status === "failed",
+			);
+			assert.deepEqual(failed[id], { status: "failed", reason: "exited (code 1)" });
+			const atExit = kill.mock.calls.filter(({ arguments: [target] }) => target === -pid).length;
+			// The bridge closes back from its close listeners meanwhile: a kill armed then would come after the grace.
+			await new Promise((resolve) => setTimeout(resolve, GRACE + 500));
+			assert.equal(
+				kill.mock.calls.filter(({ arguments: [target] }) => target === -pid).length,
+				atExit,
+				"no kill after the exit's own",
+			);
+		} finally {
+			kill.mock.restore();
+			if (orphan !== undefined) process.kill(orphan, "SIGKILL");
+		}
+	});
+
+	it("a stop asked while the start ran is a stop: the route refuses the bridged link, no failure", async () => {
+		const t = await testServer({ plugins: [PROBE, BRIDGE] }, context);
+		running = t;
+		const { client, id } = await oneSession(t);
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const runner = (await t.host.registry(WorkerRunners, context)).value ?? assert.fail("no runner");
+		const scripts = runtime.workerScripts;
+		const reading = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let reads = 0;
+		runtime.workerScripts = async (ctx): Promise<readonly PluginScript[]> => {
+			const current = await scripts(ctx);
+			if (++reads === 1) {
+				reading.resolve();
+				await release.promise;
+			}
+			return current;
+		};
+		const holding = client.hold(Probe, { session: id }, context);
+		try {
+			await reading.promise;
+			const stopped = runner.stop(id);
+			release.resolve();
+			await stopped;
+		} finally {
+			release.resolve();
+		}
+		const failed = await until(
+			holding.state,
+			(state) => state.kind === "failed",
+			within("the hold suspended", context, 10_000),
+		);
+		assert.ok(failed.kind === "failed" && /suspended/.test(failed.cause.error.message));
+		assert.deepEqual(await t.workers(context), {}, "no failure, nothing running");
+		assert.deepEqual(t.errors, []);
 	});
 });
