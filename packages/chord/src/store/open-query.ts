@@ -138,7 +138,7 @@ export class OpenRead implements RunSink {
 	readonly #turns = new Set<LoadTurn>();
 	/** The load it queued last while that one has not settled: its `upTo` is the furthest a queued load takes. */
 	#newest: LoadTurn | undefined;
-	/** Its list failed after the loads now queued were asked: they take nothing at their turn until the list heals. */
+	/** Set by a failure while loads were queued; the next good value clears it and their marks (`resumeLoads`). */
 	#suspended = false;
 	/** The load it queued last and its place in the queue, while later requests may join it: its turn has not come. */
 	#joinable: { readonly turn: LoadTurn; readonly queued: QueuedWork<void> } | undefined;
