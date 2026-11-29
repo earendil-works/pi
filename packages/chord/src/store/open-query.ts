@@ -271,16 +271,15 @@ export class OpenRead implements RunSink {
 	/**
 	 * `turn`'s load, at its turn, between commits: it reads only the rows behind the end, so the rows it extends are the
 	 * database's and no commit's adoption comes between its read and its own; nothing when the commits before it took
-	 * its requests. A load overtaken (a registration, or a first load's adoption, between its read and its adoption)
-	 * whose requests are still not taken is queued again; a failed one is not (the next commit's run heals the window).
+	 * its requests or its window has no good run yet (its first run takes them, or the load after it, `loadAsked`). A
+	 * failed load is not tried again: the next commit's run heals the window, or a request asked after it loads. One
+	 * overtaken by a registration is dropped: its list reads the target again (`rebound`), whose window takes them.
 	 */
 	async #load(turn: LoadTurn, context: Context): Promise<void> {
 		if (this.#joinable?.turn === turn) this.#joinable = undefined;
-		const window = this.#read?.window;
-		const at: RunAt = { kind: "load", upTo: turn.upTo };
-		const run = window?.askedUpTo(turn.upTo) === true ? await this.#run(at, context) : undefined;
+		if (this.#read?.window?.askedUpTo(turn.upTo) === true)
+			await this.#run({ kind: "load", upTo: turn.upTo }, context);
 		this.#turns.delete(turn);
-		if (run === undefined && this.#read?.window?.askedUpTo(turn.upTo) === true) this.#queue(turn.upTo, context);
 	}
 
 	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
