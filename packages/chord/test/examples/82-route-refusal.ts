@@ -3,7 +3,7 @@
 // the starter stops that worker as a stop, not a crash), and a rejection (the worker died first) is no failure of the
 // route. `recover` is `retry` except that it leaves a suspended address as it is.
 // Run from packages/chord:
-//   node --conditions=source --experimental-strip-types test/examples/81-route-refusal.ts
+//   node --conditions=source --experimental-strip-types test/examples/82-route-refusal.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, remote, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
