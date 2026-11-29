@@ -1709,3 +1709,37 @@ kind by relative path takes about 15.5 ms on both sides: the shared entry's file
 plugin's top and handed to esbuild as a path, while a relative specifier goes through esbuild's own resolution
 (`builder.resolve`) first, as before this change; (c) is two such builds plus the rollout. The relative path's cost is
 unchanged from main (A against B relative).
+
+## A facade over named queries (2026-11-29; ERNDL-1290)
+
+Decision "A facade re-exposes a reference's named queries". `test/bench/query-facade.ts <via> 1000 21`: 1,000 reader
+objects, each with `self.liveQuery` of its own arguments (one person's id, `first: 1`) over a store of 1,000 persons,
+reading the store's `ofIds` directly (`direct`), through a facade (`facade`: `People`, `persons: store.persons`) or
+through a facade over the facade (`chain`).
+
+- **per read:** the time to get the 1,000 readers live (each opens its read and runs it once), per reader;
+- **per change:** one commit renaming every reader's person, the time until the last reader's watch has it, the median
+  of 20 warm writes after a cold one; and the query runs per write (counted by the host's telemetry);
+- **heap per reader:** (H_N − H_0) / N, H_k the settled heap with k readers live and watched.
+
+Measured through `heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 15.6), three rounds alternating A
+(origin/main 4a5b4a0f0, `direct` only) and B (b9cac173d); each cell is the median of the rounds, the range after it.
+
+| case | per read | per change | runs per write | heap per reader |
+| --- | --- | --- | --- | --- |
+| A direct | 112.7 µs (112.1-116.5) | 15.42 ms (15.35-15.96) | 1,000 | 11.63 KiB |
+| B direct | 122.7 µs (115.1-131.6) | 16.67 ms (15.48-17.06) | 1,000 | 11.63 KiB |
+| B facade | 114.5 µs (114.0-114.6) | 15.46 ms (15.29-15.81) | 1,000 | 11.51 KiB |
+| B chain | 128.9 µs (117.7-132.0) | 16.45 ms (15.38-16.81) | 1,000 | 11.49 KiB |
+
+- **The direct path is unchanged:** B's direct readers run the same code per read and per change as A's (a reader has
+  no `queries` member: its member check and `Attempt.queryMember` add one tag test on the store's side). The B direct
+  spread (115 to 132 µs per read, 15.5 to 17.1 ms per change) is the measure's noise: B facade, which does that work
+  and more, falls inside A's range in every round, and the heap is the same to the byte.
+- **A facade costs its readers nothing per change:** the same runs (one per reader whose row changed), the same reads
+  (the owner's, shared with direct readers of the same arguments), the same frames. Per read it adds one resolution
+  hop when a read opens or moves (the facade's attempt's member map, then its reference to the owner), within the noise
+  here.
+- **Heap per reader is 0.12 KiB lower through a facade:** the reader's reference is to `People`, whose contract has
+  only its `queries` member (the store's has a method too, a function per reference); the facade keeps nothing per
+  reader (its one follow of the store belongs to its attempt).
