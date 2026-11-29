@@ -1582,7 +1582,7 @@ one read after 10,000 touches (A: 26 pages).
 
 The keyed lookup has its limit in the statement's text (`PAIRED_ROWS`) and no `ORDER BY`: with a bound `LIMIT ?`
 SQLite ran the same lookup on slice-14's sidebar conditions in 11 µs instead of 0.9 µs (a probe measured 0.032 ms
-before the change).
+before the change): it compiled the statement again at every run ("A bound limit, compiled once", below).
 
 **The follow's two thresholds** (round 7, `heavy.sh bench`, load 1.97): a written row that pairs with more than 8 rows,
 or more written rows in one step than `max(8, rows / 8)`, run the window instead of following it. Measured on a store

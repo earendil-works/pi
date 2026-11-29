@@ -1546,6 +1546,12 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   runs. There is no second evaluator: the database decides with the real condition. The store's backend interface
   gains nothing SQL-specific. `deleteWhere`, an `updateWhere` of a column a read depends on, and a host data import
   or delete run every read of the table.
+- **A bound limit is `LIMIT +?` (D83, ERNDL-1297):** a statement whose limit is a parameter (a read's range, a page,
+  the engine's and the outbox's pages) writes it as `BOUND_LIMIT` (`@earendil-works/chord/sqlite`). SQLite's planner
+  reads a bare `LIMIT ?`'s value, so each bind expires the prepared statement and every run compiles it again (about
+  10 µs for a read with an `exists`); the unary plus keeps one prepared statement per text, whatever the limit, and the
+  run's plan is the one `EXPLAIN QUERY PLAN` shows before binding. A limit that is a constant of its statement (a
+  probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a literal in its text.
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,

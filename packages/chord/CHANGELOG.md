@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `BOUND_LIMIT` (`LIMIT +?`) in `@earendil-works/chord/sqlite`: a limit bound as a parameter that SQLite compiles once; a bare `LIMIT ?` is compiled again at every run because the planner reads its value ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
+
 ### Changed
 
 - A list (`self.list`) is its query's rows from the start of its order through one end, or all of them while it has none: one read, a window, follows each commit by the rows it wrote ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
@@ -13,6 +17,7 @@
 
 ### Fixed
 
+- Statements that bind a limit no longer make SQLite compile them at every run (about 10 µs per run for a read with an `exists`): live query runs, a list window's runs and loads, named-query and table pages, migration chunks, the documents engine's and the outbox's pages, export pages and telemetry's trace heads bind it as `BOUND_LIMIT`, and their plans are unchanged ([ERNDL-1297](https://linear.app/earendil/issue/ERNDL-1297)).
 - A list's exactly full first page no longer drops its last loaded row when rows arrive in front of it ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 - Two writes of one transaction give the same list in either order, and a commit group publishes no frame without a row nobody wrote ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).
 - A list switched to other arguments reads a first page (it loaded every row in front of the old bookmark: 2,000 rows over 31 reads); a restart whose arguments changed no longer stays `loading` ([ERNDL-1177](https://linear.app/earendil/issue/ERNDL-1177)).

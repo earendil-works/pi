@@ -3873,8 +3873,8 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   flat copy of the run's row array and of the value's rows per list and committed batch (the value is a JSON array
   readers keep; removing it would change the API). A commit group's later steps read the group's changes laid over the
   rows before it, kept by the backend transaction (no undo). The window's progress is its own class (`store/window.ts`)
-  beside `Read`. A window's keyed lookup has its limit in the statement's text and no order (a bound `LIMIT ?` cost
-  SQLite about 10 µs more a lookup). Round 8 (review round 7): the keys an adopted splice took out are unfiled by
+  beside `Read`. A window's keyed lookup has its limit in the statement's text and no order (a bound `LIMIT ?` made
+  SQLite compile it at every run, about 10 µs more a lookup; see "A bound limit is `LIMIT +?`"). Round 8 (review round 7): the keys an adopted splice took out are unfiled by
   delta unless a view still kept has them (a group's later whole step had left them filed under a closed read); a host
   data change chooses its reads inside its step, after its writes; a `more`'s request is the window's it is called on,
   at the call (two calls at once share one load); within a splice the most rows that keep their order stay where they
@@ -3896,6 +3896,23 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   queued load whether its requests are covered. A request carried into a new window by a binding change or a provider
   restart is read at that window's first run, wherever it falls (the main session for the owner, D88): the switch reads
   the target again; a new registration's window still carries the first request a queued load takes.
+- **A bound limit is `LIMIT +?` (main session for the owner, D83, 2026-11-29; ERNDL-1297):** SQLite's planner reads
+  the value bound to a bare `LIMIT ?`, so every bind of it expires the prepared statement and the next run compiles it
+  again: b1177's 11 µs against 0.9 µs a keyed lookup on slice-14's sidebar conditions was that compile, not another
+  plan (the bytecode differs by two opcodes). Counted with SQLite's authorizer: `LIMIT ?`, `LIMIT (?)`, `LIMIT ?2` and
+  `LIMIT :name` compile at every run; a literal, `LIMIT +?`, `LIMIT (? + 0)` and `LIMIT CAST(? AS INTEGER)` never.
+  Options: (a) the limit in the text, statements cached per distinct limit (keeps limit-dependent plans; a page's size
+  comes from its caller and a window's loads vary with the pages asked, so the shape's text cache and the backend's
+  statement cache would grow or churn); (b) `LIMIT +?`, one text per shape; (c) `(? + 0)` or `CAST`, as (b) but longer.
+  Taken: (b), one constant `BOUND_LIMIT` in Chord's SQLite facade (`@earendil-works/chord/sqlite`), used by every Chord
+  statement that binds a limit (a read's range, a table's pages, the documents engine's pages, the outbox, export,
+  telemetry's trace heads) and by Durable's `SqliteStorage` scans; a limit that is a constant of its statement (a
+  probe's `LIMIT 1`, `PAIRED_ROWS`, a first-row read) stays a literal. The planner no longer sees the value, so a run
+  uses exactly the plan an `EXPLAIN QUERY PLAN` before binding shows (the plan tests' view); checked on the condition
+  D83 set: every statement with a bound limit that Chord's and Durable's suites and benches run, 314 statements and
+  2,502 statement and limit pairs, has the same plan as with its limit as a literal (Chord's stores run no `ANALYZE`).
+  Guarded per read kind by a test counting compiles (`test/sqlite/helpers.ts`' `compileCounting`, where node:sqlite
+  has `setAuthorizer`).
 - **The commit index files only the keys that come or go (owner, 2026-11-26; ERNDL-1176 step 4 and its review by Opus,
   Astra and Fable):** a read's run is filed by walking only its key sets that changed (a set kept again, the same
   object, is not walked). Under a key several reads keep, they are candidates in the order they came to keep it (the
