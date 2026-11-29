@@ -9,7 +9,7 @@ export function applyAnswer(result: RolloutResult): ApplyAnswer {
 		steps: result.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(applied) })),
 		stopped: result.stopped?.step ?? null,
 		// One line per host, `<step>  <host>  <outcome>`.
-		lines: result.steps.flatMap(({ name, hosts }) => hosts.map((host) => `${name}  ${lineOf(host)}`)),
+		lines: result.steps.flatMap(({ name, hosts }) => hosts.map((host) => `${name}  ${lineOf(applied(host))}`)),
 	};
 }
 
@@ -17,24 +17,22 @@ export function applyAnswer(result: RolloutResult): ApplyAnswer {
 function applied(host: RolloutHost): AppliedHost {
 	switch (host.kind) {
 		case "reloaded":
-			return { host: host.host, failed: host.report.failed.map(({ plugin }) => plugin) };
+			return { kind: "reloaded", host: host.host, failed: host.report.failed.map(({ plugin }) => plugin) };
 		case "stopped":
-			return { host: host.host, stopped: true };
+			return { kind: "stopped", host: host.host };
 		case "failed":
-			return { host: host.host, error: String(host.error) };
+			return { kind: "failed", host: host.host, error: String(host.error) };
 	}
 }
 
 /** One host's outcome as `p4 apply` prints it: `<host>  reloaded`, `failed: <plugins>`, `stopped` or the error. */
-function lineOf(host: RolloutHost): string {
+function lineOf(host: AppliedHost): string {
 	switch (host.kind) {
-		case "reloaded": {
-			const failed = host.report.failed.map(({ plugin }) => plugin);
-			return `${host.host}  ${failed.length === 0 ? "reloaded" : `failed: ${failed.join(", ")}`}`;
-		}
+		case "reloaded":
+			return `${host.host}  ${host.failed.length === 0 ? "reloaded" : `failed: ${host.failed.join(", ")}`}`;
 		case "stopped":
 			return `${host.host}  stopped`;
 		case "failed":
-			return `${host.host}  ${String(host.error)}`;
+			return `${host.host}  ${host.error}`;
 	}
 }

@@ -33,13 +33,13 @@ describe("the apply's answer", () => {
 		};
 		assert.deepEqual(applyAnswer(result), {
 			steps: [
-				{ name: "server", hosts: [{ host: "server", failed: [] }] },
+				{ name: "server", hosts: [{ kind: "reloaded", host: "server", failed: [] }] },
 				{
 					name: "workers",
 					hosts: [
-						{ host: "s1", failed: ["probe", "other"] },
-						{ host: "s2", stopped: true },
-						{ host: "s3", error: "Error: worker: gone" },
+						{ kind: "reloaded", host: "s1", failed: ["probe", "other"] },
+						{ kind: "stopped", host: "s2" },
+						{ kind: "failed", host: "s3", error: "Error: worker: gone" },
 					],
 				},
 			],

@@ -1,6 +1,6 @@
 // The skeleton's numbers (ERNDL-954), with p4 launched as its owner starts it, each phase timed at the boundary its
 // label names, in the order a Pi meets them:
-// - the server's launch to ready: `p4 server` spawned until it printed its port and owner link; the first launch cold
+// - the server's launch to ready: `p4 server` spawned until it printed its port; the first launch cold
 //   (the release: an empty Node compile cache), then warm;
 // - a session worker's start: the probe's command `probe.start` (the probe copied into the Pi's user root) until the
 //   server holds the worker's object (admission, fork, load, handshake) and answered; the first after the start, before
@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, PROBE } from "../test/support.ts";
@@ -97,25 +98,13 @@ async function apply(dataDir: string): Promise<number> {
 	return ms;
 }
 
-/** What the control plugin's `apply` answers of one host (`plugins/control/server.ts`). */
-type AppliedHost = {
-	readonly host: string;
-	readonly failed?: readonly string[];
-	readonly stopped?: true;
-	readonly error?: string;
-};
-
 /** Throws unless `reply` is an apply's answer that rolled out to every host with no plugin failed. */
 function rolledOut(reply: Reply<ServerAnswer>): void {
 	if (reply.kind === "answered" && reply.answer.kind === "answer") {
 		// The control plugin's answer to `apply`.
-		const { steps, stopped } = reply.answer.value as {
-			readonly steps: readonly { readonly hosts: readonly AppliedHost[] }[];
-			readonly stopped: string | null;
-		};
+		const { steps, stopped } = reply.answer.value as ApplyAnswer;
 		const hosts = steps.flatMap((step) => step.hosts);
-		const failed = hosts.some(({ failed, stopped, error }) => (failed?.length ?? 0) > 0 || stopped || error);
-		if (stopped === null && !failed) return;
+		if (stopped === null && hosts.every((host) => host.kind === "reloaded" && host.failed.length === 0)) return;
 	}
 	throw new Error(`bench: the apply failed: ${JSON.stringify(reply)}`);
 }
