@@ -4,16 +4,37 @@
 // turning meanwhile), at most 8 descriptors open at once whatever is asked, and a read still waiting when its context
 // ends dropped (Astra, round 4, must 5), one under way answering nothing.
 
+import type * as Crypto from "node:crypto";
 import { randomBytes } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { ContentReads } from "../../../src/node/plugins/content-reads.ts";
+import { ContentReads, identityOf } from "../../../src/node/plugins/content-reads.ts";
 import { makePipe } from "../pipes.ts";
 import { tempRoot } from "./support.ts";
+
+/** The sizes of the steps hashes were given (`update`), while `record` is set. */
+const steps = vi.hoisted(() => ({ record: false, sizes: [] as number[] }));
+
+vi.mock("node:crypto", async (importOriginal) => {
+	const actual = await importOriginal<typeof Crypto>();
+	return {
+		...actual,
+		createHash: (...args: Parameters<typeof Crypto.createHash>) => {
+			const hash = actual.createHash(...args);
+			const update = hash.update.bind(hash);
+			hash.update = ((data: Uint8Array) => {
+				if (steps.record) steps.sizes.push(data.byteLength);
+				return update(data);
+			}) as typeof hash.update;
+			return hash;
+		},
+	};
+});
 
 /** Opens held until `release`, counted: how many are open at once, how many were asked. */
 const opens = vi.hoisted(() => ({ held: false, waiting: [] as (() => void)[], open: 0, most: 0, asked: 0 }));
@@ -59,6 +80,12 @@ describe("what a read gives", () => {
 		expect(await reads.read(dir, context)).toEqual({ kind: "other" });
 	});
 
+	it("tells two directories with one inode apart by their birth time (Opus, round 5)", () => {
+		const stats = (ino: bigint, birthtimeNs: bigint) => ({ ino, birthtimeNs }) as BigIntStats;
+		expect(identityOf(stats(5n, 1n))).not.toBe(identityOf(stats(5n, 2n)));
+		expect(identityOf(stats(5n, 1n))).toBe(identityOf(stats(5n, 1n)));
+	});
+
 	it("lists a directory with its own inode and each link entry's inode", async () => {
 		const dir = await tempRoot();
 		await writeFile(join(dir, "a.ts"), "");
@@ -87,10 +114,14 @@ describe("what a read gives", () => {
 			if (running) setImmediate(tick);
 		};
 		setImmediate(tick);
+		steps.record = true;
+		steps.sizes = [];
 		const read = await new ContentReads().read(file, context);
+		steps.record = false;
 		running = false;
 		expect(read).toEqual({ kind: "bytes", hash: contentHash(bytes) });
-		// 64 KiB a step: about 64 steps, each its own turn (one whole-file hash would give none).
+		// 64 KiB a step, each hashed after its own read: the event loop turns between them.
+		expect([Math.max(...steps.sizes), steps.sizes.length]).toEqual([64 * 1024, 65]);
 		expect(turns).toBeGreaterThan(32);
 		const empty = join(await tempRoot(), "empty.ts");
 		await writeFile(empty, "");
