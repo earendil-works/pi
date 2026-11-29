@@ -1763,7 +1763,8 @@ brings into the range is in that commit's frame (no cap: what a commit reads fol
   query's order, by key, and by the value each pairs with in another table. The rows a written row changes are found
   by key (the rows of its key, or that pair with it), their places by a binary search in the order, and the change
   is a list of splices (at a place: the rows taken out, the rows put in). The splices alone change the adopted rows'
-  maps, the keys the commit index files the window by (only the keys that left or entered), the list's decoded rows
+  maps, the keys the commit index files the window by (the keys put in are filed; a key taken out is unfiled with
+  the group's view of the keys it touched, once the group is adopted), the list's decoded rows
   (only the rows put in are decoded) and its frame: the splices' ops, `["p", ["rows"], at, removed, rows]`, and a row
   replaced where it stands as the diff of that row at `["rows", i]` (none when it decodes to the same row); no
   whole-value diff. A run (a first page, a restore, a fallback) reads whole and the list decodes and diffs whole. A

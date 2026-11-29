@@ -11,11 +11,10 @@ import { identity, identityOf } from "./read-plan.ts";
 import type { KeyedChange } from "./skip.ts";
 import { quote } from "./sql.ts";
 import type { Step } from "./step.ts";
-import type { ChangedKeys } from "./window-rows.ts";
 
 /**
  * Keys a read is filed by: a run's key set, or a live view of a list window's keys (its rows by key, a group's changed
- * keys), which changes by key and says so (`keysChanged`).
+ * keys), which changes by key and says what entered it (`keysEntered`).
  */
 export type KeyView = { has(key: unknown): boolean; keys(): Iterable<unknown> };
 
@@ -85,7 +84,7 @@ export class ReadIndex implements KeptKeysWatcher {
 	/**
 	 * Re-files `read` by the keys it keeps now, unless they are the same sets (a run adopted after its group's step).
 	 * Only the sets that changed are walked: a set it kept and keeps (the same object) is filed already (a window's
-	 * live view tells its own changes, `keysChanged`), a key of a set it no longer keeps leaves unless another set keeps
+	 * live view tells the keys that entered it, `keysEntered`), a key of a set it no longer keeps leaves unless another set keeps
 	 * it, a key of a new set is added. Under a key several reads keep, they stay candidates in the order they came to
 	 * keep it.
 	 */
@@ -113,16 +112,14 @@ export class ReadIndex implements KeptKeysWatcher {
 	}
 
 	/**
-	 * Keys of a view `read` keeps (a list window's, changed by key) left or entered it: an entered key is filed, a key
-	 * that left leaves unless a view still keeps it. Only those keys are visited.
+	 * Keys entered a view `read` keeps (a list window's, changed by key): each is filed, only they are visited. A key
+	 * that left a view is unfiled when the view that still has it goes (`kept`: a group's view of the keys it touched).
 	 */
-	keysChanged(read: Read, { left, entered }: ChangedKeys): void {
+	keysEntered(read: Read, keys: readonly unknown[]): void {
 		const filing = this.#filings.get(read)!;
-		const { kept } = filing;
 		// Unindexed meanwhile (no rows, a failed run): it is filed by no key.
-		if (kept === undefined) return;
-		for (const key of left) if (!keepsKey(kept, key)) removeFrom(filing.index.kept, key, read);
-		for (const key of entered) addTo(filing.index.kept, key, read);
+		if (filing.kept === undefined) return;
+		for (const key of keys) addTo(filing.index.kept, key, read);
 	}
 
 	/**

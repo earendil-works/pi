@@ -59,7 +59,7 @@ function counted(count: number, visits: { n: number }): StoredRead[] {
 
 /** A window that adopted `rows`, standing at `state`. */
 function adopted(plan: ReadPlan, rows: readonly StoredRead[], state: WindowState): Window {
-	const filing = { refile() {}, keysChanged() {} };
+	const filing = { refile() {}, keysEntered() {} };
 	const window = new Window(plan, { kind: "window", first: 50, from: { kind: "first", asked: 0 } }, filing);
 	const change = { kind: "whole", held: new WindowRows(plan, rows, undefined), ids: undefined } as const;
 	window.adopt({ kind: "window", rows, state, change });

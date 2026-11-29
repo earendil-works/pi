@@ -247,11 +247,11 @@ describe("a framed source changed with its ops (D61)", () => {
 		const before = { rows: [1, 2], more: true };
 		const { source, batch, calls, subscribe } = fed(before);
 		subscribe();
-		// Ops that are not what a diff makes: the frame is what the changes said.
+		// Ops that are not what a diff makes (it would set `rows[1]`): the frame is what the changes said.
 		batch.commit(() => {
-			source.change({ rows: [0, 1, 2], more: true }, [["p", ["rows"], 0, 0, [0]]]);
-			source.change({ rows: [0, 1], more: false }, [
-				["p", ["rows"], 2, 1, []],
+			source.change({ rows: [1, 3], more: true }, [["p", ["rows"], 1, 1, [3]]]);
+			source.change({ rows: [1, 3, 4], more: false }, [
+				["p", ["rows"], 2, 0, [4]],
 				["s", ["more"], false],
 			]);
 		}, context);
@@ -259,8 +259,8 @@ describe("a framed source changed with its ops (D61)", () => {
 		const [call] = calls;
 		if (call?.kind !== "value") throw new Error("no value call");
 		expect(call.ops).toEqual([
-			["p", ["rows"], 0, 0, [0]],
-			["p", ["rows"], 2, 1, []],
+			["p", ["rows"], 1, 1, [3]],
+			["p", ["rows"], 2, 0, [4]],
 			["s", ["more"], false],
 		]);
 		expect(applyImmutable(before, call.ops)).toEqual(call.value);

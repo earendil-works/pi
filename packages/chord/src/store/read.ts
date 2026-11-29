@@ -10,7 +10,6 @@ import { identity, type Position, type Range, type ReadPlan, type StoredRead, ty
 import type { Change } from "./skip.ts";
 import type { Step } from "./step.ts";
 import { Window, type WindowFiling, type WindowKind, type WindowOutcome, type WindowRun } from "./window.ts";
-import type { ChangedKeys } from "./window-rows.ts";
 
 /**
  * The rows of one run, at most the range's `limit`; `more` says a further row followed inside the range. The keys
@@ -72,8 +71,8 @@ export type RunSink = { adopt(run: ReadRun, read: Read): void };
 export type KeptKeysWatcher = {
 	/** The key views `read.kept()` gives changed (other objects, or none). */
 	kept(read: Read): void;
-	/** Keys of a view `read.kept()` gives left or entered it (a list's window, changed by key). */
-	keysChanged(read: Read, keys: ChangedKeys): void;
+	/** Keys entered a view `read.kept()` gives (a list's window, changed by key). */
+	keysEntered(read: Read, keys: readonly unknown[]): void;
 };
 
 /** What a read is: the rows of a range, the number of rows of its condition, or a list's window (`window.ts`). */
@@ -121,9 +120,9 @@ export class Read implements WindowFiling {
 		this.#watcher?.kept(this);
 	}
 
-	/** Keys of its window's views left or entered them. */
-	keysChanged(keys: ChangedKeys): void {
-		this.#watcher?.keysChanged(this, keys);
+	/** Keys entered its window's views. */
+	keysEntered(keys: readonly unknown[]): void {
+		this.#watcher?.keysEntered(this, keys);
 	}
 
 	/**

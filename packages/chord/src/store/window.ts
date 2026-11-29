@@ -24,7 +24,6 @@ import {
 import type { Change } from "./skip.ts";
 import type { Step } from "./step.ts";
 import {
-	type ChangedKeys,
 	GroupRows,
 	identities,
 	spliced,
@@ -75,8 +74,11 @@ export type WindowOutcome = WindowRun | { readonly kind: "failed"; readonly erro
 export type WindowFiling = {
 	/** The key views (`Window.kept`) changed: filed again by them. */
 	refile(): void;
-	/** Keys of a view it kept left or entered it. */
-	keysChanged(keys: ChangedKeys): void;
+	/**
+	 * Keys entered a view it keeps (filed now). A key that left one stays filed until the view that kept it is dropped
+	 * (`refile`: a group's view of the keys it touched keeps it until the group is adopted or dropped).
+	 */
+	keysEntered(keys: readonly unknown[]): void;
 };
 
 /**
@@ -221,7 +223,7 @@ export class Window {
 		const group = followed instanceof GroupRows ? followed : new GroupRows(this.#plan, followed);
 		const keys = group.apply(run.rows, change.splices);
 		this.#tentative = { transaction, run, stood: run.state, view: group };
-		if (group === followed) this.#filing.keysChanged(keys);
+		if (group === followed) this.#filing.keysEntered(keys);
 		else this.#filing.refile();
 	}
 
@@ -256,7 +258,7 @@ export class Window {
 		}
 		const keys = this.#rows!.apply(run.rows, change.splices);
 		this.#filing.refile();
-		this.#filing.keysChanged(keys);
+		this.#filing.keysEntered(keys);
 	}
 
 	/** A group's run of another backend transaction is a rolled-back group's: it goes, and the keys filed by it. */
