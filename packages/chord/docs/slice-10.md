@@ -226,8 +226,8 @@ const result = await plugins.rollout([plugins.step("server", server), workers.st
 3. ships the complete set to every running or starting worker whose start message or last reload carried an older one
    (a child queues a reload that arrives before its `ready` until its load is done); workers reload in parallel
    (changed by ERNDL-1296: decided at each worker's turn from what it says it runs, before its `ready` from its start
-   message's set, never waiting for `ready`; a start another rollout recovered is shipped to once it forked, in rollout
-   order).
+   message's builds, never waiting for `ready`; each address's rollouts take turns in the order they arrived, a start
+   another rollout recovered and a child that has not recorded its start set decided once they started).
 
 A worker's entry settles on its `reloaded` or on its exit or link loss, whichever comes first. A worker stopped cleanly
 during the step (idle, `stop`) is listed `stopped` and dirties nothing (its next start gets the current set); one that

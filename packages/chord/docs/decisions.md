@@ -1993,10 +1993,10 @@ validation and copies the v2 kernel added around Delta.
   (Q3, "a"; refines R1) A `stop`'s suspension lasts while the address has holders; they see `failed { waiting }`
   ("suspended"); with the last holder the record goes, and a later hold starts the worker on demand (as after an idle
   stop); whether an archived session may be opened is the app's (`authorize`, its views). Memory stays bounded.
-  (Q4, "a"; amended by decision "One start timer covers the app's start hook": the timer also covers the app's `start`
-  hook before the fork) The start timer (60 s) covers fork, lock and connect (`started`) only; after `started` a slow `load` is
+  (Q4, "a") The start timer (60 s) covers fork, lock and connect (`started`) only; after `started` a slow `load` is
   objects showing `loading`; `ready` sets `state` to `running` and lets idle stops begin; a `load` that never ends
-  shows `starting` until `stop` (no kill, no retry).
+  shows `starting` until `stop` (no kill, no retry). (Amended by ERNDL-1296, decision "One start timer covers the
+  app's start hook": the timer also covers the app's `start` hook before the fork.)
   (Q5, "a"; refines R3) A worker's idleness is `references`, `jobs`, `lingering` and the app's `busy`, not `calls`: a
   remote call runs on a hold (counted), local calls come from routines (not counted, §14), jobs, Durable tasks (`busy`)
   and handlers under a hold; no message per local call, no timer. The first report goes with `ready` (`ready { idle }`),
@@ -4185,7 +4185,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   queries").
 
 - **A worker says what it runs; the rollout decides at its turn (ERNDL-1296, closes ERNDL-1196; decided by the main
-  session, reversible; D110, D144, D145, D150):** the problem: the workers component guessed what a worker ran from the set its start
+  session, reversible; D110, D144, D145, D150, D164):** the problem: the workers component guessed what a worker ran from the set its start
   message or its last reload without failures carried (`shipped`, compared as a joined key). After a reload in part
   the guess stayed the earlier set, so a rollout back to it shipped nothing while the worker ran the newer code of the
   plugins that applied; after a start in part the guess was the whole start set, so a plugin that failed at the start
@@ -4209,7 +4209,18 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   reported as the earlier rollout's, the later one listing nothing and clearing its dirty mark): its entry reports that
   load; a later rollout that finds it before its fork ships once it started, decided from its start message, in
   rollout order, the wait bounded by the start timer (decision "One start timer covers the app's start hook"); any
-  other start before its fork is not waited for, since it reads the newest set when it forks. The crossing of
+  other start before its fork is not waited for, since it has not read its set and reads the newest when it forks.
+  **One turn order per address, decided from what the start recorded** (D164, after review: a rollout arriving before
+  a recovered start's fork took its turn only once it started, behind one arriving after the fork, and the worker kept
+  the older set; a turn took a start set not recorded yet for "the newest", while the start's read held the older one;
+  an unchanged set with a failed build waited for a starting worker's `ready`; a rollout run from the published failure
+  joined the failing start and lost the held address): each address's rollouts reserve their turns when they arrive;
+  a turn waits for a recovered start's `started`, and for a child's `started` while its start has not recorded its
+  set, both within the start timer; before `ready` the start message's builds decide (a script at its digest, a failed
+  build the same build object, so a new failing build is a change); after `ready`, what the worker said, where a
+  failed build ships every time. A failure whose start is still in flight belongs to that start (a failed address
+  starts nothing else): the rollout recovers it once that start settled, in a reaction registered after the route's own
+  await of the start, which settles the rejection with no await before it, so the recovery resolves anew. The crossing of
   errors and reports is exported from `workers/child` (the same functions, not copies) for an app's own runner.
   Options weighed: keeping `shipped` as a fast path beside `runs` (two sources of the same fact); rejecting `ready` at
   the link's loss (the start's error lost); waiting for a starting worker's `ready` (unbounded once it connected), a
@@ -4218,7 +4229,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   digest or interned digests instead of the map (2.5 KB per worker kept for the readable, exact data the decision
   needs); every start snapshotting its set when queued, with every rollout waiting for any start before its fork
   (every apply would wait on a slow start hook, against D144), or the later rollout handing its set to the unforked
-  start and listing it failed to keep its mark (a failure that did not happen in its report).
+  start and listing it failed to keep its mark (a failure that did not happen in its report); waiting for `started`
+  only where no start set is recorded (the rollout arriving before a recovered fork still overtaken); a failed build
+  equal by being failed in both sets (a new failing edit would never reach a starting worker); a route-level retry of a
+  failing resolve (a contract change in the route, and the rollout's set would have to outlive its call).
 
 - **One start timer covers the app's start hook (ERNDL-1296; decided by the main session, reversible; D151; amends
   slice 10's Q4):** the problem: the 60 s start timer was armed at the fork, so the app's `start(address, ctx)` hook

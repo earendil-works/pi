@@ -1063,6 +1063,68 @@ describe("what a worker runs decides what a rollout ships", () => {
 		notes.release();
 	}, 20_000);
 
+	// ERNDL-1296 round 2 (Opus R4; D164): a turn took a start set not recorded yet for "the start reads the newest", but
+	// the start's read may hold the older set; the worker kept old code and the dirty mark cleared.
+	it("a rollout whose turn comes while the start's read of its set is in flight waits for its start and ships", async () => {
+		const { server, workers, plugins, label } = await fleet();
+		const read = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const scripts = plugins.scripts.bind(plugins);
+		let first = true;
+		// The window stretched: the first read takes the set, then waits.
+		plugins.scripts = async (kind, readContext) => {
+			const set = await scripts(kind, readContext);
+			if (first) {
+				first = false;
+				read.resolve();
+				await gate.promise;
+			}
+			return set;
+		};
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await read.promise;
+		await label("v2");
+		await until(() => plugins.state.value.dirty.length > 0);
+		const applying = plugins.apply([workers.step("workers")], context);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		gate.resolve();
+		expect(listed((await applying).steps[0]!.hosts)).toEqual([
+			["session|S1", { added: [], changed: ["@test/notes"], removed: [] }],
+		]);
+		await until(() => notes.state.value.kind === "live" && notes.label.value === "S1 v2");
+		expect(plugins.state.value.dirty).toEqual([]);
+		notes.release();
+	}, 20_000);
+
+	// ERNDL-1296 round 2 (Astra 3; D164): before `ready` a set with a failed build never equalled the start set, so an
+	// unchanged rollout waited for a starting worker's `ready`.
+	it("an unchanged set with a failed build ships nothing to a worker still starting; a new failed build ships", async () => {
+		const { server, workers, plugins, behaviours, root } = await fleet();
+		await writeFile(join(root, "notes", "label.ts"), "export const = ;\n");
+		const broken = await plugins.build(["@test/notes"], context);
+		expect(broken.facets[0]?.kind).toBe("failed");
+		await plugins.rollout([workers.step("broken")], broken, context);
+		behaviours.set("S1", { hang: true });
+		const notes = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.incarnation !== undefined);
+		// A deadline makes a wait for `ready` (which never comes) show as its entry.
+		const deadline = () => withAbortSignal(AbortSignal.timeout(300), context);
+		const unchanged = await plugins.rollout(
+			[workers.step("unchanged")],
+			await plugins.build([], context),
+			deadline(),
+		);
+		expect(unchanged.steps[0]!.hosts).toEqual([]);
+		await writeFile(join(root, "notes", "label.ts"), "export const label = ;\n");
+		const rebuilt = await plugins.build(["@test/notes"], context);
+		expect(rebuilt.facets[0]?.kind).toBe("failed");
+		const shipped = await plugins.rollout([workers.step("rebuilt")], rebuilt, deadline());
+		expect(shipped.steps[0]!.hosts).toMatchObject([
+			{ kind: "failed", host: "session|S1", error: { name: "TimeoutError" } },
+		]);
+		notes.release();
+	});
+
 	// ERNDL-1296 round 1 (Opus S1, R2): nothing pinned that a rollout decides at its turn, not when it is queued.
 	it("decides at the worker's turn: a rollout back to the running set, queued behind one shipping another, still ships", async () => {
 		const { server, workers, plugins, label } = await fleet();
@@ -1263,6 +1325,78 @@ describe("a start a rollout recovers loads that rollout's set; later rollouts sh
 		open();
 		const [a, b] = await Promise.all([first, second]);
 		expect([outcomes(a), outcomes(b)]).toEqual([[["session|S1", []]], []]);
+		held.release();
+	});
+
+	// ERNDL-1296 round 2 (Astra 1; D164): a rollout arriving before the recovered start's fork waited for `started`
+	// before taking its turn, so one arriving after the fork went first; the worker ended on the older set.
+	it("rollouts arriving before and after the recovered start's fork take their turns in the order they arrived", async () => {
+		const gate = Promise.withResolvers<void>();
+		let attempts = 0;
+		const { server, workers, plugins, label } = await fleet({
+			start: async () => {
+				attempts++;
+				if (attempts === 1) throw new Error("the first start fails");
+				await gate.promise;
+				return { connectMs: 500 };
+			},
+		});
+		const held = server.hold(Notes, { id: "S1" }, context);
+		await until(() => stateOf(workers.state.value, "S1")?.status === "failed");
+		const first = plugins.rollout([workers.step("A")], await plugins.build([], context), context);
+		await until(() => attempts === 2);
+		await label("v2");
+		const v2 = await plugins.build(["@test/notes"], context);
+		await label("v3");
+		const v3 = await plugins.build(["@test/notes"], context);
+		const second = plugins.rollout([workers.step("B")], v2, context);
+		await until(() => plugins.current("worker")?.[0]?.built === v2.facets[0]);
+		gate.resolve();
+		await until(() => stateOf(workers.state.value, "S1")?.status === "starting");
+		const third = plugins.rollout([workers.step("C")], v3, context);
+		const results = await Promise.all([first, second, third]);
+		expect(results.map((result) => outcomes(result))).toEqual([
+			[["session|S1", []]],
+			[["session|S1", []]],
+			[["session|S1", []]],
+		]);
+		const notes = await server.get(Notes, { id: "S1" }, context);
+		expect([notes.label.value, plugins.state.value.dirty]).toEqual(["S1 v3", []]);
+		notes.release();
+		held.release();
+	}, 20_000);
+
+	// ERNDL-1296 round 2 (Astra 2; D164): a rollout run from the published `failed` while the failing start still
+	// unwound joined that start and cleared the failure; the route ignored the recovery and the held address was lost.
+	// It also pins that the route settles a rejected resolve with no await before it (the rollout's recovery is
+	// registered behind it).
+	it("a rollout started by the published failure recovers the held address with a new start once the failing one settled", async () => {
+		let attempts = 0;
+		const { server, workers, plugins } = await fleet({
+			start: async () => {
+				attempts++;
+				if (attempts === 1) throw new Error("the first start fails");
+				return {};
+			},
+		});
+		const built = await plugins.build([], context);
+		const watch = await workers.state.watch(context);
+		const rolled = Promise.withResolvers<Awaited<ReturnType<typeof plugins.rollout>>>();
+		let seen = false;
+		watch.start(async (event) => {
+			const state = event.kind === "value" ? stateOf(event.value, "S1") : undefined;
+			if (seen || state?.status !== "failed") return;
+			seen = true;
+			rolled.resolve(await plugins.rollout([workers.step("recover")], built, context));
+		});
+		const held = server.hold(Notes, { id: "S1" }, context);
+		const result = await rolled.promise;
+		expect({ hosts: outcomes(result), attempts, state: stateOf(workers.state.value, "S1")?.status }).toEqual({
+			hosts: [["session|S1", []]],
+			attempts: 2,
+			state: "running",
+		});
+		await watch.stop();
 		held.release();
 	});
 

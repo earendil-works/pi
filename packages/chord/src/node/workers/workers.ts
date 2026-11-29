@@ -22,6 +22,7 @@ import { Batch, type BatchError, Source } from "../../state/internal.ts";
 import type { ChordStore, Store } from "../../store/store.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "../plugins/base-inputs.ts";
+import type { BuiltFacet } from "../plugins/build.ts";
 import type { Plugins, RolloutHost, RolloutStep } from "../plugins/plugins.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
 import { buildWorkerBase, type WorkerBase } from "./base.ts";
@@ -252,15 +253,9 @@ type Child = {
 	idleSince: number | undefined;
 	/** An idle stop is queued (checked again when it runs). */
 	idleStop: boolean;
-	/**
-	 * What it runs: from `ready` on, what it last said (`ready`, `reloaded`, `reload_failed`); before, its start
-	 * message's set (D144: a rollout decides a starting worker from it, never waiting for `ready`); `undefined` only
-	 * between its fork and its start's read of the set, which then reads the newest one.
-	 */
-	runs: Runs | undefined;
-	/** Its reloads, one outstanding at a time; settles to nothing (a report kept as its value would stay alive). */
-	reloading: Promise<void>;
-	/** The waiter of its outstanding reload. */
+	/** What it runs, as a rollout's turn decides from it. */
+	runs: ChildRuns;
+	/** The waiter of its outstanding reload (one at a time: its address's turns). */
 	reloaded: ((reply: ReloadReply) => void) | undefined;
 	/** Set once its link is gone or it exited: every reload queued behind settles with it. */
 	ended: Ended | undefined;
@@ -288,10 +283,29 @@ type Starting = {
 	child: Child | undefined;
 };
 
+/**
+ * What a child runs: `reading` from its fork until its start read its set (the read may hold an older set than a
+ * rollout's in flight); then `starting`, its start message's builds by plugin (D144: a rollout decides a starting worker
+ * from them, never waiting for `ready`); from `ready` on `said`, what it last said (`ready`, `reloaded`,
+ * `reload_failed`).
+ */
+type ChildRuns =
+	| { readonly kind: "reading" }
+	| { readonly kind: "starting"; readonly builds: ReadonlyMap<string, BuiltFacet> }
+	| { readonly kind: "said"; readonly runs: Runs };
+
+/** A forked child's runs until its start read its set. */
+const READING: ChildRuns = { kind: "reading" };
+
 /** One address: its operations in a queue, its child, its failure. Kept while it has any of them. */
 type Routed = {
 	readonly address: Address<HostKind>;
 	queue: Promise<void>;
+	/**
+	 * Its rollouts' turns, in the order they arrived, whatever its start's phase (one reload outstanding at a time);
+	 * settles to nothing (a report kept as its value would stay alive).
+	 */
+	turns: Promise<void>;
 	pending: number;
 	child: Child | undefined;
 	failure: Failure | undefined;
@@ -494,6 +508,7 @@ class WorkersComponent implements Workers<HostKind> {
 			routed = {
 				address,
 				queue: Promise.resolve(),
+				turns: Promise.resolve(),
 				pending: 0,
 				child: undefined,
 				failure: undefined,
@@ -556,48 +571,42 @@ class WorkersComponent implements Workers<HostKind> {
 		});
 		if (this.#closing.signal.aborted) throw closed();
 		if (base.kind === "failed") throw this.#fail(routed, { error: base.error, public: START_FAILED }, undefined);
-		// The start's own work from here: before the fork the timer aborts the app's start hook, after it kills the child.
+		// The start's own work from here, under one signal: the close or the start timer ends whichever wait it is in (the
+		// app's start hook, the set's read, the lock's clear, `started`), and the start fails with the timer's error.
 		const expired = new AbortController();
-		let forked: Child | undefined;
-		const timer = setTimeout(() => {
-			const error = new Error(`worker ${address.key}: did not start within ${START_TIMEOUT / 1000} s`);
-			if (forked === undefined) {
-				expired.abort(error);
-				return;
-			}
-			forked.cause ??= { error, killed: true };
-			forked.process.kill();
-		}, START_TIMEOUT);
+		const timer = setTimeout(
+			() => expired.abort(new Error(`worker ${address.key}: did not start within ${START_TIMEOUT / 1000} s`)),
+			START_TIMEOUT,
+		);
+		const signal = AbortSignal.any([this.#closing.signal, expired.signal]);
 		try {
-			const data = await this.#startData(routed, routing, expired.signal);
+			const data = await this.#startData(routed, routing, signal);
 			// Checked in the same synchronous step as the fork, which writes the base's files (`file()`): never after the
 			// close (the kit releases the data directory's lock after it; a later start owns `baseDir` then).
 			if (this.#closing.signal.aborted) throw closed();
+			let child: Child;
 			try {
-				forked = this.#fork(routed, starting, base.base);
+				child = this.#fork(routed, starting, base.base);
 			} catch (error) {
 				throw this.#fail(routed, { error, public: START_FAILED }, undefined);
 			}
-			return await this.#connect(routed, starting, forked, data, routing);
+			return await this.#connect(routed, starting, child, data, routing, signal);
 		} finally {
 			clearTimeout(timer);
 		}
 	}
 
 	/**
-	 * The app's start data for `routed`'s worker; aborted at `close` or when the start timer ends (`expired`), whose
-	 * error fails the start.
+	 * The app's start data for `routed`'s worker, ended by `signal` (the close, or the start timer, whose error fails the
+	 * start).
 	 */
-	async #startData(routed: Routed, routing: Context, expired: AbortSignal): Promise<JsonValue> {
-		const signal = AbortSignal.any([this.#closing.signal, expired]);
-		const context = withAbortSignal(signal, routing);
+	async #startData(routed: Routed, routing: Context, signal: AbortSignal): Promise<JsonValue> {
 		try {
-			const data = Promise.resolve(this.#options.start(routed.address, context));
+			const data = Promise.resolve(this.#options.start(routed.address, withAbortSignal(signal, routing)));
 			return await awaitWithContext(data, withAbortSignal(signal, BACKGROUND_CONTEXT));
 		} catch (error) {
 			if (this.#closing.signal.aborted) throw closed();
-			const cause = expired.aborted ? expired.reason : error;
-			throw this.#fail(routed, { error: cause, public: START_FAILED }, undefined);
+			throw this.#fail(routed, { error, public: START_FAILED }, undefined);
 		}
 	}
 
@@ -612,12 +621,13 @@ class WorkersComponent implements Workers<HostKind> {
 		child: Child,
 		data: JsonValue,
 		routing: Context,
+		signal: AbortSignal,
 	): Promise<Resolved<Principal>> {
 		const { address } = routed;
-		const context = withAbortSignal(this.#closing.signal, routing);
+		const context = withAbortSignal(signal, routing);
 		try {
 			const scripts = starting.scripts ?? (await this.#options.plugins.scripts(this.#options.kind, context));
-			child.runs = runsOf(scripts);
+			child.runs = { kind: "starting", builds: buildsOf(scripts) };
 			const lock = this.#options.lock(address);
 			// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails
 			// its successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one
@@ -626,7 +636,7 @@ class WorkersComponent implements Workers<HostKind> {
 			await clearStaleLock(lock, context);
 			child.lock = lock;
 			child.process.send({ kind: "start", address, start: data, scripts, lock });
-			await awaitWithContext(child.started.promise, this.#closingContext);
+			await awaitWithContext(child.started.promise, withAbortSignal(signal, BACKGROUND_CONTEXT));
 			return {
 				link: child.process.link,
 				principal: this.#options.principal(address),
@@ -683,8 +693,7 @@ class WorkersComponent implements Workers<HostKind> {
 			incarnation: undefined,
 			idleSince: undefined,
 			idleStop: false,
-			runs: undefined,
-			reloading: Promise.resolve(),
+			runs: READING,
 			reloaded: undefined,
 			ended: undefined,
 			grace: undefined,
@@ -718,7 +727,7 @@ class WorkersComponent implements Workers<HostKind> {
 			case "ready":
 				child.status = "running";
 				child.idleSince = message.idle ? Date.now() : undefined;
-				child.runs = message.runs;
+				child.runs = { kind: "said", runs: message.runs };
 				child.ready.resolve(message.report);
 				if (routed.child === child) this.#state.refresh();
 				return;
@@ -733,7 +742,7 @@ class WorkersComponent implements Workers<HostKind> {
 				return;
 			case "reloaded":
 			case "reload_failed":
-				child.runs = message.runs;
+				child.runs = { kind: "said", runs: message.runs };
 				child.reloaded?.(message);
 		}
 	}
@@ -938,10 +947,10 @@ class WorkersComponent implements Workers<HostKind> {
 	/**
 	 * The rollout step (§4): the set as this rollout applied it, read now (before another rollout changes it); the
 	 * failures recorded before it cleared and the held ones recovered (`RouteHandle.recover`: a stopped address stays
-	 * suspended; listed once ready or failed, its start loading this rollout's set); the set shipped, in parallel, to
-	 * every other worker that does not run it, decided at each one's turn (listed only when shipped), a start another
-	 * rollout recovered once it started (D150). `context`'s abort ends only this wait: the entries still waiting are
-	 * listed with its error.
+	 * suspended; listed once ready or failed, its start loading this rollout's set), a failure whose start still unwinds
+	 * once that start settled; the set shipped, in parallel, to every other worker that does not run it, decided at its
+	 * address's turn, reserved now (listed only when shipped). `context`'s abort ends only this wait: the entries still
+	 * waiting are listed with its error.
 	 */
 	async #rollout(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
 		const { kind, plugins } = this.#options;
@@ -950,36 +959,58 @@ class WorkersComponent implements Workers<HostKind> {
 		const recovered = new Set<Routed>();
 		for (const routed of [...this.#addresses.values()]) {
 			if (routed.failure === undefined) continue;
-			routed.failure = undefined;
-			this.#state.refresh();
-			// The route resolves a held, unlinked, unsuspended address in this call: its start loads this rollout's set.
-			routed.recovering = scripts;
-			this.route.recover(routed.address);
-			routed.recovering = undefined;
-			const starting = routed.starting;
-			if (starting === undefined) {
-				this.#forget(routed);
-				continue;
-			}
 			recovered.add(routed);
-			entries.push({ host: routed.address.key, entry: this.#retried(routed, starting.started) });
+			const host = routed.address.key;
+			// A failure with a start in flight is that start's (a failed address starts nothing else): it still unwinds,
+			// and the route ignores a recovery until it settled the start's rejection.
+			const failing = routed.starting;
+			const entry =
+				failing === undefined ? this.#recover(routed, scripts) : this.#recoverAfter(routed, failing, scripts);
+			if (entry !== undefined) entries.push({ host, entry });
 		}
 		for (const routed of this.#addresses.values()) {
 			if (recovered.has(routed)) continue;
-			const { child, starting } = routed;
-			const host = routed.address.key;
-			if (child !== undefined) {
-				if (child.status !== "stopping") entries.push({ host, entry: this.#reload(host, child, scripts) });
-				continue;
-			}
-			// A start before its fork reads the newest set when it forks, unless a rollout recovered it: it loads that
-			// rollout's set, so this one ships once it started, in rollout order (D150; the start timer bounds the wait,
-			// D151).
-			if (starting?.scripts === undefined) continue;
-			entries.push({ host, entry: this.#reloadForked(host, starting, scripts) });
+			const target = targetOf(routed);
+			if (target === undefined) continue;
+			entries.push({ host: routed.address.key, entry: this.#turn(routed, target, scripts) });
 		}
 		const hosts = await Promise.all(entries.map(({ host, entry }) => bounded(host, entry, context)));
 		return { hosts: hosts.filter((host) => host !== undefined) };
+	}
+
+	/**
+	 * Clears `routed`'s failure and recovers it: the start the route resolves in this call loads `scripts` (D150), and
+	 * its entry is that start's load; nothing when nobody holds it (the address goes).
+	 */
+	#recover(routed: Routed, scripts: readonly PluginScript[]): Promise<RolloutHost> | undefined {
+		routed.failure = undefined;
+		this.#state.refresh();
+		routed.recovering = scripts;
+		this.route.recover(routed.address);
+		routed.recovering = undefined;
+		const starting = routed.starting;
+		if (starting !== undefined) return this.#retried(routed, starting.started);
+		this.#forget(routed);
+		return undefined;
+	}
+
+	/**
+	 * `#recover` once `failing`, the start whose failure `routed` records, settled; a turn of its own when another
+	 * rollout recovered it meanwhile. The callbacks are registered on `started` after the route's own wait for it (its
+	 * resolve's `await`): the route settles the rejection in that reaction, with no await before it, so they run once
+	 * its `recover` resolves again (a test pins it).
+	 */
+	#recoverAfter(
+		routed: Routed,
+		failing: Starting,
+		scripts: readonly PluginScript[],
+	): Promise<RolloutHost | undefined> {
+		const settled = (): Promise<RolloutHost | undefined> | undefined => {
+			if (routed.failure !== undefined) return this.#recover(routed, scripts);
+			const target = targetOf(routed);
+			return target === undefined ? undefined : this.#turn(routed, target, scripts);
+		};
+		return failing.started.then(settled, settled);
 	}
 
 	/** A retried address's entry: its start's load report once ready, or its error. */
@@ -995,69 +1026,86 @@ class WorkersComponent implements Workers<HostKind> {
 		}
 	}
 
-	/**
-	 * `#reload` of the child `starting` forks, once it started (its start message's set decides, D144); the start's error
-	 * when it failed.
-	 */
-	async #reloadForked(
-		host: string,
-		starting: Starting,
-		scripts: readonly PluginScript[],
-	): Promise<RolloutHost | undefined> {
-		try {
-			await starting.started;
-		} catch (error) {
-			return { kind: "failed", host, error };
-		}
-		// A start resolves only after its fork, which set `child`.
-		return this.#reload(host, starting.child as Child, scripts);
+	/** Reserves `routed`'s next turn for `target`, where `#decide` ships `scripts` or not. */
+	#turn(routed: Routed, target: Target, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
+		const turn = routed.turns.then(() => this.#decide(routed.address.key, target, scripts));
+		routed.turns = turn.then(
+			() => {},
+			() => {},
+		);
+		return turn;
 	}
 
 	/**
-	 * At `child`'s turn (after its earlier reloads): nothing when it runs `scripts` already, else ships them and settles
-	 * on `reloaded`, its link's loss or its exit. Decided from what it runs (`runs`): from `ready` on what it said, so a
-	 * set it runs only in part (a plugin that failed at a reload, or at its start once it is ready) ships again and a set
-	 * it runs ships nothing; before `ready` its start message's set, never waiting for `ready` (D144), and one not read
-	 * yet takes the newest set at its read.
+	 * At its turn: nothing when the child runs `scripts` already, else ships them and settles on `reloaded`, its link's
+	 * loss or its exit. A recovered start is waited for until it started (its child then decides), a child that has
+	 * not recorded its start's set until `started` (the read may hold an older set), both within the start timer (D151).
+	 * Decided from what the child runs (`ChildRuns`): from `ready` on what it said, so a set it runs only in part (a
+	 * plugin that failed at a reload, or at its start) ships again, and a failed build ships every time; before `ready`
+	 * its start message's builds, never waiting for `ready` (D144), so an unchanged set ships nothing, a failed build
+	 * of it too.
 	 */
-	#reload(host: string, child: Child, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
-		const reload = child.reloading.then(
-			() =>
-				new Promise<RolloutHost | undefined>((resolve) => {
-					const settle = (ended: Ended): void => {
-						resolve(
-							ended.kind === "stopped"
-								? { kind: "stopped", host }
-								: { kind: "failed", host, error: ended.error },
-						);
-					};
-					if (child.ended !== undefined) {
-						settle(child.ended);
-						return;
-					}
-					if (child.runs === undefined || runsAll(child.runs, scripts)) {
-						resolve(undefined);
-						return;
-					}
-					child.reloaded = (reply) => {
-						child.reloaded = undefined;
-						if (reply.kind === "reloaded") {
-							resolve({ kind: "reloaded", host, report: uncrossedReport(reply.report) });
-						} else if (child.ended !== undefined) {
-							settle(child.ended);
-						} else {
-							resolve({ kind: "failed", host, error: uncrossed(reply.error) });
-						}
-					};
-					child.process.send({ kind: "reload", scripts });
-				}),
-		);
-		child.reloading = reload.then(
-			() => {},
-			() => {},
-		);
-		return reload;
+	async #decide(host: string, target: Target, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
+		let child: Child;
+		if (target.kind === "start") {
+			try {
+				await target.starting.started;
+			} catch (error) {
+				return { kind: "failed", host, error };
+			}
+			// A start resolves only after its fork, which set `child`.
+			child = target.starting.child as Child;
+		} else child = target.child;
+		if (child.runs.kind === "reading") {
+			try {
+				// The start message, sent once its set is recorded, comes before `started`.
+				await child.started.promise;
+			} catch (error) {
+				if (child.ended === undefined) return { kind: "failed", host, error };
+			}
+		}
+		if (child.ended !== undefined) return endedEntry(host, child.ended);
+		if (runsSet(child.runs, scripts)) return undefined;
+		return this.#ship(host, child, scripts);
 	}
+
+	/** Ships `scripts` to `child`: settles on `reloaded`, `reload_failed`, its link's loss or its exit. */
+	#ship(host: string, child: Child, scripts: readonly PluginScript[]): Promise<RolloutHost> {
+		return new Promise((resolve) => {
+			child.reloaded = (reply) => {
+				child.reloaded = undefined;
+				if (reply.kind === "reloaded") {
+					resolve({ kind: "reloaded", host, report: uncrossedReport(reply.report) });
+				} else if (child.ended !== undefined) {
+					resolve(endedEntry(host, child.ended));
+				} else {
+					resolve({ kind: "failed", host, error: uncrossed(reply.error) });
+				}
+			};
+			child.process.send({ kind: "reload", scripts });
+		});
+	}
+}
+
+/** What a rollout's turn decides for: a child that is not stopping, or another rollout's recovered start (D150). */
+type Target =
+	| { readonly kind: "child"; readonly child: Child }
+	| { readonly kind: "start"; readonly starting: Starting };
+
+/**
+ * What a rollout reserves a turn for at `routed`: its child unless it is stopping; before a fork, only a start a
+ * rollout recovered (it loads that rollout's set); any other start before its fork reads the newest set when it forks,
+ * which has this rollout's.
+ */
+function targetOf(routed: Routed): Target | undefined {
+	const { child, starting } = routed;
+	if (child !== undefined) return child.status === "stopping" ? undefined : { kind: "child", child };
+	return starting?.scripts === undefined ? undefined : { kind: "start", starting };
+}
+
+/** The entry of a turn whose child is gone: stopped cleanly, or failed. */
+function endedEntry(host: string, ended: Ended): RolloutHost {
+	return ended.kind === "stopped" ? { kind: "stopped", host } : { kind: "failed", host, error: ended.error };
 }
 
 /** What new starts reject with once the component closes. */
@@ -1091,16 +1139,36 @@ function publicExit({ code, signal }: Exit, child: Child): CrossedError {
 	return { message: `worker exited (${signal ?? `code ${code}`})`, code: "unavailable" };
 }
 
-/** What a worker started with `scripts` runs once every plugin loads: each built script's digest by plugin name. */
-function runsOf(scripts: readonly PluginScript[]): Runs {
-	const runs = new Map<string, string>();
-	for (const { plugin, built } of scripts) if (built.kind === "script") runs.set(plugin.name, built.digest);
-	return runs;
+/** A start message's builds by plugin name. */
+function buildsOf(scripts: readonly PluginScript[]): Map<string, BuiltFacet> {
+	return new Map(scripts.map(({ plugin, built }) => [plugin.name, built]));
+}
+
+/** Whether a child that runs `runs` runs exactly `scripts` (a child still reading its set is never taken to). */
+function runsSet(runs: ChildRuns, scripts: readonly PluginScript[]): boolean {
+	if (runs.kind === "said") return runsAll(runs.runs, scripts);
+	return runs.kind === "starting" && sameBuilds(runs.builds, scripts);
 }
 
 /**
- * Whether a worker that runs `runs` runs exactly `scripts`: the same plugins, each at its script's digest. A plugin
- * whose build failed is never run: its set ships every time (a fixed build ships at once).
+ * Whether a start message's `builds` are `scripts`: the same plugins, each script at its digest, each failed build
+ * the same build (an unchanged plugin keeps its build in the plugins component's set; a new failing build is a change).
+ */
+function sameBuilds(builds: ReadonlyMap<string, BuiltFacet>, scripts: readonly PluginScript[]): boolean {
+	return (
+		builds.size === scripts.length &&
+		scripts.every(({ plugin, built }) => {
+			const started = builds.get(plugin.name);
+			return built.kind === "script"
+				? started?.kind === "script" && started.digest === built.digest
+				: started === built;
+		})
+	);
+}
+
+/**
+ * Whether a worker that says it runs `runs` runs exactly `scripts`: the same plugins, each at its script's digest. A
+ * plugin whose build failed is never run: its set ships every time (a fixed build ships at once).
  */
 function runsAll(runs: Runs, scripts: readonly PluginScript[]): boolean {
 	return (

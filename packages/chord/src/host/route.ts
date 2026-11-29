@@ -317,6 +317,8 @@ export class Route {
 			const context = span === undefined ? this.#context : withTelemetry(span.span, this.#context);
 			resolved = await this.#options.resolve(routed.address, context);
 		} catch (error) {
+			// Settled in the reaction to the rejection, with no await before it: a reaction registered on the same promise
+			// after this one (the workers' rollout recovering the address whose start failed) finds the route settled.
 			routed.resolving = false;
 			routed.span = undefined;
 			this.#rejected(routed, error, span);

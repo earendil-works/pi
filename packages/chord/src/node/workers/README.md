@@ -148,12 +148,15 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   ships the kind's current set, in parallel,
   to every worker that does not run it, one reload outstanding per child: `{ kind: "reloaded", host, report }`,
   `{ kind: "stopped", host }` (stopped cleanly meanwhile) or `{ kind: "failed", host, error }` (a crash, a failed
-  reload, the link lost). Whether a worker runs the set is decided at its turn (after its earlier reloads) from what it
-  runs (`runs`, sent with `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's set, so no
-  rollout waits for a starting worker's `ready`; ERNDL-1296, D144): the same plugins at the same digests ship nothing
-  and are not listed; a set it runs only in part (a plugin that failed at a reload, or at its start once it is ready)
-  ships again. A start another step recovered is shipped to once it started (its start message's set decides), in the
-  steps' order, within its 60 s start timer; any other start before its fork reads the newest set itself. The step's
+  reload, the link lost). Each address's steps take turns in the order they arrived (a turn is reserved on arrival,
+  whatever the start's phase). Whether a worker runs the set is decided at its turn from what it runs (`runs`, sent
+  with `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's builds, so no rollout waits for a
+  starting worker's `ready`; ERNDL-1296, D144, D164): the same plugins at the same digests ship nothing and are not
+  listed; after `ready` a set it runs only in part (a plugin that failed at a reload or its start, or whose build
+  failed) ships again; before it an unchanged start set ships nothing, a failed build in it too. A worker whose start
+  has not recorded its set yet, and a start another step recovered, are decided once they started, within the 60 s
+  start timer; any other start before its fork reads the newest set itself. A failure whose start still unwinds is
+  recovered once that start settled. The step's
   context bounds only its wait (an abort lists the waiting ones with the abort's error; a late reply still frees the
   child's slot).
 - **The child** (`workerMain`): reads the start message, takes the lock, makes its parent link (`started` on the app's
