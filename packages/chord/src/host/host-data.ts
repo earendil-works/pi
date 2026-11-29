@@ -247,9 +247,16 @@ async function coordinated<T>(
 		const quiet = withoutAbortSignal(context);
 		// The reads the step ran, for the adoption: a step applied again (its group rolled back) runs and keeps its own.
 		let queries: QueryRead[] = [];
+		// A rolled-back or refused application's runs go, and with them the keys the index filed by them (as a commit's
+		// refresh lets go of its runs, `ReadRefresh.discarded`); an adopted run is not a read's tentative any more.
+		const discardRuns = (): void => {
+			for (const { read, run } of queries) if (run !== undefined) read.discard(run);
+			queries = [];
+		};
 		const reads: StagedWrite = {
 			order: "write",
 			apply: async (step) => {
+				discardRuns();
 				for (const read of slots) read.changed = await read.slot.readChanged(key, step, quiet);
 				// Every read over a table with a host column of the kind, joined and `exists` tables included (slice 14 §5),
 				// chosen inside the step, after the writes, as a commit's refresh chooses its reads: a read opened while the
@@ -281,7 +288,12 @@ async function coordinated<T>(
 			},
 			after: [reads],
 		};
-		return await change(commit);
+		try {
+			return await change(commit);
+		} catch (error) {
+			discardRuns();
+			throw error;
+		}
 	} finally {
 		for (const release of releases) release();
 	}

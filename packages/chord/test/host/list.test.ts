@@ -2063,6 +2063,35 @@ describe("host data", () => {
 			await close();
 		}
 	});
+
+	// Round 8 (Astra M3): a refused import left its whole run of the list as the window's tentative run: the rows it
+	// imported stayed filed under the list (a candidate of every write of them) and retained, until another run.
+	it("a refused host data import lets go of its runs: the rows it would have imported are not filed under the list", async () => {
+		const { store, h, view, close } = await labelled();
+		try {
+			const archive = [];
+			for await (const part of h.exportHostData(Session({ id: "s1" }), context)) archive.push(part);
+			const [read] = [...store.reads.on("app.labels:labels")!];
+			const into = Session({ id: "s0" });
+			const seq = store.lastSeq;
+			// The commit's last statement fails after its writes and reads ran: the transaction rolls back, the store goes on.
+			await store.maintain((db) =>
+				db.exec(
+					"CREATE TEMP TRIGGER refuse BEFORE UPDATE OF last_seq ON chord_meta BEGIN SELECT RAISE(ABORT, 'refused'); END",
+				),
+			);
+			await expect(h.importHostData(archive, context, { address: into })).rejects.toThrow(/refused/);
+			await store.maintain((db) => db.exec("DROP TRIGGER refuse"));
+			expect([store.lastSeq, view.list.value.rows]).toEqual([seq, []]);
+			const table = "app.labels:labels";
+			const change = { table, kind: "delete" as const, key: { session: into.key, label: "one" }, assigned: undefined };
+			const candidates = await store.reads.candidates([table], [change], {} as never);
+			expect(candidates.has(read!)).toBe(false);
+			expect(read!.kept()?.map((keys) => [...keys.keys()])).toEqual([[]]);
+		} finally {
+			await close();
+		}
+	});
 });
 
 describe("the frame of a followed commit", () => {
