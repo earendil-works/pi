@@ -298,18 +298,18 @@ or a cause.
 
 ## Contracts and versions
 
-A plugin carries the contract it was written against. Plugins changing together (one root, one repository) import
-each other's contract files by relative path. A plugin from another repository takes the contracts as a dependency
-pinned to a version: an npm version, or a git ref (`"@bob/notes": "github:bob/notes#<commit>"`, `"git+https://...#v2"`).
-The app's own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). An app may also share
-entries across roots (`createPlugins({ shared: ["kind"] })`): then `@acme/polls/kind` is the `kind.ts` of the polls
-plugin the app runs, wherever it is installed, and an edit of it, a second kind file beside it, or another plugin
-taking the name (one installed over your npm copy, another root's) rebuilds every plugin importing it. A removed
-plugin's importers build again: a shared import fails naming the plugin (or takes your own package of that name, if
-you have one), a relative one names its path; a failed importer keeps its code until a build succeeds. Each importer runs its own copy of such a file, so
-compare what it declares by name (a contract binds by name, version and fingerprint), never by object. When a contract
-changes shape, bump its `version`; the provider serves older consumers through `accepts`, else they wait "contract
-mismatch" (visible, never wrong data).
+A plugin carries the contract it was written against. Plugins changing together (one root, one repository) import each
+other's contract files by relative path. A plugin from another repository takes the contracts as a dependency pinned to
+a version: an npm version, or a git ref (`"@bob/notes": "github:bob/notes#<commit>"`, `"git+https://...#v2"`). The app's
+own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). An app may also share entries across
+roots (`createPlugins({ shared: ["kind"] })`): then `@acme/polls/kind` is the `kind.ts` of the polls plugin the app
+runs, wherever it is installed, and an edit of it, a second kind file beside it, or another plugin taking the name (one
+installed over your npm copy, another root's) rebuilds every plugin importing it. A removed plugin's importers build
+again: a shared import fails naming the plugin (or takes your own package of that name, if you have one), a relative one
+names its path; a failed importer keeps its code until a build succeeds. Each importer runs its own copy of such a file,
+so compare what it declares by name (a contract binds by name, version and fingerprint), never by object. When a
+contract changes shape, bump its `version`; the provider serves older consumers through `accepts`, else they wait
+"contract mismatch" (visible, never wrong data).
 
 ## Reloads
 

@@ -142,8 +142,9 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   root and inlined as a copy, from a plugin's own code or a copied entry (`build.ts`: `#sharedImport`, `#copiedImport`,
   `#sharedEntry`, `sharedEntryFile`; every other plugin's file a `copied` place, the root rule in `#checkFile`); a
   script's `probed` and `resolved`, watched (`PluginWatcher.built`, the readers a discovery made stale by
-  `markReaders`, changes during builds kept until each says what it used); failed builds dirty whatever the hosts
-  reported (`Plugins.rollout`); overlapping plugins refused (`discover.ts`, `PathOwners`); tests in
+  `markReaders`, changes during builds kept until each says what it used, a directory replaced in place dirtying what
+  was used beneath it); only the latest build started of a facet publishing (`Plugins` `#latest`, D122); a failed
+  build dirty until a build succeeds, whatever the hosts reported (`PluginWatcher.built`, `Plugins.rollout`); overlapping plugins refused (`discover.ts`, `PathOwners`); tests in
   `test/node/plugins/build.test.ts`, `plugins.test.ts`, `watcher.test.ts`, `discover.test.ts`, `testing.test.ts`;
   example 81; `test/bench/plugins.ts` (shared imports).
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
