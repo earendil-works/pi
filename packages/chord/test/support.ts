@@ -80,6 +80,7 @@ import { evolveTable } from "../src/store/table-evolve.ts";
 import { TableHandle, type TableOwner } from "../src/store/table-handle.ts";
 import { prepareTables } from "../src/store/table-migration.ts";
 import type { NativeWatchHandle, WatchCall, WatchHandle } from "../src/watch.ts";
+import { compileCounting } from "./sqlite/helpers.ts";
 
 /** Counts of the `chord.data.*` counters. */
 export type Counts = { walks: number; validations: number; compilations: number };
@@ -281,6 +282,17 @@ export async function loadedPlugins(
 export async function memoryStore(options?: { readonly outbox?: boolean }): Promise<ChordStore> {
 	const db = await openNodeSqliteDatabase(":memory:");
 	return await openStore(sqliteBackend(db), BACKGROUND_CONTEXT, options);
+}
+
+/**
+ * A store on a `:memory:` facade counting the `SELECT`s SQLite compiles (`sqlite/helpers.ts`' `compileCounting`; needs
+ * `COUNTS_COMPILES`): a read run again that compiles was prepared again.
+ */
+export async function compileCountingStore(options?: {
+	readonly outbox?: boolean;
+}): Promise<{ readonly store: ChordStore; compiles(): number }> {
+	const { db, compiles } = compileCounting();
+	return { store: await openStore(sqliteBackend(db), BACKGROUND_CONTEXT, options), compiles };
 }
 
 /** A statement of the Node facade's transactions a test can make fail. */
@@ -1179,11 +1191,11 @@ export const ArchiveTables = (() => {
  * A store holding a bit of everything an archive carries: `app.store:edits` at version 2 with 150 rows (two
  * export pages; some written at version 1, `NULL` and `json(...)` cells, an index), `app.store:notes` left
  * `migrating` at version 2 after one committed chunk, and documents: a singleton, keyed ones with deltas after their
- * base, and a retired one.
+ * base, and a retired one. On a fresh `:memory:` store, or on `on`.
  */
-export async function archiveStore(options?: { readonly outbox?: boolean }): Promise<ChordStore> {
+export async function archiveStore(options?: { readonly outbox?: boolean }, on?: ChordStore): Promise<ChordStore> {
 	const { EditsV1, EditsV2, NotesV1, NotesV2 } = ArchiveTables;
-	const store = await memoryStore(options);
+	const store = on ?? (await memoryStore(options));
 	const fence = { admit: () => true, adopt: () => {} };
 	const edits = await tableAt(store, "app.store:edits", EditsV1);
 	const notes = await tableAt(store, "app.store:notes", NotesV1);

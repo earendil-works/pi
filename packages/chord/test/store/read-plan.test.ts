@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { bool, hostKind, int, num, opt, str } from "../../src/contracts/index.ts";
+import { BOUND_LIMIT } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
 import {
@@ -344,8 +345,8 @@ describe("uses and the probe", () => {
 		expect([use.pairedBy, use.pairs, use.keyed, use.stable]).toEqual([["session"], ["id"], true, true]);
 	});
 
-	// D61: a window's keyed lookup bound its `LIMIT ?`, which SQLite ran about 10 µs slower per lookup than a limit in
-	// the text (slice-14's touch: 0.032 against 0.005 ms a lookup), and ordered rows the window places itself.
+	// D61: a window's keyed lookup asks for a constant number of rows, so its limit is in the text (as the probe's), and
+	// orders no rows: the window places them itself.
 	it("pairs a written row by one keyed lookup with its limit in the text and no order", async () => {
 		const tables = await seeded();
 		const q = query(Sessions)
@@ -357,6 +358,25 @@ describe("uses and the probe", () => {
 		expect(paired.sql).not.toMatch(/ORDER BY/);
 		expect(paired.params).toEqual(["club", 10, "s1", "s1"]);
 		expect(await explained(paired)).toMatch(/^SEARCH t USING PRIMARY KEY \(id=\?\)/);
+	});
+
+	// D83: a bare `LIMIT ?` makes SQLite compile the statement at every run; `BOUND_LIMIT` keeps one prepared statement.
+	it("selects a range with its limit bound as BOUND_LIMIT, the last parameter: one text for every limit", async () => {
+		const tables = await seeded();
+		const q = query(Sessions)
+			.where((s) => eq(s.app, "club"))
+			.orderBy((s) => s.lastTouch, "desc");
+		const plan = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads);
+		const [one, many, all] = [1, 51, -1].map((limit) => plan.select({ limit }));
+		expect(one!.sql.endsWith(` ${BOUND_LIMIT}`)).toBe(true);
+		expect([many!.sql, all!.sql]).toEqual([one!.sql, one!.sql]);
+		expect([one!.params, all!.params]).toEqual([
+			["club", 1],
+			["club", -1],
+		]);
+		const behind = plan.select({ after: [10, "s1"], limit: 3 });
+		expect(behind.sql.endsWith(` ${BOUND_LIMIT}`)).toBe(true);
+		expect(behind.params).toEqual(["club", 10, "s1", 3]);
 	});
 
 	it("has no keyed probe where the own table has no index for the match", async () => {

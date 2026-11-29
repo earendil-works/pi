@@ -15,9 +15,12 @@ import {
 	type DocumentRecord,
 	findDocument,
 	insertDocument,
+	listDocumentEntries,
 	listDocumentKeys,
 	listDocuments,
 	listHostRecords,
+	listRecords,
+	listRevisions,
 	loadDocument,
 	readDocument,
 	retireDocument,
@@ -28,7 +31,8 @@ import { importStore } from "../../src/store/import.ts";
 import { TABLES } from "../../src/store/schema.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import { type ChordStore, openStore } from "../../src/store/store.ts";
-import { exported, rejection } from "../support.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import { compileCountingStore, exported, rejection } from "../support.ts";
 
 const OWNER = { owner: "app.store", namespace: "chord", kind: "notes" };
 
@@ -304,4 +308,42 @@ describe("records belonging to a host (schema 3)", () => {
 		expect(index?.sql).toContain("WHERE host IS NOT NULL");
 		await store.close(context);
 	});
+});
+
+describe("pages of records and revisions (D83)", () => {
+	// A bound `LIMIT ?` made SQLite compile each page's statement at every call: activation loads and archive pages.
+	it.skipIf(!COUNTS_COMPILES)(
+		"a page of another limit compiles nothing once its statement is prepared (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const counting = await compileCountingStore();
+			const { store, commit, at, base, create, delta, read } = await engine(counting.store);
+			const [id] = await commit(
+				create("a", { n: 0 }),
+				createDocument({ ...at("b"), host: "session|S" }, base({}), "{}"),
+			);
+			await commit(delta(id!, 1, [["s", ["n"], 1]]));
+			const scope = { owner: OWNER.owner, namespace: OWNER.namespace };
+			const pages = (limit: number) =>
+				read<unknown[][]>((e) =>
+					Promise.all([
+						listDocumentKeys(e, OWNER, undefined, limit),
+						listDocuments(e, scope, "current", 0, limit),
+						listDocuments(e, { ...scope, kind: OWNER.kind }, 1, 0, limit),
+						listDocumentEntries(e, scope, "current", 0, limit),
+						listDocumentEntries(e, { ...scope, kind: OWNER.kind }, 1, 0, limit),
+						listRecords(e, 0, limit),
+						listHostRecords(e, "session|S", 0, limit),
+						listRevisions(e, id!, 0, limit),
+					]),
+				);
+			await pages(1);
+			const before = counting.compiles();
+			const found = await pages(5);
+			expect([found.map((page) => page.length), counting.compiles() - before]).toEqual([
+				[2, 2, 2, 2, 2, 2, 1, 2],
+				0,
+			]);
+			await store.close(context);
+		},
+	);
 });

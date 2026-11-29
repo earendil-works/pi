@@ -9,7 +9,7 @@ import { awaitWithContext, type Context } from "../context/index.ts";
 import { kindOfKey } from "../contracts/internal.ts";
 import { ChordError } from "../data/index.ts";
 import type { JsonValue } from "../json.ts";
-import type { SqliteValue } from "../sqlite/index.ts";
+import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import { ARCHIVE_FORMAT, type ArchivePart } from "./archive.ts";
 import type { TableRecord } from "./catalog.ts";
 import { type DocumentRecord, listHostRecords, listRecords, listRevisions } from "./engine.ts";
@@ -185,7 +185,7 @@ async function* puts(
 		const page = after;
 		const conditions = page === undefined ? host : [...host, `(${order}) > (${page.map(() => "?").join(", ")})`];
 		const from = conditions.length === 0 ? "" : ` WHERE ${conditions.join(" AND ")}`;
-		const sql = `SELECT ${select} FROM ${quote(table)}${from} ORDER BY ${order} LIMIT ?`;
+		const sql = `SELECT ${select} FROM ${quote(table)}${from} ORDER BY ${order} ${BOUND_LIMIT}`;
 		const params = [...hostParams, ...(page ?? [])];
 		const rows = await store.read(
 			(executor) => executor.all<{ readonly [column: string]: SqliteValue }>(sql, ...params, EXPORT_PAGE),

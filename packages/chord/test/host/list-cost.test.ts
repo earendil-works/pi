@@ -10,8 +10,10 @@ import { createHost, defineFacet } from "../../src/host/index.ts";
 import { DecodedRows } from "../../src/store/decoded-rows.ts";
 import { eq } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
+import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
-import { flushed, framesOf, memoryStore, metered } from "../support.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import { compileCountingStore, flushed, framesOf, memoryStore, metered } from "../support.ts";
 
 const Rows = defineTable("rows", {
 	version: 1,
@@ -37,8 +39,8 @@ const Screen = local("app.screen", {
 	members: { list: obj({ rows: arr(Item), moreAfter: bool() }), more: method() },
 });
 
-async function hosted(first: number, seed: number) {
-	const store = await memoryStore();
+async function hosted(first: number, seed: number, on?: ChordStore) {
+	const store = on ?? (await memoryStore());
 	const host = createHost({ store, onError: () => {} });
 	const facet = defineFacet((h) => {
 		h.serve(Store, (_, self) => {
@@ -197,6 +199,41 @@ describe("counted work per commit", () => {
 			await store.close(context);
 		});
 	}
+});
+
+describe("statements compiled per run (D83)", () => {
+	// A bound `LIMIT ?` made SQLite compile a window's statement at every run and load: its first page, a `more`'s
+	// rows behind the end, a run through the end.
+	it.skipIf(!COUNTS_COMPILES)(
+		"a window's runs and loads compile nothing once their statements are prepared, whatever their limits (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const counting = await compileCountingStore();
+			const { store, host, rows, screen } = await hosted(3, 20, counting.store);
+			let clock = 1_000;
+			let next = 2_000;
+			// Past eight written rows a window of fewer than 72 rows runs through its end.
+			const many = () =>
+				rows.put(
+					Array.from({ length: 9 }, () => ({ id: ++next, group: "a", touched: ++clock })),
+					context,
+				);
+			await screen.more(context);
+			await many();
+			await rows.touch({ id: screen.list.value.rows[1]!.id, at: ++clock }, context);
+			const before = counting.compiles();
+			// Two `more`s share one load of six rows; another screen's first page; a run through the end; a touch.
+			await Promise.all([screen.more(context), screen.more(context)]);
+			const other = await host.get(Screen, { view: "w" }, context);
+			await many();
+			await rows.touch({ id: screen.list.value.rows[1]!.id, at: ++clock }, context);
+			// Rows that arrive in front are taken: 3 + 3 loaded, 9 arrived, 6 loaded, 9 arrived; the other screen 3 + 9.
+			expect([screen.list.value.rows.length, other.list.value.rows.length, counting.compiles() - before]).toEqual([
+				30, 12, 0,
+			]);
+			await host.close(context);
+			await store.close(context);
+		},
+	);
 });
 
 describe("the frame of a followed commit", () => {

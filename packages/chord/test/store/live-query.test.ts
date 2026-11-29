@@ -18,8 +18,10 @@ import { ReadRefresh, Reads } from "../../src/store/reads.ts";
 import type { Step } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
 import {
 	changesOf,
+	compileCountingStore,
 	delivered,
 	expectCollected,
 	flushed,
@@ -200,6 +202,22 @@ describe("publication", () => {
 		await host.close(context);
 		await store.close(context);
 	});
+
+	// D83: with a bound `LIMIT ?`, SQLite compiled the run's statement again at every commit.
+	it.skipIf(!COUNTS_COMPILES)(
+		"a commit's run compiles no statement: the query's is prepared once (cost guard; skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { store, compiles } = await compileCountingStore();
+			const { board: b, host } = await board(store);
+			// The first commits prepare each statement a commit uses (the probes of a full window and of its row past it).
+			for (let id = 1; id < 7; id++) await b.put({ id, text: "a" }, context);
+			const before = compiles();
+			for (let id = 7; id < 12; id++) await b.put({ id, text: "b" }, context);
+			expect([ids(b.items.value), compiles() - before]).toEqual([[11, 10, 9], 0]);
+			await host.close(context);
+			await store.close(context);
+		},
+	);
 
 	it("a commit writing another table runs no query and publishes nothing (cost guard)", async () => {
 		const store = await memoryStore();

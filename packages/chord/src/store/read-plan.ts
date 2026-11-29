@@ -5,7 +5,7 @@
 
 import { ChordError } from "../data/index.ts";
 import { invalid } from "../data/internal.ts";
-import type { SqliteValue } from "../sqlite/index.ts";
+import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import { indexPath, sameColumn } from "./column-set.ts";
 import type { Column } from "./columns.ts";
 import {
@@ -65,8 +65,7 @@ export type Bounds = Pick<Range, "after" | "through">;
 
 /**
  * How many rows `paired` returns at most: one more than a list's window takes from one written row (`store/window.ts`)
- * before it runs instead. In the statement's text: SQLite runs a bound `LIMIT ?` there about 10 µs slower (measured on
- * slice-14's sidebar conditions: 11 against 0.9 µs a lookup).
+ * before it runs instead. A constant of the statement, so in its text (as the probe's `LIMIT 1`).
  */
 export const PAIRED_ROWS = 9;
 
@@ -187,13 +186,13 @@ export class ReadPlan {
 		return this.#shape.uses;
 	}
 
-	/** The rows of `range` in the plan's order. */
+	/** The rows of `range` in the plan's order; the limit is bound (`BOUND_LIMIT`): one text for every limit. */
 	select(range: Range): Statement {
 		const shape = this.#shape;
 		const sql = shape.text("select", range, NO_COLUMNS, (filter) => {
 			const direction = shape.order.direction === "asc" ? "ASC" : "DESC";
 			const sorting = shape.order.columns.map((name) => `${shape.sides.sql(name)} ${direction}`).join(", ");
-			return `SELECT ${shape.select} FROM ${shape.from}${filter} ORDER BY ${sorting} LIMIT ?`;
+			return `SELECT ${shape.select} FROM ${shape.from}${filter} ORDER BY ${sorting} ${BOUND_LIMIT}`;
 		});
 		return { sql, params: [...this.#bound(range), range.limit] };
 	}

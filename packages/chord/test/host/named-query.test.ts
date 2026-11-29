@@ -24,7 +24,17 @@ import { query } from "../../src/store/query.ts";
 import type { ChordStore } from "../../src/store/store.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
-import { changesOf, delivered, expectCollected, failures, flushed, memoryStore, metered } from "../support.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import {
+	changesOf,
+	compileCountingStore,
+	delivered,
+	expectCollected,
+	failures,
+	flushed,
+	memoryStore,
+	metered,
+} from "../support.ts";
 
 const Session = hostKind("session", { id: str() });
 const SessionColumns = defineColumns("sessions.columns", {
@@ -196,6 +206,26 @@ describe("a joined named query", () => {
 		await host.close(context);
 		await store.close(context);
 	});
+});
+
+describe("statements compiled per page (D83)", () => {
+	// A bound `LIMIT ?` made SQLite compile a page's statement at every call.
+	it.skipIf(!COUNTS_COMPILES)(
+		"a page of another size compiles nothing once its statement is prepared (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { store, compiles } = await compileCountingStore();
+			const { host } = await hosted(store);
+			const club = await host.get(Club, {}, context);
+			const first = await club.teams.ofTeam.page({ team: "u12" }, 1, context);
+			await club.teams.ofTeam.page({ team: "u12" }, 1, context, { after: first.next! });
+			const before = compiles();
+			const all = await club.teams.ofTeam.page({ team: "u12" }, 5, context);
+			const rest = await club.teams.ofTeam.page({ team: "u12" }, 3, context, { after: first.next! });
+			expect([all.items.length, rest.items.length, compiles() - before]).toEqual([2, 1, 0]);
+			await host.close(context);
+			await store.close(context);
+		},
+	);
 });
 
 describe("the member check", () => {
