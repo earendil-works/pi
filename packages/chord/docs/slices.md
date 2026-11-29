@@ -148,7 +148,6 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   newer build replaced (`Plugins.apply`); builds and records retired per facet (`facetKeys`); overlapping plugins
   refused (`discover.ts`, `PathOwners`); tests in `test/node/plugins/build.test.ts`, `plugins.test.ts`,
   `watcher.test.ts`, `discover.test.ts`, `testing.test.ts`; example 81; `test/bench/plugins.ts` (shared imports).
-
 - **A facade over named queries** (built 2026-11-29, no slice of its own; decision "A facade re-exposes a reference's
   named queries", ERNDL-1290, D115): a `queries` member implemented with a reference's (`QueriesImplementation`,
   `resolveQueries` and `ReferenceQueries.source` in `host/named-query.ts`), the member check of its listed queries'
@@ -156,7 +155,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   tagged changes readers are told (`QueriesChange`, `QueryFollower` in `host/named-query.ts`; `Binding.followQueries`,
   `Holder.queriesChanged`, `ChordObject.queriesChanged`), a facade's follows of its sources and its `gone` at its end
   (`host/query-facade.ts`, `Attempt.#endFacade`), readers retiring (`Reading.retire`: `LiveQuery`, `List`); tests in
-  `test/host/named-query.test.ts` (the describes "a facade: …"); example 81; `test/bench/query-facade.ts`.
+  `test/host/named-query.test.ts` (the describes "a facade: …"); example 82; `test/bench/query-facade.ts`.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
