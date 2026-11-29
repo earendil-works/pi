@@ -151,7 +151,7 @@ export const Notes = NotesKind.contract;
 | `defaultGrants` | `everyone`, `agents`: what a new link starts with; `[]` lets the party in with no tick. `guests` decided on purpose and written down: no key (not let in) or `[]` (plain members) (guide 2.3, 2.4) | `notes/kind.ts:86`; `environments/kind.ts:45` (`everyone: []`) |
 | `settings` | names of state members; changed only through `configure` (section 7) | `notes/kind.ts:88`; `prompt/instructions-kind.ts:36` |
 | `create.input` | the schema of what the create step hands over; the store checks it before the hook runs; the hook checks only what the schema cannot say (a family type's own settings). A kind without one takes no input | `providers/kind.ts:61` with its hook `providers/server.ts:65-71`; `environments/kind.ts:40` with `environments/machines.ts:138-152` |
-| `ticksVersion`, `migrateTicks` | absent until a tick name changes meaning (guide 1.3 to 1.6) | `canvas/kind.ts:153-154`, tested in `canvas/test/server.test.ts`; `things/test/migration.test.ts` |
+| `ticksVersion`, `migrateTicks` | absent until a tick name changes meaning (guide 1.3 to 1.6). The ticks are the Chord contract's too (Chord D149), so any change of a tick (added, removed, renamed, another `gives`) changes the contract's fingerprint, as a member change does: holders of the old code wait `contract_mismatch` until they reload | `canvas/kind.ts:153-154`, tested in `canvas/test/server.test.ts`; `things/test/migration.test.ts` |
 | the contract | `export const <Thing> = <Thing>Kind.contract`, the name every holder imports | all |
 
 - **A seeded thing.** Any kind may seed one thing in Pi where it is served: `serveThing(…, { one: { name } })`; the

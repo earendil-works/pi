@@ -4255,6 +4255,42 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   bounding only the rollout's wait (the start runs on unbounded and the entry fails while the start may still succeed);
   a second timer of its own for the hook (a new number for one start).
 
+- **Ticks replace grantable members and flags (Mario, 2026-11-29, D149; ERNDL-1304; supersedes the marker and flag
+  parts of "Grantable members and flags replace variants" and the flag part of "Flag labels are messages"):** a remote
+  contract says who may do what in one vocabulary, `ticks: { name: { label?, gives? } }`, where a tick gives members
+  and other ticks, or nothing (a right of its own, what a flag was). Problem: the things layer declared ticks above
+  Chord and generated `grantable(...)` marks and flags from them, with a second version (`ticksVersion`,
+  `migrateTicks`) because grant rows name ticks and ticks were not part of the contract; the access shape lived in two
+  vocabularies. Now a member some tick gives is there for a caller only if a granted tick gives it (closure over
+  tick-to-tick gives; cycles refused), a member no tick gives is plain; `allow({ granted })` names ticks only (a
+  member's name breaks the attempt); `granted` is the closure's ticks and the members they give, so `granted.has(tick)`
+  and `granted.has(member)` both read (p2's and p3's member checks keep working); labels are messages, optional in
+  Chord. The normal form is `{ kind: "remote", params, members, ticks }` (`ticks` sorted, each `{ name, gives }` with
+  `gives` sorted; labels out); `NORMAL_FORM_VERSION` stays 2 (slice 15's reasoning). A name is a member or a tick across
+  the whole history (D153 Q5): an older version's grant list holds both, read by name. `ticksOf(contract)` lists the
+  current ticks (the things layer's Who may table reads labels from the contract). Admission compares decisions by the
+  closure (D153 Q8), as bits of per-tick closure masks for up to 60 ticks; one granted set per version and closure,
+  weakly kept. The types read `gives` exactly (D183, ERNDL-1304 round 2-3): absent, `undefined` or a literal tuple of
+  single names, never an optional, widened or union one, which could give other members at runtime than the builders
+  the types would demand. Rejected: keeping `grantable`/`flags` beside ticks (two ways), a separate tick version.
+
+- **Ticks across versions (main session, 2026-11-29, D153; ERNDL-1304):** `evolve` gains `addTick`, `removeTick`,
+  `renameTick`, `changeTick` and `splitTick` (targets declared in the edit, new names only, at least two), composing in
+  order with the member edits (Q3: rejected, one edit per tick per version); removing a member or tick drops it from
+  every `gives`, a rename or split rewrites references (Q7). Whether a member is given never changes across a history,
+  also through removal and re-add (Q2, slice 15's rule: an older consumer's type says which members are always there);
+  moving a member between ticks is fine. `tickMapping(contract, from)` maps an older version's tick names to the
+  current ones (rename, split targets, `[]` when removed; `undefined` for a version the history lacks, Q6), composed
+  from each version's step (`tickStep`) on first use and kept per history (round 3: building a history composes
+  nothing; a version that changed no tick name shares the next one's map), for stored grant rows (decision 125's data). An older consumer's `granted`
+  (Q1) is computed by the provider: its version's ticks whose images are all granted (renames read back, a split
+  collapses only when every target is granted, removed ticks never), plus its version's given members by name under
+  the current grant; the wire's `bound.granted` indexes into the version's sorted ticks and given members, so the
+  consumer expands nothing and both ends hold the same names. Rejected: indexes into ticks only with the consumer
+  expanding its own version's ticks: after a `changeTick` that moved a member under another tick it would claim a
+  member the current grant withholds (a leak, or a protocol error at the snapshot); a conservative back-mapping instead
+  withholds whole ticks. `PROTOCOL_VERSION` 4 (D181: what an index means changed; 1242's 3 was deployed).
+
 ## Still valid from `target-design.md`
 
 Documents and the store (async `tx.draft`, keys, tags, eviction, Durable's transaction rule), job sandwich, routines
@@ -4291,7 +4327,8 @@ Everything else from earlier lists is decided (see the entries above and `packag
   doubled the server's list runs, received 296 KB and grew a 1,049-row unread list over 1,000 notes).
 - **The marks:** `listOf(Row)` (a list member, `{ rows, moreAfter }`) and `whileFollowed(schema)` mark a state member
   followed; both are classes like `grantable(...)`'s (schemas stay JSON Schema), allowed on state members of both kinds
-  and inside `grantable(...)`, refused elsewhere; the version lists them (`VersionData.followed`), the normal form's
+  and inside `grantable(...)` (since "Ticks replace grantable members and flags": on a member a tick gives), refused
+  elsewhere; the version lists them (`VersionData.followed`), the normal form's
   node says `followed: true`. A member becoming followed or plain is an evolve edit (no new base: following has no
   refusal per version, the provider reads the consumer's version from the hold). The list rule: a plain member reaches
   no list and no followed member, neither its own `self.list` value nor a reference's followed member (checked at activation and at

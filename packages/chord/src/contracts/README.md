@@ -110,14 +110,17 @@ Rules:
 - `checkAccepts(contract, accepts)`: validates an accepts table without calling a mapping; returns the accepted
   versions (version and fingerprint).
 - `contractData(contract)`: the Chord-owned data behind a handle (its `hostAddress`, its versions with their
-  `MembersData`, ticks (`TickData`: label, gives, closure and the members the closure gives; `tickNamed`, `tickNames`:
-  an admission's indexes), `grantable` (the members ticks give), `grants` (ticks and given members, sorted: the wire's
-  indexes), `MethodData` and schema snapshots, its `ParamsData`, and per version its `tickImages`). Type-level helpers:
-  `ShapeOf`, `CurrentMembers`, `CurrentTicks`, `GivenIn`, `ContractShape`, `Params` and `Method`.
+  `MembersData`, ticks (`TickData`: label, gives, closure and the members the closure gives; `tickNames`: an
+  admission's indexes), `grantable` (the members ticks give), `grants` (ticks and given members, sorted: the wire's
+  indexes), its `tickStep` (the previous version's ticks mapped to its own, when it changed a tick name), `MethodData`
+  and schema snapshots, its `ParamsData`, and `given`: whether a tick gives each member the history published).
+  `images.ts`: `imagesAt(data, index)`, an older version's ticks mapped to the current ones, composed on first use and
+  kept per history. Type-level helpers: `ShapeOf`, `CurrentMembers`, `CurrentTicks`,
+  `GivenIn`, `ContractShape`, `Params` and `Method`.
 - `currentVersion(contract)`, `currentMembers(contract)`, `versionAt(contract, version)`; `grantedMembers(version,
   granted)`: the members a binding granted `granted` has (shared per version and grant, a `WeakMap` by version);
   `grantedAt(contract, version, granted)`: the names a binding of an older `version` has when the current version
-  granted `granted` (its ticks read back through `tickImages`, its given members by name; `granted` itself at the
+  granted `granted` (its ticks read back through `imagesAt`, its given members by name; `granted` itself at the
   current version; one set per version and grant, kept weakly); `grantIndexes(contract, version, granted)`: the wire's
   indexes of that set; `NO_GRANTS`; `takesNoArgs(method)`: whether its
   argument schema is `null`, so references and implementations omit the argument; `MembersImplementation` is a

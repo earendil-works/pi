@@ -155,6 +155,17 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `Holder.queriesChanged`, `ChordObject.queriesChanged`), a facade's follows of its sources and its `gone` at its end
   (`host/query-facade.ts`, `Attempt.#endFacade`), readers retiring (`Reading.retire`: `LiveQuery`, `List`); tests in
   `test/host/named-query.test.ts` (the describes "a facade: …"); example 83; `test/bench/query-facade.ts`.
+- **Ticks in remote contracts** (built 2026-11-29, no slice of its own; decisions "Ticks replace grantable members and
+  flags", "Ticks across versions", ERNDL-1304, D149, D153): `ticks` in `remote(...)` replacing `grantable(...)` and
+  `flags` (`contracts/declare.ts`: `readTick`, `checkTickNames`; `contracts/ticks.ts`: closures and cycles
+  `versionTicks`, `tickMapping`, `ticksOf`; `contracts/images.ts`: images composed on first use from each version's
+  `tickStep`; `TickData`, `tickNames`, `grants`, `tickStep` and `ContractData.given` in `contracts/contract.ts`; the normal form in `fingerprint.ts`), `TickName` and
+  `GrantedName`, `evolve`'s tick edits and the end-of-version checks (`contracts/evolve.ts`), an older version's
+  granted set (`grantedAt`, `grantIndexes` in `contracts/contract.ts`; `Target.grantedFor` in `host/reference.ts`,
+  `host/object.ts`, `remote/remote-object.ts`), admission by tick closures (`host/admission.ts`: closure masks, one
+  expanded set per closure), staging's admission fingerprint over the ticks (`host/staging.ts`), `bound.granted`
+  indexing ticks and given members (protocol 4, D181); the grantable model test generating tick edits
+  (`test/host/grantable-model/`); examples 77 (rewritten) and 85.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
@@ -219,9 +230,10 @@ pattern, no code. Decided cuts are noted where they apply.
 | 5 | version and fingerprint match at acquisition; reserved member names (`then`, `release`, `state`, `retry`) | 1 |
 | 5 | `remote` types, identity with principal key, calls checked against the binding | 3a |
 | 5 | grantable members and flags (`grantable`, `flags`, `GrantableName`), `allow({ granted })`, builders called only if granted, `forbidden` for a member not granted; variants removed | 15 |
+| 5 | ticks replacing grantable members and flags (`ticks`, closures, `TickName`, `GrantedName`, `ticksOf`), `allow({ granted })` naming ticks, the normal form with ticks; `evolve`'s tick edits, `tickMapping`, an older consumer's granted set | ticks (ERNDL-1304) |
 | 5 | `accepts` mappings at runtime (old consumers), keyed members per key, `contract_mismatch` | 7b |
 | 5 | event members (remote `events`, local `event(schema)`), `EventMember`/`EventSource`/`EventSubscription`, the member check for event members | events |
-| 5 | followed state members (`listOf(Row)`, `whileFollowed(schema)`, also `grantable(...)`), `VersionData.followed`, their node in the normal form, the list rule (a plain member reaches no followed source: a `self.list` value or a reference's followed member, at activation and staging) | ERNDL-1242 |
+| 5 | followed state members (`listOf(Row)`, `whileFollowed(schema)`, also given by a tick), `VersionData.followed`, their node in the normal form, the list rule (a plain member reaches no followed source: a `self.list` value or a reference's followed member, at activation and staging) | ERNDL-1242 |
 | 6 | lifecycle, one object per identity, lifetime from kind and params (Q-A), factory, activation, ending | 1 |
 | 6 | failure causes, backoff per identity, dependency recovery (R18) | 2 |
 | 6 | `retryOn` | 8 (first independently living source: registries) |
@@ -235,6 +247,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 7 | `ref.state` (tagged), `ref.retry()`, `host.hold`, calls parking, failed references | 3b |
 | 7 | getters wait through `waiting`; `host.hold` throws only for invalid params | 7a |
 | 7 | a reference's grantable members (optional, there while granted or before it was first live) and `granted` | 15 |
+| 7 | `granted` as ticks and the members they give; an older consumer's `granted` read back through the history | ticks (ERNDL-1304) |
 | 7 | `state: false` (C8: cut) | - |
 | 7 | remote references of one host sharing one wire hold (sharing key per path, seen members, a non-final release cancelling its own calls newest first, the private retry after `too_large/part`, the hold span as shared work; spec `shared-holds/design.md`) | shared holds |
 | 7 | optional dependencies as registries | doc (8) |

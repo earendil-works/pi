@@ -113,10 +113,11 @@ test/session.test.ts the plugin tier test of the session kind (on the things plu
 ```
 
 **One audience per contract.** The owner, a session's worker and the server never share a contract; what some callers
-of one audience may do and others not is a `grantable(...)` member or a flag their admission grants (Chord slice 15:
-`state: { history: grantable(...) }`, `methods: { send: grantable(method(...)) }`, `flags: { export:
-messages.message("…") }`, the label a message of the plugin's `messages.ts`, which the contract file may import: Chord's
-`plugin-authoring.md`, "What a plugin may import"). A worker reading its own session gets its own contract.
+of one audience may do and others not is a tick their admission grants (Chord D149: `ticks: { send: { label:
+messages.message("…"), gives: ["say", "history"] }, export: { label: messages.message("…") } }`, a tick giving members
+and other ticks or nothing, its label a message of the plugin's `messages.ts`, which the contract file may import:
+Chord's `plugin-authoring.md`, "What a plugin may import"; a tick is named unlike every member). A worker reading its
+own session gets its own contract.
 
 ```ts
 // kind.ts: the session kind. A session is a session workspace (a kind of the things plugin): its ticks are its rights,

@@ -170,26 +170,29 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 
 A factory is synchronous: it cannot read rows about its caller before it builds the caller's object. A remote type
 whose access depends on data declares an **admission** (slice 14): the contract names the value, `admit` reads the
-data and decides, and the factory is handed the value. What a caller may do is said by **grantable members** and
-**flags** (slice 15): one shape for everyone, a `grantable(...)` member there only for a caller its admission granted
-it, a flag a right that is no member.
+data and decides, and the factory is handed the value. What a caller may do is said by **ticks** (D149): one shape
+for everyone and `ticks`, each giving members and other ticks (or nothing: a right that is no member); a member some
+tick gives is there only for a caller granted a tick that gives it, a member no tick gives for everyone admitted.
 
 ```ts
 // contract.ts (`import { messages } from "./messages.ts"`: see "What a plugin may import")
 export const Transcript = remote("notes.transcript", { version: 1, params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
 	admission: obj({ mode: oneOf("read", "write") }),
-	state: { title: str(), history: grantable(arr(Change)) },        // `history`: only for writers
-	methods: { say: grantable(method(str(), str())) },
-	flags: { export: messages.message("flagExport") } });   // a flag's label: a message of the plugin's catalog
+	state: { title: str(), history: arr(Change) },
+	methods: { say: method(str(), str()) },
+	ticks: {                                              // a tick's label: a message of the plugin's catalog
+		write: { label: messages.message("tickWrite"), gives: ["history", "say"] },   // only for writers
+		export: { label: messages.message("tickExport") },                          // a right that is no member
+	} });
 // worker.ts: `PersonHere` is a local object on the worker that follows the server's answer for this person (it
 // holds a remote object of the server, in a contract the app's API owns)
 host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
-	title, history: () => self.liveQuery(...), say,                  // a grantable state member is a builder
+	title, history: () => self.liveQuery(...), say,                  // a given state member is a builder
 }), { admit: ({ session }, principal, self) =>
 		self.derive([self.get(PersonHere, { session, person: principal.id }).mode], ([mode]) =>
 			mode === "none" ? deny("no access")
-				: mode === "read" ? allow({ mode }) : allow({ mode, granted: ["history", "say", "export"] })) });
+				: mode === "read" ? allow({ mode }) : allow({ mode, granted: ["write", "export"] })) });
 ```
 
 - `admit` declares only `self.get` (and `at(key)`), `self.registry`, `self.derive` and `self.liveQuery`, and returns
@@ -197,8 +200,11 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
   for logs; the message is what the person sees, a message as data (`t.message("notShared", owner)`) their client
   renders in their language: it arrives as the `forbidden` error's `details.message` (example
   `test/examples/78-denial-messages.ts`).
-- **The value is small and changes rarely** (a mode, a role, the names it grants). Chord builds and sends only the
-  granted grantable members; a call to one not granted fails `forbidden`. Another value
+- **The value is small and changes rarely** (a mode, a role, the ticks it grants). `granted` holds the granted ticks,
+  the ticks they give and the members those give (`granted.has("export")`, `granted.has("say")`). Chord builds and
+  sends only the granted given members; a call to one not granted fails `forbidden`. A tick renamed or split in a later
+  version (`evolve`'s tick edits) is read back for an older consumer, and `tickMapping(contract, version)` maps tick
+  names your plugin stored at an older version. Another value
   rebuilds the person's object; an equal one changes nothing. What a list shows is not in it: a list's condition is
   an argument of its named query.
 - A denial shows `failed { denied }` and keeps no value: reads throw `forbidden`, running calls reject
