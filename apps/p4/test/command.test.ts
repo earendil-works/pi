@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,11 +17,9 @@ import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { ownerClient } from "@earendil-works/p4/v1/testing";
-import { SessionWorker } from "../plugins/sessions/contract.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
-import { alive, launch, newSession, offline, startOf, TMP } from "./support.ts";
+import { alive, launch, PROBE, startOf } from "./support.ts";
 import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
@@ -39,7 +37,7 @@ async function homeOf(t: TestContext) {
 	const home = await mkdtemp(join(tmpdir(), "p4-home-"));
 	const p4 = async (...args: string[]): Promise<Ran> => {
 		try {
-			const env = offline({ ...process.env, HOME: home });
+			const env = { ...process.env, HOME: home };
 			const { stdout } = await run(process.execPath, [...COMMAND, ...args], { env, timeout: 60_000 });
 			return { code: 0, out: stdout };
 		} catch (error) {
@@ -76,7 +74,14 @@ async function homeOf(t: TestContext) {
 		}
 		return found;
 	};
-	return { home, p4, pids, env: offline({ ...process.env, HOME: home }), dataDir: join(home, ".pi", "p4", "default") };
+	const dataDir = join(home, ".pi", "p4", "default");
+	/** Puts the probe into the default Pi's user root, before its first start: its commands start a worker, commit. */
+	const withProbe = async () => {
+		await mkdir(join(home, ".pi", "p4"), { recursive: true, mode: 0o700 });
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+	};
+	return { home, p4, pids, withProbe, env: { ...process.env, HOME: home }, dataDir };
 }
 
 /** A foreground `p4 server` on the default Pi of `home`, killed after the case `t` (continued first if stopped). */
@@ -135,16 +140,15 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 }
 
 describe("the p4 command", { concurrency: true }, () => {
-	it("starts a Pi in the background once, prints an owner link, says it runs, and stops it", async (t) => {
+	it("starts a Pi in the background once, says its port (no owner link without a sign-in plugin), says it runs, and stops it", async (t) => {
 		const { p4 } = await homeOf(t);
 		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
-		const port = /port (\d+)\. Open http:\/\/127\.0\.0\.1:(\d+)\/_p4\/owner#/.exec(first.out);
-		assert.ok(port !== null && port[1] === port[2], first.out);
-		// A second start finds it running: the same port, a fresh link.
+		const port = /^p4 on .*, port (\d+)$/m.exec(first.out);
+		assert.ok(port !== null, first.out);
+		// A second start finds it running: the same port.
 		const second = await p4();
-		assert.match(second.out, new RegExp(`port ${port[1]}\\.`));
-		assert.notEqual(second.out, first.out);
+		assert.match(second.out, new RegExp(`port ${port[1]}$`, "m"));
 		const status = await p4("status", "--pi", "default");
 		assert.equal(status.code, 0);
 		assert.match(status.out, /running/);
@@ -162,7 +166,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		const { home, p4 } = await homeOf(t);
 		const started = await p4("--pi", "two");
 		assert.equal(started.code, 0, started.out);
-		const port = /port (\d+)\./.exec(started.out)?.[1];
+		const port = /port (\d+)$/m.exec(started.out)?.[1];
 		assert.ok(port !== undefined);
 		// The server keeps its port a moment after it answers that it runs.
 		const kept = await eventually(
@@ -174,7 +178,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.match(list.out, new RegExp(`two\\s+running\\s+${port}`));
 		const restarted = await p4("restart", "--pi", "two");
 		assert.equal(restarted.code, 0, restarted.out);
-		assert.match(restarted.out, new RegExp(`port ${port}\\.`));
+		assert.match(restarted.out, new RegExp(`port ${port}$`, "m"));
 		await p4("stop", "--pi", "two");
 		assert.match((await p4("list")).out, new RegExp(`two\\s+stopped\\s+${port}`));
 	});
@@ -287,14 +291,12 @@ describe("the p4 command", { concurrency: true }, () => {
 	// Astra, review round 3 (B1): workers lead process groups of their own, so the kill of the supervisor's group left a
 	// stuck worker alive, holding its store and its session's lock, after `p4 stop` said "killed".
 	it("kills a session worker that does not stop along with its server, by the pids the server answers", async (t) => {
-		const { p4, pids, dataDir } = await homeOf(t);
+		const { p4, pids, withProbe, dataDir } = await homeOf(t);
+		await withProbe();
 		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
-		const port = Number(/port (\d+)\./.exec(first.out)?.[1]);
-		const client = await ownerClient(dataDir, port, context);
-		t.after(() => client.close(context).catch(() => {}));
-		const id = await newSession(client, "stuck", context, TMP);
-		await client.get(SessionWorker, { session: id }, context);
+		const started = await exchange(serverSocket(dataDir), { kind: "command", name: "probe.start" }, 60_000);
+		assert.equal(started.kind, "answered", JSON.stringify(started));
 		const { workers } = await pids();
 		assert.equal(workers.length, 1);
 		const worker = workers[0]!;
@@ -438,7 +440,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		const both = await Promise.all([p4("--port", "0"), p4("--port", "0")]);
 		const ports = both.map(({ code, out }) => {
 			assert.equal(code, 0, out);
-			return /port (\d+)\./.exec(out)?.[1];
+			return /port (\d+)$/m.exec(out)?.[1];
 		});
 		assert.equal(ports[0], ports[1]);
 	});
@@ -525,21 +527,17 @@ describe("the p4 command", { concurrency: true }, () => {
 
 	// Sol, review round 2 (S2; D10): a failed store left the server answering "running" on a closed host.
 	it("ends a server whose store failed, and its supervisor starts it again", async (t) => {
-		const { p4, pids, dataDir } = await homeOf(t);
+		const { p4, pids, withProbe, dataDir } = await homeOf(t);
+		await withProbe();
 		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
-		const link = new URL(/Open (\S+)/.exec(first.out)![1]!);
 		const { pid, supervisor } = await pids();
 		// Another connection holds the store's write lock: the server's next commit fails after SQLite's busy wait.
 		const blocker = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { timeout: 0 });
 		blocker.exec("BEGIN IMMEDIATE");
 		try {
-			// A sign-in commits.
-			await fetch(`${link.origin}/_p4/owner`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ token: link.hash.slice(1) }),
-			}).catch(() => undefined);
+			// The probe's command commits.
+			await exchange(serverSocket(dataDir), { kind: "command", name: "probe.commit" }, 30_000);
 		} finally {
 			blocker.exec("ROLLBACK");
 			blocker.close();

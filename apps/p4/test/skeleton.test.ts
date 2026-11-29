@@ -1,33 +1,20 @@
-// The skeleton end to end (ERNDL-954): the real server in this process, its session workers as real processes, a
-// client signed in as the owner over WebSocket. One case per rule of the base, the runner and the sessions plugin.
+// The skeleton end to end: the real server in this process, its session workers as real processes, a client signed in
+// as a test person over WebSocket. One case per rule of the base and the runner: the route admits by `SessionAgent`
+// (served by the probe as a test sets it), workers start, idle, crash and take reloads.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { BACKGROUND_CONTEXT as context, until, withGranted } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { WorkerRunners } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { SessionWorker } from "../plugins/sessions/contract.ts";
-import { SessionObject } from "../plugins/sessions/kind.ts";
 import { askServer } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import {
-	alive,
-	constantContract,
-	constantPlugin,
-	FAUX,
-	gatedSession,
-	newSession,
-	openGate,
-	PROBE,
-	startRun,
-	TMP,
-} from "./support.ts";
+import { ANN, alive, constantContract, constantPlugin, letIn, PROBE, shut } from "./support.ts";
 import { eventually, within } from "./until.ts";
 
 let running: TestServer | undefined;
@@ -40,11 +27,12 @@ afterEach(async () => {
 	running = undefined;
 });
 
-/** A server with one session; its id. */
+/** A server with one session Ann is let in on; its id. */
 async function withSession(): Promise<{ readonly t: TestServer; readonly id: string }> {
 	running = await testServer({ plugins: [PROBE] }, context);
-	const client = await running.client(context);
-	return { t: running, id: await newSession(client, "one", context, TMP) };
+	const id = "s1";
+	await letIn(running.host, id, ANN, context);
+	return { t: running, id };
 }
 
 /** Whether the session store in worker directory `dir` records an outbox (Chord's `chord_meta.outbox`), read aside. */
@@ -57,25 +45,31 @@ function outboxOf(dir: string): number {
 	}
 }
 
-/** The probe on session `id`'s worker, held by a new owner client until `release`. */
+/** The probe on session `id`'s worker, held by a new client signed in as Ann until `release`. */
 async function probe(t: TestServer, id: string) {
-	const client = await t.client(context);
+	const client = await t.client(ANN, context);
 	const held = await client.get(Probe, { session: id }, context);
 	assert.equal(held.state.value.kind, "live");
 	return held;
 }
 
 describe("session workers", () => {
-	it("a worker starts on the first hold, as a process of its own, and follows its session's row", async () => {
+	it("a worker starts on the first hold of a caller its session's agent thing lets in, as a process of its own", async () => {
 		const { t, id } = await withSession();
-		const worker = await (await t.client(context)).get(SessionWorker, { session: id }, context);
-		assert.equal(worker.state.value.kind, "live");
 		const pid = (await probe(t, id)).pid.value;
 		assert.notEqual(pid, process.pid);
 		assert.ok(alive(pid));
-		const session = await (await t.client(context)).get(SessionObject, { workspace: id, thing: id }, context);
-		await withGranted(session, "archive")!.archive(context);
-		await until(worker.session, (row) => row?.archivedAt !== null, within("the archived row", context));
+	});
+
+	it("a caller the session's agent thing doesn't let in starts no worker, and one let out is cut off", async () => {
+		const { t, id } = await withSession();
+		const bob = { kind: "person", id: "bob", name: "Bob" } as const;
+		const client = await t.client(bob, context);
+		await assert.rejects(client.get(Probe, { session: id }, context, { readyTimeout: 1000 }));
+		assert.deepEqual(await t.workers(context), {});
+		const held = await probe(t, id);
+		await shut(t.host, id, ANN, context);
+		await until(held.state, (state) => state.kind === "failed", within("Ann cut off", context));
 	});
 
 	it("a worker nobody holds stops itself after its idle time, cleanly", async () => {
@@ -140,31 +134,10 @@ describe("session workers", () => {
 			(workers) => workers[id]?.status === "failed",
 		);
 		assert.ok(!alive(pid));
-		const client = await t.client(context);
+		const client = await t.client(ANN, context);
 		await assert.rejects(client.get(Probe, { session: id }, context, { readyTimeout: 1000 }));
 		(await t.host.registry(WorkerRunners, context)).value?.retry(id);
 		assert.notEqual((await probe(t, id)).pid.value, pid);
-	});
-
-	it("a working session's worker starts again after a server restart, unasked", async (c) => {
-		running = await testServer({ plugins: [PROBE, FAUX] }, context);
-		const t = running;
-		const folder = await mkdtemp(join(tmpdir(), "p4-skeleton-run-"));
-		// The run waits on its gate on any worker; opened after the case, so no bash call waits on.
-		c.after(async () => {
-			await openGate(folder);
-			await rm(folder, { recursive: true, force: true });
-		});
-		const client = await t.client(context);
-		const id = await gatedSession(t.host, client, "one", folder, context);
-		// The harness reports the run `working` (a report by the test would race the harness's own).
-		await startRun(client, id, context);
-		running = await t.restart(context);
-		const restarted = running;
-		await eventually(
-			() => restarted.workers(context),
-			(workers) => workers[id]?.status === "running",
-		);
 	});
 
 	// Sol, review round 2 (S6): the case applied again and again until the code changed; now one apply per change,
@@ -172,7 +145,7 @@ describe("session workers", () => {
 	it("an apply ships a changed worker plugin to a running worker", async () => {
 		const { t, id } = await withSession();
 		const file = join(t.userRoot, "versioned.worker.ts");
-		const client = await t.client(context);
+		const client = await t.client(ANN, context);
 		await writeFile(file, constantPlugin("versioned", "1"));
 		await applied(t, (marks) => marks.set);
 		const held = await client.get(Versioned, { session: id }, context);

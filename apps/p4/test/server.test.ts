@@ -13,15 +13,7 @@ import { describe, it, mock, type TestContext } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import { createHost, type HostError, type Link } from "@earendil-works/chord";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
-import {
-	contribute,
-	defineFacet,
-	type P4Principal,
-	Session,
-	SessionWorker,
-	until,
-	WebScripts,
-} from "@earendil-works/p4/v1";
+import { contribute, defineFacet, type P4Principal, Session, until, WebScripts } from "@earendil-works/p4/v1";
 import {
 	type HttpRequest,
 	LinkOpened,
@@ -29,7 +21,6 @@ import {
 	ServerCommands,
 	type ServerRuntime,
 	type StartedWorker,
-	ThingsStore,
 	type WorkerRunner,
 	WorkerRunners,
 	WorkerRunnerWraps,
@@ -46,7 +37,7 @@ import {
 	startWorker,
 	usedRunner,
 } from "../src/server.ts";
-import { makeSession, TMP } from "./support.ts";
+import { ANN, constantContract, constantPlugin } from "./support.ts";
 import { eventually, within } from "./until.ts";
 
 /** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
@@ -167,22 +158,21 @@ async function server(t: TestContext, facets: Facets = [], plugins: Readonly<Rec
 	return { running: await started, ...rest };
 }
 
-/** Holds the worker of a new session of `running` until the hold's call returns: the worker starts. */
+/** The worker object the tests hold to start a session's worker: a single-file plugin of the user's root. */
+const Held = constantContract("held");
+
+/** The user root's files that serve `Held` on every session's worker. */
+const HELD = { "held.worker.ts": constantPlugin("held", "here") };
+
+/** Holds the worker of a new session of `running` (the server's own hold) until the hold's call returns: it starts. */
 async function startOne(running: RunningServer): Promise<string> {
-	const host = running.runtime.host;
-	const [owner] = (
-		await host.root(async (ctx) => (await ctx.get(ThingsStore, {})).persons.owners.page({}, 1, ctx), context)
-	).items;
-	return host.root(
-		async (ctx) => {
-			const id = await makeSession(ctx, "one", TMP);
-			await ctx.get(SessionWorker, { session: id });
-			return id;
-		},
-		context,
-		{ principal: { kind: "person", id: owner!.person, name: owner!.name } },
-	);
+	const id = `s${++sessions}`;
+	await running.runtime.host.root(async (ctx) => void (await ctx.get(Held, { session: id })), context);
+	return id;
 }
+
+/** How many sessions `startOne` started: each its own id. */
+let sessions = 0;
 
 /** A wrap over `inner` that runs everything on it, telling `seen` of each start and reload. */
 function passing(inner: WorkerRunner, seen: string[]): WorkerRunner {
@@ -384,10 +374,10 @@ describe("the route's start of a worker", () => {
 				},
 			})),
 		);
-		const { running } = await server(t, [{ name: "test.gating", facet: gating }]);
+		const { running } = await server(t, [{ name: "test.gating", facet: gating }], HELD);
 		const { host } = running.runtime;
-		const id = await host.root((ctx) => makeSession(ctx, "one", TMP), context);
-		const worker = host.hold(SessionWorker, { session: id }, context);
+		const id = "refused";
+		const worker = host.hold(Held, { session: id }, context);
 		await entered.promise;
 		const runner = await running.runner.now(context);
 		// The session is stopped while its worker starts: still suspended when the start returns, the route refuses it.
@@ -422,7 +412,7 @@ describe("the runner the server uses", () => {
 				return passing(inner, seen);
 			}),
 		);
-		const { running } = await server(t, [{ name: "test.wrap", facet: wrapping }]);
+		const { running } = await server(t, [{ name: "test.wrap", facet: wrapping }], HELD);
 		const one = await startOne(running);
 		const two = await startOne(running);
 		await running.runtime.apply(context);
@@ -443,7 +433,7 @@ describe("the runner the server uses", () => {
 			reload: async () => ({ hosts: [] }),
 		};
 		const second = defineFacet((_host, self) => self.contribute(WorkerRunners, refusing));
-		const { running, errors } = await server(t, [{ name: "test.runner", facet: second }]);
+		const { running, errors } = await server(t, [{ name: "test.runner", facet: second }], HELD);
 		await startOne(running);
 		const conflicts = errors.flatMap(({ kind, error }) =>
 			kind === "host" && error.kind === "registry_conflict" ? [error] : [],
@@ -505,7 +495,7 @@ describe("the apply", () => {
 		assert.equal((await newer).stopped, undefined);
 		assert.deepEqual(running.plugins.value.dirty, []);
 		const shown = scripts.set.value.combined;
-		const headers = { cookie: await running.cookie(context) };
+		const headers = { authorization: `Bearer ${running.token(ANN)}` };
 		const combined = await (await fetch(`http://127.0.0.1:${running.port}${shown}`, { headers })).text();
 		assert.equal(/said\s*=\s*"(\w+)"/.exec(combined)?.[1], "b");
 		await running.apply(context);

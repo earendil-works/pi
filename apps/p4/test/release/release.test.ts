@@ -1,27 +1,21 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
-// It checks what the package holds, the command, a session's worker forked from the release's own bundle, the page
-// (its base bundle built in the install), and a third-party plugin written against nothing but the installed API:
-// type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the installed
-// server with its workers forked from the release's bundle), loaded from the Pi's user root, and called by a client
-// that uses the compiled API modules. A terminal on this device runs in the pi-env daemon the install ships.
+// It checks what the package holds, the command, a session's worker forked from the release's own bundle, the page's
+// base bundle built in the install (by an apply: a launched server has no sign-in to fetch the page with), and a
+// third-party plugin written against nothing but the installed API: type-checked, its own tests run on the installed
+// `/v1/testing` (the plugin tier, and end to end: the installed server with its workers forked from the release's
+// bundle), loaded from the Pi's user root, and asked over the data directory's socket.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { until } from "@earendil-works/p4/v1";
-import { ownerClient, ownerCookie } from "@earendil-works/p4/v1/testing";
-import { ThisDevice } from "../../plugins/environments/contract.ts";
-import { SessionWorker } from "../../plugins/sessions/contract.ts";
-import { Terminals, TerminalsKind } from "../../plugins/terminals/kind.ts";
-import { WorkspaceContents } from "../../plugins/things/workspace.ts";
-import { childrenOf, launch, newSession, offline, piOf, TMP } from "../support.ts";
+import { askServer } from "../../src/local-socket.ts";
+import { childrenOf, launch, PROBE } from "../support.ts";
 import { eventually } from "../until.ts";
 
 const run = promisify(execFile);
@@ -58,27 +52,29 @@ describe("the installed release", () => {
 			[],
 			"plugins ship as source only, no tests",
 		);
-		for (const plugin of ["control", "runner", "sessions", "sign-in"]) assert.ok(plugins.includes(plugin), plugin);
+		for (const plugin of ["control", "runner"]) assert.ok(plugins.includes(plugin), plugin);
 	});
 
 	it("starts in the background, says it runs, and stops", async () => {
 		const home = join(root, "home");
 		await mkdir(home);
 		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: offline({ ...process.env, HOME: home }) });
+			run(process.execPath, [...P4, ...args], { env: { ...process.env, HOME: home } });
 		const started = await p4("--port", "0");
-		assert.match(started.stdout, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/owner#/);
+		assert.match(started.stdout, /^p4 on .*, port \d+$/m);
 		assert.match((await p4("status")).stdout, /running/);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
 
 	it("forks a session's worker from the release's own worker bundle", async () => {
-		const server = await launch(P4, join(root, "workers"));
+		const dataDir = join(root, "workers");
+		// The probe from the Pi's user root: its command starts a session's worker as the server.
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch(P4, dataDir);
 		try {
-			const client = await ownerClient(server.dataDir, server.port, context, 30_000);
-			const id = await newSession(client, "one", context, TMP);
-			const worker = await client.get(SessionWorker, { session: id }, context);
-			assert.equal(worker.state.value.kind, "live");
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
 			// Besides the worker, the server has esbuild's service as a child (it builds the plugins).
 			const children = await eventually(
 				() => childrenOf(server.pid),
@@ -87,53 +83,24 @@ describe("the installed release", () => {
 			const workers = children.filter(({ args }) => args.some((arg) => arg.includes("worker")));
 			assert.equal(workers.length, 1, JSON.stringify(children));
 			assert.ok(workers[0]!.args.includes(join(PACKAGE, "dist", "worker.js")), workers[0]!.args.join(" "));
-			await client.close(context);
 		} finally {
 			await server.stop();
 		}
 	});
 
-	it("serves the page, its base bundle built from the installed src/web and the compiled web API", async () => {
-		const server = await launch(P4, join(root, "page"));
+	it("builds the page's base bundle from the installed src/web and the compiled web API", async () => {
+		const dataDir = join(root, "page");
+		const server = await launch(P4, dataDir);
 		try {
-			const cookie = await ownerCookie(server.dataDir, server.port, context);
-			const page = await fetch(`http://127.0.0.1:${server.port}/`, { headers: { cookie } });
-			assert.equal(page.status, 200, "the page's build succeeded");
-			const script = /<script defer src="(\/_chord\/web\/base\.[0-9a-f]+\.js)"/.exec(await page.text())?.[1];
-			assert.ok(script !== undefined, "the page links its base bundle");
-			const base = await fetch(`http://127.0.0.1:${server.port}${script}`, { headers: { cookie } });
-			assert.equal(base.status, 200);
-			assert.ok((await base.text()).length > 0);
-		} finally {
-			await server.stop();
-		}
-	});
-
-	it("runs a terminal on this device in the pi-env daemon the install ships", async () => {
-		const shipped = join(MODULES, "@earendil-works", "pi-env", "bin", `pi-env-${process.platform}-${process.arch}`);
-		assert.deepEqual(await readdir(shipped), ["pi-env"]);
-		const server = await launch(P4, join(root, "terminal"));
-		try {
-			const client = await ownerClient(server.dataDir, server.port, context, 30_000);
-			const pi = await piOf(client, context);
-			const machine = await until((await client.get(ThisDevice, {}, context)).machine, (id) => id !== "", context);
-			const here = await client.get(WorkspaceContents, { workspace: pi, view: "release" }, context);
-			const { rows } = await until(
-				here.list,
-				(list) => list.rows.some((row) => row.kind === TerminalsKind.name),
-				context,
+			// An apply builds the page's base if no page asked for it yet: its web step fails when the build does.
+			const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 120_000);
+			assert.ok(applied.kind === "answered" && applied.answer.kind === "answer", JSON.stringify(applied));
+			const answer = applied.answer.value as { readonly stopped: unknown; readonly lines: readonly string[] };
+			assert.equal(answer.stopped, null, answer.lines.join("\n"));
+			assert.ok(
+				!answer.lines.some((line) => line.startsWith("web") && !line.endsWith("reloaded")),
+				answer.lines.join("\n"),
 			);
-			const thing = rows.find((row) => row.kind === TerminalsKind.name)!.thing;
-			const terminals = await client.get(Terminals, { workspace: pi, thing }, context);
-			const id = await terminals.open!({ machine, folder: root, columns: 80, rows: 24 }, context);
-			await terminals.type!({ terminal: id, bytes: "echo shipped-$((6*7))\r" }, context);
-			const read = await eventually(
-				() => terminals.backlog!({ terminal: id, wait: 1_000 }, context),
-				({ text }) => text.includes("shipped-42"),
-			);
-			assert.match(read.text, /shipped-42/);
-			await terminals.close!({ terminal: id }, context);
-			await client.close(context);
 		} finally {
 			await server.stop();
 		}
@@ -159,9 +126,8 @@ describe("the installed release", () => {
 		assert.match(tested.stdout, /# pass 2\n/);
 		const server = await launch(P4, dataDir);
 		try {
-			const cookie = await ownerCookie(dataDir, server.port, context);
-			const said = await run(process.execPath, [join(plugin, "client.mjs"), String(server.port), cookie]);
-			assert.deepEqual(JSON.parse(said.stdout), ["HELLO", "HELLO, P4"]);
+			const said = await askServer(dataDir, { kind: "command", name: "hello.greet" }, 30_000);
+			assert.deepEqual(said, { kind: "answered", answer: { kind: "answer", value: "HELLO, P4" } });
 		} finally {
 			await server.stop();
 		}
@@ -185,53 +151,54 @@ const HELLO = {
 		include: ["contract.ts", "server.ts", "worker.ts"],
 	}),
 	"contract.ts": [
-		'import { method, obj, oneOf, OwnerAdmission, remote, Server, Session, str } from "@earendil-works/p4/v1";',
+		'import { method, obj, oneOf, remote, Server, Session, str } from "@earendil-works/p4/v1";',
 		"",
-		"/** A greeting the server has for its owner, plain or loud. */",
+		"/** A greeting the server has for a signed-in person, plain or loud. */",
 		'export const Hello = remote("hello.greeting", {',
 		"	version: 1,",
 		'	params: { tone: oneOf("plain", "loud") },',
 		"	hostAddress: () => Server(),",
-		"	admission: OwnerAdmission,",
 		"	state: { text: str() },",
 		"	methods: { greet: method(obj({ name: str() }), str()) },",
 		"});",
 		"",
-		"/** The session whose worker serves it, as that worker's runtime says, for whoever the session gives anything. */",
+		"/** The session whose worker serves it, as that worker's runtime says. */",
 		'export const Where = remote("hello.where", {',
 		"	version: 1,",
 		"	params: { session: str() },",
 		"	hostAddress: ({ session }) => Session({ id: session }),",
-		"	admission: obj({}),",
 		"	state: { session: str() },",
 		"});",
 	].join("\n"),
 	"server.ts": [
-		'import { admitOwner, constant, defineFacet } from "@earendil-works/p4/v1";',
+		'import { constant, contribute, defineFacet, forbidden } from "@earendil-works/p4/v1";',
+		'import { ServerCommands, SessionAgent } from "@earendil-works/p4/v1/server";',
 		'import { Hello } from "./contract.ts";',
 		"",
+		"/** What the greeting says in `tone`. */",
+		'const said = (tone: string, text: string): string => (tone === "loud" ? text.toUpperCase() : text);',
+		"",
 		"export default defineFacet((host) => {",
-		"	host.serve(",
-		"		Hello,",
-		"		({ tone }) => {",
-		'			const said = (text: string): string => (tone === "loud" ? text.toUpperCase() : text);',
-		'			return { text: constant(said("hello")), greet: async ({ name }) => said("hello, " + name) };',
-		"		},",
-		"		{ admit: admitOwner },",
+		"	host.serve(Hello, ({ tone }, principal) => {",
+		'		if (principal.kind !== "person") throw forbidden("hello: people only");',
+		'		return { text: constant(said(tone, "hello")), greet: async ({ name }) => said(tone, "hello, " + name) };',
+		"	});",
+		"	// Every person is let in on every session's agent thing: the route lets them reach its worker.",
+		"	host.serve(SessionAgent, ({ session, caller }) => ({",
+		'		answer: constant(caller.startsWith("person:") ? { agent: session, ticks: [] } : null),',
+		"	}));",
+		'	contribute(host, "hello.command", (self) =>',
+		'		self.contribute(ServerCommands, { name: "hello.greet", run: async () => said("loud", "hello, p4") }),',
 		"	);",
 		"});",
 	].join("\n"),
 	"worker.ts": [
-		'import { constant, defineFacet, followSession } from "@earendil-works/p4/v1";',
+		'import { constant, defineFacet } from "@earendil-works/p4/v1";',
 		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
 		'import { Where } from "./contract.ts";',
 		"",
 		"export default defineFacet((host) => {",
-		"	host.serve(",
-		"		Where,",
-		"		(_params, _principal, _admitted, self) => ({ session: constant(self.registry(WorkerRuntime).value.session) }),",
-		"		{ admit: followSession() },",
-		"	);",
+		"	host.serve(Where, (_params, _principal, self) => ({ session: constant(self.registry(WorkerRuntime).value.session) }));",
 		"});",
 	].join("\n"),
 	// The plugin's own tests, as its author writes them (the release ships no tests of its own to copy): the plugin
@@ -240,34 +207,24 @@ const HELLO = {
 		'import assert from "node:assert/strict";',
 		'import { it } from "node:test";',
 		'import { fileURLToPath } from "node:url";',
-		'import { BACKGROUND_CONTEXT as context, constant, defineFacet, OwnerAccess } from "@earendil-works/p4/v1";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
 		'import { testPlugin } from "@earendil-works/p4/v1/testing";',
 		'import { Hello } from "../contract.ts";',
 		"",
-		"/** Who the owner is, as the things plugin answers `admitOwner`: a stand-in, Olga. */",
-		'const OWNER = { kind: "person", id: "o", name: "Olga" } as const;',
-		"const owner = defineFacet((host) =>",
-		'	host.serve(OwnerAccess, ({ caller }) => ({ owner: constant(caller === "person:o") })),',
-		");",
-		"",
-		'it("greets the owner, loud", async () => {',
-		'	const stubs = [{ name: "people", facet: owner }];',
-		'	const t = await testPlugin(fileURLToPath(new URL("../", import.meta.url)), { kind: "server", stubs }, context);',
+		'it("greets a person, loud; the server itself is refused", async () => {',
+		'	const t = await testPlugin(fileURLToPath(new URL("../", import.meta.url)), { kind: "server" }, context);',
 		"	try {",
+		'		const olga = { kind: "person", id: "o", name: "Olga" } as const;',
 		"		const said = await t.root(",
 		"			async (ctx) => {",
 		'				const hello = await ctx.get(Hello, { tone: "loud" });',
 		'				return [hello.text.value, await hello.greet({ name: "p4" }, ctx)];',
 		"			},",
 		"			context,",
-		"			{ principal: OWNER },",
+		"			{ principal: olga },",
 		"		);",
 		'		assert.deepEqual(said, ["HELLO", "HELLO, P4"]);',
-		"		// Anyone else is denied.",
-		'		const max = { kind: "person", id: "m", name: "Max" } as const;',
-		"		await assert.rejects(",
-		'			t.root(async (ctx) => ctx.get(Hello, { tone: "plain" }, { readyTimeout: 500 }), context, { principal: max }),',
-		"		);",
+		'		await assert.rejects(t.root(async (ctx) => ctx.get(Hello, { tone: "plain" }, { readyTimeout: 500 }), context));',
 		"	} finally {",
 		"		await t.close(context);",
 		"	}",
@@ -277,45 +234,23 @@ const HELLO = {
 		'import assert from "node:assert/strict";',
 		'import { it } from "node:test";',
 		'import { fileURLToPath } from "node:url";',
-		'import { BACKGROUND_CONTEXT as context, Roots, SessionKind, ThisDevice, until, withGranted, Workspace } from "@earendil-works/p4/v1";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
 		'import { testServer } from "@earendil-works/p4/v1/testing";',
 		'import { Hello, Where } from "../contract.ts";',
 		"",
-		'it("greets the owner over /chord, and runs on a session\'s worker of its own", async () => {',
+		'it("greets a person over /chord, and runs on a session\'s worker of its own", async () => {',
 		'	const t = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);',
 		"	try {",
-		"		const client = await t.client(context);",
+		'		const client = await t.client({ kind: "person", id: "o", name: "Olga" }, context);',
 		'		const hello = await client.get(Hello, { tone: "plain" }, context);',
 		'		assert.equal(await hello.greet({ name: "p4" }, context), "hello, p4");',
-		"		const device = await client.get(ThisDevice, {}, context);",
-		'		const machine = await until(device.machine, (id) => id !== "", context);',
-		"		const location = { machine, folder: t.dataDir };",
-		'		const roots = await client.get(Roots, { view: "e2e" }, context);',
-		"		const [pi] = (await until(roots.list, (list) => list.rows.length > 0, context)).rows;",
-		"		const workspace = await client.get(Workspace, { workspace: pi.workspace }, context);",
-		'		const maker = withGranted(workspace, "make")!;',
-		'		const session = await maker.make({ kind: SessionKind.name, name: "one", input: { location } }, context);',
-		"		const where = await client.get(Where, { session }, context);",
-		"		assert.equal(where.session.value, session);",
-		'		assert.equal((await t.workers(context))[session]?.status, "running");',
+		'		const where = await client.get(Where, { session: "s1" }, context);',
+		'		assert.equal(where.session.value, "s1");',
+		'		assert.equal((await t.workers(context)).s1?.status, "running");',
 		"		assert.deepEqual(t.errors, []);",
 		"	} finally {",
 		"		await t.close(context);",
 		"	}",
 		"});",
-	].join("\n"),
-	// The plugin's own client, outside the server: the compiled API modules run it.
-	"client.mjs": [
-		'import { BACKGROUND_CONTEXT as context, createHost, webSocketLink } from "@earendil-works/p4/v1";',
-		'import { Hello } from "./contract.ts";',
-		"",
-		"const [port, cookie] = process.argv.slice(2);",
-		'const socket = new WebSocket("ws://127.0.0.1:" + port + "/chord", { headers: { cookie } });',
-		"const client = createHost({ readyTimeout: 5000, onError: (error) => console.error(error) });",
-		'client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);',
-		"await client.load([], context);",
-		'const hello = await client.get(Hello, { tone: "loud" }, context);',
-		'console.log(JSON.stringify([hello.text.value, await hello.greet({ name: "p4" }, context)]));',
-		"await client.close(context);",
 	].join("\n"),
 };

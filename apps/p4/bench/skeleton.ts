@@ -2,8 +2,9 @@
 // label names, in the order a Pi meets them:
 // - the server's launch to ready: `p4 server` spawned until it printed its port and owner link; the first launch cold
 //   (the release: an empty Node compile cache), then warm;
-// - a session worker's start: a hold of its `SessionWorker` until the object is there (admission, fork, load,
-//   handshake); the first after the start, before any apply, also builds the worker plugins (their first need);
+// - a session worker's start: the probe's command `probe.start` (the probe copied into the Pi's user root) until the
+//   server holds the worker's object (admission, fork, load, handshake) and answered; the first after the start, before
+//   any apply, also builds the worker plugins (their first need);
 // - an apply with nothing changed (the owner's `apply` over the data directory's socket until its answer; one that is
 //   not a rollout to every host ends the bench): right after a launch, before any worker, where it builds the worker
 //   plugins (the rollout's set of every kind), and with the workers running, where it builds nothing;
@@ -13,17 +14,14 @@
 // [--release <dir>]: with it, the release `npm run release:p4:local -- --out <dir>` installed in `<dir>/install` runs.
 // Every launched server is stopped however the bench ends (`launched.ts`).
 
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { ownerClient } from "@earendil-works/p4/v1/testing";
-import { SessionWorker } from "../plugins/sessions/contract.ts";
 import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
-import { childrenOf, newSession, TMP } from "../test/support.ts";
+import { childrenOf, PROBE } from "../test/support.ts";
 import { launchTracked, withServer } from "./launched.ts";
 
 /** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
@@ -57,17 +55,20 @@ try {
 	line("server: launch to ready, warm", stats(launches.slice(1)));
 	line("apply after the start, no worker (builds)", stats(firstApplies.slice(1), 1));
 
-	const server = await launchTracked(P4, join(root, "pi"), env);
+	const dataDir = join(root, "pi");
+	await mkdir(dataDir, { mode: 0o700 });
+	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+	const server = await launchTracked(P4, dataDir, env);
 	try {
-		const client = await ownerClient(server.dataDir, server.port, context, 30_000);
 		const starts: number[] = [];
-		const held: { release(): void }[] = [];
 		for (let i = 0; i <= RUNS; i++) {
-			const id = await newSession(client, `s${i}`, context, TMP);
 			const started = performance.now();
-			held.push(await client.get(SessionWorker, { session: id }, context));
+			const answer = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			if (answer.kind !== "answered" || answer.answer.kind !== "answer")
+				throw new Error(`bench: ${JSON.stringify(answer)}`);
 			starts.push(performance.now() - started);
 		}
+		const held = starts;
 		line("worker: start to its first object, the first (builds)", `${starts[0]!.toFixed(0)} ms`);
 		line("worker: start to its first object, warm", stats(starts.slice(1)));
 		const applies: number[] = [];
@@ -80,8 +81,6 @@ try {
 		if (workers.length !== held.length) throw new Error(`bench: ${workers.length} workers run, not ${held.length}`);
 		const idle = await Promise.all(workers.map(({ pid }) => settled(pid)));
 		line(`idle worker, settled (median of ${idle.length})`, `USS ${mib(median(idle))}`);
-		for (const each of held) each.release();
-		await client.close(context);
 	} finally {
 		await server.stop();
 	}

@@ -1,7 +1,8 @@
 // The helpers of a plugin's tests (`@earendil-works/p4/v1/testing`). `testPlugin`: a tested facet gets the base's facet
 // as its real host has it, and a directory of its own: a new temporary one per test (two tests of one session share
 // nothing), removed at its close. `testServer`: the plugins under test load beside the built-in ones (one that is
-// missing or fails fails the start, a relative one is the working directory's); `stop` keeps the data directory, runs
+// missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
+// the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
 // `close` removes it.
 
@@ -10,10 +11,12 @@ import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, local, Roots, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, local, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { testPlugin, testServer } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
+import { Probe } from "./plugins/probe/contract.ts";
+import { ANN, letIn, PROBE } from "./support.ts";
 import { within } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
@@ -82,20 +85,38 @@ describe("testPlugin's directories", () => {
 
 describe("testServer", () => {
 	it("loads the plugins under test beside the built-in ones; stop keeps the data directory, close removes it", async () => {
-		const t = await testServer({ plugins: [plugin] }, context);
+		const t = await testServer({ plugins: [plugin, PROBE] }, context);
 		const dataDir = await t.host.root(
 			async (ctx) => (await ctx.get(Dir, {})).dir.value,
 			within("the plugin", context),
 		);
 		assert.equal(dataDir, t.dataDir);
-		// A built-in plugin's object, through a client signed in as the owner.
-		assert.equal((await (await t.client(context)).get(Roots, { view: "test" }, context)).state.value.kind, "live");
+		// A session worker's object, through a client signed in as the person the probe lets in.
+		await letIn(t.host, "s1", ANN, context);
+		assert.equal(
+			(await (await t.client(ANN, context)).get(Probe, { session: "s1" }, context)).state.value.kind,
+			"live",
+		);
 		await t.stop(context);
 		assert.ok(await exists(join(dataDir, "server", "store.sqlite")));
 		const again = await t.restart(context);
 		assert.equal(again.dataDir, dataDir);
 		await again.close(context);
 		assert.equal(await exists(dataDir), false);
+	});
+
+	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {
+		const t = await testServer({ plugins: [PROBE] }, context);
+		try {
+			const asked = (headers: Record<string, string>) =>
+				fetch(`http://127.0.0.1:${t.port}/_probe/principal`, { headers, signal: context.abortSignal });
+			const signedIn = await asked({ authorization: `Bearer ${t.token(ANN)}` });
+			assert.deepEqual(await signedIn.json(), ANN);
+			assert.equal((await asked({})).status, 401);
+			assert.equal((await asked({ authorization: "Bearer not-a-token" })).status, 401);
+		} finally {
+			await t.close(context);
+		}
 	});
 
 	it("fails the start when a plugin under test fails to load", async () => {
@@ -127,13 +148,14 @@ describe("testServer", () => {
 
 	// Astra S5, review round 4: the first handle's close after a restart removed the data directory under the new server.
 	it("hands the data directory over at a restart: the first handle's close leaves it to the new server", async () => {
-		const t = await testServer({}, context);
+		const t = await testServer({ plugins: [PROBE] }, context);
+		await letIn(t.host, "s1", ANN, context);
 		const next = await t.restart(context);
 		try {
 			await t.close(context);
 			assert.ok(await exists(join(next.dataDir, "server", "store.sqlite")));
 			assert.equal(
-				(await (await next.client(context)).get(Roots, { view: "test" }, context)).state.value.kind,
+				(await (await next.client(ANN, context)).get(Probe, { session: "s1" }, context)).state.value.kind,
 				"live",
 			);
 		} finally {
@@ -147,7 +169,7 @@ describe("testServer", () => {
 	it("stops once, a second stop waiting for the first; a client's failed close still closes the server", async () => {
 		const t = await testServer({}, context);
 		try {
-			const client = await t.client(context);
+			const client = await t.client(ANN, context);
 			const entered = Promise.withResolvers<void>();
 			const gate = Promise.withResolvers<void>();
 			const close = client.close.bind(client);

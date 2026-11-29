@@ -1,18 +1,15 @@
 // A local release of p4 (`docs/slices/26-release.md`): builds p4 and the workspace packages it depends on, directly or
-// through another of them (Chord, pi-ai, Durable, pi-codemode, pi-schema, pi-telemetry: their published versions do
+// through another of them (Chord, pi-ai, Durable, pi-telemetry and theirs: their published versions do
 // not have what p4 uses yet), packs them and installs p4's tarball, the others as overrides, into a directory outside
 // the repository, as a user installing from npm would (no lifecycle script of a dependency runs), so nothing there
 // resolves a workspace source. Its other dependencies (React, Elanor, esbuild, ws) come from the registry as p4 pins
-// them. pi-env's package ships this system's terminal daemon (its `bin/`): a published one gets every system's from CI
-// (`.github/workflows/env-daemons.yml`), a local release the checkout's build. Then the release test runs against the
-// install, and with `--bench` the bench.
+// them. Then the release test runs against the install, and with `--bench` the bench.
 // Run from the repository root: npm run release:p4:local -- --out /tmp/p4-release [--force] [--skip-test] [--bench]
 
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { terminalDaemon } from "../src/api/v1/terminal-daemon.ts";
 import { buildRelease, P4, REPOSITORY, type WorkspacePackage, workspacePackage } from "./build-release.ts";
 
 const USAGE = `Usage: npm run release:p4:local -- --out <dir> [--force] [--skip-test] [--bench]
@@ -21,7 +18,7 @@ const USAGE = `Usage: npm run release:p4:local -- --out <dir> [--force] [--skip-
                 p4's tarball) and p4 (a link to the installed command)
   --force       Replace the release a previous run left in <dir>
   --skip-test   Do not run the release test against the install
-  --bench       Run bench/skeleton.ts and bench/base.ts against the install afterwards`;
+  --bench       Run bench/skeleton.ts against the install afterwards`;
 
 /** The file that marks a directory as a release this script made: only such a directory is ever emptied. */
 const MARKER = ".p4-release";
@@ -57,24 +54,6 @@ export async function workspaceDependencies(
 function buildPackage(found: WorkspacePackage): void {
 	const script = Object.hasOwn(found.scripts, "build:offline") ? "build:offline" : "build";
 	execFileSync("npm", ["run", script], { cwd: found.directory, stdio: "inherit" });
-}
-
-/** The package whose `bin/` ships the terminal daemon. */
-const PI_ENV = "@earendil-works/pi-env";
-
-/**
- * Puts this system's terminal daemon into pi-env's `bin/` (gitignored: what its package ships): the checkout's build,
- * made now (`scripts/build-daemon.ts`, so a release never ships a daemon older than its source), which `terminalDaemon`
- * finds first, replacing what an earlier release put there.
- */
-async function shipDaemon(found: WorkspacePackage): Promise<void> {
-	execFileSync(process.execPath, [join(P4, "scripts", "build-daemon.ts")], { stdio: "inherit" });
-	const shipped = join(found.directory, "bin", `pi-env-${process.platform}-${process.arch}`, "pi-env");
-	const daemon = await terminalDaemon();
-	if (daemon === shipped) throw new Error(`release-local: no build of the daemon beside ${shipped}`);
-	await mkdir(dirname(shipped), { recursive: true });
-	await copyFile(daemon, shipped);
-	await chmod(shipped, 0o755);
 }
 
 /**
@@ -159,10 +138,7 @@ if (import.meta.main) {
 		readonly dependencies: Readonly<Record<string, string>>;
 	};
 	const workspace = await workspaceDependencies(manifest.dependencies);
-	for (const found of workspace) {
-		buildPackage(found);
-		if (found.name === PI_ENV) await shipDaemon(found);
-	}
+	for (const found of workspace) buildPackage(found);
 	const built = await buildRelease();
 	console.log(`Built ${built.dist}: ${built.files.length} files, ${(built.bytes / 1024).toFixed(0)} KiB of bundles`);
 	const tarballs = join(out, "tarballs");
@@ -185,8 +161,7 @@ if (import.meta.main) {
 	if (!values["skip-test"]) run(["npm", "run", "test:release"], install);
 	if (values.bench) {
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
-		for (const bench of ["bench/skeleton.ts", "bench/base.ts"])
-			run([process.execPath, ...flags, bench, "--release", out], install);
+		run([process.execPath, ...flags, "bench/skeleton.ts", "--release", out], install);
 	}
 	console.log(
 		`\nLocal release of ${p4.name}: ${out}\n  the command: ${join(out, "p4")}\n  the tarball: ${p4.tarball}`,

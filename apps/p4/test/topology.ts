@@ -23,24 +23,16 @@ import type { Context } from "@earendil-works/chord/context";
 import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
-import { type ServerRuntime, ThingsStore } from "@earendil-works/p4/v1/server";
+import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import controlServer from "../plugins/control/server.ts";
-import environmentsServer from "../plugins/environments/server.ts";
-import environmentsWorker from "../plugins/environments/worker.ts";
-import filesServer from "../plugins/files/server.ts";
 import runnerServer from "../plugins/runner/server.ts";
 import runnerWorker from "../plugins/runner/worker.ts";
-import sessionsServer from "../plugins/sessions/server.ts";
-import sessionsWorker from "../plugins/sessions/worker.ts";
-import signInServer from "../plugins/sign-in/server.ts";
-import terminalsServer from "../plugins/terminals/server.ts";
-import thingsServer from "../plugins/things/server.ts";
-import thingsWorker from "../plugins/things/worker.ts";
 import { SERVER, workerPrincipal } from "../src/app.ts";
 import { admitRoute, serverCoreFacet } from "../src/server.ts";
 import { workerCoreFacet } from "../src/worker.ts";
+import probeServer from "./plugins/probe/server.ts";
 import probeWorker from "./plugins/probe/worker.ts";
 
 /** How long a host of the topology waits for an object to go live: a failing test fails in seconds. */
@@ -49,25 +41,16 @@ const READY = 5000;
 /** A plugin as a host loads it. */
 type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
-/** The server's plugins, by name. */
+/** The server's plugins, by name: the base's own, and the probe, which serves `SessionAgent` as a test sets it. */
 const SERVER_PLUGINS: readonly Plugin[] = [
 	{ name: "@earendil-works/p4-control", facet: controlServer },
-	{ name: "@earendil-works/p4-environments", facet: environmentsServer },
-	{ name: "@earendil-works/p4-files", facet: filesServer },
 	{ name: "@earendil-works/p4-runner", facet: runnerServer },
-	{ name: "@earendil-works/p4-sessions", facet: sessionsServer },
-	{ name: "@earendil-works/p4-sign-in", facet: signInServer },
-	{ name: "@earendil-works/p4-terminals", facet: terminalsServer },
-	// The things plugin: the persons and the owner (`Me`, the owners' admission), the owner link's person.
-	{ name: "@earendil-works/p4-things", facet: thingsServer },
+	{ name: "p4-test-probe", facet: probeServer },
 ];
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
 	{ name: "@earendil-works/p4-runner", facet: runnerWorker },
-	{ name: "@earendil-works/p4-sessions", facet: sessionsWorker },
-	{ name: "@earendil-works/p4-things", facet: thingsWorker },
 	{ name: "p4-test-probe", facet: probeWorker },
 ];
 
@@ -86,8 +69,6 @@ export type Topology = {
 		| { readonly kind: "load_failed"; readonly failed: LoadReport["failed"] }
 	)[];
 	readonly closed: readonly string[];
-	/** The owner's person (the things store made it at the first start), as a principal. */
-	readonly owner: P4Principal;
 	/** The sum of the server's metric `name` so far (`chord.query.runs`, `chord.query.probes`, ...). */
 	count(name: string): number;
 	/** A client host connected to the server as `principal`, loaded with no plugins. */
@@ -156,14 +137,12 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		sessions,
 		worker: { entry: "", execArgv: [] },
 		workerIdleMs: idleMs,
-		// No catalog request leaves a test.
-		catalogBaseUrl: undefined,
 		workerScripts: async () => [],
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("topology: no apply")),
 		stop: () => {},
 	};
-	// Chord's HTTP component without a listener: its registries are served (the sign-in plugin contributes to them).
+	// Chord's HTTP component without a listener: its registries are served (the probe's route, `LinkOpened`).
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);
 	let serverFacets: readonly Plugin[] = [
 		{ name: "chord.http", facet: http.facet },
@@ -171,11 +150,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		...SERVER_PLUGINS,
 	];
 	throwFailed(await server.load(serverFacets, context));
-	const [found] = (
-		await server.root(async (ctx) => (await ctx.get(ThingsStore, {})).persons.owners.page({}, 1, ctx), context)
-	).items;
 	return {
-		owner: { kind: "person", id: found!.person, name: found!.name },
 		server,
 		workers,
 		errors,
