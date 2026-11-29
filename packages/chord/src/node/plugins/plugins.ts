@@ -208,7 +208,7 @@ class PluginsComponent implements Plugins {
 	readonly #options: PluginsOptions;
 	readonly #watcher: PluginWatcher;
 	readonly #runtime: PluginRuntime;
-	#discovery: Discovery = { plugins: [], problems: [] };
+	#discovery: Discovery = { plugins: [], problems: [], manifests: new Map() };
 	#discovered = false;
 	/** The latest build of every (plugin, kind) built so far, by `facetKey`. */
 	readonly #built = new Map<string, BuiltFacet>();

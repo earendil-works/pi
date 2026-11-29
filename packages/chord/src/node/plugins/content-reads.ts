@@ -6,11 +6,11 @@
 // whose bytes cannot be what ran (a pipe, a socket, a device, a directory, no access, an I/O error), or no answer for
 // want of descriptors (the process is out of them elsewhere), which is never taken for a change.
 
-import { constants, type Dirent, lstatSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { type BigIntStats, constants, type Dirent, lstatSync } from "node:fs";
 import { type FileHandle, lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Context } from "../../context/index.ts";
-import { contentHash } from "./base-inputs.ts";
 
 /** What a read of a file's contents gave. */
 export type ContentRead =
@@ -20,12 +20,17 @@ export type ContentRead =
 	| { readonly kind: "unknown"; readonly error: unknown };
 
 /**
- * What a listing of a directory gave: its entries by name, each a link's own inode (a link replaced by another one of
- * the same name is another entry) or 0, and the directory's own inode (another directory made in its place is another
- * one); nothing there; or no answer for want of descriptors.
+ * What a listing of a directory gave: its identity (`identityOf`: another directory made in its place is another one),
+ * its entries by name, each a link's own inode (a link replaced by another one of the same name is another entry) or 0,
+ * and the names of its entries that are directories (not links); nothing there; or no answer for want of descriptors.
  */
 export type Listing =
-	| { readonly kind: "listed"; readonly ino: number; readonly entries: Map<string, number> }
+	| {
+			readonly kind: "listed";
+			readonly identity: string;
+			readonly entries: Map<string, number>;
+			readonly directories: ReadonlySet<string>;
+	  }
 	| { readonly kind: "gone" }
 	| { readonly kind: "unknown"; readonly error: unknown };
 
@@ -62,7 +67,7 @@ export class ContentReads {
 	}
 
 	/** Runs `read` with a descriptor of its own, or nothing once `context` ended. */
-	async #run<T>(read: () => Promise<T>, context: Context): Promise<T | undefined> {
+	async #run<T>(read: () => Promise<T | undefined>, context: Context): Promise<T | undefined> {
 		if (ended(context) || !(await this.#admit(context))) return undefined;
 		try {
 			const result = await read();
@@ -106,20 +111,36 @@ export class ContentReads {
 }
 
 /**
- * Reads the file at `path`: opened without blocking (a pipe put there opens without waiting for a writer), checked to
- * be a regular file on that descriptor before its bytes count (a pipe's end of input is no empty file); the read stops
- * at `context`'s end (what it gives then counts for nothing).
+ * How much of a file one step reads and hashes: the event loop gets a turn between steps, so a large file (an asset of
+ * many MiB) never holds it for its whole hash, and a read keeps at most this much of it in memory.
  */
-async function readOnce(path: string, context: Context): Promise<ContentRead> {
+const CHUNK = 64 * 1024;
+
+/**
+ * Reads the file at `path`: opened without blocking (a pipe put there opens without waiting for a writer), checked to
+ * be a regular file on that descriptor before its bytes count (a pipe's end of input is no empty file), hashed as it is
+ * read in steps of `CHUNK` (the digest `contentHash` gives the whole bytes); `undefined` once `context` ended (the read
+ * stops there).
+ */
+async function readOnce(path: string, context: Context): Promise<ContentRead | undefined> {
 	let handle: FileHandle | undefined;
 	try {
 		handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-		if (!(await handle.stat()).isFile()) return { kind: "other" };
-		return { kind: "bytes", hash: contentHash(await handle.readFile({ signal: context.abortSignal })) };
+		const stats = await handle.stat();
+		if (!stats.isFile()) return { kind: "other" };
+		// A small file takes a buffer of its size (one more byte finds its end), a large one a step's.
+		const buffer = Buffer.allocUnsafe(Math.min(stats.size + 1, CHUNK));
+		const hash = createHash("sha256");
+		for (;;) {
+			const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+			if (ended(context)) return undefined;
+			if (bytesRead === 0) return { kind: "bytes", hash: hash.digest("hex") };
+			hash.update(buffer.subarray(0, bytesRead));
+		}
 	} catch (error) {
 		const code = codeOf(error);
 		if (GONE.has(code)) return { kind: "gone" };
-		if (OUT_OF_DESCRIPTORS.has(code)) return { kind: "unknown", error };
+		if (outOfDescriptors(error)) return { kind: "unknown", error };
 		return { kind: "other" };
 	} finally {
 		await handle?.close();
@@ -129,27 +150,62 @@ async function readOnce(path: string, context: Context): Promise<ContentRead> {
 /** Lists the directory at `path` (not following a link to it). */
 async function listOnce(path: string): Promise<Listing> {
 	try {
-		const { ino } = await lstat(path);
-		return { kind: "listed", ino, entries: entriesOf(path, await readdir(path, { withFileTypes: true })) };
+		const identity = identityOf(await lstat(path, { bigint: true }));
+		const read = await readdir(path, { withFileTypes: true });
+		const links = read.filter((entry) => entry.isSymbolicLink());
+		const inodes = await Promise.all(
+			links.map((link) =>
+				lstat(join(path, link.name)).then(
+					({ ino }) => ino,
+					() => 0,
+				),
+			),
+		);
+		const directories = new Set(read.filter((entry) => entry.isDirectory()).map(({ name }) => name));
+		const entries = entriesOf(read, new Map(links.map((link, index) => [link.name, inodes[index]!])));
+		return { kind: "listed", identity, entries, directories };
 	} catch (error) {
-		return OUT_OF_DESCRIPTORS.has(codeOf(error)) ? { kind: "unknown", error } : { kind: "gone" };
+		return outOfDescriptors(error) ? { kind: "unknown", error } : { kind: "gone" };
 	}
 }
 
-/** The entries `read` of the directory at `path` by name, each a link's own inode (0 for no link, or one gone). */
-export function entriesOf(path: string, read: readonly Dirent[]): Map<string, number> {
+/**
+ * The entries `read` of the directory at `path` by name, each a link's own inode, read now (0 for no link, or one
+ * gone): for a listing made synchronously (the watcher's walk when it starts tracking a tree).
+ */
+export function entriesNow(path: string, read: readonly Dirent[]): Map<string, number> {
+	const inodes = new Map<string, number>();
+	for (const entry of read) if (entry.isSymbolicLink()) inodes.set(entry.name, linkInodeNow(join(path, entry.name)));
+	return entriesOf(read, inodes);
+}
+
+/** The entries `read` by name, each its link inode in `inodes` or 0. */
+function entriesOf(read: readonly Dirent[], inodes: ReadonlyMap<string, number>): Map<string, number> {
 	const entries = new Map<string, number>();
-	for (const entry of read) entries.set(entry.name, entry.isSymbolicLink() ? linkIdentity(join(path, entry.name)) : 0);
+	for (const entry of read) entries.set(entry.name, inodes.get(entry.name) ?? 0);
 	return entries;
 }
 
 /** The inode of the link at `path` itself (not its target); 0 when it is gone meanwhile. */
-function linkIdentity(path: string): number {
+function linkInodeNow(path: string): number {
 	try {
 		return lstatSync(path).ino;
 	} catch {
 		return 0;
 	}
+}
+
+/**
+ * The identity of a directory from its stats (`lstat`, as bigints): its inode and birth time. An inode is reused at once
+ * by a directory made again; its birth time is new.
+ */
+export function identityOf(stats: BigIntStats): string {
+	return `${stats.ino}:${stats.birthtimeNs}`;
+}
+
+/** Whether `error` says the process has no descriptor to spare (no answer, not a change). */
+export function outOfDescriptors(error: unknown): boolean {
+	return OUT_OF_DESCRIPTORS.has(codeOf(error));
 }
 
 /** Whether `context` ended (its signal aborted). */

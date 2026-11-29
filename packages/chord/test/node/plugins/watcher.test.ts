@@ -42,7 +42,8 @@ vi.mock("node:path", async (importOriginal) => {
 /**
  * Reads the watcher makes held at their open: each `open` of a path in `gates` waits for the next gate the test
  * releases (`hold`), so a test acts while a comparison's read is under way; `opens` counts the opens of each path; an
- * open of a path in `unavailable` finds no descriptor (`EMFILE`, as when the process is out of them elsewhere);
+ * open or a listing (also a synchronous one) of a path in `unavailable` finds no descriptor (`EMFILE`, as when the
+ * process is out of them elsewhere);
  * `syncOpens` counts synchronous opens.
  */
 const reads = vi.hoisted(() => ({
@@ -70,6 +71,11 @@ vi.mock("node:fs", async (importOriginal) => {
 		...actual,
 		watch: (...args: Parameters<typeof Fs.watch>) =>
 			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
+		readdirSync: (...args: Parameters<typeof Fs.readdirSync>) => {
+			if (reads.unavailable.has(String(args[0])))
+				throw Object.assign(new Error("test: no descriptor to spare"), { code: "EMFILE" });
+			return actual.readdirSync(...args);
+		},
 		openSync: (...args: Parameters<typeof Fs.openSync>) => {
 			const path = String(args[0]);
 			reads.syncOpens.set(path, (reads.syncOpens.get(path) ?? 0) + 1);
@@ -98,13 +104,18 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 				throw Object.assign(new Error("test: no descriptor to spare"), { code: "EMFILE" });
 			return actual.open(path, ...rest);
 		},
-		stat: async (path: string) => {
-			await looked(path);
-			return actual.stat(path);
+		readdir: async (path: string, ...rest: [{ withFileTypes: true }]) => {
+			if (reads.unavailable.has(path))
+				throw Object.assign(new Error("test: no descriptor to spare"), { code: "EMFILE" });
+			return actual.readdir(path, ...rest);
 		},
-		lstat: async (path: string) => {
+		stat: async (path: string, ...rest: [Parameters<typeof actual.stat>[1]?]) => {
 			await looked(path);
-			return actual.lstat(path);
+			return actual.stat(path, ...rest);
+		},
+		lstat: async (path: string, ...rest: [Parameters<typeof actual.lstat>[1]?]) => {
+			await looked(path);
+			return actual.lstat(path, ...rest);
 		},
 	};
 });
@@ -339,6 +350,7 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		const discovery = {
 			plugins: found.plugins.map((plugin) => (plugin.name === "@test/a" ? { ...plugin, facets: {} } : plugin)),
 			problems: [],
+			manifests: found.manifests,
 		};
 		watcher.know(discovery, watcher.discoverySnapshot());
 		watcher.applied(["@test/a", "@test/b"], watcher.snapshot(["@test/a", "@test/b"]));
@@ -1341,6 +1353,134 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		},
 	);
 
+	it("drops an addition removed again with no event: its event's comparison, then the sweep (Astra 1, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const file = join(dir, "new.ts");
+			const { watcher } = quiet([], [dir]);
+			try {
+				writeFileSync(file, "new");
+				// Its add event's comparison, its unlink event lost.
+				watcher.mark(file);
+				expect(await watcher.changedBaseNow()).toEqual([file]);
+				rmSync(file);
+				expect(await watcher.changedBase(context)).toEqual([]);
+			} finally {
+				watcher.close();
+			}
+		});
+	});
+
+	it("drops an addition a cancelled sweep compared, removed again before the next (Astra 1, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const [held, fresh] = [join(dir, "held.ts"), join(dir, "new.ts")];
+			writeFileSync(held, "v1");
+			const { watcher } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				writeFileSync(fresh, "added");
+				const [release] = hold(held, 1);
+				const controller = new AbortController();
+				const answer = watcher.changedBase(withAbortSignal(controller.signal, context));
+				// The new file's comparison finished (base set), the recorded one's read held: the caller leaves.
+				await vi.waitFor(() => expect(watcher.value).toMatchObject({ base: true }));
+				controller.abort(new Error("cancel Apply"));
+				await expect(answer).rejects.toThrow("cancel Apply");
+				rmSync(fresh);
+				release!();
+				expect(await watcher.changedBase(context)).toEqual([]);
+			} finally {
+				watcher.close();
+			}
+		});
+	});
+
+	it("tracks a new subtree with the listing its comparison used: a save there after it is named by the next sweep (Astra 2, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const sub = join(dir, "sub");
+			const [a, b] = [join(sub, "a.ts"), join(sub, "b.ts")];
+			const { watcher } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				mkdirSync(sub);
+				writeFileSync(a, "new A");
+				const [release] = hold(a, 1);
+				const before = opens(a);
+				const first = watcher.changedBase(context);
+				await vi.waitFor(() => expect(opens(a)).toBe(before + 1));
+				writeFileSync(b, "new B");
+				release!();
+				expect(await first).toEqual([a]);
+				expect(await watcher.changedBase(context)).toEqual([a, b]);
+			} finally {
+				watcher.close();
+			}
+		});
+	});
+
+	it("tracks a new subtree it could not list unlisted, reports it, and lists it at the next sweep (Astra 2, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const sub = join(dir, "sub");
+			const file = join(sub, "a.ts");
+			const { watcher, unread } = quiet([], [dir]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				mkdirSync(sub);
+				writeFileSync(file, "fresh");
+				reads.unavailable.add(sub);
+				expect(await watcher.changedBase(context)).toEqual([]);
+				expect(unread.map(({ paths }) => paths)).toEqual([[sub]]);
+				reads.unavailable.delete(sub);
+				expect(await watcher.changedBase(context)).toEqual([file]);
+			} finally {
+				reads.unavailable.clear();
+				watcher.close();
+			}
+		});
+	});
+
+	it("tracks a directory its start's walk could not list unlisted: the next sweep lists it (Astra 2, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const sub = join(dir, "sub");
+			const file = join(sub, "a.ts");
+			mkdirSync(sub);
+			writeFileSync(file, "there");
+			reads.unavailable.add(sub);
+			const { watcher } = quiet([], [dir]);
+			reads.unavailable.delete(sub);
+			try {
+				// Its start's inventory could not list it either: the file is new to the watcher.
+				expect(await watcher.changedBase(context)).toEqual([file]);
+			} finally {
+				reads.unavailable.clear();
+				watcher.close();
+			}
+		});
+	});
+
+	it("never reads base paths given under node_modules or .git (Astra 4, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const [installed, git] = [join(dir, "node_modules", "pkg"), join(dir, ".git")];
+			mkdirSync(installed, { recursive: true });
+			mkdirSync(git);
+			writeFileSync(join(installed, "start.ts"), "a");
+			writeFileSync(join(git, "private.js"), "b");
+			reads.opens.clear();
+			const { watcher } = quiet([], [installed, join(git, "private.js")]);
+			try {
+				expect(await watcher.changedBase(context)).toEqual([]);
+				expect([watcher.tracked, [...reads.opens.keys()].filter((path) => path.startsWith(dir))]).toEqual([0, []]);
+			} finally {
+				watcher.close();
+			}
+		});
+	});
+
 	it("takes each package.json's hash from discovery: knowing a discovery reads no file (Astra 2, round 4)", async () => {
 		const root = await realpath(await tempRoot());
 		const plugin = await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
@@ -1348,7 +1488,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		const { watcher } = quiet([root], []);
 		try {
 			const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-			expect(discovery.plugins[0]!.manifest).toBe(contentHash(readFileSync(manifest)));
+			expect(discovery.manifests.get(manifest)?.hash).toBe(contentHash(readFileSync(manifest)));
 			reads.syncOpens.clear();
 			const before = opens(manifest);
 			watcher.know(discovery, watcher.discoverySnapshot());

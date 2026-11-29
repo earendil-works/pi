@@ -52,13 +52,14 @@ import {
 /**
  * The next read of a file held after its bytes arrived until `resume` resolves (`reached` says it got there): a save
  * or a discovery made during a build, between its read of a file and its end (`holdRead`); `counts` counts the reads
- * of each path.
+ * of each path, `opens` the opens (the watcher's content reads).
  */
 const reads = vi.hoisted(() => ({
 	path: "",
 	reached: Promise.withResolvers<void>(),
 	resume: Promise.withResolvers<void>(),
 	counts: new Map<string, number>(),
+	opens: new Map<string, number>(),
 }));
 
 /**
@@ -89,13 +90,17 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 	};
 	return {
 		...original,
-		stat: async (path: string) => {
+		stat: async (path: string, ...rest: [Parameters<typeof original.stat>[1]?]) => {
 			await looked(path);
-			return original.stat(path);
+			return original.stat(path, ...rest);
 		},
-		lstat: async (path: string) => {
+		lstat: async (path: string, ...rest: [Parameters<typeof original.lstat>[1]?]) => {
 			await looked(path);
-			return original.lstat(path);
+			return original.lstat(path, ...rest);
+		},
+		open: async (...args: Parameters<typeof FsPromises.open>) => {
+			reads.opens.set(String(args[0]), (reads.opens.get(String(args[0])) ?? 0) + 1);
+			return original.open(...args);
 		},
 		readFile: async (...args: Parameters<typeof FsPromises.readFile>) => {
 			const bytes = await original.readFile(...args);
@@ -882,6 +887,124 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 		// The component's marks are its watcher's.
 		const watcher = plugins.state as unknown as PluginWatcher;
 		holdRead(join(dir, "data.ts"));
+		try {
+			const applied = plugins.apply([noPages], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			expect(watcher.tracked).toBe(0);
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(watcher.tracked).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+
+	it("ships the plugin a package's chord.plugins selects after it changed to another existing folder (Astra 3, round 5)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(root, "pack");
+			await writePlugin(pack, "one", "@test/one", { "web.ts": "export default 1;" });
+			await writePlugin(pack, "two", "@test/two", { "web.ts": "export default 2;" });
+			const listing = (folder: string) => JSON.stringify({ name: "@test/pack", chord: { plugins: [folder] } });
+			writeFileSync(join(pack, "package.json"), listing("one"));
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/one"]);
+				writeFileSync(join(pack, "package.json"), listing("two"));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/two"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("discovers a plugin whose invalid package.json was repaired in place (Astra 3, round 5)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			writeFileSync(join(dir, "package.json"), "{");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await plugins.scripts("web", context)).toEqual([]);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/p", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context)).map(({ plugin }) => plugin.name)).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("reads nothing under node_modules at an apply: a root's plugin linked into node_modules (Astra 4, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const root = join(dir, "plugins");
+			const target = await writePlugin(join(dir, "node_modules"), "p", "@test/p", { "web.ts": "export default 1;" });
+			mkdirSync(root);
+			symlinkSync(target, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect((await plugins.scripts("web", context))[0]!.built.kind).toBe("script");
+				reads.opens.clear();
+				await plugins.apply([noPages], context);
+				expect([...reads.opens.keys()].filter((path) => path.startsWith(join(dir, "node_modules")))).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("reads a plugin file that is also a new base source once per apply (Astra 6, round 5)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					base: [root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					onError: () => {},
+				},
+				context,
+			);
+			try {
+				const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+				const file = join(dir, "web.ts");
+				await plugins.scripts("web", context);
+				reads.opens.clear();
+				expect((await plugins.apply([noPages], context)).restartNeeded).toContain(file);
+				expect(reads.opens.get(file)).toBe(1);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("holds nothing from a discovery that ends after the close (Astra 5, round 5)", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		// The component's marks are its watcher's.
+		const watcher = plugins.state as unknown as PluginWatcher;
+		holdRead(join(dir, "package.json"));
 		try {
 			const applied = plugins.apply([noPages], context).then(
 				() => "settled",

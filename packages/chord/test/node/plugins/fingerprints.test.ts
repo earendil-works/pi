@@ -2,16 +2,16 @@
 // D172): a look reads every tracked file and gives its readers' hashes beside what it read (a file read elsewhere is
 // left to its taker, its hashes given back), readers are held and released one by one (the last forgets the path; a
 // second reader is a map, one again is fields), a directory reports the entries that came, went or are another link,
-// and is reported replaced when it is gone, back or another one, its listing remembered only once committed, and a
-// look rejects at its context's abort.
+// or that it is new (not listed before, back, or another one: replaced, also with its inode reused) or went, what it
+// saw becomes what was last seen only once committed, and a look rejects at its context's abort.
 
-import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { ContentReads } from "../../../src/node/plugins/content-reads.ts";
-import { Fingerprints, type Look } from "../../../src/node/plugins/fingerprints.ts";
+import { Fingerprints, type Look, MISSING, UNLISTED } from "../../../src/node/plugins/fingerprints.ts";
 import { tempRoot } from "./support.ts";
 
 /** The hash of a file holding `text`. */
@@ -56,23 +56,54 @@ describe("files", () => {
 });
 
 describe("directories", () => {
-	it("reports the entries that came or went; the listing remembered only once committed", async () => {
+	/** The directory changes a look (committed) found, without their listings. */
+	const changesOf = async (seen: Fingerprints) =>
+		(await look(seen)).directories.map((change) =>
+			change.kind === "entries"
+				? { kind: change.kind, path: change.path, names: [...change.names].sort() }
+				: change.kind === "new"
+					? {
+							kind: change.kind,
+							path: change.path,
+							replaced: change.replaced,
+							names: [...change.listing.entries.keys()].sort(),
+						}
+					: change,
+		);
+
+	it("reports the entries that came or went; what it saw is what was last seen only once committed", async () => {
 		const dir = await tempRoot();
 		await writeFile(join(dir, "kept.ts"), "");
 		await writeFile(join(dir, "gone.ts"), "");
 		const seen = new Fingerprints();
-		seen.holdDirectory(dir);
-		// Held without a listing (as a missing directory is): its first look finds it there, another one.
-		expect((await look(seen)).replaced).toEqual([dir]);
-		expect((await look(seen)).directories).toEqual([]);
+		seen.holdDirectory(dir, UNLISTED);
+		// Not listed yet: its first look finds every entry new, the directory not replaced.
+		expect(await changesOf(seen)).toEqual([
+			{ kind: "new", path: dir, replaced: false, names: ["gone.ts", "kept.ts"] },
+		]);
+		expect(await changesOf(seen)).toEqual([]);
 		await rm(join(dir, "gone.ts"));
 		await writeFile(join(dir, "new.ts"), "");
 		// Looked at, never committed: the next look reports the same.
 		const first = await seen.look(new ContentReads(), () => false, context);
-		expect(first.directories.map(({ entries }) => [...entries].sort())).toEqual([["gone.ts", "new.ts"]]);
+		expect(first.directories.map((change) => change.kind === "entries" && [...change.names].sort())).toEqual([
+			["gone.ts", "new.ts"],
+		]);
+		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: dir, names: ["gone.ts", "new.ts"] }]);
+		expect(await changesOf(seen)).toEqual([]);
+	});
+
+	it("gives the listing it found: the entries' link inodes and the names that are directories", async () => {
+		const dir = await tempRoot();
+		await mkdir(join(dir, "sub"));
+		await writeFile(join(dir, "file.ts"), "");
+		await symlink(join(dir, "sub"), join(dir, "link"), "dir");
+		const seen = new Fingerprints();
+		seen.holdDirectory(dir, MISSING);
 		const [change] = (await look(seen)).directories;
-		expect([...(change?.entries ?? [])].sort()).toEqual(["gone.ts", "new.ts"]);
-		expect((await look(seen)).directories).toEqual([]);
+		expect(
+			change?.kind === "new" && [[...change.listing.directories], change.listing.entries.get("link")! > 0],
+		).toEqual([["sub"], true]);
 	});
 
 	it("reports a link renamed over another of the same name as a changed entry (Astra, round 3, must 4)", async () => {
@@ -83,28 +114,38 @@ describe("directories", () => {
 		await mkdir(two);
 		await symlink(one, join(root, "plugin"), "dir");
 		const seen = new Fingerprints();
-		seen.holdDirectory(root);
+		seen.holdDirectory(root, UNLISTED);
 		await look(seen);
 		await symlink(two, join(dir, "next"), "dir");
 		await rename(join(dir, "next"), join(root, "plugin"));
-		expect((await look(seen)).directories).toEqual([{ path: root, entries: ["plugin"] }]);
+		expect(await changesOf(seen)).toEqual([{ kind: "entries", path: root, names: ["plugin"] }]);
 	});
 
-	it("reports a directory replaced by another, gone, or back as replaced", async () => {
+	it("reports a directory replaced by another as new and replaced, one gone as went, one back as new", async () => {
 		const root = await tempRoot();
 		const dir = join(root, "d");
 		await mkdir(dir);
 		const seen = new Fingerprints();
-		seen.holdDirectory(dir);
+		seen.holdDirectory(dir, UNLISTED);
 		await look(seen);
 		await rename(dir, join(root, "aside"));
 		await mkdir(dir);
-		expect((await look(seen)).replaced).toEqual([dir]);
+		expect(await changesOf(seen)).toEqual([{ kind: "new", path: dir, replaced: true, names: [] }]);
 		await rm(dir, { recursive: true });
-		expect((await look(seen)).replaced).toEqual([dir]);
-		expect((await look(seen)).replaced).toEqual([]);
+		expect(await changesOf(seen)).toEqual([{ kind: "went", path: dir }]);
+		expect(await changesOf(seen)).toEqual([]);
 		await mkdir(dir);
-		expect((await look(seen)).replaced).toEqual([dir]);
+		expect(await changesOf(seen)).toEqual([{ kind: "new", path: dir, replaced: false, names: [] }]);
+	});
+
+	it("tells a directory made again with its inode reused by its birth time (Opus, round 5)", async () => {
+		const dir = join(await tempRoot(), "d");
+		await mkdir(dir);
+		const { ino } = await stat(dir);
+		const seen = new Fingerprints();
+		// Last seen with the same inode and another birth time: an inode reused at once by a directory made again.
+		seen.holdDirectory(dir, { kind: "listed", identity: `${ino}:0`, entries: new Map(), directories: new Set() });
+		expect(await changesOf(seen)).toEqual([{ kind: "new", path: dir, replaced: true, names: [] }]);
 	});
 });
 
@@ -133,8 +174,8 @@ describe("readers and holds", () => {
 		const files = Array.from({ length: 200 }, (_, index) => join(dir, `f${index}.ts`));
 		for (const file of files) seen.holdFile(file, "a");
 		for (const file of files.slice(0, 100)) seen.holdFile(file, "b");
-		seen.holdDirectory(dir);
-		seen.holdDirectory(dir);
+		seen.holdDirectory(dir, MISSING);
+		seen.holdDirectory(dir, MISSING);
 		expect(seen.size).toBe(201);
 		for (const file of files) seen.releaseFile(file, "a");
 		seen.releaseDirectory(dir);

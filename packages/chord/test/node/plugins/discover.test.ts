@@ -12,7 +12,7 @@ import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
 describe("discovery", () => {
-	it("names a plugin by its package.json, lists its facet files by kind, its dependencies, externals and the hash of the package.json bytes it parsed", async () => {
+	it("names a plugin by its package.json, lists its facet files by kind, its dependencies and externals", async () => {
 		const root = await tempRoot(["contracts", "notes"]);
 		const dir = await writePlugin(
 			root,
@@ -28,7 +28,6 @@ describe("discovery", () => {
 		expect(problems).toEqual([]);
 		const real = await realpath(root);
 		const of = { root: real, required: false, layout: "directory" } as const;
-		const manifest = (dir: string) => contentHash(readFileSync(join(dir, "package.json")));
 		expect(plugins).toEqual([
 			{
 				name: "@test/contracts",
@@ -37,7 +36,6 @@ describe("discovery", () => {
 				facets: {},
 				dependencies: [],
 				external: [],
-				manifest: manifest(join(real, "contracts")),
 			},
 			{
 				name: "@test/deps",
@@ -46,7 +44,6 @@ describe("discovery", () => {
 				facets: { worker: join(real, "deps-dir", "worker.ts") },
 				dependencies: ["marked"],
 				external: ["better-sqlite3"],
-				manifest: manifest(dir),
 			},
 			{
 				name: "@test/notes",
@@ -55,9 +52,25 @@ describe("discovery", () => {
 				facets: { server: join(real, "notes", "server.ts"), worker: join(real, "notes", "worker.ts") },
 				dependencies: [],
 				external: [],
-				manifest: manifest(join(real, "notes")),
 			},
 		]);
+	});
+
+	it("gives every package.json it read with the hash of the bytes read and its root: plugins', a package's listing chord.plugins, an invalid one (Astra 3, round 5)", async () => {
+		const root = await realpath(await tempRoot());
+		const plugin = await writePlugin(root, "p", "@test/p", { "web.ts": "" });
+		await writeFiles(join(root, "broken"), { "package.json": "{ not json" });
+		const pack = join(root, "pack");
+		await writePlugin(pack, "one", "@test/one", { "web.ts": "" });
+		await writeFiles(pack, { "package.json": JSON.stringify({ name: "@test/pack", chord: { plugins: ["one"] } }) });
+		const { manifests } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const read = (dir: string) => [
+			join(dir, "package.json"),
+			{ hash: contentHash(readFileSync(join(dir, "package.json"))), root },
+		];
+		expect([...manifests].sort(([a], [b]) => (a < b ? -1 : 1))).toEqual(
+			[join(root, "broken"), pack, join(pack, "one"), plugin].map(read).sort(([a], [b]) => (a! < b! ? -1 : 1)),
+		);
 	});
 
 	it("reports a directory without package.json, with an invalid one, an invalid name or two files of a kind", async () => {

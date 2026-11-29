@@ -4,8 +4,9 @@
 // plugin files are encoded once and shared by the sets kept); an apply after an edit of a file the page's base read
 // (this side answers the files, `restartNeeded`); the server's heap after a GC and `arrayBuffers` after 1, 10 and 50
 // plugin edits; an apply with nothing changed while 1,000 and 3,000 base files are recorded (this side's sweep reads
-// and hashes each, and `changedBase` alone sweeps them); the heap the watcher keeps per file a build used (10,000
-// files, and after the facet is forgotten); and the scan of a Node entry's static graph (`nodeBaseInputs` of example
+// and hashes each, and `changedBase` alone sweeps them); an apply with nothing changed while a plugin's 10 MiB asset is
+// tracked, and the longest event-loop turn during it (this side hashes in 64 KiB steps); the heap the watcher keeps per
+// file a build used (10,000 files, and after the facet is forgotten); and the scan of a Node entry's static graph (`nodeBaseInputs` of example
 // 53's start script, the app kit's record of the server's own code, once per start): its time and the server's
 // resident memory after one scan and after five (this side scans in the base child, killable at the close; the other
 // in the server's process). The page base is example 56's page entry (React, react-dom, Chord's page), kept by using
@@ -17,6 +18,7 @@
 // which runs both sides alternately, `--rounds` processes each, and prints medians (the first of each process apart,
 // as cold).
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,6 +50,8 @@ type Side = {
 	}[];
 	/** The heap after a GC the watcher keeps per file of a facet's build of `HELD` files, and once it is forgotten. */
 	readonly held: { readonly perFile: number; readonly afterForget: number };
+	/** No-op applies with a plugin whose build read a large asset: their times and the longest event-loop turn in each. */
+	readonly asset: { readonly apply: readonly number[]; readonly turn: readonly number[] };
 	readonly scan: {
 		readonly cold: number;
 		readonly warm: readonly number[];
@@ -66,6 +70,7 @@ const NOOPS = 50;
 const SCANS = 5;
 const SWEPT = [1_000, 3_000];
 const SWEEPS = 20;
+const ASSET_BYTES = 10 * 2 ** 20;
 const HELD = 10_000;
 const PAGE = fileURLToPath(new URL("../examples/56-web/web/main.ts", import.meta.url));
 const START = fileURLToPath(new URL("../examples/53-app/start.ts", import.meta.url));
@@ -161,6 +166,7 @@ async function measure(): Promise<Side> {
 	const sweeps = [];
 	for (const files of SWEPT) sweeps.push(await sweep(files, restartNeeded));
 	const held = await hold();
+	const asset = await largeAsset();
 	return {
 		restartNeeded,
 		noop,
@@ -169,6 +175,7 @@ async function measure(): Promise<Side> {
 		memory,
 		sweeps,
 		held,
+		asset,
 		scan,
 	};
 }
@@ -191,10 +198,16 @@ async function hold(): Promise<Side["held"]> {
 		}
 		return process.memoryUsage().heapUsed;
 	};
-	const inputs = Array.from({ length: HELD }, (_, index) => ({
-		file: `/home/user/app/plugins/p/src/module-${index}.ts`,
-		hash: contentHash(new TextEncoder().encode(String(index))),
-	}));
+	// Flat strings, as a build's inputs arrive (esbuild's metafile is JSON): a template literal's result is a string made
+	// of parts, flattened (and grown) by the first search in it, which would be counted as the watcher's.
+	const inputs: { file: string; hash: string }[] = JSON.parse(
+		JSON.stringify(
+			Array.from({ length: HELD }, (_, index) => ({
+				file: `/home/user/app/plugins/p/src/module-${index}.ts`,
+				hash: contentHash(new TextEncoder().encode(String(index))),
+			})),
+		),
+	);
 	const built: BuiltFacet = {
 		kind: "script",
 		plugin: "@bench/p",
@@ -208,7 +221,7 @@ async function hold(): Promise<Side["held"]> {
 	const before = await settled();
 	watcher.built(built, watcher.building());
 	const kept = await settled();
-	watcher.know({ plugins: [], problems: [] }, watcher.discoverySnapshot());
+	watcher.know({ plugins: [], problems: [], manifests: new Map() }, watcher.discoverySnapshot());
 	const forgotten = await settled();
 	watcher.close();
 	// Alive until here.
@@ -251,6 +264,52 @@ async function sweep(count: number, restartNeeded: boolean): Promise<Side["sweep
 	plugins.close();
 	await rm(dir, { recursive: true, force: true });
 	return { files: count, apply, changedBase };
+}
+
+/**
+ * No-op applies (`SWEEPS`) on a component with one web plugin whose build read an asset of `ASSET_BYTES` (a WebAssembly
+ * file, kept as a file): what a large tracked file costs an apply (this side reads and hashes it), and the longest
+ * event-loop turn during each (a setImmediate chain's longest gap: this side hashes in steps, never the whole file in
+ * one turn).
+ */
+async function largeAsset(): Promise<Side["asset"]> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "chord-bench-asset-")));
+	const plugin = join(dir, "plugins", "p");
+	await mkdir(plugin, { recursive: true });
+	await writeFile(join(plugin, "package.json"), JSON.stringify({ name: "@bench/p", type: "module" }));
+	await writeFile(join(plugin, "big.wasm"), randomBytes(ASSET_BYTES));
+	await writeFile(
+		join(plugin, "web.ts"),
+		'import big from "./big.wasm";\nexport default { setup() { globalThis.big = big; } };\n',
+	);
+	const plugins = createPlugins(
+		{ roots: [join(dir, "plugins")], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+		context,
+	);
+	const built = (await plugins.scripts("web", context))[0]!.built;
+	if (built.kind !== "script") throw new Error(`the asset plugin did not build: ${built.errors.join("; ")}`);
+	const apply: number[] = [];
+	const turn: number[] = [];
+	for (let index = 0; index < SWEEPS; index++) {
+		let last = performance.now();
+		let longest = 0;
+		let running = true;
+		const tick = () => {
+			const now = performance.now();
+			longest = Math.max(longest, now - last);
+			last = now;
+			if (running) setImmediate(tick);
+		};
+		setImmediate(tick);
+		const at = performance.now();
+		await plugins.apply([], context);
+		apply.push(performance.now() - at);
+		running = false;
+		turn.push(longest);
+	}
+	plugins.close();
+	await rm(dir, { recursive: true, force: true });
+	return { apply, turn };
 }
 
 /**
@@ -372,6 +431,12 @@ function compareSides(other: string, rounds: number): void {
 		row(`apply, nothing changed, ${files} base files recorded`, (side) => warm(side.sweeps[index]!.apply), ms);
 		row(`changedBase alone, ${files} base files (A only)`, (side) => warm(side.sweeps[index]!.changedBase), ms);
 	}
+	row(
+		`apply, nothing changed, a plugin's ${ASSET_BYTES / 2 ** 20} MiB asset tracked`,
+		(side) => warm(side.asset.apply),
+		ms,
+	);
+	row("longest event-loop turn during that apply, median", (side) => warm(side.asset.turn), ms);
 	row(`heap kept per file of a facet's build (${HELD} files)`, (side) => side.held.perFile, bytes);
 	row("heap kept per file once the facet is forgotten", (side) => side.held.afterForget, bytes);
 	row("files the scan records", (side) => side.scan.files, count);

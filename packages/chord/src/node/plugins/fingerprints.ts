@@ -1,13 +1,13 @@
 // What the watcher's readers read of the paths it tracks (decision "A base change answers restart needed", D136, D154,
-// D172): for a file, each reader's hash of the bytes it got (a facet's build, a discovery's `package.json`), the
-// reader's own baseline until it reads again; for a directory, its entries (a link entry with its own inode) and its
-// own inode. No timestamps: an apply reads every tracked file and compares its bytes with each reader's hash, and lists
-// every tracked directory and compares its entries with the remembered ones. A file is tracked while a reader holds
-// it and forgotten with its last reader; a directory while held: the map is bounded by what is watched.
+// D172, D179): for a file, each reader's hash of the bytes it got (a facet's build, a discovery's `package.json`), the
+// reader's own baseline until it reads again; for a directory, what was last seen of it: missing, not listed yet (no
+// descriptor to list it), or listed (its identity and its entries, a link entry with its own inode). No timestamps: an
+// apply reads every tracked file and compares its bytes with each reader's hash, and lists every tracked directory and
+// compares what it finds with what was seen. A file is tracked while a reader holds it and forgotten with its last
+// reader; a directory while held: the map is bounded by what is watched.
 
-import type { Dirent } from "node:fs";
 import { awaitWithContext, type Context } from "../../context/index.ts";
-import { type ContentRead, type ContentReads, entriesOf, type Listing } from "./content-reads.ts";
+import type { ContentRead, ContentReads, Listing } from "./content-reads.ts";
 
 /** A tracked file's readers' hashes, and what a look's read of it gave (`unknown`: no descriptor). */
 export type FileLook = {
@@ -16,20 +16,40 @@ export type FileLook = {
 	readonly read: ContentRead;
 };
 
-/** What a look found: every tracked file read, and each directory whose entries changed or that was replaced. */
+/** A listing that found the directory. */
+export type Listed = Extract<Listing, { readonly kind: "listed" }>;
+
+/** What was last seen of a tracked directory. */
+export type DirectoryState = { readonly kind: "missing" } | { readonly kind: "unlisted" } | Listed;
+
+/** What a directory not there is seen as. */
+export const MISSING: DirectoryState = { kind: "missing" };
+
+/** What a directory its listing found no descriptor for is seen as: listed by the next look, its entries all new. */
+export const UNLISTED: DirectoryState = { kind: "unlisted" };
+
+/**
+ * How a tracked directory changed since it was last seen: entries that came, went or are another link now (`names`;
+ * `listing` what was found); gone (it was there or not listed yet); or there with entries all new to the watcher
+ * (`listing`): missing before, not listed before, or another directory now (`replaced`: what was seen beneath the old one
+ * is stale).
+ */
+export type DirectoryChange =
+	| { readonly kind: "entries"; readonly path: string; readonly names: readonly string[]; readonly listing: Listed }
+	| { readonly kind: "went"; readonly path: string }
+	| { readonly kind: "new"; readonly path: string; readonly listing: Listed; readonly replaced: boolean };
+
+/** What a look found: every tracked file read, and each directory that changed. */
 export type Look = {
 	/** Every tracked file it read, with its readers' hashes. */
 	readonly files: readonly FileLook[];
 	/** The tracked files read elsewhere (`look`'s `elsewhere`), with their readers' hashes. */
 	readonly elsewhere: ReadonlyMap<string, readonly (string | undefined)[]>;
-	/** The directories whose entries came, went or are another link now. */
-	readonly directories: readonly { readonly path: string; readonly entries: readonly string[] }[];
-	/** The directories gone or another one now (another inode). */
-	readonly replaced: readonly string[];
+	readonly directories: readonly DirectoryChange[];
 	/** The directories that could not be listed for want of descriptors (left as they were), and the error. */
 	readonly unlisted: readonly string[];
 	readonly error: unknown;
-	/** Makes the listings this look saw the remembered ones (after their changes were marked). */
+	/** Makes what this look saw of the directories what was last seen (after their changes were marked). */
 	commit(): void;
 };
 
@@ -44,8 +64,8 @@ type FileEntry = {
 	readers: Map<string, string | undefined> | undefined;
 };
 
-/** A tracked directory: its own inode (-1 while it is missing), its entries, its holds. */
-type DirectoryEntry = { readonly kind: "directory"; holds: number; ino: number; entries: Map<string, number> };
+/** A tracked directory: what was last seen of it, its holds. */
+type DirectoryEntry = { readonly kind: "directory"; holds: number; seen: DirectoryState };
 
 /** The readers of the tracked paths, and the listings of the tracked directories. */
 export class Fingerprints {
@@ -96,18 +116,15 @@ export class Fingerprints {
 		entry.readers = undefined;
 	}
 
-	/**
-	 * Holds the directory at `path` (once more if held); when first held, `listed` is its listing as read now (with its
-	 * inode), or none for a directory missing now (seen when it comes).
-	 */
-	holdDirectory(path: string, listed?: { readonly ino: number; readonly read: readonly Dirent[] }): void {
+	/** Holds the directory at `path` (once more if held) with `seen`, what was just seen of it. */
+	holdDirectory(path: string, seen: DirectoryState): void {
 		const entry = this.#entries.get(path);
-		if (entry?.kind === "directory") {
-			entry.holds++;
+		if (entry?.kind !== "directory") {
+			this.#entries.set(path, { kind: "directory", holds: 1, seen });
 			return;
 		}
-		const entries = listed === undefined ? new Map<string, number>() : entriesOf(path, listed.read);
-		this.#entries.set(path, { kind: "directory", holds: 1, ino: listed?.ino ?? -1, entries });
+		entry.holds++;
+		entry.seen = seen;
 	}
 
 	/** Lets go of one hold of the directory at `path`; forgotten with its last. */
@@ -124,9 +141,9 @@ export class Fingerprints {
 	/**
 	 * Reads every tracked file (but those `elsewhere` reads: their readers' hashes are given back) and lists every
 	 * tracked directory through `reads` (at most a few at once), and tells what it found: each file with its readers'
-	 * hashes (the taker compares), each directory whose entries changed, each one replaced, each one it could not list.
-	 * The listings become the remembered ones only through `commit`. Rejects at `context`'s abort, reads still waiting
-	 * dropped.
+	 * hashes (the taker compares), each directory that changed (`DirectoryChange`), each one it could not list. What it
+	 * saw of the directories becomes what was last seen only through `commit`. Rejects at `context`'s abort, reads still
+	 * waiting dropped.
 	 */
 	async look(reads: ContentReads, elsewhere: (path: string) => boolean, context: Context): Promise<Look> {
 		const others = new Map<string, readonly (string | undefined)[]>();
@@ -146,10 +163,9 @@ export class Fingerprints {
 		// A read that ended with the context answers nothing: the look is rejected as a whole.
 		context.abortSignal?.throwIfAborted();
 		const files: FileLook[] = [];
-		const directories: { path: string; entries: readonly string[] }[] = [];
-		const replaced: string[] = [];
+		const directories: DirectoryChange[] = [];
 		const unlisted: string[] = [];
-		const listed = new Map<DirectoryEntry, Extract<Listing, { readonly kind: "listed" }> | undefined>();
+		const seen = new Map<DirectoryEntry, DirectoryState>();
 		let error: unknown;
 		for (const [index, [path, entry]] of tracked.entries()) {
 			// Defined: a read answers nothing only once the context ended, which rejected above.
@@ -164,23 +180,30 @@ export class Fingerprints {
 				error = listing.error;
 				continue;
 			}
-			listed.set(entry, listing.kind === "listed" ? listing : undefined);
-			if (listing.kind === "gone" ? entry.ino !== -1 : listing.ino !== entry.ino) replaced.push(path);
-			else if (listing.kind === "listed") {
-				const changed = changedEntries(entry.entries, listing.entries);
-				if (changed.length > 0) directories.push({ path, entries: changed });
-			}
+			const change = changeOf(path, entry.seen, listing);
+			if (change !== undefined) directories.push(change);
+			seen.set(entry, listing.kind === "gone" ? MISSING : listing);
 		}
-		return { files, elsewhere: others, directories, replaced, unlisted, error, commit: () => this.#commit(listed) };
+		return { files, elsewhere: others, directories, unlisted, error, commit: () => this.#commit(seen) };
 	}
 
-	/** Makes the listings a look saw the remembered ones, for the directories still tracked. */
-	#commit(listed: ReadonlyMap<DirectoryEntry, Extract<Listing, { readonly kind: "listed" }> | undefined>): void {
-		for (const [entry, listing] of listed) {
-			entry.ino = listing?.ino ?? -1;
-			entry.entries = listing?.entries ?? new Map<string, number>();
-		}
+	/** Makes what a look saw of the directories what was last seen. */
+	#commit(seen: ReadonlyMap<DirectoryEntry, DirectoryState>): void {
+		for (const [entry, state] of seen) entry.seen = state;
 	}
+}
+
+/** How the directory at `path`, last seen as `before`, changed by `now`; `undefined` when it did not. */
+function changeOf(
+	path: string,
+	before: DirectoryState,
+	now: Listed | { readonly kind: "gone" },
+): DirectoryChange | undefined {
+	if (now.kind === "gone") return before.kind === "missing" ? undefined : { kind: "went", path };
+	if (before.kind !== "listed") return { kind: "new", path, listing: now, replaced: false };
+	if (before.identity !== now.identity) return { kind: "new", path, listing: now, replaced: true };
+	const names = changedEntries(before.entries, now.entries);
+	return names.length === 0 ? undefined : { kind: "entries", path, names, listing: now };
 }
 
 /** Every reader's hash of a file entry. */
