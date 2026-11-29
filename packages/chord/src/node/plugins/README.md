@@ -63,15 +63,15 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   `@earendil-works/chord/plugins`, `chord.external` packages and Node builtins (Node builds; a browser build refuses
   both). Browser builds collect CSS into one stylesheet (`css`; a `*.module.css` file scoped to its plugin and file: its
   classes renamed `chord_<hash>_<file>_<class>`, its import esbuild's mapping, `composes` and escaped names included,
-  `css-modules.ts`; a stylesheet's `url()` is an asset, an `@import`ed file plain CSS) and assets (`import url from
-  "./icon.svg?url"`, `.wasm`) into content-hashed files (`assets`) under `publicPath`. Refused, with the file and line:
-  `import.meta`, `__dirname`, `__filename` (each use, found through the script's source map), a literal dynamic
-  `import("x")` and top-level `await` (pointing to `pluginFile`; a computed `import(x)` cannot be seen at build: it runs
-  through the facet's `require`, which names the facet when it does not answer), a relative path out of the plugin (base
-  code is a host package), a package outside its `dependencies`. The result is plain data: `{ kind: "script", source,
-  digest, inputs, copied, css?, assets }` (a wrapped CommonJS script, minified, with an inline source map of positions
-  only, relative to the plugin, so the digest is the same on every checkout; `inputs` hashed as esbuild read them) or `{
-  kind: "failed", errors }`, never a throw.
+  `css-modules.ts`; a stylesheet's `url()` is an asset, an `@import`ed file plain CSS) and assets
+  (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files (`assets`) under `publicPath`. Refused, with
+  the file and line: `import.meta`, `__dirname`, `__filename` (each use, found through the script's source map), a
+  literal dynamic `import("x")` and top-level `await` (pointing to `pluginFile`; a computed `import(x)` cannot be seen
+  at build: it runs through the facet's `require`, which names the facet when it does not answer), a relative path out
+  of the plugin (base code is a host package), a package outside its `dependencies`. The result is plain data:
+  `{ kind: "script", source, digest, inputs, copied, css?, assets }` (a wrapped CommonJS script, minified, with an
+  inline source map of positions only, relative to the plugin, so the digest is the same on every checkout; `inputs`
+  hashed as esbuild read them) or `{ kind: "failed", errors }`, never a throw.
 - `evaluateFacet(built, { hostPackages, plugin })`: `vm.Script` in this context under a stable filename per (plugin,
   kind, digest), the default export checked to be a facet. Its `require` answers the host packages (a CommonJS
   package's exports as they are, an ESM namespace wrapped once with `__esModule` so default and named imports both
@@ -97,14 +97,14 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   `-` (git and npm get positional arguments after `--`), an invalid npm name, an existing directory (no updating in
   place), a package with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
   it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
-- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)`
-  (`testing.ts`): the plugin (a directory, or a single-file plugin's file; in a checkout of several, its root is the
-  checkout's parent) built as production builds it (`kinds` by default `kind` and every kind its root's file names name,
-  test and declaration files aside; `api` required when `modules` hold versioned API modules) and evaluated with
-  `modules`, loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no
-  provider after the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its
-  entries). `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal
-  })` runs as any principal, `t.errors` holds what the host reported, `t.close(ctx)`.
+- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
+  plugin (a directory, or a single-file plugin's file; in a checkout of several, its root is the checkout's parent)
+  built as production builds it (`kinds` by default `kind` and every kind its root's file names name, test and
+  declaration files aside; `api` required when `modules` hold versioned API modules) and evaluated with `modules`,
+  loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
+  the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
+  `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
+  any principal, `t.errors` holds what the host reported, `t.close(ctx)`.
 - `createPluginRuntime()` (`runtime.ts`, slice 10 D11): loads and reloads hosts with shipped scripts, never builds.
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
@@ -124,18 +124,18 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
   - `load(host, { kind, core, modules }, ctx)`: `kind`'s current set loaded with the runtime.
-- `build(names, ctx)`: discovers again when the plugin set or a plugin's `package.json` changed, or when a named plugin
-    is unknown to discovery or a file discovery found for it is gone (the watcher's events can lag behind the files: a
-    plugin deleted or written just before a build of it is removed or added all the same), builds every facet of `names`
-    and of plugins discovered since: `{ facets, plugins, removed }`, plain data (`plugins`: the built plugins as
-    discovered, by name; a clone reloads the same). After a discovery, the plugins whose last build copied a file of a
-    plugin directory no longer discovered are marked dirty and built too (`PluginWatcher.markReaders`). A plugin whose
+  - `build(names, ctx)`: discovers again when the plugin set or a plugin's `package.json` changed, or when a named
+    plugin is unknown to discovery or a file discovery found for it is gone (the watcher's events can lag behind the
+    files: a plugin deleted or written just before a build of it is removed or added all the same), builds every facet
+    of `names` and of plugins discovered since: `{ facets, plugins, removed }`, plain data (`plugins`: the built plugins
+    as discovered, by name; a clone reloads the same). After a discovery, the plugins whose last build copied a file of
+    a plugin directory no longer discovered are marked dirty and built too (`PluginWatcher.markReaders`). A plugin whose
     build fails keeps its loaded facet and stays dirty until an apply ships a successful build (its first build too);
     `apply` never ships a facet of its build that a newer build replaced meanwhile (the newer one stays current, the
     plugin dirty, with a retry mark if it had none), and builds and their records are retired per facet when discovery
     no longer has it. Only the latest build started of a facet publishes what it used (its cache entry, the watcher's
     record): a late, older one, or one of a plugin discovery forgot meanwhile, only returns its result; one made against
-    a discovery that changed meanwhile is checked against the new one.
+    a discovery that changed meanwhile is checked against the new one for the plugin directories that went.
   - `reload(host, built, ctx)`: applies `built` to the current set of the host's kind (its removed plugins and those
     rebuilt without a facet of the kind leave it, its facets replace theirs; applied and read in one step, so two
     reloads started together each pass their own) and reloads the host with that complete set.

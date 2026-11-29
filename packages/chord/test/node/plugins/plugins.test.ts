@@ -1088,7 +1088,6 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		});
 		const { plugins } = await component(b);
 		const { steps, shipped } = recordingSteps();
-		const shows = (kind: string) => showsOf(plugins, kind);
 		await plugins.scripts("server", context);
 		await writeFile(join(dir, "server.ts"), 'export default "VALUE_NEW_SERVER";');
 		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@b/reader"), { timeout: 5_000 });
@@ -1105,7 +1104,10 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			reads.resume.resolve();
 		}
 		expect(shipped).toEqual([["server"], ["server"]]);
-		expect([shows("server"), shows("worker")]).toEqual(["VALUE_NEW_SERVER", "VALUE_NEW_WORKER"]);
+		expect([showsOf(plugins, "server"), showsOf(plugins, "worker")]).toEqual([
+			"VALUE_NEW_SERVER",
+			"VALUE_NEW_WORKER",
+		]);
 		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
 		await plugins.apply(steps, context);
 		expect(plugins.state.value.dirty).toEqual([]);
@@ -1121,7 +1123,6 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		});
 		const { plugins } = await component(a);
 		const { steps, shipped } = recordingSteps();
-		const shows = (kind: string) => showsOf(plugins, kind);
 		// Both sets exist: a new plugin's scripts reach them only through a rollout.
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
@@ -1143,7 +1144,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(shipped).toEqual([[], []]);
 		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
 		await plugins.apply(steps, context);
-		expect([shows("server"), shows("worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
+		expect([showsOf(plugins, "server"), showsOf(plugins, "worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
@@ -1157,7 +1158,6 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		});
 		const { plugins } = await component(a);
 		const { steps, shipped } = recordingSteps();
-		const shows = (kind: string) => showsOf(plugins, kind);
 		// Both sets exist: a new plugin's scripts reach them only through a rollout.
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
@@ -1186,7 +1186,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(shipped).toEqual([[], []]);
 		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
 		await plugins.apply(steps, context);
-		expect([shows("server"), shows("worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
+		expect([showsOf(plugins, "server"), showsOf(plugins, "worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
