@@ -3,7 +3,7 @@
 // equal value, a loading source, another value, a denial, a failed source) with calls running; what a denial removes
 // and what stays with application code; dependents of a denied object; presence, linger, `parked_long` and
 // `ref.retry()`; declaration errors and the refusal of jobs; over a link (`failed { denied }`, replicas dropped, a
-// joining reference, revocation); and reloads: of an admission's source (equal, changed, denied, parked, removed, a
+// joining reference, revocation, what a regrant releases); and reloads: of an admission's source (equal, changed, denied, parked, removed, a
 // contract bumped with and without `accepts`), of the admitted type itself (rehearsal by fingerprint, an unrehearsed
 // factory's error at its activation, a decision change while its old attempt drains or its successor opens a native).
 
@@ -34,6 +34,7 @@ import { currentVersion } from "../../src/contracts/internal.ts";
 import { broken, ChordError, type MessageData } from "../../src/data/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { type Allowed, Decision } from "../../src/host/admission.ts";
+import { Attempt } from "../../src/host/attempt.ts";
 import { ChordHost } from "../../src/host/host.ts";
 import {
 	type Admit,
@@ -77,6 +78,9 @@ const decisions = instancesOf(Decision, "declare");
 
 /** Every object that started an attempt while this file runs, weakly (`failLive`). */
 const objects = instancesOf(ChordObject, "attempt");
+
+/** Every attempt that activated while this file runs, weakly. */
+const attempts = instancesOf(Attempt, "activate");
 
 /** The label of every object whose first (or retried) attempt started while this file runs: one per new object. */
 const started: string[] = [];
@@ -1745,6 +1749,50 @@ describe("over a link", () => {
 		expect(server.activity.value.references).toBe(0);
 		await expectCollected(...decisions.slice(before));
 		expect(errors).toEqual([]);
+		await client.close(context);
+		await server.close(context);
+	});
+
+	// ERNDL-1289: a guard on the regrant path (another allowed value seals the attempt and admits afresh): what each
+	// sealed attempt had goes once its successor's admission bound, so re-admissions never accumulate.
+	it("a regrant releases the sealed attempt, its decision and its admission's reference: 20 keep one of each", async () => {
+		const { server, client, set } = await overLink();
+		const admitted: WeakRef<object>[] = [];
+		const get = Decision.prototype.get;
+		Decision.prototype.get = function (this: Decision, ...args: Parameters<typeof get>) {
+			const reference = get.apply(this, args);
+			admitted.push(new WeakRef(reference));
+			return reference;
+		} as typeof get;
+		try {
+			await set("read");
+			const first = { attempts: attempts.length, decisions: decisions.length };
+			const doc = client.hold(Doc, { id: "a" }, context);
+			await vi.waitFor(() => expect(role(doc)).toBe("reader"));
+			for (let regrant = 1; regrant <= 20; regrant++) {
+				const mode = regrant % 2 === 1 ? "write" : "read";
+				await set(mode);
+				await vi.waitFor(() => expect(role(doc)).toBe(mode === "write" ? "writer" : "reader"));
+			}
+			await delivered();
+			const made = {
+				attempts: attempts.slice(first.attempts),
+				decisions: decisions.slice(first.decisions),
+				references: admitted.splice(0),
+			};
+			expect([made.attempts.length, made.decisions.length, made.references.length]).toEqual([21, 21, 21]);
+			await expectCollected(
+				...made.attempts.slice(0, -1),
+				...made.decisions.slice(0, -1),
+				...made.references.slice(0, -1),
+			);
+			expect([made.attempts, made.decisions, made.references].map((made) => made.at(-1)!.deref())).not.toContain(
+				undefined,
+			);
+			doc.release();
+		} finally {
+			Decision.prototype.get = get;
+		}
 		await client.close(context);
 		await server.close(context);
 	});
