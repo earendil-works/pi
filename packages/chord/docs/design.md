@@ -1801,10 +1801,18 @@ self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50
 - **When a facade ends** (its seal at a reload, after the drain's open part; its failure; its removal; the end of its
   object), its follows end and its holders are told `gone` for its re-exposed members. A reader that read through it
   retires its read, as a direct reader's read retires with its provider: a live query or count ends its subscription
-  and keeps its last value (no failure call), a list closes its windows' queries and keeps its rows, so a `more` asked
-  in the gap is the successor's (as one asked while a provider restarts). When the successor is live the readers are
-  told (`instance` through their own reference, `moved` from a restarted inner facade) and read through the new path:
-  a list from its kept end with the requests asked meanwhile. A removed facade's readers keep their rows. The owner
+  and keeps its last value (no failure call), a list lets go of its windows (their queries, rows and decoding: a run
+  computed before adopts into nothing) and keeps its rows, its kept end and its requests, so a `more` asked in the gap
+  is the successor's (as one asked while a provider restarts). When the successor is live the readers are told
+  (`instance` through their own reference, `moved` from a restarted inner facade) and read through the new path: a
+  list from its kept end with the requests asked meanwhile. A removed facade's readers keep their rows.
+- **A gap in the path is no failure** (D125): a reader that reads again (a move, or its arguments changed) while an
+  object on its path is not live yet (loading, or activating with no old attempt serving: `not_ready` from the
+  resolution) keeps its last value and its requests and reads at the next move, which that object's going live tells
+  (it is followed by the link before it: the reader's own reference or a facade's forwarder). So an outer facade live
+  before its middle one, or arguments changed while a facade's successor opens, wait; a direct reader whose arguments
+  change while its provider restarts waits the same way. Arguments the schema refuses, a builder that throws, a failed
+  or ended provider and a contract mismatch still fail the reader. The owner
   tells no `gone`: its reads retire with its attempt, for direct and facade readers alike. **Restart cost:** a facade's
   restart costs its readers what a provider's restart costs a direct reader: each live query or count it alone held
   runs again on the successor (a read a direct reader keeps open is taken at once), each list reopens through its

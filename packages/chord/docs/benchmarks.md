@@ -1771,8 +1771,9 @@ The head's bench with the restart (`query-facade.ts <via> 1000 21`; the facades 
 
 - **A facade's restart costs its readers what a provider's restart costs direct readers:** one run per reader read it
   alone held (1,000 here, each reader its own arguments), in about the same time; per change afterwards the same.
-- **Nothing of the old path is kept:** the heap per reader after the restart is the same in the three modes; the
-  0.6 KiB over the heap before it is constant, not per reader (0.34 KiB per reader at 2,000 readers, 1.8 at 500, in a
-  probe outside the bench): what the reload itself leaves (compiled code, the reload's records).
+- **Nothing of the old path is kept:** the heap per reader after the restart is the same in the three modes. What it
+  adds over the heap before the restart is a total of about 0.6 to 0.9 MiB whatever the reader count (about 0.65 MiB
+  here at 1,000 readers; 0.9 MiB at 500 and 0.66 MiB at 2,000 in a probe outside the bench): what the reload itself leaves
+  (compiled code, the reload's records), not something per reader.
 - The direct per-read spread (89 to 110 µs) is again the measure's noise: facade and chain do that work and more.
 

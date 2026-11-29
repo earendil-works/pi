@@ -4148,8 +4148,16 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   readers. Rejected: pausing instead of unsubscribing (a removed facade's readers would keep the owner's reads running
   for nobody); per-adoption checks of the path's seal tokens (same, and `more` would need them); follower sets per
   member (a map per reference); skipping a move whose ultimate declaration did not change (it erases a real facade
-  rebind). Rejected earlier: a chained follow per reader (a closure per reader kept in the facade's reference). A list
-  through a facade keeps its end by the facade's path (provider, member, name). Bench
+  rebind). Rejected earlier: a chained follow per reader (a closure per reader kept in the facade's reference).
+  **Review round 2 (Astra; D125):** a retired list lets go of its windows (a store run computed before a facade's
+  removal adopted into a closed window and published; the old store's query stayed reachable) and keeps a retired
+  state, its end and its requests apart from them; an attempt abandoned before its member check follows nothing (an
+  immediate hold and release installed a follower nothing removed). And a gap in the path is no failure: a reader
+  reading again while an object on its path is not live yet (`not_ready` from the resolution) keeps its value and
+  requests and reads at the next move, which that object's going live tells; refused arguments, a throwing builder, a
+  failed provider and a mismatch still fail. Rejected: checking the whole path's liveness before resolving (duplicates
+  the resolution and races it); a gap flag cleared by the next notice (an outer facade's `instance` clears it while the
+  middle is still loading). A list through a facade keeps its end by the facade's path (provider, member, name). Bench
   `test/bench/query-facade.ts` (`benchmarks.md`, "A facade over named queries").
 
 ## Still valid from `target-design.md`
