@@ -4168,7 +4168,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   its timestamp logic (the racy window's bounds, a stamp taken at registration but read at the build's start, stamps
   committed before their marks, a revert never cleared, unverified entries committed); each fix added state. Taken:
   (C) (D172): correct by construction and less code; an apply is a person's action that already builds (3 to 100 ms
-  per plugin), and its cost is stated (the page's 251 base files and 20 plugins about 8 ms, 3,000 files about 70 ms;
+  per plugin), and its cost is stated (the page's 251 base files and 20 plugins about 9 ms, 3,000 files about 73 ms;
   `benchmarks.md`). Reversible to (B) should that cost matter. What is tracked: each file a build used (with each
   reader's hash: every facet that read it; a discovery's `package.json` with the hash of the bytes discovery parsed),
   the recorded base files (each record's hash), and the directories of the watched trees with their entries (a link
@@ -4195,6 +4195,25 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   watches); a tree's own directory stays tracked while missing. The close ends a sweep, an apply closed before its
   rollout runs no step, a build ending after the close registers nothing, everything tracked goes and a closed
   watcher answers what it knew without reading.
+  **What a sweep tracks** (main session, D179, from review round 5): the read-all sweep was right for the files it
+  tracked; the gaps were in which paths it tracked. (1) A directory new to the watcher was listed synchronously twice:
+  once to find its files to compare, once to track it, so a file saved between the two was in its listing and never
+  compared, and a listing that failed left it untracked under a committed parent. Options: (a) observe, then commit:
+  the sweep lists every directory new to it through the limiter in the same sweep, recursively, compares the files
+  those listings show, and tracks each directory with that listing together with the marks; one it finds no
+  descriptor for is tracked "unlisted" (a directory state beside missing and listed), reported in the sweep's one
+  report and listed by the next sweep; (b) track new directories unlisted and let the next sweep list them. Taken: (a);
+  (b) would leave a save completed before the apply unanswered by it. The start and the event path keep their
+  synchronous walk (best effort; the sweep is the contract), a listing failure there tracking the directory unlisted.
+  (2) Discovery reads `package.json` files it does not return as plugins (a package's `chord.plugins`, an invalid one);
+  their changes went unseen. Taken: `Discovery.manifests`, every `package.json` read with the hash of the bytes read and
+  its root (replacing `Plugin.manifest`), all held as the manifest reader; a change asks for discovery again. With
+  them: every sweep compares the additions too (one removed again is no longer new); nothing under `node_modules` or
+  `.git` is tracked or read, by path (a plugin linked into `node_modules`, base paths given there) as well as by root;
+  a discovery ending after the close holds nothing; a source file in a base directory a plugin reads is read once, by
+  its comparison; a directory's identity is its inode and birth time (an inode reused at once by a directory made again
+  is another directory); files are hashed in 64 KiB steps, so a large asset never holds the event loop for its whole
+  hash.
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view

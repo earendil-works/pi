@@ -3000,37 +3000,45 @@ Order: the server, then every running worker by the same rules, then the clients
   entry, nothing written or run), is gone, or is a source file new in a base directory (one the start's inventory
   lacks, whatever a base bundle's record names); compared once when its watch starts and at each event (reads of one
   path in order, the latest deciding), so a rewrite with the same bytes or a change and its revert leave no mark.
-  **Every save before an apply counts** (D136, D154, D172): events are not relied on alone (one may not be delivered
-  yet when the apply starts, a watch may have failed, an event may be lost), and no timestamp is trusted either. The
-  watcher keeps what each reader read of every file it tracks: each file a build used (with each reader's hash: every
-  facet that read it, a discovery's `package.json` with the hash of the bytes discovery parsed; a reader's hash goes
-  with that reader, a file with its last), the recorded base files (each record's hash), and each directory of its
-  trees with its entries (a link entry with its own inode) and its own inode (a tree's own directory stays tracked
-  while it is missing, so it is seen coming back; each listed once when it starts being tracked). Files under
-  `node_modules` are never tracked (a build records no package file, a base record drops them) and `node_modules` and
-  `.git` are never listed: a dependency changes by an install. An installed root's plugins are never tracked (D26), as
-  they are never watched. An apply (`Plugins.apply`) first reads and hashes every tracked file and lists every tracked
-  directory (about 23 µs per file: an apply over the page's 251 base files and 20 plugins about 8 ms, 3,000 files about
-  70 ms; about 100 B kept per tracked file of a build; `benchmarks.md`), one
-  read per path, and marks what changed as its event would have: a directory's entries that came, went or are another
-  link, a directory replaced, a file whose bytes are not the ones one of its readers got (a same-bytes save rebuilds
-  nothing; a reader still on older bytes is rebuilt whatever another reader read since, also one whose file was saved
-  during its build after the build read it). A recorded base file's read is its comparison, both ways: a revert
-  clears its mark. A listing becomes the remembered one only after its changes were marked: an aborted or closed sweep
-  marks nothing and consumes nothing, and a query beside a sweep that has not marked yet sees the change too. Reads go
-  through one limiter per watcher, at most 8 open at once (reads run on libuv's threadpool, 4 threads by default: more
-  in flight adds no throughput while each holds a descriptor; every path is still read, 8 at a time; a read still
-  waiting when the apply's context or the watcher ends is dropped), each opened without blocking and checked to be a
-  regular file on its descriptor (a pipe put where a file was differs, also one whose read ends at once). A read that
-  finds nothing there or something that cannot be what ran differs; one that finds no descriptor (the process is out
-  of them elsewhere) is no answer: the path keeps its marks, is read again at the next sweep (a new base file too) or
-  event, and every such path of a sweep is reported in one report (`PluginsError` `compare_failed`).
+  **Every save before an apply counts** (D136, D154, D172, D179): events are not relied on alone (one may not be
+  delivered yet when the apply starts, a watch may have failed, an event may be lost), and no timestamp is trusted
+  either. The watcher keeps what each reader read of every file it tracks: each file a build used (each reader's hash:
+  every facet that read it; a reader's hash goes with that reader, a file with its last), every `package.json`
+  discovery read (plugins', packages' listing `chord.plugins`, invalid ones: the hash of the bytes it read; a change
+  asks for discovery again), the recorded base files (each record's hash), and what it last saw of each directory of
+  its trees: missing, not listed yet (no descriptor to list it), or listed (its identity, inode and birth time, and its
+  entries, a link entry with its own inode); a tree's own directory stays tracked while it is missing, so it is seen
+  coming back. Nothing under `node_modules` or `.git` is tracked, listed or read: a build's files there (a plugin linked
+  into `node_modules`), base paths given there, and those directories in a tree; a dependency changes by an install. An
+  installed root's plugins and their manifests are never tracked (D26), as they are never watched. An apply
+  (`Plugins.apply`) first reads and hashes every tracked file (in 64 KiB steps, so the event loop turns between steps
+  of a large file) and lists every tracked directory, one read per path (about 24 µs per file: an apply over the page's 251 base files and 20 plugins about 9 ms, 3,000 files about
+  73 ms; a large file about 0.7 ms per MiB, its longest event-loop turn about 0.06 ms; about 100 B kept per tracked file
+  of a build; `benchmarks.md`), and marks what
+  changed as its event would have: a directory's entries that came, went or are another link, a directory gone or
+  replaced, a file whose bytes are not the ones one of its readers got (a same-bytes save rebuilds nothing; a reader
+  still on older bytes is rebuilt whatever another reader read since, also one whose file was saved during its build
+  after the build read it). A base file's read is its comparison, both ways (a revert clears its mark), also for a file
+  a plugin reads; every known base file is compared, an addition too (removed again, it is no longer new). A directory
+  new to the watcher (appeared, replaced, or found in a listing) is listed in the same sweep through the same limiter,
+  recursively, and tracked with that listing, the one that named its files to compare: a file saved there after it is
+  new to the next sweep. What a sweep saw becomes what was last seen only after its changes were marked: an aborted or
+  closed sweep marks, tracks and consumes nothing, and a query beside a sweep that has not marked yet sees the change
+  too. Reads go through one limiter per watcher, at most 8 open at once (reads run on libuv's threadpool, 4 threads by
+  default: more in flight adds no throughput while each holds a descriptor; every path is still read, 8 at a time; a
+  read still waiting when the apply's context or the watcher ends is dropped, one under way stops at its next step),
+  each opened without blocking and checked to be a regular file on its descriptor (a pipe put where a file was differs,
+  also one whose read ends at once). A read that finds nothing there or something that cannot be what ran differs; one
+  that finds no descriptor (the process is out of them elsewhere) is no answer: the path keeps its marks, is read again
+  at the next sweep (a new base file too) or event; a directory new to the watcher that could not be listed is tracked
+  unlisted and listed by the next sweep (never taken for an empty one); every such path of a sweep is reported in one
+  report (`PluginsError` `compare_failed`).
   `changedBase(context)` sweeps the base paths, waits for the comparisons it and the events started (bounded by its
   context and the close) and names the files: what an app answers as "restart needed" (decision "A base change
   answers restart needed": no base is rebuilt or restarted live, any base change is applied by a restart); an apply
   answers them too (`restartNeeded`, after its own sweep); a closed watcher answers what it knew, reading nothing. The
-  close ends a sweep under way, and an apply closed before its rollout runs no step; a build ending after the close
-  leaves nothing tracked. A file a base read and a plugin uses marks both (an API re-exporting plugin files). Every
+  close ends a sweep under way, and an apply closed before its rollout runs no step; a build or a discovery ending
+  after the close leaves nothing tracked. A file a base read and a plugin uses marks both (an API re-exporting plugin files). Every
   comparison reads without blocking: a pipe put where a file was never holds it (it differs). One exception, latched:
   a file of the server's own code whose timestamps show an edit after the process started is recorded as differing
   whatever its bytes, since Node may have loaded other bytes than the scan read; it marks `base` until the next

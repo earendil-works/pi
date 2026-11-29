@@ -181,26 +181,30 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   compares its files. Each plugin mark records the generation of its latest change (generations only increase): a change
   during a build keeps the mark, however late an older rollout ends. A watcher that cannot watch reports `watch_failed`
   once; its watches stop, its sweeps go on.
-- **The sweep** (`fingerprints.ts`, `content-reads.ts`; D136, D154, D172): events alone would miss a save whose event
-  is not delivered when an apply starts (or never is), and no timestamp is trusted. The watcher keeps what each reader
-  read of every file it tracks: each file a facet's last build used and each plugin's `package.json` (each reader's
-  hash: every facet that read it, the discovery's hash of the bytes it parsed), the recorded base files (each
-  record's hash), and each directory of its trees (its inode and entries, a link entry with its own inode; listed once
-  when it starts being tracked; a tree's own directory kept while missing). A reader's hash goes with that reader, a
-  file with its last; nothing under `node_modules` is tracked or listed, nor `.git`; an installed root's plugins are
-  not tracked (D26). `apply` first reads and hashes every tracked file and lists every tracked directory (`sweep`;
-  about 23 µs per file, `docs/benchmarks.md`), one read per path, and marks what changed as its event would have: a
-  directory's entries that came, went or are another link, a directory replaced, a file whose bytes are not what one
-  of its readers got (a same-bytes save rebuilds nothing; a reader on older bytes is rebuilt, also after a save during
-  its build); a recorded base file's read is its comparison (a revert clears). A listing is the remembered one only
-  after its marks (an aborted or closed sweep consumes nothing). Reads go at most 8 at once (libuv's threadpool runs 4:
-  more adds no throughput, only descriptors), a read still waiting when its context or the watcher ends dropped,
-  without blocking, a regular file checked on the descriptor (a pipe there differs); nothing there, or something that
-  cannot be what ran, differs; no descriptor free (the process is out of them) is no answer: read again by the next
-  sweep (a new base file too) and reported, every such path of a sweep in one `compare_failed`. `apply` answers the
-  base files changed after its sweep (`restartNeeded`) and, closed before its rollout, runs no step; `changedBase`
-  sweeps the base paths. The close ends a sweep and a wait for comparisons and lets go of everything tracked (a build
-  ending later registers nothing; a closed watcher answers what it knew).
+- **The sweep** (`fingerprints.ts`, `content-reads.ts`; D136, D154, D172, D179): events alone would miss a save whose
+  event is not delivered when an apply starts (or never is), and no timestamp is trusted. The watcher keeps what each
+  reader read of every file it tracks: each file a facet's last build used (each facet's hash), every `package.json`
+  discovery read (`Discovery.manifests`: plugins', packages' listing `chord.plugins`, invalid ones; a change asks for
+  discovery again), the recorded base files (each record's hash), and what it last saw of each directory of its trees
+  (missing, not listed yet, or listed: its identity, inode and birth time, and its entries, a link entry with its own
+  inode; a tree's own directory kept while missing). A reader's hash goes with that reader, a file with its last;
+  nothing under `node_modules` or `.git` is tracked, listed or read (also a plugin's files linked there, or base paths
+  given there); an installed root's plugins are not tracked (D26). `apply` first reads and hashes every tracked file
+  (in 64 KiB steps) and lists every tracked directory (`sweep`; the cost in `docs/benchmarks.md`), one read per path,
+  and marks what changed as its event would have: a directory's entries that came, went or are another link, a
+  directory gone or replaced, a file whose bytes are not what one of its readers got (a same-bytes save rebuilds
+  nothing; a reader on older bytes is rebuilt, also after a save during its build); a base file's read is its
+  comparison (a revert clears; an addition is rechecked every sweep). A directory new to the watcher is listed in the
+  same sweep through the limiter, recursively, and tracked with that listing (one it could not list is tracked unlisted,
+  reported, and listed by the next sweep). What a sweep saw is what was last seen only after its marks (an aborted or
+  closed sweep consumes nothing). Reads go at most 8 at once (libuv's threadpool runs 4: more adds no throughput, only
+  descriptors), a read still waiting when its context or the watcher ends dropped, without blocking, a regular file
+  checked on the descriptor (a pipe there differs); nothing there, or something that cannot be what ran, differs; no
+  descriptor free (the process is out of them) is no answer: read again by the next sweep (a new base file too) and
+  reported, every such path of a sweep in one `compare_failed`. `apply` answers the base files changed after its
+  sweep (`restartNeeded`) and, closed before its rollout, runs no step; `changedBase` sweeps the base paths. The close
+  ends a sweep and a wait for comparisons and lets go of everything tracked (a build or discovery ending later holds
+  nothing; a closed watcher answers what it knew).
 
 ## Examples
 
