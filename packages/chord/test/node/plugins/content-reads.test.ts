@@ -229,4 +229,41 @@ describe("the limiter", () => {
 		// Only the 8 admitted ones ever opened; each closed again.
 		expect([opens.asked, opens.most, opens.open]).toEqual([8, 8, 0]);
 	});
+
+	it("runs a discovery call with a descriptor of its own: it waits behind 8 reads, and none starts once its context ended (D207)", async () => {
+		const dir = await tempRoot();
+		const files = Array.from({ length: 8 }, (_, index) => join(dir, `f${index}.ts`));
+		for (const file of files) await writeFile(file, "x");
+		Object.assign(opens, { held: true, open: 0, most: 0, asked: 0 });
+		const reads = new ContentReads();
+		const held = files.map((file) => reads.read(file, context));
+		await vi.waitFor(() => expect(opens.asked).toBe(8));
+		const calls: string[] = [];
+		const performed = reads.perform(async () => {
+			calls.push("ran");
+			return 1;
+		}, context);
+		const controller = new AbortController();
+		const dropped = reads.perform(
+			async () => {
+				calls.push("dropped one ran");
+				return 2;
+			},
+			withAbortSignal(controller.signal, context),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(calls).toEqual([]);
+		controller.abort(new Error("closed"));
+		await expect(dropped).rejects.toThrow("closed");
+		release();
+		await Promise.all(held);
+		expect(await performed).toBe(1);
+		expect(calls).toEqual(["ran"]);
+		const ended = new AbortController();
+		ended.abort(new Error("ended"));
+		await expect(
+			reads.perform(async () => calls.push("late"), withAbortSignal(ended.signal, context)),
+		).rejects.toThrow("ended");
+		expect(calls).toEqual(["ran"]);
+	});
 });

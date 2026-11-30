@@ -274,6 +274,20 @@ describe("workers", () => {
 	});
 });
 
+describe("an installed built-in root (D26, D210)", () => {
+	it("never builds an edit of a built-in root the app marks installed: it is listed once, never watched or read", async () => {
+		const { app, root } = await testApp({ plugins: { echo: { "server.ts": ECHO_SERVER } }, rootInstalled: true });
+		const echo = await app.host.get(Echo, {}, context);
+		await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', '"changed"'));
+		const result = await app.applyChanges(context);
+		expect(result.stopped).toBeUndefined();
+		await flushed();
+		expect(echo.text.value).toBe("echo");
+		expect(app.plugins.state.value).toMatchObject({ dirty: [], set: false });
+		await app.close(context);
+	});
+});
+
 describe("applying changes one after another", () => {
 	it("starts a later applyChanges after the earlier one rolled out, so the newest build stays deployed", async () => {
 		const { app, root } = await testApp({ plugins: { echo: { "server.ts": ECHO_SERVER } } });

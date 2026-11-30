@@ -2,14 +2,34 @@
 // directories reported (no or an invalid package.json, an invalid name, two files of one kind), contracts-only plugins,
 // symlinks, required roots, checkouts of several plugins, packages' chord.plugins manifests, single-file plugins.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, type Stats } from "node:fs";
+import type * as FsPromises from "node:fs/promises";
 import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
+import { type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
 import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
+
+/** The calls that find no descriptor (EMFILE), as `"<call> <path>"`. */
+const unavailable = vi.hoisted(() => new Set<string>());
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const actual = await importOriginal<typeof FsPromises>();
+	const failing =
+		<A extends unknown[], T>(call: string, original: (path: string, ...rest: A) => Promise<T>) =>
+		(path: string, ...rest: A): Promise<T> =>
+			unavailable.has(`${call} ${path}`)
+				? Promise.reject(Object.assign(new Error(`EMFILE: ${path}`), { code: "EMFILE" }))
+				: original(path, ...rest);
+	return {
+		...actual,
+		readFile: failing("readFile", actual.readFile as (path: string) => Promise<Buffer>),
+		stat: failing("stat", actual.stat as (path: string) => Promise<Stats>),
+	};
+});
 
 describe("discovery", () => {
 	it("names a plugin by its package.json, lists its facet files by kind, its dependencies, externals and the hash of the package.json bytes it parsed", async () => {
@@ -307,5 +327,52 @@ describe("discovery: single-file plugins (slice 12 §4)", () => {
 			{ path: join(real, "twice.server.js"), error: "two server facets: twice.server.js, twice.server.ts" },
 			{ path: join(real, "notes.server.ts"), error: `plugin "notes" is in ${await realpath(dir)} already` },
 		]);
+	});
+});
+
+describe("a call that finds no descriptor (D207)", () => {
+	it("rejects with Node's error: no missing entry, no invalid manifest", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "p", "@test/p", { "server.ts": "" });
+		for (const call of [`readFile ${join(dir, "package.json")}`, `stat ${dir}`]) {
+			unavailable.add(call);
+			try {
+				await expect(discoverPlugins([root], { kinds: KINDS }, context)).rejects.toMatchObject({ code: "EMFILE" });
+			} finally {
+				unavailable.delete(call);
+			}
+		}
+		expect((await discoverPlugins([root], { kinds: KINDS }, context)).plugins.map(({ name }) => name)).toEqual([
+			"@test/p",
+		]);
+	});
+});
+
+describe("samePlugin", () => {
+	it("tells a plugin that builds otherwise: another root or requiredness, directory, layout or facet files", () => {
+		const plugin: Plugin = {
+			name: "@test/p",
+			dir: "/a/p",
+			root: "/a",
+			required: false,
+			layout: "directory",
+			facets: { server: "/a/p/server.ts", web: "/a/p/web.ts" },
+			dependencies: [],
+			external: [],
+		};
+		expect(samePlugin(plugin, { ...plugin, facets: { web: "/a/p/web.ts", server: "/a/p/server.ts" } })).toBe(true);
+		expect(samePlugin(plugin, { ...plugin, manifest: "other" })).toBe(true);
+		const others: readonly Partial<Plugin>[] = [
+			{ root: "/b" },
+			{ required: true },
+			{ dir: "/b/p" },
+			{ layout: "file" as const },
+			{ facets: { server: "/a/p/server.ts" } },
+			{ facets: { server: "/a/p/server.ts", web: "/a/p/web.tsx" } },
+			{ facets: { server: "/a/p/server.ts", worker: "/a/p/web.ts" } },
+		];
+		for (const other of others) {
+			expect(samePlugin(plugin, { ...plugin, ...other })).toBe(false);
+		}
 	});
 });

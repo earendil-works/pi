@@ -18,7 +18,7 @@ import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { type BuiltFacet, createPlugins, discoverPlugins } from "../../../src/node/plugins/index.ts";
+import { type BuiltFacet, createPlugins, discoverPlugins, type PluginRoot } from "../../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered } from "../../support.ts";
@@ -742,7 +742,7 @@ describe("base code compared with what the running bases read (p3 step 0a)", () 
 
 describe('base changes named for a restart (decision "A base change answers restart needed")', () => {
 	/** A watcher of the base directory `base` (none: no base directory) and the roots `roots`. */
-	function bare(roots: readonly string[] = [], base: readonly string[] = []): PluginWatcher {
+	function bare(roots: readonly PluginRoot[] = [], base: readonly string[] = []): PluginWatcher {
 		return new PluginWatcher(
 			{ roots, base, kinds: KINDS, failed: () => {}, compareFailed: () => {} },
 			new Batch(() => {}, undefined),
@@ -861,12 +861,12 @@ describe('base changes named for a restart (decision "A base change answers rest
 	});
 
 	it.skipIf(process.platform !== "linux")(
-		"never watches a root under node_modules (an installed app's own plugins); another root is watched",
+		"never watches a root marked installed (an app's shipped plugins, D210); another root is watched",
 		async () => {
-			const installed = join(await realpath(await tempRoot()), "node_modules", "app", "plugins");
+			const installed = join(await realpath(await tempRoot()), "shipped", "plugins");
 			await writePlugin(installed, "a", "@test/a", { "worker.ts": "" });
 			const before = inotifyWatches();
-			const watcher = bare([installed]);
+			const watcher = bare([{ path: installed, installed: true }]);
 			expect(inotifyWatches()).toBe(before);
 			watcher.close();
 			const own = await realpath(await tempRoot());
@@ -879,12 +879,16 @@ describe('base changes named for a restart (decision "A base change answers rest
 
 	it("an installed root's plugin linked from outside is built, its target never watched (Astra 8, round 1)", async () => {
 		const dir = await realpath(await tempRoot());
-		const root = join(dir, "node_modules", "installed", "plugins");
+		const root = join(dir, "shipped", "plugins");
 		await mkdir(root, { recursive: true });
 		const external = await writePlugin(dir, "dev-note", "@test/note", { "web.ts": "export default {};" });
 		await symlink(external, join(root, "note"), "dir");
 		const plugins = createPlugins(
-			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			{
+				roots: [{ path: root, installed: true }],
+				kinds: { web: { platform: "browser", hostPackages: [] } },
+				onError: () => {},
+			},
 			context,
 		);
 		try {
@@ -1214,6 +1218,18 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		io.counts.clear();
 		expect(await watcher.changedBase(context)).toEqual([file]);
 		expect([watcher.tracked, io.counts.get(file) ?? 0]).toEqual([0, 0]);
+	});
+
+	it("holds nothing from a discovery it learns after its close: a linked plugin's tree is not watched (Astra 5, round 5)", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", { "web.ts": "" });
+		symlinkSync(dir, join(root, "p"), "dir");
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		const { watcher } = quiet([root], []);
+		const seen = watcher.discoverySnapshot();
+		watcher.close();
+		watcher.know(discovery, seen);
+		expect(watcher.tracked).toBe(0);
 	});
 
 	it("the close ends a query held in its sweep (Astra 5)", async () => {

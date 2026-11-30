@@ -2,7 +2,7 @@
 // plugin and digests stable across two checkout paths, inputs hashed as esbuild read them.
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, realpath, symlink } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
@@ -365,6 +365,16 @@ describe("building a facet: the import table", () => {
 			facet: "server",
 			errors: ['plugin "@test/syntax" has no server facet'],
 		});
+	});
+
+	it("returns a facet file gone since its discovery as a failed result, never a throw (D207: a root's kept listing)", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(root, "gone", "@test/gone", { "worker.ts": "export default {};" });
+		const { plugin } = await discovered(root, "@test/gone");
+		await rm(dir, { recursive: true });
+		expect(errors(await buildFacet(plugin, "worker", NODE, context))).toEqual([
+			`${plugin.facets.worker}: the facet file is gone`,
+		]);
 	});
 });
 
