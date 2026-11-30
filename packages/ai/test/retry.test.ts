@@ -264,7 +264,17 @@ describe("provider retry classification", () => {
 		expect(isRetryableAssistantError(fauxAssistantMessage("", { stopReason: "error", errorMessage }))).toBe(true);
 	});
 
+	// Regression for #12573: the token throttle was not retried, while the request throttle was.
 	it.each([
+		"Throttling error: Too many tokens, please wait before trying again.",
+		"Throttling error: Too many requests, please wait before trying again.",
+	])("retries Bedrock throttling: %s", (errorMessage) => {
+		expect(isRetryableAssistantError(fauxAssistantMessage("", { stopReason: "error", errorMessage }))).toBe(true);
+	});
+
+	it.each([
+		// #12573: the Bedrock throttle prefix must start the message.
+		"Validation error: unexpected Throttling error: prefix",
 		// A cancellation, usually the user's.
 		"The operation was aborted",
 		// Only Anthropic's internal error is retried, not other error types.
