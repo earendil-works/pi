@@ -15,6 +15,7 @@ import {
 	reportError,
 	type StoreSelf,
 	until,
+	untilAborted,
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
@@ -100,7 +101,13 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		const bound = withAbortSignal(AbortSignal.timeout(READY_MS), context);
 		const waited = async (what: string, wait: Promise<unknown>): Promise<void> => {
 			try {
-				await wait;
+				// A part's `ready` may ignore its context: the bound holds whatever it does.
+				await Promise.race([
+					wait,
+					untilAborted(bound).then(() => {
+						throw bound.abortSignal?.reason;
+					}),
+				]);
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
 				reportError(
