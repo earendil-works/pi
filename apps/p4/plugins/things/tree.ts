@@ -304,7 +304,7 @@ export class TreeWrites {
 		await deleteTold(tx, t.ticks, TickRows, (g) => eq(g.thing, thing), touched.workspaces, "workspace");
 		await deleteTold(tx, t.switches, Switches, (w) => eq(w.itemKey, item), touched.workspaces, "workspace");
 		touched.retiring.things.add(thing);
-		await this.#cleanup.deleteEverythingFrom(tx, touched, sourceKey({ kind: "thing", thing }));
+		await this.#cleanup.deleteEverythingFrom(tx, touched, { kind: "thing", thing });
 		tx.delete(t.things, { thing });
 		const retired: Retired = {
 			thing,

@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { AccessIndex, type Answers, type Touched } from "../access.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import { type Party, type Source, THINGS_PLUGIN } from "../contract.ts";
+import { type CleanupSource, type Party, type Source, THINGS_PLUGIN } from "../contract.ts";
 import { lookupOf, type Reader, readerOf } from "../reader.ts";
 import { ABOVE_THE_ROOT, accessHere, type KindsLookup, type WorkspaceEntries } from "../rules.ts";
 import { Workspace, WorkspaceKind } from "../workspace.ts";
@@ -81,7 +81,7 @@ class Run {
 			{ kind: "plugin", plugin: BOARD_PLUGIN },
 			{ kind: "thing", thing: "share-one" },
 			{ kind: "thing", thing: "share-two" },
-			{ kind: "person", person: "mario" },
+			{ kind: "manual" },
 		];
 	}
 
@@ -287,7 +287,9 @@ class Run {
 				context,
 			);
 		} else if (roll < 92) {
-			await s.deleteEverythingFrom({ source: this.pick(this.sources) }, context);
+			// An automated source: what was done by hand (`manual`) is no cleanup's.
+			const automated = this.sources.filter((source): source is CleanupSource => source.kind !== "manual");
+			await s.deleteEverythingFrom({ source: this.pick(automated) }, context);
 		} else {
 			await this.make(
 				Board.name,

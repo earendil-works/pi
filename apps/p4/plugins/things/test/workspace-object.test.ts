@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { type Party, partyKey, type Source } from "../contract.ts";
 import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
 import { Board } from "./kinds.ts";
@@ -273,6 +273,27 @@ describe("admission's decisions", () => {
 });
 
 describe("the people calls (Manage people)", () => {
+	it("records what a person does for others by hand as `manual`, which removing them can't reach (Mario)", async () => {
+		const family = await plain(pi, "Family");
+		const school = await plain(pi, "School");
+		const wife = await person("Wife", family);
+		// The kid shares School with her: the picker offers them to her.
+		const kid = await person("Kid", school);
+		await store.putParty({ workspace: school, party: wife.party, source: BY }, context);
+		await give(family, wife.party, ["managePeople"]);
+		await holding(wife.principal, family, async (ref, ctx) => {
+			await until(ref.state, () => ref.putIn !== undefined, within("Manage people", ctx));
+			await ref.putIn!({ party: kid.party }, ctx);
+			const group = await ref.makeGroup!({ name: "Kids" }, ctx);
+			const rows = (await store.workspaceMembers.here.page({ workspace: family }, 10, context)).items;
+			const kidKey = partyKey(kid.party);
+			assert.deepEqual(rows.find(({ party }) => partyKey(party) === kidKey)?.source, { kind: "manual" });
+			assert.deepEqual(rows.find(({ party }) => party.kind === "group" && party.group === group)?.source, {
+				kind: "manual",
+			});
+		});
+	});
+
 	it("put in, take out, hide and the default for people; a group made here is managed here and put in here", async () => {
 		const family = await plain(pi, "Family");
 		const club = await plain(pi, "Club");

@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
 import { SignOuts, ThingsStore } from "../contract.server.ts";
-import type { Source } from "../contract.ts";
+import type { CleanupSource } from "../contract.ts";
 import { type World, world } from "./world.ts";
 
-const share: Source = { kind: "thing", thing: "share" };
+const share: CleanupSource = { kind: "thing", thing: "share" };
 
 /** The sign-in plugin's place: nothing contributed at first. */
 const PLUGIN = "test-sign-outs";

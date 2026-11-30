@@ -389,7 +389,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | Settings part | a kind's part in a thing's Settings view | [3](03-read-and-write.md) |
 | Share modal, Who may table | the table of who may do what with a thing (`ShareAndTicks`) | [7](07-who-may.md) |
 | shell row | a rail row for a session the reader is present in but not let in on: its name only | [12](12-an-app.md) |
-| source | who caused a change: a person, an agent, a thing, a sign-in provider or a plugin | [4](04-making-things.md) |
+| source | who caused a change: a thing, a sign-in provider or a plugin (automated: taken back when it goes), `manual` (a person's or an agent's act by hand: no one's to take back), and as `madeBy` the person or agent who made something | [4](04-making-things.md), [6](06-people.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
 | Super Admin | home and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |

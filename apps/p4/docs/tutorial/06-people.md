@@ -309,7 +309,8 @@ export function GroupMembers({ group }: { group: string }) {
 }
 ```
 
-- **A member put in by two sources is two rows** (`source`: who put them in), so taking one out leaves the other.
+- **A member put in by two sources is two rows** (`source`: who put them in, `manual` for a person's or an agent's
+  act by hand, else the share, provider or plugin that did), so taking one out leaves the other.
 - **`members` is absent for those who may not see them** (a guest, someone present nowhere the group is put in), so
   `useWatch(ref?.members)` stays `undefined` and the list is empty.
 - **`addMember` and `removeMember` come together** with the manager check: for Kids, Manage people in Family. Adding

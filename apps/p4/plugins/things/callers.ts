@@ -28,17 +28,17 @@ export function callerOfPrincipal(principal: P4Principal): Caller {
 	}
 }
 
-/** Who writes as `principal`: a person, a session's agent, or (the server) the things plugin. */
+/**
+ * The source of what `principal` does by hand (a put-in, a member added, a group made): `manual` for a person or a
+ * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin for the server.
+ * Not who made a thing (`madeBy` keeps the person or the agent, as history).
+ */
 export function sourceOfPrincipal(principal: P4Principal): Source {
-	switch (principal.kind) {
-		case "person":
-			return { kind: "person", person: principal.id };
-		case "worker":
-			return { kind: "agent", session: principal.session };
-		case "server":
-			return { kind: "plugin", plugin: THINGS_PLUGIN };
-	}
+	return principal.kind === "server" ? { kind: "plugin", plugin: THINGS_PLUGIN } : MANUAL;
 }
+
+/** The source of an act by hand (see `sourceOfPrincipal`). */
+const MANUAL: Source = { kind: "manual" };
 
 /**
  * Whom `by` (who makes a thing) writes as in a kind's `making` (a note's author): a person or a session's agent as
@@ -53,6 +53,8 @@ export function callerOf(by: Source): Caller {
 		case "thing":
 		case "provider":
 		case "plugin":
+		// No one's own: an act by hand makes nothing.
+		case "manual":
 			return SERVER;
 	}
 }

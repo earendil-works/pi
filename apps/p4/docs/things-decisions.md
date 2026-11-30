@@ -1205,3 +1205,15 @@ problem and recommendation.
      Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at every start and hooks
      change), whose routine kept a store attempt serving through a reload; restarting a chained run at once (a crash
      loop); a persisted identity of code (no object can read one).
+181. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
+     to take back, and a source's persons stay only for what others gave them.** `Source` gains `{ kind: "manual" }`: a
+     put-in, a member added or a group made by a person or a session's agent records it (as ERNDL-1247's cells set by
+     hand), so removing a person removes only what names them (their memberships, tick rows given to or withheld from
+     them, switches about them, their sign-ins) and what they did for others stays; a setup agent manages people for the
+     workspace's people, so deleting its session takes no one out. `madeBy` keeps the person or agent, as history. A
+     cleanup (`deleteEverythingFrom`) takes only an automated source (a thing, a sign-in provider, a plugin), by its
+     type. A person such a source made survives its removal only if someone else gave them something: put in somewhere,
+     a membership in another group, a tick row naming them; things they made and rows they wrote (a maker's own rows) no
+     longer keep them, and go with them. Why: a share's guest who wrote one note became a permanent person with a live
+     sign-in; and removing Mario's wife must not drop the kids she put into Family. Rejected: the acting person as the
+     rows' source (their own removal or a cleanup by it would take back what they did for others).

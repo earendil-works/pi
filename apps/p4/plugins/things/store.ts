@@ -30,7 +30,7 @@ import { AccessIndex, type Asks, type Offered, type Touched } from "./access.ts"
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
-import { type Caller, type Party, partyKey, sourceKey, WORKSPACE_KIND } from "./contract.ts";
+import { type Caller, type Party, partyKey, WORKSPACE_KIND } from "./contract.ts";
 import { declaredOf, FamilyMemberRegistries, type FamilyMembersTable, fitOf } from "./family.ts";
 import { unreadableWhy } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
@@ -339,7 +339,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return { person: owner.person, name: owner.name };
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
-				write((tx, touched) => cleanup.deleteEverythingFrom(tx, touched, sourceKey(source)), ctx),
+				write((tx, touched) => cleanup.deleteEverythingFrom(tx, touched, source), ctx),
 			answerOf: async ({ workspace, thing, caller }, ctx) =>
 				(await index!.answer(workspace, thing, callerOfKey(caller), ctx)) ?? null,
 		};

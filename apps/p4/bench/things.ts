@@ -55,7 +55,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { Gives, ThingsStore, type TickInput } from "../plugins/things/contract.server.ts";
-import type { Caller, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
+import type { Caller, CleanupSource, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
 import { FactsMap } from "../plugins/things/facts.ts";
 import { Group } from "../plugins/things/group.ts";
 import thingsServer from "../plugins/things/server.ts";
@@ -84,7 +84,7 @@ export type BenchSide = {
 	putParty(workspace: string, party: Party, source: Source): Promise<unknown>;
 	setTicks(source: Source, grants: TickInput[]): Promise<unknown>;
 	removeWorkspace(workspace: string): Promise<unknown>;
-	deleteEverythingFrom(source: Source): Promise<unknown>;
+	deleteEverythingFrom(source: CleanupSource): Promise<unknown>;
 	parentOf(workspace: string): Promise<string>;
 	/** The boards `workspace` gives `caller` (a caller key) now. */
 	boards(workspace: string, caller: string): Promise<string[]>;
@@ -578,7 +578,7 @@ async function changes(
 	}
 	const cleanups: number[] = [];
 	for (let round = 0; round < 10; round++) {
-		const share: Source = { kind: "thing", thing: `share-${round}` };
+		const share: CleanupSource = { kind: "thing", thing: `share-${round}` };
 		const group = await side.group("guests", { kind: "thing", thing: `share-${round}` }, true);
 		await side.putParty(project, { kind: "group", group }, share);
 		for (let i = 0; i < 50; i++) await side.addToGroup(group, await side.person(`guest ${i}`, share), share);

@@ -20,15 +20,29 @@ export const RESERVED = "@";
 export const THINGS_PLUGIN = "@earendil-works/p4-things";
 
 /**
- * Who wrote something: a person by hand, a session's agent (a thing it made), a thing (a share, a bot: what it wrote
- * goes with it), a sign-in provider, a plugin.
+ * What wrote a row a cleanup may take back: a thing (a share, a bot: what it wrote goes with it), a sign-in provider,
+ * a plugin. Automated sources only: what a person or an agent does by hand is no source's (`manual`).
+ */
+const THING_SOURCE = obj({ kind: lit("thing"), thing: str() });
+const PROVIDER_SOURCE = obj({ kind: lit("provider"), name: str() });
+const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: str() });
+export const CleanupSource = union([THING_SOURCE, PROVIDER_SOURCE, PLUGIN_SOURCE]);
+
+/** What a cleanup takes back the rows of (see `CleanupSource`). */
+export type CleanupSource = Static<typeof CleanupSource>;
+
+/**
+ * Who wrote something or made it: an automated source (`CleanupSource`); `manual`, a person's or an agent's act by hand
+ * (a put-in, a member added, a group made: it stays when its doer goes, and no cleanup reaches it); and, as who made a
+ * thing or a person (`madeBy`, history), a person or a session's agent.
  */
 export const Source = union([
 	obj({ kind: lit("person"), person: str() }),
 	obj({ kind: lit("agent"), session: str() }),
-	obj({ kind: lit("thing"), thing: str() }),
-	obj({ kind: lit("provider"), name: str() }),
-	obj({ kind: lit("plugin"), plugin: str() }),
+	obj({ kind: lit("manual") }),
+	THING_SOURCE,
+	PROVIDER_SOURCE,
+	PLUGIN_SOURCE,
 ]);
 
 /** Who wrote something (see `Source`). */
@@ -163,6 +177,8 @@ export function sourceKey(source: Source): string {
 			return `provider/${source.name}`;
 		case "plugin":
 			return `plugin/${source.plugin}`;
+		case "manual":
+			return "manual";
 	}
 }
 

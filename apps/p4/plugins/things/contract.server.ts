@@ -36,7 +36,7 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import type { Attachment, GroupAttachment } from "./access.ts";
-import { Caller, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import { Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { Declared } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
@@ -318,10 +318,11 @@ export const ThingsStore = local("things.store", {
 		/** The machine's owner, the person made at the store's first start: whom the owner link signs in as. */
 		machineOwner: method(obj({}), PersonName),
 		/**
-		 * The cleanup when a source goes, one commit: what `source` wrote (grants, group members, workspace members),
-		 * the groups it manages with all naming them, and the persons it made of whom nothing else is left.
+		 * The cleanup when an automated source goes, one commit: what `source` wrote (grants, group members, workspace
+		 * members), the groups it manages with all naming them, and the persons it made of whom nothing else is left. A
+		 * person's or an agent's acts by hand are no source's (`manual`): never taken back.
 		 */
-		deleteEverythingFrom: method(obj({ source: Source })),
+		deleteEverythingFrom: method(obj({ source: CleanupSource })),
 		/**
 		 * The answer `caller` (a caller key) gets for `thing` in `workspace` now, as admission computes it (`null`:
 		 * nothing). Not live.

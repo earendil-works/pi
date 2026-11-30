@@ -18,9 +18,9 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
-import { managedByKey, partyKey, sourceKey } from "./contract.ts";
+import { type CleanupSource, managedByKey, partyKey, sourceKey } from "./contract.ts";
 import { GroupMembers, Groups, Persons } from "./people.ts";
-import { type Changes, type Retiring, Switches, type Tables, Things, TickRows, WorkspaceMembers } from "./tables.ts";
+import { type Changes, type Retiring, Switches, type Tables, TickRows, WorkspaceMembers } from "./tables.ts";
 
 /** The cleanup's writes inside a store transaction: each says what it touched; none checks a caller. */
 export class Cleanup {
@@ -31,13 +31,14 @@ export class Cleanup {
 	}
 
 	/**
-	 * The cleanup when a source goes (one policy, one commit): (1) what the source with key `key` wrote (grants, group
+	 * The cleanup when an automated source goes (one policy, one commit): (1) what `source` wrote (grants, group
 	 * members, workspace members); (2) the groups it manages, with all that names them, whoever wrote it; (3) the
 	 * persons it made of whom nothing is left, decided at the write's end (`settle`: their sign-ins end after the
-	 * commit).
+	 * commit). A person's or an agent's acts by hand are `manual`, no source's: the types keep them out of reach.
 	 */
-	async deleteEverythingFrom(tx: Tx, touched: Changes, key: string): Promise<null> {
+	async deleteEverythingFrom(tx: Tx, touched: Changes, source: CleanupSource): Promise<null> {
 		const t = this.#t;
+		const key = sourceKey(source);
 		await deleteTold(tx, t.ticks, TickRows, (r) => eq(r.sourceKey, key), touched.workspaces, "workspace");
 		await deleteTold(tx, t.groupMembers, GroupMembers, (r) => eq(r.sourceKey, key), touched.persons, "person");
 		await deleteTold(
@@ -69,8 +70,9 @@ export class Cleanup {
 		}
 		if (made.length === 0) return;
 		const left = await this.#somethingLeftOf(tx, made, touched.retiring);
-		// Nothing else names them: only their row and what hangs off it go (no read needed for the rest).
-		for (const person of made) if (!left.has(person)) this.#forget(tx, touched, person);
+		// No one else gave them anything: they go, with what they wrote about themselves.
+		const going = made.filter((person) => !left.has(person));
+		if (going.length > 0) await this.#forget(tx, touched, going);
 	}
 
 	/**
@@ -107,17 +109,18 @@ export class Cleanup {
 	}
 
 	/**
-	 * Of `persons`, those of whom something is left once the write commits: a membership, entry or tick row naming
-	 * them or theirs, or a person or thing they made, but the rows the write deletes (`retiring`: the rows of
-	 * the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears, and
-	 * those things themselves). A transaction's reads see the committed rows, not its own deletes, so those are left
-	 * out by what they are. Eight reads for all of them (each an index search, IN).
+	 * Of `persons`, those someone else gave something that is left once the write commits: a put-in, a membership or
+	 * a tick row naming them, written by another than themselves, but the rows the write deletes (`retiring`: the rows
+	 * of the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears). What
+	 * they made or wrote keeps no one: a guest who wrote a note goes with the share that made them. A transaction's
+	 * reads see the committed rows, not its own deletes, so those are left out by what they are. Three reads for all of
+	 * them (each an index search, IN).
 	 */
 	async #somethingLeftOf(tx: Tx, persons: readonly string[], retiring: Retiring): Promise<ReadonlySet<string>> {
 		const t = this.#t;
 		const parties = persons.map((person) => partyKey({ kind: "person", person }));
-		const owns = persons.map((person) => sourceKey({ kind: "person", person }));
-		// Party and source keys of a person are the same text (`person/<id>`): one map back to the person.
+		// Party and source keys of a person are the same text (`person/<id>`): one map back to the person, and a row a
+		// person wrote about themselves (a maker's own rows) has its source key equal to its party key.
 		const personOf = new Map(persons.map((person) => [partyKey({ kind: "person", person }), person]));
 		const { sources, things: retired, groups: removed, workspaces } = retiring;
 		const groups = new Set([...removed].map((group) => partyKey({ kind: "group", group })));
@@ -135,30 +138,18 @@ export class Cleanup {
 			(row.workspace !== undefined && workspaces.has(row.workspace));
 		const left = new Set<string>();
 		for await (const row of rowsNaming(tx, t.groupMembers, GroupMembers, (r) => r.person, persons)) {
-			if (!gone(row)) left.add(row.person);
+			const own = row.sourceKey === partyKey({ kind: "person", person: row.person });
+			if (!own && !gone(row)) left.add(row.person);
 		}
 		const byParty = [
 			rowsNaming(tx, t.workspaceMembers, WorkspaceMembers, (r) => r.partyKey, parties),
 			rowsNaming(tx, t.ticks, TickRows, (r) => r.partyKey, parties),
 		];
-		for (const rows of byParty) for await (const row of rows) if (!gone(row)) left.add(personOf.get(row.partyKey)!);
-		const bySource = [
-			rowsNaming(tx, t.ticks, TickRows, (r) => r.sourceKey, owns),
-			rowsNaming(tx, t.groupMembers, GroupMembers, (r) => r.sourceKey, owns),
-			rowsNaming(tx, t.workspaceMembers, WorkspaceMembers, (r) => r.sourceKey, owns),
-		];
-		for (const rows of bySource) for await (const row of rows) if (!gone(row)) left.add(personOf.get(row.sourceKey)!);
-		// A person or thing they made names them as its maker: they stay, unless the thing goes in this write (a person
-		// they made does not: they would be a source retired, and so not among these). Index `by_maker` of things is
-		// (madeByKey, kind): the order follows it, so nothing sorts.
-		const things = query(Things)
-			.where((r) => inArray(r.madeByKey, owns))
-			.orderBy((r) => r.madeByKey, "asc")
-			.orderBy((r) => r.kind, "asc");
-		for await (const row of rowsNaming(tx, t.persons, Persons, (r) => r.madeByKey, owns))
-			left.add(personOf.get(row.madeByKey)!);
-		for await (const row of tx.rows(t.things, things))
-			if (!retired.has(row.thing)) left.add(personOf.get(row.madeByKey)!);
+		for (const rows of byParty) {
+			for await (const row of rows) {
+				if (row.sourceKey !== row.partyKey && !gone(row)) left.add(personOf.get(row.partyKey)!);
+			}
+		}
 		return left;
 	}
 
@@ -172,16 +163,33 @@ export class Cleanup {
 	}
 
 	/**
-	 * Drops `person`'s row and the switches that name them; their sign-ins end after the commit (`touched.signedOut`:
-	 * the job starts with it). The switches change nobody's answer: a person no longer present counts nowhere.
+	 * Drops `persons`' rows and what still names them (rows they wrote about themselves: a maker's own put-in and
+	 * ticks, their own memberships), one delete per table; their sign-ins end after the commit (`touched.signedOut`:
+	 * the job starts with it). What they made stays (`madeBy` as history).
 	 */
-	#forget(tx: Tx, touched: Changes, person: string): void {
+	async #forget(tx: Tx, touched: Changes, persons: readonly string[]): Promise<void> {
 		const t = this.#t;
-		const party = partyKey({ kind: "person", person });
-		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, party));
-		tx.delete(t.persons, { person });
-		touched.persons.add(person);
-		touched.signedOut.push(person);
+		const parties = persons.map((person) => partyKey({ kind: "person", person }));
+		// Each read an index search (IN) in its index's order: the workspaces whose entries change are told.
+		for await (const { workspace } of rowsNaming(
+			tx,
+			t.workspaceMembers,
+			WorkspaceMembers,
+			(r) => r.partyKey,
+			parties,
+		))
+			touched.workspaces.add(workspace);
+		for await (const { workspace } of rowsNaming(tx, t.ticks, TickRows, (r) => r.partyKey, parties))
+			touched.workspaces.add(workspace);
+		tx.deleteWhere(t.groupMembers, (r) => inArray(r.person, persons));
+		tx.deleteWhere(t.workspaceMembers, (r) => inArray(r.partyKey, parties));
+		tx.deleteWhere(t.ticks, (r) => inArray(r.partyKey, parties));
+		tx.deleteWhere(t.switches, (r) => inArray(r.itemKey, parties));
+		for (const person of persons) {
+			tx.delete(t.persons, { person });
+			touched.persons.add(person);
+			touched.signedOut.push(person);
+		}
 	}
 }
 

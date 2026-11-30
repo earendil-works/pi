@@ -157,8 +157,8 @@ describe("what the parties get", () => {
 		await grant(c.team, c.sketch, person(c.ada), ["moderate"]);
 		await grant(c.team, c.sketch, person(c.ada), ["write"], { kind: "plugin", plugin: "review" });
 		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate", "write"]);
-		await store.deleteEverythingFrom({ source: MARIO }, context);
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "write"]);
+		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "review" } }, context);
+		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate"]);
 	});
 
 	it("two groups add up; Everyone here's Read reaches a person put in alone; with no tick left, no answer (146)", async () => {
