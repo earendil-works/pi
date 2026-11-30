@@ -28,4 +28,11 @@
     <!-- WinForms is here only for ProfileTests' message loop; its Application must not shadow FlaUI's. -->
     <Using Remove="System.Windows.Forms" />
   </ItemGroup>
+  <!-- WebView2's package references its WPF control in every .NET app (build\Common.targets); this project has no WPF, so
+       the reference only brought WPF's WindowsBase in a version nothing else uses (warning MSB3277). -->
+  <Target Name="DropWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
 </Project>
