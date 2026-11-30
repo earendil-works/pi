@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 178, newest
+The decisions behind the target API (`target-api.md`), items 1 to 179, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -1066,4 +1066,39 @@ problem and recommendation.
      takes the sign-in's `label` and `kind` (browser or device), which the provider knows and `/me` lists; the sign-in
      plugin's idle routine ends sign-ins unused for 400 days with one wait at a time, also those already due when the
      plugin starts (their links closed: a reload keeps the base's).
+
+## Families' consumers (ERNDL-1245, 2026-11-30)
+
+179. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks and their unbound `server` part
+     with Mario's answers for the add dialog and the providers; reversible): **what uses a family's members.**
+     - **Make per family member** (`@make:<kind>/<member>`, a member's `makers` capping it, an uninstalled member never
+       offered) is built with `makes` (ERNDL-1246), not here: there is no `makes` to cap before it.
+     - **A removed member's things** keep `implement` running for their holders with `familyMember: undefined` (the
+       family shows a status); none of the member's code runs: its make is refused, a deleted thing's `deleted` hooks
+       (the member's and the family's) wait whole until it registers again. Rejected: denying the holders while it is
+       out. Its `workspaceGone` follows the rule for kinds (the hooks registered when a workspace goes run); remembering
+       gone workspaces for every member ever seen would grow without bound.
+     - **Config** is a reserved field of a member's make input: its schema is the member's `config` itself, required;
+       without it a thing starts with `{}`, which the member's schema must accept (else the server reports the member
+       and doesn't install it). Rejected: config passed beside the input.
+     - **A config across versions:** a member declares `migrate(old, from)` with its config's first change of meaning
+       (as a preference does); an older config reads through it, a newer one (a downgrade) fails closed: the thing counts
+       as not installed, reported once. Rejected: a new member name per schema change.
+     - **Server code outside `implement`** binds a thing's member through `familyMembersOf`'s rows (`part(thing)`, each
+       call reading the thing's config by key); a family's own calls with no thing yet use the row's `server`, the part
+       as contributed, passing the config themselves. `familyMembersOf` reads the registry at each call, not a
+       watchable: its rows hold functions, which no Chord derive carries. Rows carry the member's plugin and own
+       default ticks (the add dialog groups by the first and previews the second); server rows carry no `installed`
+       (every one is), page rows do.
+     - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
+       the server's registry beside the caller's answer (which carries the thing's family member and the member's
+       version its config was written at), one decision per answer and installedness. So only an install or an
+       uninstall re-admits a member's holders; the member's own reload re-admits nobody, its bound part calling the
+       code registered at each call. Rejected: the access index computing it (every loaded workspace read again on any
+       registry change).
+     - **Pages and workers follow the server:** their registries keep every plugin's part of a member, and a host uses
+       the part of the plugin the server installed the member from (`ThingKindsView` carries the server's members),
+       so a host's own first-by-plugin choice never differs from the server's.
+     - **A family's server functions** answer a promise and take a context last (checked in `defineThingFamily`'s
+       types): the binding reads the thing's config with that context.
 
