@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `sessionId` to `ClassifierOptions` and `ImagesOptions`, forwarded by `pi-decision` and `pi-image`
+
 ### Fixed
 
 - Kept OpenAI Codex WebSocket continuation when the output token limit shrinks as the context grows, instead of resending the full history every turn ([#12444](https://github.com/earendil-works/pi/issues/12444))
