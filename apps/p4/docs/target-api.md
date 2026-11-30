@@ -672,9 +672,10 @@ views, the workspaces below they are present in, and the things there they are l
 - **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
   `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
   confirm, compared in the commit: `"remove"` on what has meanwhile become the thing's last link is refused
-  (`last_link`, and the page asks again with the Delete confirm); `"delete"` when another link appeared only removes this one. Without `expect` (an agent's tool,
-  server code, a flat settings screen's "Use inherited", section 20) the unlink does what the Link row says. A page that
-  asks "Delete" or "Remove from here" chooses by the management row's `onlyHere` (section 14).
+  (`last_link`, and the page asks again with the Delete confirm); `"delete"` when another link appeared only removes
+  this one. Without `expect` (an agent's tool, server code, a flat settings screen's "Use inherited", section 20) the
+  unlink does what the Link row says. A page that asks "Delete" or "Remove from here" chooses by the management row's
+  `onlyHere` (section 14).
 - **Moving is one commit:** `moveThing({ thing, from, without? })`, on the destination's `Workspace`, given by its Link
   tick, removes the link at `from` with that link's grants and links the thing here with the kind's default grants
   minus `without` (as `linkThing`). The commit checks Link at both ends, the caller let in on the thing at `from`, the
@@ -1568,7 +1569,7 @@ Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialo
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useNames` | reading, events, calls and texts |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address (as Super Admin's Go to; inside an app, the app opens what it shows with `route.go`, section 20); the screen's id |
 | `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`), `ViewHostProvider`, `useInheritedApp(workspace)` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (the page host navigates to its address); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host); the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest` and `shown`: whether the app's registry lists this family member and every one between), which the base's app route, the view order and the View menu use; an app never calls it to check its `open` |
-| `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21) |
+| `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21). Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
 
 ### Built-in kinds an app seeds
 
@@ -1711,14 +1712,14 @@ Pi
   defaults thing applies (p3's folder and model, not a mix with Coding's).
 - **The app view is Coding's** (`app: "coding.app"`, section 8). A project has no view of its own, and a session's own
   view (the transcript) comes after the inherited app in the order, so both open in the coding app where it shows them,
-  with `open` naming them: `open` is the first segment of the app's piece of the
-  address, which the base reads and checks for every app view (section 21), so the app takes it as given. The view gets
-  as `workspace` the highest workspace the viewer is present in on the path from Coding down to `open`
-  (`info.app.highest`): Coding itself when they are present there; a guest of one session gets that session, never a
-  name above it; one present only in `open` gets `open` itself; a viewer present in none of them (`open` included) is
-  not let in, and the view shows denied. Which view opens follows section 21's order. A failed build keeps the old code,
-  so a reloading family member keeps its last good view; a family member that isn't registered at all opens the generic
-  Settings view.
+  with `open` naming them: `open` is the first segment of the app's piece of the address, which the base reads and
+  checks for every app view (section 21), so the app takes it as given (an id the app no longer shows sends a reader
+  present in Coding to its start and anyone else to that workspace's own address). The view gets as `workspace` the
+  highest workspace the viewer is present in on the path from Coding down to `open` (`info.app.highest`): Coding itself
+  when they are present there; a guest of one session gets that session, never a name above it; one present only in
+  `open` gets `open` itself; a viewer present in none of them (`open` included) is not let in, and the view shows
+  denied. Which view opens follows section 21's order. A failed build keeps the old code, so a reloading family member
+  keeps its last good view; a family member that isn't registered at all opens the generic Settings view.
 - **The app decides which workspaces it shows.** Its contract declares a registry of the family members it shows,
   `CodingWorkspaces` (`coding.workspaces`, an `AppRegistry`), named by its view's `shows`, and its page facet serves it:
 
@@ -1870,15 +1871,14 @@ const opened = (row: SessionRow, answer: number) =>
 - **Status marks** come from the sessions web contract: `markOf(row)` answers, in this priority, `failed` (red dot, the
   reason as tooltip), `waiting` (waiting for approval), `unread` (blue dot, bold name), `working` (pi's dots), `idle`;
   `<SessionMark row />` draws it.
-- **Groups in the rail:** the rail follows the app's registry. Workspace rows come from
-  `useChildren(level, { familyMembers, archived: false })` with the registry's family members but `sessions.session`,
-  and a row whose entry has
-  `children: true` expands the same way (a contributed family member shows and expands as a project does). The
-  sessions right below the app's `workspace` and below each listed workspace come from one `useSessionRows(level, {
-  depth: 1, archived: false })` each, so a session below a workspace the app doesn't show (which would fail the
-  `between` check) never appears. Then Pinned (`useSessionRowsOf(coding, sidebar.pinned)`) and Archive (`archived:
-  true`: its `count` and a list page, filtered on the page to rows whose path the registry shows). Each `useSessionRows`
-  has its own bookmarks (`view`); run and read marks are for real sessions only.
+- **Groups in the rail:** the rail follows the app's registry. Workspace rows come from `useChildren(level, {
+  familyMembers, archived: false })` with the registry's family members but `sessions.session`, and a row whose entry
+  has `children: true` expands the same way (a contributed family member shows and expands as a project does). The
+  sessions right below the app's `workspace` and below each listed workspace whose entry has `children: true` come from
+  one `useSessionRows(level, { depth: 1, archived: false })` each, so a session below a workspace the app doesn't show
+  (which would fail the `between` check) never appears. Then Pinned (`useSessionRowsOf(coding, sidebar.pinned)`) and
+  Archive (`archived: true`: its `count` and a list page, filtered on the page to rows whose path the registry shows).
+  Each `useSessionRows` has its own bookmarks (`view`); run and read marks are for real sessions only.
 - **The arrangement and pins** (section order, collapsed groups, time windows, `pinned: string[]`) use fixed defaults
   and local state in step 4 and become the person's preference `coding.sidebar` in step 5.
 - **"+" per project** makes the session in that project.
@@ -2135,9 +2135,13 @@ So an app link always names the app's own workspace, the same for every reader, 
 presence grows (ids above aren't secret, section 8). The reader must be present somewhere on the path from the app's
 workspace down to `open`; present in none: denied. **The base checks the opened id** before the app renders, the same
 in a Super Admin tab as full page: it is valid only if its `info.app` names this app's view and this app's workspace and
-the app's registry lists its family member and every one in `between`; else the base renders the app's start and
-replaces the address. It keeps following it: a registry contribution going while its workspace is addressed applies it
-again. So an app view gets only a valid `open`, or none, and never checks it itself. `useInheritedApp(workspace)` is
+the app's registry lists its family member and every one in `between`. An invalid one is replaced, and the new address
+is admitted before anything renders: a reader present in F gets the app's start (`/w/<F>?view=V`); one who isn't gets
+O's own address, resolved by the order with its view id written (`/w/<O>?view=...`; the inherited-app step no longer
+applies, since the app doesn't show O: a session opens its transcript, else Settings); only a reader who can't read O
+either is denied. So a guest whose session the app stops showing keeps the session. The same holds for a cold link
+and in a Super Admin tab. The base keeps following the check: a registry contribution going while its workspace is
+addressed applies it again. So an app view gets only a valid `open`, or none, and never checks it itself. `useInheritedApp(workspace)` is
 the same check made public, used by the base's app route, the order's inherited-app step and the View menu.
 
 | Shown | Address |
@@ -2168,7 +2172,7 @@ address, desktop and phone alike:
 | open a sheet or dialog | a step without a new address (below) |
 
 - **Sheets** are the one exception: a modal sheet's entry has the same address and a marker in the history's state.
-  `useSheet()` is the only code that pushes, pops or reads such entries: `open(id)` pushes one, Back or `close()` closes
+  `useSheet()` is the only code that pushes, pops or reads such entries (each hook's ids its own): `open(id)` pushes one, Back or `close()` closes
   the topmost (a second close meanwhile is ignored), `finish(navigate)` pops every sheet entry, waits for the popstate,
   then navigates, so no sheet entry outlives its sheet; landing on a sheet entry whose sheet isn't open (Forward, a
   reload) goes back to the base entry, so a reload never shows a stale dialog.
@@ -2270,17 +2274,18 @@ Super Admin's actions:
 
 | Action | On | Needs | Does |
 |---|---|---|---|
-| Open, Open to the side | anything | let in; a bare row: Manage ticks (Who may only) | opens or focuses its tab |
+| Open | anything | let in; a bare row: Manage ticks (its tab shows Who may only) | opens or focuses its tab |
+| Open to the side | anything let in | let in | its tab in the other group |
 | Go to | anything let in | let in | its own address, full page, keeping an open tab's hosted piece; Back returns |
 | New | a workspace | Make (`makes` not empty) | `AddThing`: workspace family members first, then kinds |
 | Add existing | a workspace | Link here | `AddThing`'s link side, `linkThing({ thing, without? })` |
 | Rename | a thing linked here; a workspace right below | Rename (a workspace: in its parent) | `renameThing` |
-| Move to | a thing linked here, not fixed | Link here and at the destination | `moveThing` on the destination; Move here or Link here for a `workspaces: "many"` kind; also by drag and drop |
+| Move to | a thing linked here, not fixed, not a bare row | let in on it; Link here and at the destination | `moveThing` on the destination; Move here or Link here for a `workspaces: "many"` kind; also by drag and drop |
 | Hide here / Show | a thing, person or group from above | Hide; Manage people | `hideThing`; `hideParty` |
 | Delete, or Remove from here | a thing linked here, not fixed | Link here | Delete when `onlyHere`, else Remove; `unlinkThing({ thing, expect })` |
 | Delete | a workspace right below | Link in its parent | `unlinkThing({ thing, expect: "delete" })` on the parent |
 | Archive / Restore | a workspace right below | Link in its parent | `archiveThing({ thing, archived })` on the parent; no confirm |
-| Who may | any thing, the workspace itself | Manage ticks (others: read-only) | `ShareAndTicks` |
+| Who may | any thing, the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |
 | Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
 | Copy link | anything let in | let in | the tab's address in the home form |
 
