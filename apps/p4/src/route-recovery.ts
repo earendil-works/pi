@@ -133,13 +133,15 @@ export class RouteRecovery {
 	}
 
 	/**
-	 * `entry`'s start settled: forgotten (a newer start of its address keeps its own record), then, when `run`, its held
-	 * intent asked of the route once, as a `recover`.
+	 * `entry`'s start settled: forgotten, then, when `run`, its held intent asked of the route once, as a `recover`. A
+	 * start that settles after a newer one took its address (a refused link whose close comes late) acts on nothing: the
+	 * address's record and failure now are the newer start's.
 	 */
 	#settle(entry: Unsettled, run: boolean): void {
 		entry.held = false;
 		const { address } = entry;
-		if (this.#starts.get(address.key) === entry) this.#starts.delete(address.key);
+		if (this.#starts.get(address.key) !== entry) return;
+		this.#starts.delete(address.key);
 		if (run) this.#route.recover(address);
 	}
 }

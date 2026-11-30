@@ -472,6 +472,55 @@ function late(entered: PromiseWithResolvers<void>, gate: PromiseWithResolvers<vo
 }
 
 /**
+ * A link over a native message port: its own close stops delivery at once and is told on the port's queued `close`
+ * event, as a transport whose close is asynchronous tells it; messages that came before a listener are delivered to it.
+ */
+function portLink(port: MessagePort): Link {
+	let closing = false;
+	let ended = false;
+	let told: (() => void) | undefined;
+	let heard: ((message: Uint8Array) => void) | undefined;
+	const queued: Uint8Array[] = [];
+	port.onmessage = (event: MessageEvent<Uint8Array>) => {
+		if (closing || ended) return;
+		if (heard === undefined) queued.push(event.data);
+		else heard(event.data);
+	};
+	port.addEventListener(
+		"close",
+		() => {
+			ended = true;
+			const tell = told;
+			told = undefined;
+			heard = undefined;
+			queued.length = 0;
+			tell?.();
+		},
+		{ once: true },
+	);
+	return {
+		send: (message) => {
+			if (!closing && !ended) port.postMessage(message);
+		},
+		close: () => {
+			if (ended || closing) return;
+			closing = true;
+			queued.length = 0;
+			port.close();
+		},
+		onClose: (listener) => {
+			if (ended || closing) listener();
+			else told = listener;
+		},
+		onMessage: (listener) => {
+			if (closing || ended) return;
+			heard = listener;
+			for (const message of queued.splice(0)) listener(message);
+		},
+	};
+}
+
+/**
  * A wrap that puts a memory pair between the route and the runner's link, carrying messages both ways, whose route end
  * learns of the runner's link's close 30 ms late, as a wrap over a real transport (a socket to another machine) would.
  */
@@ -681,6 +730,73 @@ describe("a restart the runner asks while the route has not settled the session'
 		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
 		assert.ok(owner !== undefined && (await collected([owner])), "the live link keeps the refusal's resources");
 		assert.equal(holder.state.value.kind, "live");
+	});
+
+	// Astra, ERNDL-1295 review round 4: a refused start's link closed late (a native port reports its own close on a
+	// queued event) after a retry's newer start had failed, and its held recover started a third worker nobody asked for.
+	it("a start that settles after a newer one took its address acts on nothing; a later retry still works", async (t) => {
+		const resume = Promise.withResolvers<void>();
+		const refused = Promise.withResolvers<void>();
+		t.after(() => resume.resolve());
+		const events: string[] = [];
+		let calls = 0;
+		const broker = defineFacet((_host, self) =>
+			self.contribute(WorkerRunnerWraps, (inner) => ({
+				...passing(inner, []),
+				start: async (address, ctx) => {
+					const n = ++calls;
+					if (n === 1) await resume.promise;
+					if (n === 2) {
+						events.push("second start rejected");
+						throw new Error("the broker is offline");
+					}
+					const started = await inner.start(address, ctx);
+					if (n !== 1) return started;
+					// The first start bridged over a native message channel: its close is told on a queued event.
+					const { port1, port2 } = new MessageChannel();
+					port1.addEventListener("close", () => void events.push("first link closed"), { once: true });
+					const near = portLink(port1);
+					const far = portLink(port2);
+					far.onMessage((message) => started.link.send(message));
+					started.link.onMessage((message) => far.send(message));
+					far.onClose(() => started.link.close());
+					started.link.onClose(() => far.close());
+					return {
+						link: near,
+						refused: () => {
+							started.refused();
+							refused.resolve();
+						},
+					};
+				},
+			})),
+		);
+		const { running } = await server(t, [{ name: "test.port-bridge", facet: broker }], HELD);
+		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
+		const id = "relay";
+		const holder = running.runtime.host.hold(Held, { session: id }, context);
+		t.after(() => holder.release());
+		await eventually(
+			() => calls,
+			(count) => count === 1,
+		);
+		// The stop's recover is held against the first start; the route refuses that start's link.
+		await runner.stop(id);
+		resume.resolve();
+		await refused.promise;
+		// The first link's close is not told yet: the retry's start (the second) fails first.
+		runner.retry(id);
+		await eventually(
+			() => events,
+			(seen) => seen.includes("first link closed") && seen.includes("second start rejected"),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.equal(calls, 2, "the first start's late close started another worker");
+		assert.equal(holder.state.value.kind, "failed");
+		// The control: a retry asked now restarts the session.
+		runner.retry(id);
+		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context, 10_000));
+		assert.equal(calls, 3);
 	});
 
 	it("the control: stop, retry, a second stop while the start result is held: the session stays stopped", async (t) => {
