@@ -143,12 +143,17 @@ the harness, the coding tools and a subagent tool: never compare the two.
   | a rename reaching 1,000 holders (`name` on every reference): reads, time to the last | 1 keyed read, 66 ms | (before the facts map: 6 reads, 114 ms) |
   | a link elsewhere: time, reads (the linked workspace read again, its link an access fact, its join bringing the count: no keyed read; only that workspace's views asked, since no answer carries a count) | 8.9 ms, 5 | – |
   | the facts map per thing (one entry shared by every workspace linking it; S2's 2,004 links in P's index) | 189 B | – |
+  | the picker of a person put into Pi (2,011 parties offered: every person, group and session's agent present) | 167 ms | 144 ms |
+  | the owner's picker (every person and group: 62) | 0.22 ms | 0.23 ms |
+  | a leaf commit reaching its holder while a person in Pi holds 15 groups (10 put into teams, 5 nowhere): time, index reads, rows | 0.62 ms, 5, 11.5 | 72 ms, 35, – |
 
   The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference, accepted as such;
   over Chord's own it is 0.76 KiB, inside the 2 KiB budget. A link elsewhere asks no view outside the linked workspace,
   and none at all in S2 (no view is held on that session's workspace): its time (5.9 to 10.0 ms across rounds 1-3) is
-  the re-read and the commit. The owner's picker is measured with the people range
-  (T1b).
+  the re-read and the commit. The picker of a person present in all of Pi offers every session's agent: it reads that
+  person's whole tree (carried from main, as p3 does; 16 % slower here). A group view follows a commit only where it
+  touched the workspaces where both its caller and the group may be: a leaf commit with 15 group views costs what one
+  without them does (0.61 ms), where p3's probes take 72 ms (T1b, round 2).
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
