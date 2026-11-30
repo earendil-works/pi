@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { obj } from "@earendil-works/p4/v1";
+import { obj, str } from "@earendil-works/p4/v1";
 import { type FamilyMemberEntry, type FamilyPartsTable, memberFingerprint } from "../family.ts";
 import type { KindView } from "../kinds-view.ts";
 import { listingOf } from "../use-family-members.ts";
@@ -36,13 +36,14 @@ function deviceKind(members: KindView["familyMembers"]): KindView {
 
 describe("a family's members on the page", () => {
 	it("lists the installed ones with their plugin, data and look, then a member only a page names, not installed", () => {
-		// A member only a page part names: its declaration's own identity (no server decision to follow).
-		const spare = { version: 3, makers: "people", input: obj({}) };
+		// The remote device's page part, of the server's declaration (version 2, an address as config).
+		const remote = { version: 2, makers: "people", config: obj({ host: str() }) };
+		const spare = { version: 3, makers: "people" };
 		const parts: FamilyPartsTable = new Map([
 			[
 				"test.device",
 				new Map([
-					["test.remote", new Map([["b", entry("test.remote", {}, { title: title("remote"), Icon })]])],
+					["test.remote", new Map([["b", entry("test.remote", remote, { title: title("remote"), Icon })]])],
 					["test.spare", new Map([["z", entry("test.spare", spare, { title: title("spare") })]])],
 				]),
 			],
@@ -52,11 +53,11 @@ describe("a family's members on the page", () => {
 				familyMember: "test.remote",
 				plugin: "b",
 				version: 2,
-				fingerprint: "f2",
+				fingerprint: memberFingerprint(remote),
 				makers: "people",
 				defaultTicks: { everyone: ["use"] },
 			},
-			{ familyMember: "test.bare", plugin: "c", version: 1, fingerprint: "f1", makers: "plugin" },
+			{ familyMember: "test.bare", plugin: "c", version: 1, fingerprint: "", makers: "plugin" },
 		]);
 		assert.deepEqual(listingOf(kind, parts, "test.device"), [
 			{
@@ -64,23 +65,47 @@ describe("a family's members on the page", () => {
 				plugin: "b",
 				installed: true,
 				version: 2,
-				fingerprint: "f2",
 				makers: "people",
 				defaultTicks: { everyone: ["use"] },
 				title: title("remote"),
 				Icon,
 			},
-			{ familyMember: "test.bare", plugin: "c", installed: true, version: 1, fingerprint: "f1", makers: "plugin" },
+			{ familyMember: "test.bare", plugin: "c", installed: true, version: 1, makers: "plugin" },
 			{
 				familyMember: "test.spare",
 				plugin: "z",
 				installed: false,
 				version: 3,
-				fingerprint: memberFingerprint(spare),
 				makers: "people",
 				title: title("spare"),
 			},
 		]);
+	});
+
+	it("shows an installed member with the generic look while the page's code is another declaration of it (a rollout not done here)", () => {
+		const page = (data: unknown): FamilyPartsTable =>
+			new Map([
+				[
+					"test.device",
+					new Map([["test.remote", new Map([["b", entry("test.remote", data, { title: title("old"), Make })]])]]),
+				],
+			]);
+		const Make = () => null;
+		const declared = { version: 2, makers: "people", config: obj({ address: str() }) };
+		const kind = deviceKind([
+			{
+				familyMember: "test.remote",
+				plugin: "b",
+				version: 2,
+				fingerprint: memberFingerprint(declared),
+				makers: "people",
+			},
+		]);
+		const generic = { familyMember: "test.remote", plugin: "b", installed: true, version: 2, makers: "people" };
+		// Its config schema another (`{ host }`), or its version: no look, no make step the server would refuse.
+		assert.deepEqual(listingOf(kind, page({ ...declared, config: obj({ host: str() }) }), "test.device"), [generic]);
+		assert.deepEqual(listingOf(kind, page({ ...declared, version: 1 }), "test.device"), [generic]);
+		assert.deepEqual(listingOf(kind, page(declared), "test.device"), [{ ...generic, title: title("old"), Make }]);
 	});
 
 	it("lists nothing installed while no plugin registers the family", () => {

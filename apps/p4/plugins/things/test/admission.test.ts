@@ -197,7 +197,7 @@ describe("a thing held by a person or an agent", () => {
 			name: "o",
 			familyMember: Other.name,
 			memberVersion: 1,
-			memberFingerprint: Other.contract.fingerprint,
+			memberFingerprint: "",
 		});
 		gives.release();
 		await as(ada, async (ctx) => {

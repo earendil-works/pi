@@ -169,12 +169,12 @@ function memberOf(store: MakeStore, info: KindInfo, familyMember: string | undef
 		if (familyMember !== undefined && familyMember !== info.name) {
 			throw invalid("args", `things: ${info.name} has no family member ${familyMember}`);
 		}
-		// The kind is its one member: its declaration is its contract's.
-		const { version, fingerprint } = info.contract;
+		// The kind is its one member, at its contract's version; it declares no config, so no fingerprint.
+		const { version } = info.contract;
 		return {
 			name: info.name,
 			data: { version, input: info.input },
-			declared: { version, fingerprint },
+			declared: { version, fingerprint: "" },
 			hooks: undefined,
 		};
 	}

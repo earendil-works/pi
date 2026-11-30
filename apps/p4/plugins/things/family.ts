@@ -173,27 +173,21 @@ export function contributeMember(self: FacetSelf, host: FamilyHost, member: Decl
 }
 
 /**
- * A member's declaration as a thing records it (target §7): its version, and its fingerprint (`memberFingerprint`).
- * A member's identity is its name with these two: two plugins declaring a name at one version with other schemas
- * declare two members.
+ * A member's declaration as a thing records it (target §7): its version, and its config schema's fingerprint
+ * (`memberFingerprint`). A member's identity is its name with these two: two plugins declaring a name at one version
+ * with other config schemas declare two members.
  */
 export type Declared = { readonly version: number; readonly fingerprint: string };
 
-/**
- * What a member's declaration says that a listing of members shows: its identity (version, fingerprint), makers and own
- * default ticks.
- */
-export type RowData = Declared & { readonly makers: Makers; readonly defaultTicks?: DefaultTicks };
+/** What a member's declaration says that a listing of members shows: its version, makers and own default ticks. */
+export type RowData = { readonly version: number; readonly makers: Makers; readonly defaultTicks?: DefaultTicks };
 
-/** A member's data as a listing of members shows it: its version, fingerprint, makers and own default ticks. */
+/** A member's data as a listing of members shows it: its version, makers and own default ticks (when it declares them). */
 export function rowData(data: unknown): RowData {
 	// A family's members are declared with its helpers: their data has a version and makers, a workspace member's
 	// default ticks too.
 	const { version, makers, defaultTicks } = data as RowData;
-	const fingerprint = memberFingerprint(data);
-	return defaultTicks === undefined
-		? { version, fingerprint, makers }
-		: { version, fingerprint, makers, defaultTicks };
+	return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };
 }
 
 /** The version of the family member `entry` is a part of (its declaration's: every member declares one). */
@@ -210,19 +204,21 @@ export function declaredOf(entry: FamilyMemberEntry): Declared {
 const FINGERPRINTS = new WeakMap<object, string>();
 
 /**
- * The fingerprint of a member's declaration `data`: Chord's normal-form hash of its config schema (when it declares
- * one) and its input schema, as a local contract with those two state members has it (names, titles and descriptions
- * aside). Equal schemas give equal fingerprints, from any plugin or module.
+ * The fingerprint of a member's declaration `data`: Chord's normal-form hash of its config schema, as a local contract
+ * with that one state member has it (names, titles and descriptions aside): what decides whether its code reads a
+ * stored config. Equal schemas give equal fingerprints, from any plugin or module. `""` for a member without a config
+ * (a workspace member, a `defineThing` kind): nothing stored for it to read, so nothing to tell apart. Its make input is
+ * no part of it: a stale input is refused by the server's own check of it.
  */
 export function memberFingerprint(data: unknown): string {
-	// A family's members are declared with its helpers: their data is an object with an input schema, and a config
-	// schema for a `defineThingFamily` member.
-	const declared = data as { readonly config?: Schema; readonly input: Schema };
+	// A family's members are declared with its helpers: their data is an object, with a config schema for a
+	// `defineThingFamily` member.
+	const declared = data as { readonly config?: Schema };
+	if (declared.config === undefined) return "";
 	let fingerprint = FINGERPRINTS.get(declared);
 	if (fingerprint === undefined) {
-		const { config, input } = declared;
-		const members: Readonly<Record<string, Schema>> = config === undefined ? { input } : { config, input };
-		fingerprint = local("things.member-declaration", { version: 1, params: {}, members }).fingerprint;
+		const members = { config: declared.config };
+		fingerprint = local("things.member-config", { version: 1, params: {}, members }).fingerprint;
 		FINGERPRINTS.set(declared, fingerprint);
 	}
 	return fingerprint;

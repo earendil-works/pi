@@ -20,7 +20,7 @@ import {
 	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
-import { type FamilyMemberEntry, rowData } from "./family.ts";
+import { type FamilyMemberEntry, memberFingerprint, rowData } from "./family.ts";
 import { type KindInfo, TickFor, tickFor } from "./kind.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
@@ -113,6 +113,7 @@ export function memberViews(members: ReadonlyMap<string, TableItem<FamilyMemberE
 	return [...members].map(([familyMember, { plugin, value }]) => ({
 		familyMember,
 		plugin,
+		fingerprint: memberFingerprint(value.data),
 		...rowData(value.data),
 	})) as MemberView[];
 }

@@ -133,6 +133,7 @@ export function familyMembersOf<K extends FamilyOf>(
 	const row = (name: string, { plugin, value }: TableItem<FamilyMemberEntry>): FamilyMemberRow<ServerOf<K>> => ({
 		familyMember: name,
 		plugin,
+		fingerprint: memberFingerprint(value.data),
 		...rowData(value.data),
 		part: (thing) =>
 			bind<ServerOf<K>>(value.part as object, { family: Kind.name, familyMember: name, thing }, configs),

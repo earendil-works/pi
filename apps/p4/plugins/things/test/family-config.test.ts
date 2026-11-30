@@ -28,7 +28,7 @@ import type { Source } from "../contract.ts";
 import { memberFingerprint } from "../family.ts";
 import { readConfig } from "../family-config.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
-import { DEVICE_HOOKS, DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1, Remote } from "./devices.ts";
+import { Address, DEVICE_HOOKS, DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1, Remote } from "./devices.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -103,7 +103,7 @@ describe("reading a stored config", () => {
 	});
 
 	it("reads none written at this version under another declaration (another plugin's schema)", () => {
-		const other = memberFingerprint({ ...data, config: obj({ name: str() }), input: obj({}) });
+		const other = memberFingerprint({ ...data, config: obj({ name: str() }) });
 		assert.notEqual(other, fingerprint);
 		assert.deepEqual(readConfig({ version: 2, fingerprint: other, config: { name: "x" } }, data), {
 			kind: "unreadable",
@@ -118,15 +118,16 @@ describe("reading a stored config", () => {
 		});
 	});
 
-	it("gives equal declarations, from separately built schemas, one fingerprint", () => {
-		const again = obj({ host: str() });
+	it("fingerprints the config schema alone: equal schemas one fingerprint, other ones another, none without a config", () => {
+		// Built anew, its fields in another order, a description added: the same config.
+		const again = { ...obj({ host: str() }), description: "where the device is" };
 		assert.equal(memberFingerprint({ version: 2, config: again, input: obj({ config: again }) }), fingerprint);
-		// The config schema counts beside the input: an input without it doesn't make two configs one declaration.
-		const blank = obj({});
-		assert.notEqual(
-			memberFingerprint({ version: 1, config: obj({}), input: blank }),
-			memberFingerprint({ version: 1, config: obj({ host: opt(str()) }), input: blank }),
-		);
+		// Its input is no part of it: a make field added changes nothing stored.
+		const wider = obj({ config: Host, alias: opt(str()) });
+		assert.equal(memberFingerprint({ ...data, input: wider }), fingerprint);
+		assert.notEqual(memberFingerprint({ ...data, config: obj({ host: opt(str()) }) }), fingerprint);
+		// A member without a config (a workspace's) records none: nothing stored for it to read.
+		assert.equal(memberFingerprint({ version: 1, input: obj({}) }), "");
 	});
 });
 
@@ -214,6 +215,68 @@ describe("`writeConfig`", () => {
 });
 
 describe("`implement`'s config", () => {
+	it("moves the answer's version alone on a write after a version bump with the same schema; a downgrade then makes the thing not installed (Opus V1)", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const Same1 = Device.familyMember("test.remote", {
+			version: 1,
+			makers: "people",
+			config: Address,
+			input: obj({ config: Address }),
+		});
+		const Same2 = Device.familyMember("test.remote", {
+			version: 2,
+			makers: "people",
+			config: Address,
+			input: obj({ config: Address }),
+		});
+		const plugin = (member: typeof Same1 | typeof Same2) =>
+			defineFacet((_host, self) =>
+				thingFamilyMemberServer(self, member, { connect: async () => "", describe: async () => "" }),
+			);
+		assert.equal(memberFingerprint(Same1.data), memberFingerprint(Same2.data));
+		await w.reload(REMOTE.name, context, plugin(Same1));
+		const box = await remote("box");
+		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+		await until(gives.answers, (answers) => answers[box]?.memberVersion === 1, within("version 1", context));
+		await w.reload(REMOTE.name, context, plugin(Same2));
+		await store.setConfig({ thing: box, familyMember: "test.remote", config: { host: "b" } }, context);
+		await until(gives.answers, (answers) => answers[box]?.memberVersion === 2, within("the answer at 2", context));
+		await asAda(async (ctx) => {
+			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			await until(ref.status, (status) => status === "ready", ctx);
+			await w.reload(REMOTE.name, context, plugin(Same1));
+			await until(ref.status, (status) => status === "unavailable", within("the downgrade", ctx));
+		});
+		gives.release();
+	});
+
+	it("keeps the things when only the member's make input changes at its version (the config schema the same)", async () => {
+		const box = await remote("box");
+		const Wider = Device.familyMember("test.remote", {
+			version: 2,
+			makers: "people",
+			config: Address,
+			input: obj({ config: Address, alias: opt(str()) }),
+		});
+		await w.reload(
+			REMOTE.name,
+			context,
+			defineFacet((_host, self) =>
+				thingFamilyMemberServer(self, Wider, {
+					connect: async (config, thing) => `wider ${config.host} ${thing}`,
+					describe: async () => "",
+				}),
+			),
+		);
+		await asAda(async (ctx) => {
+			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			await until(ref.status, (status) => status === "ready", ctx);
+			assert.equal(await ref.doUse!(ctx), `wider box ${box}`);
+			await ref.setConfig!({ config: { host: "box.lan" } }, ctx);
+		});
+		assert.deepEqual(await stored(box), [2, { host: "box.lan" }]);
+	});
+
 	it("follows the stored config live, an older one migrated; a write stores it at the member's version (Opus R5)", async () => {
 		await w.reload(REMOTE.name, context, REMOTE_V1);
 		const box = await remote("box", { name: "old" });

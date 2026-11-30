@@ -31,7 +31,8 @@ export const ThingColumns = defineColumns("things.thing-columns", {
 
 /**
  * Every thing, a workspace too: its kind, family member and the member's declaration its config was written under (its
- * version and fingerprint, at the make, then by `writeConfig`; a `defineThing` kind's: its contract's), its config (the family member's readable part, target §7; `{}` for a `defineThing` kind
+ * version and its config schema's fingerprint, at the make, then by `writeConfig`; `""` for a member without a config
+ * and a `defineThing` kind), its config (the family member's readable part, target §7; `{}` for a `defineThing` kind
  * and for a member whose input carries none), its name, its own default view (`""`:
  * none), who made it and when, and its link count (the links it has in every workspace, kept in the commit of every
  * link and unlink by the store, its one writer: decision 176).

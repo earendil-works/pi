@@ -142,7 +142,7 @@ describe("making and deleting a thing", () => {
 					kind: Board.name,
 					familyMember: Board.name,
 					memberVersion: 1,
-					memberFingerprint: Board.contract.fingerprint,
+					memberFingerprint: "",
 					name: "Sketch",
 					linkCount: 1,
 				},
