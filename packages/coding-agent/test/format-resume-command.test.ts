@@ -47,16 +47,14 @@ function createSessionManager(options: {
 	persisted?: boolean;
 	sessionFile?: string;
 	sessionId?: string;
-	sessionDir?: string;
-	usesDefaultSessionDir?: boolean;
+	customSessionDir?: string;
 	cwd?: string;
 }): SessionManager {
 	return {
 		isPersisted: () => options.persisted ?? true,
 		getSessionFile: () => options.sessionFile,
 		getSessionId: () => options.sessionId ?? "0197f6e4-4cf9-7f44-a2d8-f8f7f49ee9d3",
-		getSessionDir: () => options.sessionDir ?? "/tmp/pi-sessions",
-		usesDefaultSessionDir: () => options.usesDefaultSessionDir ?? true,
+		getCustomSessionDir: () => options.customSessionDir,
 		getCwd: () => options.cwd ?? process.cwd(),
 	} as unknown as SessionManager;
 }
@@ -76,8 +74,7 @@ describe("formatResumeCommand", () => {
 		const sessionManager = createSessionManager({
 			sessionFile,
 			sessionId: "test-session",
-			sessionDir: "/tmp/custom-pi-sessions",
-			usesDefaultSessionDir: false,
+			customSessionDir: "/tmp/custom-pi-sessions",
 		});
 
 		expect(formatResumeCommand(sessionManager)).toBe(
@@ -91,8 +88,7 @@ describe("formatResumeCommand", () => {
 		const sessionManager = createSessionManager({
 			sessionFile,
 			sessionId: "test-session",
-			sessionDir: "/tmp/custom pi sessions",
-			usesDefaultSessionDir: false,
+			customSessionDir: "/tmp/custom pi sessions",
 		});
 
 		expect(formatResumeCommand(sessionManager)).toBe(
@@ -106,8 +102,7 @@ describe("formatResumeCommand", () => {
 		const sessionManager = createSessionManager({
 			sessionFile,
 			sessionId: "test-session",
-			sessionDir: "/tmp/custom pi's sessions",
-			usesDefaultSessionDir: false,
+			customSessionDir: "/tmp/custom pi's sessions",
 		});
 
 		expect(formatResumeCommand(sessionManager)).toBe(
@@ -122,8 +117,7 @@ describe("formatResumeCommand", () => {
 		const sessionManager = createSessionManager({
 			sessionFile,
 			sessionId: "test-session",
-			sessionDir: "/tmp/custom-pi-agent/sessions",
-			usesDefaultSessionDir: false,
+			customSessionDir: "/tmp/custom-pi-agent/sessions",
 		});
 
 		expect(formatResumeCommand(sessionManager)).toBe(

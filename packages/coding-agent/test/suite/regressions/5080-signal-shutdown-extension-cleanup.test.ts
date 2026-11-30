@@ -47,8 +47,7 @@ function createSessionManager(options: { sessionFile?: string } = {}): SessionMa
 		isPersisted: () => options.sessionFile !== undefined,
 		getSessionFile: () => options.sessionFile,
 		getSessionId: () => "test-session",
-		getSessionDir: () => "/tmp/pi-sessions",
-		usesDefaultSessionDir: () => true,
+		getCustomSessionDir: () => undefined,
 	} as unknown as SessionManager;
 }
 

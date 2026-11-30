@@ -367,8 +367,9 @@ function getResumeArgs(sessionManager: SessionManager): string[] | undefined {
 	if (!usesDefaultAgentDir()) {
 		args.push("--agent-dir", resolvePath(getAgentDir()));
 	}
-	if (!sessionManager.usesDefaultSessionDir()) {
-		args.push("--session-dir", sessionManager.getSessionDir());
+	const customSessionDir = sessionManager.getCustomSessionDir();
+	if (customSessionDir) {
+		args.push("--session-dir", customSessionDir);
 	}
 	args.push("--session", sessionManager.getSessionId());
 	return args;
@@ -6004,14 +6005,12 @@ export class InteractiveMode {
 				(onProgress, signal) =>
 					SessionManager.list(
 						this.sessionManager.getCwd(),
-						this.sessionManager.getSessionDir(),
+						this.sessionManager.getCustomSessionDir(),
 						onProgress,
 						signal,
 					),
 				(onProgress, signal) =>
-					this.sessionManager.usesDefaultSessionDir()
-						? SessionManager.listAll(onProgress, signal)
-						: SessionManager.listAll(this.sessionManager.getSessionDir(), onProgress, signal),
+					SessionManager.listAll(this.sessionManager.getCustomSessionDir(), onProgress, signal),
 				async (sessionPath) => {
 					done();
 					await this.handleResumeSession(sessionPath);
@@ -6085,7 +6084,7 @@ export class InteractiveMode {
 		cwd: string,
 		options?: Parameters<ExtensionCommandContext["switchSession"]>[1],
 	): Promise<{ cancelled: boolean }> {
-		const fork = SessionManager.forkFrom(sourcePath, cwd, this.sessionManager.getSessionDir());
+		const fork = SessionManager.forkFrom(sourcePath, cwd, this.sessionManager.getCustomSessionDir());
 		const forkPath = fork.getSessionFile()!;
 		const result = await this.runtimeHost.switchSession(forkPath, {
 			withSession: options?.withSession,
