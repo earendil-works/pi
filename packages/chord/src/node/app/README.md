@@ -272,14 +272,15 @@ button.
 Its `base` ("restart needed") names the base files that differ from what runs, compared by content, with one latched
 exception. By content: it names a recorded file whose bytes differ from the bytes the running code was built from or
 that is gone, and a source file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`, `.css`) new in
-one of `base`'s directories (one the start's inventory lacks: a base bundle that read it does not make it known), and
-no longer once the files are back to those bytes (a formatter rewriting a file unchanged, a branch switched and back,
-an `npm run build` leave no mark). The list is kept from the comparisons, so following the marks reads nothing. The exception, per timestamp: a scanned file of the server's own
-code whose mtime or ctime (either one) falls after the process started (`performance.timeOrigin`) and not later than
-the scan's time plus 5 s is recorded as differing whatever its bytes, and stays named in `base` until the next restart, even
-when its bytes are restored. Node may have loaded other bytes than the scan read, and the bytes Node loaded are
-unknown. It is conservative: an edit made after the process started but before Node read the file, a rewrite with the
-same bytes, and a change of metadata only (ctime) mark too. A timestamp outside that range is ignored (stamped in the
+one of `base`'s directories (one the start's inventory lacks: a base bundle that read it does not make it known), and no
+longer once the files are back to those bytes (a formatter rewriting a file unchanged, a branch switched and back, an
+`npm run build` leave no mark). The list is kept from the comparisons, so following the marks reads nothing. The
+exception, per timestamp: a scanned file of the server's own code whose mtime or ctime (either one) falls after the
+process started (`performance.timeOrigin`) and not later than the scan's time plus 5 s is recorded as differing whatever
+its bytes, and stays named in `base` until the next restart, even when its bytes are restored. Node may have loaded
+other bytes than the scan read, and the bytes Node loaded are unknown. It is conservative: an edit made after the
+process started but before Node read the file, a rewrite with the same bytes, and a change of metadata only (ctime) mark
+too. A timestamp outside that range is ignored (stamped in the
 future: a skewed clock, an unpacked archive), which does not exempt the file when its other timestamp is in range; a
 file neither of whose timestamps is in range is compared by content alone. What remains unseen: an edit in that window
 whose timestamp does not show it, on a file system with coarse timestamps (1 s, 2 s on FAT) or a clock behind the process's
@@ -302,8 +303,8 @@ without that record. An entry under `node_modules` is installed code (an npm-ins
 file under `node_modules`, never compared (an npm upgrade is a restart anyway). Each record is compared once when the
 kit starts watching it and at every change. Only the automatic records, the bases' and the scan's, are added after the
 start (the app's `base` files and directories are hashed during it): the server answers meanwhile, and until
-`app.baseWatched` settles (every record compared once) `base` is not known (an empty list may mean "not compared yet"); the
-close does not wait for it.
+`app.baseWatched` settles (every record compared once) `base` is not known (an empty list may mean "not compared yet");
+the close does not wait for it.
 
 `applyChanges` builds the dirty plugins (and installed ones) and rolls out to the server, then each worker kind, then
 the clients; nothing is applied by itself. Every save completed before the call counts: the apply first reads every

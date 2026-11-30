@@ -3126,15 +3126,17 @@ Order: the server, then every running worker by the same rules, then the clients
   user; "Builds staying current" below; a plugin whose build fails stays dirty until an apply ships a successful build)
   and names changes of base code (the app restarts its hosts):
   `base` is content-compared (p3 step 0a), the files, in order (empty when none), that differ from the bytes a running
-  base artifact read (each base bundle hashes what its loader hands esbuild; the server's own code is recorded after
-  the start by bundling its entry, nothing written or run), are gone, or are source files new in a base directory (ones
-  the start's inventory lacks, whatever a base bundle's record names), each named once; compared once when its watch
-  starts, at each event and at each sweep (reads of one path in order, the latest deciding), so a rewrite with the same
-  bytes or a change and its revert leave no mark. The list is kept from those comparisons and never sweeps on its own
-  (ERNDL-1315): following the marks reads nothing, a page shows "restart needed" with the files live, and a revert
-  whose event was lost stays named until the next sweep (an apply's, `changedBase`'s). It is one array, kept until a
-  comparison changes it: a change of plugin marks only publishes marks with the same `base`, and a comparison that
-  changes no file's status publishes nothing.
+  base artifact read (each base bundle hashes what its loader hands esbuild; the server's own code is recorded after the
+  start by bundling its entry, nothing written or run), are gone, or are source files new in a base directory (ones the
+  start's inventory lacks, whatever a base bundle's record names), each named once; compared once when its watch starts,
+  at each event and at each sweep (reads of one path in order, the latest deciding), so a rewrite with the same bytes or
+  a change and its revert leave no mark. The list is kept from those comparisons and never sweeps on its own
+  (ERNDL-1315): following the marks reads nothing, a page shows "restart needed" with the files live, and a revert whose
+  event was lost stays named until the next sweep (an apply's, `changedBase`'s). It is one array, kept until a
+  comparison makes a file enter or leave it: a change of plugin marks only publishes marks with the same `base`, and a
+  comparison that leaves the list as it was publishes nothing, also one that changes only why a file is named (new in a
+  base directory, and now also differing from a record). The identity holds on the watcher's host; a follower over a
+  link gets a new array with every frame.
   **Every save before an apply counts** (D136, D154, D172, D179, D191, D207, D210): events are not relied on alone
   (one may not be delivered yet when the apply starts, a watch may have failed, an event may be lost), and no timestamp
   is trusted either. The watcher keeps what each reader read of every file it tracks: each file a build used (each
@@ -3202,13 +3204,13 @@ Order: the server, then every running worker by the same rules, then the clients
   files). Every comparison reads without blocking: a pipe put where a file was never holds it (it differs). One
   exception, latched: a file of the server's own code whose timestamps show an edit after the process started is
   recorded as differing whatever its bytes, since Node may have loaded other bytes than the scan read; `base` names
-  it until the next restart, even when its bytes are restored (the exact rule: `src/node/app/README.md`, "Plugins"). That
-  rule alone trusts the file system's timestamps: an edit in that window whose timestamps do not show it (a coarse or
-  skewed clock) goes unseen there. A root the app marks installed (D210) and a plugin it links are discovered once and
-  built, never watched. A build is per plugin (a failed one keeps its old code); `rollout` runs the
-  app's steps in order (server, workers, clients; decision "Slice 7b's open points" (3)). A reload control (a button, a
-  CLI, an agent tool) is the app's. One base bundle per surface (host packages and the app runtime) is an app's startup
-  optimization, the web's in slice 11.
+  it until the next restart, even when its bytes are restored (the exact rule: `src/node/app/README.md`, "Plugins").
+  That rule alone trusts the file system's timestamps: an edit in that window whose timestamps do not show it (a coarse
+  or skewed clock) goes unseen there. A root the app marks installed (D210) and a plugin it links are discovered once
+  and built, never watched. A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in
+  order (server, workers, clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent
+  tool) is the app's. One base bundle per surface (host packages and the app runtime) is an app's startup optimization,
+  the web's in slice 11.
 - Project plugins, trust, snapshots, scopes and npm/git package installs: `apps/p2/docs/plugin-loading.md` (still the
   reference for those; not in 7c).
 
@@ -3754,28 +3756,28 @@ entry. Opinionated and small: an app is its API, its built-in plugins and a star
   "apply changes" call builds and rolls out to the server, then every running worker. The kit serves it to the owner
   as a remote object on the server, `AppChanges` (`chord.app.changes`, params `{}`; decision "The kit serves the reload
   control", owner, 2026-11-11; not built yet): state `marks` (the plugins component's state: `dirty`, `install`, `set`,
-  `base`, the changed base files) and `apply()`, which runs `applyChanges` and answers each step's host, the plugins whose new code failed
-  and kept the old, and the base files a restart would apply (`restartNeeded`); any other principal is refused
-  `forbidden`. Pages, terminals and agent tools use the one object.
+  `base`, the changed base files) and `apply()`, which runs `applyChanges` and answers each step's host, the plugins
+  whose new code failed and kept the old, and the base files a restart would apply (`restartNeeded`); any other
+  principal is refused `forbidden`. Pages, terminals and agent tools use the one object.
 - **Restart needed** (decision "A base change answers restart needed"): `plugins.state.base` names the base files that
-  differ from what runs, compared by content (§21, the reload loop, with its one latched exception): the app's `base` files and directories
-  hashed at start, the server's own code (a best-effort static scan of its entry, `process.argv[1]`, bundled by esbuild
-  with the server's conditions only to record what it reads, in the base child, killed at the close: the literal
-  imports of the start script's graph, lazy ones included, never a computed `import(x)` or a loader's module; a static
-  import of a file that does not resolve recorded as gone, any other unresolved import left out, a failed scan
-  reported), and the bytes each base read (the page's, the terminal's, each worker kind's), compared once when the kit
-  watches them and at every change. A base that did not build is recorded as never built (its entry with a hash no
-  bytes have), so `base` names it until a restart builds it. `applyChanges` answers the rollout's result and
-  `restartNeeded`, the base files changed (in order, after the apply's sweep: every save completed before the call
-  counts); nothing is rebuilt or restarted live. An apply during the start's recording (before `app.baseWatched`
-  settled) waits for it, bounded by its context and the close, so its answer covers the code the start records; once
-  its rollout ran it never rejects (the answer waits for comparisons under way or the close, not the caller).
-  The bases' records and the scan are added after the start, off its path (`app.baseWatched`; until it settles `base`
-  is not known, an empty list may mean "not compared yet"; the close does not wait for it): the server answers meanwhile. The latched exception covers the
-  window between Node loading the server's modules and the scan reading them; an edit whose timestamps do not show it
-  (a coarse or skewed file system clock) goes unseen there. The page's and the terminal's base resolve packages with
-  the server process's conditions (`--conditions`/`-C` of its flags and `NODE_OPTIONS`), or the app's
-  `web.conditions`/`tui.conditions`; a worker kind's with its own `execArgv`.
+  differ from what runs, compared by content (§21, the reload loop, with its one latched exception): the app's `base`
+  files and directories hashed at start, the server's own code (a best-effort static scan of its entry,
+  `process.argv[1]`, bundled by esbuild with the server's conditions only to record what it reads, in the base child,
+  killed at the close: the literal imports of the start script's graph, lazy ones included, never a computed `import(x)`
+  or a loader's module; a static import of a file that does not resolve recorded as gone, any other unresolved import
+  left out, a failed scan reported), and the bytes each base read (the page's, the terminal's, each worker kind's),
+  compared once when the kit watches them and at every change. A base that did not build is recorded as never built (its
+  entry with a hash no bytes have), so `base` names it until a restart builds it. `applyChanges` answers the rollout's
+  result and `restartNeeded`, the base files changed (in order, after the apply's sweep: every save completed before the
+  call counts); nothing is rebuilt or restarted live. An apply during the start's recording (before `app.baseWatched`
+  settled) waits for it, bounded by its context and the close, so its answer covers the code the start records; once its
+  rollout ran it never rejects (the answer waits for comparisons under way or the close, not the caller). The bases'
+  records and the scan are added after the start, off its path (`app.baseWatched`; until it settles `base` is not known,
+  an empty list may mean "not compared yet"; the close does not wait for it): the server answers meanwhile. The latched
+  exception covers the window between Node loading the server's modules and the scan reading them; an edit whose
+  timestamps do not show it (a coarse or skewed file system clock) goes unseen there. The page's and the terminal's base
+  resolve packages with the server process's conditions (`--conditions`/`-C` of its flags and `NODE_OPTIONS`), or the
+  app's `web.conditions`/`tui.conditions`; a worker kind's with its own `execArgv`.
 - **Startup cost:** `startServer` resolves once the server listens; nothing it built is kept between starts (owner
   decision "A"). The web and terminal base bundles and each worker kind's worker base are built right after the listen,
   at once, from the files as they are then (`app.basesBuilt` settles once every build ended): a page request (the page,

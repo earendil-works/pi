@@ -4281,8 +4281,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   watcher's comparisons found differing or new (in order, each once, empty when none), exactly what `changedBase`
   answers after its wait, without the sweep. It is kept from the comparisons events, recordings and sweeps start, so
   following it reads nothing; a revert whose event was lost stays named until the next sweep. It is one array, kept
-  until a comparison changes the list, and `changedBase` answers the same array: a change of plugin marks only
-  publishes marks with the same `base`, and a comparison that changes no file's status publishes nothing. Rejected:
+  until a comparison makes a file enter or leave the list, and `changedBase` answers the same array: a change of plugin
+  marks only publishes marks with the same `base`, and a comparison that leaves the list as it was publishes nothing,
+  also one that changes only why a file is named (review round 1: a file new in a base directory that a record also
+  names, gaining or losing the second reason, dropped the array and republished the same list). Rejected:
   the flag with `changedBase` on each notification (a sweep per look); `Plugins.runs(host)` and a followable discovery
   beside it (briefly added by D224, withdrawn by D225: the owner page needs neither).
 
