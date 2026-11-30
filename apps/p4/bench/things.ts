@@ -329,6 +329,8 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 					.getMetrics()
 					.filter((metric) => metric.name === name)
 					.reduce((sum, metric) => sum + metric.value, 0);
+	// The facts map's own cost first, on a fresh heap (nothing of a side closing in it).
+	const factsBytesPerThing = which === "p4" ? await factsBytes() : Number.NaN;
 	const side = which === "p3" ? await p3Side(telemetry) : await p4Side(telemetry);
 	const { holders, piThings, sessions, persons } = await seed(side);
 	await side.reloadThings();
@@ -360,27 +362,26 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	for (const { ref } of held) ref.release();
 	for (const client of clients) await client.close(context);
 	await side.close();
-	if (which === "p4") result.factsBytesPerThing = await factsBytes();
+	result.factsBytesPerThing = factsBytesPerThing;
 	// Counted work exists only in a recorded run: a no-op run prints none of it.
 	console.log(JSON.stringify(Object.fromEntries(Object.entries(result).filter(([, value]) => !Number.isNaN(value)))));
 }
 
 /** The facts map's heap per thing: 2,004 entries (S2's links in P's index), against nothing. */
 async function factsBytes(): Promise<number> {
-	const facts = new FactsMap();
 	const before = await heap();
-	const read = new Map(
-		Array.from({ length: 2004 }, (_, i) => [
-			crypto.randomUUID(),
-			{ name: `thing ${i}`, familyMember: Board.name, linkCount: 1 },
-		]),
+	const facts = new FactsMap();
+	// As a workspace's read hands them over: a fresh map of new facts objects, garbage once adopted.
+	facts.adopt(
+		new Map(
+			Array.from({ length: 2004 }, (_, i) => [
+				`${i}`.padStart(36, "0"),
+				{ name: `thing ${i}`, familyMember: Board.name, linkCount: 1 },
+			]),
+		),
 	);
-	facts.adopt(read);
-	read.clear();
 	const after = await heap();
-	const bytes = ((after - before) * 1024) / facts.size;
-	facts.release([]);
-	return bytes;
+	return ((after - before) * 1024) / facts.size;
 }
 
 /** The changes, timed (medians of 10 or 20): root, leaf, a made workspace, a cut, a cleanup; on p4 a rename and a link. */
