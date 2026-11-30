@@ -235,7 +235,7 @@ for (const block of result.output) {
 ## Limits
 
 - A script's VM has 256 MB of memory. Running out fails the script with `InternalError: out of memory`; filter or aggregate large data instead of accumulating it.
-- Each script runs in a worker thread of its own, so the UI, the deadline, and stopping the script keep working while it computes. Stopping a script or reaching its deadline terminates its worker. On Bun, a single long built-in call (a sort or split of a large value) can keep computing in that worker until it returns; the call still ends promptly.
+- Each script runs in a worker thread of its own, so the UI, the deadline, and stopping the script keep working while it computes. Stopping a script or reaching its deadline stops its VM, also inside a single long built-in call (a sort or split of a large value), and terminates its worker.
 - At most two codemode workers may be alive across all sessions in one pi process; `PI_CODEMODE_MAX_WORKERS` changes the limit. A cancelled worker occupies its slot until it exits. At capacity, new scripts wait for a free worker in arrival order. A script that gets no worker within 60 seconds, or before its `timeout_ms`, fails without running.
 - A script has a CPU budget of about a minute of computation; waiting on tools does not count. Past it the script fails with "The script used its CPU budget".
 - A script that waits on a promise that can never settle (no tool call pending) fails immediately, since there are no timers.

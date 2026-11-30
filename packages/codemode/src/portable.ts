@@ -4,7 +4,7 @@
  * the VM on the calling thread, `RemoteCodemodeSandbox` in another isolate.
  */
 
-export { toCodemodeIdentifier } from "./identifier.ts";
+export { CODEMODE_RESERVED_NAMES, toCodemodeIdentifier } from "./identifier.ts";
 export { DEFAULT_INTERRUPT_BUDGET } from "./limits.ts";
 export type {
 	CodemodeDeclaredGlobal,

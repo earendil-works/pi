@@ -28,6 +28,7 @@ import { toCodemodeIdentifier } from "./identifier.ts";
 import { FUEL_PER_SECOND } from "./limits.ts";
 import { missingMemberMessage, scriptError } from "./script-values.ts";
 import type {
+	CodemodeCall,
 	CodemodeError,
 	CodemodeOutcome,
 	CodemodeOutputItem,
@@ -64,7 +65,10 @@ export interface CodemodeScope {
 
 /** A call the script made that the host answers (`CodemodeDrivenRun.settle`). */
 export interface CodemodeHostCall {
-	/** The VM's call id, `1`, `2`, ... in the order the script made its calls: settle with it; stable across save and resume. */
+	/**
+	 * The VM's call id: settle with it; stable across save and resume. Ids rise in the order the script made its calls but
+	 * skip numbers, since the VM numbers its output and store calls too; `start()` hands out its own, 1, 2, ...
+	 */
 	id: number;
 	/** `tool`: a tool, from `tools` or a module; `global`: a global of the scope. */
 	target: "tool" | "global";
@@ -74,6 +78,16 @@ export interface CodemodeHostCall {
 	module?: string;
 	/** What the script passed, after a JSON round trip: the tool's argument, or for a spread global the argument list. */
 	args: unknown;
+}
+
+/** The record of a tool call for `result.calls`, cancelled until it ends. */
+export function toolRecord(call: CodemodeHostCall): CodemodeCall {
+	return {
+		name: call.name,
+		...(call.module === undefined ? {} : { module: call.module }),
+		status: "cancelled",
+		durationMs: 0,
+	};
 }
 
 declare const SAVED: unique symbol;
@@ -263,18 +277,6 @@ export function openRun(
 export function newOrigin(): RunOrigin {
 	return { startedAt: Date.now(), seed: crypto.getRandomValues(new Uint32Array(1))[0]! };
 }
-
-/** The globals every script has, which a scope's globals cannot shadow. */
-export const BUILTIN_GLOBALS: readonly string[] = [
-	"tools",
-	"ALL_TOOLS",
-	"console",
-	"text",
-	"image",
-	"exit",
-	"store",
-	"load",
-];
 
 /** How long a step computes before it lets the event loop run. */
 export const YIELD_MS = 10;

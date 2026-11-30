@@ -1,6 +1,6 @@
-import { toCodemodeIdentifier } from "./identifier.ts";
+import { CODEMODE_RESERVED_NAMES, toCodemodeIdentifier } from "./identifier.ts";
 
-export { toCodemodeIdentifier };
+export { CODEMODE_RESERVED_NAMES, toCodemodeIdentifier };
 
 import type { CodemodeJsonSchema, CodemodeTool } from "./types.ts";
 

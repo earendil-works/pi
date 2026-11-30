@@ -6,7 +6,7 @@
  * refuse to replay a run recorded on another one.
  */
 import { Sandbox } from "@earendil-works/djs/core";
-import type { CodemodeHostCall, VmRun } from "./run.ts";
+import { type CodemodeHostCall, toolRecord, type VmRun } from "./run.ts";
 import type { CodemodeCall, CodemodeError, CodemodeOutcome, CodemodeResult } from "./types.ts";
 import type { CodemodeWasmModule } from "./wasm.ts";
 
@@ -98,8 +98,8 @@ export function engineBuild(module: CodemodeWasmModule): string {
 }
 
 /**
- * `start()`: drives a run that can be saved, hands its calls to `onCall`, and applies `deliver()`'s results one at a
- * time in `seq` order, each at its clock. `fingerprint` gives what `onStarted` reports. The deadline and the abort
+ * `start()`: drives a deterministic run, hands its calls to `onCall`, and applies `deliver()`'s results one at a time
+ * in `seq` order, each at its clock. `fingerprint` gives what `onStarted` reports. The deadline and the abort
  * signal end it; so does `stop`.
  */
 export function startRun(
@@ -219,8 +219,7 @@ class StartedRun implements CodemodeRun {
 					this.vmIds.set(call.id, made.id);
 					this.waiting.add(call.id);
 					if (call.target === "tool") {
-						const record: CodemodeCall = { name: call.name, status: "cancelled", durationMs: 0 };
-						this.records.set(call.id, { record, startedAt: performance.now() });
+						this.records.set(call.id, { record: toolRecord(call), startedAt: performance.now() });
 					}
 					this.options.onCall(call);
 				}
@@ -242,12 +241,12 @@ class StartedRun implements CodemodeRun {
 				await vm.advance(signal);
 			}
 			this.done = true;
-			const result = { ...vm.result, calls: this.calls(vm.dropped) };
-			// A sandbox failure is not the script's ending.
-			if (!result.ok && result.error.kind !== "script") return result;
 			// Calls the script made in its last step were never handed out, but count as issued.
 			let issued = this.issued;
 			this.dropped = vm.dropped.filter((call) => call.id > this.lastVmId).map((call) => ({ ...call, id: ++issued }));
+			const result = { ...vm.result, calls: this.calls() };
+			// A sandbox failure is not the script's ending.
+			if (!result.ok && result.error.kind !== "script") return result;
 			return { ...result, during: { seq, issued } };
 		} catch (error) {
 			this.done = true;
@@ -255,26 +254,22 @@ class StartedRun implements CodemodeRun {
 			const failure: CodemodeError = signal.aborted
 				? (signal.reason as CodemodeError)
 				: { kind: "sandbox", message: error instanceof Error ? error.message : String(error) };
-			return { ok: false, error: failure, output, calls: this.calls([]) };
+			return { ok: false, error: failure, output, calls: this.calls() };
 		} finally {
 			this.done = true;
 			vm?.dispose();
 		}
 	}
 
-	/** The tool calls in call order, those still running cancelled, and the calls the script made last and dropped. */
-	private calls(dropped: readonly CodemodeHostCall[]): CodemodeCall[] {
+	/** The tool calls in call order, those still running cancelled, and the dropped ones (cancelled, never run). */
+	private calls(): CodemodeCall[] {
 		const now = performance.now();
 		const calls: CodemodeCall[] = [];
 		for (const { record, startedAt } of this.records.values()) {
 			if (record.status === "cancelled") record.durationMs = now - startedAt;
 			calls.push(record);
 		}
-		for (const call of dropped) {
-			if (call.target === "tool" && call.id > this.lastVmId) {
-				calls.push({ name: call.name, status: "cancelled", durationMs: 0 });
-			}
-		}
+		for (const call of this.dropped) if (call.target === "tool") calls.push(toolRecord(call));
 		return calls;
 	}
 }

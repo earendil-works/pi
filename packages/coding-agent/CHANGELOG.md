@@ -9,7 +9,7 @@
 
 ### Changed
 
-- Codemode runs scripts on djs instead of QuickJS, still in a worker thread per script. A script has a CPU budget of about a minute of computation (waiting on tools does not count), built-ins are frozen, and a misspelled tool name fails with the close matches. See [Codemode](docs/codemode.md#limits)
+- Codemode runs scripts on djs instead of QuickJS, still in a worker thread per script. A script has a CPU budget of about a minute of computation (waiting on tools does not count), runs as strict mode code (`x = 5` without a declaration throws), sees local time in UTC, built-ins are frozen (patching one throws), and a misspelled tool name fails with the close matches. Stopping a script also stops a long built-in call on Bun. See [Codemode](docs/codemode.md#limits)
 
 ### Fixed
 

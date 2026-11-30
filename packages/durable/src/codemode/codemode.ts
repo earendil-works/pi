@@ -12,7 +12,7 @@
  * it a result; given the same start data, clock, seed, and results in the same order, it makes the same calls with
  * the same arguments. The tool is replay-safe: after a restart, `execute()` runs again, starts the script again from
  * the stored start data, and hands it the results it got before, in the order it got them, from a journal written
- * before each delivery. Nested tool calls reattach to their tasks by key (`c<VM call id>`), so they never run twice
+ * before each delivery. Nested tool calls reattach to their tasks by key (`c<call id>`, the run's number for the call), so they never run twice
  * unless their own replay policy reruns them; their results come from `NestedCallDoc`. Then the script continues live.
  *
  * Documents, scoped to the code mode call's task and gone when it settles:
@@ -39,7 +39,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { ownedSlice } from "@earendil-works/chord/delta";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TextContent } from "@earendil-works/pi-ai";
-import { toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
+import { CODEMODE_RESERVED_NAMES, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
 import type {
 	CodemodeHostCall,
 	CodemodeOutcome,
@@ -221,7 +221,7 @@ export type CodemodeGlobal = {
 	execute(args: unknown, api: ToolExecutionApi, context: Context): Promise<JsonValue | undefined>;
 };
 
-const codemodeSchema = obj({ code: str({ description: "Raw JavaScript source." }) }, { open: true });
+const codemodeSchema = obj({ code: str({ description: "Raw JavaScript or TypeScript source." }) }, { open: true });
 
 export type CodemodeToolInput = Static<typeof codemodeSchema>;
 
@@ -476,11 +476,7 @@ class CodemodeCall {
 				seed: this.start.seed,
 				tools: this.start.tools.filter((tool) => tool.hidden !== true),
 				globals: this.start.globals,
-				// Each declared namespace is a virtual module: `import { x } from "<namespace>"` calls the tool by its own name.
-				modules: this.start.namespaces.map((namespace) => ({
-					specifier: namespace.name,
-					tools: namespace.tools.map((name) => ({ name })),
-				})),
+				modules: namespaceModules(this.start),
 				store: this.start.store,
 				missingToolHint: MISSING_TOOL_HINT,
 				signal: this.controller.signal,
@@ -1054,6 +1050,23 @@ class CodemodeCall {
 }
 
 /** A script's call of `models.classify()` or `models.generateImages()` as the call of its internal tool. */
+/**
+ * Each declared namespace as a virtual module: `import { x } from "<namespace>"` calls the tool by its own name. A
+ * namespace whose name a script already has (a built-in global such as `text`, or a global's namespace such as `models`)
+ * cannot be a module: its tools stay on `tools` only, instead of every script failing to start.
+ */
+function namespaceModules(start: Start): { specifier: string; tools: { name: string }[] }[] {
+	const taken = new Set(
+		start.globals.filter((global) => global.name.includes(".")).map((global) => global.name.split(".")[0]!),
+	);
+	return start.namespaces
+		.filter(
+			(namespace) =>
+				namespace.name !== "" && !CODEMODE_RESERVED_NAMES.has(namespace.name) && !taken.has(namespace.name),
+		)
+		.map((namespace) => ({ specifier: namespace.name, tools: namespace.tools.map((name) => ({ name })) }));
+}
+
 function asToolCall(call: CodemodeHostCall): CodemodeHostCall {
 	const tool = call.target === "global" ? MODEL_CALLS[call.name] : undefined;
 	if (tool === undefined) return call;

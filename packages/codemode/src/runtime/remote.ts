@@ -120,10 +120,12 @@ export interface RemoteCodemodeSandboxOptions extends CodemodeSandboxBaseOptions
  * Runs each script's VM on a remote, usually a Cloudflare Durable Object deployed with `CodemodeSandboxDurableObject`,
  * while tools run here. Same API and results as the other sandboxes. Differences: a script that computes without
  * calling a tool is limited by the remote's CPU budget rather than `timeoutMs`; after a deadline or abort the remote VM
- * computes on until it next calls a tool or uses up that budget; and a run the host drives is saved after each step,
- * so one that holds a value a snapshot cannot write (a `WeakRef`) fails there.
+ * computes on until it next calls a tool or uses up that budget; and a run the host may save (`begin()`, `resume()`)
+ * is saved after each step, so one that holds a value a snapshot cannot write (a `WeakRef`) fails there.
  */
 export class RemoteCodemodeSandbox extends CodemodeSandboxBase {
+	/** The remote caps every run at its own CPU budget. */
+	protected readonly defaultFuel = "remote";
 	private readonly remote: () => CodemodeRemote;
 
 	constructor(options: RemoteCodemodeSandboxOptions) {
@@ -132,12 +134,17 @@ export class RemoteCodemodeSandbox extends CodemodeSandboxBase {
 	}
 
 	/**
-	 * A run on the remote: one that cannot be saved (an `execute()`'s) in one session for the whole script; the others
-	 * step by step, saved after each, starting with no RPC, idle on the calls a saved run lists.
+	 * A run on the remote: one that lives until it ends (`execute()`, `start()`) in one session for the whole script; one
+	 * the host may save (`begin()`, `resume()`) step by step, saved after each, starting with no RPC, idle on the calls a
+	 * saved run lists.
 	 */
-	protected async open(scope: CodemodeScope, start: RunStart, { signal, deliveries }: OpenOptions): Promise<VmRun> {
+	protected async open(
+		scope: CodemodeScope,
+		start: RunStart,
+		{ lifetime, signal, deliveries }: OpenOptions,
+	): Promise<VmRun> {
 		const request = { protocol: REMOTE_PROTOCOL, start, scope, limits: this.limits };
-		if (start.kind === "begin" && start.origin === undefined) return this.session(request, signal);
+		if (lifetime === "session") return this.session(request, signal);
 		const step: Stepper = async (from, settled) => {
 			const remote = this.remote();
 			if (remote.step === undefined) throw new Error(VERSION_MISMATCH);

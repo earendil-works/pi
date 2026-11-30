@@ -1,12 +1,49 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { type CodemodeHostCall, type CodemodeRun, type CodemodeRunOptions, CodemodeSandbox } from "../src/index.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	type CodemodeHostCall,
+	type CodemodeRun,
+	type CodemodeRunOptions,
+	CodemodeSandbox,
+	type CodemodeSandboxBase,
+	type CodemodeSandboxBaseOptions,
+	InlineCodemodeSandbox,
+	RemoteCodemodeSandbox,
+} from "../src/index.ts";
+import { inProcessRemote } from "./remote-support.ts";
 
 /**
  * `start()` runs a script deterministically with the caller answering its calls, so a durable host can replay it
- * after a restart. Its tests run on the worker sandbox only, as `start()` is built on the runs every sandbox shares.
+ * after a restart. Every test runs on each sandbox: a worker thread, the calling thread, and a remote served in process
+ * that structured-clones every message, as Workers RPC would.
  */
 const STARTED_AT = Date.UTC(2026, 0, 15, 10, 0, 0);
-const sandbox = new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 });
+
+const BACKENDS: Record<string, (options: CodemodeSandboxBaseOptions) => CodemodeSandboxBase> = {
+	worker: (options) => new CodemodeSandbox(options),
+	inline: (options) => new InlineCodemodeSandbox(options),
+	remote: (options) => {
+		const { remote } = inProcessRemote({ maxInterruptBudget: 1e8 });
+		return new RemoteCodemodeSandbox({ ...options, remote: () => remote });
+	},
+};
+
+/** What each sandbox's fingerprint names as its engine, and as the fuel of a run whose options set none. */
+const ENGINES: Record<string, string> = {
+	worker: "djs [0-9a-f]{8}",
+	inline: "djs [0-9a-f]{8}",
+	remote: "djs \\(remote\\)",
+};
+const FUELS: Record<string, string> = { worker: "none", inline: "\\d+", remote: "remote" };
+
+let backend = "worker";
+let sandbox: CodemodeSandboxBase;
+const sandboxes: CodemodeSandboxBase[] = [];
+
+function newSandbox(options: CodemodeSandboxBaseOptions = {}): CodemodeSandboxBase {
+	const created = BACKENDS[backend]!(options);
+	sandboxes.push(created);
+	return created;
+}
 
 /**
  * Start `code` with tools `echo` and `wait`. Every call but `wait` is answered at once with its argument, as result
@@ -43,12 +80,18 @@ function start(code: string, options: Partial<CodemodeRunOptions> = {}, on = san
 }
 
 const savedTimezone = process.env.TZ;
-afterEach(() => {
+afterEach(async () => {
 	if (savedTimezone === undefined) delete process.env.TZ;
 	else process.env.TZ = savedTimezone;
+	await Promise.all(sandboxes.splice(0).map((created) => created.close()));
 });
 
-describe("start()", () => {
+describe.each(Object.keys(BACKENDS))("start() on the %s sandbox", (name) => {
+	beforeEach(() => {
+		backend = name;
+		sandbox = newSandbox({ memoryLimitBytes: 64 * 1024 * 1024 });
+	});
+
 	it("makes the same calls and output for the same start, seed, and results, in UTC", async () => {
 		const code = `
 			const values = [Date.now(), performance.now(), Math.random(), Math.random(), new Date().toISOString()];
@@ -127,7 +170,7 @@ describe("start()", () => {
 		const recorded = start("await tools.echo(1); await Promise.all([tools.echo(2), tools.echo(3)]);");
 		expect(await recorded.run.result).toMatchObject({ ok: true, during: { seq: 3, issued: 3 } });
 		const [fingerprint, ...events] = recorded.events;
-		expect(fingerprint).toMatch(/^started djs [0-9a-f]{8}, heap 67108864, fuel default$/);
+		expect(fingerprint).toMatch(new RegExp(`^started ${ENGINES[backend]}, heap 67108864, fuel ${FUELS[backend]}$`));
 		expect(events.slice(0, 2)).toEqual(["call 1", "idle 0"]);
 		expect(recorded.idles).toEqual([
 			[0, 1],
@@ -136,7 +179,7 @@ describe("start()", () => {
 		]);
 
 		const same = start("return 1");
-		const other = start("return 1", {}, new CodemodeSandbox({ memoryLimitBytes: 32 * 1024 * 1024 }));
+		const other = start("return 1", {}, newSandbox({ memoryLimitBytes: 32 * 1024 * 1024 }));
 		const thrown = start("await tools.echo(1); return await tools.echo(2).then(() => { throw 1; })");
 		expect(await same.run.result).toMatchObject({ ok: true, during: { seq: 0, issued: 0 } });
 		await other.run.result;
@@ -187,6 +230,38 @@ describe("start()", () => {
 		expect(() => recorded.run.deliver(1, STARTED_AT, 1, { ok: true, value: null })).not.toThrow();
 	});
 
+	it("numbers calls to globals with tools, and answers errors as rejections carrying their properties", async () => {
+		// `search` is answered at once with its arguments; `wait` by the test.
+		const recorded = start(
+			`const found = await search("x", 2);
+			try { await tools.wait("fail"); } catch (e) { text([e instanceof Error, e.name, e.message, e.structuredOutput]); }
+			return found;`,
+			{ globals: [{ name: "search", spread: true }] },
+		);
+		await waitFor(() => recorded.calls.length === 2);
+		expect(recorded.calls).toMatchObject([
+			{ id: 1, target: "global", name: "search", args: ["x", 2] },
+			{ id: 2, target: "tool", name: "wait", args: "fail" },
+		]);
+		recorded.run.deliver(2, STARTED_AT, 2, {
+			ok: false,
+			message: "no",
+			properties: { structuredOutput: { code: 7 }, name: "Ignored", message: "ignored" },
+		});
+		const result = await recorded.run.result;
+		expect(result).toMatchObject({
+			ok: true,
+			value: ["x", 2],
+			output: [{ type: "text", text: '[true,"Error","no",{"code":7}]' }],
+		});
+		// Calls to globals count as issued calls too.
+		expect(recorded.idles.slice(0, 2)).toEqual([
+			[0, 1],
+			[1, 2],
+		]);
+		expect(result.calls).toMatchObject([{ name: "wait", status: "error" }]);
+	});
+
 	it("numbers the calls it hands out 1, 2, ..., whatever the output and store calls in between", async () => {
 		const recorded = start(`text("a"); await tools.echo(1); store("k", 1); text(load("k")); await tools.echo(2);
 			console.log("b"); return await tools.echo(3);`);
@@ -223,6 +298,22 @@ describe("start()", () => {
 		expect(result.ok ? "" : result.error.message).toMatch(
 			/tools\.ech does not exist\..*searchTools\(query\) finds tools\./,
 		);
+	});
+});
+
+describe("start() on a remote", () => {
+	it("runs in one session, never saved step by step, so a WeakRef is fine", async () => {
+		const { remote, steps } = inProcessRemote({ maxInterruptBudget: 1e8 });
+		backend = "remote";
+		const created = new RemoteCodemodeSandbox({ remote: () => remote });
+		sandboxes.push(created);
+		const recorded = start(
+			"const ref = new WeakRef({}); await tools.echo(1); return typeof ref.deref();",
+			{},
+			created,
+		);
+		expect(await recorded.run.result).toMatchObject({ ok: true, value: "object" });
+		expect(steps.count).toBe(0);
 	});
 });
 

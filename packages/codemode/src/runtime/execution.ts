@@ -15,11 +15,10 @@
  */
 
 import { deprecated } from "../deprecated.ts";
-import { toCodemodeIdentifier } from "../identifier.ts";
+import { CODEMODE_RESERVED_NAMES, toCodemodeIdentifier } from "../identifier.ts";
 import { fuelOfBudget } from "../limits.ts";
 import { type CodemodeRun, type CodemodeRunOptions, startRun } from "../replay.ts";
 import {
-	BUILTIN_GLOBALS,
 	type CodemodeDelivery,
 	type CodemodeDrivenRun,
 	type CodemodeHostCall,
@@ -29,6 +28,7 @@ import {
 	newOrigin,
 	type RunLimits,
 	type RunStart,
+	toolRecord,
 	type VmRun,
 	YIELD_MS,
 } from "../run.ts";
@@ -48,6 +48,11 @@ import type {
  * every delivery of a resumed run's saves, for a location that learns of a refused snapshot only at a later step.
  */
 export interface OpenOptions {
+	/**
+	 * `session`: the run lives in one VM until it ends (`execute()`, `start()`, which replays rather than saves); `saved`:
+	 * the host may save it while it waits (`begin()`, `resume()`).
+	 */
+	lifetime: "session" | "saved";
 	signal?: AbortSignal;
 	deliveries?: () => Promise<readonly CodemodeDelivery[]>;
 }
@@ -134,7 +139,7 @@ export abstract class CodemodeSandboxBase {
 	 */
 	async begin(code: string, scope: CodemodeScope): Promise<CodemodeDrivenRun> {
 		if (this.closed) throw new Error("Sandbox is closed");
-		return this.track(await this.open(scope, { kind: "begin", code, origin: newOrigin() }, {}));
+		return this.track(await this.open(scope, { kind: "begin", code, origin: newOrigin() }, { lifetime: "saved" }));
 	}
 
 	/**
@@ -148,10 +153,14 @@ export abstract class CodemodeSandboxBase {
 		rerun?: () => Promise<readonly CodemodeDelivery[]>,
 	): Promise<CodemodeDrivenRun> {
 		if (this.closed) throw new Error("Sandbox is closed");
-		const run = await this.open(scope, { kind: "resume", saved }, rerun === undefined ? {} : { deliveries: rerun });
+		const run = await this.open(
+			scope,
+			{ kind: "resume", saved },
+			{ lifetime: "saved", ...(rerun === undefined ? {} : { deliveries: rerun }) },
+		);
 		if (!run.refused || rerun === undefined) return this.track(run);
 		run.dispose();
-		return this.track(await this.open(scope, { kind: "resume", saved, rerun: await rerun() }, {}));
+		return this.track(await this.open(scope, { kind: "resume", saved, rerun: await rerun() }, { lifetime: "saved" }));
 	}
 
 	/**
@@ -207,9 +216,9 @@ export abstract class CodemodeSandboxBase {
 		const origin = { startedAt: options.startedAt, seed: options.seed };
 		const stop = new AbortController();
 		this.started.add(stop);
-		const limits = `heap ${this.limits.memoryLimitBytes ?? "none"}, fuel ${this.limits.fuel ?? "default"}`;
+		const limits = `heap ${this.limits.memoryLimitBytes ?? "none"}, fuel ${this.limits.fuel ?? this.defaultFuel}`;
 		const run = startRun(
-			(signal) => this.open(scope, { kind: "begin", code, origin }, { signal }),
+			(signal) => this.open(scope, { kind: "begin", code, origin }, { lifetime: "session", signal }),
 			async () => `${await this.engineName()}, ${limits}`,
 			options,
 			stop,
@@ -240,6 +249,12 @@ export abstract class CodemodeSandboxBase {
 		return [...this.globalsByName.values()];
 	}
 
+	/**
+	 * The fuel a run gets when the options set no CPU budget, as `start()`'s fingerprint names it: a number, `none`, or
+	 * `remote` (the remote caps it).
+	 */
+	protected abstract readonly defaultFuel: number | "none" | "remote";
+
 	/** Starts a run of `start` that reaches `scope` where this sandbox runs VMs. */
 	protected abstract open(scope: CodemodeScope, start: RunStart, options: OpenOptions): Promise<VmRun>;
 
@@ -250,7 +265,7 @@ export abstract class CodemodeSandboxBase {
 	private async runScript(code: string, scope: CodemodeScope, host: VmHost): Promise<CodemodeResult> {
 		let vm: CodemodeDrivenRun;
 		try {
-			vm = await this.open(scope, { kind: "begin", code }, { signal: host.signal });
+			vm = await this.open(scope, { kind: "begin", code }, { lifetime: "session", signal: host.signal });
 		} catch (error) {
 			// Ended before its VM started (deadline, abort, close()): none starts.
 			if (host.signal.aborted) return failed(host.signal.reason as CodemodeError, []);
@@ -403,7 +418,6 @@ export function errorMessage(error: unknown): string {
 }
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const RESERVED_GLOBALS: ReadonlySet<string> = new Set([...BUILTIN_GLOBALS, "globalThis"]);
 
 /** Checks global names: identifiers or `namespace.member`, not shadowing a built-in global or each other. */
 function checkGlobals(globals: readonly { name: string }[]): void {
@@ -411,7 +425,7 @@ function checkGlobals(globals: readonly { name: string }[]): void {
 	const namespaces = new Set<string>();
 	for (const global of globals) {
 		const parts = global.name.split(".");
-		if (parts.length > 2 || !parts.every((part) => IDENTIFIER.test(part)) || RESERVED_GLOBALS.has(parts[0]!)) {
+		if (parts.length > 2 || !parts.every((part) => IDENTIFIER.test(part)) || CODEMODE_RESERVED_NAMES.has(parts[0]!)) {
 			throw new Error(`Invalid global name "${global.name}"`);
 		}
 		if (names.has(global.name)) throw new Error(`Global "${global.name}" is given twice`);
@@ -436,7 +450,7 @@ function checkModules(
 	);
 	const specifiers = new Set<string>();
 	for (const { specifier, tools } of modules) {
-		if (specifier === "" || RESERVED_GLOBALS.has(specifier) || namespaces.has(specifier)) {
+		if (specifier === "" || CODEMODE_RESERVED_NAMES.has(specifier) || namespaces.has(specifier)) {
 			throw new Error(`Invalid module specifier "${specifier}"`);
 		}
 		if (specifiers.has(specifier)) throw new Error(`Module "${specifier}" is given twice`);
@@ -447,16 +461,6 @@ function checkModules(
 			names.add(tool.name);
 		}
 	}
-}
-
-/** The record of a tool call for `result.calls`, cancelled until it ends. */
-function toolRecord(call: CodemodeHostCall): CodemodeCall {
-	return {
-		name: call.name,
-		...(call.module === undefined ? {} : { module: call.module }),
-		status: "cancelled",
-		durationMs: 0,
-	};
 }
 
 interface PendingCall {

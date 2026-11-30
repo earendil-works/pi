@@ -29,6 +29,8 @@ import type { WorkerData } from "./worker.ts";
  * runtimes.
  */
 export class CodemodeSandbox extends CodemodeSandboxBase {
+	/** No CPU budget unless given: the deadline and an abort stop a worker in any case. */
+	protected readonly defaultFuel = "none";
 	private readonly options: CodemodeSandboxOptions;
 
 	constructor(options: CodemodeSandboxOptions = {}) {

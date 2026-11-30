@@ -5,6 +5,9 @@ import { createCodemodeExtension } from "../src/codemode/codemode.ts";
 vi.mock("@earendil-works/djs", () => {
 	throw new Error("the Code Mode extension loaded djs");
 });
+vi.mock("@earendil-works/djs/core", () => {
+	throw new Error("the Code Mode extension loaded djs/core");
+});
 
 test("the Code Mode extension loads without djs", () => {
 	expect(createCodemodeExtension).toBeTypeOf("function");

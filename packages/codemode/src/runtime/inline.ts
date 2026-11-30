@@ -23,6 +23,8 @@ import { CodemodeSandboxBase } from "./execution.ts";
  * can save while the script waits and continue later, in another process.
  */
 export class InlineCodemodeSandbox extends CodemodeSandboxBase {
+	/** A CPU budget of about 2 s: a script on this thread blocks the caller while it computes. */
+	protected readonly defaultFuel = fuelOfBudget(DEFAULT_INTERRUPT_BUDGET);
 	private readonly options: InlineCodemodeSandboxOptions;
 
 	constructor(options: InlineCodemodeSandboxOptions = {}) {
@@ -30,11 +32,10 @@ export class InlineCodemodeSandbox extends CodemodeSandboxBase {
 		this.options = options;
 	}
 
-	/** A run on this thread, with the module loaded on first use and the CPU budget of 2000 ms unless given. */
+	/** A run on this thread, with the module loaded on first use and the CPU budget of `defaultFuel` unless given. */
 	protected async open(scope: CodemodeScope, start: RunStart): Promise<VmRun> {
 		const module = await engineModule(this.options.wasm);
-		const fuel = this.limits.fuel ?? fuelOfBudget(DEFAULT_INTERRUPT_BUDGET);
-		return openRun({ module, ...this.limits, fuel }, scope, start);
+		return openRun({ module, ...this.limits, fuel: this.limits.fuel ?? this.defaultFuel }, scope, start);
 	}
 
 	protected async engineName(): Promise<string> {

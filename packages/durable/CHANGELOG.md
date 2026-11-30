@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Code mode runs scripts on djs (through `@earendil-works/pi-codemode`): scripts may be TypeScript, import a namespace's tools (`import { x } from "<namespace>"`), and a read of a missing tool names the close matches and `searchTools()`. Restarts still replay the script from its journal. `CODEMODE_MODULE_VERSION` is 7, and the VM's fingerprint names djs: a call started on QuickJS ends after a restart with an error that asks for the script to be run again.
+- Code mode runs scripts on djs (through `@earendil-works/pi-codemode`): scripts may be TypeScript, import a namespace's tools (`import { x } from "<namespace>"`; a namespace named like a built-in global or a global's namespace, such as `models`, stays on `tools` only), and a read of a missing tool names the close matches and `searchTools()`. Restarts still replay the script from its journal. `CODEMODE_MODULE_VERSION` is 3, and the VM's fingerprint names djs: a call started on QuickJS ends after a restart with an error saying it cannot resume (it started under code mode version 2).
 
 ### Fixed
 
