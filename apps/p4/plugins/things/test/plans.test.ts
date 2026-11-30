@@ -6,7 +6,6 @@
 // rows each, read at the start and when the hooks change. The notes store's queries are checked with their plugin.
 
 import assert from "node:assert/strict";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, it } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
@@ -23,48 +22,13 @@ import { NotesStore } from "../../notes/store.ts";
 import { People, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { BOARD, Board } from "./kinds.ts";
+import { assertPlans, pages, type Read, recorded } from "./plans.ts";
 import { RUNTIME, THINGS } from "./world.ts";
-
-/** A query's pages, read once each. */
-type Read = () => Promise<unknown>;
-
-/** A SQLite database in memory whose reads are recorded: the statements since `reads.clear()`, and every one (`ever`). */
-function recorded() {
-	const database = new DatabaseSync(":memory:");
-	const prepare = database.prepare.bind(database);
-	const reads = new Set<string>();
-	const ever = new Set<string>();
-	database.prepare = (sql) => {
-		const statement = prepare(sql);
-		if (!sql.startsWith("SELECT ") || !/(things|notes)\.store:/.test(sql)) return statement;
-		const all = statement.all.bind(statement);
-		const iterate = statement.iterate.bind(statement);
-		const ran = () => {
-			reads.add(sql);
-			ever.add(sql);
-		};
-		// Chord passes positional parameters only.
-		const listed = (...parameters: SQLInputValue[]) => {
-			ran();
-			return all(...parameters);
-		};
-		const iterated = (...parameters: SQLInputValue[]) => {
-			ran();
-			return iterate(...parameters);
-		};
-		return Object.assign(statement, { all: listed, iterate: iterated });
-	};
-	return { database, prepare, reads, ever };
-}
-
-/** `text` with every regular expression character escaped. */
-function escaped(text: string): string {
-	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 describe("the plans of the things store's queries", () => {
 	it("search their index or the key, and never sort", async () => {
-		const { database, prepare, reads, ever } = recorded();
+		const recording = recorded(/(things|notes)\.store:/);
+		const { database, ever, plan, plansOf, unrecorded } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -115,34 +79,6 @@ describe("the plans of the things store's queries", () => {
 			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
-			/** The steps of the plan of statement `sql`. */
-			const plan = (sql: string) =>
-				prepare(`EXPLAIN QUERY PLAN ${sql}`)
-					.all(
-						...sql
-							.split("?")
-							.slice(1)
-							.map(() => 0),
-					)
-					.map((step) => String(step.detail));
-			/** The plans of the statements `read` makes Chord prepare. */
-			const plansOf = async (read: Read): Promise<string[]> => {
-				reads.clear();
-				await read();
-				assert.ok(reads.size > 0);
-				return [...reads].flatMap(plan);
-			};
-			/** A named query's first page and the page after it. */
-			const pages = <A>(
-				query: { page(args: A, n: number, ctx: typeof context, o?: { after: string }): Promise<{ next?: string }> },
-				args: A,
-			): Read[] => [
-				() => query.page(args, 1, context),
-				async () => {
-					const first = await query.page(args, 1, context);
-					return first.next === undefined ? undefined : query.page(args, 1, context, { after: first.next });
-				},
-			];
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
 				["things.one", pages(things.things.one, { thing: ids[0]! }), undefined],
@@ -182,20 +118,7 @@ describe("the plans of the things store's queries", () => {
 				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
 				["orders.of", pages(notes.orders.of, { notebook }), undefined],
 			];
-			for (const [name, read, expected] of cases) {
-				const plans = (await Promise.all(read.map((each) => plansOf(each)))).flat();
-				const own = plans.find((step) => /^(SEARCH|SCAN) t USING /.test(step));
-				const index =
-					expected === undefined
-						? /^SEARCH t USING PRIMARY KEY /
-						: new RegExp(`^(SEARCH|SCAN) t USING (COVERING )?INDEX ${escaped(expected)}( |$)`);
-				assert.match(own ?? "", index, `${name}: ${plans.join(" | ")}`);
-				assert.ok(!plans.some((step) => step.includes("TEMP B-TREE")), `${name}: ${plans.join(" | ")}`);
-				// A joined set (a link's or a grant's thing, a membership's group) is found by its key.
-				for (const step of plans.filter((each) => /^(SEARCH|SCAN) p /.test(each))) {
-					assert.match(step, /^SEARCH p USING PRIMARY KEY /, `${name}: ${plans.join(" | ")}`);
-				}
-			}
+			await assertPlans(recording, cases);
 			// The writes that look rows up.
 			const sub = await plain("sub", team);
 			await things.make({ kind: Board.name, name: "b", workspace: sub, input: {}, by }, context);
@@ -210,14 +133,14 @@ describe("the plans of the things store's queries", () => {
 				async () => {
 					await things.removeWorkspace({ workspace: team }, context);
 					await eventually(
-						() => database.prepare(`SELECT count(*) AS n FROM "${T}.removing"`).get()!.n,
+						() => unrecorded(`SELECT count(*) AS n FROM "${T}.removing"`).get()!.n,
 						(n) => n === 0,
 					);
 				},
 			]) {
 				const plans = await plansOf(write);
 				for (const step of plans.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
-					assert.ok(/^SEARCH [tp] USING /.test(step) && !step.includes("TEMP B-TREE"), plans.join(" | "));
+					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plans.join(" | "));
 				}
 			}
 			// Of everything read since the start, only the few-row tables are read whole.

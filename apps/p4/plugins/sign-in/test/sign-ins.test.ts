@@ -1,0 +1,171 @@
+// The sign-ins (`sign-ins.ts`): a token authenticates as a bearer token or as a link's second
+// subprotocol, never by a cookie (none is set); a person's sign-ins list in one order, by when they were made and then
+// by id (also two made in one millisecond); a revoke ends the token and has the base close the sign-in's
+// links, and refuses another person's sign-in; a cleanup's sign-outs end every sign-in of its persons; a sign-in
+// unused for 400 days ends; a URL token works once, only for its path, and not after 60 s; the link check closes a
+// link it signed in whose sign-in ended, and leaves other authenticators' links alone.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
+import { eventually } from "../../../test/until.ts";
+import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
+import { SignIns } from "../contract.server.ts";
+import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
+import { request, type SignInWorld, signInWorld } from "./support.ts";
+
+let w: SignInWorld;
+let signIns: Reference<typeof SignIns>;
+let store: Reference<typeof ThingsStore>;
+
+beforeEach(async () => {
+	w = await signInWorld(context);
+	signIns = await w.host.get(SignIns, {}, context);
+	store = await w.host.get(ThingsStore, {}, context);
+});
+
+afterEach(() => w.close(context));
+
+/** A person and a sign-in of theirs: its id and token. */
+async function signedIn(name = "Ada") {
+	const person = await store.createPerson({ name, madeBy: { kind: "plugin", plugin: "test" } }, context);
+	const principal = { kind: "person", id: person, name } as const;
+	const issued = await signIns.issue(
+		{ principal, provider: "test", subject: person, label: "a browser", kind: "browser" },
+		context,
+	);
+	return { person, ...issued };
+}
+
+/** The status `/_p4/signed-in` (a route that needs a principal) answers `request`. */
+const status = async (sent: Request) => (await w.fetch(sent)).status;
+
+describe("a sign-in's token", () => {
+	it("authenticates as a bearer token and as a link's subprotocol, never by a cookie, and sets none", async () => {
+		const { token, id, person } = await signedIn();
+		assert.equal(await status(request("/_p4/signed-in", { token })), 200);
+		assert.equal(await status(request("/_p4/signed-in", { token, carried: "subprotocol" })), 200);
+		assert.equal(await status(request("/_p4/signed-in")), 401);
+		// Another port's cookie (a browser sends 127.0.0.1's cookies to every port): anonymous here.
+		const withCookie = request("/_p4/signed-in");
+		withCookie.headers.set("cookie", `p4-sign-in=${token}`);
+		assert.equal(await status(withCookie), 401);
+		assert.deepEqual(await signIns.verify(token, context), {
+			kind: "person",
+			id: person,
+			name: "Ada",
+			signIn: id,
+		});
+		assert.equal(await signIns.verify(`${id}.wrong`, context), null);
+		assert.equal(await signIns.verify("no-token", context), null);
+	});
+
+	it("ends with its revoke, which has the base close the sign-in's links; another person's is never ended", async () => {
+		const ada = await signedIn("Ada");
+		const kim = await signedIn("Kim");
+		assert.equal(await signIns.revoke({ person: kim.person, id: ada.id }, context), false);
+		assert.equal(await signIns.revoke({ person: ada.person, id: ada.id }, context), true);
+		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
+		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
+		assert.deepEqual(w.closed, [ada.id]);
+	});
+
+	it("ends with a cleanup's sign-outs: every sign-in of its persons", async () => {
+		const ada = await signedIn("Ada");
+		const kim = await signedIn("Kim");
+		const end = (await w.host.registry(SignOuts, context)).value!;
+		await end([ada.person], context);
+		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
+		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
+		assert.deepEqual(w.closed, [ada.id]);
+	});
+
+	it("ends after 400 days unused, its row gone", async (t: TestContext) => {
+		const { token, id } = await signedIn();
+		const later = Date.now() + 401 * 24 * 60 * 60_000;
+		t.mock.method(Date, "now", () => later);
+		assert.equal(await status(request("/_p4/signed-in", { token })), 401);
+		await eventually(
+			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.id),
+			(ids) => !ids.includes(id),
+		);
+	});
+
+	it("closes a link whose sign-in ended at its open (the link check)", async () => {
+		const ada = await signedIn();
+		const hook = (await w.host.registry(LinkOpened, context)).value;
+		const authenticators = (await w.host.registry(Authenticators, context)).value;
+		/** A link's request as the server sees it: authenticated by the plugin first, then checked at the open. */
+		const opened = async () => {
+			const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
+			const asHttp = { headers: sent.headers, query: new URLSearchParams() } as Parameters<typeof hook>[0];
+			for (const { authenticate } of authenticators) await authenticate(asHttp, context);
+			return asHttp;
+		};
+		let closed = 0;
+		const before = await opened();
+		hook(before, () => closed++);
+		assert.equal(closed, 0);
+		// Authenticated, then revoked before its open.
+		const racing = await opened();
+		await signIns.revoke({ person: ada.person, id: ada.id }, context);
+		hook(racing, () => closed++);
+		assert.equal(closed, 1);
+	});
+
+	it("leaves a link another authenticator signed in to that authenticator (a test server's own sign-ins)", async () => {
+		const hook = (await w.host.registry(LinkOpened, context)).value;
+		const sent = request("/chord", { token: "not-ours", carried: "subprotocol" });
+		let closed = 0;
+		hook({ headers: sent.headers, query: new URLSearchParams() } as Parameters<typeof hook>[0], () => closed++);
+		assert.equal(closed, 0);
+	});
+});
+
+describe("a person's sign-ins", () => {
+	it("list by when they were made, then by id: one order, also for two made in one millisecond", async (t: TestContext) => {
+		const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+		const principal = { kind: "person", id: person, name: "Ada" } as const;
+		const at = Date.now();
+		t.mock.method(Date, "now", () => at);
+		const ids: string[] = [];
+		for (let i = 0; i < 6; i++) {
+			const issued = await signIns.issue(
+				{ principal, provider: "test", subject: person, label: `device ${i}`, kind: "device" },
+				context,
+			);
+			ids.push(issued.id);
+		}
+		const rows = (await signIns.rows.ofPerson.page({ person }, 10, context)).items;
+		assert.deepEqual(
+			rows.map(({ id }) => id),
+			ids.toSorted(),
+		);
+		assert.ok(rows.every(({ created }) => created === at));
+	});
+});
+
+describe("a URL token", () => {
+	it("authenticates once, only for its path, and not after 60 s", async (t: TestContext) => {
+		const ada = await signedIn();
+		const { url } = await signIns.urlToken({ signIn: ada.id, path: "/_p4/signed-in" }, context);
+		assert.ok(url.startsWith(`/_p4/signed-in?${URL_TOKEN_PARAM}=`));
+		assert.equal(await status(request(url)), 200);
+		assert.equal(await status(request(url)), 401, "used up");
+		const other = await signIns.urlToken({ signIn: ada.id, path: "/elsewhere" }, context);
+		const token = other.url.slice(other.url.indexOf("=") + 1);
+		assert.equal(await status(request(`/_p4/signed-in?${URL_TOKEN_PARAM}=${token}`)), 401, "another path's");
+		const late = await signIns.urlToken({ signIn: ada.id, path: "/_p4/signed-in" }, context);
+		const after = Date.now() + URL_TOKEN_MS;
+		t.mock.method(Date, "now", () => after);
+		assert.equal(await status(request(late.url)), 401, "expired");
+	});
+
+	it("ends with its sign-in", async () => {
+		const ada = await signedIn();
+		const { url } = await signIns.urlToken({ signIn: ada.id, path: "/_p4/signed-in" }, context);
+		await signIns.revoke({ person: ada.person, id: ada.id }, context);
+		assert.equal(await status(request(url)), 401);
+	});
+});

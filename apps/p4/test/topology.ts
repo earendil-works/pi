@@ -29,7 +29,7 @@ import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import controlServer from "../plugins/control/server.ts";
 import runnerServer from "../plugins/runner/server.ts";
 import runnerWorker from "../plugins/runner/worker.ts";
-import { SERVER, workerPrincipal } from "../src/app.ts";
+import { callerKey, SERVER, workerPrincipal } from "../src/app.ts";
 import { admitRoute, serverCoreFacet } from "../src/server.ts";
 import { workerCoreFacet } from "../src/worker.ts";
 import probeServer from "./plugins/probe/server.ts";
@@ -93,6 +93,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 	const server = createHost<P4Principal>({
 		address: Server(),
 		principal: SERVER,
+		principalKey: callerKey,
 		store,
 		telemetry,
 		readyTimeout: READY,
@@ -104,6 +105,7 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		const host = createHost<P4Principal>({
 			address,
 			principal: workerPrincipal(session),
+			principalKey: callerKey,
 			store: workerStore,
 			readyTimeout: READY,
 			onError: (error) => errors.push(error),
@@ -141,6 +143,8 @@ export async function topology(context: Context, idleMs = 60_000): Promise<Topol
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("topology: no apply")),
 		stop: () => {},
+		// No listener: no link to close.
+		closeLinks: () => {},
 	};
 	// Chord's HTTP component without a listener: its registries are served (the probe's route, `LinkOpened`).
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);

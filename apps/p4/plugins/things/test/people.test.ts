@@ -62,3 +62,24 @@ describe("groups", () => {
 		assert.deepEqual(await rows(), ["thing"]);
 	});
 });
+
+describe("a provider's groups", () => {
+	it("are replaced per person by `setProviderGroups`, made when missing, other sources' rows kept", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		await store.setProviderGroups({ provider: "radius", person: ada, groups: ["staff", "admins"] }, context);
+		const names = async () => {
+			const rows = (await store.groupMembers.ofPerson.page({ person: ada }, 10, context)).items;
+			const groups = (await store.groups.ofIds.page({ groups: rows.map(({ group }) => group) }, 10, context)).items;
+			return groups.map(({ name, managedBy }) => `${name} ${managedBy.kind}`).sort();
+		};
+		assert.deepEqual(await names(), ["admins provider", "staff provider"]);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.addToGroup({ group: kids, person: ada, source: BY }, context);
+		await store.setProviderGroups({ provider: "radius", person: ada, groups: ["staff"] }, context);
+		assert.deepEqual(await names(), ["Kids people", "staff provider"]);
+		// The same name again is the same group.
+		const before = w.rows("groups").length;
+		await store.setProviderGroups({ provider: "radius", person: ada, groups: ["staff", "admins"] }, context);
+		assert.equal(w.rows("groups").length, before);
+	});
+});

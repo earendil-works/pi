@@ -260,3 +260,40 @@ describe("admission's decisions", () => {
 		assert.ok(await collected([gone]));
 	});
 });
+
+describe("the people calls (Manage people)", () => {
+	it("put in, take out, hide and the default for people; a group made here is managed here and put in here", async () => {
+		const family = await plain(pi, "Family");
+		const club = await plain(pi, "Club");
+		const ann = await person("Ann", family);
+		const leo = await person("Leo", club);
+		await person("Kim", club);
+		await give(club, ann.party, ["managePeople"]);
+		await store.putParty({ workspace: club, party: ann.party, source: BY }, context);
+		await holding(ann.principal, family, async (ref, ctx) => {
+			assert.equal(ref.putIn, undefined);
+			await give(family, ann.party, ["managePeople"]);
+			await until(ref.state, () => ref.putIn !== undefined, within("Manage people", ctx));
+			const offered = await ref.picker!({ query: "" }, ctx);
+			assert.ok(offered.some(({ name }) => name === "Leo"));
+			await ref.putIn!({ party: leo.party }, ctx);
+			await ref.takeOut!({ party: leo.party }, ctx);
+			await ref.setShowsPeople!({ shown: false }, ctx);
+			const group = await ref.makeGroup!({ name: "Kids" }, ctx);
+			const [row] = (await store.groups.one.page({ group }, 1, context)).items;
+			assert.deepEqual(row?.managedBy, { kind: "workspace", workspace: family });
+			assert.ok(
+				(await store.workspaceMembers.here.page({ workspace: family }, 10, context)).items.some(
+					({ party }) => party.kind === "group" && party.group === group,
+				),
+			);
+		});
+		const inner = await plain(family, "Inner");
+		await give(inner, ann.party, ["managePeople"]);
+		await holding(ann.principal, inner, async (ref, ctx) => {
+			await ref.hideParty!({ party: ann.party, shown: true }, ctx);
+		});
+		const [line] = (await store.workspaces.one.page({ workspace: family }, 1, context)).items;
+		assert.equal(line?.showsPeople, false);
+	});
+});

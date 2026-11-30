@@ -140,15 +140,19 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 }
 
 describe("the p4 command", { concurrency: true }, () => {
-	it("starts a Pi in the background once, says its port (no owner link without a sign-in plugin), says it runs, and stops it", async (t) => {
+	it("starts a Pi in the background once, says its port and a fresh owner link (the sign-in plugin's), says it runs, and stops it", async (t) => {
 		const { p4 } = await homeOf(t);
 		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
-		const port = /^p4 on .*, port (\d+)$/m.exec(first.out);
+		const port = /^p4 on .*, port (\d+)\. Open (http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+)$/m.exec(
+			first.out,
+		);
 		assert.ok(port !== null, first.out);
-		// A second start finds it running: the same port.
+		// A second start finds it running: the same port, and a new owner link.
 		const second = await p4();
-		assert.match(second.out, new RegExp(`port ${port[1]}$`, "m"));
+		const again = new RegExp(`port ${port[1]}\\. Open (\\S+)$`, "m").exec(second.out);
+		assert.ok(again !== null, second.out);
+		assert.notEqual(again[1], port[2]);
 		const status = await p4("status", "--pi", "default");
 		assert.equal(status.code, 0);
 		assert.match(status.out, /running/);
@@ -166,7 +170,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		const { home, p4 } = await homeOf(t);
 		const started = await p4("--pi", "two");
 		assert.equal(started.code, 0, started.out);
-		const port = /port (\d+)$/m.exec(started.out)?.[1];
+		const port = /port (\d+)\. Open \S+$/m.exec(started.out)?.[1];
 		assert.ok(port !== undefined);
 		// The server keeps its port a moment after it answers that it runs.
 		const kept = await eventually(
@@ -178,7 +182,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.match(list.out, new RegExp(`two\\s+running\\s+${port}`));
 		const restarted = await p4("restart", "--pi", "two");
 		assert.equal(restarted.code, 0, restarted.out);
-		assert.match(restarted.out, new RegExp(`port ${port}$`, "m"));
+		assert.match(restarted.out, new RegExp(`port ${port}\\. Open \\S+$`, "m"));
 		await p4("stop", "--pi", "two");
 		assert.match((await p4("list")).out, new RegExp(`two\\s+stopped\\s+${port}`));
 	});

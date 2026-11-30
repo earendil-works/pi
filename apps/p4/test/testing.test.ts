@@ -112,7 +112,10 @@ describe("testServer", () => {
 			const asked = (headers: Record<string, string>) =>
 				fetch(`http://127.0.0.1:${t.port}/_probe/principal`, { headers, signal: context.abortSignal });
 			const signedIn = await asked({ authorization: `Bearer ${t.token(ANN)}` });
-			assert.deepEqual(await signedIn.json(), ANN);
+			// A person's token carries a sign-in of its own, as the sign-in plugin's do.
+			const { signIn, ...person } = (await signedIn.json()) as P4Principal & { signIn?: string };
+			assert.deepEqual(person, ANN);
+			assert.equal(typeof signIn, "string");
 			assert.equal((await asked({})).status, 401);
 			assert.equal((await asked({ authorization: "Bearer not-a-token" })).status, 401);
 		} finally {

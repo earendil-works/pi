@@ -2,7 +2,8 @@
 // modules on a host with a SQLite store in a file of its own (the differential test's reference reads it directly)
 // and the in-memory telemetry adapter (counted work), or none (a bench measuring memory and time without the recorder's
 // records); `reload` renews a plugin's facet object, as after an edit, and `rows` reads a table of the things store
-// from the file, as the tests check what is on disk. `signOuts` stands in for the sign-in plugin's `SignOuts`.
+// from the file, as the tests check what is on disk. `signOuts` stands in for the sign-in plugin's `SignOuts`. With
+// `http`, Chord's HTTP component is loaded first (no listener): `fetch` answers a Web request as a server would.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,7 +24,7 @@ import {
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { callerKey, createHttp, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
 import { SignOuts } from "../contract.server.ts";
 import thingsServer from "../server.ts";
@@ -50,6 +51,8 @@ export const RUNTIME: PluginFacet<P4Principal> = {
 /** A running test host. */
 export type World = {
 	readonly host: Host<P4Principal>;
+	/** Answers `request` through Chord's HTTP component (a world made with `http`; otherwise it throws). */
+	fetch(request: Request): Promise<Response>;
 	/** The store's SQLite file. */
 	readonly path: string;
 	/** What the host reported. */
@@ -76,7 +79,7 @@ export type Recording = "recorded" | "none";
  * Where a test host's store lives (`at`: the file of a store an older version wrote, which the caller removes; else a
  * file of its own) and how it records telemetry (`recorded` unless said).
  */
-export type WorldOptions = { readonly at?: string; readonly recording?: Recording };
+export type WorldOptions = { readonly at?: string; readonly recording?: Recording; readonly http?: boolean };
 
 /**
  * A host at `Server()` with the things plugin, the base's runtime (`RUNTIME`, unless `more` brings one), the test kinds
@@ -85,7 +88,7 @@ export type WorldOptions = { readonly at?: string; readonly recording?: Recordin
 export async function world(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded" }: WorldOptions = {},
+	{ at, recording = "recorded", http: withHttp = false }: WorldOptions = {},
 ): Promise<World> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -95,22 +98,35 @@ export async function world(
 	const host = createHost<P4Principal>({
 		address: Server(),
 		principal: { kind: "server" },
+		// As the server's: one person, one caller on every device.
+		principalKey: callerKey,
 		store,
 		telemetry: recorder ?? NOOP_TELEMETRY_CONTEXT,
 		readyTimeout: 5000,
 		onError: (error) => errors.push(error),
 	});
 	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [RUNTIME];
-	let facets: readonly PluginFacet<P4Principal>[] = [THINGS, ...base, BOARD, SPACES, ...more];
+	const http = withHttp
+		? createHttp(host, { onError: (error) => console.error("world: http:", error) }, context)
+		: undefined;
+	const core = http === undefined ? [] : [{ name: "chord.http", facet: http.facet }];
+	let facets: readonly PluginFacet<P4Principal>[] = [...core, THINGS, ...base, BOARD, SPACES, ...more];
 	let stopped: Promise<void> | undefined;
 	const stop = (ctx: Context) => {
-		stopped ??= host.close(ctx).then(() => store.close(ctx));
+		stopped ??= (http === undefined ? Promise.resolve() : http.close(ctx))
+			.then(() => host.close(ctx))
+			.then(() => store.close(ctx));
 		return stopped;
 	};
 	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) throw new Error("world: plugins failed", { cause: loaded.failed[0]!.error });
 	return {
 		host,
+		fetch: (request) => {
+			if (http === undefined) throw new Error("world: made without `http`");
+			// As the listener on 127.0.0.1:80 knows it: a loopback request.
+			return http.fetch(request, { localAddress: "127.0.0.1", localPort: 80, remoteAddress: "127.0.0.1" });
+		},
 		path,
 		errors,
 		count: (name) => {

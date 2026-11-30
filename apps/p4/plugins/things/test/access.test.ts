@@ -494,6 +494,7 @@ function changed(index: AccessIndex, touched: Partial<Touched>): Promise<null> {
 		for (const id of touched.workspaces ?? []) into.workspaces.add(id);
 		for (const id of touched.persons ?? []) into.persons.add(id);
 		for (const id of touched.facts ?? []) into.facts.add(id);
+		for (const key of touched.parties ?? []) into.parties.add(key);
 		return null;
 	});
 }
@@ -545,6 +546,8 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 		},
 		person: async () => ({ owner: false, groups: [] }),
 		facts: async (thing) => ({ name: thing, familyMember: "board", linkCount: 1 }),
+		whereFrom: async () => new Set(),
+		group: async () => undefined,
 	};
 }
 
@@ -671,6 +674,8 @@ describe("the index's own mechanics", () => {
 				reads.facts++;
 				return { name: names.get(thing)!, familyMember: "board", linkCount: 1 };
 			},
+			whereFrom: async () => new Set(),
+			group: async () => undefined,
 		};
 		const index = new AccessIndex(reader, () => kinds, context);
 		const [atPi, atOther]: Answers[][] = [[], []];
@@ -891,6 +896,48 @@ describe("the index under races, failures and load", () => {
 		for (const attached of held) attached?.detach();
 		for (let i = 0; i < 256; i++) (await index.attach("w", { kind: "person", person: "0" }, none, context))?.detach();
 		assert.ok(index.loaded().persons <= 3, JSON.stringify(index.loaded()));
+	});
+
+	it("a group view keeps what it looked at while attached, is asked only by commits that touch it, and goes with its holder", async () => {
+		// Leo is present in Family (by his own line), where Kids is put in: he sees Kids. Ten other workspaces exist.
+		let kidsIn = true;
+		let groupReads = 0;
+		const reader: Reader = {
+			...readerOver((id) =>
+				id === "family"
+					? rows("family", "", [], {
+							members: new Set(kidsIn ? ["person/leo", "group/kids"] : ["person/leo"]),
+						})
+					: rows(id, "", []),
+			),
+			whereFrom: async () => new Set(["family"]),
+			group: async () => {
+				groupReads++;
+				return { kind: "people" };
+			},
+		};
+		const index = new AccessIndex(reader, () => kinds, context, 2);
+		const heard: string[] = [];
+		const attached = await index.attachGroup(
+			"kids",
+			{ kind: "person", person: "leo" },
+			{ advance: (call) => void (call.kind === "value" && heard.push(call.value as string)), end() {} },
+			context,
+		);
+		assert.equal(attached?.value, "see");
+		// One-shot questions about other workspaces: the budget forgets them, never what the view looked at.
+		for (let i = 0; i < 8; i++) await index.answer(`w${i}`, `w${i}`, who, context);
+		const reads = groupReads;
+		// A commit touching another workspace asks the view nothing.
+		await changed(index, { workspaces: new Set(["w7"]) });
+		assert.equal(groupReads, reads, "an unrelated commit asks no group view");
+		// Kids taken out of Family: the view is asked and tells `none`.
+		kidsIn = false;
+		await changed(index, { workspaces: new Set(["family"]), parties: new Set(["group/kids"]) });
+		assert.deepEqual(heard, ["none"]);
+		attached?.detach();
+		index.forgetUnwatched();
+		assert.deepEqual(index.loaded(), { workspaces: 0, persons: 0, facts: 0, views: 0 });
 	});
 
 	it("the withheld rows of a wide workspace are applied in linear time", () => {
