@@ -1077,14 +1077,13 @@ problem and recommendation.
        family shows a status); none of the member's code runs: its make is refused, a deleted thing's `deleted` hooks
        (the member's and the family's) wait whole until a member that reads the thing's declaration registers (the
        pending row keeps it: a downgrade's older code, or another plugin's declaration, never clears what this one
-       made). Rejected: denying
-       the holders while it is out. A family's `one` thing waits, unreported, for its member; its make's failure is
-       reported once per registration of the kind (its hooks' contribution, made anew whenever a facet registers the kind:
-       its declaration alone stays the same across a reload of its facet) and of the member, and an attempt failing while
-       either changed is made again with the new ones (rejected: one report per kind's declaration, which an absent
-       member, or a reload with the same declaration, used up). Its `workspaceGone` follows the rule for kinds (the
-       hooks registered when a workspace goes run); remembering gone workspaces for every member ever seen would grow
-       without bound.
+       made). Rejected: denying the holders while it is out. A family's `one` thing waits, unreported, for its member;
+       its make's failure is reported once per registration of the kind (its hooks' contribution, made anew whenever a
+       facet registers the kind: its declaration alone stays the same across a reload of its facet) and of the member,
+       and an attempt failing while either changed is made again with the new ones (rejected: one report per kind's
+       declaration, which an absent member, or a reload with the same declaration, used up). Its `workspaceGone` follows
+       the rule for kinds (the hooks registered when a workspace goes run); remembering gone workspaces for every member
+       ever seen would grow without bound.
      - **Config** is a reserved field of a member's make input: its schema is the member's `config` itself, required,
        in an input that is an object schema (a union could carry a `config` the rule can't pin, so the declaration
        refuses it); without it a thing starts with `{}`, which the member's schema must accept (else the server reports
