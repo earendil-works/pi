@@ -43,10 +43,9 @@ vi.mock("node:path", async (importOriginal) => {
  * Reads the watcher makes held at their open: each `open` of a path in `gates` waits for the next gate the test
  * releases (`hold`), so a test acts while a comparison's read is under way; `opens` counts the opens of each path; an
  * open or a listing (also a synchronous one) of a path in `unavailable` finds no descriptor (`EMFILE`, as when the
- * process is out of them elsewhere); `syncOpens` counts synchronous opens, `syncLists` synchronous listings, `lists` the
- * asynchronous listings of each path (a listing
- * of a path `hold` holds waits too, at its start; one `holdAnswer` holds, once it has its answer); a read of a path in
- * `partial` gives at most 3 bytes at a time.
+ * process is out of them elsewhere); `syncOpens` counts synchronous opens, `syncLists` synchronous listings, `lists`
+ * the asynchronous listings of each path (a listing of a path `hold` holds waits too, at its start; one `holdAnswer`
+ * holds, once it has its answer); a read of a path in `partial` gives at most 3 bytes at a time.
  */
 const reads = vi.hoisted(() => ({
 	gates: new Map<string, (() => void)[]>(),
@@ -1030,29 +1029,30 @@ describe("the marks name the changed base files, kept from comparisons (ERNDL-13
 			const watcher = unwatched([dir]);
 			try {
 				// Every read of the file and listing of its directory, synchronous ones included.
-				const done = () => ({
+				const counts = () => ({
 					opens: opens(file),
 					syncOpens: reads.syncOpens.get(file),
 					lists: reads.lists.get(dir),
 					syncLists: reads.syncLists.get(dir),
 				});
-				const before = done();
+				const before = counts();
 				const changes = changesOf(await watcher.watch(context));
 				await writeFile(file, "v2");
 				for (let look = 0; look < 10; look++) expect(marks(watcher).base).toEqual([]);
 				await new Promise((resolve) => setTimeout(resolve, 100));
-				expect(done()).toEqual(before);
+				expect(counts()).toEqual(before);
 				expect(changes).toEqual([]);
-				// The sweep reads the file once, for its comparison; the follower gets what it found.
+				// The sweep reads the file once, for its comparison, and lists its directory once; the follower gets what it
+				// found. Its cost is stated, not counted after it: the publication can run before `changedBase` returns.
 				expect(await watcher.changedBase(context)).toEqual([file]);
-				expect(opens(file)).toBe(before.opens + 1);
-				const swept = done();
+				const swept = { ...before, opens: before.opens + 1, lists: (before.lists ?? 0) + 1 };
+				expect(counts()).toEqual(swept);
 				await delivered();
 				expect(changes.at(-1)).toMatchObject({ kind: "value", value: { base: [file] } });
 				// The publication to the follower, and its reads of the marks, read nothing either (round 1).
 				for (let look = 0; look < 10; look++) expect(marks(watcher).base).toEqual([file]);
 				await new Promise((resolve) => setTimeout(resolve, 100));
-				expect(done()).toEqual(swept);
+				expect(counts()).toEqual(swept);
 			} finally {
 				watcher.close();
 			}
@@ -1421,7 +1421,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		expect(watcher.tracked).toBe(0);
 	});
 
-	it("the close ends a query held in its sweep (Astra 5)", async () => {
+	it("the close ends a query held in its sweep: it rejects with the close's reason (Astra 5; round 2)", async () => {
 		const dir = await realpath(await tempRoot());
 		const file = join(dir, "f.ts");
 		writeFileSync(file, "v1");
@@ -1430,17 +1430,49 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		const before = opens(file);
 		try {
 			const answer = watcher.changedBase(context).then(
-				() => "settled",
-				() => "settled",
+				(files) => ({ files }),
+				(error: Error) => ({ error: error.message }),
 			);
 			await vi.waitFor(() => expect(opens(file)).toBe(before + 1));
 			watcher.close();
-			expect(await Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve("held"), 150))])).toBe(
-				"settled",
-			);
+			const settled = await Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve("held"), 150))]);
+			expect(settled).toEqual({ error: "plugins: the watcher closed" });
 		} finally {
 			release!();
 		}
+	});
+
+	it("the close ends a query's wait for comparisons after its sweep: it answers what they found (round 2)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const file = join(dir, "f.ts");
+			writeFileSync(file, "v1");
+			const { watcher } = quiet([], [file]);
+			// The sweep's read, then an event's comparison queued behind it, held at its open.
+			const [sweepRead, eventRead] = hold(file, 2);
+			const before = opens(file);
+			try {
+				writeFileSync(file, "v2");
+				const answer = watcher.changedBase(context).then(
+					(files) => ({ files }),
+					(error: Error) => ({ error: error.message }),
+				);
+				await vi.waitFor(() => expect(opens(file)).toBe(before + 1));
+				watcher.mark(file);
+				sweepRead!();
+				// The sweep's comparison found the edit and the sweep ended; the event's comparison is held at its read.
+				await vi.waitFor(() => expect(opens(file)).toBe(before + 2));
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				watcher.close();
+				const settled = await Promise.race([
+					answer,
+					new Promise((resolve) => setTimeout(() => resolve("held"), 150)),
+				]);
+				expect(settled).toEqual({ files: [file] });
+			} finally {
+				eventRead!();
+			}
+		});
 	});
 
 	it("clears a base file reverted with no event: the sweep's read decides both ways (Astra 1, round 4)", async () => {

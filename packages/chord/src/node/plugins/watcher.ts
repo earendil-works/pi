@@ -434,7 +434,9 @@ export class PluginWatcher extends Source {
 	/**
 	 * The base files that differ now (changed or gone) and the source files new in a base directory, in order, after a
 	 * sweep of the base paths (`sweepBase`: every save completed before the call counts) and the comparisons it and
-	 * events started. Rejects at `context`'s abort; a closed watcher answers what it knew at its close, reading nothing.
+	 * events started. Rejects at `context`'s abort, and at the close while its sweep runs; a close after its sweep ends
+	 * its wait for the comparisons under way and it answers what they found; called once closed, it answers what the
+	 * watcher knew at its close, reading nothing.
 	 */
 	async changedBase(context: Context): Promise<readonly string[]> {
 		context.abortSignal?.throwIfAborted();
