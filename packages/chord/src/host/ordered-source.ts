@@ -4,7 +4,8 @@
 // and the ops that made it of the one before. The source is attached only while a list reads it (a window is open;
 // ERNDL-1242's rule), so a provider computes nothing for nobody; screens of one provider object share one attachment.
 // Each change reaches the windows inside the batch that applied it, in its adopt phase, so every list's frame is in
-// that commit.
+// that commit; its ops are read once here, as splices of the rows before, which each window walks only as far as it
+// reaches.
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
@@ -28,13 +29,22 @@ export type OrderedOwner = {
 	report(error: unknown): void;
 };
 
+/** An ordered source's rows: the whole array, in the member's order. */
+export type OrderedRowsValue = readonly JsonValue[];
+
+/**
+ * One change of a source's rows as its windows take it: at `at` of the rows before, `removed` rows taken out and
+ * `inserted` put in. A change's splices are in ascending order and do not overlap.
+ */
+export type SourceSplice = { readonly at: number; readonly removed: number; readonly inserted: readonly JsonValue[] };
+
 /** A window over an ordered source (`ordered-window.ts`): told of its changes, each inside the batch that made it. */
 export interface RowsListener {
 	/**
-	 * The rows now, and the ops that made them of the rows it was told last; `undefined` ops: take them whole (a first
-	 * value, a value after a failure, a new attachment).
+	 * The rows now, and the splices of the rows it was told last that made them; `undefined`: take them whole (a first
+	 * value, a value after a failure, a new attachment, ops that are no ascending top-level splices).
 	 */
-	sourceChanged(rows: readonly JsonValue[], ops: readonly Op[] | undefined): void;
+	sourceChanged(rows: OrderedRowsValue, splices: readonly SourceSplice[] | undefined): void;
 	/** The source failed (its runtime, its attachment): the rows it was told last are no longer current. */
 	sourceFailed(error: unknown): void;
 	/** Its attempt ended: the source tells nothing more. */
@@ -43,15 +53,15 @@ export interface RowsListener {
 
 /** What a window opening on a source starts at: its rows, a failure, nothing yet, or nothing ever (its attempt ended). */
 export type OrderedStart =
-	| { readonly kind: "rows"; readonly rows: readonly JsonValue[] }
+	| { readonly kind: "rows"; readonly rows: OrderedRowsValue }
 	| { readonly kind: "failed"; readonly error: unknown }
 	| { readonly kind: "none" }
 	| { readonly kind: "retired" };
 
 /**
  * Where a source stands: no attachment (nothing reads it), attaching (the attachment `pending` stands for), attached,
- * ended by its runtime for good (its rows stay), waiting to attach again after a failure, or detached (its attempt
- * ended).
+ * ended by its runtime for good (its rows stay while windows read them), waiting to attach again after a failure, or
+ * detached (its attempt ended).
  */
 type OrderedState =
 	| { readonly kind: "idle" }
@@ -61,13 +71,13 @@ type OrderedState =
 	| { readonly kind: "waiting"; readonly timer: ReturnType<typeof setTimeout> }
 	| { readonly kind: "detached" };
 
-type Detach = FollowAttachment<JsonValue>["detach"];
+type Detach = FollowAttachment<JsonValue[]>["detach"];
 
 /**
  * One attachment, by which its observer's calls are told apart: while it attaches, the last call and the end its runtime
- * made before it resolved (only those count).
+ * made before it resolved (only those count; let go of once the attachment resolved).
  */
-type Pending = { last: WatchCall<JsonValue> | undefined; end: WatchEnd | undefined };
+type Pending = { last: WatchCall<JsonValue[]> | undefined; end: WatchEnd | undefined };
 
 const IDLE: OrderedState = { kind: "idle" };
 
@@ -79,12 +89,12 @@ const RETIRED_START: OrderedStart = { kind: "retired" };
 export class OrderedSource {
 	/** Type only (`OrderedRows<T>`): its rows. */
 	declare readonly "~rows": JsonValue[] | undefined;
-	readonly #attach: FollowAttach<JsonValue>;
+	readonly #attach: FollowAttach<JsonValue[]>;
 	readonly #owner: OrderedOwner;
 	readonly #windows = new Set<RowsListener>();
 	#state: OrderedState = IDLE;
 	/** Its rows while it has them; kept through a failure (a failed source's last rows), dropped when idle. */
-	#rows: readonly JsonValue[] | undefined;
+	#rows: OrderedRowsValue | undefined;
 	/** Its failure, until its next value. */
 	#failure: { readonly error: unknown } | undefined;
 	/** From a failure to the next value: the episode is reported once. */
@@ -92,12 +102,12 @@ export class OrderedSource {
 	/** The backoff of the attachment after a failure; reset by a value. */
 	#delay: number | undefined;
 	/** Calls not applied yet: made outside a batch, applied in one on the next microtask. */
-	#queued: WatchCall<JsonValue>[] = [];
+	#queued: WatchCall<JsonValue[]>[] = [];
 	#scheduled = false;
 	/** Whether a check of its windows is queued (a microtask after the last one closed). */
 	#checking = false;
 
-	constructor(attach: FollowAttach<JsonValue>, owner: OrderedOwner) {
+	constructor(attach: FollowAttach<JsonValue[]>, owner: OrderedOwner) {
 		this.#attach = attach;
 		this.#owner = owner;
 	}
@@ -108,13 +118,8 @@ export class OrderedSource {
 	}
 
 	/** Its rows now, as a `more` reads them; `undefined` while it has none or is failed. */
-	get rows(): readonly JsonValue[] | undefined {
+	get rows(): OrderedRowsValue | undefined {
 		return this.#failure === undefined ? this.#rows : undefined;
-	}
-
-	/** How many windows read it (a test's measure of sharing). */
-	get windows(): number {
-		return this.#windows.size;
 	}
 
 	/**
@@ -177,16 +182,17 @@ export class OrderedSource {
 
 	/**
 	 * Attaches its runtime (`reason` counted) on the next microtask, outside the batch a window opened in (the runtime
-	 * may call Chord, which a batch refuses); unless nothing reads it by then. Its calls count from then on, only the
-	 * last one before it resolved.
+	 * may call Chord, which a batch refuses), when a window still reads it then: a window opened and closed in one turn
+	 * attaches nothing (the check its close queued lets the source go). Its calls count from then on, only the last one
+	 * before it resolved.
 	 */
 	#start(reason: "demand" | "retry"): void {
 		const pending: Pending = { last: undefined, end: undefined };
 		this.#state = { kind: "attaching", pending };
 		queueMicrotask(() => {
-			if (!this.#current(pending)) return;
+			if (!this.#current(pending) || this.#windows.size === 0) return;
 			this.#owner.metrics.counter("chord.ordered.attaches").add(1, { reason });
-			const observer: FollowObserver<JsonValue> = {
+			const observer: FollowObserver<JsonValue[]> = {
 				advance: (call) => this.#advance(pending, call),
 				end: (end) => this.#end(pending, end),
 			};
@@ -194,15 +200,24 @@ export class OrderedSource {
 		});
 	}
 
-	/** The attachment `pending` resolved: current, its value (or its last call's) is the rows, whole; else let go of. */
-	async #attached(pending: Pending, attaching: Promise<FollowAttachment<JsonValue> | undefined>): Promise<void> {
-		let attached: FollowAttachment<JsonValue> | undefined;
+	/**
+	 * The attachment `pending` resolved. Current: it is installed (ended by its runtime if it ended so), its value or its
+	 * last call's is the rows, whole, and a last call that failed makes it a failed member at once (its next value heals
+	 * it: the attachment stays). A rejection, no attachment (an absent address) and an end `failed` before it resolved
+	 * fail the attachment: attached again after the backoff. Not current (let go of meanwhile): detached.
+	 */
+	async #attached(pending: Pending, attaching: Promise<FollowAttachment<JsonValue[]> | undefined>): Promise<void> {
+		let attached: FollowAttachment<JsonValue[]> | undefined;
 		try {
 			attached = await attaching;
 		} catch (error) {
 			if (this.#current(pending)) this.#fail(error);
 			return;
 		}
+		const { last, end } = pending;
+		// What came before it is consumed now: the attachment keeps no call of its own beyond this.
+		pending.last = undefined;
+		pending.end = undefined;
 		if (!this.#current(pending)) {
 			if (attached !== undefined) this.#cleanUp(attached.detach);
 			return;
@@ -215,15 +230,20 @@ export class OrderedSource {
 		}
 		// Taken apart: the state keeps `detach` alone, never the attachment and its first value.
 		const { value, detach } = attached;
-		const { last, end } = pending;
-		if (last?.kind === "failed" || end?.kind === "failed") {
+		if (end?.kind === "failed") {
 			this.#cleanUp(detach);
-			this.#fail(last?.kind === "failed" ? last.error : (end as Extract<WatchEnd, { kind: "failed" }>).error);
+			this.#fail(end.error);
 			return;
 		}
 		this.#state = end === undefined ? { kind: "attached", pending, detach } : { kind: "ended", detach };
-		const rows = (last?.kind === "value" ? last.value : value) as readonly JsonValue[];
-		this.#owner.batch.within(() => this.#take(rows, undefined), this.#owner.context);
+		this.#owner.batch.within(() => {
+			if (last?.kind !== "failed") {
+				this.#take(last === undefined ? value : last.value, undefined);
+				return;
+			}
+			this.#rows = value;
+			this.#failed(last.error);
+		}, this.#owner.context);
 	}
 
 	/** Whether `pending` is still the attachment it waits for. */
@@ -237,12 +257,13 @@ export class OrderedSource {
 	 * batch (after what was queued), else queued for one batch on the next microtask. Calls of an attachment let go of
 	 * count nothing.
 	 */
-	#advance(pending: Pending, call: WatchCall<JsonValue>): void {
+	#advance(pending: Pending, call: WatchCall<JsonValue[]>): void {
 		if (this.#current(pending)) {
 			pending.last = call;
 			return;
 		}
-		if (!this.#attachedTo(pending)) return;
+		const state = this.#state;
+		if (state.kind !== "attached" || state.pending !== pending) return;
 		if (!this.#owner.batch.running) {
 			this.#queued.push(call);
 			this.#schedule();
@@ -253,16 +274,16 @@ export class OrderedSource {
 	}
 
 	/**
-	 * The runtime ended its observer: `failed` is a failure (attached again after the backoff), `ended` is final (its rows
-	 * stay, what was queued applies first).
+	 * The runtime ended its observer: `failed` is a failure (attached again after the backoff), `ended` is final for
+	 * this attachment (its rows stay while windows read them, what was queued applies first).
 	 */
 	#end(pending: Pending, end: WatchEnd): void {
 		if (this.#current(pending)) {
 			pending.end ??= end;
 			return;
 		}
-		if (!this.#attachedTo(pending)) return;
-		const state = this.#state as Extract<OrderedState, { readonly kind: "attached" }>;
+		const state = this.#state;
+		if (state.kind !== "attached" || state.pending !== pending) return;
 		if (end.kind === "failed") {
 			this.#queued = [];
 			this.#letGo(state.detach);
@@ -270,12 +291,6 @@ export class OrderedSource {
 			return;
 		}
 		this.#state = { kind: "ended", detach: state.detach };
-	}
-
-	/** Whether `pending`'s attachment is the attached one (not ended by its runtime, not let go of). */
-	#attachedTo(pending: Pending): boolean {
-		const state = this.#state;
-		return state.kind === "attached" && state.pending === pending;
 	}
 
 	#schedule(): void {
@@ -294,23 +309,25 @@ export class OrderedSource {
 		for (const call of queued) this.#apply(call);
 	}
 
-	/** Applies one call inside the running batch: its rows (whole after a failure) or its failure, told to the windows. */
-	#apply(call: WatchCall<JsonValue>): void {
+	/**
+	 * Applies one call inside the running batch: its rows and their splices (whole after a failure), or its failure, told
+	 * to the windows.
+	 */
+	#apply(call: WatchCall<JsonValue[]>): void {
 		if (call.kind === "failed") {
 			this.#failed(call.error);
 			return;
 		}
-		const rows = call.value as readonly JsonValue[];
-		this.#take(rows, this.#failure === undefined ? call.ops : undefined);
+		this.#take(call.value, this.#failure === undefined ? splicesOf(call.ops) : undefined);
 	}
 
-	/** Takes `rows` (made of the rows before by `ops`; `undefined`: whole), inside a batch, and tells the windows. */
-	#take(rows: readonly JsonValue[], ops: readonly Op[] | undefined): void {
+	/** Takes `rows` (made of the rows before by `splices`; `undefined`: whole), inside a batch, and tells the windows. */
+	#take(rows: OrderedRowsValue, splices: readonly SourceSplice[] | undefined): void {
 		this.#rows = rows;
 		this.#failure = undefined;
 		this.#failing = false;
 		this.#delay = undefined;
-		for (const window of this.#windows) window.sourceChanged(rows, ops);
+		for (const window of this.#windows) window.sourceChanged(rows, splices);
 	}
 
 	/** A failure, inside a batch: the windows are told, the episode reported once; the rows stay as the last ones. */
@@ -354,4 +371,26 @@ export class OrderedSource {
 			this.#owner.report(handedOut(error));
 		}
 	}
+}
+
+/**
+ * A change's ops read once for every window (D232 2): as splices of the rows before when they are all top-level
+ * splices in ascending order (each at or after the rows the one before put in), else `undefined` (the windows take the
+ * rows whole). One pass over the ops, whatever the number of windows.
+ */
+export function splicesOf(ops: readonly Op[]): readonly SourceSplice[] | undefined {
+	const splices: SourceSplice[] = [];
+	// Where an op is in the rows before: the earlier splices' rows put in and taken out shift it.
+	let shift = 0;
+	let next = 0;
+	for (const op of ops) {
+		if (op[0] !== "p" || op[1].length !== 0) return undefined;
+		const [, , atNow, removed, inserted] = op;
+		const at = atNow - shift;
+		if (at < next) return undefined;
+		next = at + removed;
+		shift += inserted.length - removed;
+		splices.push({ at, removed, inserted });
+	}
+	return splices;
 }

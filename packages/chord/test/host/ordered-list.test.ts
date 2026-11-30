@@ -8,8 +8,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { hostKind, listOf, local, method, ordered, remote, str } from "../../src/contracts/index.ts";
+import type { Op } from "../../src/delta/index.ts";
 import { createHost, defineFacet, type Host, type HostError } from "../../src/host/index.ts";
+import { OrderedList } from "../../src/host/ordered-list.ts";
+import type { ReferenceOrdered } from "../../src/host/ordered-member.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
+import { Batch } from "../../src/state/internal.ts";
 import { delivered, expectCollected, fakeTimers, flushed, following, metered, transported } from "../support.ts";
 import {
 	idsOf,
@@ -191,6 +195,65 @@ describe("restarts", () => {
 		await w.host.close(context);
 	});
 
+	it("opens a first page when its object's successor reads another provider object of the same type", async () => {
+		const runtimes = new Map([
+			["g", new Runtime(rowsOf("abcdef"))],
+			["h", new Runtime(rowsOf("bcdefg"))],
+		]);
+		const w = await orderedWorld(runtimes, 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		const toH = {
+			name: "@test/screen",
+			facet: defineFacet((h) =>
+				h.serve(Screen, (_params, self) => {
+					const list = self.list("rows", self.get(Source, { group: "h" }).rows, { first: 2 });
+					return { list: list.value, more: (ctx) => list.more(ctx) };
+				}),
+			),
+		};
+		await w.host.reload([w.plugins.source, toH], context);
+		await flushed();
+		expect(runtimes.get("h")!.attaches).toBe(1);
+		expect(idsOf(screen.list.value)).toBe("bc");
+		await w.host.close(context);
+	});
+
+	it("opens a first page when its object's successor reads another ordered member of the same provider", async () => {
+		const Pair = local("app.pair", { version: 1, params: {}, members: { rows: Rows, others: Rows } });
+		const rows = new Runtime(rowsOf("abcdef"));
+		const others = new Runtime(rowsOf("abcdef"));
+		const reading = (member: "rows" | "others") => ({
+			name: "@test/screen",
+			facet: defineFacet((h) =>
+				h.serve(Screen, (_params, self) => {
+					const list = self.list("rows", self.get(Pair, {})[member], { first: 2 });
+					return { list: list.value, more: (ctx) => list.more(ctx) };
+				}),
+			),
+		});
+		const pair = {
+			name: "@test/pair",
+			facet: defineFacet((h) =>
+				h.serve(Pair, (_params, self) => ({
+					rows: self.ordered<Row>(rows.attach),
+					others: self.ordered<Row>(others.attach),
+				})),
+			),
+		};
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([pair, reading("rows")], context);
+		const screen = await following(await host.get(Screen, { view: "v", group: "g" }, context), "list");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		await host.reload([pair, reading("others")], context);
+		await flushed();
+		expect(others.attaches).toBe(1);
+		expect(idsOf(screen.list.value)).toBe("ab");
+		await host.close(context);
+	});
+
 	it("keeps an end that went with no row behind it across its object's restart: rows behind join after it", async () => {
 		const w = await world("abcd", 2);
 		const screen = await w.screen("v");
@@ -322,6 +385,39 @@ describe("failures", () => {
 		// Through the end (X, a, b) and the page the rejected call asked.
 		expect(idsOf(screen.list.value)).toBe("Xabcd");
 		expect(calls).toEqual(["failed", "value"]);
+		await w.host.close(context);
+	});
+
+	it("reads a more asked after its provider's successor failed to attach behind the kept end, at the heal", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		w.runtime.refuse = "reject";
+		await w.host.reload([sourcePlugin(w.runtimes, w.counts), w.plugins.screen], context);
+		await vi.advanceTimersByTimeAsync(0);
+		await expect(screen.more(context)).rejects.toThrow("the index is down");
+		w.runtime.refuse = "no";
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(idsOf(screen.list.value)).toBe("abcdef");
+		await w.host.close(context);
+	});
+
+	it("rejects a more on a list whose path failed (no window to read), as the SQL list does", async () => {
+		const w = await world("abcd", 2);
+		const ref = await w.host.get(Source, { group: "g" }, context);
+		const kept = { name: "rows", first: 2, memory: { memory: { kind: "none" } as const }, serving: () => true };
+		const owner = { label: "app.screen", report: () => {} };
+		const list = new OrderedList(
+			new Batch(() => {}, undefined),
+			owner,
+			ref.rows as unknown as ReferenceOrdered,
+			kept,
+		);
+		// What a reader does when its path failed (the provider failed or ended): the list fails, its windows closed.
+		list.fail(new Error("the provider broke"), context);
+		await expect(list.more(context)).rejects.toThrow("the provider broke");
+		list.detach(new Error("ended"));
 		await w.host.close(context);
 	});
 
@@ -543,6 +639,35 @@ describe("cost", () => {
 	});
 });
 
+describe("cost: op visits", () => {
+	it("reads a change's splices once at the source, each window only up to the first past it", async () => {
+		const rows = Array.from({ length: 128 }, (_, at) => row(String(at).padStart(3, "0")));
+		const runtime = new Runtime(rows);
+		const w = await orderedWorld(new Map([["g", runtime]]), 2);
+		await Promise.all(Array.from({ length: 10 }, (_, at) => w.screen(`v${at}`)));
+		const after = [...runtime.rows];
+		const ops: Op[] = [];
+		// 62 splices, every one behind every window's end (rows 0 and 1 shown).
+		for (let at = 4; at < 128; at += 2) {
+			const changed = { ...after[at]!, name: `${after[at]!.name}a` };
+			after[at] = changed;
+			ops.push(["p", [], at, 1, [changed]]);
+		}
+		let visits = 0;
+		const counted = new Proxy(ops, {
+			get(target, key) {
+				if (typeof key === "string" && /^\d+$/.test(key)) visits++;
+				return Reflect.get(target, key);
+			},
+		});
+		runtime.change(after, counted);
+		await flushed();
+		// One pass over the ops at the source; the windows walk the splices it made, not the ops.
+		expect(visits).toBe(ops.length);
+		await w.host.close(context);
+	});
+});
+
 describe("memory", () => {
 	it("lets go of a released screen's window and list; its source lets go of its runtime", async () => {
 		const w = await world("abcd", 2);
@@ -554,6 +679,37 @@ describe("memory", () => {
 		expect(w.runtime.attached).toEqual([]);
 		await expectCollected(list);
 		await w.host.close(context);
+	});
+
+	it("lets go of a retired provider's source while its successor's attachment is still pending", async () => {
+		const runtime = new Runtime(rowsOf("abcdef"));
+		const made: WeakRef<object>[] = [];
+		const provider = () => ({
+			name: "@test/source",
+			facet: defineFacet((h) =>
+				h.serve(Source, (_params, self) => {
+					const rows = self.ordered<Row>(runtime.attach);
+					made.push(new WeakRef(rows));
+					return { rows, touch: async () => null };
+				}),
+			),
+		});
+		// The screens' plugin unchanged across the reload: only the provider restarts.
+		const screens = screenPlugin(2, { sources: 0, screens: 0 });
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([provider(), screens], context);
+		const screen = await following(await host.get(Screen, { view: "v", group: "g" }, context), "list");
+		const old = made.at(-1)!;
+		const gate = Promise.withResolvers<void>();
+		runtime.gate = gate.promise;
+		await host.reload([provider(), screens], context);
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("ab");
+		expect(runtime.attaches).toBe(2);
+		await expectCollected(old);
+		gate.resolve();
+		await flushed();
+		await host.close(context);
 	});
 
 	it("collects an ended provider attempt's source and its rows: a list's kept end holds neither", async () => {

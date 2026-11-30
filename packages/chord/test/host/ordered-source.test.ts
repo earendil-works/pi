@@ -5,18 +5,23 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import type { Op } from "../../src/delta/index.ts";
-import type { FollowAttach } from "../../src/host/index.ts";
-import { type OrderedOwner, OrderedSource, type RowsListener } from "../../src/host/ordered-source.ts";
+import type { FollowAttach, FollowObserver } from "../../src/host/index.ts";
+import {
+	type OrderedOwner,
+	OrderedSource,
+	type RowsListener,
+	type SourceSplice,
+	splicesOf,
+} from "../../src/host/ordered-source.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
-import { fakeTimers, flushed, metered } from "../support.ts";
+import { expectCollected, fakeTimers, flushed, metered } from "../support.ts";
 import { idsOf, Runtime, rowsOf } from "./fixtures/ordered.ts";
 
 /** What a window was told, in order. */
 type Told =
-	| { kind: "rows"; ids: string; ops: readonly Op[] | undefined }
+	| { kind: "rows"; ids: string; splices: readonly SourceSplice[] | undefined }
 	| { kind: "failed"; error: unknown }
 	| { kind: "retired" };
 
@@ -32,9 +37,9 @@ function listener(batch: Batch): RowsListener & { readonly told: Told[]; readonl
 		get outside() {
 			return outside;
 		},
-		sourceChanged: (rows, ops) => {
+		sourceChanged: (rows, splices) => {
 			check();
-			told.push({ kind: "rows", ids: idsOf({ rows: rows as never }), ops });
+			told.push({ kind: "rows", ids: idsOf({ rows: rows as never }), splices });
 		},
 		sourceFailed: (error) => {
 			check();
@@ -56,7 +61,7 @@ async function sourceOver(runtime: Runtime) {
 		batch,
 		report: (error) => void reports.push(error),
 	};
-	const source = new OrderedSource(runtime.attach as unknown as FollowAttach<JsonValue>, owner);
+	const source = new OrderedSource(runtime.attach as unknown as FollowAttach<JsonValue[]>, owner);
 	return { source, batch, reports, counts };
 }
 
@@ -73,12 +78,11 @@ describe("demand", () => {
 		const one = listener(batch);
 		expect(source.open(one)).toEqual({ kind: "none" });
 		await flushed();
-		expect(one.told).toEqual([{ kind: "rows", ids: "abc", ops: undefined }]);
+		expect(one.told).toEqual([{ kind: "rows", ids: "abc", splices: undefined }]);
 		expect(one.outside).toBe(0);
 		const two = listener(batch);
 		expect(source.open(two)).toEqual({ kind: "rows", rows: runtime.rows });
 		expect(runtime.attaches).toBe(1);
-		expect(source.windows).toBe(2);
 		expect(counts()["chord.ordered.attaches"]).toBe(1);
 	});
 
@@ -102,6 +106,21 @@ describe("demand", () => {
 		expect(runtime.attaches).toBe(2);
 	});
 
+	it("attaches nothing for a window opened and closed in one turn (no demand left when the attach would start)", async () => {
+		const runtime = new Runtime(rowsOf("abc"));
+		const { source, batch, counts } = await sourceOver(runtime);
+		const one = listener(batch);
+		source.open(one);
+		source.close(one);
+		await flushed();
+		expect(runtime.attaches).toBe(0);
+		expect(counts()["chord.ordered.attaches"]).toBeUndefined();
+		// Read again: the source attaches as for a first window.
+		source.open(one);
+		await flushed();
+		expect(runtime.attaches).toBe(1);
+	});
+
 	it("drops an attachment that resolves after its last window went, detaching it", async () => {
 		const runtime = new Runtime(rowsOf("abc"));
 		const gate = Promise.withResolvers<void>();
@@ -109,6 +128,9 @@ describe("demand", () => {
 		const { source, batch } = await sourceOver(runtime);
 		const one = listener(batch);
 		source.open(one);
+		await flushed();
+		// The attach started (its runtime was asked), then the last window goes before it resolved.
+		expect(runtime.attaches).toBe(1);
 		source.close(one);
 		await flushed();
 		gate.resolve();
@@ -128,7 +150,7 @@ describe("calls", () => {
 		const ops = runtime.set(rowsOf("abcd"));
 		expect(one.told).toHaveLength(1);
 		await flushed();
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", ops });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", splices: splicesOf(ops) });
 		batch.commit(() => runtime.set(rowsOf("abcde")), context);
 		expect(one.told.at(-1)).toMatchObject({ kind: "rows", ids: "abcde" });
 		expect(one.outside).toBe(0);
@@ -136,7 +158,7 @@ describe("calls", () => {
 
 	it("keeps only the last call made before its attachment resolved: its rows are the first value", async () => {
 		const batch = new Batch(() => {}, undefined);
-		const attach: FollowAttach<JsonValue> = async (observer) => {
+		const attach: FollowAttach<JsonValue[]> = async (observer) => {
 			observer.advance({ kind: "value", value: rowsOf("ab"), ops: [], retired: false }, context);
 			observer.advance({ kind: "value", value: rowsOf("abcd"), ops: [], retired: false }, context);
 			return { value: rowsOf("abc"), detach: () => {} };
@@ -145,21 +167,68 @@ describe("calls", () => {
 		const one = listener(batch);
 		early.open(one);
 		await flushed();
-		expect(one.told).toEqual([{ kind: "rows", ids: "abcd", ops: undefined }]);
+		expect(one.told).toEqual([{ kind: "rows", ids: "abcd", splices: undefined }]);
 	});
 
-	it("fails as it attaches when the last call before its attachment failed", async () => {
+	it("keeps an attachment whose last call before it resolved failed: a failed member its next value heals", async () => {
 		const batch = new Batch(() => {}, undefined);
-		const attach: FollowAttach<JsonValue> = async (observer) => {
+		let active: FollowObserver<unknown> | undefined;
+		let detaches = 0;
+		const attach: FollowAttach<JsonValue[]> = async (observer) => {
+			active = observer;
 			observer.advance({ kind: "failed", error: "broke" }, context);
-			return { value: rowsOf("abc"), detach: () => {} };
+			return { value: rowsOf("abc"), detach: () => void detaches++ };
 		};
 		const early = new OrderedSource(attach, quietOwner(batch));
 		const one = listener(batch);
 		early.open(one);
 		await flushed();
 		expect(one.told).toEqual([{ kind: "failed", error: "broke" }]);
+		expect(early.rows).toBeUndefined();
+		const rows = rowsOf("ab");
+		active!.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, context);
+		await flushed();
+		expect({ detaches, rows: early.rows }).toEqual({ detaches: 0, rows });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "ab", splices: undefined });
 		early.detach();
+	});
+
+	it("fails as it attaches when its runtime ended the observer failed before it resolved: attached again later", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let detaches = 0;
+		const attach: FollowAttach<JsonValue[]> = async (observer) => {
+			observer.end({ kind: "failed", error: "lost" });
+			return { value: rowsOf("abc"), detach: () => void detaches++ };
+		};
+		const early = new OrderedSource(attach, quietOwner(batch));
+		const one = listener(batch);
+		early.open(one);
+		await flushed();
+		expect(one.told).toEqual([{ kind: "failed", error: "lost" }]);
+		expect(detaches).toBe(1);
+		early.detach();
+	});
+
+	it("lets go of the last call before its attachment once the attachment resolved (the rows it held collected)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let early: WeakRef<object> | undefined;
+		let active: FollowObserver<unknown> | undefined;
+		const attach: FollowAttach<JsonValue[]> = async (observer) => {
+			const rows = rowsOf("abc");
+			early = new WeakRef(rows);
+			active = observer;
+			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
+			return { value: [], detach: () => {} };
+		};
+		const source = new OrderedSource(attach, quietOwner(batch));
+		source.open(listener(batch));
+		await flushed();
+		const now = rowsOf("def");
+		active!.advance({ kind: "value", value: now, ops: [["r", now]], retired: false }, context);
+		await flushed();
+		expect(source.rows).toBe(now);
+		await expectCollected(early!);
+		source.detach();
 	});
 
 	it("ignores the calls of an observer it let go of", async () => {
@@ -199,7 +268,7 @@ describe("failures", () => {
 		expect(source.rows).toBeUndefined();
 		runtime.set(rowsOf("abcd"));
 		await flushed();
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", ops: undefined });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", splices: undefined });
 		runtime.fail("again");
 		await flushed();
 		expect(reports).toEqual(["down", "again"]);
@@ -225,7 +294,7 @@ describe("failures", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		await flushed();
 		expect(runtime.attaches).toBe(3);
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", ops: undefined });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", splices: undefined });
 		expect(counts()["chord.ordered.attaches"]).toBe(3);
 	});
 
@@ -241,11 +310,11 @@ describe("failures", () => {
 		expect(runtime.detaches).toBe(1);
 		await vi.advanceTimersByTimeAsync(1_000);
 		await flushed();
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", ops: undefined });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", splices: undefined });
 		runtime.end({ kind: "ended" });
 		runtime.set(rowsOf("x"));
 		await flushed();
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", ops: undefined });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", splices: undefined });
 		expect(idsOf({ rows: source.rows as never })).toBe("abc");
 	});
 
@@ -274,6 +343,8 @@ describe("its attempt's end", () => {
 		expect(runtime.detaches).toBe(1);
 		expect(one.told.at(-1)).toEqual({ kind: "retired" });
 		expect(source.open(listener(batch))).toEqual({ kind: "retired" });
-		expect(source.windows).toBe(0);
+		// A window opening on it now attaches nothing.
+		await flushed();
+		expect(runtime.attaches).toBe(1);
 	});
 });

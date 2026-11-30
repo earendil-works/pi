@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { endOf } from "../../src/contracts/internal.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import { sortedSplices } from "../../src/host/index.ts";
-import type { OrderedSource, OrderedStart, RowsListener } from "../../src/host/ordered-source.ts";
+import { type OrderedSource, type OrderedStart, type RowsListener, splicesOf } from "../../src/host/ordered-source.ts";
 import { type OrderedChange, type OrderedFrom, OrderedWindow } from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { metered } from "../support.ts";
@@ -41,10 +41,10 @@ class StubSource {
 		this.change(after, ops ?? sortedSplices(this.rows, after, Rows));
 	}
 
-	/** The rows become `next` (as given), told with `ops`. */
+	/** The rows become `next` (as given), told with `ops` read as a source reads them (`splicesOf`). */
 	change(next: Row[], ops: Op[]): void {
 		this.rows = next;
-		this.listener!.sourceChanged(next, ops);
+		this.listener!.sourceChanged(next, splicesOf(ops));
 	}
 }
 
@@ -57,7 +57,7 @@ async function windowOn(source: StubSource, first: number, from: OrderedFrom = {
 	let retired = 0;
 	const window: OrderedWindow = new OrderedWindow(
 		source as unknown as OrderedSource,
-		Rows.data,
+		{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data },
 		first,
 		from,
 		asked,
@@ -196,6 +196,21 @@ describe("a change of the source", () => {
 		expect(w.counts()["chord.ordered.rows_copied"]).toBe(copied);
 	});
 
+	it("walks a change's splices only up to the first one past its rows", async () => {
+		const source = new StubSource(rowsOf("abcdefghijklmnopqrstuvwxyz"));
+		const w = await windowOn(source, 2);
+		const splices = Array.from({ length: 20 }, (_, at) => ({ at: 4 + at, removed: 1, inserted: [] }));
+		let visits = 0;
+		const counted = new Proxy(splices, {
+			get(target, key) {
+				if (typeof key === "string" && /^\d+$/.test(key)) visits++;
+				return Reflect.get(target, key);
+			},
+		});
+		w.window.sourceChanged(source.rows.slice(0, 6), counted);
+		expect(visits).toBe(1);
+	});
+
 	it("copies the window once for a change inside it", async () => {
 		const source = new StubSource(rowsOf("abcdefgh"));
 		const w = await windowOn(source, 5);
@@ -298,6 +313,41 @@ describe("more", () => {
 		expect(w.window.end).toBeUndefined();
 		source.set([...source.rows, row("zz")]);
 		expect(idsOf(w.value)).toBe("abcdzz");
+	});
+
+	it("reads every page asked before its first value with one copy, and serves requests past the source's end", async () => {
+		const source = new StubSource([], { kind: "none" });
+		const w = await windowOn(source, 2);
+		for (let ask = 0; ask < 10; ask++) w.window.ask();
+		source.rows = rowsOf("abcdefghijklmnopqrstuvwxyz");
+		w.window.sourceChanged(source.rows, undefined);
+		expect(w.window.rows).toHaveLength(22);
+		expect(w.counts()["chord.ordered.rows_copied"]).toBe(22);
+		expect(w.window.took).toBe(10);
+		// Past the source's end: every request served, the end gone, one copy still.
+		const short = new StubSource([], { kind: "none" });
+		const all = await windowOn(short, 2);
+		for (let ask = 0; ask < 10; ask++) all.window.ask();
+		short.rows = rowsOf("abcde");
+		all.window.sourceChanged(short.rows, undefined);
+		expect([idsOf(all.value), all.value.moreAfter, all.window.end, all.window.took]).toEqual([
+			"abcde",
+			false,
+			undefined,
+			10,
+		]);
+		expect(all.counts()["chord.ordered.rows_copied"]).toBe(5);
+	});
+
+	it("knows its kept end before its first value, so a request kept while it failed is read behind it", async () => {
+		const end = endOf(Rows.data, row("d"));
+		const source = new StubSource([], { kind: "failed", error: "down" });
+		const w = await windowOn(source, 2, { kind: "end", end });
+		expect(w.window.end).toEqual(end);
+		w.window.ask();
+		source.rows = rowsOf("abcdefgh");
+		w.window.sourceChanged(source.rows, undefined);
+		expect(idsOf(w.value)).toBe("abcdef");
 	});
 
 	it("waits for the first value when asked before it", async () => {

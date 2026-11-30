@@ -41,6 +41,7 @@ export {
 	type OrderedData,
 	type OrderedEnd,
 	type OrderValue,
+	type RowFields,
 	sameKey,
 	sameOrder,
 } from "./ordered.ts";

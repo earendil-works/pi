@@ -166,4 +166,9 @@ class StoredKeys implements SpliceKeys<WindowSplice> {
 		const { ids } = splice;
 		return ids === undefined ? identity(this.#key, splice.inserted[at]!) : ids[at];
 	}
+
+	/** A stored key's identity: the column itself for a key of one column, as the window's maps have it. */
+	sameKey(splice: WindowSplice): boolean {
+		return this.removed(splice, 0) === this.inserted(splice, 0);
+	}
 }

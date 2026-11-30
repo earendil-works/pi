@@ -1,25 +1,35 @@
 // A list's window on an ordered source (ERNDL-1317; design §11 "Lists over an ordered source"): the source's rows from
 // the start of its order through the list's end (a position: its end row's values of the order), or all of them while
-// it has none. A change of the source reaches it as the source's ops; top-level splices in ascending order are clipped
-// to the window (rows taken out before its length, rows put in at or before its end), a row of a key taken out and put
-// back becomes its own diff, and the window's rows are one flat copy (D70); any other op takes the rows through the
-// end from the new value. `more` reads the source's current value at the call: no load, no queue.
+// it has none. A change of the source reaches it as the source's splices of the rows before (read once at the source,
+// `splicesOf`); the window walks them only until the first one past its rows, clips each to itself (rows taken out
+// before its length, rows put in at or before its end), a row of a key taken out and put back becomes its own diff,
+// and its rows are one flat copy (D70); a change that is no splices takes the rows through the end from the new value.
+// `more` reads the source's current rows at the call: no load, no queue.
 
 import type { Context } from "../context/index.ts";
-import { compareToEnd, endOf, keyOf, type OrderedData, type OrderedEnd } from "../contracts/internal.ts";
+import {
+	compareToEnd,
+	endOf,
+	keyOf,
+	type OrderedData,
+	type OrderedEnd,
+	type RowFields,
+	sameKey,
+} from "../contracts/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { spliced } from "../store/window-rows.ts";
 import { chordMetrics } from "../telemetry.ts";
 import { type SpliceKeys, spliceOps } from "./list-ops.ts";
-import type { OrderedSource, RowsListener } from "./ordered-source.ts";
+import type { OrderedRead } from "./list-requests.ts";
+import type { OrderedRowsValue, OrderedSource, RowsListener, SourceSplice } from "./ordered-source.ts";
 
-/** Where a window opens: a first page, or through an end its list kept. */
+/** Where a window opens: a first page, or through an end its list kept (`undefined`: it showed every row). */
 export type OrderedFrom = { readonly kind: "first" } | { readonly kind: "end"; readonly end: OrderedEnd | undefined };
 
 /**
  * How a window's rows changed (each inside a batch): taken whole (its first value, a value after a failure, a change
- * the window does not follow by splices), or by `ops` from the rows before.
+ * that is no splices), or by `ops` from the rows before.
  */
 export type OrderedChange = { readonly kind: "whole" } | { readonly kind: "ops"; readonly ops: Op[] };
 
@@ -30,19 +40,31 @@ export interface OrderedWindowOwner {
 	retired(window: OrderedWindow): void;
 }
 
+/** A splice of a window's rows: at `at` of `before` (its rows before), `removed.length` taken out, `inserted` put in. */
+type WindowSplice = {
+	readonly at: number;
+	readonly removed: { readonly length: number };
+	readonly inserted: readonly JsonValue[];
+	readonly before: readonly JsonValue[];
+};
+
 /** A list's window on one ordered source. */
 export class OrderedWindow implements RowsListener {
 	readonly source: OrderedSource;
+	/** What it reads: the provider object, the member and its order (what its end is a position of). */
+	readonly read: OrderedRead;
 	/** The context its list reads under: its work is counted there. */
 	readonly context: Context;
-	readonly #data: OrderedData;
 	readonly #first: number;
 	readonly #owner: OrderedWindowOwner;
-	readonly #keys: SpliceKeys<WindowSplice>;
-	/** Where it opens, until it has rows. */
-	readonly #from: OrderedFrom;
+	/** The member's order and key. */
+	readonly #data: OrderedData;
+	readonly #keys: RowKeys;
+	/** Whether it opens on a first page (no kept end); taken once it has rows. */
+	#firstPage: boolean;
 	/** Its rows: the source's from its start through its end; `undefined` before its first value. */
 	#rows: JsonValue[] | undefined;
+	/** Its end: a kept end from the start (also before its first value), else set by its first page and `more`. */
 	#end: OrderedEnd | undefined;
 	/** Whether the source has rows behind its rows (exact). */
 	#moreAfter = false;
@@ -55,7 +77,7 @@ export class OrderedWindow implements RowsListener {
 
 	constructor(
 		source: OrderedSource,
-		data: OrderedData,
+		read: OrderedRead,
 		first: number,
 		from: OrderedFrom,
 		asked: number,
@@ -63,12 +85,14 @@ export class OrderedWindow implements RowsListener {
 		context: Context,
 	) {
 		this.source = source;
-		this.#data = data;
+		this.read = read;
 		this.#first = first;
-		this.#from = from;
+		this.#firstPage = from.kind === "first";
+		this.#end = from.kind === "end" ? from.end : undefined;
 		this.#asked = asked;
 		this.#owner = owner;
-		this.#keys = new RowKeys(data);
+		this.#data = read.order;
+		this.#keys = new RowKeys(read.order);
 		this.context = context;
 	}
 
@@ -77,7 +101,10 @@ export class OrderedWindow implements RowsListener {
 		return this.#rows;
 	}
 
-	/** Its end, where its list would open again: `undefined` while it shows every row. */
+	/**
+	 * Its end, where its list would open again: `undefined` while it shows every row. Opened through a kept end, it is
+	 * that end from the start, before its first value too.
+	 */
 	get end(): OrderedEnd | undefined {
 		return this.#end;
 	}
@@ -139,15 +166,16 @@ export class OrderedWindow implements RowsListener {
 		if (ops.length > 0) this.#owner.shown(this, { kind: "ops", ops });
 	}
 
-	sourceChanged(rows: readonly JsonValue[], ops: readonly Op[] | undefined): void {
-		const change =
-			ops === undefined || this.#rows === undefined || this.#failed ? undefined : this.#spliced(rows, ops);
+	sourceChanged(rows: OrderedRowsValue, splices: readonly SourceSplice[] | undefined): void {
+		const before = this.#rows;
+		const ops =
+			splices === undefined || before === undefined || this.#failed ? undefined : this.#follow(rows, splices);
 		this.#failed = false;
-		if (change === undefined) {
+		if (ops === undefined) {
 			this.#whole(rows);
 			this.#owner.shown(this, { kind: "whole" });
-		} else if (change.length > 0) {
-			this.#owner.shown(this, { kind: "ops", ops: change });
+		} else if (ops.length > 0) {
+			this.#owner.shown(this, { kind: "ops", ops });
 		}
 	}
 
@@ -162,80 +190,83 @@ export class OrderedWindow implements RowsListener {
 	}
 
 	/**
-	 * Its rows taken from `rows` whole: through its end (or a first page when it opens on one), then a page per request
-	 * kept meanwhile.
+	 * Its rows taken from `rows` whole: a first page when it opens on one, else the rows through its end; then the pages of
+	 * the requests kept meanwhile, all served, the rows one slice (D70: one copy, whatever the number of pages).
 	 */
-	#whole(rows: readonly JsonValue[]): void {
+	#whole(rows: OrderedRowsValue): void {
 		let count: number;
-		if (this.#rows === undefined && this.#from.kind === "first") {
+		if (this.#firstPage) {
+			this.#firstPage = false;
 			count = Math.min(this.#first, rows.length);
-			this.#end = count < rows.length ? endOf(this.#data, rows[count - 1]! as RowFields) : undefined;
+			this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
 		} else {
-			if (this.#rows === undefined) this.#end = (this.#from as Extract<OrderedFrom, { kind: "end" }>).end;
 			count = this.#through(rows);
 		}
-		this.#set(rows.slice(0, count), rows.length);
-		for (; this.#asked > 0; this.#asked--) {
-			this.#extend();
-			this.#took++;
+		const asked = this.#asked;
+		if (asked > 0 && this.#end !== undefined) {
+			// Each page moves the end `first` rows on, or lets it go when none follows.
+			count = Math.min(count + asked * this.#first, rows.length);
+			this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
 		}
+		this.#took += asked;
+		this.#asked = 0;
+		this.#set(rows.slice(0, count), rows.length);
 	}
 
 	/**
-	 * Its rows changed by `ops`, when they are top-level splices of the rows before in ascending order: each clipped to
-	 * the window, the window's rows one flat copy when one reached it; the ops of its list's value (none when no splice
-	 * reached it and `moreAfter` stays). `undefined` for any other ops: its rows are taken whole.
+	 * Its rows changed by `splices` (of the rows before, in ascending order): clipped to the window, the window's rows
+	 * one flat copy when one reached it; the ops of its list's value (none when no splice reached it and `moreAfter`
+	 * stays).
 	 */
-	#spliced(rows: readonly JsonValue[], ops: readonly Op[]): Op[] | undefined {
+	#follow(rows: OrderedRowsValue, splices: readonly SourceSplice[]): Op[] {
 		const before = this.#rows!;
+		const reached = this.#clipped(before, splices);
+		let length = before.length;
+		for (const splice of reached) length += splice.inserted.length - splice.removed.length;
+		const moreAfter = length < rows.length;
+		const ops: Op[] = [];
+		if (reached.length > 0) this.#splice(before, reached, ops);
+		if (moreAfter !== this.#moreAfter) ops.push(["s", ["moreAfter"], moreAfter]);
+		this.#moreAfter = moreAfter;
+		return ops;
+	}
+
+	/**
+	 * The splices that reach the window, clipped to it: walked until the first past its rows (the splices ascend, so
+	 * every later one is past them too); in each, the rows taken out before its length and the rows put in at or before
+	 * its end (a sorted run: its front).
+	 */
+	#clipped(before: readonly JsonValue[], splices: readonly SourceSplice[]): WindowSplice[] {
 		const length = before.length;
 		const end = this.#end;
-		const splices: WindowSplice[] = [];
-		let shift = 0;
-		let next = 0;
-		for (const op of ops) {
-			if (op[0] !== "p" || op[1].length !== 0) return undefined;
-			const [, , atNow, removed, inserted] = op;
-			// Where it is in the rows before: the earlier splices' rows put in and taken out shift it.
-			const at = atNow - shift;
-			if (at < next) return undefined;
-			next = at + removed;
-			shift += inserted.length - removed;
-			if (at > length) continue;
+		const reached: WindowSplice[] = [];
+		for (const { at, removed, inserted } of splices) {
+			if (at > length) break;
 			const taken = Math.min(at + removed, length) - at;
 			let put = inserted.length;
 			if (end !== undefined) {
-				// A sorted run: the rows put in at or before the end are its front.
 				put = 0;
-				while (put < inserted.length && compareToEnd(this.#data, inserted[put]! as RowFields, end) <= 0) put++;
+				while (put < inserted.length && compareToEnd(this.#data, fields(inserted[put]), end) <= 0) put++;
 			}
 			if (taken === 0 && put === 0) continue;
 			const rowsIn = put === inserted.length ? inserted : inserted.slice(0, put);
-			splices.push({ at, removed: { length: taken }, inserted: rowsIn, before });
+			reached.push({ at, removed: { length: taken }, inserted: rowsIn, before });
 		}
-		const moreAfter = (splices.length === 0 ? length : this.#lengthAfter(splices, length)) < rows.length;
-		const listOps: Op[] = [];
-		if (splices.length > 0) {
-			let listShift = 0;
-			for (const splice of splices) {
-				const put = splice.inserted as JsonValue[];
-				spliceOps(splice, this.#keys, before, put, splice.at + listShift, listOps);
-				listShift += put.length - splice.removed.length;
-			}
-			const after = spliced(before, splices, (index) => splices[index]!.inserted);
-			chordMetrics(this.context.telemetry.metrics).counter("chord.ordered.rows_copied").add(after.length);
-			this.#rows = after;
-		}
-		if (moreAfter !== this.#moreAfter) listOps.push(["s", ["moreAfter"], moreAfter]);
-		this.#moreAfter = moreAfter;
-		return listOps;
+		return reached;
 	}
 
-	/** The window's length after `splices`. */
-	#lengthAfter(splices: readonly WindowSplice[], length: number): number {
-		let after = length;
-		for (const splice of splices) after += splice.inserted.length - splice.removed.length;
-		return after;
+	/** Applies `reached` to the window's rows (one flat copy) and appends their ops to `ops`. */
+	#splice(before: readonly JsonValue[], reached: readonly WindowSplice[], ops: Op[]): void {
+		let shift = 0;
+		for (const splice of reached) {
+			// Ops are immutable by convention: an op takes the source's rows as they are, no copy.
+			const put = splice.inserted as JsonValue[];
+			spliceOps(splice, this.#keys, before, put, splice.at + shift, ops);
+			shift += put.length - splice.removed.length;
+		}
+		const after = spliced(before, reached, (index) => reached[index]!.inserted);
+		chordMetrics(this.context.telemetry.metrics).counter("chord.ordered.rows_copied").add(after.length);
+		this.#rows = after;
 	}
 
 	/**
@@ -247,7 +278,7 @@ export class OrderedWindow implements RowsListener {
 		const before = this.#rows!;
 		if (this.#end === undefined) return [];
 		const count = Math.min(before.length + this.#first, rows.length);
-		this.#end = count < rows.length ? endOf(this.#data, rows[count - 1]! as RowFields) : undefined;
+		this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
 		if (count === before.length) return [];
 		const behind = rows.slice(before.length, count);
 		const ops: Op[] = [["p", ["rows"], before.length, 0, behind]];
@@ -265,32 +296,26 @@ export class OrderedWindow implements RowsListener {
 	}
 
 	/** How many of `rows` are at or before its end (all without one): a binary search. */
-	#through(rows: readonly JsonValue[]): number {
+	#through(rows: OrderedRowsValue): number {
 		const end = this.#end;
 		if (end === undefined) return rows.length;
 		let low = 0;
 		let high = rows.length;
 		while (low < high) {
 			const middle = (low + high) >>> 1;
-			if (compareToEnd(this.#data, rows[middle]! as RowFields, end) <= 0) low = middle + 1;
+			if (compareToEnd(this.#data, fields(rows[middle]), end) <= 0) low = middle + 1;
 			else high = middle;
 		}
 		return low;
 	}
 }
 
-/** A row as the order reads it (the member's declaration checked its fields). */
-type RowFields = { readonly [field: string]: unknown };
+/** A row of an ordered member as its order reads it: an object (the member's row is an `obj(...)`, its fields checked). */
+function fields(row: JsonValue | undefined): RowFields {
+	return row as RowFields;
+}
 
-/** A splice of a window's rows: at `at` of `before` (the rows before), `removed.length` taken out, `inserted` put in. */
-type WindowSplice = {
-	readonly at: number;
-	readonly removed: { readonly length: number };
-	readonly inserted: readonly JsonValue[];
-	readonly before: readonly JsonValue[];
-};
-
-/** How a window's splices tell rows apart: by the member's key. */
+/** How a window's splices tell rows apart: by the member's key, compared field by field where a pair is compared. */
 class RowKeys implements SpliceKeys<WindowSplice> {
 	readonly #data: OrderedData;
 
@@ -299,10 +324,14 @@ class RowKeys implements SpliceKeys<WindowSplice> {
 	}
 
 	removed(splice: WindowSplice, at: number): unknown {
-		return keyOf(this.#data, splice.before[splice.at + at]! as RowFields);
+		return keyOf(this.#data, fields(splice.before[splice.at + at]));
 	}
 
 	inserted(splice: WindowSplice, at: number): unknown {
-		return keyOf(this.#data, splice.inserted[at]! as RowFields);
+		return keyOf(this.#data, fields(splice.inserted[at]));
+	}
+
+	sameKey(splice: WindowSplice): boolean {
+		return sameKey(this.#data, fields(splice.before[splice.at]), fields(splice.inserted[0]));
 	}
 }

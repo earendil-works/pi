@@ -16,10 +16,15 @@ export type ListSplice = {
 	readonly inserted: { readonly length: number };
 };
 
-/** How the rows of a splice of `S` are told apart: each row's identity (its key), by its place in the splice. */
+/**
+ * How the rows of a splice of `S` are told apart: each row's identity (its key, a `Map` key: made once per row), by its
+ * place in the splice; and whether the splice's first row taken out and first put in have one key (compared without
+ * making identities: an edit in place, the common splice).
+ */
 export interface SpliceKeys<S> {
 	removed(splice: S, at: number): unknown;
 	inserted(splice: S, at: number): unknown;
+	sameKey(splice: S): boolean;
 }
 
 /**
@@ -44,7 +49,7 @@ export function spliceOps<S extends ListSplice>(
 	}
 	if (removed === 1 && put.length === 1) {
 		// One row out and one in where it stood (an edit in place, most often): it stays when it is of the same key.
-		if (keys.removed(splice, 0) === keys.inserted(splice, 0)) stayOps(before[splice.at]!, put[0]!, index, ops);
+		if (keys.sameKey(splice)) stayOps(before[splice.at]!, put[0]!, index, ops);
 		else ops.push(["p", ["rows"], index, 1, put]);
 		return;
 	}

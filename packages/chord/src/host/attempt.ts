@@ -248,11 +248,12 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	/**
 	 * The implementation of an ordered member (ERNDL-1317): another runtime's rows in the member's order, attached
 	 * (`attach`, as `self.follow`'s: the whole array as its value, each change a call with the ops on it, top-level
-	 * splices in ascending order the cheap path, `sortedSplices` makes them) only while a list reads it, a microtask
-	 * after the last one let go detached; lists of every screen of this object share it. A failure fails the lists
-	 * with their last rows until its next value; an attachment that fails (rejected, `undefined`, or its runtime ending
-	 * it `failed`) is reported `follow_failed` once per episode and attached again after a backoff; the object stays
-	 * live.
+	 * splices in ascending order the cheap path, `sortedSplices` makes them; a call's `retired` is ignored) only while a
+	 * list reads it, a microtask after the last one let go detached; lists of every screen of this object share it. A
+	 * failure fails the lists with their last rows until its next value (also one made before the attachment resolved);
+	 * an attachment that fails (rejected, `undefined`, or its runtime ending it `failed`) is reported `follow_failed`
+	 * once per episode and attached again after a backoff; the object stays live. Its runtime ending it `ended` is
+	 * final for that attachment: its rows stay while lists read them.
 	 */
 	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T>;
 }
@@ -736,7 +737,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T> {
 		this.#assertDeclaring("ordered");
 		const { host, label } = this.#object;
-		const source = new OrderedSource(attach as unknown as FollowAttach<JsonValue>, {
+		const source = new OrderedSource(attach, {
 			label,
 			// Its attachments run as the live object's work: no activation span, no opener mark.
 			context: withAbortSignal(this.#abort.signal, this.#context),

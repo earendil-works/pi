@@ -3,7 +3,7 @@
 // list's window follows by its splices, `ordered-window.ts`).
 
 import type { OrderedMember, Schema, Static } from "../contracts/index.ts";
-import { sameKey } from "../contracts/internal.ts";
+import { type RowFields, sameKey } from "../contracts/internal.ts";
 import { sameJson } from "../data/internal.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
@@ -60,6 +60,3 @@ export function sortedSplices<S extends Schema>(
 	close();
 	return ops;
 }
-
-/** A row as the walk reads it. */
-type RowFields = { readonly [field: string]: unknown };

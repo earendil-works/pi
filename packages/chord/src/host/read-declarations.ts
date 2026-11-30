@@ -285,7 +285,7 @@ export function orderedListReader(
 	serving: () => boolean,
 ): { readonly reader: Reader<OrderedSource>; readonly list: OrderedList } {
 	const kept = { name, first, memory, serving };
-	const list = new OrderedList(at.batch, new OrderedOwner(at, member), member, kept);
+	const list = new OrderedList(at.batch, new OrderedListOwner(at, member), member, kept);
 	return { reader: new Reader(new GivenOrdered(member), list, at.wake), list };
 }
 
@@ -302,7 +302,7 @@ function givenQuery(at: ReaderSite, declaration: string, query: unknown, args: u
 }
 
 /** Who an ordered list belongs to: its object, reporting a failure of its path under the member's name. */
-class OrderedOwner implements FramedOwner {
+class OrderedListOwner implements FramedOwner {
 	readonly label: string;
 	readonly #at: OrderedSite;
 	readonly #member: ReferenceOrdered;

@@ -14,6 +14,7 @@ type TestSplice = ListSplice & { readonly before: readonly Item[]; readonly inse
 const KEYS: SpliceKeys<TestSplice> = {
 	removed: (splice, at) => splice.before[splice.at + at]!.id,
 	inserted: (splice, at) => splice.inserted[at]!.id,
+	sameKey: (splice) => splice.before[splice.at]!.id === splice.inserted[0]!.id,
 };
 
 const item = (id: string, text = id): Item => ({ id, text });

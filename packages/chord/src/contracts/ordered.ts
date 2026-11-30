@@ -75,7 +75,7 @@ export function ordered<S extends Schema>(row: S, options: OrderedOptions<Static
 }
 
 /** A row as the comparisons read it: its order and key fields hold scalars (the declaration checked them). */
-type RowFields = { readonly [field: string]: unknown };
+export type RowFields = { readonly [field: string]: unknown };
 
 /** Compares two rows of `data` by its effective order. */
 export function compareRows(data: OrderedData, a: RowFields, b: RowFields): number {
