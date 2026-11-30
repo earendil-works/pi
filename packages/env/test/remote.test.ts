@@ -149,6 +149,20 @@ describe("RemoteExecutionEnv", () => {
 		expect(Date.now() - started).toBeLessThan(3000);
 	});
 
+	// #12704: Git Bash cuts quoted arguments after about 8 KB and splits unquoted ones at newlines.
+	it("runs shell commands in full that Git Bash would cut or split as an argument", async () => {
+		const { env } = environment();
+		let output = "";
+		const onOutput = (text: string) => {
+			output += text;
+		};
+		const long = `printf 'START\\n'; # ${"a ".repeat(10_000)}\ntrue\nprintf '%s\\n' "\${PI_BASH_COMMAND-unset}" DONE`;
+		expect(getOrThrow(await env.exec(long, { onOutput }, context)).exitCode).toBe(0);
+		expect(output).toBe("START\nunset\nDONE\n");
+		// Split at the newline, `bash -c true` would run with `$0` set to `false` and exit 0.
+		expect(getOrThrow(await env.exec("true\nfalse", undefined, context)).exitCode).toBe(1);
+	});
+
 	// The daemon used to die on Connection.close()'s SIGTERM before killing its commands.
 	it.skipIf(process.platform === "win32")("kills running commands when the connection closes", async () => {
 		const { env, connection } = environment();
