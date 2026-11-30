@@ -249,6 +249,25 @@ describe("what a group view costs", () => {
 		assert.ok(perCommit <= 10, `a commit at one project read ${perCommit} rows`);
 	});
 
+	it("loads nothing for a group put nowhere its caller is: its presence is looked for only where both may be", async () => {
+		for (let p = 0; p < 10; p++) await plain(pi, `project ${p}`);
+		const pia = await person("Pia", pi);
+		const g = await store.makeGroup({ name: "G", managedBy: { kind: "people" }, outside: false }, context);
+		const reads = w.count("things.access.reads");
+		const answer = await w.host.root(
+			async (ctx) => {
+				const view = (await ctx.get(GroupAccess, { group: g, caller: `person:${pia.id}` })).access;
+				(await view.watch(ctx)).start(async () => {});
+				return until(view, (value) => value !== undefined, within("the group view", ctx));
+			},
+			context,
+			{ principal: { kind: "server" } },
+		);
+		assert.equal(answer, "none");
+		// The group's row, Pia's person and groups, her lines and the group's (none): no workspace of Pi's 11 loaded.
+		assert.ok(w.count("things.access.reads") - reads <= 8, `${w.count("things.access.reads") - reads} reads`);
+	});
+
 	it("follows a group shown or hidden from above at one workspace, looking only there (Opus)", async () => {
 		// Org > 6 projects; G is put into Org; Pia only into project 3, which shows no people from above at first.
 		const org = await plain(pi, "Org");
