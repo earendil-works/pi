@@ -212,6 +212,17 @@ the harness, the coding tools and a subagent tool: never compare the two.
   Photon](https://linear.app/earendil/issue/ERNDL-1340). From source (as `bench:compare` runs the bench) the
   same workers read near twice these: 34.9 idle, 55.7 at the burst's peak (3 workers, a quick run), which is why the
   budget is declared in a release run only.
+- **T1's polish** (ERNDL-1244: the store's runners as Chord persisted jobs, sign-ins read by key, no per-admission
+  decision cache; the same bench, the main before it against the polish, 5 rounds alternated in one `heavy.sh bench`,
+  peak load 2.9): a source's cleanup with 50 persons 1.77 against 1.74 ms (its "something left" reads changed, the time
+  did not); a plain workspace made 0.70 → 0.46 ms and a removal's first commit 0.19 → 0.94 ms: the cut's commit now
+  writes a persisted job's run record, and the run's reservation is a commit of its own before it runs (the price of a
+  removal that survives a crash and counts it); a family member uninstalled with 100 holders of its thing and 100 of another
+  member's: the last holder sees it unavailable after 8.2 ms (4.3 with the cache; the reinstall 4.1 against 3.8). Counted
+  in the uninstall: the 100 holders of the uninstalled member are re-admitted either way (each object rebuilt once), the
+  other member's 100 never are; without the cache their admissions each build a new decision, which Chord reads as equal
+  (one comparison each, no rebuild), where the cache handed back the same object. About 39 µs per holder on a rare event
+  (a member's plugin uninstalled); no hand-made cache for it.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
