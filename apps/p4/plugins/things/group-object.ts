@@ -31,9 +31,6 @@ const PAGE = 100;
 /** What a holder of `Group` is admitted with: the tick granted (`change`, or none) and the group's info. */
 type GroupAdmitted = { readonly granted: TickName<typeof Group>[]; readonly info: Static<typeof GroupInfo> };
 
-/** The decisions of one group's row: `change` grants both calls, `see` the info and members only. */
-type Decisions = { readonly change: Admission<GroupAdmitted>; readonly see: Admission<GroupAdmitted> };
-
 /** The denial of a caller the group is nothing to. */
 const DENIED: Admission<never> = deny("things: this group is not present for you", messages.message("notGiven"));
 
@@ -60,7 +57,7 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 				removeMember: ({ person }, ctx) => store.removeMember({ group, person }, ctx),
 			};
 		},
-		{ admit: admitGroup() },
+		{ admit: admitGroup },
 	);
 	host.serve(GroupAccess, ({ group, caller }, self) => {
 		const handles = self.registry(AccessHandles);
@@ -82,26 +79,26 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
  * The group's admission, while its row exists (a gone group is nothing, to the server too), with the info that row
  * holds: the server changes members; anyone else as their `GroupAccess` says, live.
  */
-function admitGroup() {
+function admitGroup(
+	{ group }: { readonly group: string },
+	principal: P4Principal,
+	self: AdmitSelf,
+): Watchable<Admission<GroupAdmitted>> {
+	const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });
+	if (principal.kind === "server") {
+		return self.derive([row], ([{ rows }]) => (rows[0] === undefined ? DENIED : decisionOf(rows[0], "change")));
+	}
+	const access = self.get(GroupAccess, { group, caller: callerKey(principal) }).access;
+	return self.derive([row, access], ([{ rows }, now]) => {
+		const found = rows[0];
+		if (found === undefined || now === "none") return DENIED;
+		return decisionOf(found, now);
+	});
+}
+
+/** The decision of a group's row `row` for access `now`: `change` grants both calls, `see` the info and members only. */
+function decisionOf(row: GroupAdmitted["info"], now: "change" | "see"): Admission<GroupAdmitted> {
 	// The row is the store's (`outside` too): the info takes the fields it shows.
-	const decisionsOf = (row: GroupAdmitted["info"]): Decisions => {
-		const info = { group: row.group, name: row.name, managedBy: row.managedBy };
-		return { change: allow({ granted: ["change"], info }), see: allow({ granted: [], info }) };
-	};
-	return (
-		{ group }: { readonly group: string },
-		principal: P4Principal,
-		self: AdmitSelf,
-	): Watchable<Admission<GroupAdmitted>> => {
-		const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });
-		if (principal.kind === "server") {
-			return self.derive([row], ([{ rows }]) => (rows[0] === undefined ? DENIED : decisionsOf(rows[0]).change));
-		}
-		const access = self.get(GroupAccess, { group, caller: callerKey(principal) }).access;
-		return self.derive([row, access], ([{ rows }, now]) => {
-			const found = rows[0];
-			if (found === undefined || now === "none") return DENIED;
-			return now === "change" ? decisionsOf(found).change : decisionsOf(found).see;
-		});
-	};
+	const info = { group: row.group, name: row.name, managedBy: row.managedBy };
+	return allow({ granted: now === "change" ? ["change"] : [], info });
 }

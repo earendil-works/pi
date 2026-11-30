@@ -1068,7 +1068,10 @@ problem and recommendation.
      cost of one identity row written per owner sign-in; `complete` takes the sign-in's `label` and `kind` (browser or
      device), which the provider knows and `/me` lists; the sign-in plugin's idle routine ends sign-ins unused for 400
      days, following the earliest with a live query, also those already due when the plugin starts (their links closed:
-     a reload keeps the base's).  ## Families' consumers (ERNDL-1245, 2026-11-30)
+     a reload keeps the base's).
+
+## Families' consumers (ERNDL-1245, 2026-11-30)
+
 179. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks with Mario's answers for the add
      dialog; reversible): **what uses a family's members.**
      - **Make per family member** (`@make:<kind>/<member>`, a member's `makers` capping it, an uninstalled member never
@@ -1192,19 +1195,25 @@ problem and recommendation.
      commit is a persisted Chord job of the things store, not a table of its own.** A removed thing's delete
      (`things.retire`), a cut workspace's removal (`things.remove`), the telling of a cleared workspace's kinds
      (`things.gone`) and a removed person's sign-outs (`things.sign-out`) are started in the commit that makes them due
-     (`tx.start`, keyed by the thing or the workspace), persisted with `resume: "rerun"` (the work is safe to repeat). A
-     run waits for what it needs with `until` (a plugin serving the kind with a member that reads the thing's
-     declaration; the sign-in plugin's `SignOuts`), retries what throws with backoff (1 s doubling to 60 s, without end,
-     its attempts and last error in the run's state), and is never given up: Chord ends a run cut off by five crashes in
-     a row (`restart_limit`, across process starts, since a crash kills the process), and its finish starts it again
-     carrying the incarnation of the process the finish ran in; in that process the run waits for new code (another
-     registration of the kind's hooks or family member, of any hooks for a telling, another `SignOuts`; the removal, the
-     store's own code, for the next process), and a later process start retries it at once (possibly new code), so a
-     hook still broken crashes at most five times per process start, each reported. The shared pieces are `jobs.ts`'s
-     (`retrying`, `chainedArgs`, `untilRegistrationChange`, `untilRegistered`), which the pending makes use too.
-     Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at every start and hooks
-     change), whose routine kept a store attempt serving through a reload; restarting a chained run at once (a crash
-     loop); a persisted identity of code (no object can read one).
+     (`tx.start`; the first three keyed by the thing or the workspace, one run each; a sign-out unkeyed, one run per
+     commit that removed persons), persisted with `resume: "rerun"` (the work is safe to repeat). A run waits for what
+     it needs with `until` (a plugin serving the kind with a member that reads the thing's declaration; the sign-in
+     plugin's `SignOuts`), looks each hook up as it calls it (a plugin reloaded during the one before is called on its
+     new code, one gone is skipped), retries what throws with backoff (1 s doubling to 60 s, without end, its attempts
+     and last error in the run's state), and is never given up: Chord ends a run cut off by five crashes in a row
+     (`restart_limit`, across process starts, since a crash kills the process), and its finish starts it again carrying
+     the incarnation of the process the finish ran in; in that process the run waits for new code (another registration
+     of the kind's hooks or family member, of any hooks for a telling, another `SignOuts`; the removal, the store's own
+     code, for the next process), and a later process start retries it at once (possibly new code), so a hook still
+     broken crashes at most five times per process start, each reported. Registrations are compared by their
+     contributions' values: a registry composes new entries for unchanged ones when another plugin reloads, which is no
+     new code. A run let through records it in its state (`passed`), so its rerun after a reload of the things plugin
+     doesn't wait again. The shared pieces are `jobs.ts`'s (`chainOnRestartLimit`, the finish of every job;
+     `passCrashGate`; `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`), which
+     the pending makes use too. Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at
+     every start and hooks change), whose routine kept a store attempt serving through a reload; restarting a chained
+     run at once (a crash loop); a persisted identity of code (no object can read one); comparing a registration's
+     wrapper (every reload of any plugin would release a crashed run).
 181. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
      to take back, and a source's persons stay only for what others gave them.** `Source` gains `{ kind: "manual" }`: a
      put-in, a member added or a group made by a person or a session's agent records it (as ERNDL-1247's cells set by

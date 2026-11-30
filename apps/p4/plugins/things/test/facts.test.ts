@@ -301,7 +301,7 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 		await store.link({ workspace: club, thing: plan }, context);
 		assert.deepEqual(await step(() => store.link({ workspace: other, thing: plan }, context)), [5, 1]);
 		assert.deepEqual(await step(() => store.unlink({ workspace: other, thing: plan }, context)), [5, 1]);
-		// A rename after it all is still one keyed read told to the three views showing Plan: the map kept the count.
+		// A rename after it all is still one keyed read, told to the two views showing Plan (Team's, Club's).
 		assert.deepEqual(await step(() => store.rename({ thing: plan, name: "Plan B" }, context)), [1, 2]);
 		for (const ref of views) ref.release();
 	});

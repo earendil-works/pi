@@ -1239,11 +1239,12 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
 - **Signing in:** the owner link signs in the machine's owner; an invite link makes a person (or adds a signed-in one)
   and signs them in. A person sees and ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
-  secret's hash, provider and subject, label, kind, the person), read by key for each request (nothing of the table is
-  kept in memory): a page sends its token as its link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the first),
-  HTTP as a bearer token, and a navigation that carries no header (a download, a terminal attach) a single-use URL
-  token (`urlToken({ signIn, path })`, valid 60 s, only for that path, asked by the server code serving that person);
-  no cookie is ever set. `issue({ person: { id, name }, provider, subject, label, kind })` makes one. The page keeps
+  secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
+  writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
+  link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the first), HTTP as a bearer token, and
+  a navigation that carries no header (a download, a terminal attach) a single-use URL token
+  (`urlToken({ signIn, path })`, valid 60 s, only for that path, asked by the server code serving that person); no
+  cookie is ever set. `issue({ person: { id, name }, provider, subject, label, kind })` makes one. The page keeps
   its token in `localStorage` (origin-scoped) and shows itself signed out once `/_p4/signed-in` refuses it, forgetting
   the token only while it is still the one kept (another tab may have kept a new one). `rows.ofPerson` lists a
   person's sign-ins by when they were made, then by id. A sign-in unused for 400 days ends: at its next use, or by the

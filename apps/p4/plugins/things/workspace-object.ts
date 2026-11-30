@@ -82,7 +82,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				// Given by Manage ticks: `setTick` comes with ERNDL-1247.
 			};
 		},
-		{ admit: admitWorkspace() },
+		{ admit: admitWorkspace },
 	);
 }
 
@@ -90,20 +90,18 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
  * The admission of `Workspace`: the caller's answer on the workspace's own thing (through `Gives`, live), granted the
  * workspace ticks it holds; none denies with `notGiven`.
  */
-function admitWorkspace() {
-	return (
-		{ workspace }: { readonly workspace: string },
-		principal: P4Principal,
-		self: AdmitSelf,
-	): Watchable<Admission<WorkspaceAdmitted>> => {
-		const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
-		return self.derive([gives], ([answers]) => {
-			const mine = answers[workspace];
-			if (mine === undefined) return DENIED;
-			// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
-			return allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] });
-		});
-	};
+function admitWorkspace(
+	{ workspace }: { readonly workspace: string },
+	principal: P4Principal,
+	self: AdmitSelf,
+): Watchable<Admission<WorkspaceAdmitted>> {
+	const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
+	return self.derive([gives], ([answers]) => {
+		const mine = answers[workspace];
+		if (mine === undefined) return DENIED;
+		// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
+		return allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] });
+	});
 }
 
 /** A workspace's info as its holder sees it (item 96: its parent's name only if they are present there). */
