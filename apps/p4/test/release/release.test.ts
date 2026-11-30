@@ -2,10 +2,10 @@
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds, the command, a session's worker forked from the release's own bundle, the page's
 // base bundle built in the install by an apply (a launched server has no sign-in to fetch the page with) that compares
-// no base (a shipped file edited after the start is not named, D210), and a third-party plugin written against nothing
-// but the installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to
-// end: the installed server with its workers forked from the release's bundle), loaded from the Pi's user root, and
-// asked over the data directory's socket.
+// no base (a shipped file broken after the start is not scanned, D210), and a third-party plugin written against
+// nothing but the installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and
+// end to end: the installed server with its workers forked from the release's bundle), loaded from the Pi's user root,
+// and asked over the data directory's socket.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -94,12 +94,14 @@ describe("the installed release", () => {
 	it("builds the page's base bundle from the installed src/web and the compiled web API", async () => {
 		const dataDir = join(root, "page");
 		const server = await launch(P4, dataDir);
-		// A shipped base file edited after the start: a checkout would name it as restart needed, a release compares no
-		// base (D210; Opus, review round 6).
+		// A shipped base file edited after the start, to one that does not parse: a release compares no base (D210; Opus,
+		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
+		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker before
+		// the file is restored.
 		const shipped = join(PACKAGE, "dist", "worker.js");
 		const before = await readFile(shipped, "utf8");
 		try {
-			await writeFile(shipped, `${before}\n// edited after the start\n`);
+			await writeFile(shipped, `${before}\nconst = ;\n`);
 			// An apply builds the page's base if no page asked for it yet: its web step fails when the build does.
 			const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 120_000);
 			assert.ok(applied.kind === "answered" && applied.answer.kind === "answer", JSON.stringify(applied));
