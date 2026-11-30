@@ -18,6 +18,7 @@ import type {
 	Report,
 	TaskId,
 	TaskSpec,
+	TaskStatus,
 	Verdict,
 } from "./types.ts";
 
@@ -55,6 +56,8 @@ export interface SchedulerOptions {
 	maxRetries?: number;
 	/** Per-attempt deadline. Default: the task budget in minutes. */
 	timeoutMs?: (task: TaskSpec) => number;
+	/** Receives every committed task status change. */
+	onTaskStatus?: (taskId: TaskId, status: TaskStatus) => void;
 	/** End attempts a previous process left running. Default true. */
 	reconcile?: boolean;
 }
@@ -70,6 +73,18 @@ function mustAppend(store: OrchestratorStore, entry: OrcEntry): void {
 	if (result.kind === "rejected") {
 		throw new Error(`orchestrator store rejected ${entry.kind}: ${result.reason}`);
 	}
+}
+
+type TaskStatusListener = ((taskId: TaskId, status: TaskStatus) => void) | undefined;
+
+function setTaskStatus(
+	store: OrchestratorStore,
+	onTaskStatus: TaskStatusListener,
+	taskId: TaskId,
+	status: TaskStatus,
+): void {
+	mustAppend(store, { kind: "task-status", taskId, status });
+	onTaskStatus?.(taskId, status);
 }
 
 function countAttempts(store: OrchestratorStore, taskId: TaskId): number {
@@ -131,17 +146,18 @@ async function runAttempt(options: {
 	worker: WorkerRunner;
 	verifier: VerifierRunner;
 	timeoutMs: number;
+	onTaskStatus: TaskStatusListener;
 }): Promise<AttemptResult> {
 	const { task, attemptId, store } = options;
 
 	const current = store.snapshot().tasks[task.id];
 	if (current?.kind === "blocked") {
-		mustAppend(store, { kind: "task-status", taskId: task.id, status: { kind: "ready" } });
+		setTaskStatus(store, options.onTaskStatus, task.id, { kind: "ready" });
 	}
 
 	mustAppend(store, { kind: "attempt-status", attemptId, taskId: task.id, status: { kind: "queued" } });
 	mustAppend(store, { kind: "attempt-status", attemptId, taskId: task.id, status: { kind: "preparing" } });
-	mustAppend(store, { kind: "task-status", taskId: task.id, status: { kind: "running", attemptId } });
+	setTaskStatus(store, options.onTaskStatus, task.id, { kind: "running", attemptId });
 	mustAppend(store, { kind: "attempt-status", attemptId, taskId: task.id, status: { kind: "running" } });
 
 	const controller = new AbortController();
@@ -174,13 +190,9 @@ async function runAttempt(options: {
 				taskId: task.id,
 				status: { kind: "ended", outcome: { kind: "no-report" } },
 			});
-			mustAppend(store, {
-				kind: "task-status",
-				taskId: task.id,
-				status: {
-					kind: "failed",
-					reason: { kind: "product", detail: "worker ended after a progress report without a final report" },
-				},
+			setTaskStatus(store, options.onTaskStatus, task.id, {
+				kind: "failed",
+				reason: { kind: "product", detail: "worker ended after a progress report without a final report" },
 			});
 			return { kind: "failed", retryable: true };
 		}
@@ -198,25 +210,16 @@ async function runAttempt(options: {
 			case "ready":
 				return await verifyReport(options, report.commit);
 			case "blocked":
-				mustAppend(store, {
-					kind: "task-status",
-					taskId: task.id,
-					status: { kind: "needs-person", question: report.question },
+				setTaskStatus(store, options.onTaskStatus, task.id, {
+					kind: "needs-person",
+					question: report.question,
 				});
 				return { kind: "needs-person" };
 			case "failed":
-				mustAppend(store, {
-					kind: "task-status",
-					taskId: task.id,
-					status: { kind: "failed", reason: report.reason },
-				});
+				setTaskStatus(store, options.onTaskStatus, task.id, { kind: "failed", reason: report.reason });
 				return { kind: "failed", retryable: report.reason.kind !== "contract" };
 			case "dropped":
-				mustAppend(store, {
-					kind: "task-status",
-					taskId: task.id,
-					status: { kind: "cancelled", reason: report.reason },
-				});
+				setTaskStatus(store, options.onTaskStatus, task.id, { kind: "cancelled", reason: report.reason });
 				return { kind: "cancelled" };
 		}
 	}
@@ -228,10 +231,9 @@ async function runAttempt(options: {
 			taskId: task.id,
 			status: { kind: "ended", outcome: { kind: "no-report" } },
 		});
-		mustAppend(store, {
-			kind: "task-status",
-			taskId: task.id,
-			status: { kind: "failed", reason: { kind: "product", detail: "worker ended without calling submit_report" } },
+		setTaskStatus(store, options.onTaskStatus, task.id, {
+			kind: "failed",
+			reason: { kind: "product", detail: "worker ended without calling submit_report" },
 		});
 		return { kind: "failed", retryable: true };
 	}
@@ -249,7 +251,7 @@ async function runAttempt(options: {
 			outcome: outcome.kind === "timed-out" ? { kind: "timed-out" } : { kind: "crashed", detail: outcome.detail },
 		},
 	});
-	mustAppend(store, { kind: "task-status", taskId: task.id, status: { kind: "failed", reason: failure } });
+	setTaskStatus(store, options.onTaskStatus, task.id, { kind: "failed", reason: failure });
 	return { kind: "failed", retryable: true };
 }
 
@@ -259,11 +261,12 @@ async function verifyReport(
 		attemptId: AttemptId;
 		store: OrchestratorStore;
 		verifier: VerifierRunner;
+		onTaskStatus: TaskStatusListener;
 	},
 	commit: CommitSha,
 ): Promise<AttemptResult> {
 	const { task, attemptId, store } = options;
-	mustAppend(store, { kind: "task-status", taskId: task.id, status: { kind: "verifying", attemptId } });
+	setTaskStatus(store, options.onTaskStatus, task.id, { kind: "verifying", attemptId });
 
 	let verdict: Verdict;
 	try {
@@ -279,23 +282,15 @@ async function verifyReport(
 	mustAppend(store, { kind: "verdict", attemptId, taskId: task.id, verdict });
 	switch (verdict.kind) {
 		case "pass":
-			mustAppend(store, { kind: "task-status", taskId: task.id, status: { kind: "done", commit } });
+			setTaskStatus(store, options.onTaskStatus, task.id, { kind: "done", commit });
 			return { kind: "done" };
 		case "fail":
-			mustAppend(store, {
-				kind: "task-status",
-				taskId: task.id,
-				status: { kind: "failed", reason: verdict.reason },
-			});
+			setTaskStatus(store, options.onTaskStatus, task.id, { kind: "failed", reason: verdict.reason });
 			return { kind: "failed", retryable: verdict.reason.kind !== "contract" };
 		case "inconclusive":
-			mustAppend(store, {
-				kind: "task-status",
-				taskId: task.id,
-				status: {
-					kind: "needs-person",
-					question: { text: `verification was inconclusive; evidence: ${verdict.evidence.join(", ") || "none"}` },
-				},
+			setTaskStatus(store, options.onTaskStatus, task.id, {
+				kind: "needs-person",
+				question: { text: `verification was inconclusive; evidence: ${verdict.evidence.join(", ") || "none"}` },
 			});
 			return { kind: "needs-person" };
 	}
@@ -326,6 +321,7 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 				worker: options.worker,
 				verifier: options.verifier,
 				timeoutMs: options.timeoutMs?.(task) ?? task.budget.maxMinutes * 60_000,
+				onTaskStatus: options.onTaskStatus,
 			});
 			attemptNumber++;
 			if (result.kind !== "failed" || !result.retryable || retries >= maxRetries) return;

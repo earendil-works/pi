@@ -10,14 +10,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import chalk from "chalk";
 import { ArtifactStore } from "../core/orchestrator/artifacts.ts";
-import { loadPlanFile, parsePlanJson } from "../core/orchestrator/plan-file.ts";
+import { loadPlanFile } from "../core/orchestrator/plan-file.ts";
+import { generatePlan } from "../core/orchestrator/planner.ts";
 import { runPlan } from "../core/orchestrator/scheduler.ts";
 import { createRepositoryVerifier } from "../core/orchestrator/session-verifier.ts";
 import { createSessionWorker } from "../core/orchestrator/session-worker.ts";
 import { type OrchestratorSnapshot, OrchestratorStore } from "../core/orchestrator/store.ts";
-import { resolveCommit } from "../core/orchestrator/worktree.ts";
-import { createAgentSession } from "../core/sdk.ts";
-import { SessionManager } from "../core/session-manager.ts";
 import { type OrchestrateCommand, parseOrchestrateArgs } from "./orchestrate-args.ts";
 
 function defaultStateDir(repoRoot: string): string {
@@ -35,69 +33,9 @@ function formatStatus(snapshot: OrchestratorSnapshot): string {
 	return lines.join("\n");
 }
 
-function plannerPrompt(requirement: string, baseCommit: string): string {
-	return [
-		"Decompose this requirement into a task graph for one git repository.",
-		"",
-		`Requirement: ${requirement}`,
-		`Base commit: ${baseCommit}`,
-		"",
-		"Explore the repository with the read-only tools before deciding.",
-		"Return only a JSON object, no markdown and no prose, with this shape:",
-		"{",
-		'  "id": "plan-<short-name>",',
-		'  "requirement": "<the requirement>",',
-		'  "baseCommit": "<base commit>",',
-		'  "policyVersion": 1,',
-		'  "tasks": [',
-		"    {",
-		'      "id": "<short-kebab-id>",',
-		'      "kind": "implement",',
-		'      "title": "<what this task does>",',
-		'      "dependsOn": ["<task id>"],',
-		'      "writeScope": ["<repo-relative path>"],',
-		'      "acceptance": {',
-		'        "commands": [{ "name": "test", "command": "<command>", "timeoutMs": 600000 }],',
-		'        "contracts": [],',
-		'        "protectedPaths": [],',
-		'        "flakyReruns": 0',
-		"      },",
-		'      "budget": { "maxMinutes": 30, "maxTurns": 50, "maxCostUsd": 5 }',
-		"    }",
-		"  ]",
-		"}",
-		"",
-		"Rules:",
-		"- Write scopes of tasks that may run in parallel must not overlap.",
-		"- Every implement task needs a write scope and at least one acceptance command.",
-		"- Use dependencies when one task needs another task's changes.",
-		"- Keep the graph small; prefer 2-6 tasks.",
-	].join("\n");
-}
-
-function extractJsonObject(text: string): unknown {
-	const start = text.indexOf("{");
-	const end = text.lastIndexOf("}");
-	if (start === -1 || end <= start) throw new Error("the planner did not return a JSON object");
-	return JSON.parse(text.slice(start, end + 1));
-}
-
 async function planCommand(command: Extract<OrchestrateCommand, { kind: "plan" }>): Promise<void> {
 	const repoRoot = process.cwd();
-	const baseCommit = await resolveCommit(repoRoot, "HEAD");
-	const { session } = await createAgentSession({
-		cwd: repoRoot,
-		tools: ["read", "grep", "find", "ls"],
-		sessionManager: SessionManager.inMemory(repoRoot),
-	});
-	let text: string;
-	try {
-		await session.prompt(plannerPrompt(command.requirement, baseCommit));
-		text = session.getLastAssistantText() ?? "";
-	} finally {
-		session.dispose();
-	}
-	const plan = { ...parsePlanJson(extractJsonObject(text)), baseCommit };
+	const plan = await generatePlan({ repoRoot, requirement: command.requirement });
 	const outPath = command.outPath ?? join(command.stateDir ?? defaultStateDir(repoRoot), "plan.json");
 	mkdirSync(dirname(outPath), { recursive: true });
 	writeFileSync(outPath, `${JSON.stringify(plan, null, 2)}\n`);

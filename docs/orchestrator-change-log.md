@@ -64,3 +64,22 @@
   - planner 的拆解质量取决于模型；失败时只报错，不会自动重试
   - `needs-person` 仍没有回答后恢复的入口
   - 真实 worker 路径没有自动化测试（需要模型），只测了装配相关部分
+
+## 2026-11-30 — feat(coding-agent): add /orchestrate interactive command
+
+- 分支：`feat/orchestrator-state`
+- 范围：交互式入口
+- 新增：
+  - `core/orchestrator/planner.ts`：从 CLI 抽出的计划生成，只读会话 + JSON 校验
+  - `extensions/orchestrator/index.ts`：`/orchestrate <需求>`，先生成计划并确认，再执行并汇报分支
+  - `extensions/index.ts`：作为内置扩展注册，进入交互界面即可用
+- 修改：
+  - `scheduler.ts`：新增 `onTaskStatus` 回调，供 TUI 实时显示任务状态
+  - `session-worker.ts`：允许传入当前会话的模型
+  - `cli/orchestrate.ts`：复用 planner，删除重复的提示词代码
+- 测试：新增状态回调用例；总计 73 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：
+  - `/orchestrate` 只支持交互模式；脚本仍用 `pi orchestrate`
+  - 一次只能跑一个计划（同一个 `.pi/orchestrator`）
+  - 没有取消按钮，Ctrl+C 的行为取决于当前命令执行

@@ -22,7 +22,7 @@ export interface SessionWorkerOptions {
 	worktreesDir: string;
 	baseCommit: CommitSha;
 	/** Model for worker sessions. Default: the host's configured default. */
-	model?: Model<string>;
+	model?: Model<any>;
 	thinkingLevel?: ThinkingLevel;
 	/** Keep attempt worktrees for inspection. Default false. */
 	keepWorktrees?: boolean;

@@ -193,6 +193,22 @@ describe("runPlan", () => {
 		expect(status?.kind === "failed" ? status.reason.detail : "").toContain("boom");
 	});
 
+	it("reports task status changes", async () => {
+		const store = tempStore();
+		const plan = makePlan([makeTask("t1")]);
+		const seen: string[] = [];
+		await runPlan({
+			plan,
+			store,
+			worker: reportingWorker(readyReport(plan.tasks[0] as TaskSpec)),
+			verifier: passingVerifier,
+			onTaskStatus: (taskId, status) => {
+				if (taskId === "t1") seen.push(status.kind);
+			},
+		});
+		expect(seen).toEqual(["running", "verifying", "done"]);
+	});
+
 	it("retries an attempt a previous process left running", async () => {
 		const store = tempStore();
 		const plan = makePlan([makeTask("t1")]);
