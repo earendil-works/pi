@@ -161,6 +161,13 @@ export type ThingKind<C extends Contract = Contract, I = unknown> = {
 	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>>;
 };
 
+/**
+ * A kind as the host helpers and the holding take it, a family's too: its name, contract, data and input's type. Not
+ * `ThingKind` itself: a family's kind narrows `evolve` (its next version is a family again), which `ThingKind<Contract>`
+ * can't stand for.
+ */
+export type AnyKind = Pick<ThingKind, "name" | "contract" | "info" | "~input">;
+
 /** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched (ERNDL-1242). */
 export type States = { readonly [member: string]: Schema | Followed };
 /** Event members: the schemas of their values. */

@@ -970,6 +970,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/store.test.ts`],
 	},
 	{
+		rule: "target §6, §7: the host helpers take a family's kind, its held things' parts typed by the family",
+		file: `${T}/kind.ts`,
+		find: 'export type AnyKind = Pick<ThingKind, "name" | "contract" | "info" | "~input">;',
+		replace: "export type AnyKind = ThingKind;",
+		tests: [`${T}/test/thing-harness.test.ts`, `${T}/test/thing-page.test.ts`],
+		types: true,
+	},
+	{
 		rule: "target §7: a row carries its member's own default ticks",
 		file: `${T}/family.ts`,
 		find: "return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };",

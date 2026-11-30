@@ -16,7 +16,7 @@ import type {
 	Provider,
 } from "@earendil-works/p4/v1/worker";
 import type { Harness } from "@earendil-works/pi-durable";
-import type { ThingKind } from "./kind.ts";
+import type { AnyKind } from "./kind.ts";
 import type { FamilyWorkerPart } from "./thing-harness.ts";
 
 export { memberPartOf } from "./family-parts.ts";
@@ -36,7 +36,7 @@ export {
  * thing's answer, following the server, target §7), the agent's reference to it (a reference has no params,
  * so a part names a thing to its tools by `thing`), and the ticks it had granted when the list was published.
  */
-export type HeldThing<K extends ThingKind = ThingKind> = {
+export type HeldThing<K extends AnyKind = AnyKind> = {
 	readonly thing: string;
 	readonly workspace: string;
 	readonly depth: number;
@@ -63,7 +63,7 @@ export type HarnessLocation = { readonly machine: string; readonly folder: strin
 export type HarnessSession = {
 	readonly session: string;
 	readonly workspace: string;
-	things<K extends ThingKind>(Kind: K): readonly HeldThing<K>[];
+	things<K extends AnyKind>(Kind: K): readonly HeldThing<K>[];
 	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context): Reference<C>;
 	location(conversation: ConversationId, context: Context): Promise<HarnessLocation | undefined>;
 };

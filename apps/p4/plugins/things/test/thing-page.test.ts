@@ -2,7 +2,8 @@
 // `thingPage` calls go into one contribution to `things.pages` (one entry per kind, its views and Settings holding the
 // thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
 // plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and
-// workspace family members' page parts are there.
+// workspace family members' page parts are there; a family's kind takes a page entry too, its views getting the family's
+// reference and its make step the family's input.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,9 +19,10 @@ import {
 	translationsFacet,
 } from "@earendil-works/p4/v1";
 import { FamilyMemberRegistries } from "../family.ts";
-import { PluginTitles, pluginTitle, ThingPages, thingPage } from "../thing-page.ts";
+import { PluginTitles, pluginTitle, ThingPages, type ThingViewProps, thingPage } from "../thing-page.ts";
 import thingsWeb from "../web.ts";
 import { WorkspaceKind } from "../workspace.ts";
+import { Device } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
@@ -79,6 +81,28 @@ describe("a kind's page entry", () => {
 		assert.notEqual(board.value.views[0]!.View, View);
 		assert.notEqual(board.value.Settings, undefined);
 		assert.equal(board.value.Make, Make);
+		assert.deepEqual(errors, []);
+	});
+
+	it("takes a family's kind: its views get the family's reference, typed", async () => {
+		const DeviceView = ({ ref }: ThingViewProps<typeof Device>) => {
+			// The family's contract: its status member is typed.
+			const status: "ready" | "unavailable" | undefined = ref.status?.value;
+			void status;
+			return null;
+		};
+		const facet = defineFacet((_host, self) =>
+			thingPage(self, Device, {
+				title: title("devices"),
+				Icon: View,
+				views: [{ view: "test.device", title: title("device"), area: "main", View: DeviceView }],
+			}),
+		);
+		const pages = (await (await pageHost([{ name: "test-devices", facet }])).registry(ThingPages, context)).value;
+		assert.deepEqual(
+			pages.get(Device.name)?.value.views.map(({ view }) => view),
+			["test.device"],
+		);
 		assert.deepEqual(errors, []);
 	});
 

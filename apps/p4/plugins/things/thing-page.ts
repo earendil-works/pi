@@ -19,19 +19,19 @@ import { type ComponentType, createElement } from "react";
 import { collect } from "./collect.ts";
 import { contributeMember, type DeclaredMember, type MemberPart } from "./family.ts";
 import type { MakeProps } from "./hooks.ts";
-import type { ThingKind } from "./kind.ts";
+import type { AnyKind } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
 /** What a kind's view and its Settings part get: where the thing is seen from, the thing, and its live reference. */
-export type ThingViewProps<K extends ThingKind = ThingKind> = {
+export type ThingViewProps<K extends AnyKind = AnyKind> = {
 	readonly workspace: string;
 	readonly thing: string;
 	readonly ref: Reference<K["contract"]>;
 };
 
 /** One way to look at things of a kind: its id, its title under "Open with", where it sits, and its component. */
-export type ThingView<K extends ThingKind = ThingKind> = {
+export type ThingView<K extends AnyKind = AnyKind> = {
 	readonly view: string;
 	readonly title: MessageData;
 	/** `main`: beside the navigation; `page`: the whole page (it may draw its own navigation). */
@@ -40,7 +40,7 @@ export type ThingView<K extends ThingKind = ThingKind> = {
 };
 
 /** What `thingPage` takes: the kind's title and icon, its views (the first is the default), its Settings part and make step. */
-export type ThingPageParts<K extends ThingKind> = {
+export type ThingPageParts<K extends AnyKind> = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly views: readonly ThingView<K>[];
@@ -49,7 +49,7 @@ export type ThingPageParts<K extends ThingKind> = {
 };
 
 /** The make input's type of kind `K`. */
-type InputOf<K extends ThingKind> = K extends ThingKind<Contract, infer I> ? I : never;
+type InputOf<K extends AnyKind> = K extends { readonly "~input"?: infer I } ? I : never;
 
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
 export type ThingTarget = { readonly workspace: string; readonly thing: string };
@@ -85,7 +85,7 @@ export const PluginTitles = defineRegistry<PluginTitle, ReadonlyMap<string, Tabl
 );
 
 /** Tells the page how to name, show and make things of `Kind` (target §5); its views get the held reference. */
-export function thingPage<K extends ThingKind>(self: FacetSelf, Kind: K, parts: ThingPageParts<K>): void {
+export function thingPage<K extends AnyKind>(self: FacetSelf, Kind: K, parts: ThingPageParts<K>): void {
 	const { title, Icon, views, Settings, Make } = parts;
 	const entry: ThingPage = {
 		kind: Kind.name,
@@ -116,7 +116,7 @@ export type ThingHold<C extends Contract> =
 	| { readonly kind: "ready"; readonly ref: Reference<C> };
 
 /** Thing `thing` of kind `Kind`, seen from `workspace`, held while the component is mounted. */
-export function useThing<K extends ThingKind>(Kind: K, workspace: string, thing: string): ThingHold<K["contract"]> {
+export function useThing<K extends AnyKind>(Kind: K, workspace: string, thing: string): ThingHold<K["contract"]> {
 	return useHeld<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)).hold;
 }
 
@@ -157,7 +157,7 @@ function useHeld<C extends Contract>(
 }
 
 /** `View` of kind `Kind`, holding the thing it shows: nothing while it loads, the denial's text when denied. */
-function holding<K extends ThingKind>(Kind: K, View: ComponentType<ThingViewProps<K>>): ComponentType<ThingTarget> {
+function holding<K extends AnyKind>(Kind: K, View: ComponentType<ThingViewProps<K>>): ComponentType<ThingTarget> {
 	return function HeldThingView({ workspace, thing }: ThingTarget) {
 		const { hold, error } = useHeld<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing));
 		const errorText = useErrorText();
@@ -173,7 +173,7 @@ function holding<K extends ThingKind>(Kind: K, View: ComponentType<ThingViewProp
 }
 
 /** The params of a thing's object of kind `K`. */
-function paramsOf<K extends ThingKind>(workspace: string, thing: string): ParamsOf<K["contract"]> {
+function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf<K["contract"]> {
 	// Every kind's contract has the things layer's params (`THING_PARAMS`, `defineThing`); `ThingKind` keeps it
 	// generic.
 	return { workspace, thing } as ParamsOf<K["contract"]>;

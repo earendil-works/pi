@@ -1,7 +1,8 @@
 // A kind's harness part (`thing-harness.ts`, target §6, §19) on a worker host with the things plugin's worker facet: a
 // facet's several `thingHarness` calls go into one contribution to `things.harness-parts`, one part per kind; a second
 // plugin's part for a taken kind is reported and the first by plugin name keeps it; the worker's shared family-member
-// registry is served there.
+// registry is served there; a family's kind takes a harness part too, its held things' `familyMemberPart` typed by the
+// family's worker part.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -17,6 +18,7 @@ import {
 import { FamilyMemberRegistries } from "../family.ts";
 import { ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import thingsWorker from "../worker.ts";
+import { Device } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
 
 let host: Host<P4Principal> | undefined;
@@ -59,6 +61,43 @@ describe("a kind's harness part", () => {
 		};
 		assert.equal(parts.get(Board.name)?.value.part([], session).namespace?.description, "0 boards");
 		assert.ok((await worker.registry(FamilyMemberRegistries.worker, context)).value instanceof Map);
+		assert.deepEqual(errors, []);
+	});
+
+	it("takes a family's kind: its held things' `familyMemberPart` is the family's worker part, typed", async () => {
+		const facet = defineFacet((_host, self) => {
+			thingHarness(self, Device, (things) => {
+				// The device family's worker part is `{ shell }`: typed, not `never`.
+				const shells = things.map(({ familyMemberPart }) => familyMemberPart?.shell ?? "none");
+				// @ts-expect-error a worker part the family doesn't declare
+				void things[0]?.familyMemberPart?.env;
+				return { namespace: { name: "devices", description: shells.join(" ") } };
+			});
+		});
+		const worker = await workerHost([{ name: "test-devices", facet }]);
+		const part = (await worker.registry(ThingHarnessParts, context)).value.get(Device.name)!.value.part;
+		const held = (familyMemberPart: { readonly shell: string } | undefined) => ({
+			thing: "t",
+			workspace: "s1",
+			depth: 0,
+			familyMember: "test.remote",
+			familyMemberPart,
+			ref: undefined as never,
+			granted: new Set<string>(),
+		});
+		const session = {
+			session: "s1",
+			workspace: "s1",
+			things: () => [],
+			hold: () => {
+				throw new Error("not held here");
+			},
+			location: async () => undefined,
+		};
+		// The registry keeps every kind's part as any kind's (its held things' parts unknown there): handed as the holding
+		// hands them.
+		const things = [held({ shell: "remote" }), held(undefined)] as never;
+		assert.equal(part(things, session).namespace?.description, "remote none");
 		assert.deepEqual(errors, []);
 	});
 

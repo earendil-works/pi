@@ -8,7 +8,7 @@ import { defineRegistry, type FacetSelf, type TableItem } from "@earendil-works/
 import { collect } from "./collect.ts";
 import type { HarnessPart, HarnessSession, HeldThing } from "./contract.worker.ts";
 import { contributeMember, type DeclaredMember, type FamilyParts, type MemberPart } from "./family.ts";
-import type { ThingKind } from "./kind.ts";
+import type { AnyKind } from "./kind.ts";
 
 /** A kind's harness part as `things.harness-parts` holds it: the kind's name, and its part over the held things. */
 export type ThingHarness = {
@@ -34,7 +34,7 @@ export type FamilyWorkerPart<K> = K extends { readonly "~parts"?: infer P extend
  * Gives the agent what the things of `Kind` it holds give: `part` is called with every held thing of the kind, nearest
  * last (by depth, then id), again whenever that list or a grant changes, and also with none.
  */
-export function thingHarness<K extends ThingKind>(
+export function thingHarness<K extends AnyKind>(
 	self: FacetSelf,
 	Kind: K,
 	part: (things: readonly HeldThing<K>[], session: HarnessSession) => HarnessPart,
