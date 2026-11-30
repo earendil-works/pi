@@ -100,3 +100,15 @@
 - 已知限制：
   - 非 git 目录的 `run` 仍需要 `--init` 或先在交互模式初始化
   - 真正无 git 的顺序执行模式未实现
+
+## 2026-11-30 — fix(coding-agent): repair and retry invalid planner JSON
+
+- 分支：`feat/orchestrator-state`
+- 问题：planner 返回带尾逗号、代码块、智能引号或被截断的文本时，`JSON.parse` 直接报错，整个计划失败
+- 新增：
+  - `core/orchestrator/planner-output.ts`：去除代码块、取第一个完整对象（正确跳过字符串内的花括号）、去尾逗号、转换智能引号
+  - `test/orchestrator/planner-output.test.ts`：8 个解析用例
+- 修改：`planner.ts` 解耦解析；解析或校验失败时，向同一会话追加一次纠正提示再试一次
+- 测试：总计 87 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：输出被模型截断时仍会失败；第二次失败会报“after one retry”，需要重新发起或缩短需求

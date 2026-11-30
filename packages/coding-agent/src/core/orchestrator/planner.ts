@@ -11,6 +11,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import { createAgentSession } from "../sdk.ts";
 import { SessionManager } from "../session-manager.ts";
 import { parsePlanJson } from "./plan-file.ts";
+import { parsePlannerOutput } from "./planner-output.ts";
 import type { Plan } from "./types.ts";
 import { resolveCommit } from "./worktree.ts";
 
@@ -60,14 +61,8 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 		"- Every implement task needs a write scope and at least one acceptance command.",
 		"- Use dependencies when one task needs another task's changes.",
 		"- Keep the graph small; prefer 2-6 tasks.",
+		"- Keep the JSON compact; avoid long prose in titles and summaries.",
 	].join("\n");
-}
-
-function extractJsonObject(text: string): unknown {
-	const start = text.indexOf("{");
-	const end = text.lastIndexOf("}");
-	if (start === -1 || end <= start) throw new Error("the planner did not return a JSON object");
-	return JSON.parse(text.slice(start, end + 1));
 }
 
 /** Generate and validate a plan for one requirement. */
@@ -80,12 +75,26 @@ export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> 
 		model: options.model,
 		thinkingLevel: options.thinkingLevel,
 	});
-	let text: string;
 	try {
 		await session.prompt(plannerPrompt(options.requirement, baseCommit));
-		text = session.getLastAssistantText() ?? "";
+		const first = session.getLastAssistantText() ?? "";
+		try {
+			return { ...parsePlanJson(parsePlannerOutput(first)), baseCommit };
+		} catch (firstError) {
+			const detail = firstError instanceof Error ? firstError.message : String(firstError);
+			await session.prompt(
+				`Your previous reply could not be used: ${detail}. Return only the JSON object described earlier, with double-quoted keys and no trailing commas or comments.`,
+			);
+			const second = session.getLastAssistantText() ?? "";
+			try {
+				return { ...parsePlanJson(parsePlannerOutput(second)), baseCommit };
+			} catch (secondError) {
+				throw new Error(
+					`planner output was invalid after one retry: ${secondError instanceof Error ? secondError.message : String(secondError)}`,
+				);
+			}
+		}
 	} finally {
 		session.dispose();
 	}
-	return { ...parsePlanJson(extractJsonObject(text)), baseCommit };
 }
