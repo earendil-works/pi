@@ -127,24 +127,27 @@ the harness, the coding tools and a subagent tool: never compare the two.
   again after every commit at or above its workspace (lists of children and roots: after every commit), so a page holds
   few of them; each runs its `prepare` reads (names, children) when asked.
 - **The access index on p4** (ERNDL-1244, `apps/p4/bench/things.ts` at main's S2: 2,000 sessions, 4,250 holds of 100
-  agents and 30 persons over in-memory links; through `heavy.sh bench`, slayer, Node 26.11.1, medians of 3 alternated
-  runs with no-op telemetry, counted work from one recorded run; p4 against main's p3 things plugin):
+  agents and 30 persons over in-memory links, each granted Read, asserted on every side; through `heavy.sh bench`,
+  slayer, Node 26.11.1, medians of 3 alternated runs with no-op telemetry, counted work from one recorded run; p4
+  against main's p3 things plugin; run 5, T1a's round 2):
 
   | | p4 | p3 |
   | --- | --- | --- |
-  | heap per held thing (target: at most 2 KiB over Chord's own; a bare kind of the same members and ticks, every tick granted) | 15.69 KiB (0.40 under Chord's own) | 15.55 KiB |
-  | the 4,250 holds starting cold, and the index's reads for them | 295 ms, 835 reads | 278 ms, 835 reads |
-  | one worker's holds starting (its first question cold) | 1.90 ms (0.58 ms) | 1.77 ms (0.52 ms) |
-  | a change at the root reaching the last of its 100 agent holders (the index's adopt) | 14.0 ms (14.5 ms) | 13.5 ms (16.6 ms) |
+  | heap per held thing (target: at most 2 KiB over Chord's own: a bare kind of the same members and ticks, granted Read as p4's holders are) | 15.70 KiB (0.76 over Chord's own) | 15.55 KiB |
+  | the 4,250 holds starting cold, and the index's reads for them | 272 ms, 835 reads | 270 ms, 835 reads |
+  | one worker's holds starting (its first question cold) | 1.69 ms (0.55 ms) | 1.64 ms (0.51 ms) |
+  | a change at the root reaching the last of its 100 agent holders (the index's adopt) | 12.6 ms (11.9 ms) | 12.4 ms (15.3 ms) |
   | a change at a leaf | 0.62 ms | 0.60 ms |
-  | a plain workspace made by server code; a removal's first commit | 0.69 ms; 0.17 ms | 0.67 ms; 0.15 ms |
-  | a source's cleanup with 50 persons it made (target: under 20 ms) | 1.82 ms | 1.80 ms |
-  | a rename reaching 1,000 holders (D6): reads, time to the last | 1 keyed read, 64 ms | (D18: 6 reads, 114 ms) |
-  | a link elsewhere: time, reads (the linked workspace read again, its link an access fact; one keyed read of the count) | 5.9 ms, 6 | – |
-  | the facts map per thing (an entry shared by every workspace linking it; S2's 2,004 links in P's index) | 220 B | – |
+  | a plain workspace made by server code; a removal's first commit | 0.67 ms; 0.18 ms | 0.65 ms; 0.15 ms |
+  | a source's cleanup with 50 persons it made (target: under 20 ms) | 1.78 ms | 1.75 ms |
+  | a rename reaching 1,000 holders (D6): reads, time to the last | 1 keyed read, 61 ms | (D18: 6 reads, 114 ms) |
+  | a link elsewhere: time, reads (the linked workspace read again, its link an access fact, which brings the count; every view at or below the thing's other loaded link asked, none told: its answers carry no count) | 9.4 ms, 5 | – |
+  | the facts map per thing (one entry shared by every workspace linking it; S2's 2,004 links in P's index) | 189 B | – |
 
-  The p4 heap per hold is 0.14 KiB over p3's: `name` is a member of every reference (D6). The owner's picker is
-  measured with the people range (T1b).
+  The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference (D6), accepted as such (D265);
+  over Chord's own it is 0.76 KiB, inside the 2 KiB budget. A link elsewhere costs more than round 1's 5.9 ms, which
+  asked only the linked workspace's views and so missed the views at the thing's other links (D231: every view that
+  shows the thing is asked). The owner's picker is measured with the people range (T1b).
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
