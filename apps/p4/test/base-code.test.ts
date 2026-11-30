@@ -3,7 +3,8 @@
 // code (its start script's graph) and the workers' (their entry's), so an edit of any names the file; a file edited
 // after the code was loaded and before the scan counts; a scan that fails is not compared, reported, and tried again
 // at the next apply, once however many applies ask; a page base that did not build is recorded as never built; the wait
-// ends at its caller's abort and at the server's close; a release records nothing.
+// ends at its caller's abort and at the server's close; a caller already gone starts nothing, one leaving later ends only
+// its wait; a release records nothing.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -179,6 +180,40 @@ describe("the bases' records", () => {
 		const both = await Promise.all([based.compared(context), based.compared(context)]);
 		assert.deepEqual(both, [{ kind: "compared" }, { kind: "compared" }]);
 		assert.equal(counted.recorded(), 3, "the server's base recorded once");
+	});
+
+	// Astra, review round 6 (must): a first apply whose caller was already gone started the page's build, which a file
+	// broken at that moment failed for good.
+	it("starts nothing for a caller already gone; the next apply records every base", async () => {
+		const { dir, plugins } = await bases();
+		const counted = counting(plugins);
+		const { records: based, builds } = records(dir, counted.plugins, server().context);
+		const gone = withCancel(context);
+		gone.cancel(new Error("the caller left"));
+		await assert.rejects(based.compared(gone.context), /the caller left/);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.equal(builds(), 0, "no page built");
+		assert.equal(counted.recorded(), 0, "no base scanned");
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		assert.equal(builds(), 1);
+		assert.equal(counted.recorded(), 3);
+	});
+
+	it("ends only its own wait when a caller leaves during a scan: the next apply compares, the base recorded", async () => {
+		const { dir, plugins } = await bases();
+		const caller = withCancel(context);
+		const { records: based } = records(dir, plugins, server().context, {
+			// The caller leaves once the page is recorded, while the Node bases' scans run in the base child.
+			page: async () => {
+				const inputs = await nodeBaseInputs(join(dir, "page", "entry.ts"), [], context);
+				setImmediate(() => caller.cancel(new Error("left during the scan")));
+				return { kind: "built", base: "hash", inputs };
+			},
+		});
+		await assert.rejects(based.compared(caller.context), /left during the scan/);
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 2;\n");
+		assert.deepEqual(await plugins.changedBase(context), [join(dir, "server", "part.ts")]);
 	});
 
 	it("records nothing in a release", async () => {

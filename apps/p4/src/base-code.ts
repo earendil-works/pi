@@ -66,6 +66,10 @@ export class BaseRecords implements Bases {
 	async compared(context: Context): Promise<BaseComparison> {
 		// The server's own context has a signal (`withCancel`): its close ends the wait.
 		const bounded = withAbortSignal(this.#own.abortSignal!, context);
+		// A caller already gone starts nothing: a build it started would be the page surface's one build, failed for
+		// good on a file broken at that moment (D129: the page serves it until a restart). Work started for a live
+		// caller stays the server's: a caller leaving later ends only its own wait.
+		bounded.abortSignal?.throwIfAborted();
 		const page = this.#page ?? this.#start();
 		await awaitWithContext(page, bounded);
 		for (const [base, scan] of this.#scans) if (scan.kind === "failed") this.#scan(base, page);
