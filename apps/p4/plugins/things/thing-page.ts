@@ -17,7 +17,7 @@ import {
 import { type LiveRef, useHold, useLive, useRefState } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement } from "react";
 import { collect } from "./collect.ts";
-import { contributeMember, type MemberPart } from "./family.ts";
+import { contributeMember, type DeclaredMember, type MemberPart } from "./family.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { ThingKind } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
@@ -182,8 +182,10 @@ function paramsOf<K extends ThingKind>(workspace: string, thing: string): Params
  * typed by the member's input). Every call of a facet's setup goes into its one contribution to the page's shared
  * family-member registry, so a plugin may bring members of several families.
  */
-export function thingFamilyMemberPage<
-	Member extends { readonly family: string; readonly name: string; readonly data: unknown },
->(self: FacetSelf, member: Member, part: MemberPart<Member, "page">): void {
+export function thingFamilyMemberPage<Member extends DeclaredMember>(
+	self: FacetSelf,
+	member: Member,
+	part: MemberPart<Member, "page">,
+): void {
 	contributeMember(self, "page", member, part);
 }

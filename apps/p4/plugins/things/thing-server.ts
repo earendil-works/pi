@@ -19,7 +19,7 @@ import {
 import { admitThing, type ThingAdmitted } from "./admission.ts";
 import { ThingHooks, ThingKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
-import { contributeMember, type MemberPart } from "./family.ts";
+import { contributeMember, type DeclaredMember, type MemberPart } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { ThingKind } from "./kind.ts";
 
@@ -69,8 +69,10 @@ export function thingServer<C extends Contract, I>(
  * setup goes into its one contribution to the server's shared family-member registry, so a plugin may bring members of
  * several families.
  */
-export function thingFamilyMemberServer<
-	Member extends { readonly family: string; readonly name: string; readonly data: unknown },
->(self: FacetSelf, member: Member, part: MemberPart<Member, "server">): void {
+export function thingFamilyMemberServer<Member extends DeclaredMember>(
+	self: FacetSelf,
+	member: Member,
+	part: MemberPart<Member, "server">,
+): void {
 	contributeMember(self, "server", member, part);
 }

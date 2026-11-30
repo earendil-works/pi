@@ -1,7 +1,8 @@
-// The facet's setup-scoped collector (target §19, D46): Chord takes one contribution per registry and facet, and the
-// things layer's helpers (`thingPage`, `thingHarness`, `familyMembers`) may be called several times in
-// one setup, so each call adds its entries to the facet's one contribution, an array, made at the first call; the
-// registries compose those arrays by key, a duplicate reported whether it came from another plugin or the same setup.
+// The facet's setup-scoped collector (target §19, things-decisions 171): Chord takes one contribution per registry and
+// facet, and the things layer's helpers (`thingPage`, `thingHarness`, `thingFamilyMemberServer`,
+// `thingFamilyMemberHarness`, `thingFamilyMemberPage`) may be called several times in one setup, so each call adds its
+// entries to the facet's one contribution, an array, made at the first call; the registries compose those arrays by
+// key, a duplicate reported whether it came from another plugin or the same setup.
 
 import type { ComposeContext, FacetSelf, Registry, RegistryTable, TableItem } from "@earendil-works/p4/v1";
 

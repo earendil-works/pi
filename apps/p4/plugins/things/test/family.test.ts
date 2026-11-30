@@ -1,10 +1,11 @@
-// Families (`family.ts`, target §7; D38, D46 (E), D243): `defineThingFamily` declares a kind as `defineThing` does, of
-// sort `many`; `Family.familyMember(name, data)` declares a member (data only), whose helpers make the family's entries
-// per host; the three shared registries hold every family's members by family and name: one facet contributes members
-// of two families through the collector (`familyMembers`), once per registry; a member name taken twice is reported and
-// the first by plugin name keeps it; a family's view reads only its own members; an entry of another family handed to
-// a view is filed under its own family; a family's next version (`evolve`) is the same family (its members' declarer
-// and views kept, Astra r2), `WorkspaceKind` evolves too; a member's `making` gets its declared input typed (Astra r2).
+// Families (`family.ts`, target §7; things-decisions 171): `defineThingFamily` declares a kind as `defineThing` does, of
+// sort `many`; `Family.familyMember(name, data)` declares a member (data only), whose part on each host its host's
+// helper contributes (`thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`); the three
+// shared registries hold every family's members by family and name: one facet contributes members of two families,
+// once per registry; a member name taken twice is reported and the first by plugin name keeps it; each family reads
+// only its own members; a family's next version (`evolve`) is the same family, its member declarer made from the next
+// kind (`WorkspaceKind` evolves too); a member's `making` gets its declared input typed; a helper called with a union of
+// members takes only a part every one of them takes (Astra r4).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -34,6 +35,18 @@ type MachineParts = {
 	readonly server: { readonly run: (command: string) => string };
 	readonly worker: { readonly shell: string };
 	readonly page: { readonly title: string };
+};
+
+/** Two families whose members supply different worker and page parts (an SSH host and an SSH key). */
+type HostParts = {
+	readonly server: object;
+	readonly worker: { readonly env: () => string };
+	readonly page: { readonly title: string };
+};
+type KeyParts = {
+	readonly server: object;
+	readonly worker: { readonly requestCode: () => string };
+	readonly page: { readonly code: string };
 };
 
 const Machine = defineThingFamily("test.machine", {
@@ -196,6 +209,52 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 			thingFamilyMemberPage(self, Bike, { title: "Bike" });
 			// @ts-expect-error a server part lacking the family's function
 			thingFamilyMemberServer(self, Bike, {});
+		};
+		// Never called: the types are the test.
+		void typed;
+	});
+
+	it("takes, for a union of members, only a part every member takes: a loop over two members with one's part refused, each single call accepted (Astra r4; type tests)", () => {
+		// Type tests only: never called.
+		const typed = (self: FacetSelf) => {
+			const data = { version: 1, leaf: false, makers: "plugin" } as const;
+			const Desk = WorkspaceKind.familyMember("test.desk", { ...data, input: obj({ desk: str() }) });
+			const Room = WorkspaceKind.familyMember("test.room", { ...data, input: obj({ room: str() }) });
+			const prepareDesk = { making: async ({ input }: { input: { desk: string } }) => void input.desk.trim() };
+			thingFamilyMemberServer(self, Desk, prepareDesk);
+			thingFamilyMemberServer(self, Room, { making: async ({ input }) => void input.room.trim() });
+			for (const member of [Desk, Room]) {
+				// @ts-expect-error Room's make has no `desk`: a part only Desk takes
+				thingFamilyMemberServer(self, member, prepareDesk);
+				thingFamilyMemberServer(self, member, {});
+			}
+			const Host = defineThingFamily("test.host", {
+				version: 1,
+				ticks: { use: { label: label("use") } },
+				familyMembers: familyMemberParts<HostParts>(),
+			});
+			const Key = defineThingFamily("test.key", {
+				version: 1,
+				ticks: { use: { label: label("use"), for: "agents" } },
+				familyMembers: familyMemberParts<KeyParts>(),
+			});
+			const memberData = { version: 1, makers: "plugin", config: obj({}), input: obj({}) } as const;
+			const SshHost = Host.familyMember("test.ssh-host", memberData);
+			const SshKey = Key.familyMember("test.ssh-key2", memberData);
+			const env = () => "/srv";
+			const requestCode = () => "code";
+			thingFamilyMemberHarness(self, SshHost, { env });
+			thingFamilyMemberHarness(self, SshKey, { requestCode });
+			thingFamilyMemberPage(self, SshHost, { title: "Host" });
+			thingFamilyMemberPage(self, SshKey, { code: "Key" });
+			for (const member of [SshHost, SshKey]) {
+				// @ts-expect-error the login's worker part needs `requestCode`
+				thingFamilyMemberHarness(self, member, { env });
+				// @ts-expect-error the login's page part needs `code`
+				thingFamilyMemberPage(self, member, { title: "Host" });
+				thingFamilyMemberHarness(self, member, { env, requestCode });
+				thingFamilyMemberPage(self, member, { title: "Both", code: "both" });
+			}
 		};
 		// Never called: the types are the test.
 		void typed;

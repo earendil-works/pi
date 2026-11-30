@@ -11,14 +11,12 @@ import {
 	arr,
 	bool,
 	type Contract,
-	type FacetHost,
 	lit,
 	type MessageData,
 	method,
 	nul,
 	obj,
 	opt,
-	type P4Principal,
 	remote,
 	type Schema,
 	Server,
@@ -128,7 +126,7 @@ export type WorkspaceMemberData<I extends Schema = Schema, T extends string = Wo
 };
 
 /** How a version of the workspace family (contract `C`) declares its members: defaults by `C`'s workspace ticks. */
-type DeclareWorkspaceMember<C extends Contract> = <const I extends Schema>(
+export type DeclareWorkspaceMember<C extends Contract> = <const I extends Schema>(
 	name: string,
 	data: WorkspaceMemberData<I, TickName<C>>,
 ) => FamilyMember<
@@ -139,14 +137,6 @@ type DeclareWorkspaceMember<C extends Contract> = <const I extends Schema>(
 	WorkspaceMaking<Static<I>>,
 	typeof WORKSPACE_KIND
 >;
-
-declare module "./family.ts" {
-	/** The workspace family's declarer sort: each version's members checked against that version's ticks. */
-	// biome-ignore lint/correctness/noUnusedVariables: a merged declaration repeats the interface's type parameters.
-	interface MemberDeclarers<C extends Contract, P extends FamilyParts> {
-		readonly workspace: DeclareWorkspaceMember<C>;
-	}
-}
 
 /** The workspace family's things data: its ticks are for all (a setup agent may hold them, decision 81). */
 const WORKSPACE_INFO: KindInfo = {

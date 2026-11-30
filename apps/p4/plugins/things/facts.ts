@@ -43,7 +43,10 @@ export class FactsMap {
 			if (sameFacts(entry, facts)) entry.holders++;
 			else {
 				this.#entries.set(thing, entryOf(facts, entry.holders + 1));
-				if (!sameAnswered(entry, facts)) (changed ??= new Set()).add(thing);
+				if (!sameAnswered(entry, facts)) {
+					changed ??= new Set();
+					changed.add(thing);
+				}
 			}
 		}
 		return changed ?? NONE;

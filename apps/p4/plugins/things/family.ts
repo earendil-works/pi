@@ -45,6 +45,7 @@ import {
 	type ThingContract,
 	type ThingKind,
 } from "./kind.ts";
+import type { DeclareWorkspaceMember } from "./workspace.ts";
 
 /** What a family member supplies on each host, as the family declares it (types only). */
 export type FamilyParts = { readonly server: object; readonly worker: object; readonly page: object };
@@ -124,12 +125,7 @@ function composeFamilyMembers(
  * shared registry (D243): the host helpers' work (`thingFamilyMemberServer`, `thingFamilyMemberHarness`,
  * `thingFamilyMemberPage`).
  */
-export function contributeMember(
-	self: FacetSelf,
-	host: FamilyHost,
-	member: { readonly family: string; readonly name: string; readonly data: unknown },
-	part: unknown,
-): void {
+export function contributeMember(self: FacetSelf, host: FamilyHost, member: DeclaredMember, part: unknown): void {
 	collect(self, FamilyMemberRegistries[host], [
 		{ family: member.family, familyMember: member.name, data: member.data, part },
 	]);
@@ -168,15 +164,23 @@ export type FamilyMember<P extends FamilyParts, Data, Config, Input, M = Making<
 	readonly "~input"?: Input;
 };
 
-/** What member `Member` supplies on host `H` (its `"~parts"`). */
-export type MemberPart<Member, H extends FamilyHost> = Member extends {
-	readonly "~parts"?: infer Parts extends {
-		readonly server: unknown;
-		readonly worker: unknown;
-		readonly page: unknown;
-	};
-}
-	? Parts[H]
+/** A family member as the host helpers take it: its family, name and declared data (its parts' types ride on it). */
+export type DeclaredMember = { readonly family: string; readonly name: string; readonly data: unknown };
+
+/**
+ * What member `Member` supplies on host `H` (its `"~parts"`). For a union of members it is a part every one of them
+ * takes (their parts' intersection), so a loop over `[Desk, Room]` can't hand Room a part only Desk takes: the union is
+ * not distributed over, its members' parts meet as the parameters of `PartTaker`'s functions do.
+ */
+export type MemberPart<Member, H extends FamilyHost> = [PartTaker<Member, H>] extends [never]
+	? never
+	: PartTaker<Member, H> extends (part: infer Part) => void
+		? Part
+		: never;
+
+/** A function taking member `Member`'s part on host `H`: one per member of a union (distributed). */
+type PartTaker<Member, H extends FamilyHost> = Member extends { readonly "~parts"?: infer Parts extends FamilyParts }
+	? (part: Parts[H]) => void
 	: never;
 
 /** What a family member of a `defineThingFamily` family declares (target §7). */
@@ -189,11 +193,12 @@ export type FamilyMemberData<C extends Schema, I extends Schema> = {
 
 /**
  * How each sort of family declares its members, by tag, for a family of contract `C` and parts `P`: a
- * `defineThingFamily` family's (`thing`); the workspace family adds its own (`workspace`, `workspace.ts`). A family's
+ * `defineThingFamily` family's (`thing`) and the workspace family's (`workspace`, from `workspace.ts`). A family's
  * declarer is made from its kind, so a next version (`evolve`) checks its members against the next contract.
  */
 export interface MemberDeclarers<C extends Contract, P extends FamilyParts> {
 	readonly thing: DeclareMember<P, C["name"]>;
+	readonly workspace: DeclareWorkspaceMember<C>;
 }
 
 /** The sort of a family's member declarer (see `MemberDeclarers`). */

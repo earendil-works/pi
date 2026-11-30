@@ -95,8 +95,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a count alone asks nothing: only an answered fact's change asks views (Fable r2)",
 		file: `${T}/facts.ts`,
-		find: "if (!sameAnswered(entry, facts)) (changed ??= new Set()).add(thing);",
-		replace: "(changed ??= new Set()).add(thing);",
+		find: "if (!sameAnswered(entry, facts)) {",
+		replace: "if (entry.holders > 0) {",
 		tests: [`${T}/test/facts.test.ts`],
 	},
 	{

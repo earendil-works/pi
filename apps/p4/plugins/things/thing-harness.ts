@@ -7,7 +7,7 @@
 import { defineRegistry, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
 import type { HarnessPart, HarnessSession, HeldThing } from "./contract.worker.ts";
-import { contributeMember, type FamilyParts, type MemberPart } from "./family.ts";
+import { contributeMember, type DeclaredMember, type FamilyParts, type MemberPart } from "./family.ts";
 import type { ThingKind } from "./kind.ts";
 
 /** A kind's harness part as `things.harness-parts` holds it: the kind's name, and its part over the held things. */
@@ -48,13 +48,10 @@ export function thingHarness<K extends ThingKind>(
  * `HeldThing.familyMemberPart` for a thing of that member. Every call of a facet's setup goes into its one contribution
  * to the worker's shared family-member registry, so a plugin may bring members of several families.
  */
-export function thingFamilyMemberHarness<Member extends ContributedMember>(
+export function thingFamilyMemberHarness<Member extends DeclaredMember>(
 	self: FacetSelf,
 	member: Member,
 	part: MemberPart<Member, "worker">,
 ): void {
 	contributeMember(self, "worker", member, part);
 }
-
-/** A family member as the host helpers take it: its family, name and data (its parts' types ride on it). */
-type ContributedMember = { readonly family: string; readonly name: string; readonly data: unknown };
