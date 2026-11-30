@@ -123,7 +123,7 @@ Coding, her work app beside Family? No: then whoever manages Family's people wou
 | Managed by | Who changes its members | Example |
 |---|---|---|
 | a workspace | holders of Manage people in that workspace | Kids, managed by Family |
-| people | its named managers, and owners | a group Anna keeps herself |
+| people | the owners (named managers come later) | a group Anna keeps herself |
 | a share | the share (its guest group) | Weekly shop's guests |
 | a sign-in provider | only the provider | a company's groups from SAML or Radius |
 
@@ -286,7 +286,7 @@ import { messages } from "./messages.ts";
 export function GroupMembers({ group }: { group: string }) {
   const ref = useGroup(group);                                    // Reference<Group> | undefined
   const info = useWatch(ref?.info);                               // { name, managedBy }
-  const members = useWatch(ref?.members);                         // { rows: { person, name }[], moreAfter }
+  const members = useWatch(ref?.members);                         // { rows: { person, name, source }[], moreAfter }
   const change = ref && withTicks(ref, "change");
   const action = useAction();
   const { t } = useMessages(messages);
@@ -297,7 +297,7 @@ export function GroupMembers({ group }: { group: string }) {
       <h3>{t("members")}</h3>
       <ul>
         {members?.rows.map((row) => (
-          <li key={row.person}>
+          <li key={`${row.person} ${JSON.stringify(row.source)}`}>
             {row.name}
             {change && <button onClick={() => action.run((ctx) => change.removeMember({ person: row.person }, ctx))}>{t("remove")}</button>}
           </li>
@@ -309,6 +309,7 @@ export function GroupMembers({ group }: { group: string }) {
 }
 ```
 
+- **A member put in by two sources is two rows** (`source`: who put them in), so taking one out leaves the other.
 - **`members` is absent for those who may not see them** (a guest, someone present nowhere the group is put in), so
   `useWatch(ref?.members)` stays `undefined` and the list is empty.
 - **`addMember` and `removeMember` come together** with the manager check: for Kids, Manage people in Family. Adding

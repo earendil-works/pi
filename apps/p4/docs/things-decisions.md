@@ -1050,5 +1050,8 @@ problem and recommendation.
      made per thing (each carries its name); `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed
      group is changed by owners only until manager edits are designed; the owner's picker reads every person and group;
      sign-ins are kept in memory by id; the owner provider's route sits under `/_p4/sign-in/owner/`; `useNames().agent`
-     is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion` are not carried.
+     is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion` are not carried;
+     `Group.members` lists one row per source that put a person in; a group's presence is a view of the access index
+     widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing); the sign-in plugin's link check
+     judges only the links it signed in itself (another authenticator's, a test server's, are left alone).
 

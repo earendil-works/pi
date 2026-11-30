@@ -81,13 +81,13 @@ runner's processes, an apply and edited scripts are tier 3.
 its session workers as real processes forked from the install's worker entry, its plugins built as a Pi's are: the
 built-in ones, the plugins under test (`plugins`: their directories, from a root of their own) and the data directory's
 user root (`userRoot`), where a test writes plugins of its own and applies them. It gives `client(principal, ctx)`
-(signed in as any principal over WebSocket, as a page is), `token(principal)` (a bearer token for an HTTP route's
-request; the test sign-ins end when the server stops), `host` (the server's host: `root`, the base's registries),
+(signed in as any principal over WebSocket, as a page is: a person's token carries a sign-in id of its own, so the
+base records the link as it records a page's), `token(principal)` (a bearer token for an HTTP route's request; the
+test sign-ins end when the server stops), `host` (the server's host: `root`, the base's registries),
 `plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps included),
 `apply(ctx)` (with its `restartNeeded` and `comparison`), `restart(ctx)`, `stop(ctx)` (the data directory kept) and
-`close(ctx)`; workers idle 300 ms by default (`idleMs`). p4's base has no sign-in of its own: the owner link and its
-client come with the sign-in plugin ([ERNDL-1272 p4: sign-in
-reimplemented](https://linear.app/earendil/issue/ERNDL-1272)). The tests' own `test/support.ts` adds the probe (`PROBE`:
+`close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
+whose link check judges only the links it signed in itself. The tests' own `test/support.ts` adds the probe (`PROBE`:
 a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and
 `shut`, has the commands `probe.start` and `probe.commit` for a launched server, and whose route `GET /_probe/principal`
 answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
@@ -113,7 +113,10 @@ the apply's answer (`chord-practices.md`, Reload).
 **4. The command** (a few cases): `p4` launched as processes of its own on a temporary home, including what a crash
 leaves behind (sockets of killed processes, a supervisor's restart) and a server that does not stop. The command's
 channel is a Unix socket: these cases, like p4's guarantee, are POSIX only (Windows: ERNDL-1059). Model:
-`test/command.test.ts`.
+`test/command.test.ts`. **The boot smoke** (`test/boot.test.ts`) is the first p4 a person meets, end to end: a fresh
+Pi launched as `p4` launches it prints the owner link; the link's page posts its fragment's token and gets a sign-in
+token (no cookie; the link is used up); a client links with that token as its subprotocol, as the page does; `Me`
+answers the owner, who reads and writes a notebook server code made in Pi (`test/plugins/boot/`).
 
 **5. The release** (`test/release/release.test.ts`, run by `npm run release:p4:local` against the install it makes
 outside the repository): what the package holds, the command, a worker forked from the release's own bundle, the
@@ -180,17 +183,17 @@ is the notes plugin's `test/` folder, one file per source file (the sample below
 that part), `refused`, `checkCatalog` (`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on
 the same file), the reference model of the access rules (`reference.ts`, against which `access.test.ts` runs random
 writes) and the mutation check (`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a copy, one
-test must fail). The worked example is `apps/p4/plugins/notes/test/`. `kindE2E` comes with the sign-in (ERNDL-1244's
-second range). A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1` re-exports the
-things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1` half-loaded
-(`plugins/things/test/messages.test.ts`).
+test must fail; a rule of the types, `types: true`, fails the type check of its test). The worked example is
+`apps/p4/plugins/notes/test/`. A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1`
+re-exports the things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1`
+half-loaded (`plugins/things/test/messages.test.ts`).
 
 | Helper | What it is | Where |
 | --- | --- | --- |
 | `kindServer(plugin, Kind, context, beside?)` | the plugin tier for a kind: the kind's server facet beside the things plugin's on a counted host. It gives `person(name, workspace?)`, `workspace(session)` (a workspace with that session's agent put in), `thingIn(where, name?)`, `tick(where, thing, party, tick, gives)`, `holding(principal, where, thing, fn)`, `granted(principal, where, thing)`, `holders(principals, where, thing)`, `count(metric)`, `reload()`, `giving(at, things, fn)`, `worker(session)`, `close()` | `plugins/things/test/kind-server.ts:49-95` (each method with its doc comment) |
 | `giving` | the kind's harness part, taken from its built worker facet, given real references held as the session's worker: `fn` gets the part's extension. `runTool(extension, name, args, context)` runs a tool as the agent would; `toolNames(extension)` lists them | `plugins/notes/test/worker.test.ts:38-41` |
 | `refused(promise, code, key?)` | asserts a refusal's code and the key of its message | `plugins/things/test/kind-server.ts:240-248` |
-| `kindE2E(context)` | tier 3 for a kind: the real server on a copy of the built-in plugins, with `person`, `thingIn`, `ticks`, `client(principal)` (over `/chord`, as a page) and `reload(folder, plugin)`, a real edit of the facet and an apply | `plugins/things/test/kind-e2e.ts:45-88` |
+| `kindE2E(context)` | tier 3 for a kind: the real server on a copy of the built-in plugins, with `person`, `thingIn`, `ticks`, `client(principal)` (over `/chord`, as a page) and `reload(folder, plugin)`, a real edit of the facet and an apply | `plugins/things/test/kind-e2e.ts:19-87` |
 | `checkCatalog(messages)` | every key of the catalog has a text, and a second catalog renders in its place | `plugins/things/test/catalog.ts:8-28` |
 | `Browser`, `PHONE`, `DESKTOP`, `BROWSER_SKIP` | the browser driver for a view's test (below, "UI tests") | `plugins/chrome/test/browser.ts` |
 
@@ -225,7 +228,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | lists | each caller's pages; no gap and no duplicate as rows move; a page read now | `plugins/notes/test/server.test.ts:259-364` |
 | settings | the default; `configure` reaching every holder; a value outside the schema refused; gone with the thing. Notes calls the hook as the server does; who may configure (Configure where the thing is linked, through `Workspace.configure`) is pinned once, in the things plugin | `plugins/notes/test/server.test.ts:366-478`; `plugins/things/test/workspaces.test.ts:544-558` |
 | making a thing | `n.thingIn` makes one through the things store, with no input and no maker's grant: enough for a kind without `create.input`. A kind with one tests the real path: a person with Make calls `Workspace.make({ kind, name, input })` on a held workspace | `plugins/things/test/workspaces.test.ts:784-787` |
-| reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:327-344`; `plugins/notes/test/e2e.test.ts:31-69` |
+| reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:327-344`; `plugins/notes/test/e2e.test.ts:31-71` |
 | counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change | `plugins/notes/test/server.test.ts:480-506`; one read for many holders: `plugins/checklist/test/server.test.ts:232-256` |
 | GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:508-518`; `plugins/checklist/test/server.test.ts:258-290` |
 | the store alone | order, uniqueness, bounds, what a clock gone back does (a mocked clock, never a sleep) | `plugins/notes/test/store.test.ts:18-56` |

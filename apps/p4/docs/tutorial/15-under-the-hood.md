@@ -17,7 +17,8 @@ follow.
 - **The access index:** who gets what, computed in memory, top down, from grants, links, presence and switches.
 - **Admission and seals:** how a kind's object learns a caller's ticks (`admitThing`, `Gives`) and loses members at
   once.
-- **Deletion (option R)** and **data and migrations** (`evolveTable`, a kind's next version with `Kind.evolve`, grant
+- **A sign-in's links:** the base's table of open links by sign-in, so a revoke closes exactly that device's.
+- **Deletion (option R)** and **data and migrations** (`evolveTable`, a kind's next version with `Kind.evolve`, tick
   rows read through `tickMapping`).
 - **Changing code while p4 runs:** a plugin change reloads in place; a base change asks for a restart, after which
   pages reload and Durable resumes the workers; why p4's code is one shared copy.
@@ -93,6 +94,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | `things.switches` | a thing or party from above, shown or hidden in a workspace by hand |
 | `things.ticks` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's version (its contract's) |
 | `things.persons`, `groups`, `group-members`, `group-managers`, `invites`, `sign-outs` | people (the owner flag on a person), groups and who manages them, invite links (hashed), sign-ins still to end |
+| `sign-in.sign-ins`, `sign-in.identities` | the sign-in plugin's: a sign-in (its secret's hash, provider and subject, label, kind, the person, when made and last used), and an identity a provider proved, mapped to its person |
 | `things.pending`, `things.removing` | bookkeeping, each row written in the commit that makes it due: hook runs still owed, workspace removals in progress |
 
 **Cells are rows.** A cell of the Who may table (chapter 7) is the rows of one party and tick there, from every source:
@@ -189,6 +191,20 @@ sequenceDiagram
   registered kind's (its plugin just reloaded), the caller is denied briefly, "catching up", rather than given names
   that mean something else.
 - **This is why chapter 2's tools check at the call:** `HeldThing.granted` is the offer; the reference is the truth.
+
+## A sign-in's links
+
+**Problem.** Leo signs out his phone on `/me`, but his phone's page holds a link opened with that sign-in. Ending the
+sign-in's row is not enough: the open link must close too, and only that one: his laptop stays signed in. **Rule:**
+the base keeps a table of open links by sign-in. Leo's principal on that link is `{ kind: "person", id, name,
+signIn }`; the server records the link under `signIn` before any plugin's hook sees it and drops it when it closes.
+A revoke deletes the sign-in's row, then asks the base to close that sign-in's links (`ServerRuntime.closeLinks`).
+
+- **No window between them:** an open records first, then the sign-in plugin's hook checks that the sign-in still
+  exists; a revoke deletes first, then closes. Either the check sees the row gone, or the close finds the link.
+- **One person, one caller:** every host keys principals by `callerKey` (`person:<id>`), so Leo's phone and laptop
+  share his objects; only the link table tells the sign-ins apart.
+- **Nothing is kept for a sign-in without open links:** its entry goes with its last link.
 
 ## Deletion: option R
 
@@ -410,6 +426,7 @@ clears "Milk". No call from before the restart can still be running.
 | `admitThing`, `Gives`, seals | a reference loses members the moment a tick goes; running calls are rejected |
 | option R (pending row, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
 | `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from p4's first deploy on |
+| the links by sign-in | a revoke closes exactly that sign-in's open links, never another device's |
 | live reload, restart needed | a plugin change restarts nothing; a base change is named by the apply and applied by a restart, after which pages reload and Durable resumes the workers |
 
 Next: [16 · Reference](16-reference.md), every API by host with the chapter that introduces it.
