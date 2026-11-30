@@ -132,8 +132,7 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
 7. **Gates:** the repository root's `npm run check` and `cd apps/p4 && npm run check` clean; `npm test` in `apps/p4`
    passes, serially and with four runs at once; for UI work the browser tests (`testing.md`, "UI tests"); the numbers
    of `performance.md`, reported in the issue, the report of the pushed head carrying the compare's table (step 5). If
-   the rebase before the push moved your commits onto new ones of
-   main, run the gates again on that HEAD.
+   the rebase before the push moved your commits onto new ones of main, run the gates again on that HEAD.
 8. **Push to main** (git rules below).
 
 ### Review and Polish

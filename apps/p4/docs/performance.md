@@ -54,13 +54,15 @@ rollouts) with the cold first apart:
 | the server's heap after GC over 1,000 applies with base edits (no-op telemetry, bytecode never flushed) | 24,447 KiB after 1, 25,362 after 600, 25,397 after 1,000: 0.11 and 0.06 KiB per apply from 600 to 800 and 800 to 1,000 | – |
 
 The first eleven rows are `bench/skeleton.ts` and `bench/runner.ts` ([ERNDL-1295 p4 skeleton: apps/p4 from p3's
-base](https://linear.app/earendil/issue/ERNDL-1295), review rounds 1 and 2, 2026-11-29 and 2026-11-30; load 2 to 11),
-the next three `bench/apply.ts` (round 6, 2026-11-30, peak load 9.7), the last its `--soak` alone (round 7, 2026-11-30,
-peak load 4.5). The rows marked "before the apply compared the bases" were measured before the apply recorded them;
-since, every apply in a checkout reads each recorded base file once (D172, about 21 µs a file; p4's bases are a few
-hundred files, its own and the Chord, Durable and pi-ai sources they load), which is the 11 ms of "an apply, nothing
-changed, the bases recorded", and a release records none. The server's USS is half p3's: p4's `/v1/server` loads no
-pi-ai provider and no plugin but the runner and control (below). Not measured yet: p4's release layout and the phone
+base](https://linear.app/earendil/issue/ERNDL-1295), 2026-11-29 and 2026-11-30; load 2 to 11), the next three
+`bench/apply.ts` (2026-11-30, peak load 9.7), the last its `--soak` alone (2026-11-30, peak load 4.5). They predate the
+result format and `bench:compare` (below): the runner now rolls out 20 times in a full run (10 quick), and the benches
+read a server after a forced collection, so these rows are where p4 stood, and a change is judged by a compare against
+main. The rows marked "before the apply compared the bases" were measured before the apply recorded them; since, every
+apply in a checkout reads and hashes each recorded base file once (about 21 µs a file; p4's bases are a few hundred
+files, its own and the Chord, Durable and pi-ai sources they load), which is the 11 ms of "an apply, nothing changed,
+the bases recorded", and a release records none. The server's USS is half p3's: p4's `/v1/server` loads no pi-ai
+provider and no plugin but the runner and control (below). Not measured yet: p4's release layout and the phone
 (`bench/skeleton.ts --release` runs the release). Measured on p3 (its skeleton's release, 2026-11-21; the list on p3's
 sessions plugin), the figures p4's items compare with:
 
@@ -101,7 +103,8 @@ the harness, the coding tools and a subagent tool: never compare the two.
     --release`, slayer, Node 26.11.1, 2026-11-26, alternating runs, a busy machine): the settled server went from 72.5
     to 78.1 MiB USS (medians of 3 and 4 runs), and an idle worker from 18.4 to 18.8 MiB (nothing of a provider loads
     before a login's first request). The launch showed no change beyond the noise.
-  - **Round 1's figures** (66 MiB without the plugin, 84 and 86 MiB in two runs with it) were measured on an older base.
+  - **The first figures** (66 MiB without the plugin, 84 and 86 MiB in two runs with it) were measured on an older
+    base.
   - **Where the cost sits:** p3's `/v1/server` itself imports pi-ai's `providers/all` (`export { builtinProviders }`).
     So the base server bundle holds every provider whether the providers plugin is installed or not: removing
     `plugins/providers` from a release install left the server at 80.8 and 87.3 MiB.
@@ -147,7 +150,7 @@ Every package that could regress performance (a hot path, memory per holder, ses
 bytes on the wire, anything that grows with data or people) ships benches for what it adds: throughput, latency
 (medians, the cold first run apart), memory (settled USS of server and worker, the heap after N operations), bytes on
 the wire, and a cost guard test for counted work (`testing.md`). Before review it runs `bench:compare` against
-origin/main and puts its output in ready.md; a regression or an undecided row needs a why.
+origin/main and puts its output in its report; a regression or an undecided row needs a why.
 
 ### Readings
 

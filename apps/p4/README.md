@@ -77,8 +77,8 @@ needed (a checkout's bases are recorded at the first apply; a release records no
   their plugins (`bench/plugins/`) and `npm run bench:compare`, the A/B of a base ref against this checkout
   (`bench/compare/`); their tests in `bench/test/`.
 
-From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare` (`docs/performance.md`,
-"How to measure"); `node --conditions=source
---disable-warning=ExperimentalWarning src/bin.ts server --dir <path>` runs the server from source. A local release
+From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
+(`docs/performance.md`, "How to measure"); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
+server --dir <path>` runs the server from source. A local release
 (p4 built, packed and installed outside the repository as it would ship, then tested): from the repository root,
 `npm run release:p4:local -- --out /tmp/p4-release --force [--bench]`; the command is then `/tmp/p4-release/p4`.
