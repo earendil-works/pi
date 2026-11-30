@@ -1649,6 +1649,74 @@ describe("a facade: a path that stops serving (D115)", () => {
 		await host.close(context);
 		await store.close(context);
 	});
+
+	it("answers a more with null at once on a list paused in its facade's gap, the waiting one too: then a first page (D3)", async () => {
+		const store = await memoryStore();
+		const host = createHost({ store, onError() {} });
+		const probe: FacadeProbe = { stores: [], sources: [], readers: [] };
+		const owner = personStore(probe);
+		const screens = readers(probe);
+		const opening = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		// The facade's successor waits in its open: the list's path stops serving (D115), a gap.
+		const facade = (held: boolean): Plugin => ({
+			name: "@test/people",
+			facet: defineFacet((h) =>
+				h.serve(People, (_params, self) => {
+					if (held) {
+						self.open(
+							async () => {
+								opening.resolve();
+								await gate.promise;
+								return null;
+							},
+							() => {},
+						);
+					}
+					return { persons: self.get(PersonStore, {}).persons };
+				}),
+			),
+		});
+		let reload: Promise<unknown> | undefined;
+		try {
+			await host.load([owner, facade(false), screens], context);
+			const people = await host.get(PersonStore, {}, context);
+			for (const id of ["a", "b", "c"]) await people.put({ id, name: id }, context);
+			const names = await host.get(Names, { via: "people", ids: "a,b,c" }, context);
+			const watch = await names.list.watch(context);
+			await names.more(context);
+			expect(namesOf(names.list.value.rows)).toEqual(["a", "b"]);
+			reload = host.reload([owner, facade(true), screens], context);
+			await opening.promise;
+			let waiting: unknown = "waiting";
+			const asked = names.more(context).then((answer) => {
+				waiting = answer;
+			});
+			await delivered();
+			expect(waiting).toBe("waiting");
+			// Nothing follows it any more: a pause, which ends the gap.
+			await watch.stop();
+			await delivered();
+			expect(waiting).toBeNull();
+			let later: unknown = "waiting";
+			const again = names.more(context).then((answer) => {
+				later = answer;
+			});
+			await delivered();
+			expect(later).toBeNull();
+			gate.resolve();
+			await reload;
+			await asked;
+			await again;
+			const followed = await names.list.watch(context);
+			expect(namesOf(followed.value.rows)).toEqual(["a"]);
+		} finally {
+			gate.resolve();
+			await reload;
+			await host.close(context);
+			await store.close(context);
+		}
+	});
 });
 
 describe("a facade: an attempt that is not its object's instance", () => {
