@@ -8,12 +8,14 @@ import { openRun, type RunEngine, savedRun } from "../run.ts";
 import { type CodemodeWasmModule, engineModule } from "../wasm.ts";
 import { errorMessage, failed } from "./execution.ts";
 import { type SessionRequest, serveSession } from "./proxy-run.ts";
-import type {
-	CodemodeRemoteExchange,
-	CodemodeRemoteMessage,
-	CodemodeRemoteRequest,
-	CodemodeStepReply,
-	CodemodeStepRequest,
+import {
+	type CodemodeRemoteExchange,
+	type CodemodeRemoteMessage,
+	type CodemodeRemoteRequest,
+	type CodemodeStepReply,
+	type CodemodeStepRequest,
+	REMOTE_PROTOCOL,
+	VERSION_MISMATCH,
 } from "./remote.ts";
 
 export interface CodemodeServeOptions {
@@ -41,6 +43,7 @@ export async function serveCodemodeRemote(
 	exchange: CodemodeRemoteExchange,
 	options: CodemodeServeOptions,
 ): Promise<void> {
+	checkProtocol(request);
 	const stopped = Promise.withResolvers<void>();
 	let stopping = false;
 	const stop = () => {
@@ -88,6 +91,7 @@ export async function serveCodemodeStep(
 	request: CodemodeStepRequest,
 	options: CodemodeServeOptions,
 ): Promise<CodemodeStepReply> {
+	checkProtocol(request);
 	const run = openRun(await engineOf(request, options), request.scope, request.start);
 	try {
 		if (run.refused) {
@@ -128,4 +132,10 @@ async function engineOf({ start, limits }: CodemodeRemoteRequest, options: Codem
 		...(used + stepFuel < budget ? { budget: stepFuel } : {}),
 		...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
 	};
+}
+
+/** Refuses a request of another protocol version: a client deployed from another version than this remote. */
+function checkProtocol(request: CodemodeRemoteRequest): void {
+	// Trust boundary: the client's request, as the transport delivered it.
+	if ((request as { protocol?: unknown }).protocol !== REMOTE_PROTOCOL) throw new Error(VERSION_MISMATCH);
 }

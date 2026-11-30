@@ -48,10 +48,21 @@ import { CodemodeSandboxBase, errorMessage, type OpenOptions } from "./execution
 import { ProxyRun, type SessionMessage, type SessionRequest, SessionRun, startedSession } from "./proxy-run.ts";
 
 /**
+ * The version of the requests and messages between a client and its remote. Each side refuses another, so a client and
+ * a remote deployed from different versions fail with {@link VERSION_MISMATCH} instead of a garbled run.
+ */
+export const REMOTE_PROTOCOL = 1;
+
+/** Why a client or a remote refused the other's request, messages, or reply. */
+export const VERSION_MISMATCH =
+	"The client and the remote run different pi-codemode versions: deploy both from the same version";
+
+/**
  * One `execute()` on the remote, or the start of a step: the script or saved run, what it reaches, and its limits (the
  * remote lowers them to its own). Opaque: pass it through unchanged; its contents are not part of the API.
  */
 export interface CodemodeRemoteRequest {
+	protocol: number;
 	start: RunStart;
 	scope: CodemodeScope;
 	limits: RunLimits;
@@ -125,12 +136,15 @@ export class RemoteCodemodeSandbox extends CodemodeSandboxBase {
 	 * step by step, saved after each, starting with no RPC, idle on the calls a saved run lists.
 	 */
 	protected async open(scope: CodemodeScope, start: RunStart, { signal, deliveries }: OpenOptions): Promise<VmRun> {
-		const request = { start, scope, limits: this.limits };
+		const request = { protocol: REMOTE_PROTOCOL, start, scope, limits: this.limits };
 		if (start.kind === "begin" && start.origin === undefined) return this.session(request, signal);
-		const step: Stepper = (from, settled) => {
+		const step: Stepper = async (from, settled) => {
 			const remote = this.remote();
-			if (remote.step === undefined) throw new Error("The remote does not run steps: deploy this version on it");
-			return remote.step({ ...request, start: from, settled });
+			if (remote.step === undefined) throw new Error(VERSION_MISMATCH);
+			const reply = await remote.step({ ...request, start: from, settled });
+			// Trust boundary: the remote's reply, as the transport delivered it.
+			if (!STEP_REPLIES.has((reply as { kind?: unknown } | null)?.kind)) throw new Error(VERSION_MISMATCH);
+			return reply;
 		};
 		return new RemoteRun(step, start, deliveries);
 	}
@@ -166,6 +180,11 @@ export class RemoteCodemodeSandbox extends CodemodeSandboxBase {
 					resolve({ type: "stop" });
 					return;
 				}
+				if (!messages.every((message) => SESSION_MESSAGES.has((message as { type?: unknown } | null)?.type))) {
+					run.fail(VERSION_MISMATCH);
+					resolve({ type: "stop" });
+					return;
+				}
 				if (messages.some((message) => message.type !== "output")) waiting = resolve;
 				else resolve(null);
 				for (const message of messages) run.receive(message);
@@ -179,6 +198,12 @@ export class RemoteCodemodeSandbox extends CodemodeSandboxBase {
 		return startedSession(run, signal);
 	}
 }
+
+/** The message types of this protocol's sessions: a remote of another version sends others. */
+const SESSION_MESSAGES: ReadonlySet<unknown> = new Set(["started", "output", "state", "saved", "unsaved"]);
+
+/** The reply kinds of this protocol's steps. */
+const STEP_REPLIES: ReadonlySet<unknown> = new Set(["idle", "done", "refused"]);
 
 /** Runs one step on the remote: from `start`, with `settled` applied. */
 type Stepper = (start: RunStart, settled: Settlement[]) => Promise<CodemodeStepReply>;

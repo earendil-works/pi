@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
 	CodemodeSandbox,
 	type CodemodeSandboxBase,
+	type CodemodeSaved,
 	type CodemodeScope,
 	InlineCodemodeSandbox,
 	loadCodemodeWasm,
@@ -87,6 +88,16 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			const resumed = await sandbox.resume(scope, saved);
 			expect(resumed.calls).toEqual([{ id: 1, target: "tool", name: "ask", args: undefined }]);
 			resumed.dispose();
+		});
+
+		it("refuses a run saved in another format", async () => {
+			const sandbox = sandboxOf();
+			const vm = await sandbox.begin("return await tools.ask({});", scope);
+			await vm.advance();
+			const { saved } = await vm.save();
+			vm.dispose();
+			const other = { ...(saved as unknown as Record<string, unknown>), v: 2 } as unknown as CodemodeSaved;
+			await expect(sandbox.resume(scope, other)).rejects.toThrow("saved by another pi-codemode version (format 2");
 		});
 
 		it("continues a saved run in a new VM, with its output, store writes, and fuel", async () => {

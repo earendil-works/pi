@@ -61,6 +61,29 @@ describe("InlineCodemodeSandbox", () => {
 });
 
 describe("RemoteCodemodeSandbox", () => {
+	it("fails clearly against a remote of another version, in either direction", async () => {
+		const mismatch = expect.stringContaining("different pi-codemode versions");
+		// A 1.7.0 remote answers with messages of its own protocol, and has no steps.
+		const old: CodemodeRemote = {
+			execute: async (_request, exchange) => {
+				await exchange([{ type: "failure", error: { kind: "sandbox", message: "no data" } }] as never);
+			},
+		};
+		const client = new RemoteCodemodeSandbox({ remote: () => old });
+		expect(await client.execute("return 1")).toMatchObject({
+			ok: false,
+			error: { kind: "sandbox", message: mismatch },
+		});
+		const run = await client.begin("return 1", scope);
+		await run.advance();
+		expect(run.result).toMatchObject({ ok: false, error: { kind: "sandbox", message: mismatch } });
+		// A remote refuses a request of another protocol.
+		const { remote } = inProcessRemote();
+		const request = { protocol: 0, start: { kind: "begin", code: "return 1" }, scope, limits: {} } as const;
+		await expect(remote.execute(request, async () => null)).rejects.toThrow("different pi-codemode versions");
+		await expect(remote.step?.({ ...request, settled: [] })).rejects.toThrow("different pi-codemode versions");
+	});
+
 	it("batches output instead of making one exchange per line", async () => {
 		const { remote, exchanges } = inProcessRemote();
 		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote, tools: [{ name: "tick", execute: () => 1 }] });

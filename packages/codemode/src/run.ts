@@ -184,8 +184,13 @@ export interface VmRun extends CodemodeDrivenRun {
 	settle(id: number, outcome: CodemodeOutcome, now?: number): void;
 }
 
+/** The format of a `SavedRun`: a version that changes the format reads or refuses runs saved in an older one. */
+const SAVED_FORMAT = 1;
+
 /** What a `CodemodeSaved` holds. */
 export interface SavedRun {
+	/** The format, {@link SAVED_FORMAT}. */
+	v: number;
 	/** The run as a djs snapshot, base64; it carries the script, the fuel used and the clock. */
 	snapshot: string;
 	output: CodemodeOutputItem[];
@@ -209,6 +214,13 @@ interface RecordedCall {
 
 /** The contents of a saved run. Casts: a `CodemodeSaved` is always one this module wrote, stored as JSON. */
 export function savedRun(saved: CodemodeSaved): SavedRun {
+	// Trust boundary: a host's stored JSON, perhaps saved by another version.
+	const { v } = saved as unknown as { v?: unknown };
+	if (v !== SAVED_FORMAT) {
+		throw new Error(
+			`The run was saved by another pi-codemode version (format ${String(v)}, this version reads ${SAVED_FORMAT}): run the script again`,
+		);
+	}
 	return saved as unknown as SavedRun;
 }
 
@@ -398,6 +410,7 @@ class DjsRun implements VmRun {
 		// The snapshot first: when it throws, the deliveries stay for the next save.
 		const snapshot = toBase64(run.snapshot());
 		const saved: SavedRun = {
+			v: SAVED_FORMAT,
 			snapshot,
 			output: [...this.io.output],
 			writes: this.io.storeWrites(),
