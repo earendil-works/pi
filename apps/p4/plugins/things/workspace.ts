@@ -30,7 +30,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
 import { Origin, WORKSPACE_KIND } from "./contract.ts";
-import { type FamilyMember, type FamilyParts, familyMembers, familyOf, memberOf } from "./family.ts";
+import { type FamilyMember, type FamilyParts, familyOf, memberOf } from "./family.ts";
 import type { WorkspaceMaking } from "./hooks.ts";
 import { checkKind, type DefaultGrants, type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { messages } from "./messages.ts";
@@ -137,7 +137,6 @@ type DeclareWorkspaceMember<C extends Contract> = <const I extends Schema>(
 	Record<never, never>,
 	Static<I>,
 	WorkspaceMaking<Static<I>>,
-	WorkspaceMaking<unknown>,
 	typeof WORKSPACE_KIND
 >;
 
@@ -165,13 +164,7 @@ const WORKSPACE_INFO: KindInfo = {
 };
 
 /** The workspace family, `things.workspace`: its contract is `Workspace`. */
-export const WorkspaceKind = familyOf<
-	typeof Workspace,
-	Record<never, never>,
-	WorkspaceParts,
-	"workspace",
-	WorkspaceMaking<unknown>
->(
+export const WorkspaceKind = familyOf<typeof Workspace, Record<never, never>, WorkspaceParts, "workspace">(
 	workspaceKind(),
 	// A version's members are checked against that version's ticks (its `info`: the evolved one for a next version).
 	(kind) => (name, data) => {
@@ -200,8 +193,3 @@ export const Plain = WorkspaceKind.familyMember("things.plain", {
 	makers: "people",
 	input: obj({}),
 });
-
-/** Contributes the things plugin's own workspace family members on `self` (its server facet). */
-export function serveWorkspaceMembers(_host: FacetHost<P4Principal>, self: Parameters<typeof familyMembers>[0]): void {
-	familyMembers(self, WorkspaceKind.familyMembers.server, [Pi.server({}), Plain.server({})]);
-}

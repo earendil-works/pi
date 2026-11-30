@@ -59,7 +59,7 @@ describe("the things plugin on the server", () => {
 
 	it("serves the server's family members of the workspace family: Pi and a plain workspace", async () => {
 		const table = (await w.host.registry(FamilyMemberRegistries.server, context)).value;
-		const members = familyMembersIn(table, WorkspaceKind.familyMembers.server);
+		const members = familyMembersIn(table, WorkspaceKind);
 		assert.ok(members.has("things.pi") && members.has("things.plain"));
 		assert.equal(members.get("things.pi")?.plugin, THINGS_PLUGIN);
 	});

@@ -325,40 +325,38 @@ coordinator agent read them.
 // coding/server.ts: what Coding and a project make after their commit. Seeds by key, so a retried `made` makes nothing
 // twice and a removed seed stays removed.
 
-import { CodingToolsKind, defineFacet, familyMembers, InstructionsKind, MachineKind, SessionDefaultsKind, SkillsKind, SubagentsKind, until, WorkspaceKind } from "@earendil-works/p4/v1";
-import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { CodingToolsKind, defineFacet, InstructionsKind, MachineKind, SessionDefaultsKind, SkillsKind, SubagentsKind, until, WorkspaceKind } from "@earendil-works/p4/v1";
+import { makeThing, OneThing, thingFamilyMemberServer, Things } from "@earendil-works/p4/v1/server";
 import { askForFirstLogin } from "./first-login.ts";
 import { Coding, Project } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-  familyMembers(self, WorkspaceKind.familyMembers.server, [
-    Coding.server({
-      /** After Coding's commit; retried until it succeeds. Seeds what every session below shares. */
-      made: async ({ workspace, by }, ctx) => {
-        const things = await ctx.get(Things, {});
-        await makeThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
-          input: { defaults: { model: null, location: null, shared: true, opensWith: null } } }, ctx);
-        await makeThing(things, InstructionsKind, { workspace, name: "Base instructions", by, seed: "instructions", input: {} }, ctx);
-        await makeThing(things, CodingToolsKind, { workspace, name: "Coding tools", by, seed: "tools", input: {} }, ctx);
-        await makeThing(things, SubagentsKind, { workspace, name: "Subagents", by, seed: "subagents", input: {} }, ctx);
-        await makeThing(things, SkillsKind, { workspace, name: "Skills", by, seed: "skills", input: {} }, ctx);
-        // Last, so no later step can fail and retry `made` after it asked. Keyed: a retry while the request is still
-        // open answers that one; requests dedupe only open ones, so asking after it was completed would ask again.
-        await askForFirstLogin(workspace, by, ctx);
-      },
-    }),
-    Project.server({
-      /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` Coding. */
-      made: async ({ workspace, input, by }, ctx) => {
-        const things = await ctx.get(Things, {});
-        const device = await ctx.get(OneThing, { kind: MachineKind.name });                  // This device
-        const machine = input.machine ?? (await until(device.thing, (id) => id !== "", ctx));
-        await makeThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
-          input: { defaults: { location: { machine, folder: input.folder }, model: input.model ?? null, shared: true, opensWith: null } } }, ctx);
-        await makeThing(things, InstructionsKind, { workspace, name: "Project rules", by, seed: "rules", input: {} }, ctx);
-      },
-    }),
-  ]);
+  thingFamilyMemberServer(self, Coding, {
+    /** After Coding's commit; retried until it succeeds. Seeds what every session below shares. */
+    made: async ({ workspace, by }, ctx) => {
+      const things = await ctx.get(Things, {});
+      await makeThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
+        input: { defaults: { model: null, location: null, shared: true, opensWith: null } } }, ctx);
+      await makeThing(things, InstructionsKind, { workspace, name: "Base instructions", by, seed: "instructions", input: {} }, ctx);
+      await makeThing(things, CodingToolsKind, { workspace, name: "Coding tools", by, seed: "tools", input: {} }, ctx);
+      await makeThing(things, SubagentsKind, { workspace, name: "Subagents", by, seed: "subagents", input: {} }, ctx);
+      await makeThing(things, SkillsKind, { workspace, name: "Skills", by, seed: "skills", input: {} }, ctx);
+      // Last, so no later step can fail and retry `made` after it asked. Keyed: a retry while the request is still
+      // open answers that one; requests dedupe only open ones, so asking after it was completed would ask again.
+      await askForFirstLogin(workspace, by, ctx);
+    },
+  });
+  thingFamilyMemberServer(self, Project, {
+    /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` Coding. */
+    made: async ({ workspace, input, by }, ctx) => {
+      const things = await ctx.get(Things, {});
+      const device = await ctx.get(OneThing, { kind: MachineKind.name });                  // This device
+      const machine = input.machine ?? (await until(device.thing, (id) => id !== "", ctx));
+      await makeThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
+        input: { defaults: { location: { machine, folder: input.folder }, model: input.model ?? null, shared: true, opensWith: null } } }, ctx);
+      await makeThing(things, InstructionsKind, { workspace, name: "Project rules", by, seed: "rules", input: {} }, ctx);
+    },
+  });
 });
 ```
 
@@ -414,8 +412,8 @@ export const CodingWorkspaces: AppRegistry<CodingWorkspace> = defineRegistry("co
 // step.
 
 import { useEffect } from "react";
-import { defineFacet, familyMembers, SessionWorkspace, Translations, WorkspaceKind } from "@earendil-works/p4/v1";
-import { CodeIcon, composeAppEntries, FolderIcon, HostedView, type OnPiece, pluginTitle } from "@earendil-works/p4/v1/web";
+import { defineFacet, SessionWorkspace, Translations, WorkspaceKind } from "@earendil-works/p4/v1";
+import { CodeIcon, composeAppEntries, FolderIcon, HostedView, type OnPiece, pluginTitle, thingFamilyMemberPage } from "@earendil-works/p4/v1/web";
 import { CodingView } from "./coding-view.tsx";
 import { Coding, Project } from "./contract.ts";
 import { CodingWorkspaces } from "./contract.web.tsx";
@@ -429,11 +427,9 @@ type PaneProps = { workspace: string; piece: readonly string[]; onPiece: OnPiece
 export default defineFacet((host, self) => {
   pluginTitle(self, { title: messages.message("plugin"), Icon: CodeIcon });
   host.serve(CodingWorkspaces, { compose: composeAppEntries });   // the app serves its own registry
-  familyMembers(self, WorkspaceKind.familyMembers.page, [
-    Coding.page({ title: messages.message("coding"), Icon: CodeIcon,
-      views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, shows: CodingWorkspaces }] }),
-    Project.page({ title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake, views: [] }),
-  ]);
+  thingFamilyMemberPage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon,
+    views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, shows: CodingWorkspaces }] });
+  thingFamilyMemberPage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake, views: [] });
   self.contribute(CodingWorkspaces, [
     { familyMember: Project.name, Pane: ProjectPane, children: true },
     { familyMember: SessionWorkspace.name, Pane: SessionPane, children: false },
@@ -1078,7 +1074,7 @@ and its prompt section goes. Every other session keeps the skills.
 | API | What it does |
 |---|---|
 | `WorkspaceKind.familyMember(name, { leaf, madeIn, makers, input, defaultGrants, showsPeople, showsThings })` | a kind of workspace ([reference](16-reference.md)) |
-| `Family.server({ made })` for a workspace family member | seeds after the commit, retried until done |
+| `thingFamilyMemberServer(self, Member, { made })` for a workspace family member | seeds after the commit, retried until done |
 | `makeThing(..., { seed })`, `info.seeds` | retry-safe seeds; seeding, ready (with waiting kinds) or failed |
 | `app: "<viewId>"` on the family member, `info.app` | its app view as data; the workspaces below inherit it |
 | page part `views: [{ view, title, View, route?, shows? }]`, `FamilyMemberViewProps` (`{ workspace, route }`) | a family member's views; an app view names the registry of what it shows |

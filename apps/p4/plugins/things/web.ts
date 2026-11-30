@@ -6,10 +6,10 @@
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";
 import { collectedByKey } from "./collect.ts";
-import { familyMembers, serveFamilyMembers } from "./family.ts";
+import { serveFamilyMembers } from "./family.ts";
 import { messages } from "./messages.ts";
-import { PluginTitles, pluginTitle, ThingPages } from "./thing-page.ts";
-import { Pi, Plain, WorkspaceKind } from "./workspace.ts";
+import { PluginTitles, pluginTitle, ThingPages, thingFamilyMemberPage } from "./thing-page.ts";
+import { Pi, Plain } from "./workspace.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(ThingPages, {
@@ -19,9 +19,7 @@ export default defineFacet((host, self) => {
 	host.serve(PluginTitles, { compose: (table) => new Map(table.map((item) => [item.plugin, item])) });
 	serveFamilyMembers(host, "page");
 	pluginTitle(self, { title: messages.message("workspaces"), Icon: FolderIcon });
-	familyMembers(self, WorkspaceKind.familyMembers.page, [
-		Pi.page({ title: messages.message("pi"), Icon: FolderIcon }),
-		Plain.page({ title: messages.message("plainWorkspace"), Icon: FolderIcon }),
-	]);
+	thingFamilyMemberPage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
+	thingFamilyMemberPage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });
 	self.contribute(Translations, messages.translations);
 });

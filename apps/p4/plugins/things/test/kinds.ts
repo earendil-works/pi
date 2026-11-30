@@ -14,9 +14,8 @@ import {
 	type PluginFacet,
 	str,
 } from "@earendil-works/p4/v1";
-import { familyMembers } from "../family.ts";
 import { defineThing, type ThingKind } from "../kind.ts";
-import { thingServer } from "../thing-server.ts";
+import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
 import { WorkspaceKind } from "../workspace.ts";
 
 /** What the test kinds' hooks were called with, in order. */
@@ -150,18 +149,16 @@ export const SPACES_PLUGIN = "p4-test-spaces";
 
 /** The workspace tests' kinds served: the leaf family member with hooks that record, the login, the defaults, the tools. */
 export const spacesFacet = defineFacet((host, self) => {
-	familyMembers(self, WorkspaceKind.familyMembers.server, [
-		TestLeaf.server({
-			making: async ({ thing }) => void LEAF.made.push(thing),
-			workspaceGone: async (workspace) => {
-				if (LEAF.goneFails > 0) {
-					LEAF.goneFails--;
-					throw new Error("the leaf's cleanup failed");
-				}
-				LEAF.gone.push(workspace);
-			},
-		}),
-	]);
+	thingFamilyMemberServer(self, TestLeaf, {
+		making: async ({ thing }) => void LEAF.made.push(thing),
+		workspaceGone: async (workspace) => {
+			if (LEAF.goneFails > 0) {
+				LEAF.goneFails--;
+				throw new Error("the leaf's cleanup failed");
+			}
+			LEAF.gone.push(workspace);
+		},
+	});
 	thingServer(host, Login, { implement: () => ({}) });
 	thingServer(host, Defaults, { implement: () => ({}) });
 	thingServer(host, Tools, { implement: () => ({}) });

@@ -23,6 +23,7 @@ export {
 	type ThingTarget,
 	type ThingView,
 	type ThingViewProps,
+	thingFamilyMemberPage,
 	thingPage,
 	useThing,
 	useWorkspace,

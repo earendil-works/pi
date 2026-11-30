@@ -113,10 +113,10 @@ described here only.
 
 | Entry point | Holds |
 |---|---|
-| `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `familyMembers` (a facet's family members contributed, section 7), `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime`, `until`, `partyKey`, the type `ThingKind` (a kind as `defineThing` returns it), `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`, and the type `With` (a reference narrowed by `withGranted`). Re-exported: Chord's plugin surface whole (everything `@earendil-works/chord` exports, among it the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`), `JsonValue`, `NativeWatchable` (what `until` follows), and pi-ai's provider and auth types (`Api`, `Model`, `Provider`, `ProviderAuth`, `OAuthAuth`, `AuthContext`, `AuthEvent`, `AuthPrompt`, `AuthResult`, `Credential`, `CredentialStore`) |
-| `/v1/server` | server only: `thingServer` (and the types `ThingImplementArgs`, what a kind's `implement` takes, and `ThingImplementation`, what `thingServer` takes: `implement` and the hooks), `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)*, `checkValue` *(reference)* (a value checked against a schema at a plugin's own trust boundary, the make step's input among them); the base's `SessionAgent` (section 9: declared by the base, served by the harness plugin), `callerKey`, `ServerRuntime` (the registry and its type; `apply` answers `ApplyResult`: the rollout, `restartNeeded`, and `comparison`, a `BaseComparison` over the bases `ServerBase`), `ServerCommands` with the type `ServerCommand`, the control plugin's `ApplyAnswer` with `AppliedHost`, `LinkOpened` with `LinkOpenedHook`, `WorkerRunners` with `WorkerRunner` and `WorkerRunnerWraps` with `WorkerRunnerWrap` (and `StartedWorker`, `WorkerState`), the worker's control messages (`ToWorker`, `FromWorker`, `workerMessage`, `workerControl`), `newToken`, `hashToken`, `matchesHash`. Re-exported: Chord's HTTP surface whole (everything `@earendil-works/chord/http` exports: `Http`, `Authenticators`, ...), its plugin script and rollout types (`PluginScript`, `RolloutHost`, `RolloutResult`, `RolloutStep`), its sync layer for the backup's server side (`FileSystemSyncRemote`, `SessionSyncStore`, `SYNC_PROTOCOL`, `JsonObject`, `PutBatchResult`, `SyncBody`), its process locks (`processLock`, `clearStaleLock`), and its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, `CrossedError`, `CrossedReport`, `Runs`, `StartSet`, `startSetOf`, `sameStart`, `runsAll`) |
-| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `homeView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`, and what the things layer's hooks answer (`ThingHold` of `useThing` and `useWorkspace`, `Action`, `Names`); the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`; for the base and hosts, never a view) and a view's piece of it (`ViewRoute`, `RouteShape`, `OnPiece`, `AppEntry`, `AppRegistry`, `composeAppEntries`, section 21) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
-| `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `HarnessPart`, `HarnessTool`, `HarnessLocation` and `ThingProvider` *(reference)* (what a part returns and takes), `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`); `HarnessPlugins` *(reference)* (section 19); the base's `WorkerRuntime` (the registry and its type) and `WorkerBusy`. Re-exported: Durable's tool, task, extension and conversation API (`defineTool`, `defineTask`, `defineExtension`, `defineDoc`, `LiveDoc`, `configure`, `hook`, `section`, `AssistantEntry`, `ROOT_CONVERSATION_ID`; the types `Agent`, `AgentChange`, `Conversation`, `ConversationHandle`, `ConversationId`, `ConversationRecord`, `ConversationView`, `EntryId`, `Extension`, `LiveState`, `PromptSection`, `SettledSubmissionRecord`, `Submission`, `TaskGraph`, `TaskId`, `TaskRuntime`, `ToolExecutionApi`, `Tx`), its environments (`NodeExecutionEnv`, `ExecutionEnv`) and coding tools (`createCodingTools`); pi-ai's `lazyStream`, `clampThinkingLevel`, its faux provider for plugins' tests (`fauxProvider`, `fauxAssistantMessage`, `fauxText`, `fauxToolCall`) and the types `Message`, `ModelThinkingLevel`, `Provider`; Chord's sync uploads (`uploadSession`, `FileSyncStateStore`, `FlushScheduler`; the types `SessionSyncUploader`, `SyncFileSystem`, `UploadResult`, `PutBatchResult`, `SyncBody`) |
+| `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime`, `until`, `partyKey`, the type `ThingKind` (a kind as `defineThing` returns it), `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`, and the type `With` (a reference narrowed by `withGranted`). Re-exported: Chord's plugin surface whole (everything `@earendil-works/chord` exports, among it the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`), `JsonValue`, `NativeWatchable` (what `until` follows), and pi-ai's provider and auth types (`Api`, `Model`, `Provider`, `ProviderAuth`, `OAuthAuth`, `AuthContext`, `AuthEvent`, `AuthPrompt`, `AuthResult`, `Credential`, `CredentialStore`) |
+| `/v1/server` | server only: `thingServer`, `thingFamilyMemberServer` (a family member's server part, section 7; D289), the types `ThingImplementArgs` (what a kind's `implement` takes) and `ThingImplementation` (what `thingServer` takes: `implement` and the hooks), `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)*, `checkValue` *(reference)* (a value checked against a schema at a plugin's own trust boundary, the make step's input among them); the base's `SessionAgent` (section 9: declared by the base, served by the harness plugin), `callerKey`, `ServerRuntime` (the registry and its type; `apply` answers `ApplyResult`: the rollout, `restartNeeded`, and `comparison`, a `BaseComparison` over the bases `ServerBase`), `ServerCommands` with the type `ServerCommand`, the control plugin's `ApplyAnswer` with `AppliedHost`, `LinkOpened` with `LinkOpenedHook`, `WorkerRunners` with `WorkerRunner` and `WorkerRunnerWraps` with `WorkerRunnerWrap` (and `StartedWorker`, `WorkerState`), the worker's control messages (`ToWorker`, `FromWorker`, `workerMessage`, `workerControl`), `newToken`, `hashToken`, `matchesHash`. Re-exported: Chord's HTTP surface whole (everything `@earendil-works/chord/http` exports: `Http`, `Authenticators`, ...), its plugin script and rollout types (`PluginScript`, `RolloutHost`, `RolloutResult`, `RolloutStep`), its sync layer for the backup's server side (`FileSystemSyncRemote`, `SessionSyncStore`, `SYNC_PROTOCOL`, `JsonObject`, `PutBatchResult`, `SyncBody`), its process locks (`processLock`, `clearStaleLock`), and its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, `CrossedError`, `CrossedReport`, `Runs`, `StartSet`, `startSetOf`, `sameStart`, `runsAll`) |
+| `/v1/web` | page only: `thingPage`, `thingFamilyMemberPage` (a family member's page part, section 7), `pluginTitle`, `workspaceView`, `homeView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`, and what the things layer's hooks answer (`ThingHold` of `useThing` and `useWorkspace`, `Action`, `Names`); the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`; for the base and hosts, never a view) and a view's piece of it (`ViewRoute`, `RouteShape`, `OnPiece`, `AppEntry`, `AppRegistry`, `composeAppEntries`, section 21) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
+| `/v1/worker` | worker only: `thingHarness`, `thingFamilyMemberHarness` (a family member's worker part, section 7), `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `HarnessPart`, `HarnessTool`, `HarnessLocation` and `ThingProvider` *(reference)* (what a part returns and takes), `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`); `HarnessPlugins` *(reference)* (section 19); the base's `WorkerRuntime` (the registry and its type) and `WorkerBusy`. Re-exported: Durable's tool, task, extension and conversation API (`defineTool`, `defineTask`, `defineExtension`, `defineDoc`, `LiveDoc`, `configure`, `hook`, `section`, `AssistantEntry`, `ROOT_CONVERSATION_ID`; the types `Agent`, `AgentChange`, `Conversation`, `ConversationHandle`, `ConversationId`, `ConversationRecord`, `ConversationView`, `EntryId`, `Extension`, `LiveState`, `PromptSection`, `SettledSubmissionRecord`, `Submission`, `TaskGraph`, `TaskId`, `TaskRuntime`, `ToolExecutionApi`, `Tx`), its environments (`NodeExecutionEnv`, `ExecutionEnv`) and coding tools (`createCodingTools`); pi-ai's `lazyStream`, `clampThinkingLevel`, its faux provider for plugins' tests (`fauxProvider`, `fauxAssistantMessage`, `fauxText`, `fauxToolCall`) and the types `Message`, `ModelThinkingLevel`, `Provider`; Chord's sync uploads (`uploadSession`, `FileSyncStateStore`, `FlushScheduler`; the types `SessionSyncUploader`, `SyncFileSystem`, `UploadResult`, `PutBatchResult`, `SyncBody`) |
 | `/v1/testing` | a plugin's tests: `testPlugin` (one facet built as production builds it, beside the base's facet), `testServer` (the real server in the test's process, test clients signed in as any principal), `workerScripts` (a root's worker scripts, for a runner's or a wrap's tests), the types `TestedFacet`, `TestServerOptions`, `TestServer`. Re-exported: Chord's `TestedPlugin` and the server's `ServerError` |
 
 Each entry point lists p4's own names here exhaustively, types included, and names what it re-exports, each surface
@@ -554,27 +554,29 @@ export const ThisDevice = MachineKind.familyMember("environments.this-device", {
   input: obj({}),
 });
 
-// through the facet's collector: any number of calls and families, one contribution per shared registry (D243)
-familyMembers(self, MachineKind.familyMembers.server, [ThisDevice.server({ connect: (_config, thing, ctx) => localHost(thing, ctx) })]);   // server.ts
-familyMembers(self, MachineKind.familyMembers.worker, [ThisDevice.worker({ env: (_thing, location, ctx) => localEnv(location, ctx) })]);  // worker.ts
-familyMembers(self, MachineKind.familyMembers.page, [ThisDevice.page({ title: messages.message("thisDevice"), Icon: ComputerIcon })]);    // web.tsx
+// one call per member and host (D289), collected into the facet's one contribution per shared registry (D243)
+thingFamilyMemberServer(self, ThisDevice, { connect: (_config, thing, ctx) => localHost(thing, ctx) });   // server.ts
+thingFamilyMemberHarness(self, ThisDevice, { env: (_thing, location, ctx) => localEnv(location, ctx) });  // worker.ts
+thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"), Icon: ComputerIcon });    // web.tsx
 ```
 
-- **The shared declaration** (`Family.familyMember(name, {...})`): name, version, `makers`, `config` schema, `input`.
-  Its helpers turn each host's part into the family's entry. `server(part)` takes
+- **The shared declaration** (`Family.familyMember(name, {...})`): name, version, `makers`, `config` schema, `input`;
+  data only. A host's helper takes the member and its part on that host (D289), as `thingServer`, `thingPage` and
+  `thingHarness` take a kind: `thingFamilyMemberServer(self, Member, part)` (`/v1/server`) takes
   `FamilyMemberPart<MachineServer, Config>`: the family's server functions with the stored config (typed by the
-  schema, checked when written) as first argument; the family calls `connect(thing, ctx)` and the helper reads the
-  config and hands it on. `worker(part)` and `page(part)` take the family's interface as is: config stays on the server
-  (a Work-only agent isn't granted it). `page(part)` types `Make` by the family member's `input` (`MakeProps<Input>`),
-  where the family's interface says `MakeProps<unknown>`. No part casts; no function crosses a host.
+  schema, checked when written) as first argument, and the member's hooks (`making` gets its input typed); the family
+  calls `connect(thing, ctx)` and the helper reads the config and hands it on. `thingFamilyMemberHarness(self, Member,
+  part)` (`/v1/worker`) and `thingFamilyMemberPage(self, Member, part)` (`/v1/web`) take the family's interface as is:
+  config stays on the server (a Work-only agent isn't granted it); the page's types `Make` by the family member's
+  `input` (`MakeProps<Input>`), where the family's interface says `MakeProps<unknown>`. No part casts; no function
+  crosses a host.
 - **Three shared registries, one per host** (`things.family-members.server`, `.worker`, `.page`, D46 (E)), served by
-  the things plugin: each a map by family, then family member name, each entry with its family, plugin and part.
-  `Family.familyMembers.<host>` are typed views over them, not registries of their own: a facet contributes through
-  `familyMembers(self, view, parts)` (`/v1`'s family helpers), the facet's setup-scoped collector, so it contributes once
-  per shared registry (Chord: one value per contributor per registry) and may bring members of several families (an
-  ssh plugin: a machine and a login family member, D243).
+  the things plugin: each a map by family, then family member name, each entry with its family, plugin and part. The
+  helpers go through the facet's setup-scoped collector, so a facet contributes once per shared registry (Chord: one
+  value per contributor per registry) with any number of calls: members of several families (an ssh plugin: a machine
+  and a login family member, D243). Reading is `familyMembersOf` (below).
 - **The server decides what is installed:** a family member is installed when the server's registry has it; its server
-  part may be empty (`Project.server({})`). On a duplicate name the first by plugin name wins and the second is
+  part may be empty (`thingFamilyMemberServer(self, Project, {})`). On a duplicate name the first by plugin name wins and the second is
   reported; pages and workers follow the server. Without a page part a family member gets a generic look; without a
   worker part it gives the agent nothing. `useFamilyMembers(Kind)` and `familyMembersOf(self, Kind)` list what the
   server has: `{ familyMember, title, Icon, installed }` rows (title and icon from the page parts).
@@ -646,7 +648,7 @@ their exact members are written with step 2. A sign-in attempt is the providers 
 **A login learns its provider from its attempt, not from a data field.** `FamilyMemberPart` passes the family's
 functions and the config, nothing else, so `LoginServer` has no `provider` field and a family member has no
 `familyMember.provider`. Each provider's family member registers its server part with a `making` that closes over its
-provider: `OpenAI.server({ making: loginMaking("openai"), ... })`. That `making` calls the providers plugin's
+provider: `thingFamilyMemberServer(self, OpenAI, { making: loginMaking("openai"), ... })`. That `making` calls the providers plugin's
 `adopt({ attempt, thing })` (section 15), which answers `{ provider, credential }`, and refuses an attempt whose
 `provider` differs from its own (a finished Anthropic sign-in handed to the OpenAI family member makes nothing).
 
@@ -775,28 +777,24 @@ export const Coding = WorkspaceKind.familyMember("coding.coding", {
   defaultGrants: { everyone: [makeTick(WorkspaceKind, Project)] },
 });
 
-// coding/server.ts: both family members in one contribution
-familyMembers(self, WorkspaceKind.familyMembers.server, [
-  Coding.server({ made: seedCoding }),
-  Project.server({
-    /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` where it is. */
-    made: async ({ workspace, input, by }, ctx) => {
-      const things = await ctx.get(Things, {});
-      const device = await ctx.get(OneThing, { kind: MachineKind.name });                // this device's machine
-      const machine = input.machine ?? (await until(device.thing, (id) => id !== "", ctx));
-      await makeThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
-        input: { defaults: { location: { machine, folder: input.folder }, model: input.model ?? null, shared: true, opensWith: null } } }, ctx);
-      await makeThing(things, InstructionsKind, { workspace, name: "Project rules", by, seed: "rules", input: {} }, ctx);
-    },
-  }),
-]);
+// coding/server.ts: both family members, one call each (collected into one contribution)
+thingFamilyMemberServer(self, Coding, { made: seedCoding });
+thingFamilyMemberServer(self, Project, {
+  /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` where it is. */
+  made: async ({ workspace, input, by }, ctx) => {
+    const things = await ctx.get(Things, {});
+    const device = await ctx.get(OneThing, { kind: MachineKind.name });                // this device's machine
+    const machine = input.machine ?? (await until(device.thing, (id) => id !== "", ctx));
+    await makeThing(things, SessionDefaultsKind, { workspace, name: "Defaults", by, seed: "defaults",
+      input: { defaults: { location: { machine, folder: input.folder }, model: input.model ?? null, shared: true, opensWith: null } } }, ctx);
+    await makeThing(things, InstructionsKind, { workspace, name: "Project rules", by, seed: "rules", input: {} }, ctx);
+  },
+});
 
 // coding/web.tsx: the component of Coding's app view; a project opens in it (section 20)
-familyMembers(self, WorkspaceKind.familyMembers.page, [
-  Coding.page({ title: messages.message("coding"), Icon: CodeIcon,
-    views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, shows: CodingWorkspaces }] }),
-  Project.page({ title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake, views: [] }),
-]);
+thingFamilyMemberPage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon,
+  views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, shows: CodingWorkspaces }] });
+thingFamilyMemberPage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake, views: [] });
 ```
 
 | Field | Meaning |
@@ -943,7 +941,7 @@ export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
 });
 
 // sessions/server.ts (shape)
-SessionWorkspace.server({
+thingFamilyMemberServer(self, SessionWorkspace, {
   making: async ({ workspace, parent, input, by }, ctx) => {
     const things = await ctx.get(Things, {});
     const sessionsStore = await ctx.get(SessionsStore, {});
@@ -1668,7 +1666,8 @@ type ToolCard = {
 ## 19. Registries and extension points per host
 
 The complete list. Each is a Chord registry on its host, and a facet contributes **one value per registry**: an array
-when one facet brings several entries. The helpers (`thingPage`, `thingHarness`, `familyMembers`, `toolCard`,
+when one facet brings several entries. The helpers (`thingPage`, `thingHarness`, `thingFamilyMemberServer`, `thingFamilyMemberHarness`,
+`thingFamilyMemberPage`, `toolCard`,
 `workspaceView`, `homeView`, `personView`, `groupView`, `preferenceView`) may be called several times in a facet; each
 collects its calls into the facet's one contribution. `thingServer` takes the host instead and contributes each kind
 from an object of its own (`<kind>.kind`, for the host's life): it serves the kind's contract, so a second plugin
@@ -1679,7 +1678,7 @@ what happens to main's.
 | Host | Registry or helper | What a plugin contributes | From main |
 |---|---|---|---|
 | server | `thingServer` (`things.kinds`, `things.hooks`) | a kind's object for one caller and its hooks | replaces `serveThing` |
-| server | `familyMembers(self, Family.familyMembers.server, [...])` (`things.family-members.server`, shared by every family) | a family's family members' server parts (new) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | `thingFamilyMemberServer(self, Member, part)` (`things.family-members.server`, shared by every family) | a family's family members' server parts (new) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
 | server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals | kept, fed by the machine family members' `connect` |
@@ -1687,7 +1686,7 @@ what happens to main's.
 | server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `control.plugins` (section 21) call the base's one apply path | kept |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, Settings, Make), `personView` *(reference)*, `groupView` *(reference)* | a kind's views and parts; views of persons and groups | replace `ThingParts`, `Views` |
-| page | `familyMembers(self, Family.familyMembers.page, [...])` (`things.family-members.page`, shared) | family members' page parts: title, icon, Make, views (new) | |
+| page | `thingFamilyMemberPage(self, Member, part)` (`things.family-members.page`, shared) | family members' page parts: title, icon, Make, views (new) | |
 | page | `workspaceView` | family-wide workspace views, on every workspace: `{ view, title, View, route?, nests?, area? }` (new; Super Admin is one, section 21) | |
 | page | `homeView` | the view `/` shows over the person's topmost workspaces, `{ View, route }`, one per install: a second is reported and the first by plugin name wins (new; Super Admin, section 21) | |
 | page | `pluginTitle` | the plugin's heading in the add dialog | replaces `PluginTitles` |
@@ -1696,7 +1695,7 @@ what happens to main's.
 | page | `toolCard` | tools' transcript cards (new) | |
 | worker | `thingHarness` | a kind's harness part | replaces `ThingHarnessParts` |
 | worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume (new, decision 135) | |
-| worker | `familyMembers(self, Family.familyMembers.worker, [...])` (`things.family-members.worker`, shared; a held thing's own as `familyMemberPart`) | family members' worker parts: a login's request code, a machine's `env` (new) | replaces `LoginProviders` (`providers.providers`) |
+| worker | `thingFamilyMemberHarness(self, Member, part)` (`things.family-members.worker`, shared; a held thing's own as `familyMemberPart`) | family members' worker parts: a login's request code, a machine's `env` (new) | replaces `LoginProviders` (`providers.providers`) |
 | worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
 | any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows: an `AppRegistry<E>` named by its view's `shows`, entries extending `AppEntry = { familyMember }`, served by the app's page facet with `composeAppEntries` (section 20) | |
 
@@ -2573,7 +2572,7 @@ What is still to decide, with whom, and the problem each decision solves.
 |---|---|
 | `defineThing` with `settings`, `defineWorkspace` | `defineThing` without settings; `defineThingFamily`; workspaces are family members of `things.workspace` |
 | `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); members a tick gives as builders |
-| `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `Family.familyMembers.page`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
+| `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `thingFamilyMemberPage`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
 | `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace`, `gates` |
 | no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` |

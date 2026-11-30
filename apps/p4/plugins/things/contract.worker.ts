@@ -19,7 +19,13 @@ import type { Harness } from "@earendil-works/pi-durable";
 import type { ThingKind } from "./kind.ts";
 import type { FamilyWorkerPart } from "./thing-harness.ts";
 
-export { type FamilyWorkerPart, type ThingHarness, ThingHarnessParts, thingHarness } from "./thing-harness.ts";
+export {
+	type FamilyWorkerPart,
+	type ThingHarness,
+	ThingHarnessParts,
+	thingFamilyMemberHarness,
+	thingHarness,
+} from "./thing-harness.ts";
 
 /**
  * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it is linked

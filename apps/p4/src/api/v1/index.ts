@@ -54,7 +54,7 @@ export type {
 // one of them (`contract.ts`, `family.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins import
 // only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
 export { Caller, Origin, Party, partyKey, Source } from "../../../plugins/things/contract.ts";
-export { defineThingFamily, familyMemberParts, familyMembers } from "../../../plugins/things/family.ts";
+export { defineThingFamily, familyMemberParts } from "../../../plugins/things/family.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { P4Principal } from "../../app.ts";

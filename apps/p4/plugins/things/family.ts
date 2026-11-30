@@ -1,12 +1,12 @@
 // Families (target §7; decisions 117, 150, 171; D38, D46 (E), D243): one kind whose implementations, its family
 // members, come from plugins. `defineThingFamily` declares the kind as `defineThing` does, with the types of what a
 // family member supplies on each host (`familyMemberParts`); `Family.familyMember(name, ...)` declares a family
-// member (data only), whose helpers turn a host's part into the family's entry. Family members live in three shared
-// registries the things plugin serves, one per host (`things.family-members.server`, `.worker`, `.page`), each a map
-// by family and member name; `Family.familyMembers.<host>` are typed views over them. A facet contributes through
-// `familyMembers(self, view, parts)`, the setup-scoped collector (D243): one contribution per facet and registry, any
-// number of families. What uses families beyond the declaration (config, Make per family member, uninstalled members,
-// `familyMembersOf`) is ERNDL-1245's. Data only: contract files import it.
+// member (data only). Family members live in three shared registries the things plugin serves, one per host
+// (`things.family-members.server`, `.worker`, `.page`), each a map by family and member name. A facet contributes a
+// member's part on its host with `thingFamilyMemberServer`, `thingFamilyMemberHarness` or `thingFamilyMemberPage`
+// (D289; `contributeMember` here, through the setup-scoped collector, D243: one contribution per facet and registry,
+// any number of members and families). What uses families beyond the declaration (config, Make per family member,
+// uninstalled members, reading them: `familyMembersOf`) is ERNDL-1245's. Data only: contract files import it.
 //
 // Import order (D265): `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
@@ -119,67 +119,65 @@ function composeFamilyMembers(
 	return families;
 }
 
-/** A family's typed view over one host's shared registry: its family members' parts of type `Part`. */
-export type FamilyMembersView<Part> = {
-	readonly family: string;
-	readonly host: FamilyHost;
-	readonly registry: Registry<readonly FamilyMemberEntry[], FamilyMembersTable>;
-	/** Type only: the part's type. */
-	readonly "~part"?: Part;
-};
-
 /**
- * Contributes `entries` (a facet's family members of one family on one host) to the host's shared registry, through the
- * facet's one contribution (D243): a facet may bring members of several families.
+ * Contributes family member `member`'s `part` on host `host`, through the facet's one contribution to that host's
+ * shared registry (D243): the host helpers' work (`thingFamilyMemberServer`, `thingFamilyMemberHarness`,
+ * `thingFamilyMemberPage`).
  */
-export function familyMembers<Part>(
+export function contributeMember(
 	self: FacetSelf,
-	view: FamilyMembersView<Part>,
-	entries: readonly FamilyMemberEntry<Part>[],
+	host: FamilyHost,
+	member: { readonly family: string; readonly name: string; readonly data: unknown },
+	part: unknown,
 ): void {
-	// Every family's view on a host is over the one shared registry, and each entry is filed under its own family.
-	collect(self, view.registry, entries);
+	collect(self, FamilyMemberRegistries[host], [
+		{ family: member.family, familyMember: member.name, data: member.data, part },
+	]);
 }
 
 /**
- * The family members of `view`'s family in `table` (a host's shared registry's value), by name. Its reader in server
+ * The family members of family `family` in `table` (a host's shared registry's value), by name. Its reader in server
  * code is ERNDL-1245's `familyMembersOf` (B19); until then its tests use it.
  */
-export function familyMembersIn<Part>(
+export function familyMembersIn(
 	table: FamilyMembersTable,
-	view: FamilyMembersView<Part>,
-): ReadonlyMap<string, TableItem<FamilyMemberEntry<Part>>> {
-	// The table holds every family's entries; a view's family's are of its part type (its members' helpers made them).
-	return (table.get(view.family) ?? NONE) as ReadonlyMap<string, TableItem<FamilyMemberEntry<Part>>>;
+	family: { readonly name: string },
+): ReadonlyMap<string, TableItem<FamilyMemberEntry>> {
+	return table.get(family.name) ?? NONE;
 }
 
 const NONE: ReadonlyMap<string, TableItem<FamilyMemberEntry>> = new Map();
 
 /**
- * A family member as family `F` declares it (target §7): data only, and its helpers per host. Its `making` gets `M`
- * (`Making` of its input, a workspace member's `WorkspaceMaking`); each helper hands back the family's entry with the
- * member's own types erased to the family's view's (its config and input `unknown`, `making` getting `MA`), so one
- * contribution holds members of one family with different inputs.
+ * A family member as family `F` declares it (target §7): data only. Its part on each host (`"~parts"`, types only) is
+ * what that host's helper takes: on the server the family's functions with the stored config first and the hooks, whose
+ * `making` gets `M` (`Making` of its input, a workspace member's `WorkspaceMaking`); on the page `Make` typed by its
+ * input.
  */
-export type FamilyMember<
-	P extends FamilyParts,
-	Data,
-	Config,
-	Input,
-	M = Making<Input>,
-	MA = Making<unknown>,
-	F extends string = string,
-> = {
+export type FamilyMember<P extends FamilyParts, Data, Config, Input, M = Making<Input>, F extends string = string> = {
 	readonly family: F;
 	readonly name: string;
 	readonly data: Data;
-	/** The family's server functions with the stored config first, and the hooks: the family's entry. */
-	server(part: FamilyMemberPart<P["server"], Config, M>): FamilyMemberEntry<FamilyMemberEntryPart<P, "server", MA>>;
-	worker(part: P["worker"]): FamilyMemberEntry<FamilyMemberEntryPart<P, "worker", MA>>;
-	page(part: PagePart<P["page"], Input>): FamilyMemberEntry<FamilyMemberEntryPart<P, "page", MA>>;
+	/** Type only: what the member supplies on each host. */
+	readonly "~parts"?: {
+		readonly server: FamilyMemberPart<P["server"], Config, M>;
+		readonly worker: P["worker"];
+		readonly page: PagePart<P["page"], Input>;
+	};
 	/** Type only: the input's type. */
 	readonly "~input"?: Input;
 };
+
+/** What member `Member` supplies on host `H` (its `"~parts"`). */
+export type MemberPart<Member, H extends FamilyHost> = Member extends {
+	readonly "~parts"?: infer Parts extends {
+		readonly server: unknown;
+		readonly worker: unknown;
+		readonly page: unknown;
+	};
+}
+	? Parts[H]
+	: never;
 
 /** What a family member of a `defineThingFamily` family declares (target §7). */
 export type FamilyMemberData<C extends Schema, I extends Schema> = {
@@ -207,38 +205,28 @@ export type DeclarerOf<P extends FamilyParts, D extends DeclarerTag> = <C extend
 ) => MemberDeclarers<C, P>[D];
 
 /**
- * A family: its kind (contract `C`, input `I`), how to declare its members (declarer sort `D`, made from the kind), and
- * its views per host, whose server parts' `making` gets `MA` (any input). Its next version (`evolve`, as a kind's) is
- * the same family: its views kept, its declarer made from the next kind.
+ * A family: its kind (contract `C`, input `I`) and how to declare its members (declarer sort `D`, made from the kind).
+ * Its next version (`evolve`, as a kind's) is the same family, its declarer made from the next kind.
  */
-export type FamilyKind<
-	C extends Contract,
-	I,
-	P extends FamilyParts,
-	D extends DeclarerTag,
-	MA = Making<unknown>,
-> = Omit<ThingKind<C, I>, "evolve"> & {
+export type FamilyKind<C extends Contract, I, P extends FamilyParts, D extends DeclarerTag> = Omit<
+	ThingKind<C, I>,
+	"evolve"
+> & {
 	readonly familyMember: MemberDeclarers<C, P>[D];
-	readonly familyMembers: { readonly [H in FamilyHost]: FamilyMembersView<FamilyMemberEntryPart<P, H, MA>> };
+	/** Type only: what its members supply on each host. */
+	readonly "~parts"?: P;
 	/** The family's next version: `ThingKind.evolve`'s, the same family. */
 	evolve<E extends Edits, const In extends Schema = never>(
 		edit: (editor: EditorOf<C>) => E & KeepsName<C, E>,
 		data?: KindData<TickName<Next<C, E>>, In>,
-	): FamilyKind<Next<C, E>, [In] extends [never] ? I : Static<In>, P, D, MA>;
+	): FamilyKind<Next<C, E>, [In] extends [never] ? I : Static<In>, P, D>;
 };
-
-/** The part type a family's view of host `H` holds: every member's, its config and input erased. */
-type FamilyMemberEntryPart<P extends FamilyParts, H extends FamilyHost, MA> = H extends "server"
-	? FamilyMemberPart<P["server"], unknown, MA>
-	: H extends "page"
-		? PagePart<P["page"], unknown>
-		: P[H];
 
 /** How `defineThingFamily` family `F` declares its members: their `making` gets their input typed. */
 type DeclareMember<P extends FamilyParts, F extends string> = <const C extends Schema, const I extends Schema>(
 	name: string,
 	data: FamilyMemberData<C, I>,
-) => FamilyMember<P, FamilyMemberData<C, I>, Static<C>, Static<I>, Making<Static<I>>, Making<unknown>, F>;
+) => FamilyMember<P, FamilyMemberData<C, I>, Static<C>, Static<I>, Making<Static<I>>, F>;
 
 /**
  * Declares family `name` (target §7): a kind as `defineThing` declares it (its ticks, views, default grants and harness
@@ -265,54 +253,34 @@ export function defineThingFamily<
 }
 
 /**
- * `kind` as a family whose members the declarer `declarer` makes from the kind declares, with its views per host; its
- * next versions too, each with the declarer of its own kind.
+ * `kind` as a family whose members the declarer `declarer` makes from the kind declares; its next versions too, each
+ * with the declarer of its own kind.
  */
-export function familyOf<C extends Contract, I, P extends FamilyParts, D extends DeclarerTag, MA = Making<unknown>>(
+export function familyOf<C extends Contract, I, P extends FamilyParts, D extends DeclarerTag>(
 	kind: ThingKind<C, I>,
 	declarer: DeclarerOf<P, D>,
-): FamilyKind<C, I, P, D, MA> {
-	const family = kind.name;
+): FamilyKind<C, I, P, D> {
 	return {
 		...kind,
 		evolve<E extends Edits, const In extends Schema = never>(
 			edit: (editor: EditorOf<C>) => E & KeepsName<C, E>,
 			data?: KindData<TickName<Next<C, E>>, In>,
-		): FamilyKind<Next<C, E>, [In] extends [never] ? I : Static<In>, P, D, MA> {
-			return familyOf<Next<C, E>, [In] extends [never] ? I : Static<In>, P, D, MA>(
+		): FamilyKind<Next<C, E>, [In] extends [never] ? I : Static<In>, P, D> {
+			return familyOf<Next<C, E>, [In] extends [never] ? I : Static<In>, P, D>(
 				kind.evolve<E, In>(edit, data),
 				declarer,
 			);
 		},
 		familyMember: declarer(kind),
-		familyMembers: {
-			server: { family, host: "server", registry: FamilyMemberRegistries.server },
-			worker: { family, host: "worker", registry: FamilyMemberRegistries.worker },
-			page: { family, host: "page", registry: FamilyMemberRegistries.page },
-		},
 	};
 }
 
-/**
- * Family `family`'s member `name` declaring `data`: its helpers make its entries per host, typed by the member and
- * erased to the family's views (see `FamilyMember`).
- */
-export function memberOf<P extends FamilyParts, Data, Config, Input, M, MA, F extends string>(
+/** Family `family`'s member `name` declaring `data` (data only: the host helpers contribute its parts). */
+export function memberOf<P extends FamilyParts, Data, Config, Input, M, F extends string>(
 	family: F,
 	name: string,
 	data: Data,
-): FamilyMember<P, Data, Config, Input, M, MA, F> {
+): FamilyMember<P, Data, Config, Input, M, F> {
 	checkName(name, "a family member's name");
-	const entry = <Part>(part: Part): FamilyMemberEntry<Part> => ({ family, familyMember: name, data, part });
-	// The erasure at the contribution boundary: the registry holds every member's parts as the family's view types them;
-	// a member's hooks are only ever called with what its own declaration typed (its input checked by its schema).
-	return { family, name, data, server: entry, worker: entry, page: entry } as unknown as FamilyMember<
-		P,
-		Data,
-		Config,
-		Input,
-		M,
-		MA,
-		F
-	>;
+	return { family, name, data };
 }

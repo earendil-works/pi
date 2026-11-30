@@ -74,6 +74,7 @@ export {
 	pluginTitle,
 	type ThingHold,
 	type ThingViewProps,
+	thingFamilyMemberPage,
 	thingPage,
 	useAction,
 	useErrorText,

@@ -1023,9 +1023,10 @@ problem and recommendation.
 
 171. DECIDED (main session, D38, D46 (E), D243; for Mario): **families' registries are three shared registries, one per
      host** (`things.family-members.server`, `.worker`, `.page`), served by the things plugin, each a map by family, then
-     family member name. `Family.familyMembers.<host>` are typed views over them, not registries: a facet contributes
-     through `familyMembers(self, view, parts)`, the setup-scoped collector, once per shared registry, and may bring
-     members of several families (an ssh plugin: a machine and a login). No `.value` on a token (a registry has a value
+     family member name. A facet contributes a member's part with its host's helper (D289:
+     `thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`, each `(self, Member, part)`),
+     through the setup-scoped collector, once per shared registry, and may bring members of several families (an ssh
+     plugin: a machine and a login). No `.value` on a token (a registry has a value
      per host); a held thing carries its family member's worker part as `HeldThing.familyMemberPart`, and server code
      reads a family's members through `familyMembersOf(self, Kind)` (ERNDL-1245). Rejected: a registry per family
      served by the family's plugin (`serveFamily` in every family facet); the view as the shared token typed per family

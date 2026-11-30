@@ -107,10 +107,7 @@ describe("the things plugin's web facet", () => {
 			["@earendil-works/p4-things", "workspaces"],
 			["test-board", "plugin"],
 		]);
-		const members = familyMembersIn(
-			(await page.registry(FamilyMemberRegistries.page, context)).value,
-			WorkspaceKind.familyMembers.page,
-		);
+		const members = familyMembersIn((await page.registry(FamilyMemberRegistries.page, context)).value, WorkspaceKind);
 		assert.deepEqual([...members.keys()].sort(), ["things.pi", "things.plain"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("things")?.get("en") !== undefined);

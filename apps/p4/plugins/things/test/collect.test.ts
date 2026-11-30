@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type FacetSelf, obj } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import { collectedByKey } from "../collect.ts";
-import { FamilyMemberRegistries, familyMembers } from "../family.ts";
+import { FamilyMemberRegistries } from "../family.ts";
+import { thingFamilyMemberServer } from "../thing-server.ts";
 import { WorkspaceKind } from "../workspace.ts";
 import { world } from "./world.ts";
 
@@ -27,8 +28,8 @@ describe("the collector", () => {
 		const facet = defineFacet((_host, self) => {
 			setup = new WeakRef(self);
 			// Two calls in one setup: one contribution to the shared registry, both entries in it.
-			familyMembers(self, WorkspaceKind.familyMembers.server, [Project.server({})]);
-			familyMembers(self, WorkspaceKind.familyMembers.server, [Desk.server({})]);
+			thingFamilyMemberServer(self, Project, {});
+			thingFamilyMemberServer(self, Desk, {});
 		});
 		const w = await world(context, [{ name: "test-members", facet }]);
 		try {
@@ -84,8 +85,8 @@ describe("the collector", () => {
 
 	it("reports one setup's second family member of a name, the first kept", async () => {
 		const facet = defineFacet((_host, self) => {
-			familyMembers(self, WorkspaceKind.familyMembers.server, [Project.server({})]);
-			familyMembers(self, WorkspaceKind.familyMembers.server, [Project.server({})]);
+			thingFamilyMemberServer(self, Project, {});
+			thingFamilyMemberServer(self, Project, {});
 		});
 		const w = await world(context, [{ name: "test-twice", facet }]);
 		try {

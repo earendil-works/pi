@@ -274,7 +274,7 @@ The sessions plugin's server part, in shape (the resolving follows the tables ab
 ```ts
 // excerpt: sessions/server.ts
 // the session family member's server part, in shape
-SessionWorkspace.server({
+thingFamilyMemberServer(self, SessionWorkspace, {
   making: async ({ workspace, parent, input, by }, ctx) => {
     const resolved = await resolveStart(parent, input, by, ctx);          // nearest defaults as the server, start table
     await (await ctx.get(SessionsStore, {})).insert({ session: workspace, ...resolved }, ctx);   // S's row and folder

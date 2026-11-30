@@ -17,6 +17,7 @@ import {
 import { type LiveRef, useHold, useLive, useRefState } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement } from "react";
 import { collect } from "./collect.ts";
+import { contributeMember, type MemberPart } from "./family.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { ThingKind } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
@@ -174,4 +175,15 @@ function holding<K extends ThingKind>(Kind: K, View: ComponentType<ThingViewProp
 function paramsOf<K extends ThingKind>(workspace: string, thing: string): ParamsOf<K["contract"]> {
 	// Every kind's contract has the things layer's params (`THING_PARAMS`, `defineThing`); `ThingKind` keeps it generic.
 	return { workspace, thing } as ParamsOf<K["contract"]>;
+}
+
+/**
+ * Contributes family member `member`'s page part (target §7, D289): its title, icon, views and its make step (`Make`,
+ * typed by the member's input). Every call of a facet's setup goes into its one contribution to the page's shared
+ * family-member registry, so a plugin may bring members of several families.
+ */
+export function thingFamilyMemberPage<
+	Member extends { readonly family: string; readonly name: string; readonly data: unknown },
+>(self: FacetSelf, member: Member, part: MemberPart<Member, "page">): void {
+	contributeMember(self, "page", member, part);
 }

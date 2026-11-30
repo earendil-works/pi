@@ -13,8 +13,9 @@ import { serveFamilyMembers } from "./family.ts";
 import { kindView, ThingKindsView } from "./kinds-view.ts";
 import { serveOne } from "./one.ts";
 import { serveStore } from "./store.ts";
+import { thingFamilyMemberServer } from "./thing-server.ts";
 import { serveThingsObjects } from "./things-object.ts";
-import { serveWorkspaceMembers, WorkspaceKind } from "./workspace.ts";
+import { Pi, Plain, WorkspaceKind } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
 
 export default defineFacet((host, self) => {
@@ -35,7 +36,9 @@ export default defineFacet((host, self) => {
 		),
 	}));
 	contribute(host, `${WorkspaceKind.name}.kind`, (kind) => kind.contribute(ThingKinds, WorkspaceKind.info));
-	serveWorkspaceMembers(host, self);
+	// The things plugin's own workspace family members.
+	thingFamilyMemberServer(self, Pi, {});
+	thingFamilyMemberServer(self, Plain, {});
 	serveStore(host);
 	serveGives(host);
 	serveOne(host);

@@ -22,10 +22,10 @@ import {
 import { eventually } from "../../../test/until.ts";
 import { People, ThingHooks, ThingKinds, Things, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { defineThingFamily, familyMemberParts, familyMembers } from "../family.ts";
+import { defineThingFamily, familyMemberParts } from "../family.ts";
 import type { WorkspaceMaking } from "../hooks.ts";
 import { defineThing } from "../kind.ts";
-import { thingServer } from "../thing-server.ts";
+import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
 import { makeThing } from "../things-object.ts";
 import { Plain, WorkspaceKind } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
@@ -297,16 +297,14 @@ const familyFacet = defineFacet((host, self) => {
 		},
 		deleted: async () => void SEEN.push("kind.deleted"),
 	});
-	familyMembers(self, Family.familyMembers.server, [
-		Member.server({
-			making: async () => {
-				SEEN.push("member.making");
-				if (THROW.member) throw new Error("the member could not prepare");
-				return { view: "test.family.member-view" };
-			},
-			deleted: async () => void SEEN.push("member.deleted"),
-		}),
-	]);
+	thingFamilyMemberServer(self, Member, {
+		making: async () => {
+			SEEN.push("member.making");
+			if (THROW.member) throw new Error("the member could not prepare");
+			return { view: "test.family.member-view" };
+		},
+		deleted: async () => void SEEN.push("member.deleted"),
+	});
 });
 
 describe("a refused make undoes only the parts whose `making` started", () => {
@@ -366,9 +364,7 @@ describe("a workspace family member's `making`", () => {
 			input: obj({}),
 		});
 		const facet = defineFacet((_host, self) =>
-			familyMembers(self, WorkspaceKind.familyMembers.server, [
-				Proj.server({ making: async (one) => void made.push(one) }),
-			]),
+			thingFamilyMemberServer(self, Proj, { making: async (one) => void made.push(one) }),
 		);
 		const at = await world(context, [{ name: "test-proj", facet }]);
 		t.after(() => at.close(context));

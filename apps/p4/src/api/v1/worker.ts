@@ -73,6 +73,7 @@ export {
 	type HarnessTool,
 	type HeldThing,
 	type ThingProvider,
+	thingFamilyMemberHarness,
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
 

@@ -10,6 +10,7 @@ import {
 	constant,
 	contribute,
 	type FacetHost,
+	type FacetSelf,
 	type GrantedName,
 	type Implementation,
 	type P4Principal,
@@ -18,6 +19,7 @@ import {
 import { admitThing, type ThingAdmitted } from "./admission.ts";
 import { ThingHooks, ThingKinds } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
+import { contributeMember, type MemberPart } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { ThingKind } from "./kind.ts";
 
@@ -59,4 +61,16 @@ export function thingServer<C extends Contract, I>(
 	(host.serve as (type: Contract, factory: unknown, options: unknown) => void)(Kind.contract, factory, {
 		admit: admitThing(Kind.contract),
 	});
+}
+
+/**
+ * Contributes family member `member`'s server part (target §7, D289): the family's server functions, each with the
+ * thing's stored config first, and the member's hooks (its `making` gets its input typed). Every call of a facet's
+ * setup goes into its one contribution to the server's shared family-member registry, so a plugin may bring members of
+ * several families.
+ */
+export function thingFamilyMemberServer<
+	Member extends { readonly family: string; readonly name: string; readonly data: unknown },
+>(self: FacetSelf, member: Member, part: MemberPart<Member, "server">): void {
+	contributeMember(self, "server", member, part);
 }

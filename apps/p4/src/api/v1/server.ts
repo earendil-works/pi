@@ -44,6 +44,7 @@ export { abortWhenLost, givesTo, OneThing, People, Things } from "../../../plugi
 export {
 	type ThingImplementArgs,
 	type ThingImplementation,
+	thingFamilyMemberServer,
 	thingServer,
 } from "../../../plugins/things/thing-server.ts";
 export { makeThing } from "../../../plugins/things/things-object.ts";
