@@ -1205,15 +1205,15 @@ problem and recommendation.
      the incarnation of the process the finish ran in; in that process the run waits for new code (another registration
      of the kind's hooks or family member, of any hooks for a telling, another `SignOuts`; the removal, the store's own
      code, for the next process), and a later process start retries it at once (possibly new code), so a hook still
-     broken crashes at most five times per process start, each reported. Registrations are compared by their
-     contributions' values: a registry composes new entries for unchanged ones when another plugin reloads, which is no
-     new code. A run let through records it in its state (`passed`), so its rerun after a reload of the things plugin
-     doesn't wait again. The shared pieces are `jobs.ts`'s (`chainOnRestartLimit`, the finish of every job;
-     `passCrashGate`; `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`), which
-     the pending makes use too. Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at
+     broken crashes at most five times per process start, each reported. A kind's registration is compared by its
+     contribution's value: a registry composes new entries for every kind when one plugin changes, which is no new code
+     for the others. A run let through records it in its state (`passed`), so its rerun after a reload of the things
+     plugin doesn't wait again. The shared pieces are `jobs.ts`'s (`chainOnRestartLimit`, the finish of every job;
+     `passCrashGate`; `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`), which the
+     pending makes use too. Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at
      every start and hooks change), whose routine kept a store attempt serving through a reload; restarting a chained
-     run at once (a crash loop); a persisted identity of code (no object can read one); comparing a registration's
-     wrapper (every reload of any plugin would release a crashed run).
+     run at once (a crash loop); a persisted identity of code (no object can read one); comparing a kind's registry
+     entry (another kind's reload would release its crashed run).
 181. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
      to take back, and a source's persons stay only for what others gave them.** `Source` gains `{ kind: "manual" }`: a
      put-in, a member added or a group made by a person or a session's agent records it (as ERNDL-1247's cells set by

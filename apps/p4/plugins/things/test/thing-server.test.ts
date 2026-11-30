@@ -2,7 +2,8 @@
 // and hooks registered by its plugin (a second plugin serving the kind fails to load); its object's members a
 // tick gives are built only for a granted caller (a write-only caller opens no read); `implement` gets the thing, the
 // workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused after `making`
-// runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a trust
+// runs the kind's `deleted` for that id (a removed thing's parts each looked up as they are called: a family reloaded
+// while its member's runs is called on its new code); the input is checked against the registered kind's schema (a trust
 // boundary); `makeThing` through `Things` makes a thing of a kind, and a plain workspace by server code (its line, its
 // family member's default ticks at itself; a leaf parent refused); `Things.answerOf` answers now; `People` re-exposes
 // persons' names. A family's `implement` (target §7) gets its thing's family member, its server part bound to the
@@ -363,6 +364,59 @@ describe("a refused make undoes only the parts whose `making` started", () => {
 	it("`making`'s answered view is the thing's Opens with, the member's over the kind's (target §4)", async () => {
 		const thing = await makeOne(root);
 		assert.equal((await s.things.one.page({ thing }, 1, context)).items[0]?.view, "test.family.member-view");
+	});
+});
+
+describe("a removed thing's delete looks each part's hook up as it calls it", () => {
+	it("a family reloaded while its member's `deleted` runs is called on its new code", async () => {
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const seen: string[] = [];
+		const kind = (code: string) =>
+			defineFacet((host) =>
+				thingServer(host, Family, {
+					implement: () => ({}),
+					deleted: async () => void seen.push(`kind.deleted ${code}`),
+				}),
+			);
+		const member = defineFacet((host) =>
+			thingFamilyMemberServer(host, Member, {
+				deleted: async () => {
+					seen.push("member.deleted");
+					entered.resolve();
+					await release.promise;
+				},
+			}),
+		);
+		const f = await world(context, [
+			{ name: "test-family-kind", facet: kind("old") },
+			{ name: "test-family-member", facet: member },
+		]);
+		try {
+			const s = await f.host.get(ThingsStore, {}, context);
+			const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+			const thing = await s.make(
+				{ kind: Family.name, familyMember: Member.name, workspace: root, name: "f", input: {}, by: BY },
+				context,
+			);
+			await s.unlink({ workspace: root, thing }, context);
+			await entered.promise;
+			// The new code registers as its contributor object activates, after the reload: the member's hook still runs.
+			const hooks = await f.host.registry(ThingHooks, context);
+			const old = hooks.value.get(Family.name)?.value;
+			await f.reload("test-family-kind", context, kind("new"));
+			await until(hooks, (now) => ![undefined, old].includes(now.get(Family.name)?.value), context);
+			release.resolve();
+			await eventually(
+				() => f.runs("things.retire"),
+				(count) => count === 0,
+			);
+			assert.deepEqual(seen, ["member.deleted", "kind.deleted new"]);
+		} finally {
+			// A failed case leaves no hook hanging over the close.
+			release.resolve();
+			await f.close(context);
+		}
 	});
 });
 

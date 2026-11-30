@@ -154,40 +154,22 @@ export async function untilRegistrationChange(
 }
 
 /**
- * Resolves once any kind's hooks or family member is another contribution than now (a reload, an install or an
- * uninstall of any of them), compared by value: a registry composing new wrappers for unchanged entries changes nothing.
+ * Resolves once any kind's hooks or family member changes (a reload, an install or an uninstall of any of them): a
+ * registry composes a new table only when one of its contributions changes, so any new table is new code.
  */
 export async function untilAnyRegistrationChange(
 	hooks: HooksRegistry,
 	members: MembersRegistry,
 	ctx: Context,
 ): Promise<void> {
-	const hooksNow = contributions(hooks.value);
-	const membersNow = memberContributions(members.value);
+	const [hooksNow, membersNow] = [hooks.value, members.value];
 	await untilEither(
 		hooks,
-		(now) => !sameContributions(contributions(now), hooksNow),
+		(now) => now !== hooksNow,
 		members,
-		(now) => !sameContributions(memberContributions(now), membersNow),
+		(now) => now !== membersNow,
 		ctx,
 	);
-}
-
-/** Each entry's contribution, by its name. */
-function contributions<T>(table: ReadonlyMap<string, TableItem<T>>): ReadonlyMap<string, T> {
-	return new Map([...table].map(([name, item]) => [name, item.value]));
-}
-
-/** Each family member's contribution, by `<family>/<member>`. */
-function memberContributions(table: FamilyMembersTable): ReadonlyMap<string, unknown> {
-	const all = new Map<string, unknown>();
-	for (const [family, members] of table) for (const [name, item] of members) all.set(`${family}/${name}`, item.value);
-	return all;
-}
-
-/** Whether two sets of contributions are the same: the same names, each the same value. */
-function sameContributions(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean {
-	return a.size === b.size && [...a].every(([name, value]) => b.get(name) === value);
 }
 
 /** `find`'s first defined answer: asked now, and again after every change of the hooks or the family members. */

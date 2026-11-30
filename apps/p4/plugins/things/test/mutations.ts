@@ -193,9 +193,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "target §4: the member's deleted runs before the family's",
-		file: `${T}/store.ts`,
-		find: 'if (parts.includes("kind") && own?.value.deleted !== undefined) deletes.push(own.value.deleted);',
-		replace: 'if (parts.includes("kind") && own?.value.deleted !== undefined) deletes.unshift(own.value.deleted);',
+		file: `${T}/lifecycle.ts`,
+		find: 'const DELETE_ORDER: readonly HookPart[] = ["member", "kind"];',
+		replace: 'const DELETE_ORDER: readonly HookPart[] = ["kind", "member"];',
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{
@@ -554,22 +554,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a run cut off by five crashes is started again (never given up)",
 		file: `${T}/jobs.ts`,
-		find: 'if (outcome.kind !== "failed" || outcome.error.kind !== "restart_limit") return undefined;',
-		replace: "return undefined;",
+		find: 'if (outcome.kind !== "failed" || outcome.error.kind !== "restart_limit") return;',
+		replace: "return;",
 		tests: [`${T}/test/jobs.test.ts`],
 	},
 	{
 		rule: "a run started again after crashes waits for new code in the process it was started in",
-		file: `${T}/lifecycle.ts`,
-		find: "if (row.crashedIn === incarnationOf(ctx))",
-		replace: "if (false)",
+		file: `${T}/jobs.ts`,
+		find: "if (crashedIn !== incarnationOf(ctx) || ctx.state.value.passed === true) return;",
+		replace: "return;",
 		tests: [`${T}/test/jobs.test.ts`],
 	},
 	{
 		rule: "a run started again after crashes retries at once in a later process (possibly new code)",
-		file: `${T}/lifecycle.ts`,
-		find: "if (row.crashedIn === incarnationOf(ctx))",
-		replace: "if (row.crashedIn !== undefined)",
+		file: `${T}/jobs.ts`,
+		find: "if (crashedIn !== incarnationOf(ctx) || ctx.state.value.passed === true) return;",
+		replace: "if (crashedIn === undefined || ctx.state.value.passed === true) return;",
 		tests: [`${T}/test/jobs.test.ts`],
 	},
 	{
@@ -582,8 +582,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a delete waits for a plugin serving its kind",
 		file: `${T}/lifecycle.ts`,
-		find: "const deletes = await untilRegistered(hooks, members, () => store.deletes(row), once);",
-		replace: "const deletes = store.deletes(row) ?? [];",
+		find: "const deleted = await untilRegistered(hooks, members, () => store.deleteOf(row, part), once);",
+		replace: "const deleted = store.deleteOf(row, part) ?? null;",
 		tests: [`${T}/test/jobs.test.ts`, `${T}/test/store.test.ts`],
 	},
 	{
@@ -1007,6 +1007,162 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tinstalled: false,",
 		replace: "\t\t\tinstalled: true,",
 		tests: [`${T}/test/use-family-members.test.ts`],
+	},
+	// ERNDL-1244, T1 polish round 2.
+	{
+		rule: "a person's and an agent's acts by hand are manual, no source's to take back",
+		file: `${T}/callers.ts`,
+		find: 'return principal.kind === "server" ? { kind: "plugin", plugin: THINGS_PLUGIN } : MANUAL;',
+		replace:
+			'return principal.kind === "server" ? { kind: "plugin", plugin: THINGS_PLUGIN } : principal.kind === "person" ? { kind: "person", person: principal.id } : MANUAL;',
+		tests: [`${T}/test/workspace-object.test.ts`, `${T}/test/group-object.test.ts`, `${T}/test/cleanup.test.ts`],
+	},
+	{
+		rule: "a cleanup takes only an automated source (by its type)",
+		file: `${T}/contract.server.ts`,
+		find: "deleteEverythingFrom: method(obj({ source: CleanupSource })),",
+		replace: "deleteEverythingFrom: method(obj({ source: Source })),",
+		tests: [`${T}/test/cleanup.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a source's person stays only for what others gave them: rows they wrote about themselves keep no one",
+		file: `${T}/cleanup.ts`,
+		find: "if (row.sourceKey !== row.partyKey && !gone(row)) left.add(personOf.get(row.partyKey)!);",
+		replace: "if (!gone(row)) left.add(personOf.get(row.partyKey)!);",
+		tests: [`${T}/test/cleanup.test.ts`],
+	},
+	{
+		rule: "a source's person stays only for what others gave them: a membership they gave themselves keeps no one",
+		file: `${T}/cleanup.ts`,
+		find: "if (!own && !gone(row)) left.add(row.person);",
+		replace: "if (!gone(row)) left.add(row.person);",
+		tests: [`${T}/test/cleanup.test.ts`],
+	},
+	{
+		rule: "a person forgotten goes with the tick rows naming them",
+		file: `${T}/cleanup.ts`,
+		find: "tx.deleteWhere(t.ticks, (r) => inArray(r.partyKey, parties));\n\t\ttx.deleteWhere(t.switches",
+		replace: "tx.deleteWhere(t.switches",
+		tests: [`${T}/test/cleanup.test.ts`],
+	},
+	{
+		rule: "a cancelled make still clears what its making prepared (the undo under the store's own context)",
+		file: `${T}/make.ts`,
+		find: "		if (started.length > 0) await undo();\n		throw error;",
+		replace: "		if (started.length > 0 && ctx.abortSignal?.aborted !== true) await undo();\n		throw error;",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a crashed run's wait compares its kind's registration by value: another kind's reload is no new code",
+		file: `${T}/jobs.ts`,
+		find: "const hook = hooks.value.get(kind)?.value;\n\tconst member = members.value.get(kind)?.get(familyMember)?.value;\n\tawait untilEither(\n\t\thooks,\n\t\t(now) => now.get(kind)?.value !== hook,",
+		replace:
+			"const hook = hooks.value.get(kind);\n\tconst member = members.value.get(kind)?.get(familyMember)?.value;\n\tawait untilEither(\n\t\thooks,\n\t\t(now) => now.get(kind) !== hook,",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a run let through its crash gate doesn't wait again when a things reload reruns it",
+		file: `${T}/jobs.ts`,
+		find: "if (crashedIn !== incarnationOf(ctx) || ctx.state.value.passed === true) return;",
+		replace: "if (crashedIn !== incarnationOf(ctx)) return;",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a delete looks each part's hook up as it calls it",
+		file: `${T}/lifecycle.ts`,
+		find: "for (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tconst deleted = await untilRegistered(hooks, members, () => store.deleteOf(row, part), once);\n\t\t\t\t\t\tif (deleted !== null) await deleted(row.thing, once);\n\t\t\t\t\t}",
+		replace:
+			"const resolved = [];\n\t\t\t\t\tfor (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tresolved.push(await untilRegistered(hooks, members, () => store.deleteOf(row, part), once));\n\t\t\t\t\t}\n\t\t\t\t\tfor (const deleted of resolved) if (deleted !== null) await deleted(row.thing, once);",
+		tests: [`${T}/test/thing-server.test.ts`],
+	},
+	{
+		rule: "a telling looks each kind's workspaceGone up as it calls it",
+		file: `${T}/removal.ts`,
+		find: "for (const name of store.workspaceGoneNames()) {\n\t\t\t\t\t\tconst workspaceGone = store.workspaceGoneOf(name);",
+		replace:
+			"const taken = store.workspaceGoneNames().map((name) => [name, store.workspaceGoneOf(name)] as const);\n\t\t\t\t\tfor (const [name, workspaceGone] of taken) {",
+		tests: [`${T}/test/removal.test.ts`],
+	},
+	{
+		rule: "a removal cut off by five crashes is started again (never given up)",
+		file: `${T}/removal.ts`,
+		find: "finish: chainOnRestartLimit(\n\t\t\t() => remove,",
+		replace: "finish: ((..._ignored: unknown[]) => () => {})(\n\t\t\t() => remove,",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a removal started again after crashes waits for the next process",
+		file: `${T}/removal.ts`,
+		find: "await untilAborted(gate);\n\t\t\t\t\tthrow gate.abortSignal!.reason;",
+		replace: "",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a telling cut off by five crashes is started again (never given up)",
+		file: `${T}/removal.ts`,
+		find: "finish: chainOnRestartLimit(\n\t\t\t() => gone,",
+		replace: "finish: ((..._ignored: unknown[]) => () => {})(\n\t\t\t() => gone,",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a telling started again after crashes waits for a kind's new code in the process",
+		file: `${T}/removal.ts`,
+		find: "(gate) => untilAnyRegistrationChange(store.hooks, store.members, gate)",
+		replace: "async () => {}",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a sign-out cut off by five crashes is started again (never given up)",
+		file: `${T}/sign-outs.ts`,
+		find: "finish: chainOnRestartLimit(\n\t\t\t() => job,",
+		replace: "finish: ((..._ignored: unknown[]) => () => {})(\n\t\t\t() => job,",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a sign-out started again after crashes waits for another SignOuts in the process",
+		file: `${T}/sign-outs.ts`,
+		find: "await until(signOuts, (now) => now !== crashed, gate);",
+		replace: "",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a sign-in's check and the last use it makes due in one transaction (one write for concurrent uses)",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: 'if (use.kind === "signed-in" && use.touch) tx.update(table, { id }, { lastUsed: now });',
+		replace:
+			'if (use.kind === "signed-in" && use.touch) void self.tx(async (apart) => { apart.update(table, { id }, { lastUsed: now }); return null; }, context);',
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "a sign-in's last use is written at most once a minute",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "touch: now - row.lastUsed > TOUCH_MS };",
+		replace: "touch: true };",
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "a sign-in unused for 400 days ends at its next use",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: 'if (use.kind === "idle") tx.delete(table, { id });',
+		replace: "",
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "the sign-in plugin's start reads nothing whole (the plans test)",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "			live = ctx;\n",
+		replace:
+			"			live = ctx;\n			await self.tx(async (tx) => { for await (const _ of tx.rows(table, query(SignInsTable))) {} return null; }, ctx);\n",
+		tests: ["plugins/sign-in/test/plans.test.ts"],
+	},
+	{
+		rule: "a request's token is one search of the key (the plans test)",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "const use = useOf(token, id, await tx.get(table, { id }), now);",
+		replace:
+			"const use = useOf(token, id, await (async () => { for await (const _ of tx.rows(table, query(SignInsTable))); return tx.get(table, { id }); })(), now);",
+		tests: ["plugins/sign-in/test/plans.test.ts"],
 	},
 ];
 
