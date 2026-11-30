@@ -12,10 +12,10 @@ document.
 points the reviews left open, Mario's 162, 163, 165 and 166 of 2026-11-28, which win where they differ, the main
 session's 167 closing the tutorial's gaps, Mario's 168 (an agent's Make ceiling) and the main session's 169 (tutorial
 review round 2), Mario's 170 (approving the main session's recommendations), and for v3.4 Mario's 172 (a kind's ticks in
-its Chord contract, one version, `contract.ts`, built-in kinds through `/v1`, third-party kinds pinned, make naming) and
+its Chord contract, one version, `contract.ts`, built-in kinds through `/v1`, third-party kinds pinned, make naming),
 the main session's 173 (member and tick names unique: the Workspace methods `linkThing`, `unlinkThing`, `hideThing`,
-`renameThing`, `makeThing`, `requestThing`, polls' `castVote`). Numbers appear below only where a builder needs to look
-one up.
+`renameThing`, `makeThing`, `requestThing`, polls' `castVote`) and Mario's 174 (a base change answers "restart needed";
+nothing is rebuilt live). Numbers appear below only where a builder needs to look one up.
 
 Contents:
 1. The model in one page
@@ -135,11 +135,15 @@ to a worker, sections 12 and 13).
   makers, input) only from the kind its own plugin registered with `thingServer`, never from an importer's copy, so a
   pinned copy only holds the thing at its version. Its components and server code come through registries
   (`<ThingPart>`, section 18).
-- **An apply rebuilds the plugins that imported a changed input; a base change needs a restart** (decision 139, its
-  rebuild reversed by Mario, D129): a plugin's `kind.ts` rebuilds the plugins importing it (step 1). A change of what a
-  base read (the page's, the session workers', the server's own: the API's modules, the base files, Chord) is never
-  applied live: the apply answers "restart needed" with the changed files, and the server's restart applies it (session
-  workers resume through Durable, open pages reload on the new base).
+- **An apply rebuilds the plugins whose files changed; a base change needs a restart** (decision 139, its rebuild
+  reversed by Mario, decision 174): an apply rebuilds every plugin whose build read a changed file, and looks at the
+  plugin roots again, so a plugin added to or removed from a root since is loaded or dropped by that apply. A root the
+  app marks installed (a release's shipped plugins) is never watched or read by an apply: it changes with an upgrade,
+  which restarts. A change of what a base read (the page's, the session workers', the server's own: the API's modules
+  with every built-in kind's `contract.ts` they re-export, the base files, Chord) is never applied live: the apply
+  answers "restart needed" with the changed files, and the server's restart applies it (session workers resume through
+  Durable, open pages reload on the new base). A third-party kind is part of its importer's build, as the version it
+  pinned: it changes for that importer when the importer's dependency is bumped and installed.
 - **UI texts are messages,** never literals: `messages.message("tickWrite")`, shown in the reader's language with
   `useMessages(messages).t`. Agent-facing text (tool descriptions, prompt sections) is plain English.
 
@@ -2164,7 +2168,9 @@ What is still to decide, with whom, and the problem each decision solves.
 
 0. **Chord:** `listOf` and `whileFollowed` (decisions 138, 141), with the reads declared in a followed member's builder
    followed only while it is watched; a base change answered as "restart needed" with the files (decision 139, its
-   rebuild reversed by Mario, D129).
+   rebuild reversed by Mario, decision 174); ticks in remote contracts with `evolve` tick edits, `tickMapping` and
+   `ticksOf` (decision 172); Chord's shared entries removed, third-party contracts as pinned dependencies (decision
+   172).
 1. **The things layer:**
    - families and family members (per-host registries, arrays); the `things.pi`, `things.plain` and `sessions.session`
      family members;

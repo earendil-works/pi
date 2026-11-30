@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 173 (171 is reserved for the families item), newest
+The decisions behind the target API (`target-api.md`), items 1 to 174 (171 is reserved for the families item), newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -947,3 +947,15 @@ problem and recommendation.
      contract's internal ticks `make`, granted while `makes` is not empty, and `request`, everyone present but guests;
      neither is stored or shown in Who may, whose Make column stands for the `@make:` rows); polls' method
      `castVote` (tick Vote). The page's `makeIn` and the server's `makeThing(things, Kind, ...)` keep their names.
+174. DECIDED (Mario, 2026-11-29, D129 in the p4 decision log, built in [ERNDL-1294 Chord: a base change answers restart
+     needed with the files](https://linear.app/earendil/issue/ERNDL-1294); reverses 139's rebuild, 139's imports through
+     `/v1` stand): **a base change answers "restart needed"; nothing is rebuilt or restarted live.** Any change of what
+     a base read (the page's, the terminal's, the session workers', the server's own: the API's modules with every
+     built-in kind's `contract.ts` they re-export, the base files, Chord) makes the apply answer "restart needed" with
+     the changed files (Chord's `Plugins.changedBase`; the kit's `restartNeeded`), every save completed before the apply
+     counted; the server's restart applies it: workers resume through Durable, pages reload on the new base. Why
+     (Mario): "if the server needs a restart in that case anyways, machinery to restart the pages and workers is kinda
+     pointless". With it (ERNDL-1294): each apply runs discovery again over the plugin roots, so a plugin added to or
+     removed from a root is loaded or dropped by that apply (main session, D191); a root is installed only when the app
+     marks it (`installed`: a release's shipped plugins), and an installed root is never watched or read by an apply,
+     changing only with an upgrade, which restarts (Mario, D210).
