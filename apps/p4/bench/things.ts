@@ -17,7 +17,10 @@
 // cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
 // asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, a leaf commit while
-// that person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it.
+// that person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it;
+// and on p4 a family member uninstalled and reinstalled (ERNDL-1245) with 100 holders of one of its things and 100 of
+// another member's: the time to the last holder, the re-admissions (100 and none each way), and the heap over 20 such
+// rounds beside 20 pairs of reloads that change nothing installed.
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
@@ -52,6 +55,7 @@ import type { Caller, ManagedBy, Party, Source } from "../plugins/things/contrac
 import { FactsMap } from "../plugins/things/facts.ts";
 import { Group } from "../plugins/things/group.ts";
 import thingsServer from "../plugins/things/server.ts";
+import { DEVICE_BUILDS, DEVICES, Device, NO_REMOTE, REMOTE } from "../plugins/things/test/devices.ts";
 import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
 import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
 import { summary } from "./support/result.ts";
@@ -90,6 +94,8 @@ export type BenchSide = {
 	rename: ((thing: string, name: string) => Promise<unknown>) | undefined;
 	/** A link by server code, or by `caller` (then linking's check runs). */
 	link: ((workspace: string, thing: string, caller?: Caller) => Promise<unknown>) | undefined;
+	/** p4 only: the device family's plugins loaded (`remote` installed or not), after the seed's measures. */
+	devices: ((remote: boolean) => Promise<void>) | undefined;
 	close(): Promise<void>;
 };
 
@@ -251,6 +257,12 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		rename: (thing, name) => s.rename({ thing, name }, context),
 		link: (workspace, thing, caller) =>
 			s.link({ workspace, thing, ...(caller === undefined ? {} : { caller }) }, context),
+		devices: async (remote) => {
+			const devices = [...plugins, DEVICES, { ...REMOTE, facet: remote ? REMOTE.facet : NO_REMOTE }];
+			const report = await host.reload(devices, context);
+			if (report.failed.length > 0) throw new Error("the reload failed", { cause: report.failed[0]!.error });
+			s = await host.get(ThingsStore, {}, context);
+		},
 		close: async () => {
 			await host.close(context);
 			await store.close(context);
@@ -535,6 +547,7 @@ async function changes(
 	};
 	if (side.rename !== undefined && side.link !== undefined)
 		Object.assign(result, await renameAndLink(side, contract, sessions, counted));
+	if (side.devices !== undefined) Object.assign(result, await memberReinstall(side, side.devices, sessions));
 	return result;
 }
 
@@ -702,6 +715,81 @@ async function leafCommits(
 		ms: summary(lasts).median,
 		reads: (counted("things.access.reads") - reads) / 10,
 		rows: (counted("things.access.rows") - rows) / 10,
+	};
+}
+
+/**
+ * A family member uninstalled and reinstalled (p4, ERNDL-1245): 100 session agents hold a remote device (the member
+ * that goes) and 100 the local one (another member): the time until the last remote holder sees it unavailable, then
+ * ready again; the re-admissions each way (each remote holder once, no local one); the heap over 20 more rounds.
+ */
+async function memberReinstall(
+	side: BenchSide,
+	devices: (remote: boolean) => Promise<void>,
+	sessions: readonly { id: string }[],
+): Promise<Record<string, number>> {
+	await devices(true);
+	const store = await side.host.get(ThingsStore, {}, context);
+	const make = (familyMember: string, input: unknown) =>
+		store.make({ kind: Device.name, familyMember, name: familyMember, workspace: side.pi, input, by: BY }, context);
+	const box = await make("test.remote", { config: { host: "box" } });
+	const here = await make("test.local", {});
+	store.release();
+	const release = Promise.withResolvers<void>();
+	const remote: Reference<typeof Device.contract>[] = [];
+	const roots: Promise<unknown>[] = [];
+	for (const [i, { id }] of sessions.slice(0, 200).entries()) {
+		const ready = Promise.withResolvers<void>();
+		roots.push(
+			side.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Device.contract, { workspace: id, thing: i < 100 ? box : here });
+					if (i < 100) remote.push(ref);
+					ready.resolve();
+					await release.promise;
+				},
+				context,
+				{ principal: { kind: "worker", session: id } },
+			),
+		);
+		await ready.promise;
+	}
+	/** One uninstall or reinstall: its time to the last remote holder, and the builds it made. */
+	const flip = async (installed: boolean) => {
+		DEVICE_BUILDS.length = 0;
+		const t0 = performance.now();
+		await devices(installed);
+		const status = installed ? "ready" : "unavailable";
+		for (const ref of remote) await until(ref.status, (now) => now === status, context);
+		return { ms: performance.now() - t0, builds: [...DEVICE_BUILDS] };
+	};
+	const uninstall = await flip(false);
+	const reinstall = await flip(true);
+	const count = (builds: readonly string[], thing: string) => builds.filter((build) => build.startsWith(thing)).length;
+	const before = await heap();
+	for (let round = 0; round < 20; round++) {
+		await flip(false);
+		await flip(true);
+	}
+	DEVICE_BUILDS.length = 0;
+	const heapPerRoundKiB = ((await heap()) - before) / 20;
+	// What two reloads of the member's plugin keep by themselves, nothing installed or removed: the round's own cost
+	// is the difference.
+	const reloads = await heap();
+	for (let round = 0; round < 40; round++) await devices(true);
+	DEVICE_BUILDS.length = 0;
+	const heapPerTwoReloadsKiB = ((await heap()) - reloads) / 20;
+	release.resolve();
+	await Promise.all(roots);
+	return {
+		memberUninstallLastMs: uninstall.ms,
+		memberUninstallRemoteBuilds: count(uninstall.builds, box),
+		memberUninstallLocalBuilds: count(uninstall.builds, here),
+		memberReinstallLastMs: reinstall.ms,
+		memberReinstallRemoteBuilds: count(reinstall.builds, box),
+		memberReinstallLocalBuilds: count(reinstall.builds, here),
+		memberRoundHeapKiB: heapPerRoundKiB,
+		memberTwoReloadsHeapKiB: heapPerTwoReloadsKiB,
 	};
 }
 

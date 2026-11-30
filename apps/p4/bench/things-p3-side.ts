@@ -72,6 +72,7 @@ export async function p3Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		},
 		rename: undefined,
 		link: undefined,
+		devices: undefined,
 		close: async () => {
 			await host.close(context);
 			await store.close(context);
