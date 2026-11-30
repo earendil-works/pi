@@ -1,10 +1,13 @@
 // p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
 // what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
 // on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
-// (target-api.md §2): the things layer's (`thingHarness`, `HeldThing`, `HarnessSession`, `HarnessPart`, ...); later
-// items add theirs.
+// (target-api.md §2): the things layer's (`thingHarness`, `HeldThing`, `HarnessSession`, `HarnessPart`, ...) and the
+// harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, ...); later items add theirs. Durable's harness,
+// its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness plugin, which
+// must share the worker's one Durable.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
+import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
 
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
@@ -21,6 +24,8 @@ export {
 export {
 	// For the subagents' part: a subagent's thinking level, clamped to its model.
 	clampThinkingLevel,
+	// For the harness: the session's models, composed from the providers its logins give.
+	createModels,
 	// pi-ai's faux provider, for plugins' tests: a model login that answers what the test scripts.
 	fauxAssistantMessage,
 	fauxProvider,
@@ -29,6 +34,7 @@ export {
 	// For the providers plugin's worker facet: a login's requests, their request code loaded on the first one.
 	lazyStream,
 	type Message,
+	type Models,
 	type ModelThinkingLevel,
 	type Provider,
 } from "@earendil-works/pi-ai";
@@ -42,29 +48,45 @@ export {
 	type ConversationRecord,
 	type ConversationView,
 	configure,
+	createRegistry,
 	defineDoc,
 	defineExtension,
 	defineTask,
 	defineTool,
 	type EntryId,
 	type Extension,
+	Harness,
 	hook,
 	LiveDoc,
 	type LiveState,
 	type PromptSection,
+	type Registry,
 	ROOT_CONVERSATION_ID,
 	type SettledSubmissionRecord,
 	type Submission,
+	type SubmissionId,
 	section,
 	type TaskGraph,
 	type TaskId,
 	type TaskRuntime,
 	type ToolExecutionApi,
 	type Tx,
+	type Wake,
 } from "@earendil-works/pi-durable";
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-export { createCodingTools } from "@earendil-works/pi-durable/tools";
+export { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
+export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
+export { createCodingTools, type ImageProcessor } from "@earendil-works/pi-durable/tools";
+export { againWhen } from "../../../plugins/harness/again-when.ts";
+export {
+	HarnessPlugins,
+	HarnessSettings,
+	type OpenHarness,
+	type RunSettings,
+	SessionHarness,
+	SessionSettings,
+} from "../../../plugins/harness/contract.worker.ts";
 export {
 	type HarnessEffects,
 	type HarnessLocation,
@@ -72,10 +94,15 @@ export {
 	type HarnessSession,
 	type HarnessTool,
 	type HeldThing,
+	HeldThings,
+	type Holding,
+	type ThingHarness,
+	ThingHarnessParts,
 	type ThingProvider,
 	thingFamilyMemberHarness,
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
+export { chord, withChordHost } from "./chord-scope.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {
@@ -87,6 +114,11 @@ export type WorkerRuntime = {
 	readonly dir: string;
 	/** How long the worker may idle before it stops itself (the runner's choice, from its start). */
 	readonly idleMs: number;
+	/**
+	 * Fits images to a model's limits (Photon, in a worker thread that starts on the first image and exits after 30 s
+	 * idle): one per worker, for `read`, the harness's image fitting and the transcript's attachments.
+	 */
+	readonly images: ImageProcessor;
 	/**
 	 * Stops the worker: it tells the server it leaves, closes its host, then its store (which settles the queued
 	 * commits), and exits (a clean exit once both closed).

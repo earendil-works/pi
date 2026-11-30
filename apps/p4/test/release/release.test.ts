@@ -42,7 +42,7 @@ after(() => rm(root, { recursive: true, force: true }));
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
-		for (const file of ["p4.js", "main.js", "worker.js", "supervisor.js", "minimum-node.js"]) {
+		for (const file of ["p4.js", "main.js", "worker.js", "node-worker.js", "supervisor.js", "minimum-node.js"]) {
 			assert.ok(dist.includes(file), file);
 		}
 		for (const module of ["index", "server", "worker", "testing"]) {
@@ -54,7 +54,7 @@ describe("the installed release", () => {
 			[],
 			"plugins ship as source only, no tests",
 		);
-		for (const plugin of ["control", "runner"]) assert.ok(plugins.includes(plugin), plugin);
+		for (const plugin of ["control", "harness", "runner"]) assert.ok(plugins.includes(plugin), plugin);
 	});
 
 	it("starts in the background, says it runs, and stops", async () => {

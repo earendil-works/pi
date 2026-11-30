@@ -28,10 +28,11 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 }
 
 /**
- * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244): the things layer's shared names and
- * kinds (what they import of the things plugin with them), and the built-in kinds.
+ * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265): the things layer's shared
+ * names and kinds (what they import of the things plugin with them), the harness's shared names, and the built-in kinds.
  */
 const PROMISED = [
+	"plugins/harness/contract.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
 	"plugins/things/collect.ts",
@@ -90,9 +91,13 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/harness/again-when.ts",
+				"plugins/harness/contract.worker.ts",
 				"plugins/things/contract.worker.ts",
 				"plugins/things/family-parts.ts",
+				"plugins/things/held-things.ts",
 				"plugins/things/thing-harness.ts",
+				"src/api/v1/chord-scope.ts",
 				"src/api/v1/worker.ts",
 				"src/local-socket.ts",
 				"src/worker.ts",

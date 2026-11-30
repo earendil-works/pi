@@ -1,7 +1,7 @@
 // A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load. It
 // takes the session's lock (Chord's `processLock`, named by the runner) before it opens the session's store, so a
 // previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
-// host, serves `WorkerRuntime` and `WorkerBusy`, loads the shipped plugins, says `ready` with what it runs and applies
+// host, serves `WorkerRuntime` (with the worker's one image processor) and `WorkerBusy`, loads the shipped plugins, says `ready` with what it runs and applies
 // reloads, each answered with what it runs then (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying
 // `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes its host, then its store (which
 // settles the queued commits), and exits 0, non-zero when a close failed or did not finish in 3 s. Control messages
@@ -17,6 +17,7 @@ import * as v1 from "@earendil-works/p4/v1";
 import { reportError, Session } from "@earendil-works/p4/v1";
 import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
@@ -144,7 +145,9 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);
-	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, close };
+	// Nothing of Photon loads before the first image: its thread starts then and exits after 30 s idle.
+	const images = await createNodePhotonImages();
+	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, images, close };
 }
 
 /** An error nothing handles: printed (the server's log gets it), and the worker exits 1. */

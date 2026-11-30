@@ -1,0 +1,35 @@
+// The harness plugin's shared names (target §9; promised by `/v1`): how a conversation is named outside Durable, where
+// one works and which model it runs, as the agent thing, the sessions plugin and the harness exchange them. Data only;
+// browser-safe (Durable's types only, nothing of Durable loads).
+
+import { obj, oneOf, type Static, str } from "@earendil-works/p4/v1";
+import type { ConversationId } from "@earendil-works/pi-durable";
+
+/** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
+export const ConversationKey = str({ max: 20, pattern: "^[1-9][0-9]*$" });
+
+/** A conversation's key (see `ConversationKey`). */
+export type ConversationKey = Static<typeof ConversationKey>;
+
+/** The key of Durable's conversation `id`. */
+export function conversationKey(id: ConversationId): ConversationKey {
+	return String(id);
+}
+
+/** The session's main conversation: Durable's root (`ROOT_CONVERSATION_ID`, always 1). */
+export const MAIN_CONVERSATION: ConversationKey = "1";
+
+/** Where a conversation works: a machine (its thing's id) and a folder on it. */
+export const Location = obj({ machine: str({ max: 200 }), folder: str({ max: 4096 }) });
+
+/** Where a conversation works (see `Location`). */
+export type Location = Static<typeof Location>;
+
+/** How hard the model thinks (Durable's levels). */
+export const ThinkingLevel = oneOf("off", "minimal", "low", "medium", "high", "xhigh", "max");
+
+/** A model choice: the login (its thing's id), the model's id in its account, and the thinking level. */
+export const ModelChoice = obj({ login: str({ max: 200 }), model: str({ max: 200 }), thinking: ThinkingLevel });
+
+/** A model choice (see `ModelChoice`). */
+export type ModelChoice = Static<typeof ModelChoice>;

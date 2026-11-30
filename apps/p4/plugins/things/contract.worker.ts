@@ -2,9 +2,9 @@
 // kind's harness part (`thingHarness`, `thing-harness.ts`) is called with every held thing of its kind (`HeldThing`)
 // and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
 // tools, prompt sections, tasks, a one-time effect, how it follows live state, an execution environment, model
-// providers, and when it is complete. Types only beside the re-exports: the holding (ERNDL-1250) builds the held things
-// and the session, the harness (ERNDL-1265) calls the parts; approval gates come with ERNDL-1281, `makes`/`make` with
-// ERNDL-1246, `request` with step 5. `/v1/worker` re-exports it.
+// providers, and when it is complete. Types only beside the re-exports: the holding (ERNDL-1250) publishes the held
+// things (`HeldThings`, `held-things.ts`), the harness (ERNDL-1265) builds the session and calls the parts; approval
+// gates come with ERNDL-1281, `makes`/`make` with ERNDL-1246, `request` with step 5. `/v1/worker` re-exports it.
 
 import type { Context, Contract, ParamsOf, Reference } from "@earendil-works/p4/v1";
 import type {
@@ -15,11 +15,12 @@ import type {
 	PromptSection,
 	Provider,
 } from "@earendil-works/p4/v1/worker";
-import type { Harness } from "@earendil-works/pi-durable";
+import type { Harness, Submission, SubmissionId } from "@earendil-works/pi-durable";
 import type { AnyKind } from "./kind.ts";
 import type { FamilyWorkerPart } from "./thing-harness.ts";
 
 export { memberPartOf } from "./family-parts.ts";
+export { HeldThings, type Holding } from "./held-things.ts";
 export {
 	type FamilyWorkerPart,
 	type ThingHarness,
@@ -78,10 +79,12 @@ export type HarnessTool = NonNullable<Extension["tools"]>[number] & {
 };
 
 /**
- * What a part's one-time `effect` may do: commit and read the session's store, never submit or wait (a queued
- * submission's `abort` is allowed), and find a conversation's agent.
+ * What a part's one-time `effect` may do: commit and read the session's store, find a submission (its status, and
+ * `abort` of a queued one) and a conversation's agent. Nothing that asks for progress (a submit, a wait): those enable
+ * Durable's scheduling, and an effect runs before work resumes.
  */
-export type HarnessEffects = Pick<Harness, "commit" | "snapshot" | "inspect" | "submission"> & {
+export type HarnessEffects = Pick<Harness, "commit" | "snapshot" | "inspect"> & {
+	submission(id: SubmissionId, context: Context): Promise<Pick<Submission, "id" | "status" | "abort"> | undefined>;
 	agent(id: ConversationId, context: Context): Promise<Agent | undefined>;
 };
 

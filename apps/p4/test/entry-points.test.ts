@@ -38,8 +38,12 @@ describe("the entry points", () => {
 		assert.deepEqual(own(v1, chord), [
 			"BACKGROUND_CONTEXT",
 			"Caller",
+			"ConversationKey",
 			"Group",
 			"LINK_PROTOCOL",
+			"Location",
+			"MAIN_CONVERSATION",
+			"ModelChoice",
 			"NotesKind",
 			"Origin",
 			"P4Principal",
@@ -49,9 +53,11 @@ describe("the entry points", () => {
 			"Session",
 			"Source",
 			"TOKEN_PROTOCOL",
+			"ThinkingLevel",
 			"Workspace",
 			"WorkspaceKind",
 			"contribute",
+			"conversationKey",
 			"defineThing",
 			"defineThingFamily",
 			"familyMemberParts",
@@ -108,19 +114,32 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/worker`: the worker's base registries, Durable's and pi-ai's worker surface, Chord's sync uploads", () => {
+	it("`/v1/worker`: the worker's base registries, the harness's, Durable's and pi-ai's worker surface, Chord's sync uploads", () => {
 		assert.deepEqual(own(worker), [
 			"AssistantEntry",
 			"FileSyncStateStore",
 			"FlushScheduler",
+			"Harness",
+			"HarnessPlugins",
+			"HarnessSettings",
+			"HeldThings",
 			"LiveDoc",
 			"NodeExecutionEnv",
 			"ROOT_CONVERSATION_ID",
+			"SessionHarness",
+			"SessionSettings",
+			"StoreStorage",
+			"ThingHarnessParts",
 			"WorkerBusy",
 			"WorkerRuntime",
+			"againWhen",
+			"chord",
 			"clampThinkingLevel",
 			"configure",
 			"createCodingTools",
+			"createFitImagesExtension",
+			"createModels",
+			"createRegistry",
 			"defineDoc",
 			"defineExtension",
 			"defineTask",
@@ -135,6 +154,7 @@ describe("the entry points", () => {
 			"thingFamilyMemberHarness",
 			"thingHarness",
 			"uploadSession",
+			"withChordHost",
 		]);
 	});
 
