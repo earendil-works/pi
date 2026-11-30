@@ -9,9 +9,10 @@
 // then, is shown once it answers the values sent after it, and starts with values numbered 0, which count for no
 // document; the window takes only the current document's controls; a `hello` in another version covers a shown page; a
 // document that is being navigated away from cannot show itself, but is shown once that navigation is cancelled if it
-// said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a commit too; a run
-// given up changes nothing in the next run's window; a Pi that went away is asked for again, and the document it showed
-// is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it.
+// said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a commit too; a
+// document cut off mid-load signs in again; a run given up changes nothing in the next run's window; a Pi that went
+// away is asked for again, and the document it showed is trusted no more, also once the app signed in again on the same
+// origin: its `ready` does not show it.
 import AppKit
 import Foundation
 import Testing
@@ -236,7 +237,7 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			// The page's script says hello and ready at once, maybe before the app has taken the commit, and answers each
-			// values message with ready and its number (TestPi's `/early`).
+			// `show` with ready and its number (TestPi's `/early`).
 			for try await _ in model.page.load(pi.origin.appending(path: "early")) {}
 			try await until("the page is shown") { model.state.isShown }
 			// It started with values numbered 0, which count for no document: its early ready could not show the one
@@ -306,11 +307,11 @@ import WebKit
 		try await running(pi) { model, window in
 			try await loaded(model, pi)
 			// What p3's bridge does in a restored page: ready with the number of the app's current values once they came,
-			// which the app sends again when the restored page commits. The page keeps what it got.
+			// in the `show` the app sends when the restored page commits. The page keeps what it got.
 			_ = try await model.page.callJavaScript("""
 				addEventListener('pageshow', (event) => { window.restored = event.persisted });
 				addEventListener('pi-host', (event) => {
-					if (!window.restored) return;
+					if (!window.restored || event.detail.kind !== 'show') return;
 					window.received = event.detail.safeAreas.titlebarArea.width;
 					window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: event.detail.sequence });
 				});
@@ -370,18 +371,21 @@ import WebKit
 		}
 	}
 
-	@Test func theAppsValuesOlderThanThePagesChangeNothingInIt() async throws {
+	@Test func theAppsValuesOlderThanThePagesDoNotReplaceThemButALateShowStillAsks() async throws {
 		// One send runs late (each is a task of its own): a bridge started later reads `window.piHost` (astra, ready
-		// review).
+		// review); the page answers a late `show` with the values it has.
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
 			let number = try #require(try await model.page.callJavaScript("return window.piHost.sequence") as? Int)
-			_ = try await model.page.callJavaScript(HostBridge.change, arguments: ["json": #"{"late":true}"#, "sequence": number - 1])
+			_ = try await model.page.callJavaScript("addEventListener('pi-host', (event) => { window.asked = event.detail.kind })")
+			_ = try await model.page.callJavaScript(
+				HostBridge.message, arguments: ["kind": "show", "json": #"{"late":true}"#, "sequence": number - 1])
 			#expect(try await model.page.callJavaScript("return window.piHost.sequence") as? Int == number)
 			#expect(try await model.page.callJavaScript("return window.piHost.safeAreas.late === undefined") as? Bool == true)
+			#expect(try await model.page.callJavaScript("return window.asked") as? String == "show")
 		}
 	}
 
@@ -402,6 +406,46 @@ import WebKit
 			#expect(model.drag?.controls == [], "cleared at the commit")
 			try await post(model, "{ kind: 'controls', sequence: \(number), controls: \(rects) }")
 			#expect(model.drag?.controls == [], "the reloaded document's number is a later one")
+		}
+	}
+
+	@Test func aDocumentCutOffMidLoadSignsInAgainAndTheRootIsShown() async throws {
+		// The connection lost after the commit: the document may never say ready (the Windows app's review).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(documentNumber(model))
+			let load = Task { for try await _ in model.page.load(pi.origin.appending(path: "cut")) {} }
+			try await until("the document committed") { documentNumber(model).map { $0 > before } ?? false }
+			_ = try? await load.value
+			try await until("signed in again, the root loaded") {
+				pi.redeemed.count == 2 && !model.page.isLoading && model.page.url?.path() == "/"
+			}
+			try await ready(model)
+			#expect(model.state.isShown)
+		}
+	}
+
+	@Test func aDocumentWhoseLoadIsStoppedAfterItsCommitDoesNotSignInAgain() async throws {
+		// Stopped (the page's `window.stop()`, Escape): no sign of a Pi gone.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(documentNumber(model))
+			let load = Task { for try await _ in model.page.load(pi.origin.appending(path: "stall")) {} }
+			try await until("the stalled document committed") { documentNumber(model).map { $0 > before } ?? false }
+			model.page.stopLoading()
+			_ = try? await load.value
+			// The model takes the stopped load before the next navigation's events: a sign-in would cover the next page.
+			_ = model.page.load(pi.origin)
+			try await until("the root loaded") { !model.page.isLoading && model.page.url?.path() == "/" }
+			try await ready(model)
+			#expect(model.state.isShown)
+			#expect(pi.redeemed.count == 1)
 		}
 	}
 

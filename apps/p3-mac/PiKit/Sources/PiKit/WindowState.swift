@@ -6,12 +6,12 @@
 //
 // Which document a page message belongs to is told by number, never by when it came: the app learns of a commit from a
 // navigation event on another channel than the page's messages, in no order with them. After a document committed, the
-// app sends it the current values again with a new number (the bridge's `sequence`); only that document can answer with
-// it, so a `ready` (in the app's version) or controls with that number or a later one are that document's, and anything
-// older is the document before's. The page is shown on such a `ready` with no navigation away from it under way. A
-// `ready` during such a navigation is kept, also when another navigation replaces it (the page says `ready` once for
-// its values): the document is shown once the latest navigation ends without a commit. Only a commit or a `hello` in
-// another version drops it.
+// app asks it for `ready` with `show`: the current values again with a new number (the bridge's `sequence`), which only
+// that document can answer with, so a `ready` (in the app's version) or controls with that number or a later one are
+// that document's, and anything older is the document before's. The page is shown on such a `ready` with no navigation
+// away from it under way. A `ready` during such a navigation is kept, also when another navigation replaces it (the
+// page says `ready` once for its values): the document is shown once the latest navigation ends without a commit. Only
+// a commit or a `hello` in another version drops it.
 import Foundation
 
 /// What the window shows.
@@ -101,6 +101,16 @@ enum WindowState: Equatable {
 		case .shown(let shown): sequence >= shown.document
 		case .signingIn, .waitingForPi, .measuring: false
 		}
+	}
+
+	/// Whether the window lost the Pi: the document numbered `cutOff`, whose load failed after its commit (the connection
+	/// lost mid-document), is still covered with no navigation under way, so it may never say `ready` (as the Windows
+	/// app's `LostThePi`). A document that said `ready` meanwhile is shown, not lost.
+	func lostThePi(cutOff: Int?) -> Bool {
+		guard case .loading(let loading) = self, loading.navigation == nil, let document = loading.document else {
+			return false
+		}
+		return document == cutOff
 	}
 
 	/// The state `event` leads to from this one, and what the window model does for it.

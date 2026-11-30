@@ -24,6 +24,8 @@ final class PiWindowModel {
 	/// How many runs started: only the latest changes the window. One given up (its view's task ended and another
 	/// started) may still get an answer it asked for before, which belongs to no window any more.
 	@ObservationIgnored private var runs = 0
+	/// The document whose load failed after its commit, if any (`WindowState.lostThePi`).
+	@ObservationIgnored private var cutOff: Int?
 
 	let page: WebPage
 	@ObservationIgnored private let cookies: WKHTTPCookieStore
@@ -110,6 +112,7 @@ final class PiWindowModel {
 	private func signIn(_ run: Int) async {
 		guard run == runs else { return }
 		apply(.signInStarted)
+		cutOff = nil
 		bridge.origin = nil
 		navigation.origin = nil
 		var refused = false
@@ -169,9 +172,10 @@ final class PiWindowModel {
 					case .startedProvisionalNavigation:
 						apply(.navigationStarted)
 					case .committed:
-						// The values again, with a new number: only this document can answer with it, and the state
-						// waits for it. None before the window was measured, and no document commits before that.
-						guard let document = bridge.resend() else { break }
+						// Asks the document for `ready`, with a new number only it can answer with, which the state
+						// waits for. None before the window was measured, and no document commits before that.
+						guard let document = bridge.show() else { break }
+						cutOff = nil
 						apply(.committed(document: document))
 					case .receivedServerRedirect, .finished:
 						break
@@ -187,9 +191,15 @@ final class PiWindowModel {
 			} catch WebPage.NavigationError.pageClosed {
 				return
 			} catch {
-				// A load the page or the app cancelled; another navigation replaced it if WebKit is still loading.
+				// A load the page or the app cancelled (another navigation replaced it if WebKit is still loading), or one
+				// that failed after its commit: WebPage throws the URL error itself then (one before the commit is caught
+				// above), and the document it cut off may never say `ready`.
 				guard run == runs else { return }
+				if Self.unreachable(error), case .loading(let loading) = state {
+					cutOff = loading.document
+				}
 				apply(.navigationEnded(replaced: page.isLoading))
+				if !page.isLoading, state.lostThePi(cutOff: cutOff) { await signIn(run) }
 			}
 		}
 	}

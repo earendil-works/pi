@@ -4,12 +4,14 @@
 // - The app numbers the values it sends (`sequence`): it grows with each, and never starts again for this bridge's web
 //   view, also not at a sign-in, so a number of the document before never counts for the next.
 // - The first safe areas go in as one line of data before any page script runs (`window.piHost = { safeAreas, sequence:
-//   0 }`, a user script at document start). It is replaced with every change, so a page loaded or reloaded later starts
-//   with the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so its
-//   number must not count for the document before.
-// - A change sets `window.piHost` in the page and dispatches `pi-host` with the message: page code that starts later
-//   (after an apply of the bridge plugin) reads the current values. It is sent again to each new document (`resend`),
-//   with a new number: only that document can answer `ready` with it.
+//   0 }`, a user script at document start: WebKit runs it as it creates the document, before the app learns of the
+//   commit and sends anything to it). It is replaced with every change, so a page loaded or reloaded later starts with
+//   the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so its number
+//   must not count for the document before.
+// - A message sets `window.piHost` in the page (when newer than the values there) and dispatches `pi-host` with it:
+//   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
+//   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
+//   values again with a new number, which only that document can answer with.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame
 //   on the Pi's own origin: frames inside the page and other sites get nothing through.
 import Foundation
@@ -117,41 +119,41 @@ final class HostBridge {
 	/// to the page.
 	func update(_ areas: SafeAreas) {
 		current = areas.json
-		_ = send()
+		_ = send("safe-areas")
 	}
 
-	/// Gives the current safe areas to a new document again, with a new number, which it returns (none before any
-	/// values): the document's `ready` with that number or a later one is the first that can count for it.
-	func resend() -> Int? {
-		send()
+	/// Asks a new document for `ready`: the current safe areas again, with a new number, which it returns (none before
+	/// any values): the document's `ready` with that number or a later one is the first that can count for it.
+	func show() -> Int? {
+		send("show")
 	}
 
-	/// Numbers the current values anew, keeps the user script current (numbered 0) and sends them to the page.
-	private func send() -> Int? {
+	/// Numbers the current values anew, keeps the user script current (numbered 0) and sends them to the page as a
+	/// message of `kind`.
+	private func send(_ kind: String) -> Int? {
 		guard let current else { return nil }
 		sequence += 1
 		controller.removeAllUserScripts()
 		controller.addUserScript(WKUserScript(
-			source: "window.piHost = { safeAreas: \(current), sequence: 0 };", injectionTime: .atDocumentStart,
-			forMainFrameOnly: true, in: .page))
+			source: "window.piHost = { safeAreas: \(current), sequence: 0 };",
+			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
 		if let page {
-			let arguments: [String: Any] = ["json": current, "sequence": sequence]
+			let arguments: [String: Any] = ["kind": kind, "json": current, "sequence": sequence]
 			Task {
 				// A document that went away meanwhile (a navigation) gets the user script instead.
-				_ = try? await page.callJavaScript(Self.change, arguments: arguments, contentWorld: .page)
+				_ = try? await page.callJavaScript(Self.message, arguments: arguments, contentWorld: .page)
 			}
 		}
 		return sequence
 	}
 
-	/// What the app runs in the page for a change: `window.piHost` kept current, then the message. Values older than
-	/// the page has change nothing (each send is a task of its own; one may run late): a bridge started later reads
-	/// `window.piHost`.
-	static let change = """
-		if (window.piHost && window.piHost.sequence >= sequence) return;
+	/// What the app runs in the page for a message: `window.piHost` kept current, then the message. Values older than
+	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later reads
+	/// `window.piHost`. The message goes out all the same: the page ignores older values but answers a late `show`.
+	static let message = """
 		const safeAreas = JSON.parse(json);
-		window.piHost = { safeAreas, sequence };
-		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", sequence, safeAreas } }));
+		if (!(window.piHost && window.piHost.sequence >= sequence)) window.piHost = { safeAreas, sequence };
+		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind, sequence, safeAreas } }));
 		"""
 
 	private func received(_ message: WKScriptMessage) {

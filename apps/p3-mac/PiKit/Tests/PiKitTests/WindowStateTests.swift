@@ -3,8 +3,9 @@
 // and clears the controls; `ready` in the app's version with that number or a later one shows the document, an older
 // number or another version nothing; a `ready` during a navigation away from the document is kept and shows it when the
 // latest navigation ends without a commit, also when another one replaced the first; a `hello` in another version
-// covers a shown page; the page's controls count only with the current document's number; each reachable state's debug
-// line and loading indicator, in the words the Windows app uses too.
+// covers a shown page; the page's controls count only with the current document's number; the window lost the Pi when a
+// document cut off mid-load is covered with no navigation under way; each reachable state's debug line and loading
+// indicator, in the words the Windows app uses too.
 import Foundation
 import Testing
 @testable import PiKit
@@ -100,6 +101,16 @@ import Testing
 			#expect(state.after(.navigationStarted) == (state, []))
 			#expect(state.after(.navigationEnded(replaced: false)) == (state, []))
 		}
+	}
+
+	@Test func theWindowLostThePiWhenTheDocumentCutOffIsCoveredWithNoNavigationUnderWay() {
+		#expect(loading(5).lostThePi(cutOff: 5))
+		#expect(!loading(5).lostThePi(cutOff: nil))
+		#expect(!loading(6).lostThePi(cutOff: 5), "another document committed since")
+		#expect(!loading(5, navigating: true).lostThePi(cutOff: 5), "a navigation is under way")
+		#expect(!shown(5).lostThePi(cutOff: 5), "it said ready meanwhile")
+		#expect(!loading(nil).lostThePi(cutOff: nil))
+		for state in [WindowState.signingIn, .waitingForPi, .measuring(root: root)] { #expect(!state.lostThePi(cutOff: 5)) }
 	}
 
 	@Test func eachStateTakesTheControlsOfItsDocumentAndShowsItsLineAndIndicator() {

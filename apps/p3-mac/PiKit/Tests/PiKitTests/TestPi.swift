@@ -2,8 +2,9 @@
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p3 does (a
 // sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
 // request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/early`: one whose
-// script says `ready` at once and to each values message), recording the sign-in cookies it came with, its own and any
-// other Pi's. Its answers can be held back (`hold`) to keep a navigation provisional.
+// script says `ready` at once and to each `show`; `/cut`: the start of one, then the connection reset; `/stall`: the
+// start of one, never the rest), recording the sign-in cookies it came with, its own and any other Pi's. Its answers
+// can be held back (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -95,25 +96,50 @@ final class TestPi: @unchecked Sendable {
 			}
 			lock.withLock { pageRequests.append((path, cookies)) }
 			while lock.withLock({ holding && serving }) { usleep(10_000) }
+			if path == "/cut" || path == "/stall" {
+				start(client, reset: path == "/cut")
+				return
+			}
 			let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
 			response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 		}
 		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 	}
 
+	/// Answers with the start of a document, enough for it to commit, never the rest: after half a second it resets the
+	/// connection (`reset`), or it waits until the client closes it or the server stops.
+	private func start(_ client: Int32, reset: Bool) {
+		let start = "<!doctype html><title>Pi</title><div id=root></div>" + String(repeating: " ", count: 8192)
+		let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(start.utf8.count + 100_000)\r\n\r\n"
+		_ = Array((head + start).utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+		guard reset else {
+			var byte: UInt8 = 0
+			while isServing {
+				var entry = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
+				if poll(&entry, 1, 20) > 0, read(client, &byte, 1) <= 0 { return }
+			}
+			return
+		}
+		usleep(500_000)
+		var linger = linger(l_onoff: 1, l_linger: 0)
+		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
+	}
+
 	/// The name of this Pi's sign-in cookie.
 	var cookieName: String { "p3-pi\(port)" }
 
 	/// A page whose script says `hello` and `ready` with the number of its first values as its document starts, maybe
-	/// before the app has taken the commit, and answers each values message with `ready` and its number. It keeps the
-	/// number it started with in `window.started`.
+	/// before the app has taken the commit, and answers each `show` with `ready` and its number. It keeps the number it
+	/// started with in `window.started`.
 	private static let early = """
 		<!doctype html><title>Pi</title><div id=root></div><script>
 		window.started = window.piHost.sequence;
 		const send = (message) => window.webkit.messageHandlers.piHost.postMessage(message);
 		send({ kind: "hello", version: 1 });
 		send({ kind: "ready", version: 1, sequence: window.piHost.sequence });
-		addEventListener("pi-host", (event) => send({ kind: "ready", version: 1, sequence: event.detail.sequence }));
+		addEventListener("pi-host", (event) => {
+			if (event.detail.kind === "show") send({ kind: "ready", version: 1, sequence: event.detail.sequence });
+		});
 		</script>
 		"""
 
