@@ -198,7 +198,7 @@ export function readyTaskIds(plan: Plan, statuses: Partial<Record<TaskId, TaskSt
 	const ready: TaskId[] = [];
 	for (const task of plan.tasks) {
 		const status = statuses[task.id];
-		if (status !== undefined && status.kind !== "blocked") continue;
+		if (status !== undefined && status.kind !== "blocked" && status.kind !== "ready") continue;
 		const depsDone = task.dependsOn.every((dep) => statuses[dep]?.kind === "done");
 		if (!depsDone) continue;
 		ready.push(task.id);

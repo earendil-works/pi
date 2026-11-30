@@ -24,3 +24,24 @@
 - 提交：见 `git log`
 - 新增：本文件
 - 说明：后续每个提交在这里追加一节
+
+## 2026-11-30 — feat(coding-agent): add orchestrator worktree, verifier, and scheduler
+
+- 分支：`feat/orchestrator-state`
+- 范围：M2 执行闭环
+- 新增：
+  - `artifacts.ts`：内容寻址存储，命令输出/diff/证据按 sha256 存盘
+  - `worktree.ts`：worker 分支 worktree、verifier detached worktree、移除与 prune
+  - `verifier.ts`：在精确 commit 上重跑验收命令；写集/受保护路径检查；flaky 重跑；contract 未实现时返回 inconclusive
+  - `report-tool.ts`：`submit_report` 工具与 sink 校验
+  - `scheduler.ts`：依赖调度、并发槽、超时、重试、重启恢复（遗留 attempt 标记 crashed 后重跑）
+- 修复：
+  - `plan.ts` 的 `readyTaskIds` 之前会跳过初始状态为 `ready` 的任务，导致调度器不派发
+  - verifier 适配 `BashOperations.exec` 返回 `{ exitCode }` 的实际接口
+- 测试：新增 26 个，总计 57 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：
+  - 外部契约测试未实现，带 contract 的任务返回 inconclusive
+  - worker/verifier 是注入接口，真实 `AgentSession` 接入在 M3
+  - 没有 planner，也没有 CLI/扩展命令
+  - `needs-person` 还没有回答恢复的入口
