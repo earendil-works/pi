@@ -278,46 +278,98 @@ describe("a conversation's own choice", () => {
 		assert.deepEqual((await t.agent(child)).compaction, compaction);
 	});
 
-	it("writes from the settings and models a follow started with: a choice withdrawn before it was offered never", async () => {
-		// Astra's must 2 (review round 5), the follow alone: a newer row and newer models while it writes.
+	for (const offered of [false, true])
+		it(`stops writing once its settings or models are superseded: a choice withdrawn ${offered ? "after" : "before"} it was offered is never written`, async () => {
+			// Astra's must 2 of review round 5 (withdrawn before offered) and must 1 of round 6 (withdrawn after, with its
+			// definition): a follow held up behind another write wrote what a newer row and newer models no longer had.
+			const t = await opened(settingsOf(null));
+			if (offered) t.compose();
+			const root = await t.durable.root(context);
+			await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
+			const other = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+			t.state.settings = settingsOf(
+				null,
+				new Map([
+					["1", { model: { ...CHOICE, model: "m2" } }],
+					[String(other.id), { compaction }],
+				]),
+			);
+			// The follow's first write (the other conversation's compaction) waits behind another commit until released.
+			const entered = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const commit = t.durable.commit.bind(t.durable);
+			let gate = true;
+			mock.method(t.durable, "commit", async (...args: Parameters<Harness["commit"]>) => {
+				if (gate) {
+					gate = false;
+					entered.resolve();
+					await release.promise;
+				}
+				return commit(...args);
+			});
+			try {
+				const following = t.settings.follow(context);
+				await entered.promise;
+				// A newer row without the root's choice, and newer models: with it (it arrives) or without (withdrawn).
+				t.state.settings = settingsOf(null, new Map([[String(other.id), { compaction }]]));
+				if (offered) t.state.models = createModels();
+				else t.compose();
+				release.resolve();
+				await following;
+				assert.equal((await t.agent(root.id)).model?.modelId, "m1");
+				assert.equal((await t.agent(other.id)).compaction, undefined, "the stopped follow wrote nothing");
+				// The next follow reconciles from the new pair: the other conversation's compaction, no root model.
+				await t.settings.follow(context);
+				assert.equal((await t.agent(root.id)).model?.modelId, "m1");
+				assert.deepEqual((await t.agent(other.id)).compaction, compaction);
+			} finally {
+				mock.restoreAll();
+			}
+		});
+
+	it("clears a live conversation's compaction when its entry's field goes from absent to null", async () => {
+		// Astra's must 2 (review round 6): a live subagent's clear waited for a restart.
 		const t = await opened(settingsOf(null));
 		const root = await t.durable.root(context);
-		await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
-		const other = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
-		t.state.settings = settingsOf(
-			null,
-			new Map([
-				["1", { model: { ...CHOICE, model: "m2" } }],
-				[String(other.id), { compaction }],
-			]),
-		);
-		const entered = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const conversation = t.durable.conversation.bind(t.durable);
-		mock.method(t.durable, "conversation", async (id: ConversationId, ctx: typeof context) => {
-			if (id === other.id) {
-				entered.resolve();
-				await release.promise;
-			}
-			return conversation(id, ctx);
+		await root.configure({ compaction }, context);
+		const child = await subagentOf(t.durable);
+		t.state.settings = settingsOf(null, new Map([[String(child), { location: MACHINE }]]));
+		await t.settings.follow(context);
+		assert.deepEqual((await t.agent(child)).compaction, compaction, "an absent field leaves the inherited one");
+		t.state.settings = settingsOf(null, new Map([[String(child), { location: MACHINE, compaction: null }]]));
+		await t.settings.follow(context);
+		assert.equal((await t.agent(child)).compaction, undefined);
+		// A null again writes nothing: a compaction set in Durable meanwhile stays.
+		const owned = (await t.durable.conversation(child, context))!;
+		await owned.configure({ compaction }, context);
+		t.state.settings = settingsOf(null, new Map([[String(child), { location: null, compaction: null }]]));
+		await t.settings.follow(context);
+		assert.deepEqual((await t.agent(child)).compaction, compaction);
+	});
+
+	it("is applied, for readiness, without a model lookup while the settings and models it reconciled stay", async () => {
+		// Astra's should (review round 6): every readiness check looked up each waiting choice.
+		const t = await opened(settingsOf(CHOICE));
+		await t.durable.root(context);
+		for (let i = 0; i < 128; i++) await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		await t.settings.follow(context);
+		let lookups = 0;
+		const getModel = t.state.models.getModel.bind(t.state.models);
+		mock.method(t.state.models, "getModel", (...args: Parameters<Models["getModel"]>) => {
+			lookups++;
+			return getModel(...args);
 		});
 		try {
-			const following = t.settings.follow(context);
-			await entered.promise;
-			t.state.settings = settingsOf(null, new Map([[String(other.id), { compaction }]]));
-			t.compose();
-			release.resolve();
-			await following;
-			assert.equal((await t.agent(root.id)).model?.modelId, "m1");
-			await t.settings.follow(context);
-			assert.equal((await t.agent(root.id)).model?.modelId, "m1");
+			for (let i = 0; i < 16; i++) await t.settings.applied(context);
+			assert.equal(lookups, 0);
 		} finally {
 			mock.restoreAll();
 		}
 	});
 
-	it("is applied, for readiness, once the follower wrote what the settings and models allow", async () => {
+	it("is applied, for readiness, once the follower reconciled the current settings and models", async () => {
 		const t = await opened(undefined);
 		await t.durable.root(context);
 		let applied = false;
@@ -332,17 +384,25 @@ describe("a conversation's own choice", () => {
 		assert.equal(applied, false, "settings known, not followed yet");
 		await t.settings.follow(context);
 		await waiting;
-		// A choice the models don't offer doesn't hold it up; one they do, not written yet, does.
-		t.compose();
-		const again = t.settings.applied(context);
-		let done = false;
-		void again.then(() => {
-			done = true;
-		});
-		await settled();
-		assert.equal(done, false);
-		await t.settings.follow(context);
-		await again;
+		// The session's choice the models don't offer doesn't hold it up; new models, not reconciled yet, do, as do new
+		// settings with the same models.
+		for (const change of [
+			() => t.compose(),
+			() => {
+				t.state.settings = settingsOf(CHOICE);
+			},
+		]) {
+			change();
+			const again = t.settings.applied(context);
+			let done = false;
+			void again.then(() => {
+				done = true;
+			});
+			await settled();
+			assert.equal(done, false);
+			await t.settings.follow(context);
+			await again;
+		}
 	});
 
 	it("walks nothing for the same conversations map", async () => {

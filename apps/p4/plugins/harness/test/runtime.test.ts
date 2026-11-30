@@ -25,7 +25,6 @@ import {
 import {
 	againWhen,
 	type Conversation,
-	type ConversationId,
 	chord,
 	createCodingTools,
 	defineExtension,
@@ -1360,76 +1359,113 @@ describe("the models", () => {
 		}
 	});
 
-	it("writes from the settings and models a follow started with: a choice withdrawn before it was offered never", async () => {
-		// Astra's must 2 (review round 5): a follow waiting on another write wrote the withdrawn choice once offered.
-		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
-		const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
-		let offered = false;
-		let refresh: (() => void) | undefined;
-		world = await harnessWorld(context, {
-			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
-			settings: SETTINGS,
-			facets: [
-				partFacet("test.late", Late, () => ({
-					providers: offered ? [late.provider] : [],
-					again: (asked) => {
-						refresh = asked;
-						return () => {};
+	for (const offered of [false, true])
+		it(`never writes a choice withdrawn ${offered ? "after" : "before"} its model was offered while a follow was held up`, async () => {
+			// Astra's must 2 of review round 5 and must 1 of round 6: a follow held up behind another write wrote a choice
+			// a newer row had withdrawn (and, in round 6, whose definition was gone): the next request ended `no_model`.
+			const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+			const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
+			let given = offered;
+			let refresh: (() => void) | undefined;
+			world = await harnessWorld(context, {
+				holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
+				settings: SETTINGS,
+				facets: [
+					partFacet("test.late", Late, () => ({
+						providers: given ? [late.provider] : [],
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+					})),
+				],
+			});
+			const harness = await world.harness(context);
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+			const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			// The follow's write of the other conversation's compaction waits behind another commit until released.
+			const entered = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const commit = harness.durable.commit.bind(harness.durable);
+			let gate = true;
+			mock.method(harness.durable, "commit", async (...args: Parameters<typeof commit>) => {
+				if (gate) {
+					gate = false;
+					entered.resolve();
+					await release.promise;
+				}
+				return commit(...args);
+			});
+			try {
+				const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+				const b = { ...CHOICE, provider: "late-1", model: "b" };
+				world.settle({
+					...SETTINGS,
+					conversations: new Map([
+						["1", { model: b }],
+						[String(other.id), { compaction }],
+					]),
+				});
+				await entered.promise;
+				world.settle({
+					...SETTINGS,
+					conversations: new Map([[String(other.id), { compaction: { ...compaction, reserveTokens: 513 } }]]),
+				});
+				given = !offered;
+				refresh!();
+				release.resolve();
+				await waitFor(async () => (await other.agent(context)).compaction?.reserveTokens === 513);
+				const asked: string[] = [];
+				FAUX.setResponses([
+					(_context, _options, _state, model) => {
+						asked.push(model.id);
+						return fauxAssistantMessage("ok");
 					},
-				})),
-			],
+				]);
+				const id = await harness.submit(undefined, { text: "trace", requestId: "r-withdrawn" }, context);
+				assert.equal(await settled(harness, id), "done");
+				assert.deepEqual(asked, ["m1"]);
+			} finally {
+				release.resolve();
+				mock.restoreAll();
+			}
+		});
+
+	it("looks up no model at a submit while the settings and models stay as the follower reconciled them", async () => {
+		// Astra's should (review round 6): each submit looked up every waiting choice, here 32 for another provider.
+		const Lookups = defineThing("test.lookups", { version: 1, ticks: {}, input: obj({}) });
+		const provider = fauxProvider({ provider: "late-1", models: [{ id: "else" }] }).provider;
+		let lookups = 0;
+		const counted = {
+			...provider,
+			getModels: () => {
+				lookups++;
+				return provider.getModels();
+			},
+		};
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Lookups.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.lookups", Lookups, () => ({ providers: [counted] }))],
 		});
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
-		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
-		// The follow writing the other conversation's compaction waits there until released.
-		const entered = Promise.withResolvers<void>();
-		const release = Promise.withResolvers<void>();
-		const conversation = harness.durable.conversation.bind(harness.durable);
-		let gate = true;
-		mock.method(harness.durable, "conversation", async (id: ConversationId, ctx: Context) => {
-			if (gate && id === other.id) {
-				gate = false;
-				entered.resolve();
-				await release.promise;
-			}
-			return conversation(id, ctx);
-		});
-		try {
-			const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
-			const b = { ...CHOICE, provider: "late-1", model: "b" };
-			world.settle({
-				...SETTINGS,
-				conversations: new Map([
-					["1", { model: b }],
-					[String(other.id), { compaction }],
-				]),
-			});
-			await entered.promise;
-			const last = {
-				...SETTINGS,
-				conversations: new Map([[String(other.id), { compaction: { ...compaction, reserveTokens: 513 } }]]),
-			};
-			world.settle(last);
-			offered = true;
-			refresh!();
-			release.resolve();
-			await waitFor(async () => (await other.agent(context)).compaction?.reserveTokens === 513);
-			const asked: string[] = [];
-			FAUX.setResponses([
-				(_context, _options, _state, model) => {
-					asked.push(model.id);
-					return fauxAssistantMessage("ok");
-				},
-			]);
-			const id = await harness.submit(undefined, { text: "trace", requestId: "r-withdrawn" }, context);
-			assert.equal(await settled(harness, id), "done");
-			assert.deepEqual(asked, ["m1"]);
-		} finally {
-			release.resolve();
-			mock.restoreAll();
-		}
+		// New conversations wait for a model the other provider doesn't have.
+		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: "late-1", model: "b" } });
+		FAUX.setResponses(Array.from({ length: 5 }, () => fauxAssistantMessage("ok")));
+		const run = async (i: number) =>
+			assert.equal(
+				await settled(harness, await harness.submit(undefined, { text: "hi", requestId: `r-${i}` }, context)),
+				"done",
+			);
+		await run(0);
+		for (let i = 0; i < 32; i++)
+			await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		lookups = 0;
+		for (let i = 1; i <= 4; i++) await run(i);
+		assert.equal(lookups, 0);
 	});
 
 	it("lets a submit right after a model provider is held reach the model the root has", async () => {
