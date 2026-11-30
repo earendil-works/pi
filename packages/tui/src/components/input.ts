@@ -63,9 +63,10 @@ export class Input implements Component, Focusable {
 		return this.value;
 	}
 
+	/** Replace the value and put the cursor after it, as `Editor.setText` does, so typing continues a prefilled value. */
 	setValue(value: string): void {
 		this.value = value;
-		this.cursor = Math.min(this.cursor, value.length);
+		this.cursor = value.length;
 	}
 
 	handleInput(data: string): void {

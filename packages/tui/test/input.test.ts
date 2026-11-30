@@ -34,6 +34,33 @@ describe("Input component", () => {
 		assert.strictEqual(input.getValue(), "\\x");
 	});
 
+	// #12676
+	describe("setValue", () => {
+		it("puts the cursor after the value, so typing and Backspace continue it", () => {
+			const input = new Input();
+			input.setValue("son");
+
+			input.handleInput("n");
+			input.handleInput("e");
+			input.handleInput("t");
+			assert.strictEqual(input.getValue(), "sonnet");
+
+			input.handleInput("\x7f"); // Backspace
+			assert.strictEqual(input.getValue(), "sonne");
+		});
+
+		it("puts the cursor after a shorter value that replaces a longer one", () => {
+			const input = new Input();
+			input.setValue("hello world");
+			input.handleInput("\x01"); // Ctrl+A
+			input.handleInput("\x1b[C"); // Right arrow
+
+			input.setValue("abc");
+			input.handleInput("d");
+			assert.strictEqual(input.getValue(), "abcd");
+		});
+	});
+
 	describe("render", () => {
 		it("supports a custom prompt and styled placeholder", () => {
 			const input = new Input({
@@ -61,7 +88,7 @@ describe("Input component", () => {
 				"ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ０１２３４５６７８９ａｂｃｄｅｆｇｈｉｊｋｌｍ",
 			];
 			const cursorPositions = [
-				{ label: "start", move: (_input: Input) => {} },
+				{ label: "start", move: (input: Input) => input.handleInput("\x01") },
 				{
 					label: "middle",
 					move: (input: Input) => {
