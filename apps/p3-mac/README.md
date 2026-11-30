@@ -35,7 +35,7 @@ menu, which keeps it as the dev app's user default. The page's side of the bridg
 
 ## Known limits
 
-- The loading view stays until the page's bridge says `hello` in the app's version and the page says it rendered, so the
+- The loading view stays until the page's bridge says `hello` in the app's version and the page says `ready`, so the
   window shows no page when that never comes: a p3 without the host bridge plugin or with one of another version, a
   server error page. The fallback screen that handles these is ERNDL-1185.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:

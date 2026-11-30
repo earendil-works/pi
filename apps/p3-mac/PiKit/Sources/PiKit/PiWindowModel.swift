@@ -4,11 +4,11 @@
 // never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one) into
 // the Pi's own data store (PiDataStore.swift), and loads the Pi's root once the window's safe areas are measured, so
 // the page's first layout already has them. It shows a document only once its bridge said `hello` in the app's version
-// and the page reported its first render: until then, and again for each new document (a reload, a page restored from
-// the back-forward cache), the window shows the loading view in the page's background colour, so nothing flashes. When
-// the page's process ends or the Pi goes away it signs in again: a Pi started again may have another port and another
-// sign-in key. The safe areas go to the page, the window's drag and the full-screen bar's forwarder on every change;
-// the page's controls go to the window's drag.
+// and the page said `ready` (its first frame with content is on screen): until then, and again for each new document (a
+// reload, a page restored from the back-forward cache), the window shows the loading view in the page's background
+// colour, so nothing flashes. When the page's process ends or the Pi goes away it signs in again: a Pi started again
+// may have another port and another sign-in key. The safe areas go to the page, the window's drag and the full-screen
+// bar's forwarder on every change; the page's controls go to the window's drag.
 import AppKit
 import Observation
 import WebKit
@@ -16,7 +16,7 @@ import WebKit
 @MainActor
 @Observable
 final class PiWindowModel {
-	/// Whether the page is on screen: it said hello and reported its first render since its document committed.
+	/// Whether the page is on screen: it said hello and `ready` since its document committed.
 	private(set) var pageShown = false
 	/// Whether the app found no Pi to show (it keeps asking).
 	private(set) var waitingForPi = false
@@ -29,8 +29,7 @@ final class PiWindowModel {
 	@ObservationIgnored private let dialogs = PageDialogs()
 	@ObservationIgnored private let tracker = ChromeTracker()
 	@ObservationIgnored private var forwarder: FullScreenClickForwarder?
-	/// The window's drag, which takes the current document's controls.
-	@ObservationIgnored private(set) var drag: TitlebarDrag?
+	@ObservationIgnored private var drag: TitlebarDrag?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
 	/// The Pi's page to load once the safe areas are measured, signed in; none once loaded.
@@ -41,11 +40,11 @@ final class PiWindowModel {
 	/// Whether the current document's bridge said `hello` in the app's version: only then may it show itself, and only
 	/// its controls count.
 	@ObservationIgnored private var greeted = false
-	/// Whether a navigation started whose document has not committed yet: a `rendered` until then is the outgoing
+	/// Whether a navigation started whose document has not committed yet: a `ready` until then is the outgoing
 	/// document's.
 	@ObservationIgnored private var loading = false
-	/// Whether the outgoing document said it rendered while `loading`: shown if the navigation ends without a commit.
-	@ObservationIgnored private var renderedMeanwhile = false
+	/// Whether the outgoing document said `ready` while `loading`: shown if the navigation ends without a commit.
+	@ObservationIgnored private var readyMeanwhile = false
 
 	/// The data directory of the Pi the app shows: the user default `PiDataDirectory` (as `p3 --dir`), else the
 	/// default Pi's, `~/.pi/p3/default`.
@@ -81,7 +80,7 @@ final class PiWindowModel {
 		dialogs.window = window
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
 		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The loading view covers
-		// the window until the page rendered.
+		// the window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window)
 		tracker.attach(window)
@@ -115,7 +114,7 @@ final class PiWindowModel {
 	/// Pi's root once the safe areas are measured. The document shown until then is trusted no more.
 	private func signIn() async {
 		pageShown = false
-		renderedMeanwhile = false
+		readyMeanwhile = false
 		committed = false
 		greeted = false
 		drag?.controls = []
@@ -161,7 +160,7 @@ final class PiWindowModel {
 		_ = page.load(root)
 	}
 
-	/// Hides the page while a new document loads, until it rendered; signs in again when its process ended or the Pi
+	/// Hides the page while a new document loads, until it is ready; signs in again when its process ended or the Pi
 	/// went away.
 	private func followNavigations() async {
 		while !Task.isCancelled {
@@ -172,7 +171,7 @@ final class PiWindowModel {
 						loading = true
 					case .committed:
 						loading = false
-						renderedMeanwhile = false
+						readyMeanwhile = false
 						committed = bridge.origin != nil
 						greeted = false
 						pageShown = false
@@ -194,12 +193,12 @@ final class PiWindowModel {
 			} catch WebPage.NavigationError.pageClosed {
 				return
 			} catch {
-				// A load the page or the app cancelled: the document shown stays, shown if it rendered meanwhile, unless
+				// A load the page or the app cancelled: the document shown stays, shown if it said `ready` meanwhile, unless
 				// another navigation replaced the cancelled one (WebKit is still loading then).
 				loading = page.isLoading
 				if !loading {
-					if renderedMeanwhile { pageShown = true }
-					renderedMeanwhile = false
+					if readyMeanwhile { pageShown = true }
+					readyMeanwhile = false
 				}
 			}
 		}
@@ -219,12 +218,12 @@ final class PiWindowModel {
 			// A bridge of another version (an apply of the plugin brought it): its page is covered, its controls unknown.
 			if !greeted {
 				pageShown = false
-				renderedMeanwhile = false
+				readyMeanwhile = false
 				drag?.controls = []
 			}
-		case .rendered:
+		case .ready:
 			guard greeted else { return }
-			if loading { renderedMeanwhile = true } else { pageShown = true }
+			if loading { readyMeanwhile = true } else { pageShown = true }
 		case .controls(let rects):
 			if greeted { drag?.controls = rects }
 		}

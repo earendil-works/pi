@@ -16,8 +16,8 @@ import WebKit
 enum PageMessage: Equatable {
 	/// The bridge started in this document, in `version`: the document is p3's page with a bridge.
 	case hello(version: Int)
-	/// Its first render is done: the app shows the page from now on.
-	case rendered
+	/// Its first frame with content is on screen: the app shows the page from now on.
+	case ready
 	/// Its controls in the titlebar area: the app drags the window from the rest of it.
 	case controls([CGRect])
 
@@ -32,8 +32,8 @@ enum PageMessage: Equatable {
 		case "hello" where message.count == 2:
 			guard let number = Self.number(message["version"]), let version = Int(exactly: number) else { return nil }
 			self = .hello(version: version)
-		case "rendered" where message.count == 1:
-			self = .rendered
+		case "ready" where message.count == 1:
+			self = .ready
 		case "controls" where message.count == 2:
 			guard let list = message["controls"] as? [Any], list.count <= Self.maxControls else { return nil }
 			var rects: [CGRect] = []

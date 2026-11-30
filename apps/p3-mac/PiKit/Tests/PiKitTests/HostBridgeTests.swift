@@ -25,7 +25,7 @@ import Testing
 
 	@Test func readsThePagesMessages() {
 		#expect(PageMessage(body: ["kind": "hello", "version": 1]) == .hello(version: 1))
-		#expect(PageMessage(body: ["kind": "rendered"]) == .rendered)
+		#expect(PageMessage(body: ["kind": "ready"]) == .ready)
 		let controls: [String: Any] = ["kind": "controls", "controls": [["x": 1000, "y": 4, "width": 120.5, "height": 24]]]
 		#expect(PageMessage(body: controls) == .controls([CGRect(x: 1000, y: 4, width: 120.5, height: 24)]))
 		#expect(PageMessage(body: ["kind": "controls", "controls": [Any]()]) == .controls([]))
@@ -34,7 +34,7 @@ import Testing
 	@Test func dropsAnythingElse() {
 		let rect: [String: Any] = ["x": 1, "y": 2, "width": 3, "height": 4]
 		let dropped: [Any] = [
-			"rendered",
+			"ready",
 			["kind": "navigate"],
 			["kind": "controls"],
 			["kind": "controls", "controls": [rect.merging(["x": "1"]) { $1 }]],
@@ -48,7 +48,7 @@ import Testing
 			["kind": "hello", "version": "1"],
 			["kind": "hello", "version": 1.5],
 			// Closed objects, as the bridge's: no field it does not name.
-			["kind": "rendered", "extra": true],
+			["kind": "ready", "extra": true],
 			["kind": "hello", "version": 1, "extra": true],
 			["kind": "controls", "controls": [Any](), "extra": true],
 			["kind": "controls", "controls": [rect.merging(["z": 1]) { $1 }]],

@@ -4,8 +4,8 @@
 // fits in it (owner, 2026-11-28). The space lets left clicks through to the page but takes right-clicks across the
 // middle of the bar (measured in the spike). In full screen the bar shows only while the pointer is at the top
 // (`windowToolbarFullScreenVisibility(.onHover)`), as a title bar without a toolbar does: otherwise it would stay over
-// the page's top bar for good. Until the page rendered, the loading view in the page's background colour
-// covers it. The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
+// the page's top bar for good. Until the page is ready, the loading view in the page's background colour covers it. The
+// window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit
@@ -41,7 +41,7 @@ public struct PiWindow: View {
 	}
 }
 
-/// What the window shows before the page rendered: the page's background colour, and a line while no Pi answers.
+/// What the window shows before the page is ready: the page's background colour, and a line while no Pi answers.
 private struct LoadingView: View {
 	let waitingForPi: Bool
 
