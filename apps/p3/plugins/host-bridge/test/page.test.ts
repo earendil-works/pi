@@ -7,11 +7,12 @@
 //
 // In a browser the page is left as it is, also one that defines WebView2's channel. The first values are applied before
 // the first render, every property from its own value, at the phone's and the desktop's size, light and dark; once the
-// page rendered and that frame was painted it samples and reports its controls, then sends `rendered`; in WebView2 (the
-// Windows app) it sends both through `chrome.webview`; again when the page comes back from the back-forward cache, once
-// the app's current values came. A change updates the properties and the overlay, which fires one
-// `geometrychange`. Malformed values, the first or a change, are ignored and reported, the values before them kept. An
-// overlay the page does not let be replaced is reported, the rest works.
+// page's first contentful paint was reported and the next frame began, it sends its controls and then `ready`, in a
+// task after that frame's callbacks; in WebView2 (the Windows app) it sends both through `chrome.webview`; again when
+// the page comes back from the back-forward cache, once the app's current values came and two frames began, only once
+// when that happens before the first `ready`, and only for the latest of two restores. A change updates the properties
+// and the overlay, which fires one `geometrychange`. Malformed values, the first or a change, are ignored and reported,
+// the values before them kept. An overlay the page does not let be replaced is reported, the rest works.
 //
 // The controls: those under the titlebar area, its empty part left free; a link, a role, the outermost `--app-region:
 // no-drag`, not a plain element. Followed: a control added, an attribute that shows one after the page settled, a
@@ -71,28 +72,60 @@ function expected(value: SafeAreas | undefined): Record<string, string> {
  * WebKit's `webkit.messageHandlers.piHost`; `frozenOverlay`, a `navigator.windowControlsOverlay` the page cannot
  * replace.
  */
-type AppOptions = { readonly webview2?: true; readonly frozenOverlay?: true };
+type AppOptions = {
+	readonly webview2?: true;
+	readonly frozenOverlay?: true;
+	readonly restoredAtRoot?: true;
+	readonly valuesAtContentfulPaint?: unknown;
+};
 
 /**
  * The app's stand-in, run before the page's scripts: `window.piHost` with `first` (none in a browser), the handler
- * recording the page's messages in `__sent` (for `rendered` also whether the root had a child, a frame after it was
- * painted, and the controls were sampled and reported since, in `__rendered`), and the page's `elementFromPoint` calls
- * counted in `__points`.
+ * recording the page's messages in `__sent` (for `ready` also whether a frame began after the first contentful paint
+ * was reported, whether it came in a task after that frame's callbacks, right after a report of the controls sampled in
+ * that task, whether they were sampled and reported since the root got content, and the frames begun so far, in `__ready`), the frames begun in
+ * `__frames` (and at the first contentful paint, `__contentfulAt`), and the page's `elementFromPoint` calls counted in
+ * `__points`. With `restoredAtRoot` the page is restored from the back-forward cache (`pageshow`, persisted) when its
+ * root gets content, before its first `ready`; with `valuesAtContentfulPaint` the app sends those values as a change
+ * when the first contentful paint is reported (noting the frame in `__changedAt`), while the first wait still runs.
  */
 function appScript(first: unknown, options: AppOptions = {}): string {
 	return `(() => {
 		window.__sent = [];
-		window.__rendered = [];
+		window.__ready = [];
 		window.__points = 0;
-		let painted = false;
+		window.__frames = 0;
+		// True from a frame's callbacks until the task after them: a message sent then is not after the frame's paint.
+		let inFrame = false;
+		const frame = () => {
+			window.__frames++;
+			inFrame = true;
+			setTimeout(() => { inFrame = false; }, 0);
+			requestAnimationFrame(frame);
+		};
+		requestAnimationFrame(frame);
+		window.__contentfulAt = Infinity;
+		const valuesAtContentfulPaint = ${JSON.stringify(options.valuesAtContentfulPaint ?? null)};
+		new PerformanceObserver((list) => {
+			if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+			window.__contentfulAt = Math.min(window.__contentfulAt, window.__frames);
+			if (valuesAtContentfulPaint === null) return;
+			window.__changedAt = window.__frames;
+			window.piHost.safeAreas = valuesAtContentfulPaint;
+			dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", safeAreas: valuesAtContentfulPaint } }));
+		}).observe({ type: "paint", buffered: true });
+		let controlsAt = -1;
 		let pointsAtRoot = Infinity;
 		let reportedSinceRoot = false;
 		const sample = Document.prototype.elementFromPoint;
-		Document.prototype.elementFromPoint = function (...args) { window.__points++; return sample.apply(this, args); };
+		let sampledAt;
+		Document.prototype.elementFromPoint = function (...args) { window.__points++; sampledAt = { frames: window.__frames, inFrame }; return sample.apply(this, args); };
 		const record = (message) => {
 			window.__sent.push(JSON.parse(JSON.stringify(message)));
+			const before = window.__sent.at(-2);
 			if (message.kind === "controls" && pointsAtRoot !== Infinity) reportedSinceRoot = true;
-			if (message.kind === "rendered") window.__rendered.push({ rooted: document.getElementById("root").firstElementChild !== null, painted, sampled: window.__points > pointsAtRoot, reported: reportedSinceRoot });
+			if (message.kind === "controls") controlsAt = window.__frames;
+			if (message.kind === "ready") window.__ready.push({ contentful: window.__frames > window.__contentfulAt, afterFrame: !inFrame, controlsFirst: before?.kind === "controls" && controlsAt === window.__frames && sampledAt?.frames === window.__frames && sampledAt?.inFrame === false, sampled: window.__points > pointsAtRoot, reported: reportedSinceRoot, frames: window.__frames });
 		};
 		if (${options.webview2 === true}) (window.chrome ??= {}).webview = { postMessage: record };
 		else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
@@ -103,9 +136,8 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 			if (document.getElementById("root")?.firstElementChild == null) return;
 			window.__atFirstRender = document.documentElement.style.getPropertyValue("--safe-area-inset-top");
 			pointsAtRoot = window.__points;
-			// A task queued from the next animation frame runs after that frame's paint.
-			requestAnimationFrame(() => setTimeout(() => { painted = true; }, 0));
 			observer.disconnect();
+			if (${options.restoredAtRoot === true}) dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
 		}).observe(document, { subtree: true, childList: true });
 	})()`;
 }
@@ -194,9 +226,34 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			`(() => { const o = navigator.windowControlsOverlay; const r = o.getTitlebarAreaRect(); return { emulated: o.emulated === true, visible: o.visible, rect: { x: r.x, y: r.y, width: r.width, height: r.height } }; })()`,
 		);
 
-	/** Waits until the page sent `rendered` `count` times. */
-	const rendered = (count = 1) =>
-		browser.wait(`window.__sent.filter((message) => message.kind === "rendered").length === ${count}`);
+	/** Waits until the page sent `ready` `count` times. */
+	const ready = (count = 1) =>
+		browser.wait(`window.__sent.filter((message) => message.kind === "ready").length === ${count}`);
+
+	/** What the stand-in recorded at each `ready`. */
+	const readies = () =>
+		browser.evaluate<
+			{
+				contentful: boolean;
+				afterFrame: boolean;
+				controlsFirst: boolean;
+				sampled: boolean;
+				reported: boolean;
+				frames: number;
+			}[]
+		>("window.__ready");
+
+	/** What a `ready` must be: after a frame begun since the first contentful paint, in a task, its controls just before. */
+	const READY = { contentful: true, afterFrame: true, controlsFirst: true, sampled: true, reported: true };
+
+	/** Waits until `count` more frames began. */
+	const frames = async (count: number) => {
+		const now = await browser.evaluate<number>("window.__frames");
+		await browser.wait(`window.__frames >= ${now + count}`);
+	};
+
+	/** Sends the app's values `value` as a change, noting the frame it came in (`__changedAt`). */
+	const changeNoted = (value: SafeAreas) => browser.evaluate(`window.__changedAt = window.__frames; ${change(value)}`);
 
 	/** Waits until the controls sent last satisfy `holds` (a page expression over `controls`). */
 	const controls = (holds: string) =>
@@ -237,7 +294,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			it(`are applied before the first render, each property from its own value, at the ${size}'s size, light and dark`, async () => {
 				const first: SafeAreas = { ...areas(viewport.width), insets: { top: 52, right: 4, bottom: 6, left: 2 } };
 				await open(first, viewport);
-				await rendered();
+				await ready();
 				assert.equal(await browser.evaluate("window.__atFirstRender"), "52px");
 				assert.deepEqual(await set(), expected(first));
 				assert.deepEqual(await overlay(), { emulated: true, visible: true, rect: first.titlebarArea });
@@ -249,59 +306,113 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			});
 		}
 
-		it("come after hello and are followed, once the page rendered and that frame was painted, by its controls, then rendered", async () => {
+		it("come after hello and are followed, once the first contentful paint was reported and the next frame began, by its controls, then ready", async () => {
 			await open(areas(DESKTOP.width));
-			await rendered();
+			await ready();
 			// The bridge said hello first, before anything else.
 			assert.deepEqual((await sent())[0], { kind: "hello", version: VERSION });
-			assert.deepEqual(await browser.evaluate("window.__rendered"), [
-				{ rooted: true, painted: true, sampled: true, reported: true },
-			]);
+			assert.deepEqual(
+				(await readies()).map(({ frames: _, ...at }) => at),
+				[READY],
+			);
 		});
 	});
 
 	describe("in WebView2 (the Windows app)", () => {
-		it("sends its controls, then rendered, through chrome.webview", async () => {
+		it("sends its controls, then ready, through chrome.webview", async () => {
 			await open(areas(DESKTOP.width), DESKTOP, { webview2: true });
-			await rendered();
+			await ready();
 			await sent();
-			assert.deepEqual(await browser.evaluate("window.__rendered"), [
-				{ rooted: true, painted: true, sampled: true, reported: true },
-			]);
+			assert.deepEqual(
+				(await readies()).map(({ frames: _, ...at }) => at),
+				[READY],
+			);
 		});
 	});
 
 	describe("a page restored from the back-forward cache", () => {
-		it("says hello and rendered again once the app's current values came, its controls reported between, changed or not", async () => {
+		it("says hello and ready again once the app's current values came and two frames began, its controls reported between, changed or not", async () => {
 			await open(areas(DESKTOP.width));
-			await rendered();
+			await ready();
 			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }))`);
 			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`);
 			// Nothing before the app's values: a page sampled with the values it was left with would report old controls.
 			await settled();
-			assert.equal((await sent()).filter((m) => m.kind === "rendered").length, 1);
+			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 1);
 			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 1);
 			const before = (await sent()).length;
 			// The same values as before: the controls are the same, and the app (which had another page's) gets them.
-			await browser.evaluate(change(areas(DESKTOP.width)));
-			await rendered(2);
+			await changeNoted(areas(DESKTOP.width));
+			await ready(2);
 			assert.deepEqual(
 				(await sent()).slice(before).map((m) => m.kind),
-				["hello", "controls", "rendered"],
+				["hello", "controls", "ready"],
 			);
+			// The frame with the values painted, then the next one begun.
+			const changedAt = await browser.evaluate<number>("window.__changedAt");
+			assert.ok((await readies())[1]!.frames - changedAt >= 2);
 			// The next change is an ordinary one.
 			await browser.evaluate(
 				change({ ...areas(DESKTOP.width), titlebarArea: { x: 80, y: 0, width: 200, height: 52 } }),
 			);
 			await settled();
-			assert.equal((await sent()).filter((m) => m.kind === "rendered").length, 2);
+			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 2);
+		});
+
+		it("restored during the first wait, says ready once, two frames after the app's values", async () => {
+			// The values come later than the first wait's end, and while it still runs.
+			for (const late of [true, false]) {
+				const values = areas(DESKTOP.width);
+				await open(
+					values,
+					DESKTOP,
+					late ? { restoredAtRoot: true } : { restoredAtRoot: true, valuesAtContentfulPaint: values },
+				);
+				if (late) {
+					// Past the first contentful paint and the frame after it: the first wait ended, and said nothing.
+					await browser.wait("window.__frames > window.__contentfulAt + 3");
+					assert.equal((await sent()).filter((m) => m.kind === "ready").length, 0);
+					await changeNoted(values);
+				}
+				await ready(1);
+				const changedAt = await browser.evaluate<number>("window.__changedAt");
+				assert.ok((await readies())[0]!.frames - changedAt >= 2, `values late: ${late}`);
+				await frames(4);
+				assert.equal((await sent()).filter((m) => m.kind === "ready").length, 1, `values late: ${late}`);
+			}
+		});
+
+		it("restored again before its ready, says ready only for the second restore, two frames after its values", async () => {
+			await open(areas(DESKTOP.width));
+			await ready();
+			// The second restore and its values in the frame after the first one's values: both waits overlap.
+			const values = JSON.stringify(areas(DESKTOP.width));
+			await browser.evaluate(`(() => {
+				const restore = (noted) => {
+					dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+					if (noted) window.__changedAt = window.__frames;
+					window.piHost.safeAreas = ${values};
+					dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", safeAreas: ${values} } }));
+				};
+				restore(false);
+				requestAnimationFrame(() => restore(true));
+			})()`);
+			await ready(2);
+			const changedAt = await browser.evaluate<number>("window.__changedAt");
+			assert.ok((await readies())[1]!.frames - changedAt >= 2);
+			assert.deepEqual(
+				(await readies()).map(({ frames: _, ...at }) => at),
+				[READY, READY],
+			);
+			await frames(4);
+			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 2);
 		});
 	});
 
 	describe("a change", () => {
 		it("updates the properties and the overlay, which fires one geometrychange; the same values change nothing", async () => {
 			await open(areas(DESKTOP.width));
-			await rendered();
+			await ready();
 			await browser.evaluate(
 				"window.__changes = []; navigator.windowControlsOverlay.addEventListener('geometrychange', (event) => window.__changes.push([event.titlebarAreaRect.y, event.visible]))",
 			);
@@ -327,7 +438,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	describe("malformed values", () => {
 		it("are ignored and reported, the first and a change, and the values before them kept", async () => {
 			await open({ ...areas(DESKTOP.width), version: 2 });
-			await rendered();
+			await ready();
 			assert.deepEqual(await set(), expected(undefined));
 			assert.equal(await listeners("pi-host"), 1);
 			const good = areas(DESKTOP.width, 40);
@@ -343,10 +454,10 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("an overlay the page does not let be replaced", () => {
-		it("is reported, and the properties, the controls and rendered still come", async () => {
+		it("is reported, and the properties, the controls and ready still come", async () => {
 			const first = areas(DESKTOP.width);
 			await open(first, DESKTOP, { frozenOverlay: true });
-			await rendered();
+			await ready();
 			assert.deepEqual(await set(), expected(first));
 			await controls("controls.length > 0");
 			assert.equal(
@@ -637,7 +748,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	describe("an apply of the plugin", () => {
 		it("takes over the current values, the overlay and its listeners, with this code's methods and one bridge", async () => {
 			await open(areas(DESKTOP.width));
-			await rendered();
+			await ready();
 			await browser.evaluate(
 				"window.__overlay = navigator.windowControlsOverlay; window.__method = Object.getOwnPropertyDescriptor(window.__overlay, 'getTitlebarAreaRect').value; window.__changes = 0; window.__overlay.addEventListener('geometrychange', () => window.__changes++)",
 			);
@@ -666,7 +777,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
 			await t.apply(context);
 			await browser.wait("window.__applied === true");
-			await rendered(2);
+			await ready(2);
 			// The new code says hello again: the app learns the bridge's version of the code now running.
 			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 2);
 			assert.deepEqual(await set(), expected(current));

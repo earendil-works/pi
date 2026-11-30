@@ -1,8 +1,8 @@
 // The bridge's wire format (`bridge.ts`), both ways. The safe areas: as the macOS app sends them they pass; another
 // version, a negative or unbounded length, a field of the wrong type, an unknown field, a field missing, an empty region
-// id, too many regions, `null` and a message of another kind are refused. The page's messages: `rendered` and up to
-// `hello` in the bridge's version, `rendered` and up to `MAX_CONTROLS` controls pass; another version, more controls, a
-// malformed rectangle and another kind are refused.
+// id, too many regions, `null` and a message of another kind are refused. The page's messages: `hello` in the bridge's
+// version, `ready` and up to `MAX_CONTROLS` controls pass; another version, more controls, a malformed rectangle and
+// another kind are refused.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -47,9 +47,9 @@ describe("the safe areas the app sends", () => {
 });
 
 describe("the page's messages", () => {
-	it("pass as hello in the bridge's version, rendered, and up to MAX_CONTROLS controls", () => {
+	it("pass as hello in the bridge's version, ready, and up to MAX_CONTROLS controls", () => {
 		assert.equal(checkValue(PageMessage, { kind: "hello", version: VERSION }), undefined);
-		assert.equal(checkValue(PageMessage, { kind: "rendered" }), undefined);
+		assert.equal(checkValue(PageMessage, { kind: "ready" }), undefined);
 		const most = Array.from({ length: MAX_CONTROLS }, () => RECT);
 		assert.equal(checkValue(PageMessage, { kind: "controls", controls: most }), undefined);
 	});

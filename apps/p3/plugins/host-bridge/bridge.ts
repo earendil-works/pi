@@ -1,8 +1,8 @@
 // The host bridge's wire format: what the app that shows the page (the macOS app, the Windows app) gives the page, and
-// what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas one way, the first
-// render, the page's controls in the top bar and its `hello` the other. The full bridge is ERNDL-1106; the apps
-// implement these shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the
-// Windows app: `apps/p3-windows/Pi.Core/HostBridge.cs`).
+// what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas one way; the page's
+// `hello`, its controls in the top bar and `ready` the other. The full bridge is ERNDL-1106; the apps implement these
+// shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app:
+// `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
 // - First values: the app defines `window.piHost = { safeAreas }` before any page script runs (one line of data), so
 //   the page applies them before its first render.
@@ -11,8 +11,10 @@
 //   current value from `window.piHost`.
 // - Every new document gets the current values: a load or a reload through the first values (the app keeps what it
 //   injects current with every change), and one restored from the back-forward cache through a change, sent again when
-//   it commits, after its `pageshow`; such a page says `hello` and reports its controls and `rendered` only once that
+//   it commits, after its `pageshow`; such a page says `hello` and reports its controls and `ready` only once that
 //   came.
+// - `ready`: the page's first frame with content is on screen, and the app may uncover it (no flash; it never uncovers
+//   after a timer). The page decides it from events only (`page-bridge.ts`, ERNDL-1202).
 // - Only the Pi's page: the app defines `window.piHost` in the top-level document on the Pi's origin only (frames inside
 //   the page get none) and takes messages only from there.
 // - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
@@ -78,12 +80,13 @@ export const MAX_CONTROLS = 200;
 
 /**
  * The page's message to the app: the bridge started in this document, in its version (first, before anything else);
- * the first render is done (the app shows the page from then on; again after a reload of the page or of this plugin);
- * or the rectangles of its controls in the titlebar area (the app drags the window from the rest of it).
+ * `ready`, its first frame with content is on screen (the app shows the page from then on; again after a reload of the
+ * page or of this plugin); or the rectangles of its controls in the titlebar area (the app drags the window from the
+ * rest of it).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION) }),
-	obj({ kind: lit("rendered") }),
+	obj({ kind: lit("ready") }),
 	obj({ kind: lit("controls"), controls: arr(Rect, { max: MAX_CONTROLS }) }),
 ]);
 
