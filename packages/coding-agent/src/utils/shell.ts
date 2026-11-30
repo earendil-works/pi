@@ -253,6 +253,8 @@ export function sanitizeBinaryOutput(str: string): string {
 
 /** A spawned command whose processes, including ones it started in the background, can be killed as one unit. */
 export interface ProcessTree {
+	/** How `kill()` reaches the processes: a Windows job object, `taskkill /T` on Windows, or a Unix process group. */
+	readonly kind: "job" | "taskkill" | "group";
 	readonly child: ChildProcess;
 	/** Kill the command and every process it started; also works after the command itself exited. */
 	kill(): void;
@@ -274,6 +276,7 @@ export function spawnProcessTree(command: string, args: string[], options: Spawn
 		const jobName = `pi-${process.pid}-${randomUUID()}`;
 		const child = spawn(helper, ["run", jobName, command, ...args], options);
 		return {
+			kind: "job",
 			child,
 			kill: () => {
 				// taskkill /T on pi-job reaches the command while pi-job runs, also when pi-job could not put it in
@@ -286,11 +289,12 @@ export function spawnProcessTree(command: string, args: string[], options: Spawn
 	}
 	if (process.platform === "win32") {
 		const child = spawn(command, args, options);
-		return { child, kill: () => killRunningProcessTree(child) };
+		return { kind: "taskkill", child, kill: () => killRunningProcessTree(child) };
 	}
 	// The process group outlives its leader: killing it after the shell exited still reaches background processes.
 	const child = spawn(command, args, { ...options, detached: true });
 	return {
+		kind: "group",
 		child,
 		kill: () => {
 			if (child.pid) killProcessTree(child.pid);
@@ -303,7 +307,11 @@ export function spawnProcessTree(command: string, args: string[], options: Spawn
  * may name an unrelated process, whose tree taskkill would kill.
  */
 function killRunningProcessTree(child: ChildProcess): void {
-	if (child.pid && child.exitCode === null && child.signalCode === null) killProcessTree(child.pid);
+	if (isRunning(child)) killProcessTree(child.pid);
+}
+
+function isRunning(child: ChildProcess): child is ChildProcess & { pid: number } {
+	return child.pid !== undefined && child.exitCode === null && child.signalCode === null;
 }
 
 let windowsJobHelper: string | null | undefined;
@@ -341,11 +349,19 @@ export function untrackProcessTree(tree: ProcessTree): void {
 	trackedProcessTrees.delete(tree);
 }
 
+/** Kill every tracked process tree. On Windows this blocks until taskkill finishes for trees without a job. */
 export function killTrackedProcessTrees(): void {
+	const taskkillPids: string[] = [];
 	for (const tree of trackedProcessTrees) {
-		tree.kill();
+		if (tree.kind !== "taskkill") tree.kill();
+		else if (isRunning(tree.child)) taskkillPids.push("/PID", String(tree.child.pid));
 	}
 	trackedProcessTrees.clear();
+	if (taskkillPids.length === 0) return;
+	// Callers exit right after this. Exiting kills the shell (libuv's job object), and taskkill /T then no longer
+	// finds the shell's descendants, so wait for taskkill. windowsHide gives it its own console, so a console close
+	// (SIGHUP) does not end it too. Job trees need no wait: pi-job's job kills its processes when its last handle closes.
+	spawnSync(getTaskkillPath(), ["/F", "/T", ...taskkillPids], { stdio: "ignore", timeout: 2000, windowsHide: true });
 }
 
 /** Start a cleanup command that outlives pi (detached) and whose failure is ignored. */
