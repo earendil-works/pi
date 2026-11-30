@@ -1,12 +1,12 @@
 # The p4 tutorial
 
-Building plugins and apps on p4's target API ([`../target-api.md`](../target-api.md), decisions 1 to 174 in
+Building plugins and apps on p4's target API ([`../target-api.md`](../target-api.md), decisions 1 to 175 in
 [`../things-decisions.md`](../things-decisions.md)), one running story: Anna's family Pi and her coding app. It
 teaches the API the rework builds; it is not released yet. Each chapter builds on the ones before it.
 
-Rendered with diagrams and mocks: [p3 tutorial: building plugins and apps on the target API (Radius
+Rendered with diagrams and mocks: [p4 tutorial: building plugins and apps on the target API, v3.5 (Radius
 artifact)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29), visible to the Earendil organization;
-rendered before the move to p4, so it still says p3 (the Markdown here is the source).
+rendered from these chapters (its title on Radius still says p3; the Markdown here is the source).
 
 The tutorial must stay true to what is built: a change to the target API updates the chapters that show it in the same
 change (`apps/p4/docs/README.md`, "Rules for this folder").

@@ -33,7 +33,7 @@ needs while building. p3's history (its decisions, slice briefs and older design
 6. `names.md`: one name per thing; use these words in code, contracts and text.
 
 Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
-`things-decisions.md` (the decisions behind it, items 1 to 174, newest last) and `tutorial/` (the target API taught
+`things-decisions.md` (the decisions behind it, items 1 to 175, newest last) and `tutorial/` (the target API taught
 chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`.
 
 For depth, only when a guide sends you there: Chord's design (`packages/chord/docs/design.md`; §3 hosts and links, §6
@@ -68,11 +68,12 @@ in the last column are under `apps/p3/plugins/` until p4's plugins exist.
 ## Reference artifacts
 
 Radius artifacts, visible to the Earendil organization. Background reading; the Markdown in this folder is the source
-and wins where they differ (the rendered target API and tutorial predate the move to p4 and still say p3).
+and wins where they differ. The rendered target API and tutorial are v3.5, built from this folder;
+Radius still titles both with p3, their names from before the move to p4.
 
-- [Writing p3 plugins and apps: the target API (v3.4)](https://radius.earendil.com/artifact/01m8fdr05geprsqnmj00jp3azz),
+- [Writing p4 plugins and apps: the target API (v3.5)](https://radius.earendil.com/artifact/01m8fdr05geprsqnmj00jp3azz),
   the HTML version of `target-api.md`.
-- [p3 tutorial: building plugins and apps on the target API](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29),
+- [p4 tutorial: building plugins and apps on the target API (v3.5)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29),
   the rendered `tutorial/` (diagrams and mocks).
 - [p3: how to work](https://radius.earendil.com/artifact/01m8e87dp4ex0t0pdt3gptzfvh), Mario: the working process as
   a deck (as a video: https://mariozechner.at/uploads/p3-how-to-work.mp4); the text version is `process.md`.
