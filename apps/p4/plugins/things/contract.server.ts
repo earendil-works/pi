@@ -329,7 +329,10 @@ export function abortWhen<T>(
 	context: Context,
 ): void {
 	const end = () => controller.abort();
-	void until(source, lost, context).then(end, end);
+	// `until` rejects when the watch ends (abort: what let the caller in is gone) or `context` ends (leave it be).
+	void until(source, lost, context).then(end, () => {
+		if (context.abortSignal?.aborted !== true) end();
+	});
 }
 
 /**
