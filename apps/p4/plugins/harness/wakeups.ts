@@ -25,12 +25,11 @@ export class Wakeups {
 		this.#resume = resume;
 	}
 
-	/** Durable's `onWake`: publishes it (a changed deadline as a new revision) and arms the deadline's timer. */
+	/** Durable's `onWake`: publishes it (a changed deadline as a new publication) and arms the deadline's timer. */
 	woken = (wake: Wake): void => {
 		this.#active.set(wake.active);
-		const { revision, at } = this.#deadline.value;
-		if (wake.at === at) return;
-		this.#deadline.set({ revision: revision + 1, at: wake.at });
+		if (wake.at === this.#deadline.value.at) return;
+		this.#deadline.set({ at: wake.at });
 		this.#arm();
 	};
 

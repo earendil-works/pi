@@ -1,6 +1,6 @@
 // The session object the parts get (`session.ts`, target §6): the holding's things of a kind, `hold` once per contract
-// (its identity: name, version, fingerprint) and params for the harness's life, shared by every part, released and let
-// go of when the harness closes.
+// (its declaration, placement included) and params for the harness's life, shared by every part, released and let go
+// of when the harness closes.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -13,6 +13,9 @@ import {
 	local,
 	obj,
 	type P4Principal,
+	remote,
+	Server,
+	Session,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
@@ -75,6 +78,24 @@ describe("the session object", () => {
 		})();
 		release();
 		assert.ok(await collected(refs));
+	});
+
+	it("holds two declarations placed apart under one name, version and fingerprint apart", async () => {
+		const runtime = await worker();
+		const fields = { version: 1, params: {}, state: {} };
+		const AtServer = remote("test.placed", { ...fields, hostAddress: () => Server() });
+		const Elsewhere = remote("test.placed", { ...fields, hostAddress: () => Session({ id: "other" }) });
+		assert.equal(AtServer.fingerprint, Elsewhere.fingerprint);
+		const { session, release } = openSession(
+			runtime,
+			() => undefined,
+			async () => undefined,
+			context,
+		);
+		const here = session.hold(AtServer, {}, context);
+		assert.notEqual(session.hold(Elsewhere, {}, context), here);
+		assert.equal(session.hold(AtServer, {}, context), here);
+		release();
 	});
 
 	it("answers the holding's things of a kind, none for a kind it doesn't hold", async () => {

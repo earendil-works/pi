@@ -71,10 +71,11 @@ export const SessionSettings = defineRegistry<SessionSettings | undefined, Sessi
 );
 
 /**
- * One publication of the earliest sleep's deadline: `revision` counts the changes of `at` (a clear included) since the
- * harness opened, so an acknowledgement names this publication, never an equal value published before or after it.
+ * One publication of the earliest sleep's deadline: each change of `at` (a clear included) is a new object, and an
+ * acknowledgement names that object, never an equal value published before or after it, nor another harness's (a
+ * reload's).
  */
-export type Deadline = { readonly revision: number; readonly at: number | undefined };
+export type Deadline = { readonly at: number | undefined };
 
 /** The session's open harness, for the transcript and the reporter. */
 export type OpenHarness = {
@@ -83,9 +84,10 @@ export type OpenHarness = {
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each publication's `at`. */
 	readonly deadline: NativeWatchable<Deadline>;
 	/**
-	 * The server applied the report carrying publication `deadline` (as the reporter read it from `deadline`): while it
-	 * is the current one, the worker may stop when idle. Any later publication with a deadline keeps it busy until that
-	 * one is acknowledged, so an idle stop never strands a sleep.
+	 * The server applied the report carrying publication `deadline` (the object the reporter read from this harness's
+	 * `deadline`): counted only while it is this harness's current publication, so the worker may stop when idle. A
+	 * reply for an older publication, or for another harness's, counts for nothing; any later publication with a deadline
+	 * keeps the worker busy until that one is acknowledged, so an idle stop never strands a sleep.
 	 */
 	acknowledged(deadline: Deadline): void;
 	/**

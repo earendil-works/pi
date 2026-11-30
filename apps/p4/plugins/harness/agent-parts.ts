@@ -26,6 +26,7 @@ import {
 	type ThingProvider,
 } from "@earendil-works/p4/v1/worker";
 import { Installs } from "./installs.ts";
+import { bounded } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
 export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
@@ -90,6 +91,8 @@ export class AgentParts {
 	/** Whether an apply runs (a refresh asked during it is taken by its next round). */
 	#applying = false;
 	#closed = false;
+	/** Counts what readiness must wait for anew: each new set of gives, each effect started. */
+	#generation = 0;
 	/** Each kind's effect, by kind name. */
 	readonly #running = new Map<string, Effect>();
 	/** Gives whose effect starts once their extension is installed. */
@@ -131,9 +134,21 @@ export class AgentParts {
 		return this.#models;
 	}
 
-	/** The environment at `location`: the first kind's that gives one there; `undefined`: none does. */
+	/**
+	 * Counts each new set of gives and each effect started: a wait that read it before and finds it changed after has
+	 * more to wait for (`ready`, the harness's barrier).
+	 */
+	get generation(): number {
+		return this.#generation;
+	}
+
+	/**
+	 * The environment at `location`: the first installed kind's that gives one there (a kind left out, refused or
+	 * losing its name, gives none, as it gives no providers); `undefined`: none does.
+	 */
 	async env(location: HarnessLocation, context: Context): Promise<ExecutionEnv | undefined> {
 		for (const [kind, { result }] of this.#given) {
+			if (this.#installs.installed("kind", kind) === undefined) continue;
 			try {
 				const env = await result.env?.(location, context);
 				if (env !== undefined) return env;
@@ -176,16 +191,17 @@ export class AgentParts {
 
 	/**
 	 * Resolves once every kind's contribution is complete (`ready`: a login's models) and every effect under way ran,
-	 * for what the parts were given last when it resolves (a give during the wait is waited for too). A part whose
-	 * `ready` fails is reported and counts as ready; rejects when `context` is cancelled.
+	 * for what the parts were given last when it resolves (a give or an effect started during the wait is waited for
+	 * too). A part whose `ready` fails is reported and counts as ready; rejects when `context` is cancelled, keeping
+	 * nothing of the caller in the effects and `ready`s it waited on (`bounded`).
 	 */
 	async ready(context: Context): Promise<void> {
 		for (;;) {
-			const given = this.#given;
-			const waits = [...given].map(([kind, { result }]) => this.#ready(kind, result, context));
-			for (const effect of this.#running.values()) if (!effect.ran) waits.push(effect.done);
+			const generation = this.#generation;
+			const waits = [...this.#given].map(([kind, { result }]) => this.#ready(kind, result, context));
+			for (const effect of this.#running.values()) if (!effect.ran) waits.push(bounded(effect.done, context));
 			await Promise.all(waits);
-			if (this.#given === given) return;
+			if (this.#generation === generation) return;
 		}
 	}
 
@@ -194,11 +210,16 @@ export class AgentParts {
 		return this.#logins.get(thing);
 	}
 
-	/** Ends what the parts follow (`again`) and their effects: the harness these parts were given to closed. */
+	/**
+	 * Ends what the parts follow (`again`) and their effects: the harness these parts were given to closed. An effect
+	 * leaves `#running` before it is cancelled, so one that returns after its abort installs nothing.
+	 */
 	close(): void {
 		this.#closed = true;
 		for (const [kind, given] of this.#given) this.#stop(kind, given);
-		for (const effect of this.#running.values()) effect.cancel();
+		const running = [...this.#running.values()];
+		this.#running.clear();
+		for (const effect of running) effect.cancel();
 	}
 
 	/** Applies until the parts were given what they are to be given and no kind asks again. */
@@ -235,19 +256,16 @@ export class AgentParts {
 			this.#starting.delete(given);
 			if (next.has(kind)) continue;
 			changes.set(kind, undefined);
-			this.#running.get(kind)?.cancel();
-			this.#running.delete(kind);
+			this.#end(kind);
 		}
 		for (const [kind, given] of next) {
 			if (before.get(kind) === given) continue;
 			changes.set(kind, given.extension);
 			// An effect of the kind's earlier part function (a reload) ends; the new part's runs once installed.
-			const effect = this.#running.get(kind);
-			if (effect !== undefined && effect.part !== given.part) {
-				effect.cancel();
-				this.#running.delete(kind);
-			}
+			if (this.#running.get(kind)?.part !== given.part) this.#end(kind);
 		}
+		// Every new give and every departure is in `changes`: the gives changed exactly when it has an entry.
+		if (changes.size > 0) this.#generation++;
 		this.#given = next;
 		this.#installs.change("kind", changes);
 		this.#installed();
@@ -301,9 +319,14 @@ export class AgentParts {
 		if (!sameComposition(this.#providers, composed)) this.#compose(composed);
 	}
 
-	/** Runs `kind`'s effect `run` of `part`; once it ran, the kind's live give from `part` gets every task. */
+	/**
+	 * Runs `kind`'s effect `run` of `part`; once it ran, the kind's live give from `part` gets every task. Only the
+	 * effect `#running` holds for its kind acts on its outcome: one ended (its kind gone, its part replaced, the harness
+	 * closed) installs nothing, also when it returns after its abort.
+	 */
 	#run(kind: string, part: ThingHarness["part"], run: NonNullable<HarnessPart["effect"]>): void {
-		this.#running.get(kind)?.cancel();
+		this.#end(kind);
+		this.#generation++;
 		const { context, cancel } = withCancel(this.#context);
 		const effect: Effect = {
 			part,
@@ -333,6 +356,13 @@ export class AgentParts {
 		this.#running.set(kind, effect);
 	}
 
+	/** Ends `kind`'s effect, if one runs: it leaves `#running` first, so its late outcome changes nothing. */
+	#end(kind: string): void {
+		const effect = this.#running.get(kind);
+		this.#running.delete(kind);
+		effect?.cancel();
+	}
+
 	/** Gives `kind` again (its part asked: `again`), if `given` is still what it gives. */
 	#refresh(kind: string, given: Given): void {
 		if (this.#closed) return;
@@ -342,8 +372,10 @@ export class AgentParts {
 
 	/** Waits for `kind`'s `ready`; a failure other than `context`'s cancellation is reported and counts as ready. */
 	async #ready(kind: string, result: HarnessPart, context: Context): Promise<void> {
+		if (result.ready === undefined) return;
 		try {
-			await result.ready?.(context);
+			// A part's `ready` may ignore `context`: the caller leaves it at its cancellation all the same.
+			await bounded(result.ready(context), context);
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;
 			this.#report(kind, "ready", error);
@@ -423,10 +455,26 @@ function sectionsOf(prompt: HarnessPart["prompt"]): readonly PromptSection[] | u
 	return prompt === undefined || isList(prompt) ? prompt : [prompt];
 }
 
-/** Whether two prompts give the same sections, without making a list of a single one. */
+/**
+ * Whether two prompts give the same sections in the same order, without making a list of a single one: a section and
+ * a list of that one section are the same, as are no prompt and an empty list.
+ */
 function samePrompt(a: HarnessPart["prompt"], b: HarnessPart["prompt"]): boolean {
-	if (a === undefined || b === undefined || !isList(a) || !isList(b)) return a === b;
-	return sameList(a, b);
+	const count = sectionCount(a);
+	if (count !== sectionCount(b)) return false;
+	// A count above 0 only for a prompt given.
+	for (let i = 0; i < count; i++) if (sectionAt(a!, i) !== sectionAt(b!, i)) return false;
+	return true;
+}
+
+/** How many sections a prompt gives. */
+function sectionCount(prompt: HarnessPart["prompt"]): number {
+	return prompt === undefined ? 0 : isList(prompt) ? prompt.length : 1;
+}
+
+/** A prompt's section `i` (a single section is its section 0). */
+function sectionAt(prompt: NonNullable<HarnessPart["prompt"]>, i: number): PromptSection | undefined {
+	return isList(prompt) ? prompt[i] : prompt;
 }
 
 /** Whether a prompt is a list of sections (`Array.isArray` narrows a readonly array to `any[]`). */

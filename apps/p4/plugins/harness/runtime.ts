@@ -16,7 +16,6 @@ import {
 	reportError,
 	type StoreSelf,
 	until,
-	untilAborted,
 	type Writable,
 	withAbortSignal,
 	withCancel,
@@ -47,6 +46,7 @@ import { AgentParts, type Parts, type Plugins } from "./agent-parts.ts";
 import { effectsOf } from "./effects.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
+import { bounded } from "./waits.ts";
 import { Wakeups } from "./wakeups.ts";
 
 /**
@@ -55,6 +55,9 @@ import { Wakeups } from "./wakeups.ts";
  * holding or a login that never gets ready must not stop the agent. A liveness bound, not a limit on data.
  */
 export const READY_MS = 10_000;
+
+/** What a withdrawn holding leaves the session object: no things (the same map each time). */
+const NO_THINGS: Holding["things"] = new Map();
 
 /** The owner name of Durable's tables and documents in the session's store. */
 const STORAGE_OWNER = "harness";
@@ -79,14 +82,13 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const run = self.registry(HarnessSettings);
 	const models = self.writable<Models>(createModels());
 	const active = self.writable(false);
-	const deadline = self.writable<Deadline>({ revision: 0, at: undefined });
-	/** The revision of the last deadline publication the server acknowledged. */
-	const acknowledged = self.writable<number | undefined>(undefined);
+	const deadline = self.writable<Deadline>({ at: undefined });
+	/** The last deadline publication the server acknowledged while it was the current one. */
+	const acknowledged = self.writable<Deadline | undefined>(undefined);
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
-	/**
-	 * What was applied last: the holding's value and the parts table (the holding's last value kept for the session).
-	 */
+	/** What was applied last: the holding's value and the parts table. */
 	let applied: { readonly holding: Holding | null | undefined; readonly parts: Parts } | undefined;
+	/** What the session object answers: the holding last applied; withdrawn, its workspace only (no things kept). */
 	let held: Holding | undefined;
 	const opened = self.open(
 		(opening) =>
@@ -106,8 +108,10 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		if (current()) return;
 		const now = holding.value;
 		applied = { holding: now, parts: parts.value };
-		if (now === null) opened.value.parts.withdraw();
-		else if (now !== undefined) {
+		if (now === null) {
+			if (held !== undefined) held = { workspace: held.workspace, things: NO_THINGS };
+			opened.value.parts.withdraw();
+		} else if (now !== undefined) {
 			held = now;
 			opened.value.parts.apply(now, parts.value);
 		}
@@ -115,8 +119,11 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	/**
 	 * Waits, all of it within `READY_MS`, until the holding's first value and the session's settings are known (when a
 	 * plugin gives them), the current inputs are applied, the parts are ready with their effects run, and the settings
-	 * followed; an input that changes meanwhile is waited for too. Past the bound, or on a failure, it goes on, reported;
-	 * the caller's own cancellation stays one.
+	 * followed; an input applied or an effect started meanwhile is waited for too (the parts' generation, read before
+	 * the waits and compared after the last). Past the bound, or on a failure, it goes on, reported; the caller's own
+	 * cancellation stays one and lets go of the caller at once (`bounded`). The settings drain is joined because stored
+	 * work starts at `resume()`: a conversation whose start model a drain configures (a stored start) must have it
+	 * committed before the scheduler runs its generation, or that generation fails without a model.
 	 */
 	const ready = async (context: Context): Promise<void> => {
 		const { context: bound, cancel } = withCancel(context);
@@ -133,13 +140,15 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 				bound,
 			);
 			const { parts: given, settings: following } = opened.value;
+			let generation: number;
 			do {
 				apply();
+				generation = given.generation;
 				waiting = "the parts";
-				await bounded(given.ready(bound), bound);
+				await given.ready(bound);
 				waiting = "the settings";
 				await bounded(following.follow(), bound);
-			} while (!current());
+			} while (!current() || given.generation !== generation);
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;
 			const why = bound.abortSignal?.aborted === true ? `not ready in ${READY_MS} ms` : "failed";
@@ -151,8 +160,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	self.contribute(
 		WorkerBusy,
-		self.derive([active, deadline, acknowledged], ([now, { revision, at }, acked]) =>
-			now || (at !== undefined && acked !== revision) ? 1 : 0,
+		self.derive([active, deadline, acknowledged], ([now, current, acked]) =>
+			now || (current.at !== undefined && acked !== current) ? 1 : 0,
 		),
 	);
 	self.on(holding, apply);
@@ -171,7 +180,11 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return opened.value.durable;
 		},
 		deadline,
-		acknowledged: ({ revision }) => acknowledged.set(revision),
+		// Only the current publication of this harness counts: a reply for an older one, or for another harness's (a
+		// reload's), never acknowledges the deadline published now.
+		acknowledged: (publication) => {
+			if (publication === deadline.value) acknowledged.set(publication);
+		},
 		submit: async (conversation, { text, requestId }, context) => {
 			await ready(context);
 			const { durable } = opened.value;
@@ -184,16 +197,6 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		},
 	};
 	self.contribute(SessionHarness, harness);
-}
-
-/** `wait`, or a rejection with `bound`'s reason once it is cancelled, whether or not `wait` listens to it. */
-async function bounded<T>(wait: Promise<T>, bound: Context): Promise<T> {
-	return await Promise.race([
-		wait,
-		untilAborted(bound).then(() => {
-			throw bound.abortSignal?.reason;
-		}),
-	]);
 }
 
 /** The registries and writables the harness opens with, read at each use. */

@@ -182,6 +182,23 @@ describe("the kinds' extensions", () => {
 		assert.equal(registry.snapshot().extension("a"), installed);
 	});
 
+	it("keeps the extension for an equivalent prompt: a section and a list of it, no prompt and an empty list", () => {
+		const parts = agentParts();
+		const section = { key: "hello", render: () => "" };
+		const prompts: HarnessPart["prompt"][] = [section, [section], section, undefined, [], undefined];
+		let i = 0;
+		const table = partsOf({ a: () => ({ prompt: prompts[i] }) });
+		parts.apply(holdingOf({ a: [held("0")] }), table);
+		const first = registry.snapshot().extension("a");
+		for (i = 1; i < 3; i++) parts.apply(holdingOf({ a: [held(String(i))] }), table);
+		assert.equal(registry.snapshot().extension("a"), first);
+		parts.apply(holdingOf({ a: [held("3")] }), table);
+		const none = registry.snapshot().extension("a");
+		assert.notEqual(none, first);
+		for (i = 4; i < 6; i++) parts.apply(holdingOf({ a: [held(String(i))] }), table);
+		assert.equal(registry.snapshot().extension("a"), none);
+	});
+
 	it("appends a kind registered later and uninstalls one whose part is gone", () => {
 		const parts = agentParts();
 		parts.apply(holdingOf({}), partsOf({ a: () => ({}), b: () => ({}) }));
@@ -409,6 +426,25 @@ describe("providers, environments, readiness", () => {
 		assert.ok(errors.some((line) => String(line).includes("env broke")));
 	});
 
+	it("gives no environment from a kind left out, as it gives no providers: a losing name, a refused install", async () => {
+		const env = (cwd: string) => async () => ({ cwd }) as never;
+		// Opus's repro E: the kind's name is an always-installed extension's.
+		const losing = agentParts({}, pluginsOf(defineExtension({ name: "test.machine" })));
+		losing.apply(holdingOf({}), partsOf({ "test.machine": () => ({ env: env("/losing") }) }));
+		assert.equal(await losing.env({ machine: "m", folder: "/w" }, context), undefined);
+		// Opus's repro F: Durable refuses the kind's extension (its task is an always-installed one's).
+		registry = createRegistry();
+		const refused = agentParts({}, pluginsOf(defineExtension({ name: "p", tasks: [task("test.t")] })));
+		refused.apply(holdingOf({}), partsOf({ k: () => ({ tasks: [task("test.t")], env: env("/refused") }) }));
+		assert.equal(registry.snapshot().extension("k"), undefined);
+		assert.equal(await refused.env({ machine: "m", folder: "/w" }, context), undefined);
+		// Astra's: a losing kind ahead of an installed one leaves the environment to the installed one.
+		registry = createRegistry();
+		const both = agentParts({}, pluginsOf(defineExtension({ name: "k" })));
+		both.apply(holdingOf({}), partsOf({ k: () => ({ env: env("/losing") }), ok: () => ({ env: env("/present") }) }));
+		assert.deepEqual(await both.env({ machine: "m", folder: "/w" }, context), { cwd: "/present" });
+	});
+
 	it("reports a part whose ready fails and still waits for the others; a cancelled context rejects", async () => {
 		const parts = agentParts();
 		const slow = Promise.withResolvers<void>();
@@ -460,6 +496,36 @@ describe("providers, environments, readiness", () => {
 		await settled();
 		assert.equal(done, false);
 		second.resolve();
+		await waiting;
+	});
+
+	it("waits for an effect started during the wait without a new give (a name an always-installed one released)", async () => {
+		const parts = agentParts({}, pluginsOf(defineExtension({ name: "k" })));
+		const effect = Promise.withResolvers<void>();
+		const ready = Promise.withResolvers<void>();
+		let ran = false;
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				k: () => ({
+					ready: () => ready.promise,
+					effect: () => {
+						ran = true;
+						return effect.promise;
+					},
+				}),
+			}),
+		);
+		let done = false;
+		const waiting = parts.ready(context).then(() => {
+			done = true;
+		});
+		parts.plugins(new Map());
+		assert.equal(ran, true);
+		ready.resolve();
+		await settled();
+		assert.equal(done, false);
+		effect.resolve();
 		await waiting;
 	});
 
@@ -710,6 +776,28 @@ describe("effects, once per kind and part", () => {
 		assert.equal(refused, 0);
 		assert.ok(errors.some((line) => String(line).includes("effect threw")));
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
+	});
+
+	it("installs nothing for an effect that returns after the harness closed", async () => {
+		const parts = agentParts();
+		let cancelled = false;
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				k: () => ({
+					tasks: [task("test.work")],
+					// Returns normally once aborted, as an effect that ignores its signal's reason would.
+					effect: async (_h, ctx) => {
+						await untilAborted(ctx);
+						cancelled = true;
+					},
+				}),
+			}),
+		);
+		assert.deepEqual(registry.snapshot().extension("k")?.tasks, []);
+		parts.close();
+		await settled();
+		assert.deepEqual({ cancelled, tasks: registry.snapshot().extension("k")?.tasks }, { cancelled: true, tasks: [] });
 	});
 
 	it("runs the effect again for a new part function (a reload), ending the old one's", async () => {

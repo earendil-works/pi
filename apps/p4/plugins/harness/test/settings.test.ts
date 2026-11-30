@@ -1,6 +1,7 @@
 // The session's settings applied to its conversations (`settings.ts`, target §9): a new top-level conversation starts on
 // the session's model, a subagent keeps its owner's copy; a conversation's own choice is followed when it changes; a
-// login whose provider isn't composed yet, or settings not known yet, leave the conversation pending until they are;
+// login whose provider isn't composed yet, or settings not known yet, leave the conversation pending until they are,
+// with the model chosen at its creation, and its own choice supersedes that; one drain at a time, losing no follow;
 // a conversation works at its own location, else its owner's, else the session's.
 
 import assert from "node:assert/strict";
@@ -18,7 +19,15 @@ import {
 	ROOT_CONVERSATION_ID,
 	type SessionSettings,
 } from "@earendil-works/p4/v1/worker";
-import { defineDoc, defineTask, Harness, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
+import {
+	type DocumentId,
+	defineDoc,
+	defineTask,
+	Harness,
+	MemoryStorage,
+	type Storage,
+	type StorageWrite,
+} from "@earendil-works/pi-durable";
 import { openNodeJsonlStorage } from "@earendil-works/pi-durable/storage/jsonl/node";
 import { ConversationSettings } from "../settings.ts";
 
@@ -28,12 +37,12 @@ const CHOICE: ModelChoice = { login: "login-1", model: "m1", thinking: "high" };
 const MACHINE = { machine: "this-device", folder: "/work" };
 
 /** The harness's stored starts, read as the store has them (`settings.ts` keeps its definition to itself). */
-const STARTS = defineDoc<{ conversations: number[] }>({
+const STARTS = defineDoc<{ count: number; starts: { [conversation: string]: { kind: string } } }>({
 	kind: "harness.starts",
 	version: 1,
 	scope: "session",
-	initial: () => ({ conversations: [] }),
-	checkpointWhen: () => true,
+	initial: () => ({ count: 0, starts: {} }),
+	checkpointWhen: () => false,
 });
 
 /** A subagent's owner task (never run here). */
@@ -115,6 +124,32 @@ describe("a conversation's start", () => {
 		unknown.state.settings = settingsOf(CHOICE);
 		await unknown.settings.follow();
 		assert.deepEqual((await unknown.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
+	});
+
+	it("keeps the model chosen at its creation: a later session default doesn't replace it", async () => {
+		const t = await opened(settingsOf(CHOICE));
+		await t.durable.root(context);
+		t.state.settings = settingsOf({ ...CHOICE, login: "login-2" });
+		t.compose();
+		t.state.providers.set("login-2", "faux~2");
+		await t.settings.follow();
+		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
+	});
+
+	it("is superseded by the conversation's own choice, also once that choice's entry goes", async () => {
+		const t = await opened(settingsOf(CHOICE));
+		await t.durable.root(context);
+		await t.settings.follow();
+		t.state.providers.set("own", "own");
+		t.state.settings = settingsOf(CHOICE, new Map([["1", { model: { ...CHOICE, login: "own" } }]]));
+		await t.settings.follow();
+		assert.equal((await t.model(ROOT_CONVERSATION_ID)).model?.provider, "own");
+		// The entry goes: the conversation keeps its agent, and the start its choice superseded stays retired.
+		t.state.settings = settingsOf(CHOICE);
+		await t.settings.follow();
+		t.compose();
+		await t.settings.follow();
+		assert.equal((await t.model(ROOT_CONVERSATION_ID)).model?.provider, "own");
 	});
 
 	it("leaves a subagent its owner's copy of the agent, and a fork its parent's", async () => {
@@ -212,6 +247,50 @@ describe("the drain", () => {
 		assert.equal((await t.model(child.id)).thinking, "high");
 	});
 
+	it("loses no follow asked for while a drain lets go (its last round just checked for more)", async () => {
+		const t = await opened(settingsOf(null));
+		t.compose();
+		await t.durable.root(context);
+		await t.settings.follow();
+		const done = t.settings.follow();
+		const latest = Promise.resolve().then(() => {
+			t.state.settings = settingsOf(null, new Map([["1", { model: CHOICE }]]));
+			return t.settings.follow();
+		});
+		await Promise.all([done, latest]);
+		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
+	});
+
+	it("keeps an own choice waiting for its provider after its first commit failed, and applies it next time", async () => {
+		const t = await opened(settingsOf(null, new Map([["1", { model: CHOICE }]])));
+		await t.durable.root(context);
+		const real = t.durable;
+		let fail = false;
+		const failing = new ConversationSettings(
+			{
+				settings: () => t.state.settings,
+				models: () => t.state.models,
+				providerOf: (login) => t.state.providers.get(login),
+				// The settings commit only (no stored start: the session chose no model).
+				durable: () =>
+					({
+						commit: (...args: Parameters<Harness["commit"]>) => {
+							if (!fail) return real.commit(...args);
+							fail = false;
+							return Promise.reject(new Error("transient"));
+						},
+					}) as unknown as Harness,
+			},
+			context,
+		);
+		await failing.follow();
+		t.compose();
+		fail = true;
+		await assert.rejects(failing.follow(), /transient/);
+		await failing.follow();
+		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
+	});
+
 	it("applies an entry again after its commit failed", async () => {
 		const t = await opened(settingsOf(null));
 		t.compose();
@@ -265,23 +344,22 @@ describe("the drain", () => {
 		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
 	});
 
-	it("reads the stored starts again only when the settings or the models changed", async () => {
+	it("settles the stored starts again only when the settings or the models changed", async () => {
 		const t = await opened(settingsOf(CHOICE));
 		await t.durable.root(context);
 		const real = t.durable;
-		let reads = 0;
+		let commits = 0;
 		const counting = new ConversationSettings(
 			{
 				settings: () => t.state.settings,
 				models: () => t.state.models,
 				providerOf: (login) => t.state.providers.get(login),
-				// The settings commit and read stored starts only.
+				// The settings commit only.
 				durable: () =>
 					({
-						commit: real.commit.bind(real),
-						snapshot: (...args: Parameters<Harness["snapshot"]>) => {
-							reads++;
-							return real.snapshot(...args);
+						commit: (...args: Parameters<Harness["commit"]>) => {
+							commits++;
+							return real.commit(...args);
 						},
 					}) as unknown as Harness,
 			},
@@ -289,7 +367,7 @@ describe("the drain", () => {
 		);
 		await counting.follow();
 		await counting.follow();
-		assert.equal(reads, 1);
+		assert.equal(commits, 1);
 		t.compose();
 		await counting.follow();
 		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
@@ -339,9 +417,6 @@ describe("a stored start", () => {
 	it("is not stored by a creation that rolls back", async () => {
 		const t = await opened(settingsOf(CHOICE));
 		await t.durable.root(context);
-		await t.durable.commit(async (tx) => {
-			(await tx.doc(STARTS)).conversations.length = 0;
-		}, context);
 		await assert.rejects(
 			t.durable.commit(async (tx) => {
 				await tx.createConversation({ ownership: { kind: "ownerless" } });
@@ -349,6 +424,41 @@ describe("a stored start", () => {
 			}, context),
 			/rolled back/,
 		);
-		assert.deepEqual((await t.durable.snapshot(STARTS, context))?.conversations, []);
+		const stored = await t.durable.snapshot(STARTS, context);
+		assert.deepEqual([stored?.count, Object.keys(stored?.starts ?? {})], [1, ["1"]]);
+	});
+
+	it("writes each start once, never a copy of the earlier ones: linear in the starts stored", async () => {
+		const written = async (starts: number) => {
+			const storage = new CountingStorage();
+			const t = await opened(settingsOf(CHOICE), storage);
+			for (let i = 0; i < starts; i++)
+				await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			await t.durable.close(context);
+			durable = undefined;
+			return storage.bytes;
+		};
+		const [few, more] = [await written(32), await written(64)];
+		// Whole copies (review round 2) wrote 1+...+n ids: four times the bytes for twice the starts.
+		assert.ok(more < 2.2 * few, `32 starts wrote ${few} bytes, 64 wrote ${more}`);
 	});
 });
+
+/** A memory storage counting the bytes it is given for the stored starts' document (its creation and changes). */
+class CountingStorage extends MemoryStorage {
+	bytes = 0;
+	#starts: DocumentId | undefined;
+
+	override commit(...args: Parameters<MemoryStorage["commit"]>): ReturnType<MemoryStorage["commit"]> {
+		for (const write of args[0].flat()) this.#count(write);
+		return super.commit(...args);
+	}
+
+	#count(write: StorageWrite): void {
+		if (write.type === "document.create" && write.record.kind === "harness.starts") this.#starts = write.record.id;
+		const ours =
+			(write.type === "document.create" && write.record.id === this.#starts) ||
+			(write.type === "document.change" && write.id === this.#starts);
+		if (ours) this.bytes += JSON.stringify(write.content).length;
+	}
+}
