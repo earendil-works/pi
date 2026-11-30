@@ -980,8 +980,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §7: one plugin serves a family member's name: another plugin serving it fails to load",
 		file: `${T}/thing-server.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text the mutant changes
 		find: "contribute(host, `${member.family}.${member.name}.member`, (self) =>",
 		replace:
+			// biome-ignore lint/suspicious/noTemplateCurlyInString: the mutant's source text
 			"contribute(host, `${member.family}.${member.name}.member.n${Math.floor(Math.random() * 1e9)}`, (self) =>",
 		tests: [`${T}/test/family.test.ts`, `${T}/test/family-config.test.ts`, `${T}/test/family-members.test.ts`],
 	},
