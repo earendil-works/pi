@@ -12,7 +12,7 @@ import {
 	secretFile,
 	writeSecret,
 } from "../../../src/node/app/secrets.ts";
-import { tempDir } from "./support.ts";
+import { recordSyncs, tempDir } from "./support.ts";
 
 describe("tokens and hashes", () => {
 	it("makes distinct base64url tokens of the asked size and matches only their own hash", () => {
@@ -41,6 +41,28 @@ describe("secret files", () => {
 		expect(await readFile(path, "utf8")).toBe("three\n");
 		expect((await stat(path)).mode & 0o777).toBe(0o600);
 		expect(await readdir(dir)).toEqual(["secret"]);
+	});
+
+	it("syncs the directory once the new name is in place and the temporary one gone (#12683)", async () => {
+		const dir = await tempDir();
+		const path = join(dir, "secret");
+		const seen: [string[], string][] = [];
+		// What the directory holds when it is flushed: a flush before the rename, or with the temporary name still there,
+		// would keep the old content or a second name of the secret on disk.
+		const recorded = await recordSyncs(dir, async (sync) => {
+			if (sync.kind === "directory") seen.push([(await readdir(dir)).sort(), await readFile(path, "utf8")]);
+		});
+		try {
+			await writeSecret(path, "one", "create");
+			await writeSecret(path, "two", "replace");
+		} finally {
+			recorded.restore();
+		}
+		expect(recorded.syncs.map((sync) => sync.kind)).toEqual(["file", "directory", "file", "directory"]);
+		expect(seen).toEqual([
+			[["secret"], "one\n"],
+			[["secret"], "two\n"],
+		]);
 	});
 
 	it("keeps a secret file's first value: a fresh token at first, then that one", async () => {
