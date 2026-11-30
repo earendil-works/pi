@@ -78,6 +78,7 @@ export {
 	thingFamilyMemberPage,
 	thingPage,
 	useAction,
+	useAgentName,
 	useErrorText,
 	useFamilyMembers,
 	useGroup,

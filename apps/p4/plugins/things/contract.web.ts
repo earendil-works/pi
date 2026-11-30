@@ -10,7 +10,7 @@ import { useCallback, useState } from "react";
 import { useErrorText } from "./texts.ts";
 
 export type { MakeProps } from "./hooks.ts";
-export { type Names, useNames } from "./names.ts";
+export { type Names, useAgentName, useNames } from "./names.ts";
 export { useGroup, useMe } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export {

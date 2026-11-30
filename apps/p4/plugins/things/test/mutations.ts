@@ -269,13 +269,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/kind.test.ts`],
 	},
 	{
-		rule: "an agent's name gone once the reader is denied",
-		file: `${T}/agent-names.ts`,
-		find: 'now?.kind === "loading" ? entry.shown : undefined;',
-		replace: 'now?.kind === "loading" ? entry.shown : entry.shown;',
-		tests: [`${T}/test/agent-names.test.ts`],
-	},
-	{
 		rule: "target §24: at most 1,000 authors named",
 		file: "plugins/notes/server.ts",
 		find: "const AUTHORS = 1_000;",

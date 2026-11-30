@@ -34,7 +34,7 @@ it("a note added leaves every other row's props as they were, its callbacks incl
 		useHost: () => ({}),
 		useMessages: () => ({ t: (key: string) => key }),
 		useWatch: (value: unknown) => value,
-		useNames: () => ({}),
+		useAgentName: () => "an agent",
 	};
 	const modules: Record<string, unknown> = {
 		react: React,

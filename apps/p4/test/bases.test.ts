@@ -64,7 +64,6 @@ describe("the bases", () => {
 			ownFiles(base.inputs),
 			[
 				...PROMISED,
-				"plugins/things/agent-names.ts",
 				"plugins/things/contract.web.ts",
 				"plugins/things/family-parts.ts",
 				"plugins/things/kinds-view.ts",

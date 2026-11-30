@@ -183,6 +183,7 @@ describe("the entry points", () => {
 				"thingFamilyMemberPage",
 				"thingPage",
 				"useAction",
+				"useAgentName",
 				"useComponent",
 				"useErrorText",
 				"useFamilyMembers",
