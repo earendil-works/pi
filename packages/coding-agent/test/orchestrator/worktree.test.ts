@@ -8,6 +8,7 @@ import {
 	createWorkerWorktree,
 	removeWorktree,
 	resolveCommit,
+	sanitizeRefSegment,
 } from "../../src/core/orchestrator/worktree.ts";
 
 const dirs: string[] = [];
@@ -38,6 +39,13 @@ async function makeRepo(): Promise<string> {
 	await git(repo, ["commit", "-m", "init"]);
 	return repo;
 }
+
+describe("sanitizeRefSegment", () => {
+	it("makes plan ids safe for branches and paths", () => {
+		expect(sanitizeRefSegment("plan: blog/1")).toBe("plan-blog-1");
+		expect(sanitizeRefSegment("")).toBe("plan");
+	});
+});
 
 describe("worktree", () => {
 	it("creates a branch worktree at the base commit", async () => {

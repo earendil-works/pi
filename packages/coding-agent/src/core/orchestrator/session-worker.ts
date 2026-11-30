@@ -8,18 +8,20 @@
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
+import { execCommand } from "../exec.ts";
 import { defineTool } from "../extensions/types.ts";
 import { createAgentSession } from "../sdk.ts";
 import { createSubmitReportTool, type ReportSink } from "./report-tool.ts";
 import type { WorkerAttemptContext, WorkerOutcome, WorkerRunner } from "./scheduler.ts";
 import type { CommitSha, Report, TaskSpec } from "./types.ts";
-import { createWorkerWorktree, removeWorktree } from "./worktree.ts";
+import { createWorkerWorktree, removeWorktree, resolveCommit, sanitizeRefSegment } from "./worktree.ts";
 
 const WORKER_TOOLS = ["read", "write", "edit", "bash", "grep", "find", "ls", "submit_report"];
 
 export interface SessionWorkerOptions {
 	repoRoot: string;
 	worktreesDir: string;
+	planId: string;
 	baseCommit: CommitSha;
 	/** Model for worker sessions. Default: the host's configured default. */
 	model?: Model<any>;
@@ -69,14 +71,38 @@ function buildWorkerPrompt(task: TaskSpec, baseCommit: CommitSha): string {
  */
 export function createSessionWorker(options: SessionWorkerOptions): WorkerRunner {
 	return {
-		async run({ task, attemptId, signal, onProgress }: WorkerAttemptContext): Promise<WorkerOutcome> {
+		async run({
+			task,
+			attemptId,
+			signal,
+			onProgress,
+			dependencyCommits,
+		}: WorkerAttemptContext): Promise<WorkerOutcome> {
+			const startCommit = dependencyCommits[0] ?? options.baseCommit;
+			const planSegment = sanitizeRefSegment(options.planId);
 			const worktree = await createWorkerWorktree({
 				repoRoot: options.repoRoot,
 				worktreesDir: options.worktreesDir,
-				attemptId,
-				branch: `agent/${attemptId}`,
-				baseCommit: options.baseCommit,
+				attemptId: `${planSegment}-${attemptId}`,
+				branch: `agent/${planSegment}/${attemptId}`,
+				baseCommit: startCommit,
 			});
+			for (const dependency of dependencyCommits.slice(1)) {
+				const merge = await execCommand("git", ["merge", "--no-edit", dependency], worktree.path, {
+					timeout: 120_000,
+				});
+				if (merge.code !== 0) {
+					if (!options.keepWorktrees) {
+						await removeWorktree(options.repoRoot, worktree.path).catch(() => {});
+					}
+					return {
+						kind: "crashed",
+						detail: `merging dependency ${dependency} failed: ${merge.stderr.trim() || merge.stdout.trim()}`,
+					};
+				}
+			}
+			const attemptBase =
+				dependencyCommits.length === 0 ? options.baseCommit : await resolveCommit(worktree.path, "HEAD");
 
 			let finalReport: Report | undefined;
 			const sink: ReportSink = {
@@ -107,7 +133,7 @@ export function createSessionWorker(options: SessionWorkerOptions): WorkerRunner
 			});
 
 			try {
-				await session.prompt(buildWorkerPrompt(task, options.baseCommit));
+				await session.prompt(buildWorkerPrompt(task, attemptBase));
 			} catch (error) {
 				const detail = error instanceof Error ? error.message : String(error);
 				return { kind: "crashed", detail };
@@ -122,7 +148,7 @@ export function createSessionWorker(options: SessionWorkerOptions): WorkerRunner
 
 			if (signal.aborted) return { kind: "no-report" };
 			if (finalReport === undefined) return { kind: "no-report" };
-			return { kind: "report", report: finalReport };
+			return { kind: "report", report: finalReport, baseCommit: attemptBase };
 		},
 	};
 }

@@ -105,12 +105,14 @@ async function runCommand(command: Extract<OrchestrateCommand, { kind: "run" }>)
 		worker: createSessionWorker({
 			repoRoot,
 			worktreesDir,
+			planId: plan.id,
 			baseCommit: plan.baseCommit,
 			keepWorktrees: command.keepWorktrees,
 		}),
 		verifier: createRepositoryVerifier({
 			repoRoot,
 			worktreesDir,
+			planId: plan.id,
 			baseCommit: plan.baseCommit,
 			artifacts,
 			keepWorktrees: command.keepWorktrees,

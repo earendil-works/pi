@@ -34,6 +34,12 @@ export async function resolveCommit(repoRoot: string, revision: string): Promise
 	return git(repoRoot, ["rev-parse", revision]);
 }
 
+/** Make a value safe as one git branch or path segment. */
+export function sanitizeRefSegment(value: string): string {
+	const sanitized = value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+	return sanitized === "" ? "plan" : sanitized;
+}
+
 /** Create a branch worktree for a worker attempt. */
 export async function createWorkerWorktree(options: {
 	repoRoot: string;

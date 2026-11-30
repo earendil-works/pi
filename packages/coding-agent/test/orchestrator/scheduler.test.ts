@@ -249,6 +249,34 @@ describe("runPlan", () => {
 		expect(seen).toContain("installing dependencies");
 	});
 
+	it("starts dependent tasks from dependency commits", async () => {
+		const store = tempStore();
+		const plan = makePlan([makeTask("t1"), makeTask("t2", { dependsOn: ["t1"] })]);
+		const seenDependencies: string[][] = [];
+		const seenBases: string[] = [];
+		const worker: WorkerRunner = {
+			async run(context) {
+				seenDependencies.push([...context.dependencyCommits]);
+				return {
+					kind: "report",
+					report: readyReport(context.task),
+					baseCommit: context.dependencyCommits[0] ?? "base",
+				};
+			},
+		};
+		const verifier: VerifierRunner = {
+			async verify(input) {
+				seenBases.push(input.baseCommit);
+				return passVerdict;
+			},
+		};
+
+		await runPlan({ plan, store, worker, verifier, maxWorkers: 1 });
+		expect(seenDependencies[0]).toEqual([]);
+		expect(seenDependencies[1]).toEqual(["commit-t1"]);
+		expect(seenBases[1]).toBe("commit-t1");
+	});
+
 	it("retries failed tasks when retryFailed is set", async () => {
 		const store = tempStore();
 		const plan = makePlan([makeTask("t1")]);

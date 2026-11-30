@@ -20,8 +20,12 @@ import { createRepositoryVerifier } from "../../core/orchestrator/session-verifi
 import { createSessionWorker } from "../../core/orchestrator/session-worker.ts";
 import { openPlanState } from "../../core/orchestrator/state.ts";
 import type { OrchestratorSnapshot } from "../../core/orchestrator/store.ts";
+import { sanitizeRefSegment } from "../../core/orchestrator/worktree.ts";
 
-function summarize(snapshot: OrchestratorSnapshot): {
+function summarize(
+	snapshot: OrchestratorSnapshot,
+	planId: string,
+): {
 	done: number;
 	failed: number;
 	waiting: number;
@@ -36,7 +40,7 @@ function summarize(snapshot: OrchestratorSnapshot): {
 		.map(([taskId]) => {
 			const attempts = Object.entries(snapshot.attempts).filter(([, attempt]) => attempt.taskId === taskId);
 			const last = attempts.at(-1);
-			return last === undefined ? taskId : `agent/${last[0]}`;
+			return last === undefined ? taskId : `agent/${sanitizeRefSegment(planId)}/${last[0]}`;
 		});
 	const failures = Object.entries(snapshot.tasks).flatMap(([taskId, status]) =>
 		status.kind === "failed" ? [{ taskId, detail: `${status.reason.kind}: ${status.reason.detail}` }] : [],
@@ -144,6 +148,7 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 			worker: createSessionWorker({
 				repoRoot,
 				worktreesDir,
+				planId: plan.id,
 				baseCommit: plan.baseCommit,
 				model: ctx.model,
 				thinkingLevel: ctx.thinkingLevel,
@@ -151,6 +156,7 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 			verifier: createRepositoryVerifier({
 				repoRoot,
 				worktreesDir,
+				planId: plan.id,
 				baseCommit: plan.baseCommit,
 				artifacts,
 			}),
@@ -182,7 +188,7 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 		clearInterval(taskTimer);
 	}
 
-	const result = summarize(planState.store.snapshot());
+	const result = summarize(planState.store.snapshot(), plan.id);
 	const branchText = result.branches.length > 0 ? ` Branches: ${result.branches.join(", ")}.` : "";
 	const failureText = result.failures
 		.slice(0, 3)

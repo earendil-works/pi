@@ -227,6 +227,20 @@
 - 测试：新增验证进度转发用例，总计 105 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): stack dependent tasks on dependency commits
+
+- 分支：`feat/orchestrator-state`
+- 问题：依赖任务仍从计划基础提交开始，看不到前置任务的代码；验证 diff 也用计划基础，导致依赖任务无效或验错
+- 修改：
+  - `WorkerAttemptContext` 新增 `dependencyCommits`；scheduler 从已完成依赖的 `done.commit` 汇总
+  - worker 从第一个依赖提交创建 worktree，多个依赖依次 `git merge --no-edit`；返回实际 `baseCommit`
+  - 验证使用 attempt 的 `baseCommit`，不是计划基础
+  - 分支和验证 worktree 名字加入计划 id，避免重新规划后 `agent/<task>-1` 碰撞
+  - 结束汇总的分支名同步带上计划 id
+- 测试：新增依赖基线和命名用例，总计 107 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：多个依赖合并冲突会直接失败，尚无自动解决
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

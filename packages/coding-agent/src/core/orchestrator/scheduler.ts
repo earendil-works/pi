@@ -29,11 +29,17 @@ export interface WorkerAttemptContext {
 	signal: AbortSignal;
 	/** Optional progress line for the UI, such as the tool the worker is running. */
 	onProgress?: (message: string) => void;
+	/** Commits of this task's dependencies, in plan order. */
+	dependencyCommits: CommitSha[];
 }
 
 /** How a worker run ended. A `report` must be final; progress alone counts as no report. */
 export type WorkerOutcome =
-	| { kind: "report"; report: Report }
+	| {
+			kind: "report";
+			report: Report /** Commit the attempt started from, after dependency merges. */;
+			baseCommit?: CommitSha;
+	  }
 	| { kind: "no-report" }
 	| { kind: "crashed"; detail: string };
 
@@ -48,6 +54,8 @@ export interface VerifierRunner {
 		task: TaskSpec;
 		attemptId: AttemptId;
 		commit: CommitSha;
+		/** Attempt base, including dependency commits. */
+		baseCommit: CommitSha;
 		onProgress?: (message: string) => void;
 	}): Promise<Verdict>;
 }
@@ -165,6 +173,7 @@ async function runAttempt(options: {
 	worker: WorkerRunner;
 	verifier: VerifierRunner;
 	timeoutMs: number;
+	planBaseCommit: CommitSha;
 	onTaskStatus: TaskStatusListener;
 	onWorkerProgress: ((taskId: TaskId, message: string) => void) | undefined;
 }): Promise<AttemptResult> {
@@ -188,6 +197,11 @@ async function runAttempt(options: {
 	}, options.timeoutMs);
 
 	let outcome: WorkerOutcome | { kind: "timed-out" };
+	const snapshot = store.snapshot();
+	const dependencyCommits = task.dependsOn.flatMap((dep) => {
+		const status = snapshot.tasks[dep];
+		return status?.kind === "done" ? [status.commit] : [];
+	});
 	try {
 		// Race the abort signal so a runner that ignores it cannot hang the plan.
 		const aborted = new Promise<never>((_resolve, reject) => {
@@ -198,6 +212,7 @@ async function runAttempt(options: {
 				task,
 				attemptId,
 				signal: controller.signal,
+				dependencyCommits,
 				onProgress: (message) => options.onWorkerProgress?.(task.id, message),
 			}),
 			aborted,
@@ -236,7 +251,7 @@ async function runAttempt(options: {
 
 		switch (report.kind) {
 			case "ready":
-				return await verifyReport(options, report.commit);
+				return await verifyReport(options, report.commit, outcome.baseCommit ?? options.planBaseCommit);
 			case "blocked":
 				setTaskStatus(store, options.onTaskStatus, task.id, {
 					kind: "needs-person",
@@ -293,6 +308,7 @@ async function verifyReport(
 		onWorkerProgress: ((taskId: TaskId, message: string) => void) | undefined;
 	},
 	commit: CommitSha,
+	baseCommit: CommitSha,
 ): Promise<AttemptResult> {
 	const { task, attemptId, store } = options;
 	setTaskStatus(store, options.onTaskStatus, task.id, { kind: "verifying", attemptId });
@@ -303,6 +319,7 @@ async function verifyReport(
 			task,
 			attemptId,
 			commit,
+			baseCommit,
 			onProgress: (message) => options.onWorkerProgress?.(task.id, message),
 		});
 	} catch (error) {
@@ -360,6 +377,7 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 				worker: options.worker,
 				verifier: options.verifier,
 				timeoutMs: options.timeoutMs?.(task) ?? task.budget.maxMinutes * 60_000,
+				planBaseCommit: plan.baseCommit,
 				onTaskStatus: options.onTaskStatus,
 				onWorkerProgress: options.onWorkerProgress,
 			});
