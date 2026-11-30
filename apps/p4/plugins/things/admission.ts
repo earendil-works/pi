@@ -79,8 +79,8 @@ export function admitThing(contract: Contract) {
  * only a member installed or removed re-admits its things' holders.
  */
 export function admitFamilyThing(contract: Contract) {
-	const installedDecision = decidedOnce<Admission<FamilyAdmitted>>();
-	const removedDecision = decidedOnce<Admission<FamilyAdmitted>>();
+	const installedDecision = decidedOnce<Answer, Admission<FamilyAdmitted>>();
+	const removedDecision = decidedOnce<Answer, Admission<FamilyAdmitted>>();
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
 		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
