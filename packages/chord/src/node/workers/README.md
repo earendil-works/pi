@@ -77,7 +77,7 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   `compileCache` every fork gets `NODE_COMPILE_CACHE` (unless `env` sets it): Node keeps the compiled code of the bundle and the packages it loads between forks and, with
   a `baseDir` that stays the same, between starts (about 18 ms of the first fork's start in example 53). A built
   base's `inputs` maps the files it was built from to the hashes of the bytes esbuild read (the module-location loader
-  is the one reader of the source files it handles): the kit marks `base` while one differs, and an apply answers it as
+  is the one reader of the source files it handles): the kit's `base` names each one that differs, and an apply answers them as
   "restart needed" (no worker is restarted by an apply: a restart of the server applies it).
   The same record for a Node entry's static graph (the kit's record of the server's own code) is `nodeBaseInputs` in
   `chord/surfaces`, scanned in the surfaces' base child.

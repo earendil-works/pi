@@ -14,8 +14,8 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
 ```
 
 - **Base bundles** (`bundle.ts`, `surface-build.ts`): built once by `build` (the kit: right after the server listens,
-  every start from the files as they are then; never again until a restart: a change of a file it read sets the
-  plugins component's `base` once the app recorded `inputs`, decision "A base change answers restart needed") by
+  every start from the files as they are then; never again until a restart: a change of a file it read is named in
+  the plugins component's `base` once the app recorded `inputs`, decision "A base change answers restart needed") by
   esbuild from the entry (its imports inlined once: the app's API for
   the kind, Chord, React), named by the hash of all its outputs. A page's: an IIFE `base.<hash>.js`, its CSS
   `base.<hash>.css`, assets under `assets/`. A terminal's: one CommonJS script the sandbox evaluates from memory with its own

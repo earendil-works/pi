@@ -4273,6 +4273,19 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   (ERNDL-732 Desktop app, installer and code signing) passes it for its shipped root. The kit takes it on its built-in
   root (`AppOptions.root`), and p3's start passes it for its release (installed by npm).
 
+- **The plugins state names the changed base files (ERNDL-1315; main session, 2026-11-30, D222, D225 and D226 of the
+  p4 rework's decision log):** the problem: p4's owner page shows "restart needed" with the changed base files live
+  (its Plugins tab and chip, ERNDL-1312), but `PluginsState.base` was a flag, and the files came only from
+  `changedBase(context)`, which sweeps every tracked base path per call (about 21 µs per file): a page following the
+  marks would show a bare flag or sweep on every notification. The rule: `base` is the list of the files the
+  watcher's comparisons found differing or new (in order, each once, empty when none), exactly what `changedBase`
+  answers after its wait, without the sweep. It is kept from the comparisons events, recordings and sweeps start, so
+  following it reads nothing; a revert whose event was lost stays named until the next sweep. It is one array, kept
+  until a comparison changes the list, and `changedBase` answers the same array: a change of plugin marks only
+  publishes marks with the same `base`, and a comparison that changes no file's status publishes nothing. Rejected:
+  the flag with `changedBase` on each notification (a sweep per look); `Plugins.runs(host)` and a followable discovery
+  beside it (briefly added by D224, withdrawn by D225: the owner page needs neither).
+
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view
   over a store could not be built. p4's `People` offers server code `persons.ofIds({ persons }) → { person, name }`
