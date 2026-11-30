@@ -240,10 +240,12 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   a prepared `apps/p4` as it is; `--against p3` runs the head's own benches with `--app p3` as the base (bench names
   required).
 - **The scratch is its commit, or it is refused.** The compare uses the scratch only as this repository's own worktree
-  registered at that very path (no symbolic link to another one), detached, not a sparse checkout, and with no change
-  of any file, tracked or untracked; after the base's build it must still have none. It refuses anything else and
-  discards nothing: look (`git -C <checkout>-bench-base status`), then `git worktree remove --force
-  <checkout>-bench-base` to have it made again. One case comes from the repository: pi-ai's build regenerates its
+  registered for that very path: no symbolic link to another one, and the checkout there must use that registration
+  (its git directory one of the repository's worktrees, pointing back to the path), so a clone or another worktree
+  moved to a path whose scratch was removed by hand is refused, not moved; detached, not a sparse checkout, and with no
+  change of any file, tracked or untracked; after the base's build it must still have none. It refuses anything else
+  and discards nothing: look (`git -C <checkout>-bench-base status`), then `git worktree remove --force
+  <checkout>-bench-base` to have it made again, or move another checkout aside. One case comes from the repository: pi-ai's build regenerates its
   model catalog from live data, and when that changes its committed `*.models.ts` files every compare against that
   base exits 1 until main is regenerated ([ERNDL-1316 CI depends on live models.dev data](https://linear.app/earendil/issue/ERNDL-1316)).
 - **Preparing.** `--prepare` builds what the compare needs and exits; the compare prepares too when something is not
