@@ -7,7 +7,9 @@
  * application and enforces the cross-field rules a schema cannot express (transport selection, port
  * agreement, `cimd` restrictions). The assembled entry schemas are closed, which published schemas
  * want so editors flag mistyped keys; an application that adds fields of its own spreads the
- * property maps into its own objects.
+ * property maps into its own objects. Their optional fields are pi-schema `opt()` values, which
+ * `obj()` recognizes by class, so the application must use the same `@earendil-works/pi-schema`
+ * copy as this package.
  */
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: descriptions name the literal ${NAME} value syntax.

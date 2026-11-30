@@ -213,7 +213,7 @@ For a server that accepts the credential of a Pi [provider](providers.md) — on
 }
 ```
 
-Pi resolves the provider's current credential for every request and sends it as a bearer `Authorization` header, so refreshed credentials apply without reconnecting. When the server answers 401, Pi reports that it needs `/login <provider>`. The credential goes to `url`: `auth` is therefore allowed only in the user-level `mcp.json`, so a project configuration cannot direct a stored credential to a URL it chooses, and `url` must use HTTPS, except on `localhost`, `127.0.0.1`, or `[::1]`.
+Pi sends the provider's current credential as a bearer `Authorization` header and looks it up again for each MCP call, so refreshed credentials apply without reconnecting. When the server answers 401, Pi reports that it needs `/login <provider>`. The credential goes to `url`: `auth` is therefore allowed only in the user-level `mcp.json`, so a project configuration cannot direct a stored credential to a URL it chooses, and `url` must use HTTPS, except on `localhost`, `127.0.0.1`, or `[::1]`.
 
 ## Control tool exposure
 

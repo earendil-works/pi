@@ -52,14 +52,14 @@
                 "timeout": {
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "default": 60,
-                  "description": "Per-request timeout in seconds. Progress notifications from the server reset it."
+                  "description": "Per-request timeout in seconds. Progress notifications from the server reset it.",
+                  "default": 60
                 },
                 "protocol": {
                   "anyOf": [
                     {
                       "const": "auto",
-                      "description": "initialize, and MCP 2026-07-28 (stateless) only for servers that reject it (default)."
+                      "description": "initialize, and the stateless revision only for servers that reject it (default)."
                     },
                     {
                       "const": "2026-07-28",
@@ -145,14 +145,14 @@
                 "timeout": {
                   "type": "number",
                   "exclusiveMinimum": 0,
-                  "default": 60,
-                  "description": "Per-request timeout in seconds. Progress notifications from the server reset it."
+                  "description": "Per-request timeout in seconds. Progress notifications from the server reset it.",
+                  "default": 60
                 },
                 "protocol": {
                   "anyOf": [
                     {
                       "const": "auto",
-                      "description": "initialize, and MCP 2026-07-28 (stateless) only for servers that reject it (default)."
+                      "description": "initialize, and the stateless revision only for servers that reject it (default)."
                     },
                     {
                       "const": "2026-07-28",

@@ -16,6 +16,7 @@ import {
 import { ModelConfig } from "../src/core/model-config.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
 import { SettingsSchema } from "../src/core/settings-schema.ts";
+import { loadMcpConfig, OVERRIDE_KEYS, updateMcpServerConfig } from "../src/extensions/mcp/config.ts";
 import { validateThemeJson } from "../src/modes/interactive/theme/theme-schema.ts";
 
 const schemaBaseUrl = "https://pi.dev/schemas";
@@ -170,13 +171,42 @@ describe("generated configuration schemas", () => {
 	});
 
 	it("declares the same mcp.json fields as the runtime types", () => {
-		// Compile-time drift guard: a field added to the runtime configuration types without updating
-		// mcp-config-schema.ts fails `npm run check`, so the published schema cannot reject it silently.
+		// Compile-time drift guard: a field or value added to the runtime configuration types without
+		// updating mcp-config-schema.ts fails `npm run check`, so the published schema cannot reject it
+		// silently. Key equality catches fields; assignability catches values, nested `auth` and `oauth`
+		// fields included. Only this direction: the schema also accepts aliases the types resolve away.
 		type KeysEqual<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : false) : false;
-		const stdio: KeysEqual<Static<typeof McpStdioServerSchema>, McpStdioServerConfig> = true;
-		const http: KeysEqual<Static<typeof McpHttpServerSchema>, McpHttpServerConfig> = true;
-		const oauth: KeysEqual<Static<typeof McpOAuthSchema>, McpOAuthConfig> = true;
+		type Accepts<Schema, Runtime> = [Runtime] extends [Schema] ? true : false;
+		const stdio: KeysEqual<Static<typeof McpStdioServerSchema>, McpStdioServerConfig> &
+			Accepts<Static<typeof McpStdioServerSchema>, McpStdioServerConfig> = true;
+		const http: KeysEqual<Static<typeof McpHttpServerSchema>, McpHttpServerConfig> &
+			Accepts<Static<typeof McpHttpServerSchema>, McpHttpServerConfig> = true;
+		const oauth: KeysEqual<Static<typeof McpOAuthSchema>, McpOAuthConfig> &
+			Accepts<Static<typeof McpOAuthSchema>, McpOAuthConfig> = true;
 		expect([stdio, http, oauth]).toEqual([true, true, true]);
+
+		// Project override entries: the published branch names exactly the fields the loader lets them set.
+		const schema = JSON.parse(renderConfigSchemas().get("schemas/mcp.schema.json") ?? "");
+		const entries: { properties: Record<string, unknown>; required?: string[] }[] =
+			schema.properties.mcpServers.patternProperties["^[A-Za-z0-9_-]+$"].anyOf;
+		const override = entries.find((entry) => entry.required === undefined);
+		expect(Object.keys(override?.properties ?? {}).sort()).toEqual([...OVERRIDE_KEYS].sort());
+	});
+
+	it("accepts $schema in mcp.json and keeps it when /mcp saves a change", () => {
+		const directory = createTemporaryDirectory();
+		const path = join(directory, "mcp.json");
+		writeFileSync(path, JSON.stringify({ $schema: schemaUrl("mcp"), mcpServers: { docs: { command: "server" } } }));
+
+		const loaded = loadMcpConfig({ agentDir: directory, cwd: directory, projectTrusted: false });
+		expect(loaded.errors).toEqual([]);
+		expect(loaded.servers.map((server) => server.name)).toEqual(["docs"]);
+
+		updateMcpServerConfig(path, "docs", { enabled: false });
+		expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual({
+			$schema: schemaUrl("mcp"),
+			mcpServers: { docs: { command: "server", enabled: false } },
+		});
 	});
 
 	it("agrees with the mcp.json runtime validator", () => {

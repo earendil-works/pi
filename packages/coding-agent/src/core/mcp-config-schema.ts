@@ -2,19 +2,21 @@
  * Source of the published `mcp.json` schema (https://pi.dev/schemas/mcp.schema.json).
  *
  * The shared `mcpServers` fields come from pi-mcp's `config-schema`, the owner of that shape. This
- * file re-annotates them with pi's behavior (`${NAME}` and `!cmd` values, the session working
- * directory, pi's OAuth defaults), adds pi's fields (`exposure`, `toolExposure`, `auth`,
- * `autoEnableCodemode`, project overrides), and assembles the published document. Runtime validation
- * stays in `mcp-servers.ts` and pi-mcp, which keep unknown fields for forward compatibility; the
- * published schema rejects them so editors flag mistyped keys. `test/config-schemas.test.ts` pins
- * agreement with the runtime validators and, at compile time, with the runtime configuration types.
- * Known, intentional differences:
+ * file re-annotates some of them with pi's behavior (`${NAME}` and `!cmd` values, the session working
+ * directory, pi's OAuth defaults) while keeping pi-mcp's validation keywords, adds pi's fields
+ * (`exposure`, `toolExposure`, `auth`, `autoEnableCodemode`, project overrides), and assembles the
+ * published document. Runtime validation stays in `mcp-servers.ts` and pi-mcp, which keep unknown
+ * fields for forward compatibility; the published schema rejects them so editors flag mistyped keys.
+ * `test/config-schemas.test.ts` pins agreement with the runtime validators and, at compile time, with
+ * the runtime configuration types. Known, intentional differences:
  *
  * - Cross-field rules stay prose in descriptions: bare override entries and `auth` being limited to
  *   one file, `auth` requiring https except on loopback hosts, `cimd` restrictions, and matching
  *   `callbackPort` and `callbackUrl` ports.
- * - URL patterns require the canonical lowercase scheme; the runtime's WHATWG URL parser also
- *   accepts spellings like `HTTPS://`.
+ * - URL patterns approximate the runtime's WHATWG URL parser: they accept canonical spellings only
+ *   (lowercase scheme and loopback host, `//`, no whitespace), so `HTTPS://`, `http:host` or
+ *   `http://LOCALHOST/cb` are flagged though they load, and they do not catch every malformed URL
+ *   (such as an out-of-range port) that the runtime rejects.
  * - An entry with both `url` and `command` is flagged, although the runtime connects it over HTTP
  *   and keeps `command` as an unknown field.
  * - Server names that differ only in `-` and `_` collide at load time, which a schema cannot see.
@@ -33,9 +35,9 @@ import {
 	bool,
 	lit,
 	map,
-	num,
 	obj,
 	opt,
+	type Schema,
 	type Static,
 	str,
 	union,
@@ -75,35 +77,26 @@ function toolExposureField() {
 	);
 }
 
+/** A shared field of pi-mcp with pi's annotations; its validation keywords stay pi-mcp's. */
+function annotated<T>(schema: Schema<T>, annotations: Annotations<T>): Schema<T> {
+	return { ...schema, ...annotations };
+}
+
 function sharedServerFields() {
 	return {
 		...mcpServerBaseProperties,
 		description: opt(
-			str({
+			annotated(mcpServerBaseProperties.description.schema, {
 				description:
 					"What the server offers, in a sentence. Lists the server in the system prompt, ranks its tools " +
 					"in tool search, and is returned by codemode's describeNamespace().",
 			}),
 		),
 		timeout: opt(
-			num({
-				exclusiveMinimum: 0,
+			annotated(mcpServerBaseProperties.timeout.schema, {
 				default: 60,
 				description: "Per-request timeout in seconds. Progress notifications from the server reset it.",
 			}),
-		),
-		protocol: opt(
-			union(
-				[
-					lit("auto", {
-						description: "initialize, and MCP 2026-07-28 (stateless) only for servers that reject it (default).",
-					}),
-					lit("2026-07-28", {
-						description: "Only the stateless revision, also for servers that speak both.",
-					}),
-				],
-				{ description: "MCP protocol revision to use.", default: "auto" },
-			),
 		),
 		exposure: opt(mcpExposure({ description: "How the server's tools reach the model.", default: "codemode" })),
 		toolExposure: toolExposureField(),
@@ -113,13 +106,18 @@ function sharedServerFields() {
 const mcpOAuthJson = obj(
 	{
 		...mcpOAuthProperties,
-		clientSecret: opt(str({ description: "May reference environment variables (${NAME}) or run a command (!cmd)." })),
+		clientSecret: opt(
+			annotated(mcpOAuthProperties.clientSecret.schema, {
+				description: "May reference environment variables (${NAME}) or run a command (!cmd).",
+			}),
+		),
 		clientName: opt(
-			str({
-				pattern: "\\S",
+			annotated(mcpOAuthProperties.clientName.schema, {
 				description: "client_name sent with dynamic client registration. Default: pi.",
 			}),
 		),
+		// Rebuilt rather than annotated, since pi describes each mode; the test's type check against
+		// McpOAuthConfig catches a mode pi-mcp adds.
 		clientRegistration: opt(
 			union(
 				[
@@ -146,19 +144,23 @@ const mcpOAuthJson = obj(
 const mcpStdioServerJson = obj(
 	{
 		...mcpStdioServerProperties,
-		command: str({
+		command: annotated(mcpStdioServerProperties.command, {
 			description:
 				"One executable, not a shell command string; its arguments go in args. A leading ~/ names the " +
 				"home directory.",
 		}),
 		env: opt(
-			map(str(), {
+			annotated(mcpStdioServerProperties.env.schema, {
 				description:
 					"Added to the server's environment. Values may reference environment variables (${NAME}) or " +
 					"run a command (!cmd).",
 			}),
 		),
-		cwd: opt(str({ description: "Relative paths resolve against the session working directory." })),
+		cwd: opt(
+			annotated(mcpStdioServerProperties.cwd.schema, {
+				description: "Relative paths resolve against the session working directory.",
+			}),
+		),
 		...sharedServerFields(),
 	},
 	{ description: "A server started as a local program that speaks MCP over stdin and stdout." },
@@ -168,7 +170,7 @@ const mcpHttpServerJson = obj(
 	{
 		...mcpHttpServerProperties,
 		headers: opt(
-			map(str(), {
+			annotated(mcpHttpServerProperties.headers.schema, {
 				description:
 					"Sent with every request. Values may reference environment variables (${NAME}) or run a " +
 					"command (!cmd).",
