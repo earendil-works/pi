@@ -65,8 +65,11 @@ export type ServerOptions = {
 	readonly dataDir: string;
 	/** Where sessions work by default (`<workRoot>/<Pi's id>/<session id>`); `~/p3-work` unless given. */
 	readonly workRoot?: string;
-	/** The plugin roots: p3's built-in one first (`required`: a plugin of it failing fails the start). */
-	readonly roots: readonly { readonly path: string; readonly required: boolean }[];
+	/**
+	 * The plugin roots: p3's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
+	 * release, which npm installs: listed once, never watched, D26, D210).
+	 */
+	readonly roots: readonly { readonly path: string; readonly required: boolean; readonly installed?: boolean }[];
 	/** Where it listens: `127.0.0.1` and this port (0: a free one). */
 	readonly port: number;
 	/** How a session's worker process starts. */

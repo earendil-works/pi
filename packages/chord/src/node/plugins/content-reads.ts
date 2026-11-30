@@ -1,10 +1,11 @@
 // The reads the watcher makes of what it tracks (decision "A base change answers restart needed", D154, D172): file
-// contents and directory listings, every one through one limiter per watcher, at most `DESCRIPTORS` open at once, each
-// bounded by its caller's context (a read still waiting for a descriptor when that ends is dropped, one under way
-// releases its descriptor and answers nothing). A file is opened without blocking and checked to be a regular file
-// before its bytes count. What a read gives is told apart: the bytes' hash (or the listing), nothing there, something
-// whose bytes cannot be what ran (a pipe, a socket, a device, a directory, no access, an I/O error), or no answer for
-// want of descriptors (the process is out of them elsewhere), which is never taken for a change.
+// contents and directory listings, and the plugins component's discovery calls (D207), every one through one limiter
+// per watcher, at most `DESCRIPTORS` open at once, each bounded by its caller's context (a read still waiting for a
+// descriptor when that ends is dropped, one under way releases its descriptor and answers nothing). A file is opened
+// without blocking and checked to be a regular file before its bytes count. What a read gives is told apart: the bytes'
+// hash (or the listing), nothing there, something whose bytes cannot be what ran (a pipe, a socket, a device, a
+// directory, no access, an I/O error), or no answer for want of descriptors (the process is out of them elsewhere),
+// which is never taken for a change.
 
 import { createHash } from "node:crypto";
 import { type BigIntStats, constants, type Dirent, readlinkSync } from "node:fs";
@@ -65,6 +66,17 @@ export class ContentReads {
 	/** Lists the directory at `path` once a descriptor is free; `undefined` when `context` ended first. */
 	list(path: string, context: Context): Promise<Listing | undefined> {
 		return this.#run(() => listOnce(path, context), context);
+	}
+
+	/**
+	 * Runs `call` (one filesystem call of discovery's, D207) once a descriptor is free, with it; rejects with `context`'s
+	 * reason once that ended (while it waited, before it started, or by its end): no call starts after it.
+	 */
+	async perform<T>(call: () => Promise<T>, context: Context): Promise<T> {
+		const done = await this.#run(async () => ({ value: await call() }), context);
+		// Nothing only once the context ended: its reason, as `throwIfAborted` throws it.
+		if (done === undefined) throw context.abortSignal?.reason;
+		return done.value;
 	}
 
 	/** Runs `read` with a descriptor of its own, or nothing once `context` ended (before or once admitted). */

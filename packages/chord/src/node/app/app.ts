@@ -37,6 +37,7 @@ import {
 	createPlugins,
 	type HostPackages,
 	type InstallOptions,
+	type PluginRoot,
 	type PluginSource,
 	type Plugins,
 	type PluginsError,
@@ -137,8 +138,12 @@ export type AppOptions<P extends Principal> = {
 	readonly name: string;
 	/** The data directory (the start script's to decide; no environment variables): `~/.<name>` by default. */
 	readonly dataDir?: string;
-	/** The app's built-in plugins root (required): `plugins/` of the working directory by default. */
-	readonly root?: string;
+	/**
+	 * The app's built-in plugins root (required): `plugins/` of the working directory by default; `{ path, installed:
+	 * true }` when the app ships it (listed once, never watched or read at an apply: changed only by an upgrade, which
+	 * restarts; D26, D210).
+	 */
+	readonly root?: string | { readonly path: string; readonly installed?: boolean };
 	/** Where the server listens: `127.0.0.1`, a free port by default. */
 	readonly listen?: ListenAddress;
 	readonly api: AppApi;
@@ -357,7 +362,7 @@ export async function startServer<P extends Principal>(options: AppOptions<P>, c
 	);
 	const plugins = createPlugins(
 		{
-			roots: [{ path: resolve(options.root ?? "plugins"), required: true }, layout.plugins],
+			roots: [builtInRoot(options.root), layout.plugins],
 			api: { name: api.name, versions: api.versions },
 			kinds: Object.fromEntries(
 				Object.entries(options.kinds).map(([name, kind]) => [
@@ -576,6 +581,12 @@ async function openServer(
 		await lock.release();
 		throw error;
 	}
+}
+
+/** The built-in root `root` names (`AppOptions.root`): required, absolute, `installed` as the app marks it. */
+function builtInRoot(root: AppOptions<Principal>["root"]): PluginRoot {
+	const { path, installed } = typeof root === "object" ? root : { path: root ?? "plugins", installed: false };
+	return { path: resolve(path), required: true, installed: installed === true };
 }
 
 /** The host packages of kind `name`: the API's shared and per-kind module of every version, and its packages. */

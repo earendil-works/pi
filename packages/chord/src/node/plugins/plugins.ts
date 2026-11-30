@@ -5,7 +5,6 @@
 // plugin's loaded facet. `rollout` runs the app's steps in order (one result per host) and clears the marks of plugins
 // applied on every host of every step.
 
-import { sep } from "node:path";
 import {
 	awaitWithContext,
 	type Context,
@@ -21,13 +20,17 @@ import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
 import {
 	type Discovery,
+	type DiscoveryOptions,
+	discoveryIo,
 	facetKey,
 	facetKeys,
+	installedRoot,
 	listPluginRoot,
 	mergeRootListings,
 	type Plugin,
 	type PluginRoot,
-	sameFiles,
+	type RootListing,
+	samePlugin,
 } from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
@@ -38,7 +41,9 @@ import { type MarkSnapshot, type PluginsState, PluginWatcher } from "./watcher.t
 export type PluginsOptions = {
 	/**
 	 * The directories plugins are listed in, in order: the first root's plugin wins a duplicate name. A root marked
-	 * `required` (`{ path, required: true }`, the app's own) makes `load` reject when one of its plugins fails.
+	 * `required` (`{ path, required: true }`, the app's own) makes `load` reject when one of its plugins fails; one marked
+	 * `installed` (shipped with the app: changed only by an upgrade, which restarts) is listed once, never watched and
+	 * never read at an apply (D26, D210). Every other root is source.
 	 */
 	readonly roots: readonly PluginRoot[];
 	/**
@@ -74,8 +79,9 @@ export type PluginsError =
 	| BatchError
 	| { readonly kind: "watch_failed"; readonly error: unknown }
 	/**
-	 * Files the watcher could not read for want of descriptors (the process is out of them elsewhere): their marks
-	 * stayed as they were, an apply's answer did not count them, and the next sweep or event reads them again.
+	 * Paths the watcher or discovery could not read for want of descriptors (the process is out of them elsewhere):
+	 * their marks stayed as they were, an apply's answer did not count them, a root whose listing met one kept its last
+	 * complete listing (D207), and the next sweep, event or discovery reads them again.
 	 */
 	| { readonly kind: "compare_failed"; readonly paths: readonly string[]; readonly error: unknown };
 
@@ -122,8 +128,9 @@ export interface Plugins {
 	/** The plugins of the last discovery. */
 	readonly discovery: Discovery;
 	/**
-	 * Builds every facet of `names` (and of plugins discovered since the last build: discovery runs again first, in full
-	 * but an installed root's, D191): plain data. It changes no current set: a rollout ships it. A plugin whose last
+	 * Builds every facet of `names` (and of plugins discovered since the last build, or that build otherwise now: moved,
+	 * or won by another root; discovery runs again first, in full but an installed root's, D191, through the watcher's
+	 * limiter until the close, D207): plain data. It changes no current set: a rollout ships it. A plugin whose last
 	 * build copied a file of a plugin no longer discovered is marked dirty and built too: it fails naming the file and
 	 * keeps its loaded facet.
 	 */
@@ -195,7 +202,10 @@ export interface Plugins {
 	 * build discovers and builds them. Returns their names.
 	 */
 	installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]>;
-	/** Stops the watcher and aborts a first making of a kind's set still under way. */
+	/**
+	 * Stops the watcher and ends the component's work under way: a first making of a kind's set, a discovery (no call
+	 * of it starts after the close, and its caller stops waiting).
+	 */
 	close(): void;
 }
 
@@ -210,11 +220,19 @@ class PluginsComponent implements Plugins {
 	readonly #runtime: PluginRuntime;
 	#discovery: Discovery = { plugins: [], problems: [] };
 	#discovered = false;
+	/** The first discovery while under way: every first use meanwhile waits for it, none lists again (D207). */
+	#first: Promise<void> | undefined;
 	/**
-	 * The discovery of each installed root (under `node_modules`), by its path as given, listed once: an installed
-	 * root changes only by an upgrade, which restarts (D26), so no later discovery reads it again (D191).
+	 * Each root's last complete listing, by its index in `roots`: what a root whose listing found no descriptor keeps
+	 * (D207).
 	 */
-	readonly #installed = new Map<string, Discovery>();
+	#listings: readonly Discovery[] = [];
+	/**
+	 * Each installed root's listing, by its index in `roots`, made once (in the component's own context, shared while
+	 * under way, dropped when it failed or found no descriptor): an installed root changes only by an upgrade, which
+	 * restarts (D26), so no later discovery reads it again (D191, D210).
+	 */
+	readonly #installed = new Map<number, Promise<RootListing>>();
 	/** The latest build of every (plugin, kind) built so far, by `facetKey`. */
 	readonly #built = new Map<string, BuiltFacet>();
 	/**
@@ -245,7 +263,7 @@ class PluginsComponent implements Plugins {
 		const batch = new Batch((error) => options.onError(error), undefined);
 		this.#watcher = new PluginWatcher(
 			{
-				roots: options.roots.map((root) => (typeof root === "string" ? root : root.path)),
+				roots: options.roots,
 				base: options.base ?? [],
 				kinds: Object.keys(options.kinds),
 				failed: (error) => options.onError({ kind: "watch_failed", error }),
@@ -270,18 +288,20 @@ class PluginsComponent implements Plugins {
 		// events came (D191).
 		await this.#discover(context);
 		const now = this.#discovery.plugins;
-		const removed = [...before.keys()].filter((name) => !now.some((plugin) => plugin.name === name));
+		const kept = new Set(now.map((plugin) => plugin.name));
+		const removed = [...before.keys()].filter((name) => !kept.has(name));
 		// What copied a file of a removed plugin builds again: else it keeps running code the app no longer has, its mark
 		// latched until someone named it.
 		const readers = this.#watcher.markReaders(before.values(), now);
-		// A plugin whose files moved (a single file became a directory, a facet file came or went) is built again too.
+		// A plugin that builds otherwise now is built again too: its files moved (a single file became a directory, a
+		// facet file came or went), or another root wins it (its import rules and requiredness are that root's).
 		const wanted = now.filter((plugin) => {
 			const previous = before.get(plugin.name);
 			return (
 				names.includes(plugin.name) ||
 				readers.includes(plugin.name) ||
 				previous === undefined ||
-				!sameFiles(previous, plugin)
+				!samePlugin(previous, plugin)
 			);
 		});
 		const snapshot = this.#watcher.snapshot([...wanted.map(({ name }) => name), ...removed]);
@@ -445,7 +465,7 @@ class PluginsComponent implements Plugins {
 	}
 
 	async installDependencies(name: string, context: Context): Promise<void> {
-		if (!this.#discovered) await this.#discover(context);
+		await this.#discoverFirst(context);
 		const plugin = this.#discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
 		await installDependencies(plugin, context, this.#options.install);
@@ -467,20 +487,20 @@ class PluginsComponent implements Plugins {
 	}
 
 	/**
-	 * Discovers the plugins again, every root listed but an installed one (listed once, D191); the changes of the plugin
-	 * set seen until now clear.
+	 * Discovers the plugins again, every root listed but an installed one (listed once, D191, D210), each call through the
+	 * watcher's limiter; the changes of the plugin set seen until now clear. A root whose listing found no descriptor
+	 * keeps its last complete listing, and its path is reported once (`compare_failed`); one with none yet fails the
+	 * discovery (the next use tries again, D207). The component's close ends it: no call starts after it, the caller's
+	 * wait ends, nothing is published.
 	 */
 	async #discover(context: Context): Promise<void> {
 		const seen = this.#watcher.discoverySnapshot();
-		const options = { kinds: Object.keys(this.#options.kinds) };
-		const listings: Discovery[] = [];
-		for (const root of this.#options.roots) {
-			const path = typeof root === "string" ? root : root.path;
-			const kept = this.#installed.get(path);
-			const listing = kept ?? (await listPluginRoot(root, options, context));
-			if (kept === undefined && path.split(sep).includes("node_modules")) this.#installed.set(path, listing);
-			listings.push(listing);
-		}
+		// `withCancel` gives its context a signal.
+		const live = withAbortSignal(this.#own.context.abortSignal!, context);
+		const { listings, unread, error } = await awaitWithContext(this.#listRoots(live), live);
+		// Closed as the listings came in: nothing is published.
+		live.abortSignal?.throwIfAborted();
+		this.#listings = listings;
 		this.#discovery = mergeRootListings(listings);
 		this.#discovered = true;
 		// A facet no longer discovered (its plugin gone, or only its file) loses its builds, those under way too: a facet
@@ -494,6 +514,82 @@ class PluginsComponent implements Plugins {
 			}
 		}
 		this.#watcher.know(this.#discovery, seen);
+		if (unread.length > 0) this.#options.onError({ kind: "compare_failed", paths: unread, error });
+	}
+
+	/**
+	 * Every root's listing for a discovery in `context` (D207): the last complete one of a root whose listing found no
+	 * descriptor, its path in `unread`; rejects when such a root has none yet.
+	 */
+	async #listRoots(context: Context): Promise<{ listings: Discovery[]; unread: string[]; error: unknown }> {
+		const io = discoveryIo((call) => this.#watcher.reads.perform(call, context));
+		const options = { kinds: Object.keys(this.#options.kinds) };
+		const listings: Discovery[] = [];
+		const unread: string[] = [];
+		let error: unknown;
+		for (const [index, root] of this.#options.roots.entries()) {
+			const listed = installedRoot(root)
+				? await this.#installedListing(index, root, options, context)
+				: await listPluginRoot(root, options, io, context);
+			if (listed.kind === "listed") {
+				listings.push(listed.discovery);
+				continue;
+			}
+			const last = this.#listings[index];
+			if (last === undefined) throw listed.error;
+			listings.push(last);
+			unread.push(listed.path);
+			error = listed.error;
+		}
+		return { listings, unread, error };
+	}
+
+	/**
+	 * The listing of installed root `root` (at `index` of `roots`), made at its first use in the component's own context
+	 * and kept (D26, D191, D210); one that failed or found no descriptor is dropped (the next discovery lists it again).
+	 */
+	#installedListing(
+		index: number,
+		root: PluginRoot,
+		options: DiscoveryOptions,
+		context: Context,
+	): Promise<RootListing> {
+		let made = this.#installed.get(index);
+		if (made === undefined) {
+			const own = this.#own.context;
+			const listing = listPluginRoot(
+				root,
+				options,
+				discoveryIo((call) => this.#watcher.reads.perform(call, own)),
+				own,
+			);
+			const drop = (): void => {
+				if (this.#installed.get(index) === listing) this.#installed.delete(index);
+			};
+			listing.then((listed) => {
+				if (listed.kind === "unknown") drop();
+			}, drop);
+			this.#installed.set(index, listing);
+			made = listing;
+		}
+		return awaitWithContext(made, context);
+	}
+
+	/**
+	 * The first discovery, once: every caller until it ends waits for the same one (it runs in the component's own
+	 * context, each caller waiting in its own); a failed one is forgotten, the next use tries again.
+	 */
+	#discoverFirst(context: Context): Promise<void> {
+		if (this.#discovered) return Promise.resolve();
+		if (this.#first === undefined) {
+			const first = this.#discover(this.#own.context);
+			const forget = (): void => {
+				if (this.#first === first) this.#first = undefined;
+			};
+			first.then(forget, forget);
+			this.#first = first;
+		}
+		return awaitWithContext(this.#first, context);
 	}
 
 	/**
@@ -521,7 +617,7 @@ class PluginsComponent implements Plugins {
 	 * close during the making publishes nothing, also when every build it needed was done already.
 	 */
 	async #makeSet(kind: string, context: Context): Promise<Map<string, PluginScript>> {
-		if (!this.#discovered) await this.#discover(context);
+		await this.#discoverFirst(context);
 		const plugins = this.#discovery.plugins.filter((plugin) => plugin.facets[kind] !== undefined);
 		const scripts = await Promise.all(
 			plugins.map(async (plugin): Promise<PluginScript> => {
