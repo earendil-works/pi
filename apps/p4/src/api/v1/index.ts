@@ -58,7 +58,7 @@ export { defineThingFamily, familyMemberParts } from "../../../plugins/things/fa
 export { Group } from "../../../plugins/things/group.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";
-export { P4Principal } from "../../app.ts";
+export { LINK_PROTOCOL, P4Principal, SIGN_IN_STORAGE, TOKEN_PROTOCOL } from "../../app.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */

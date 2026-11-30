@@ -21,6 +21,7 @@ import {
 	query,
 	reportError,
 	str,
+	TOKEN_PROTOCOL,
 } from "@earendil-works/p4/v1";
 import {
 	Authenticators,
@@ -45,9 +46,6 @@ export const URL_TOKEN_MS = 60_000;
 
 /** The query parameter a URL token rides in. */
 export const URL_TOKEN_PARAM = "p4-token";
-
-/** The prefix of the subprotocol that carries a page's token (the base's `TOKEN_PROTOCOL`). */
-const TOKEN_PROTOCOL = "p4.token.";
 
 /**
  * One row per sign-in: its secret's hash, provider, label, kind and principal (with its `signIn`), when it was made and

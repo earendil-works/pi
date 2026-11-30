@@ -2,11 +2,9 @@
 // fragment (never sent to a server by the browser itself) to the provider's route, keeps the sign-in token it answers
 // in `localStorage` (origin-scoped: scheme, host and port; no cookie) and opens Pi.
 
+import { SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse } from "@earendil-works/p4/v1/server";
 import { messages } from "./messages.ts";
-
-/** Where the page keeps the sign-in's token (the base's `SIGN_IN_STORAGE`). */
-const SIGN_IN_STORAGE = "p4.sign-in";
 
 /** A link's page at `path`: its script (the response's nonce) posts the fragment's token there, keeps the answer. */
 export function linkPage(path: string, nonce: string): string {

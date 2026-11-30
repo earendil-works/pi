@@ -81,4 +81,17 @@ describe("the picker", () => {
 			["Ann", "Kids", "Leo"],
 		);
 	});
+
+	it("lets the owner put in only what the owner's list holds: no everyone here, agents or session's agent (Opus)", async () => {
+		const owner = (await store.machineOwner({}, context)).person;
+		const caller = { kind: "person", person: owner } as const;
+		const by = { kind: "person", person: owner } as const;
+		for (const party of [
+			{ kind: "everyone" },
+			{ kind: "agents" },
+			{ kind: "agent", session: "no-such-session" },
+		] as const) {
+			await refused(store.putParty({ workspace: pi, party, source: by, caller }, context), "invalid", "notOffered");
+		}
+	});
 });

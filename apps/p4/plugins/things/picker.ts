@@ -37,8 +37,8 @@ export async function offeredTo(
 }
 
 /**
- * Whether the picker offers `caller` the party `party` in `workspace` (none: a group's page): an owner anyone who
- * exists (read by key), anyone else as `offeredTo` says, read only where the party can meet them (`meetings`), never
+ * Whether the picker offers `caller` the party `party` in `workspace` (none: a group's page): an owner any person or
+ * group that exists (read by key: what the owner's list holds), anyone else as `offeredTo` says, read only where the party can meet them (`meetings`), never
  * the whole tree below the caller.
  */
 export async function offers(
@@ -54,7 +54,8 @@ export async function offers(
 			case "group":
 				return (await q.groups.one.page({ group: party.group }, 1, context)).items.length > 0;
 			default:
-				return true;
+				// Not in the owner's list (persons and groups): an agent comes in through its session's workspace.
+				return false;
 		}
 	}
 	const key = partyKey(party);
