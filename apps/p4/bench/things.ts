@@ -48,7 +48,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { Gives, ThingsStore, type TickInput } from "../plugins/things/contract.server.ts";
-import type { ManagedBy, Party, Source } from "../plugins/things/contract.ts";
+import type { Caller, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
 import { FactsMap } from "../plugins/things/facts.ts";
 import { Group } from "../plugins/things/group.ts";
 import thingsServer from "../plugins/things/server.ts";
@@ -88,7 +88,8 @@ export type BenchSide = {
 	reloadThings(): Promise<void>;
 	/** p4 only: a rename, and a link. */
 	rename: ((thing: string, name: string) => Promise<unknown>) | undefined;
-	link: ((workspace: string, thing: string) => Promise<unknown>) | undefined;
+	/** A link by server code, or by `caller` (then linking's check runs). */
+	link: ((workspace: string, thing: string, caller?: Caller) => Promise<unknown>) | undefined;
 	close(): Promise<void>;
 };
 
@@ -248,7 +249,8 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 			s = await host.get(ThingsStore, {}, context);
 		},
 		rename: (thing, name) => s.rename({ thing, name }, context),
-		link: (workspace, thing) => s.link({ workspace, thing }, context),
+		link: (workspace, thing, caller) =>
+			s.link({ workspace, thing, ...(caller === undefined ? {} : { caller }) }, context),
 		close: async () => {
 			await host.close(context);
 			await store.close(context);
@@ -568,8 +570,27 @@ async function people(
 	const nowhere: string[] = [];
 	for (let i = 0; i < 5; i++) nowhere.push(await side.group(`nowhere${i}`, { kind: "people" }, false));
 	const client = await clientOf(side.host, { kind: "person", id: pia, name: "Pia" });
+	const attachReads = counted("things.access.reads");
+	const attachRows = counted("things.access.rows");
+	const a0 = performance.now();
 	const refs = [...groups, ...nowhere].map((group) => client.hold(side.groupContract, { group } as never, context));
 	for (const ref of refs) await until(ref.state, (state) => state.kind !== "loading", context);
+	const groupsAttach = {
+		ms: performance.now() - a0,
+		reads: counted("things.access.reads") - attachReads,
+		rows: counted("things.access.rows") - attachRows,
+	};
+	// Pia joins a group: each of her 15 views is looked at anew.
+	const joined = await side.group("joined", { kind: "people" }, false);
+	const joinReads = counted("things.access.reads");
+	const joinRows = counted("things.access.rows");
+	const j0 = performance.now();
+	await side.addToGroup(joined, pia, BY);
+	const groupJoin = {
+		ms: performance.now() - j0,
+		reads: counted("things.access.reads") - joinReads,
+		rows: counted("things.access.rows") - joinRows,
+	};
 	const leafGroupViews = await leafCommits(side, sessions[0]!, held, counted);
 	// 30 persons put into a second session hold one group put into its project: 30 group views that look at that
 	// session (each sees the group there), all asked by a commit at it.
@@ -596,6 +617,13 @@ async function people(
 		leafGroupViewsLastMs: leafGroupViews.ms,
 		leafGroupViewsReads: leafGroupViews.reads,
 		leafGroupViewsRows: leafGroupViews.rows,
+		groupsAttachMs: groupsAttach.ms,
+		groupsAttachReads: groupsAttach.reads,
+		groupsAttachRows: groupsAttach.rows,
+		groupJoinMs: groupJoin.ms,
+		groupJoinReads: groupJoin.reads,
+		groupJoinRows: groupJoin.rows,
+		...(await bigGroup(side)),
 		leafOverlappingViewsLastMs: overlapping.ms,
 		leafOverlappingViewsReads: overlapping.reads,
 		leafOverlappingViewsRows: overlapping.rows,
@@ -603,6 +631,36 @@ async function people(
 	for (const ref of [...refs, ...watching]) ref.release();
 	for (const each of [client, ...watchers]) await each.close(context);
 	return result;
+}
+
+/**
+ * A member added to a group of 1,000 while its owner's page has every member loaded: the time until the page has the
+ * new row (medians of 10).
+ */
+async function bigGroup(side: BenchSide): Promise<Record<string, number>> {
+	const group = await side.group("big", { kind: "people" }, false);
+	for (let i = 0; i < 1000; i++) await side.addToGroup(group, await side.person(`member ${i}`, BY), BY);
+	const owner = await side.owner();
+	const client = await clientOf(side.host, { kind: "person", id: owner, name: "Owner" });
+	const ref = client.hold(side.groupContract, { group } as never, context) as never as Reference<typeof Group>;
+	const watch = await ref.members.watch(context);
+	watch.start(async () => {});
+	await until(ref.members, (members) => members !== undefined && members.rows.length > 0, context);
+	while (ref.members.value.moreAfter) await ref.more(context);
+	const times: number[] = [];
+	for (let i = 0; i < 10; i++) {
+		const person = await side.person(`late ${i}`, BY);
+		const count = ref.members.value.rows.length;
+		const t0 = performance.now();
+		await side.addToGroup(group, person, BY);
+		await until(ref.members, (members) => members.rows.length > count, context);
+		times.push(performance.now() - t0);
+	}
+	const loaded = ref.members.value.rows.length;
+	await watch.stop();
+	ref.release();
+	await client.close(context);
+	return { memberAddedMs: median(times), memberAddedLoaded: loaded };
 }
 
 /**
@@ -686,6 +744,13 @@ async function renameAndLink(
 	const l0 = performance.now();
 	await side.link!(sessions[1]!.id, thing);
 	const linkElsewhereMs = performance.now() - l0;
+	// Linked in 1,000 sessions more, then linked by the owner (a person: linking's check runs) into one more.
+	for (const { id } of sessions.slice(2, 1002)) await side.link!(id, thing);
+	const owner: Caller = { kind: "person", person: await side.owner() };
+	const checkedRows = counted("things.access.rows");
+	const c0 = performance.now();
+	await side.link!(sessions[1002]!.id, thing, owner);
+	const linkCheckedMs = performance.now() - c0;
 	return {
 		renameHolders: refs.length,
 		renameWriteMs,
@@ -693,6 +758,8 @@ async function renameAndLink(
 		renameReads,
 		linkElsewhereMs,
 		linkElsewhereReads: counted("things.access.reads") - linkReads,
+		linkCheckedMs,
+		linkCheckedRows: counted("things.access.rows") - checkedRows,
 	};
 }
 
