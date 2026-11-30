@@ -3,14 +3,15 @@
 // someone is, never what they may do. What a person may do, being the owner among it, is data of apps and plugins,
 // read live by admissions. The API's modules ship this file.
 
-import { lit, obj, type Static, str, union } from "@earendil-works/chord";
+import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
- * worker, or the server.
+ * worker, or the server. A person signed in carries the sign-in it came with (`signIn`, its id): the base records each
+ * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
 export const P4Principal = union([
-	obj({ kind: lit("person"), id: str(), name: str() }),
+	obj({ kind: lit("person"), id: str(), name: str(), signIn: opt(str()) }),
 	obj({ kind: lit("worker"), session: str() }),
 	obj({ kind: lit("server") }),
 ]);
@@ -52,7 +53,8 @@ export function workerPrincipal(id: string): P4Principal {
 
 /**
  * A caller as a params value (params are flat strings): `server`, `person:<id>`, `worker:<session>`. The route's
- * admission asks `SessionAgent` with it (target-api.md §9); nothing else turns a principal into data.
+ * admission asks `SessionAgent` with it (target-api.md §9). It is every host's principal key too (`principalKey`): one person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal
+ * as JSON, would split their objects per sign-in).
  */
 export function callerKey(principal: P4Principal): string {
 	switch (principal.kind) {
@@ -64,3 +66,18 @@ export function callerKey(principal: P4Principal): string {
 			return `worker:${principal.session}`;
 	}
 }
+
+/**
+ * Where a page keeps its sign-in's token (`localStorage`, origin-scoped: scheme, host and port), which a
+ * sign-in provider's route answers and the page sends as its link's subprotocol.
+ */
+export const SIGN_IN_STORAGE = "p4.sign-in";
+
+/** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
+export const LINK_PROTOCOL = "p4";
+
+/** The prefix of the subprotocol that carries a page's token: `p4.token.<token>`. */
+export const TOKEN_PROTOCOL = "p4.token.";
+
+/** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
+export const SIGNED_IN_PATH = "/_p4/signed-in";

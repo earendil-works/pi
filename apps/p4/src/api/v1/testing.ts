@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/chord/plugins";
 import { Server, Session } from "@earendil-works/p4/v1";
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
-import { API, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import {
@@ -136,6 +136,7 @@ function standInServer(
 	const server = createHost<P4Principal>({
 		address: Server(),
 		principal: SERVER,
+		principalKey: callerKey,
 		onError: (error) => console.error("testPlugin: the stand-in server:", error),
 	});
 	const [up, down] = memoryLinkPair();
@@ -172,6 +173,8 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		listening: () => undefined,
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
 		stop: () => {},
+		// The plugin tier opens no link.
+		closeLinks: () => {},
 	};
 	return [{ name: "p4.server", facet: serverCoreFacet(runtime) }];
 }

@@ -63,10 +63,11 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { API, callerKey, KINDS, type P4Principal, SERVER, SIGNED_IN_PATH, workerPrincipal } from "./app.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
+import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 
@@ -161,6 +162,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const host = createHost<P4Principal>({
 			address: Server(),
 			principal: SERVER,
+			// One person, one caller on every device.
+			principalKey: callerKey,
 			store,
 			onError: (error) => {
 				if (starting && error.kind === "activation_failed" && error.object === HttpListener.name) {
@@ -174,17 +177,31 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		closers.push((ctx) => host.close(ctx));
 		// The composed hook, read at each link (a read composes the current table).
 		let linkOpened: { readonly value: LinkOpenedHook } | undefined;
+		// Every signed-in person's open links, by sign-in: recorded before the hooks run.
+		const signInLinks = new SignInLinks();
 		const http = createHttp(
 			host,
 			{
 				listen,
 				links: {
 					path: "/chord",
-					opened: (request, principal, closeLink) => {
+					opened: (request, authenticated, closeLink) => {
+						// Chord's option is not generic in the principal; p4's authenticators answer `P4Principal`s.
+						const principal = authenticated as P4Principal;
+						// A person's link carries its sign-in: recorded first, so a revoke from now on closes it. One without
+						// (no sign-in plugin issued it) could never be closed by a revoke: it is refused.
+						if (principal.kind === "person" && principal.signIn === undefined) {
+							closeLink();
+							return undefined;
+						}
+						const dropped =
+							principal.kind === "person" ? signInLinks.record(principal.signIn!, closeLink) : undefined;
 						const end = linkOpened?.value(request, closeLink);
-						// A signed-in link no hook tracks (none loaded yet, one that threw) could never be closed by a revoke.
-						if (end === undefined && principal.kind !== "server") closeLink();
-						return end;
+						if (dropped === undefined) return end;
+						return () => {
+							dropped();
+							end?.();
+						};
 					},
 				},
 				onError: (error) => options.onError({ kind: "http", error }),
@@ -210,7 +227,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		closers.push(() => own.cancel(new Error("p4: the server closed")));
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
 		const web = webSurface<P4Principal>(
-			{ plugins, entry: WEB_ENTRY, paths: ["/", "/*"], page: (request, assets) => pageHtml(request.nonce, assets) },
+			{
+				plugins,
+				entry: WEB_ENTRY,
+				paths: ["/", "/*"],
+				page: (request, assets) => pageHtml(request.nonce, assets),
+				// The page, its scripts and assets load signed out: a navigation or a `<script src>` carries no token.
+				// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.
+				public: true,
+			},
 			own.context,
 		);
 		// Before the plugins' close (closers run last first): a build under way stops, its child killed.
@@ -284,6 +309,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				return { ...applied, comparison };
 			},
 			stop: () => options.onStop({ kind: "stopped" }),
+			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
 		const core = [
 			{ name: "chord.http", facet: http.facet },
@@ -293,6 +319,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
 			{ name: "p4.page", facet: pageFacet(await elanorAssets()) },
 			{ name: "p4.server", facet: serverCoreFacet(runtime) },
+			{ name: "p4.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
@@ -466,6 +493,16 @@ async function answer(request: unknown, answering: Answering, context: Context):
 
 /** The API's modules the server evaluates its plugins' server facets with: this process's instances, by specifier. */
 export const SERVER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/server": v1server };
+
+/**
+ * Whether a page's token still signs it in (asked before it reconnects): a route that needs a principal, so a refused
+ * token gets Chord's 401 and the page shows itself signed out. A core facet of the listening server.
+ */
+export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, self) =>
+	self.contribute(Http, {
+		routes: { [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } },
+	}),
+);
 
 /**
  * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by

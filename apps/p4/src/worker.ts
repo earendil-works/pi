@@ -18,7 +18,7 @@ import { reportError, Session } from "@earendil-works/p4/v1";
 import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
-import { type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
@@ -138,6 +138,8 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	const host = createHost<P4Principal>({
 		address: Session({ id: message.session }),
 		principal: workerPrincipal(message.session),
+		// Every host keys principals alike (Chord's rule): as the server does.
+		principalKey: callerKey,
 		store,
 		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
 	});
