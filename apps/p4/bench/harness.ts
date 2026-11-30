@@ -15,8 +15,8 @@
 //   (Photon's thread alive, then gone). Each worker's USS is sampled every 250 ms once its fleet's workers all started,
 //   until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory test of
 //   performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and
-//   burst rows carry the 55 MiB budget, which `bench:compare` fails a head on (the image's rows carry none); read it
-//   from a release (`--release`): a source run's workers transpile and load unbundled sources, about twice the USS.
+//   burst rows carry the 55 MiB budget in a release run (`--release`; the image's rows carry none): a source run's
+//   workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS.
 //   The coding tools and a subagent tool join it with ERNDL-1268 and ERNDL-1266.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
@@ -70,8 +70,12 @@ const results = benchResults("harness");
 const APPLIES = results.runs(1000, 100);
 const WORKERS = results.runs(10, 3);
 
-/** The worker rows' budget (performance.md): no session worker's USS above 55 MiB in the memory test's phases. */
-const BUDGET = { budget: WORKER_BUDGET_MIB };
+/**
+ * The worker rows' budget (performance.md): no session worker's USS above 55 MiB in the memory test's phases, a
+ * release's. Declared for a release run only: from source (as `bench:compare` runs it) a worker transpiles and loads
+ * unbundled sources and reads near twice a release's, which the budget doesn't bound.
+ */
+const BUDGET = release === undefined ? {} : { budget: WORKER_BUDGET_MIB };
 
 // The heap rows read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");
