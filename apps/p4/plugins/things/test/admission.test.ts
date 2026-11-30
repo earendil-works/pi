@@ -418,6 +418,25 @@ describe("caches and handles", () => {
 		assert.ok(await collected([ref]));
 	});
 
+	it("one decision per answer: other things' changes hand Chord the same decision, read no more", async () => {
+		const ada = await person("Ada");
+		await put(pi, { kind: "person", person: ada.id });
+		const thing = await board(pi, "Plan");
+		/** Chord's full-value walks while three boards are made in Pi (each commit tells Pi's views new answers). */
+		const walksOfThreeBoards = async (prefix: string) => {
+			const before = w.count("chord.data.walks");
+			for (const name of ["a", "b", "c"]) await board(pi, `${prefix}${name}`);
+			return w.count("chord.data.walks") - before;
+		};
+		const unheld = await walksOfThreeBoards("x");
+		await as(ada, async (ctx) => {
+			const held = await ctx.get(Board.contract, { workspace: pi, thing });
+			assert.equal(held.name.value, "Plan");
+			// Ada's answer for Plan stays the same object through the makes, so its decision does: no walk beyond the makes'.
+			assert.equal(await walksOfThreeBoards("y"), unheld);
+		});
+	});
+
 	it("an admission's decision goes with its answer", async () => {
 		const ada = await person("Ada");
 		await put(pi, { kind: "person", person: ada.id });

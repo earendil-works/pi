@@ -17,7 +17,7 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { DENIED } from "./admission.ts";
+import { DENIED, decidedOnce } from "./admission.ts";
 import { callerOfPrincipal } from "./callers.ts";
 import { Gives, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
 import type { Origin } from "./contract.ts";
@@ -83,7 +83,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
  * object lives.
  */
 function admitWorkspace() {
-	const decisions = new WeakMap<Answer, Admission<WorkspaceAdmitted>>();
+	const decided = decidedOnce<Admission<WorkspaceAdmitted>>();
 	return (
 		{ workspace }: { readonly workspace: string },
 		principal: P4Principal,
@@ -93,13 +93,8 @@ function admitWorkspace() {
 		return self.derive([gives], ([answers]) => {
 			const mine = answers[workspace];
 			if (mine === undefined) return DENIED;
-			let decision = decisions.get(mine);
-			if (decision === undefined) {
-				// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
-				decision = allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] });
-				decisions.set(mine, decision);
-			}
-			return decision;
+			// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
+			return decided(mine, () => allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] }));
 		});
 	};
 }

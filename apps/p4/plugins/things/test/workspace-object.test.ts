@@ -15,8 +15,8 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { collected, eventually, within } from "../../../test/until.ts";
+import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
@@ -216,5 +216,47 @@ describe("unlinking, hiding, renaming", () => {
 			await store.rename({ thing: team, name: "Team B" }, context);
 			await until(ref.info, (info) => info.name === "Team B", within("the new name", ctx));
 		});
+	});
+});
+
+describe("admission's decisions", () => {
+	it("one decision per answer: other things' changes hand Chord the same decision, read no more (Fable S2)", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		await give(team, ada.party, ["link"]);
+		/** Chord's full-value walks while three boards are made in Team (each commit tells Team's views new answers). */
+		const walksOfThreeBoards = async (prefix: string) => {
+			const before = w.count("chord.data.walks");
+			for (const name of ["a", "b", "c"]) {
+				await store.make(
+					{ kind: Board.name, name: `${prefix}${name}`, workspace: team, input: {}, by: BY },
+					context,
+				);
+			}
+			return w.count("chord.data.walks") - before;
+		};
+		const unheld = await walksOfThreeBoards("x");
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await until(ref.state, () => ref.linkThing !== undefined, within("Link", ctx));
+			// Ada's answer on Team's own thing stays the same object through the makes, so its decision does, and Chord
+			// reads it no more: no walk beyond what the makes cost unheld.
+			assert.equal(await walksOfThreeBoards("y"), unheld);
+		});
+	});
+
+	it("an answer's decision goes with the answer", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const caller = `person:${ada.party.kind === "person" ? ada.party.person : ""}`;
+		const gone = await holding(ada.principal, team, async (ref, ctx) => {
+			const gives = await w.host.get(Gives, { workspace: team, caller }, context);
+			const answer = new WeakRef(gives.answers.value[team]!);
+			gives.release();
+			// A new answer on Team's own thing replaces it: the old one, and its decision, are no one's any more.
+			await give(team, ada.party, ["hide"]);
+			await until(ref.state, () => ref.hideThing !== undefined, within("Hide", ctx));
+			return answer;
+		});
+		assert.ok(await collected([gone]));
 	});
 });

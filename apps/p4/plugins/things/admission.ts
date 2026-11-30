@@ -42,7 +42,7 @@ type Decision = Admission<ThingAdmitted>;
  * change).
  */
 export function admitThing(contract: Contract) {
-	const decisions = new WeakMap<Answer, Decision>();
+	const decided = decidedOnce<Decision>();
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
 		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
@@ -63,13 +63,25 @@ export function admitThing(contract: Contract) {
 			const mine = answers[thing];
 			if (mine === undefined || mine.kind !== contract.name) return DENIED;
 			if (mine.version !== contract.version) return CATCHING_UP;
-			let decision = decisions.get(mine);
-			if (decision === undefined) {
-				decision = allow({ granted: [...mine.ticks], caller, name: mine.name });
-				decisions.set(mine, decision);
-			}
-			return decision;
+			return decided(mine, () => allow({ granted: [...mine.ticks], caller, name: mine.name }));
 		});
+	};
+}
+
+/**
+ * An admission's decisions, one per answer object: made at its first read and kept while the answer lives (the index
+ * hands out a new answer on every change, an unchanged one keeps its object). So a re-derive over an unchanged answer
+ * hands Chord the same decision, which it reads no more (no walk of its value).
+ */
+export function decidedOnce<D extends object>(): (answer: Answer, decide: () => D) => D {
+	const decisions = new WeakMap<Answer, D>();
+	return (answer, decide) => {
+		let decision = decisions.get(answer);
+		if (decision === undefined) {
+			decision = decide();
+			decisions.set(answer, decision);
+		}
+		return decision;
 	};
 }
 
