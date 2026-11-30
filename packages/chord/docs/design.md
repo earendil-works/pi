@@ -3199,10 +3199,11 @@ Order: the server, then every running worker by the same rules, then the clients
   restart needed": no base is rebuilt or restarted live, any base change is applied by a restart), the same array the
   marks' `base` holds once its comparisons ended; an apply answers them too (`restartNeeded`, after its own sweep). At
   the close it has three cases: closed while its sweep runs, it rejects with the close's reason (the close ends a sweep
-  under way); closed after its sweep, its wait for the comparisons under way ends and it answers what they found; called
-  once closed, it answers what the watcher knew at its close, reading nothing. An apply closed before its rollout runs
-  no step; a build or a discovery ending after the close leaves nothing tracked. A file a base read and a plugin uses
-  marks both (an API re-exporting plugin files). Every comparison reads without blocking: a pipe put where a file was
+  under way); closed after its sweep, its wait for the comparisons under way ends and it answers what the comparisons
+  that finished before the close found (one still reading is dropped); called once closed, it answers what the watcher
+  knew at its close, reading nothing. An apply closed before its rollout runs no step; a build or a discovery ending
+  after the close leaves nothing tracked. A file a base read and a plugin uses marks both (an API re-exporting plugin
+  files). Every comparison reads without blocking: a pipe put where a file was
   never holds it (it differs). One exception, latched: a file of the server's own code whose timestamps show an edit
   after the process started is recorded as differing whatever its bytes, since Node may have loaded other bytes than the
   scan read; `base` names it until the next restart, even when its bytes are restored (the exact rule:

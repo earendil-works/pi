@@ -199,8 +199,8 @@ export interface Plugins {
 	 * (every save completed before the call counts) and the comparisons it and events started. What an app answers as
 	 * "restart needed". The marks' `base` is the same list as the comparisons left it, without the sweep. Rejects at
 	 * `context`'s abort, and at the component's close while its sweep runs; a close after its sweep ends its wait for
-	 * the comparisons under way and it answers what they found; called once closed, it answers what the watcher knew at
-	 * its close, reading nothing.
+	 * the comparisons under way and it answers what the comparisons that finished before the close found (one still
+	 * reading is dropped); called once closed, it answers what the watcher knew at its close, reading nothing.
 	 */
 	changedBase(context: Context): Promise<readonly string[]>;
 	/**
