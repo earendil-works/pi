@@ -7,8 +7,9 @@ it touches and reports the numbers in its Linear issue; a number that gets worse
 
 No session worker's USS (the memory only that process holds: what one more worker costs) may exceed 55 MiB, in any
 phase. The memory test (p3's old base's `apps/p3/old/test/release/memory.test.ts`, in git at `753bc0bb2`; to be ported
-with the harness core, [ERNDL-855 Harness core: Durable harness in the session
-worker](https://linear.app/earendil/issue/ERNDL-855)) checks it: four workers, each with Durable's harness, the coding
+with the harness, [ERNDL-1265 p4: harness reimplemented (thingHarness host,
+HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265), its readings recorded in the result format with the
+budget declared, below) checks it: four workers, each with Durable's harness, the coding
 tools, a subagent tool, real pi-ai providers against a local HTTPS stub and telemetry; idle, one streamed answer, a
 burst of 20 turns with tool calls, five subagents streaming at once.
 
@@ -134,7 +135,7 @@ measured" and why; one above its target says so in bold.
 | Number | Target | How | Example |
 | --- | --- | --- | --- |
 | heap per held thing over Chord's own cost | at most 2 KiB | 200 holders, after GC (no-op telemetry), against the things plugin's bare test kind, the kinds alternated, the median of 5 rounds after a first round apart | p3's `apps/p3/bench/machine-kinds.ts:1-7` (what it measures and how to run it) |
-| the worker facet with the part loaded, idle | under 0.1 MiB of heap; the worker within 55 MiB USS | the heap difference after GC; the memory test once it is ported ([ERNDL-855 Harness core: Durable harness in the session worker](https://linear.app/earendil/issue/ERNDL-855)) | – |
+| the worker facet with the part loaded, idle | under 0.1 MiB of heap; the worker within 55 MiB USS | the heap difference after GC; the memory test once it is ported ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)) | – |
 | a change reaching the last of 100 holders | under 10 ms | the median, the cold run apart | – |
 | opening a thing: the first page | one index read | not measured by a test yet: p3's plans test shows the first page's index (`apps/p3/test/plans.test.ts:179`), and the counted test pins the runs per write, taken after the holds are open (`apps/p3/plugins/notes/test/server.test.ts:480-506`) | – |
 | what the view adds to the page bundle | measured, gzipped | – | – |
@@ -142,20 +143,110 @@ measured" and why; one above its target says so in bold.
 
 ## How to measure
 
-- **Memory:** USS = `Private_Clean + Private_Dirty` from `/proc/<pid>/smaps_rollup`; PSS from the same file for
-  several processes at once. Read **settled**: V8 shrinks the heap some seconds after work, so wait until the USS
-  moves less than 0.25 MiB over 4 s (the memory test's rule) or 40 s.
+Every package that could regress performance (a hot path, memory per holder, session or worker, startup, builds,
+bytes on the wire, anything that grows with data or people) ships benches for what it adds: throughput, latency
+(medians, the cold first run apart), memory (settled USS of server and worker, the heap after N operations), bytes on
+the wire, and a cost guard test for counted work (`testing.md`). Before review it runs `bench:compare` against
+origin/main and puts its output in ready.md; a regression or an undecided row needs a why.
+
+### Readings
+
+- **Memory:** USS = `Private_Clean + Private_Dirty` from `/proc/<pid>/smaps_rollup` (`uss` of
+  `bench/support/memory.ts`, in bytes); PSS from the same file for several processes at once. Read **settled**
+  (`settled`, `settledAll`): V8 shrinks the heap some seconds after work, so wait until the USS moves less than
+  0.25 MiB over 4 s (the memory test's rule) or 40 s. A server (`settledServer`) is read after 32 s idle first: it
+  runs with V8's default 30 s before the heap reducer starts (a worker with 8 s), and read without that wait the same
+  server measured 119 to 138 MiB from run to run.
 - **Time:** medians of 20 or more runs, min and max beside them, the first (cold) run reported apart.
-- **Compare** A and B built from the same commit, alternating in the same runs, on a quiet machine: on slayer every
-  bench goes through `heavy.sh bench` (`/home/badlogic/rework-notes/heavy.sh`: pinned CPUs, waits until they are
-  idle, invalid above load 24), once per review round on the head under review; note the load it printed.
-- **Where:** slayer and the phone; source and release. Name the machine, the Node, the layout, the date and n.
+- **Allocation per call** (`allocatedPerCall`, recorded by `allocated`): the bytes the JS heap allocated per call of
+  a function (what every collection freed plus the heap's growth, through V8's `GCProfiler`), after a warm-up
+  measurement thrown away. It counts the synchronous JS heap only: off-heap bytes (a `Buffer`'s contents) and
+  allocations the optimizer removes are not counted. Give 10,000 calls or more. Throughput alone misses a small
+  allocation per call (round 1 on p3: one object per call moved ops/s by 23 %, within the noise; this read +32 bytes).
 - **Heap:** read settled heap only with no-op telemetry (p4's default; never the in-memory recorder, below), after GC;
   `--no-flush-bytecode` when reading small growth per holder or per operation, and enough operations that a plateau
-  shows (`bench/apply.ts --soak` prints KiB and the growth per apply out to 1,000 applies).
-- **A bench per package:** `apps/p4/bench/<name>.ts`, modelled on `bench/skeleton.ts` (launched processes, both
-  layouts, `--release <dir>`; `bench/launched.ts` stops every launched server however the bench ends) and measuring
-  through `bench/measure.ts`.
+  shows (`bench/apply.ts --soak` records the heap and the growth per apply out to 1,000 applies).
+- **Where:** slayer and the phone; source and release. Name the machine, the Node, the layout, the date and n.
+
+### A bench and the result format
+
+A bench is `apps/p4/bench/<name>.ts`; the folder holds benches only (their helpers in `bench/support/`, the compare
+in `bench/compare/`, the benches' plugins in `bench/plugins/`), so the compare runs every file there. Model it on
+`bench/skeleton.ts`: launched processes (`support/launched.ts` stops every launched server however the bench ends),
+both layouts (`--release <dir>`), each phase timed at the boundary its name says. It records every number through the
+recorder of `bench/support/result.ts`, which prints the number's line at once and, at the end, writes all of them as
+JSON to the file `P4_BENCH_JSON` names:
+
+```ts
+const results = benchResults("skeleton");
+const RUNS = results.runs(20, 5);                                  // full, quick (P4_BENCH_QUICK=1)
+results.time("server: launch to ready", launches.slice(1), { cold: launches[0]! });
+results.memory("idle worker, settled (each worker)", await settledAll(pids), { budget: WORKER_BUDGET_MIB });
+results.allocated("a lookup", () => index.get(key), 100_000);
+await results.write();
+```
+
+- A metric is its name, unit, which way is better, median, min, max, n, the cold run, the threshold a change must
+  reach to count, and an optional budget. Units and their default thresholds: `ms` +10 %, `ops/s` -10 %, `bytes`
+  +10 %, `MiB` +0.5 (read in bytes, recorded in MiB), `bytes/op` +8, `count` any increase. A bench declares its own
+  where its noise needs it, with the same-commit numbers that show why.
+- Names carry no counts (they must match between full and quick runs, and between p4 and p3); one value per process
+  where there are several (each worker's USS: the median is the typical worker, the budget reads the worst).
+- A bench with a p3 side takes `--app p3` (`support/p3-side.ts`) and records the same names.
+
+### Comparing: `bench:compare`
+
+```sh
+cd apps/p4 && git fetch origin
+heavy.sh test  -- timeout 1800 npm run bench:compare -- --prepare               # builds, not on the bench CPUs
+heavy.sh bench -- timeout 7200 npm run bench:compare                          # every bench, full
+heavy.sh bench -- timeout 7200 npm run bench:compare -- --quick skeleton      # one bench, quick
+heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner apply  # p4 against p3, same feature
+```
+
+- **The sides.** The head is this checkout as it is (built first when its `packages/` or lockfile changed: p4 runs
+  from source, but pi-ai has no source exports); `--head <dir>` runs a prepared `apps/p4` as it is. The base is a
+  ref (default `origin/main`; fetch first) in the scratch worktree beside this checkout, `<checkout>-bench-base`
+  (e.g. `/home/badlogic/p4-1288-bench-base`): made once, moved to the ref's commit, installed when the lockfile
+  changed and built when `packages/` changed. Remove it with your own worktree (`git worktree remove
+  <checkout>-bench-base`); the compare never prunes worktrees. `--base <dir>` runs a prepared `apps/p4` as it is;
+  `--against p3` runs the head's own benches with `--app p3` as the base (bench names required).
+- **Preparing.** `--prepare` builds what the compare needs and exits; the compare prepares too when something is not
+  built, so it works on any machine. On slayer prepare under `heavy.sh test`, then time under `heavy.sh bench`: a
+  build on the bench CPUs holds the bench lock for nothing.
+- **One compare per checkout** at a time (a lock with its pid; a dead compare's lock is taken over): a second one would
+  move the scratch or rebuild the head under the first.
+- **Rounds.** 5 (`--quick`: 4, and each bench's quick counts); each round runs each bench once on each side, each run a
+  process of its own, the side going first alternating from round to round, so both sides see the same machine. A run
+  is stopped after 20 minutes; a signal to the compare stops the running bench's process group.
+- **The verdict**, per metric, through the rounds' pairs: per round the head's median against the base's
+  (a ratio for a relative threshold, a difference for an absolute one), so a load that hits both runs of a round
+  cancels. A metric is **past its threshold** when the median paired change reaches it the worse way (+10 % exactly
+  counts, a zero change never). **The planned rounds flag, the reruns decide:** a bench with a metric past its
+  threshold runs again, up to 5 more rounds, whether its rounds agreed or not, and the verdict is taken over all its
+  rounds. **Regressed:** past the threshold and all but one in five rounds worse (4 of 4, 4 of 5, 8 of 9, 8 of 10);
+  past it without that agreement: **inconclusive**. **Over budget:** the head's worst value in any round above the
+  budget, whatever the base. A cold row (one sample per round) is shown and judged but never decides. A metric only
+  the head has is new; one only the base has is gone. A metric is its name and unit.
+- **Why the reruns confirm:** a few-ms metric moves by up to 15 % between runs of the same code, so 4 rounds all worse
+  past 10 % happens by chance (1 in 16 per metric for the sign alone). Measured on the same commit (2026-11-30):
+  the paired rule alone failed 1 of the 2 valid same-commit compares (the quick one: `apply`'s nothing-changed apply,
+  +12.3 % with 4 of 4 rounds worse), and a loaded one with 3 to 5 samples per run flagged 2 rows (quick runs take 10
+  samples since). With the reruns confirming, the valid same-commit quick compare exited 0: its one first-pass flag
+  (the runner's server after the rollouts, which reads about 30 MiB high in about 1 run in 8, likely before V8's
+  reducer ran) was withdrawn after 3 more rounds; in the planted compare an unplanted row's first-pass flag was withdrawn
+  the same way (+9.3 % after 7 rounds), while every plant was confirmed in 8 or 9 of 9 rounds.
+- **What it cannot see:** a change smaller than its threshold, by design; one that shows in too few rounds (a loaded
+  machine that slows only some runs: it stays inconclusive; rerun on a quiet one); a cold run's change; and a
+  regression in a bench the base does not have (it runs alone). A row whose own noise stays above its threshold even
+  after the reruns gets a threshold of its own, declared by its bench with the measured spread as the reason.
+- **Exit codes:** 0 nothing regressed; 1 a metric regressed or passed its budget, or a run failed; 2 undecided (a
+  metric inconclusive after the reruns, or gone, or nothing compared at all).
+- **Runtime** on slayer (`heavy.sh bench`, CPUs 0-7): full (5 rounds) about 34 minutes (2029 s, measured with 10
+  rollouts in the runner bench, now 20: about 2 minutes more); quick (4 rounds) about 22 minutes (1320 s), 31 minutes
+  with 3 rerun rounds of the runner bench (1867 s); a compare that confirms regressions runs up to 5 more rounds of
+  those benches (the planted quick compare: 2915 s). Preparing takes about 20 s when the lockfile changed (install and
+  build), about 1 s when only `apps/` did.
 
 ## Rules
 

@@ -21,9 +21,10 @@ repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXX
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript over p4 (the root check skips `apps/`); clean before every report |
-| `npm test` | every `test/*.test.ts` and `plugins/*/test/*.test.ts`, from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
+| `npm test` | every `test/*.test.ts`, `plugins/*/test/*.test.ts` and `bench/test/*.test.ts` (the compare's and each bench's, run quick), from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test <file>` | one test file |
-| `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` against it. The memory test is not ported yet: the old base's is in git at `753bc0bb2` (`apps/p3/old/test/release/`), ported with the harness core (ERNDL-855) |
+| `npm run bench:compare -- [--quick] [bench ...]` | the benches A/B against origin/main (`performance.md`, "Comparing"); on slayer `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench` |
+| `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` against it. The memory test is not ported yet: the old base's is in git at `753bc0bb2` (`apps/p3/old/test/release/`), ported with the harness ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)) |
 
 Run the release command when your package changes what the release ships (its files, its dependencies) or what a
 worker loads.
@@ -160,6 +161,10 @@ and restarts nothing. Never edit the checkout's own base files in a test.
    `test/copied.ts` makes this layout for a test.
 10. **Serial and loaded:** the suite passes with `--test-concurrency=1` and with four `npm test` at once.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
+12. **Benches with every feature** that could regress performance (`performance.md`, "How to measure"): its
+    benches in the result format, each with a test in `bench/test/` that runs it quick and pins the metrics it
+    declares (`bench/test/skeleton.test.ts`); `bench:compare` against origin/main before review, its output in the
+    report.
 
 ## A kind's tests
 
@@ -221,7 +226,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
 | routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a browser's cookie | `plugins/files/test/server.test.ts:355-356` (and the cases below it); `plugins/files/test/transfers.test.ts:84-145` |
 | the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P3_BROWSER_TESTS=1`, in `apps/p3` | `plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
-| the worker's memory (8.11), frozen values (8.12) | not available yet: the memory test is not ported (ERNDL-855), and no helper freezes what a kind hands to Chord | – |
+| the worker's memory (8.11), frozen values (8.12) | not available yet: the memory test is not ported ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)), and no helper freezes what a kind hands to Chord | – |
 
 Rules of form: the test file's header lists what it pins, in the words of the `it` names; one `describe` per
 mechanism; an `it` reads as a sentence with its `describe`; a regression is named after the rule it pins, the

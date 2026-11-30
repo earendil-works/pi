@@ -58,7 +58,7 @@ in the last column are under `apps/p3/plugins/` until p4's plugins exist.
 | errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:178-180`; `files/places.ts` |
 | HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
 | tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |
-| budgets and numbers | `performance.md`; for a kind: "A kind's numbers" | p4's base: `apps/p4/bench/skeleton.ts`; a kind: `apps/p3/bench/machine-kinds.ts` |
+| budgets and numbers, A/B compares | `performance.md`; for a kind: "A kind's numbers"; "How to measure" for the result format and `bench:compare` | p4's base: `apps/p4/bench/skeleton.ts`; a kind: `apps/p3/bench/machine-kinds.ts` |
 | the entry points and what they export | `target-api.md` §2; `chord-practices.md`, "The API" | `apps/p4/src/api/v1/`, pinned by `apps/p4/test/entry-points.test.ts` |
 | an apply, a restart, restart needed | `target-api.md` §2; tutorial chapter 15, "Changing code while p4 runs" | `apps/p4/src/base-code.ts`, `apps/p4/test/apply.test.ts` |
 | names | `names.md` | – |
@@ -105,7 +105,7 @@ Radius still titles both with p3, their names from before the move to p4.
 | `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`) |
 | `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session) and `control` (the command's `apply` and its answer) |
 | `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/probe/`, `test/plugins/bridge/`); a plugin's own tests sit in its `test/` folder |
-| `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `apply.ts`), what they measure in common (`measure.ts`) |
+| `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `apply.ts`); their result format and readings (`support/`); `npm run bench:compare`, the A/B against a base ref (`compare/`) |
 | `apps/p3/` | p3, frozen except where a Chord change migrates it: its plugins are the reference for a kind's shape (below) |
 | `apps/p2/` | p2 (Pi Mobile), today's app: inspiration for what to build, never a source to copy |
 

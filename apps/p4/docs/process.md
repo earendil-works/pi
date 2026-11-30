@@ -128,7 +128,9 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
    after the rule it pins.
 7. **Gates:** the repository root's `npm run check` and `cd apps/p4 && npm run check` clean; `npm test` in `apps/p4`
    passes, serially and with four runs at once; for UI work the browser tests (`testing.md`, "UI tests"); the numbers
-   of `performance.md`, reported in the issue. If the rebase before the push moved your commits onto new ones of
+   of `performance.md`, reported in the issue: where the package could regress performance, its benches in the result
+   format and `npm run bench:compare` against origin/main (`performance.md`, "Comparing"), whose table goes into the
+   report; a regressed or undecided row says why. If the rebase before the push moved your commits onto new ones of
    main, run the gates again on that HEAD.
 8. **Push to main** (git rules below).
 
@@ -200,7 +202,8 @@ commit, and the commit is the record of what was built for it.
 - [ ] Only your plugins changed, apart from the base-file changes listed for Mario; every other needed change written
       up and taken to its owner.
 - [ ] `cd apps/p4 && npm run check` clean; `npm test` passes, serially and with four runs at once.
-- [ ] The tests and numbers of `testing.md` and `performance.md`, reported in the issue.
+- [ ] The tests and numbers of `testing.md` and `performance.md`, reported in the issue; `bench:compare` against
+      origin/main where the package could regress performance, its table in the report.
 - [ ] Review rounds by Opus and Astra until both are clean, each primed with the guides, their findings combined; reproductions
       are tests.
 - [ ] Stored data migrated, not dropped.
