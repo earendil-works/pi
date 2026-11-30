@@ -70,6 +70,25 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			});
 		});
 
+		it("keeps local time in UTC, whatever the host's time zone", async () => {
+			const saved = process.env.TZ;
+			process.env.TZ = "Europe/Vienna";
+			try {
+				const sandbox = createSandbox();
+				// July: Vienna is two hours ahead then, one in January; the script sees UTC both times.
+				const result = await sandbox.execute(`const july = new Date(Date.UTC(2026, 6, 1, 12));
+					return [july.getHours(), july.getTimezoneOffset(), new Date(2026, 0, 15).getTimezoneOffset(),
+						new Date("2026-07-01T12:00:00").toISOString(), july.toString()];`);
+				expect(result).toMatchObject({
+					ok: true,
+					value: [12, 0, 0, "2026-07-01T12:00:00.000Z", expect.stringContaining("12:00:00 GMT+0000")],
+				});
+			} finally {
+				if (saved === undefined) delete process.env.TZ;
+				else process.env.TZ = saved;
+			}
+		});
+
 		it("collects text(), image(), and console output in order", async () => {
 			const sandbox = createSandbox();
 			const result = await sandbox.execute(`
@@ -615,6 +634,7 @@ describe("inline backend", () => {
 					attempt(() => store(1, "x")),
 					attempt(() => load({})),
 					attempt(() => store("fn", () => 1)),
+					attempt(() => store("big", 1n)),
 					attempt(() => store("img", "x".repeat(300 * 1024))),
 					attempt(() => { for (let i = 0; i < 8; i++) store("k" + i, "x".repeat(200 * 1024)); }),
 				];
@@ -625,6 +645,10 @@ describe("inline backend", () => {
 					expect.stringMatching(/^TypeError/),
 					expect.stringMatching(/^TypeError/),
 					'TypeError: store("fn") value is not JSON-serializable',
+					// The reason, without the host's stack.
+					expect.stringMatching(
+						/^TypeError: store\("big"\) value is not JSON-serializable: TypeError: [^\n]*BigInt[^\n]*$/,
+					),
 					expect.stringMatching(
 						/^RangeError: store\("img"\) value has 307202 characters of JSON.*Show images with image\(\)/,
 					),

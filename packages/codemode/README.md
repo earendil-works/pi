@@ -66,7 +66,7 @@ await sandbox.close();
 
 Runs can have a CPU budget, `interruptBudget`: the work the VM may do before the script is interrupted, in units of about 1/50000 s of computing (`DEFAULT_INTERRUPT_BUDGET`, 100000, is about 2 s on a current laptop). Only computing counts, never waiting on tools, and a saved run carries what it used. It counts the VM's work rather than time, so a script stops at the same point on a loaded machine; the unit is this package's own, so a budget keeps its meaning across engines (it is the rate of 1.7.0's QuickJS interrupt polls). `CodemodeSandbox` has none unless given one; `InlineCodemodeSandbox` and the Cloudflare remote default to 100000. Past it the script fails with `kind: "timeout"` and "The script used its CPU budget (about N s of computation)".
 
-Scripts read the host's clock and entropy: `Date.now()` moves while a script computes. Only runs that can be saved (`begin()`, `resume()`) are deterministic from their start.
+Scripts read the host's clock and entropy: `Date.now()` moves while a script computes. Local time is UTC in every run, whatever the host's time zone (`new Date(2026, 6, 1).getTimezoneOffset()` is 0). Only runs that can be saved (`begin()`, `resume()`) are deterministic from their start.
 
 ## Store
 

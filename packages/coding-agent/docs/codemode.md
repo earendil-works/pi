@@ -4,7 +4,7 @@ The `codemode` tool lets the model write a JavaScript or TypeScript script that 
 
 ## Scripts
 
-The tool input is raw JavaScript or TypeScript source, not JSON and not a markdown code fence. It runs as the body of an async function in a [djs](https://github.com/earendil-works/djs) sandbox in a worker thread, so top-level `await` and `return` work. Scripts are strict mode code. The sandbox has no Node APIs, file system, network, or timers; scripts reach the outside world only through tools and `models`.
+The tool input is raw JavaScript or TypeScript source, not JSON and not a markdown code fence. It runs as the body of an async function in a [djs](https://github.com/earendil-works/djs) sandbox in a worker thread, so top-level `await` and `return` work. Scripts are strict mode code, and their local time is UTC. The sandbox has no Node APIs, file system, network, or timers; scripts reach the outside world only through tools and `models`.
 
 A script may start with an options line. It must be the first line; an options line anywhere else fails the call before the script runs:
 

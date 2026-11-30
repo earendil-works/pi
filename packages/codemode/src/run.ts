@@ -557,6 +557,9 @@ function sandboxOptions(
 		// A run that can be saved is deterministic from its start: the clock moves only with results, Math.random is
 		// seeded. What a re-run needs; other runs read the host's clock and entropy.
 		...(origin === undefined ? {} : { deterministic: { startedAt: origin.startedAt, seed: origin.seed } }),
+		// Local time is UTC in every run: djs's local zone is one fixed offset (no DST), so the host's would make dates
+		// across a DST change an hour off; and a script's result should not depend on where its host runs.
+		timeZoneOffset: 0,
 		// djs's default binding makes them globals: `text` and the other functions, `tools`, and each namespace.
 		functions: {
 			text: (value: unknown) => io.text(value),

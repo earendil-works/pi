@@ -76,7 +76,9 @@ export class ScriptIo {
 		try {
 			json = toJson(value);
 		} catch (error) {
-			throw new TypeError(`store(${JSON.stringify(key)}) value is not JSON-serializable: ${consoleText(error)}`);
+			// The reason only: the error is the host's JSON.stringify, whose stack names host files.
+			const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+			throw new TypeError(`store(${JSON.stringify(key)}) value is not JSON-serializable: ${reason}`);
 		}
 		if (json === undefined) throw new TypeError(`store(${JSON.stringify(key)}) value is not JSON-serializable`);
 		if (json.length > MAX_STORE_VALUE_CHARS) {
