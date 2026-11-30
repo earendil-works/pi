@@ -131,6 +131,8 @@ describe("provider retry classification", () => {
 		"upstream_error: Upstream request failed",
 		"upstream_stream_read_error: Upstream response stream was interrupted",
 		"Upstream HTTP/2 stream failed",
+		// Regression for #12605.
+		"upstream_error: upstream SSE stream failed",
 	])("matches gateway upstream failure wording: %s", (errorMessage) => {
 		expect(isRetryableAssistantError(fauxAssistantMessage("", { stopReason: "error", errorMessage }))).toBe(true);
 	});
