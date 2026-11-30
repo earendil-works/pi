@@ -44,4 +44,5 @@ export type { RootOptions } from "./root.ts";
 export type { RouteHandle, RouteOptions } from "./route.ts";
 export type { OnHandler, OnLiveHandler, OnNativeHandler, RoutineDeclarations } from "./routines.ts";
 export { sleep, untilAborted } from "./sleep.ts";
+export { sortedSplices } from "./sorted-splices.ts";
 export type { PluginFacet } from "./staging.ts";

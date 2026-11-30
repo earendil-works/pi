@@ -62,12 +62,13 @@ export function fingerprintOf(normal: JsonValue): string {
 
 /**
  * Members as a sorted dictionary of `{ state }` (`{ state, followed: true }` for a followed one, ERNDL-1242),
- * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind) or `{ event }` (slice 6a §12, decision
- * "Events: fire-and-forget members": a node of its own per kind, so contracts without keyed or event members keep
- * their fingerprints and `NORMAL_FORM_VERSION` stays; so do contracts without followed members).
+ * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind), `{ event }` or `{ ordered: { item, key,
+ * order, direction } }` (slice 6a §12, decision "Events: fire-and-forget members", ERNDL-1317: a node of its own per
+ * kind, so contracts without keyed, event or ordered members keep their fingerprints and `NORMAL_FORM_VERSION` stays;
+ * so do contracts without followed members).
  */
 function membersNormal(
-	{ state, methods, keyed, events, queries }: MembersData,
+	{ state, methods, keyed, events, queries, ordered }: MembersData,
 	followed: ReadonlySet<string>,
 ): JsonValue {
 	return sortedDict([
@@ -75,6 +76,10 @@ function membersNormal(
 		...[...queries].map(([member, { item, args }]) => {
 			const named = sortedDict([...args].map(([query, schema]) => [query, schema.normal] as const));
 			return [member, { queries: item.normal, args: named }] as const;
+		}),
+		...[...ordered].map(([member, { item, key, order, direction }]) => {
+			const node: JsonValue = { ordered: { item: item.normal, key: [...key], order: [...order], direction } };
+			return [member, node] as const;
 		}),
 		...[...state].map(([member, schema]) => {
 			const node: JsonValue = followed.has(member)

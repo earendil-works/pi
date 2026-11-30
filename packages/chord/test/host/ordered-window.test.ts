@@ -1,0 +1,327 @@
+// A list's window on an ordered source (`ordered-window.ts`; ERNDL-1317, design §11 "Lists over an ordered source"):
+// the source's rows from the start through one end. Top-level splices in ascending order are clipped to the window and
+// a row of a key put back sends its own diff; any other op takes the rows through the end whole; a change outside the
+// window copies nothing and sends nothing; `more` reads the source's current rows; `moreAfter` is exact. The window
+// is driven here by a stub source; the list over a real one: `ordered-list.test.ts`.
+
+import { describe, expect, it } from "vitest";
+import { endOf } from "../../src/contracts/internal.ts";
+import { applyImmutable, type Op } from "../../src/delta/index.ts";
+import { sortedSplices } from "../../src/host/index.ts";
+import type { OrderedSource, OrderedStart, RowsListener } from "../../src/host/ordered-source.ts";
+import { type OrderedChange, type OrderedFrom, OrderedWindow } from "../../src/host/ordered-window.ts";
+import type { JsonValue } from "../../src/json.ts";
+import { metered } from "../support.ts";
+import { idsOf, type Row, Rows, row, rowsOf, sorted } from "./fixtures/ordered.ts";
+
+/** A stub source: rows given by the test, a start it answers. */
+class StubSource {
+	rows: Row[];
+	start: OrderedStart;
+	listener: RowsListener | undefined;
+	closed = 0;
+
+	constructor(rows: Row[], start?: OrderedStart) {
+		this.rows = rows;
+		this.start = start ?? { kind: "rows", rows };
+	}
+
+	open(listener: RowsListener): OrderedStart {
+		this.listener = listener;
+		return this.start;
+	}
+
+	close(): void {
+		this.closed++;
+	}
+
+	/** The rows become `next` (sorted), told by `sortedSplices`' ops, or by `ops` when given. */
+	set(next: Row[], ops?: Op[]): void {
+		const after = sorted(next);
+		this.change(after, ops ?? sortedSplices(this.rows, after, Rows));
+	}
+
+	/** The rows become `next` (as given), told with `ops`. */
+	change(next: Row[], ops: Op[]): void {
+		this.rows = next;
+		this.listener!.sourceChanged(next, ops);
+	}
+}
+
+/** A window of pages of `first` over `source`, its list's value kept by the changes it is told (checked by its ops). */
+async function windowOn(source: StubSource, first: number, from: OrderedFrom = { kind: "first" }, asked = 0) {
+	const { context, counts } = await metered();
+	const told: OrderedChange[] = [];
+	let value: { rows: Row[]; moreAfter: boolean } | undefined;
+	const failures: unknown[] = [];
+	let retired = 0;
+	const window: OrderedWindow = new OrderedWindow(
+		source as unknown as OrderedSource,
+		Rows.data,
+		first,
+		from,
+		asked,
+		{
+			shown: (shown, change) => {
+				told.push(change);
+				// The window's rows are the source's, `Row`s.
+				const next = { rows: shown.rows! as Row[], moreAfter: shown.moreAfter };
+				if (change.kind === "ops") expect(applyImmutable(value as unknown as JsonValue, change.ops)).toEqual(next);
+				value = next;
+			},
+			failed: (_window, error) => void failures.push(error),
+			retired: () => void retired++,
+		},
+		context,
+	);
+	window.open();
+	return {
+		window,
+		told,
+		failures,
+		counts,
+		get value() {
+			return value!;
+		},
+		get retired() {
+			return retired;
+		},
+	};
+}
+
+describe("the first value", () => {
+	it("is a first page, the end its last row, moreAfter exact", async () => {
+		const w = await windowOn(new StubSource(rowsOf("abcdefg")), 3);
+		expect(idsOf(w.value)).toBe("abc");
+		expect(w.window.end).toEqual(endOf(Rows.data, row("c")));
+		expect(w.value.moreAfter).toBe(true);
+		const small = await windowOn(new StubSource(rowsOf("ab")), 3);
+		expect(idsOf(small.value)).toBe("ab");
+		expect(small.window.end).toBeUndefined();
+		expect(small.value.moreAfter).toBe(false);
+		// Exactly a page: no end (nothing behind it), as a named query's first run.
+		const page = await windowOn(new StubSource(rowsOf("abc")), 3);
+		expect(page.window.end).toBeUndefined();
+	});
+
+	it("opens through a kept end exactly, and a page for each request carried over", async () => {
+		const source = new StubSource(rowsOf("abcdefgh"));
+		const kept = await windowOn(source, 2, { kind: "end", end: endOf(Rows.data, row("d")) });
+		expect(idsOf(kept.value)).toBe("abcd");
+		// The row it was taken from gone: the end is a position, the rows through it shown.
+		const gone = await windowOn(new StubSource(rowsOf("abcefgh")), 2, {
+			kind: "end",
+			end: endOf(Rows.data, row("d")),
+		});
+		expect(idsOf(gone.value)).toBe("abc");
+		const asked = await windowOn(source, 2, { kind: "end", end: endOf(Rows.data, row("b")) }, 2);
+		expect(idsOf(asked.value)).toBe("abcdef");
+		expect(asked.window.took).toBe(2);
+		// A kept end of nothing (it showed every row): every row.
+		const all = await windowOn(source, 2, { kind: "end", end: undefined });
+		expect(idsOf(all.value)).toBe("abcdefgh");
+	});
+
+	it("waits for a source with no rows yet, and is told its failure and its retirement", async () => {
+		const waiting = await windowOn(new StubSource([], { kind: "none" }), 2);
+		expect(waiting.told).toEqual([]);
+		expect(waiting.window.current).toBe(false);
+		const failed = await windowOn(new StubSource([], { kind: "failed", error: "down" }), 2);
+		expect(failed.failures).toEqual(["down"]);
+		const retired = await windowOn(new StubSource([], { kind: "retired" }), 2);
+		expect(retired.retired).toBe(1);
+		expect(retired.window.retired).toBe(true);
+	});
+});
+
+describe("a change of the source", () => {
+	it("clips splices to the window: rows in front and between join, behind the end they do not", async () => {
+		const source = new StubSource(rowsOf("bdfhj"));
+		const w = await windowOn(source, 3);
+		expect(idsOf(w.value)).toBe("bdf");
+		source.set([...source.rows, row("a"), row("e"), row("i")]);
+		expect(idsOf(w.value)).toBe("abdef");
+		expect(w.told.at(-1)).toEqual({
+			kind: "ops",
+			ops: [
+				["p", ["rows"], 0, 0, [row("a")]],
+				["p", ["rows"], 3, 0, [row("e")]],
+			],
+		});
+	});
+
+	it("takes a row out before the end, and one moving behind the end out", async () => {
+		const source = new StubSource(rowsOf("abcdef"));
+		const w = await windowOn(source, 3);
+		source.set(rowsOf("acdef"));
+		expect(idsOf(w.value)).toBe("ac");
+		expect(w.value.moreAfter).toBe(true);
+		const moved = { ...row("a"), name: "z" };
+		source.set([moved, ...rowsOf("cdef")]);
+		expect(idsOf(w.value)).toBe("c");
+	});
+
+	it("joins rows put in right at the end of the window that sort before its end", async () => {
+		const source = new StubSource([row("a"), row("c"), row("e")]);
+		const w = await windowOn(source, 2, { kind: "end", end: endOf(Rows.data, row("d")) });
+		expect(idsOf(w.value)).toBe("ac");
+		// "cc" sorts after c and before the end d, at the window's length: it joins.
+		source.set([...source.rows, row("cc")]);
+		expect(idsOf(w.value)).toBe("accc");
+	});
+
+	it("sends a row of a key changed in its place as its own diff, nothing for equal rows", async () => {
+		const source = new StubSource([row("a"), { id: "b", name: "b", hidden: false }, row("c")]);
+		const w = await windowOn(source, 3);
+		// Equal rows, new objects: `sortedSplices` puts the old ones back, nothing is sent.
+		source.set(source.rows.map((each) => ({ ...each })));
+		expect(w.told).toHaveLength(1);
+		// Renamed but still between a and c: one row of its key out and in at its place, sent as its own diff.
+		source.set([row("a"), { id: "b", name: "bb", hidden: false }, row("c")]);
+		expect(w.told.at(-1)).toEqual({ kind: "ops", ops: [["a", ["rows", 1, "name"], "b"]] });
+	});
+
+	it("copies nothing and sends nothing for a change behind the window; only moreAfter flips", async () => {
+		const source = new StubSource(rowsOf("abcd"));
+		const w = await windowOn(source, 2);
+		const rows = w.window.rows;
+		const copied = w.counts()["chord.ordered.rows_copied"];
+		source.set(rowsOf("abcde"));
+		expect(w.window.rows).toBe(rows);
+		expect(w.told).toHaveLength(1);
+		expect(w.counts()["chord.ordered.rows_copied"]).toBe(copied);
+		source.set(rowsOf("ab"));
+		expect(w.window.rows).toBe(rows);
+		expect(w.told.at(-1)).toEqual({ kind: "ops", ops: [["s", ["moreAfter"], false]] });
+		expect(w.counts()["chord.ordered.rows_copied"]).toBe(copied);
+	});
+
+	it("copies the window once for a change inside it", async () => {
+		const source = new StubSource(rowsOf("abcdefgh"));
+		const w = await windowOn(source, 5);
+		const copied = w.counts()["chord.ordered.rows_copied"]!;
+		source.set([...source.rows, row("A"), row("Ba")]);
+		expect(w.counts()["chord.ordered.rows_copied"]).toBe(copied + 7);
+	});
+
+	it("shows everything while it has no end: every row joins", async () => {
+		const source = new StubSource(rowsOf("bd"));
+		const w = await windowOn(source, 5);
+		expect(w.window.end).toBeUndefined();
+		source.set([...source.rows, row("z"), row("a")]);
+		expect(idsOf(w.value)).toBe("abdz");
+		expect(w.value.moreAfter).toBe(false);
+	});
+
+	it("takes any other ops whole from the new value: the rows through its end", async () => {
+		const source = new StubSource(rowsOf("abcdef"));
+		const w = await windowOn(source, 3);
+		source.set(rowsOf("Aabcdef"), [["r", rowsOf("Aabcdef")]]);
+		expect(w.told.at(-1)).toEqual({ kind: "whole" });
+		expect(idsOf(w.value)).toBe("Aabc");
+		// Splices out of order are taken whole too.
+		const next = rowsOf("Aabcdefg");
+		source.change(next, [
+			["p", [], 7, 0, [row("g")]],
+			["p", [], 0, 0, []],
+		]);
+		expect(w.told.at(-1)).toEqual({ kind: "whole" });
+		expect(idsOf(w.value)).toBe("Aabc");
+		// An in-row op.
+		source.change(next, [["s", [1, "name"], "a"]]);
+		expect(w.told.at(-1)).toEqual({ kind: "whole" });
+	});
+
+	it("is told a failure, and takes the next value whole", async () => {
+		const source = new StubSource(rowsOf("abcdef"));
+		const w = await windowOn(source, 2);
+		w.window.sourceFailed("down");
+		expect(w.failures).toEqual(["down"]);
+		expect(w.window.current).toBe(false);
+		w.window.ask();
+		source.set(rowsOf("Xabcdef"));
+		expect(w.told.at(-1)).toEqual({ kind: "whole" });
+		// The kept end and the page asked while it was failed.
+		expect(idsOf(w.value)).toBe("Xabcd");
+		expect(w.window.took).toBe(1);
+	});
+
+	it("follows a random sequence of changes: its rows are always the source's through its end", async () => {
+		let seed = 11;
+		const random = () => {
+			seed = (seed * 1103515245 + 12345) % 2147483648;
+			return seed / 2147483648;
+		};
+		const source = new StubSource(rowsOf("acegikmoqsuwy"));
+		const w = await windowOn(source, 3);
+		for (let round = 0; round < 300; round++) {
+			if (random() < 0.15) w.window.ask();
+			const next = source.rows
+				.filter(() => random() > 0.15)
+				.map((each) => (random() < 0.08 ? { ...each, name: `${each.name}${round}` } : each));
+			for (let add = 0; add < 2; add++)
+				next.push(row(`${String.fromCharCode(97 + Math.floor(random() * 26))}${round}.${add}`));
+			source.set(next);
+			const end = w.window.end;
+			const through =
+				end === undefined ? source.rows : source.rows.filter((each) => Rows.compare(each, rowOf(end)) <= 0);
+			expect(idsOf(w.value)).toBe(idsOf({ rows: through }));
+			expect(w.value.moreAfter).toBe(through.length < source.rows.length);
+		}
+	});
+});
+
+describe("more", () => {
+	it("reads the next page from the source's rows now, the end moved or gone", async () => {
+		const source = new StubSource(rowsOf("abcdefg"));
+		const w = await windowOn(source, 3);
+		w.window.ask();
+		expect(idsOf(w.value)).toBe("abcdef");
+		expect(w.told.at(-1)).toEqual({ kind: "ops", ops: [["p", ["rows"], 3, 0, rowsOf("def")]] });
+		w.window.ask();
+		expect(idsOf(w.value)).toBe("abcdefg");
+		expect(w.window.end).toBeUndefined();
+		expect(w.value.moreAfter).toBe(false);
+		expect(w.window.took).toBe(2);
+		// Showing everything now, a row behind joins.
+		source.set([...source.rows, row("z")]);
+		expect(idsOf(w.value)).toBe("abcdefgz");
+	});
+
+	it("lets the end go with no row behind it: the value stays, rows arriving later join", async () => {
+		const source = new StubSource(rowsOf("abcd"));
+		const w = await windowOn(source, 2, { kind: "end", end: endOf(Rows.data, row("z")) });
+		expect(w.value.moreAfter).toBe(false);
+		const told = w.told.length;
+		w.window.ask();
+		expect(w.told).toHaveLength(told);
+		expect(w.window.end).toBeUndefined();
+		source.set([...source.rows, row("zz")]);
+		expect(idsOf(w.value)).toBe("abcdzz");
+	});
+
+	it("waits for the first value when asked before it", async () => {
+		const source = new StubSource([], { kind: "none" });
+		const w = await windowOn(source, 2);
+		w.window.ask();
+		source.start = { kind: "rows", rows: rowsOf("abcdef") };
+		source.rows = rowsOf("abcdef");
+		w.window.sourceChanged(source.rows, undefined);
+		expect(idsOf(w.value)).toBe("abcd");
+		expect(w.window.took).toBe(1);
+	});
+});
+
+describe("closing", () => {
+	it("lets its source go of it", async () => {
+		const source = new StubSource(rowsOf("ab"));
+		const w = await windowOn(source, 2);
+		w.window.close();
+		expect(source.closed).toBe(1);
+	});
+});
+
+/** A row at an end's position (the end's values: hidden, name, id). */
+function rowOf(end: readonly unknown[]): Row {
+	return { hidden: end[0] as boolean, name: end[1] as string, id: end[2] as string };
+}

@@ -93,7 +93,7 @@ describe("a checked implementation's methods and state members (hot-path pass)",
 	});
 
 	it("are maps in the contract's order: get, has, size, keys, values, entries, forEach", () => {
-		const { state, methods } = checkImplementation(Pair, implementation(), undefined, NO_GRANTS);
+		const { state, methods } = checkImplementation(Pair, implementation(), undefined, [], NO_GRANTS);
 		expect([state.size, [...state.keys()], state.has("a"), state.has("go"), state.get("x")]).toEqual([
 			2,
 			["b", "a"],
@@ -115,7 +115,8 @@ describe("a checked implementation's methods and state members (hot-path pass)",
 	it("keep their contract's names for every object of the version, collected with the contract", async () => {
 		const refs = (() => {
 			const Short = local("app.short", { version: 1, params: {}, members: { a: int(), go: method() } });
-			const make = () => checkImplementation(Short, { a: constant(1), go: async () => null }, undefined, NO_GRANTS);
+			const make = () =>
+				checkImplementation(Short, { a: constant(1), go: async () => null }, undefined, [], NO_GRANTS);
 			const [first, second] = [make(), make()];
 			expect([[...first.methods.keys()], [...second.state.keys()]]).toEqual([["go"], ["a"]]);
 			return [new WeakRef(Short), new WeakRef(first.state)];

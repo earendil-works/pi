@@ -38,6 +38,7 @@ import {
 	namedBuilders,
 	namedQueryExpected,
 	oneSource,
+	ownOrderedRefused,
 	tableExpected,
 	undeclaredTable,
 } from "./read-declarations.ts";
@@ -299,6 +300,12 @@ const INERT_TABLE = inert(() => INERT);
 /** What `self.queries` returns and each named query of it: what readers take, and `self.query` does not. */
 const INERT_NAMED = inert();
 
+/** A reference's ordered member: what a list takes (ERNDL-1317). */
+const INERT_ORDERED = inert();
+
+/** What `self.ordered` returns: an ordered member's implementation, which a list refuses (D232 6c). */
+const INERT_OWN_ORDERED = inert();
+
 /** A writable's handle: one source `self.follow(over, attach)` takes, as the registry values staging has. */
 const INERT_WRITABLE = inert(() => INERT);
 
@@ -424,9 +431,10 @@ class RecordingSelf {
 		this.#assertDeclaring("list");
 		const { label } = this.#object;
 		firstOf(label, "list", options);
-		const [query] = oneSource(label, sources);
+		if (sources === INERT_OWN_ORDERED) throw ownOrderedRefused(label);
+		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
 		const listed = listName(label, name, this.#listed);
-		this.#checkNamed(query, `list "${listed}"`);
+		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
 		const value = this.#recorded(listNode(listed, NO_ITEMS));
 		// `{ value, more }`: its `value` the recorded list, as are its other properties (nothing reads them).
 		return inert(() => value);
@@ -454,11 +462,13 @@ class RecordingSelf {
 		this.#assertDeclaring("get");
 		const checked = checkParams(Type, params, this.#context);
 		this.#requests.push({ kind: "type", contract: Type, params: checked.params });
-		const { followed } = currentVersion(Type);
-		if (followed.size === 0) return INERT;
-		// Its followed members are followed members to the list rule (decision 138); anything else of it is inert.
+		const { followed, members: declared } = currentVersion(Type);
+		if (followed.size === 0 && declared.ordered.size === 0) return INERT;
+		// Its followed members are followed members to the list rule (decision 138), its ordered members what a list
+		// takes; anything else of it is inert.
 		const members = new Map<string, never>();
 		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
+		for (const member of declared.ordered.keys()) members.set(member, INERT_ORDERED);
 		return inert((handle) => handle, members);
 	}
 
@@ -477,6 +487,11 @@ class RecordingSelf {
 	events(): never {
 		this.#assertDeclaring("events");
 		return INERT;
+	}
+
+	ordered(): never {
+		this.#assertDeclaring("ordered");
+		return INERT_OWN_ORDERED;
 	}
 
 	retryOn(...sources: readonly unknown[]): void {

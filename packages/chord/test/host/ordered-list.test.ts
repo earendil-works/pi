@@ -1,0 +1,561 @@
+// Lists over an ordered source (`self.list(name, ref.rows, { first })`, `ordered-list.ts`; ERNDL-1317, design §11
+// "Lists over an ordered source"): a reference's ordered member's rows from the start through one end, kept by the
+// provider in memory. Rows arriving in front and between join, behind the end they do not; `more` reads the source's
+// rows at its call; `moreAfter` is exact; a paused list lets its source go; the list's object and the provider restart
+// through the kept end; a failure keeps the last rows and the next value heals; screens of one provider share one
+// source; a list over the object's own source and a re-exposed ordered member are refused.
+
+import { describe, expect, it, vi } from "vitest";
+import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { hostKind, listOf, local, method, ordered, remote, str } from "../../src/contracts/index.ts";
+import { createHost, defineFacet, type Host, type HostError } from "../../src/host/index.ts";
+import { memoryLinkPair } from "../../src/link/index.ts";
+import { delivered, expectCollected, fakeTimers, flushed, following, metered, transported } from "../support.ts";
+import {
+	idsOf,
+	orderedWorld,
+	Row,
+	Rows,
+	Runtime,
+	row,
+	rowsOf,
+	Screen,
+	Source,
+	screenPlugin,
+	sourcePlugin,
+} from "./fixtures/ordered.ts";
+
+/** A world of one group "g" over `rows`, pages of `first`. */
+async function world(rows: string, first: number) {
+	const runtime = new Runtime(rowsOf(rows));
+	const runtimes = new Map([["g", runtime]]);
+	return { runtime, runtimes, ...(await orderedWorld(runtimes, first)) };
+}
+
+describe("rows through one end", () => {
+	it("shows a first page and joins rows in front and between, not behind the end", async () => {
+		const w = await world("bdfhj", 3);
+		const screen = await w.screen("v");
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["bdf", true]);
+		w.runtime.set([...w.runtime.rows, row("a"), row("e"), row("g"), row("z")]);
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abdef");
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("loses a row only when it left the source or moved behind the end", async () => {
+		const w = await world("abcdef", 4);
+		const screen = await w.screen("v");
+		w.runtime.set(rowsOf("abdef"));
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abd");
+		w.runtime.set([row("a"), row("b"), { ...row("d"), name: "zz" }, row("e"), row("f")]);
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("ab");
+		await w.host.close(context);
+	});
+
+	it("sends one frame per change, the splices and a changed row's own diff", async () => {
+		const w = await world("abcdef", 3);
+		const screen = await w.screen("v");
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(call.ops);
+		});
+		w.runtime.set([...w.runtime.rows, row("Ab")]);
+		await delivered();
+		w.runtime.set(w.runtime.rows.map((each) => (each.id === "b" ? { ...each, name: "bb" } : each)));
+		await delivered();
+		// Two calls in one turn are one batch: one frame.
+		w.runtime.set([...w.runtime.rows, row("A")]);
+		w.runtime.set(w.runtime.rows.filter((each) => each.id !== "a"));
+		await delivered();
+		expect(frames).toEqual([
+			[["p", ["rows"], 0, 0, [row("Ab")]]],
+			[["a", ["rows", 2, "name"], "b"]],
+			[
+				["p", ["rows"], 0, 0, [row("A")]],
+				["p", ["rows"], 2, 1, []],
+			],
+		]);
+		await w.host.close(context);
+	});
+
+	it("knows exactly whether rows follow: moreAfter turns with the rows behind the end", async () => {
+		const w = await world("abcd", 2);
+		const screen = await w.screen("v");
+		expect(screen.list.value.moreAfter).toBe(true);
+		w.runtime.set(rowsOf("ab"));
+		await delivered();
+		expect(screen.list.value.moreAfter).toBe(false);
+		w.runtime.set(rowsOf("abz"));
+		await delivered();
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["ab", true]);
+		await w.host.close(context);
+	});
+});
+
+describe("more", () => {
+	it("reads the next page from the source's rows now, the end gone when none follows", async () => {
+		const w = await world("abcdefg", 3);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcdef");
+		// A row arriving behind the end now joins the window it falls in.
+		w.runtime.set([...w.runtime.rows, row("dd")]);
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abcdddef");
+		await screen.more(context);
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["abcdddefg", false]);
+		// Showing every row now: a row behind joins.
+		w.runtime.set([...w.runtime.rows, row("z")]);
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abcdddefgz");
+		// Nothing to extend: answered at once.
+		expect(await screen.more(context)).toBeNull();
+		await w.host.close(context);
+	});
+
+	it("serves two calls in one turn with two pages, each resolving once its rows show", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await Promise.all([screen.more(context), screen.more(context)]);
+		expect(idsOf(screen.list.value)).toBe("abcdef");
+		await w.host.close(context);
+	});
+});
+
+describe("demand", () => {
+	it("attaches the source only while a list reads it, and opens a first page when read again", async () => {
+		const w = await world("abcdef", 2);
+		const screen = await w.host.get(Screen, { view: "v", group: "g" }, context);
+		await flushed();
+		expect(w.runtime.attaches).toBe(0);
+		const watch = await screen.list.watch(context);
+		watch.start(async () => {});
+		expect(w.runtime.attaches).toBe(1);
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		await watch.stop();
+		await flushed();
+		await flushed();
+		expect(w.runtime.attached).toEqual([]);
+		const again = await screen.list.watch(context);
+		again.start(async () => {});
+		expect(idsOf(again.value as never)).toBe("ab");
+		expect(w.runtime.attaches).toBe(2);
+		await w.host.close(context);
+	});
+
+	it("shares one source between the screens of one provider object, a window each", async () => {
+		const { context: counting, counts } = await metered();
+		const runtime = new Runtime(rowsOf("abcdef"));
+		const other = new Runtime(rowsOf("xyz"));
+		const runtimes = new Map([
+			["g", runtime],
+			["h", other],
+		]);
+		const w = await orderedWorld(runtimes, 2);
+		const screens = await Promise.all(Array.from({ length: 30 }, (_, at) => w.screen(`v${at}`)));
+		const third = await w.screen("w", "h");
+		expect(runtime.attaches).toBe(1);
+		expect(other.attaches).toBe(1);
+		expect(w.counts.sources).toBe(2);
+		await screens[0]!.more(context);
+		expect(idsOf(screens[0]!.list.value)).toBe("abcd");
+		expect(idsOf(screens[1]!.list.value)).toBe("ab");
+		expect(idsOf(third.list.value)).toBe("xy");
+		void counting;
+		void counts;
+		await w.host.close(context);
+	});
+});
+
+describe("restarts", () => {
+	it("opens the list's object's successor through the kept end, exactly", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		w.runtime.set(rowsOf("abdefgh"));
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abd");
+		const factories = w.counts.screens;
+		await w.host.reload([w.plugins.source, screenPlugin(2, w.counts)], context);
+		await flushed();
+		// Staging's rehearsal and the successor.
+		expect(w.counts.screens).toBe(factories + 2);
+		expect(idsOf(screen.list.value)).toBe("abd");
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abdef");
+		await w.host.close(context);
+	});
+
+	it("keeps an end that went with no row behind it across its object's restart: rows behind join after it", async () => {
+		const w = await world("abcd", 2);
+		const screen = await w.screen("v");
+		w.runtime.set(rowsOf("ab"));
+		await delivered();
+		expect([idsOf(screen.list.value), screen.list.value.moreAfter]).toEqual(["ab", false]);
+		// Nothing behind the end: no frame, the end goes.
+		await screen.more(context);
+		await w.host.reload([w.plugins.source, screenPlugin(2, w.counts)], context);
+		await flushed();
+		w.runtime.set(rowsOf("abz"));
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("abz");
+		await w.host.close(context);
+	});
+
+	it("keeps the rows while its provider restarts, serves a more asked meanwhile, and switches in one frame", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(call.ops);
+		});
+		const gate = Promise.withResolvers<void>();
+		w.runtime.gate = gate.promise;
+		const reloaded = w.host.reload([sourcePlugin(w.runtimes, w.counts), w.plugins.screen], context);
+		await reloaded;
+		await flushed();
+		expect(w.runtime.attaches).toBe(2);
+		expect(idsOf(screen.list.value)).toBe("ab");
+		const asked = screen.more(context);
+		w.runtime.rows = [row("A"), ...w.runtime.rows];
+		gate.resolve();
+		await asked;
+		expect(idsOf(screen.list.value)).toBe("Aabcd");
+		expect(frames).toHaveLength(1);
+		expect(w.runtime.attached).toHaveLength(1);
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+});
+
+describe("restarts of both", () => {
+	it("opens the successors' list through the kept end once the new source has rows, in one frame", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		const frames: unknown[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			if (call.kind === "value") frames.push(call.ops);
+		});
+		const gate = Promise.withResolvers<void>();
+		w.runtime.gate = gate.promise;
+		await w.host.reload([sourcePlugin(w.runtimes, w.counts), screenPlugin(2, w.counts)], context);
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("abcd");
+		w.runtime.rows = [...rowsOf("Aabc"), ...rowsOf("defgh")];
+		gate.resolve();
+		await flushed();
+		await delivered();
+		expect(idsOf(screen.list.value)).toBe("Aabcd");
+		expect(frames).toHaveLength(1);
+		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("opens a first page when the member's order changed", async () => {
+		const RowsDown = ordered(Row, { key: ["id"], order: ["hidden", "name"], direction: "desc" });
+		const SourceV2 = local("app.source", {
+			version: 2,
+			params: { group: str() },
+			members: { rows: RowsDown, touch: method() },
+		});
+		const ScreenV2 = local("app.screen", {
+			version: 2,
+			params: { view: str(), group: str() },
+			members: { list: listOf(Row), more: method() },
+		});
+		const w = await world("abcdef", 2);
+		const screen = await w.screen("v");
+		await screen.more(context);
+		const down = new Runtime();
+		down.rows = rowsOf("fedcba");
+		const plugins = [
+			{
+				name: "@test/source",
+				facet: defineFacet((h) =>
+					h.serve(SourceV2, (_params, self) => ({
+						rows: self.ordered<Row>(down.attach),
+						touch: async () => null,
+					})),
+				),
+			},
+			{
+				name: "@test/screen",
+				facet: defineFacet((h) =>
+					h.serve(ScreenV2, ({ group }, self) => {
+						const list = self.list("rows", self.get(SourceV2, { group }).rows, { first: 2 });
+						return { list: list.value, more: (ctx) => list.more(ctx) };
+					}),
+				),
+			},
+		];
+		await w.host.reload(plugins, context);
+		const next = await following(await w.host.get(ScreenV2, { view: "v", group: "g" }, context), "list");
+		expect(idsOf(next.list.value)).toBe("fe");
+		screen.release();
+		await w.host.close(context);
+	});
+});
+
+describe("failures", () => {
+	fakeTimers();
+
+	it("keeps its rows while its source failed; a more with an end rejects and its page is read at the heal", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.screen("v");
+		const calls: string[] = [];
+		(await screen.list.watch(context)).start(async (call) => {
+			calls.push(call.kind);
+		});
+		w.runtime.fail(new Error("index down"));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls).toEqual(["failed"]);
+		expect(w.errors.map((error) => error.kind)).toEqual(["follow_failed"]);
+		await expect(screen.more(context)).rejects.toThrow("index down");
+		w.runtime.set(rowsOf("Xabcdefgh"));
+		await vi.advanceTimersByTimeAsync(0);
+		// Through the end (X, a, b) and the page the rejected call asked.
+		expect(idsOf(screen.list.value)).toBe("Xabcd");
+		expect(calls).toEqual(["failed", "value"]);
+		await w.host.close(context);
+	});
+
+	it("rejects a more at once on a failed list without an end", async () => {
+		const w = await world("ab", 5);
+		const screen = await w.screen("v");
+		w.runtime.fail(new Error("index down"));
+		await vi.advanceTimersByTimeAsync(0);
+		await expect(screen.more(context)).rejects.toThrow("index down");
+		await w.host.close(context);
+	});
+
+	it("attaches again after the backoff when its attachment failed, healing the lists", async () => {
+		const runtime = new Runtime(rowsOf("abcd"));
+		runtime.refuse = "reject";
+		const w = await orderedWorld(new Map([["g", runtime]]), 2);
+		const screen = await w.host.get(Screen, { view: "v", group: "g" }, context);
+		const watch = screen.list.watch(context).then(
+			() => "opened",
+			(error: Error) => error.message,
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await watch).toBe("the index is down");
+		expect(w.errors.map((error) => error.kind)).toEqual(["follow_failed"]);
+		const held = following(screen, "list");
+		runtime.refuse = "no";
+		await vi.advanceTimersByTimeAsync(1_000);
+		await held;
+		expect(idsOf(screen.list.value)).toBe("ab");
+		await w.host.close(context);
+	});
+});
+
+describe("refusals", () => {
+	it("refuses a list over its object's own ordered source", async () => {
+		const Own = local("app.own", {
+			version: 1,
+			params: {},
+			members: { rows: Rows, list: listOf(Row), more: method() },
+		});
+		const errors: HostError[] = [];
+		const host: Host = createHost({ onError: (error) => errors.push(error) });
+		const facet = defineFacet((h) =>
+			h.serve(Own, (_params, self) => {
+				const rows = self.ordered<Row>(new Runtime().attach);
+				const list = self.list("rows", rows, { first: 2 });
+				return { rows, list: list.value, more: (ctx) => list.more(ctx) };
+			}),
+		);
+		await host.load([{ name: "@test/own", facet }], context);
+		expect(errors.map((error) => (error.kind === "activation_failed" ? error.failure.error : error))).toEqual([
+			expect.objectContaining({
+				message: expect.stringContaining(
+					"self.list reads a reference's ordered member, not this object's own self.ordered source",
+				),
+			}),
+		]);
+		await host.close(context);
+	});
+
+	it("refuses a facade re-exposing a reference's ordered member, and a member that is no ordered source", async () => {
+		const Facade = local("app.facade", { version: 1, params: { group: str() }, members: { rows: Rows } });
+		const runtime = new Runtime(rowsOf("ab"));
+		const w = await orderedWorld(new Map([["g", runtime]]), 2);
+		const facade = defineFacet((h) =>
+			h.serve(Facade, ({ group }, self) => ({ rows: self.get(Source, { group }).rows })),
+		);
+		await w.host.reload([w.plugins.source, w.plugins.screen, { name: "@test/facade", facet: facade }], context);
+		await expect(w.host.get(Facade, { group: "g" }, context)).rejects.toThrow(
+			"rows: an ordered member is what self.ordered returned, not a reference's ordered member",
+		);
+		await w.host.close(context);
+	});
+
+	it("refuses an ordered member's implementation that another attempt's self.ordered made", async () => {
+		const Thief = local("app.thief", { version: 1, params: {}, members: { rows: Rows } });
+		let stolen: unknown;
+		const host: Host = createHost({ onError: () => {} });
+		const facet = defineFacet((h) => {
+			h.serve(Source, (_params, self) => {
+				stolen = self.ordered<Row>(new Runtime().attach);
+				return { rows: stolen as never, touch: async () => null };
+			});
+			h.serve(Thief, () => ({ rows: stolen as never }));
+		});
+		await host.load([{ name: "@test/thief", facet }], context);
+		await host.get(Source, { group: "g" }, context);
+		await expect(host.get(Thief, {}, context)).rejects.toThrow(
+			"rows: an ordered member is what this factory's self.ordered returned",
+		);
+		await host.close(context);
+	});
+
+	it("refuses a list over its own source in a reload's staging, keeping the old code", async () => {
+		const w = await world("ab", 2);
+		await w.screen("v");
+		const bad = {
+			name: "@test/screen",
+			facet: defineFacet((h) =>
+				h.serve(Screen, (_params, self) => {
+					const list = self.list("rows", self.ordered<Row>(new Runtime().attach), { first: 2 });
+					return { list: list.value, more: (ctx) => list.more(ctx) };
+				}),
+			),
+		};
+		const report = await w.host.reload([w.plugins.source, bad], context);
+		expect(report.failed.map(({ error }) => (error as Error).message)).toEqual([
+			expect.stringContaining(
+				"self.list reads a reference's ordered member, not this object's own self.ordered source",
+			),
+		]);
+		await w.host.close(context);
+	});
+});
+
+describe("over a link", () => {
+	it("sends a remote list's frames as their splices", async () => {
+		const Server = hostKind("server");
+		const Board = remote("app.board", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { list: listOf(Row) },
+			methods: { more: method() },
+		});
+		const runtime = new Runtime(rowsOf("bcdef"));
+		const errors: HostError[] = [];
+		const server: Host = createHost({
+			address: Server(),
+			principal: { kind: "server" },
+			onError: (e) => errors.push(e),
+		});
+		const board = defineFacet((h) =>
+			h.serve(Board, (_params, _principal, self) => {
+				const list = self.list("rows", self.get(Source, { group: "g" }).rows, { first: 3 });
+				return { list: list.value, more: (ctx) => list.more(ctx) };
+			}),
+		);
+		await server.load(
+			[sourcePlugin(new Map([["g", runtime]]), { sources: 0, screens: 0 }), { name: "@test/board", facet: board }],
+			context,
+		);
+		const client: Host = createHost({ onError: (error) => errors.push(error) });
+		await client.load([], context);
+		const [up, down] = memoryLinkPair();
+		server.accept(up, { principal: { kind: "owner" } }, context);
+		client.connect(down, { principal: { kind: "server" } }, context);
+		const held = await following(await client.get(Board, {}, context), "list");
+		await transported();
+		expect(idsOf(held.list.value)).toBe("bcd");
+		runtime.set([...runtime.rows, row("a"), row("z")]);
+		await transported();
+		expect(idsOf(held.list.value)).toBe("abcd");
+		await held.more(context);
+		await transported();
+		expect([idsOf(held.list.value), held.list.value.moreAfter]).toEqual(["abcdefz", false]);
+		expect(errors).toEqual([]);
+		held.release();
+		await client.close(context);
+		await server.close(context);
+	});
+});
+
+describe("cost", () => {
+	it("copies no row and sends no frame for a change behind every window", async () => {
+		const runtime = new Runtime(Array.from({ length: 200 }, (_, at) => row(`r${String(at).padStart(3, "0")}`)));
+		const { telemetry, counts } = await metered();
+		const errors: HostError[] = [];
+		const counted = { sources: 0, screens: 0 };
+		const host: Host = createHost({ telemetry, onError: (error) => errors.push(error) });
+		await host.load([sourcePlugin(new Map([["g", runtime]]), counted), screenPlugin(50, counted)], context);
+		const screens = await Promise.all(
+			Array.from({ length: 30 }, async (_, at) =>
+				following(await host.get(Screen, { view: `v${at}`, group: "g" }, context), "list"),
+			),
+		);
+		const frames: number[] = [];
+		for (const screen of screens) {
+			(await screen.list.watch(context)).start(async () => void frames.push(1));
+		}
+		const copied = counts()["chord.ordered.rows_copied"] ?? 0;
+		runtime.set([...runtime.rows, row("zzz")]);
+		await delivered();
+		expect(counts()["chord.ordered.rows_copied"] ?? 0).toBe(copied);
+		expect(frames).toEqual([]);
+		// Inside every window: each copies its 50 rows once and sends one frame.
+		runtime.set([...runtime.rows, row("a")]);
+		await delivered();
+		expect((counts()["chord.ordered.rows_copied"] ?? 0) - copied).toBe(30 * 51);
+		expect(frames).toHaveLength(30);
+		expect(counts()["chord.ordered.attaches"]).toBe(1);
+		await host.close(context);
+	});
+});
+
+describe("memory", () => {
+	it("lets go of a released screen's window and list; its source lets go of its runtime", async () => {
+		const w = await world("abcd", 2);
+		const screen = await w.screen("v");
+		const list = new WeakRef(screen.list.value as object);
+		screen.release();
+		await flushed();
+		await flushed();
+		expect(w.runtime.attached).toEqual([]);
+		await expectCollected(list);
+		await w.host.close(context);
+	});
+
+	it("collects an ended provider attempt's source and its rows: a list's kept end holds neither", async () => {
+		const runtime = new Runtime(rowsOf("abcd"));
+		const made: WeakRef<object>[] = [];
+		const provider = () => ({
+			name: "@test/source",
+			facet: defineFacet((h) =>
+				h.serve(Source, (_params, self) => {
+					const rows = self.ordered<Row>(runtime.attach);
+					made.push(new WeakRef(rows));
+					return { rows, touch: async () => null };
+				}),
+			),
+		});
+		const counts = { sources: 0, screens: 0 };
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([provider(), screenPlugin(2, counts)], context);
+		const screen = await following(await host.get(Screen, { view: "v", group: "g" }, context), "list");
+		const first = made.at(-1)!;
+		const rows = new WeakRef(runtime.rows);
+		runtime.set(rowsOf("Aabcd"));
+		await delivered();
+		await host.reload([provider(), screenPlugin(2, counts)], context);
+		await flushed();
+		expect(idsOf(screen.list.value)).toBe("Aab");
+		expect(first.deref()).not.toBe(made.at(-1)!.deref());
+		await expectCollected(first, rows);
+		await host.close(context);
+	});
+});

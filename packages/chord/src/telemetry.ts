@@ -431,6 +431,25 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				},
 			},
 		},
+		"chord.ordered.attaches": {
+			kind: "counter",
+			description:
+				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), or again after a failure (`retry`).",
+			attributes: {
+				reason: {
+					type: "string",
+					required: true,
+					values: ["demand", "retry"],
+					description: "Why it attached.",
+				},
+			},
+		},
+		"chord.ordered.rows_copied": {
+			kind: "counter",
+			description:
+				"Rows lists over ordered sources copied into new row arrays (D70's one flat copy per changed list): what a change of a window, a `more` or a first value made.",
+			attributes: {},
+		},
 		"chord.events.emitted": {
 			kind: "counter",
 			description: "Event values this host's sources emitted.",

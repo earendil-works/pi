@@ -5,14 +5,15 @@
 // moves the end `first` rows on. The object keeps the end across its attempts.
 
 import { awaitWithContext, type Context } from "../context/index.ts";
-import { diffRevisions, type Op, opAt } from "../delta/index.ts";
+import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { type FramedOwner, FramedSource } from "../state/internal.ts";
 import { DecodedRows } from "../store/decoded-rows.ts";
 import type { ReadSite } from "../store/open-query.ts";
-import { identity, type StoredRead } from "../store/read-plan.ts";
+import type { StoredRead } from "../store/read-plan.ts";
 import type { WindowChange } from "../store/window.ts";
-import { spliced, type WindowSplice } from "../store/window-rows.ts";
+import { spliced } from "../store/window-rows.ts";
+import { spliceOps } from "./list-ops.ts";
 import { type KeptEnd, ListRequests, readKeyOf, sameRead } from "./list-requests.ts";
 import { ListWindow } from "./list-window.ts";
 import type { NamedQueryHandle, NamedTarget } from "./named-query.ts";
@@ -26,9 +27,9 @@ export type ListOptions = {
 
 /**
  * What an object keeps of a list across its attempts (a reload, a restart): nothing before its first value, else its
- * end (`undefined`: it showed the whole order) and what the end is a position of (`ReadKey`). It goes with the object.
+ * end (`undefined`: it showed the whole order) and what the end is a position of (`KeptEnd`). It goes with the object.
  */
-export type ListMemory = { readonly kind: "none" } | ({ readonly kind: "kept" } & KeptEnd);
+export type ListMemory = { readonly kind: "none" } | KeptEnd;
 
 /**
  * What a list is told of itself besides its read: its name, its page size, what its object keeps of it, and whether its
@@ -55,7 +56,7 @@ type Shown = { readonly window: ListWindow; readonly stored: readonly StoredRead
  * the kept end when the target is the same read (query, order and arguments: a restart shows the rows through it,
  * exactly), else a first page; the list switches in one frame once it ran.
  */
-export class List extends FramedSource implements Reading {
+export class List extends FramedSource implements Reading<NamedTarget> {
 	/** Its name in its object (`self.list(name, …)`). */
 	readonly name: string;
 	readonly #site: ReadSite;
@@ -110,7 +111,7 @@ export class List extends FramedSource implements Reading {
 		this.#next = window;
 		const asked = this.#requests.reading(read);
 		const memory = this.#kept.memory;
-		const restored = memory.kind === "kept" && sameRead(memory.read, read);
+		const restored = memory.kind === "query" && sameRead(memory.read, read);
 		return window.open(restored ? { kind: "end", end: memory.end, asked } : { kind: "first", asked });
 	}
 
@@ -286,13 +287,13 @@ export class List extends FramedSource implements Reading {
 		const { splices } = change;
 		const inserted = this.#rows.spliced(splices, window.target, window.context);
 		const before = shown.value.rows;
-		const key = window.target.spec.query.table.key;
+		const keys = window.keys;
 		const ops: Op[] = [];
 		let shift = 0;
 		for (let at = 0; at < splices.length; at++) {
 			const splice = splices[at]!;
 			const put = inserted[at]!;
-			spliceOps(splice, before, put, key, splice.at + shift, ops);
+			spliceOps(splice, keys, before, put, splice.at + shift, ops);
 			shift += put.length - splice.removed.length;
 		}
 		if (moreAfter !== shown.value.moreAfter) ops.push(["s", ["moreAfter"], moreAfter]);
@@ -312,106 +313,7 @@ export class List extends FramedSource implements Reading {
 	/** Keeps `window`'s end as what the object restores; a new memory only when it changed (most runs keep the end). */
 	#keep(window: ListWindow): void {
 		const memory = this.#kept.memory;
-		if (memory.kind === "kept" && memory.end === window.end && sameRead(memory.read, window.read)) return;
-		this.#kept.memory = { kind: "kept", read: window.read, end: window.end };
+		if (memory.kind === "query" && memory.end === window.end && sameRead(memory.read, window.read)) return;
+		this.#kept.memory = { kind: "query", read: window.read, end: window.end };
 	}
-}
-
-/**
- * The ops of one splice of a list's rows at `index` of its value (`before`: the value's rows, `put`: the rows the splice
- * puts in, decoded). The rows that stay where they stand (`staying`) send their own diff at `["rows", i]`, none when
- * one decodes to the same row; the other rows taken out and put in (rows gone, new rows, rows that moved past the ones
- * that stay) are splices, the ones next to each other in one op.
- */
-function spliceOps(
-	splice: WindowSplice,
-	before: readonly JsonValue[],
-	put: JsonValue[],
-	key: readonly string[],
-	index: number,
-	ops: Op[],
-): void {
-	const removed = splice.removed.length;
-	if (removed === 0 || put.length === 0) {
-		// Only rows gone or only new rows (most splices): nothing stays.
-		ops.push(["p", ["rows"], index, removed, put]);
-		return;
-	}
-	if (removed === 1 && put.length === 1) {
-		// One row out and one in where it stood (an edit in place, most often): it stays when it is of the same key.
-		const { ids, inserted } = splice;
-		const id = ids === undefined ? identity(key, inserted[0]!) : ids[0];
-		if (identity(key, splice.removed[0]!) === id) stayOps(before[splice.at]!, put[0]!, index, ops);
-		else ops.push(["p", ["rows"], index, 1, put]);
-		return;
-	}
-	const stays = staying(splice, key);
-	let pending: { at: number; removed: number; rows: JsonValue[] } | undefined;
-	const flush = () => {
-		if (pending !== undefined) ops.push(["p", ["rows"], pending.at, pending.removed, pending.rows]);
-		pending = undefined;
-	};
-	let o = 0;
-	let i = 0;
-	let at = index;
-	while (o < removed || i < put.length) {
-		if (o < removed && stays[o] === GOES) {
-			pending ??= { at, removed: 0, rows: [] };
-			pending.removed++;
-			o++;
-		} else if (o === removed || stays[o] !== i) {
-			// Put in before the next row that stays: rows that stay keep their order, so this one does not stay.
-			pending ??= { at, removed: 0, rows: [] };
-			pending.rows.push(put[i]!);
-			i++;
-			at++;
-		} else {
-			flush();
-			stayOps(before[splice.at + o]!, put[i]!, at, ops);
-			o++;
-			i++;
-			at++;
-		}
-	}
-	flush();
-}
-
-/** The ops of a row that stays at `at`: its own diff, nothing when it decodes to the same row. */
-function stayOps(was: JsonValue, now: JsonValue, at: number, ops: Op[]): void {
-	if (was !== now) for (const op of diffRevisions(was, now)) ops.push(opAt(["rows", at], op));
-}
-
-/** A row taken out that does not stay (`staying`). */
-const GOES = -1;
-
-/**
- * Which rows a splice takes out stay where they stand: for each, the index of the row of its key the splice puts in, or
- * `GOES`. The most rows that keep their order relative to each other stay: the longest run of rows put in whose places
- * before rise (patience sorting, O(k log k) for the splice's k rows); a row that moved past them goes and comes back.
- */
-function staying({ removed, inserted, ids }: WindowSplice, key: readonly string[]): Int32Array {
-	const stays = new Int32Array(removed.length).fill(GOES);
-	const outAt = new Map<unknown, number>();
-	for (let o = 0; o < removed.length; o++) outAt.set(identity(key, removed[o]!), o);
-	// Per row put in: its key's place before (or `GOES`), and the row before it in the best run it ends.
-	const from = new Int32Array(inserted.length).fill(GOES);
-	const previous = new Int32Array(inserted.length).fill(GOES);
-	// `ends[n]`: the row put in that ends the best run of n + 1 rows found so far (the one whose place is lowest).
-	const ends: number[] = [];
-	for (let i = 0; i < inserted.length; i++) {
-		const place = outAt.get(ids === undefined ? identity(key, inserted[i]!) : ids[i]);
-		if (place === undefined) continue;
-		from[i] = place;
-		let low = 0;
-		let high = ends.length;
-		while (low < high) {
-			const middle = (low + high) >> 1;
-			if (from[ends[middle]!]! < place) low = middle + 1;
-			else high = middle;
-		}
-		if (low > 0) previous[i] = ends[low - 1]!;
-		ends[low] = i;
-	}
-	for (let i = ends.length === 0 ? GOES : ends[ends.length - 1]!; i !== GOES; i = previous[i]!) stays[from[i]!] = i;
-	return stays;
 }

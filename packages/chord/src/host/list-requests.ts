@@ -1,29 +1,56 @@
 // The `more` requests of a list (decision "A list is its query's rows through one end", ERNDL-1177): how many were
 // asked and taken, what they were asked of, and the calls waiting for theirs. A request belongs to the read it was
-// asked of: a new window of the same read (a binding changed, the provider restarted with the same query) takes it
-// over, a window of another read drops it; one asked while no window could take it (its provider retired, its
-// successor not bound) belongs to whatever window comes next.
+// asked of: a new window of the same read (a binding changed, the provider restarted with the same query, or the same
+// ordered source's provider restarted) takes it over, a window of another read drops it; one asked while no window
+// could take it (its provider retired, its successor not bound) belongs to whatever window comes next.
 
+import { type OrderedData, type OrderedEnd, sameOrder } from "../contracts/internal.ts";
 import type { Position } from "../store/read-plan.ts";
 import type { Order } from "../store/sql.ts";
 import type { NamedTarget, QueryIdentity } from "./named-query.ts";
 
-/** What a list reads: the named query (by its reader's path), its table, its order and its arguments' canonical JSON. */
-export type ReadKey = {
+/** What a list reads: a named query (`QueryRead`) or an ordered member (`OrderedRead`). */
+export type ReadKey = QueryRead | OrderedRead;
+
+/** What a list over a named query reads: the query (by its reader's path), its table, order and arguments' canonical JSON. */
+export type QueryRead = {
+	readonly kind: "query";
 	readonly query: QueryIdentity;
 	readonly table: string;
 	readonly order: Order;
 	readonly args: string;
 };
 
-/** What `target`, read as `query`, is (`ReadKey`). */
-export function readKeyOf(target: NamedTarget, query: QueryIdentity): ReadKey {
+/**
+ * What a list over an ordered member reads (ERNDL-1317): the provider object and the reference's member it read it
+ * through, and the member's effective order.
+ */
+export type OrderedRead = {
+	readonly kind: "ordered";
+	readonly provider: string;
+	readonly member: string;
+	readonly order: OrderedData;
+};
+
+/** What `target`, read as `query`, is (`QueryRead`). */
+export function readKeyOf(target: NamedTarget, query: QueryIdentity): QueryRead {
 	const { table, query: built } = target.spec;
-	return { query, table, order: built.order, args: target.sharing.args };
+	return { kind: "query", query, table, order: built.order, args: target.sharing.args };
 }
 
 /** Whether `a` and `b` read the same rows in the same order: an end of one is a position of the other. */
 export function sameRead(a: ReadKey, b: ReadKey): boolean {
+	switch (a.kind) {
+		case "query":
+			return b.kind === "query" && sameQueryRead(a, b);
+		case "ordered":
+			return (
+				b.kind === "ordered" && a.provider === b.provider && a.member === b.member && sameOrder(a.order, b.order)
+			);
+	}
+}
+
+function sameQueryRead(a: QueryRead, b: QueryRead): boolean {
 	return (
 		a.query.provider === b.query.provider &&
 		a.query.member === b.query.member &&
@@ -36,8 +63,13 @@ export function sameRead(a: ReadKey, b: ReadKey): boolean {
 	);
 }
 
-/** An end a list kept, and what it is a position of. */
-export type KeptEnd = { readonly read: ReadKey; readonly end: Position | undefined };
+/**
+ * An end a list kept, and what it is a position of: a named query's (its order columns' values) or an ordered
+ * member's (its effective order's values, `OrderedEnd`); `undefined`: it showed every row.
+ */
+export type KeptEnd =
+	| { readonly kind: "query"; readonly read: QueryRead; readonly end: Position | undefined }
+	| { readonly kind: "ordered"; readonly read: OrderedRead; readonly end: OrderedEnd | undefined };
 
 /**
  * A list's requests: numbered in the order asked; those through `#served` were taken (or dropped). The latest window

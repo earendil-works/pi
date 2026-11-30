@@ -15,6 +15,7 @@ import type { Contract } from "../contracts/index.ts";
 import { currentVersion } from "../contracts/internal.ts";
 import { Derive, type DeriveInput } from "../state/internal.ts";
 import { List } from "./list.ts";
+import { OrderedList } from "./ordered-list.ts";
 import type { Reader } from "./query-reader.ts";
 import { ReferenceSource } from "./reference-source.ts";
 
@@ -134,7 +135,7 @@ export function attemptNodes(readers: readonly Reader[]): (node: unknown) => Rea
 		}
 		const args = argumentsOf.get(node as DeriveInput);
 		const sources = args === undefined ? NO_SOURCES : [args];
-		if (node instanceof List) return listNode(node.name, sources);
+		if (node instanceof List || node instanceof OrderedList) return listNode(node.name, sources);
 		return args === undefined ? undefined : { kind: "reads", sources };
 	};
 }
