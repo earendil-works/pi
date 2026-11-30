@@ -16,11 +16,11 @@
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
 // cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
-// asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, a leaf commit while
-// that person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it;
-// and on p4 a family member uninstalled and reinstalled (ERNDL-1245) with 100 holders of one of its things and 100 of
-// another member's: the time to the last holder, the re-admissions (100 and none each way), and the heap over 20 such
-// rounds beside 20 pairs of reloads that change nothing installed.
+// asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, a leaf commit while that
+// person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it; and on
+// p4 a family member uninstalled and reinstalled (ERNDL-1245) with 100 holders of one of its things and 100 of another
+// member's: the time to the last holder, the re-admissions (100 and none each way), and the heap over 20 such rounds
+// (after 20 to warm up) beside 20 pairs of reloads that change nothing installed.
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
@@ -766,6 +766,11 @@ async function memberReinstall(
 	const uninstall = await flip(false);
 	const reinstall = await flip(true);
 	const count = (builds: readonly string[], thing: string) => builds.filter((build) => build.startsWith(thing)).length;
+	// Warmed first: a process's first rounds compile and size what every later round reuses.
+	for (let round = 0; round < 20; round++) {
+		await flip(false);
+		await flip(true);
+	}
 	const before = await heap();
 	for (let round = 0; round < 20; round++) {
 		await flip(false);
