@@ -780,11 +780,13 @@ describe("a restart the runner asks while the route has not settled the session'
 			() => calls,
 			(count) => count === 1,
 		);
-		// The stop's recover is held against the first start; the route refuses that start's link.
+		// The stop suspends the first start (the runner has no queue for it yet: the wrap holds it before the inner
+		// start), and the route refuses that start's link.
 		await runner.stop(id);
 		resume.resolve();
 		await refused.promise;
-		// The first link's close is not told yet: the retry's start (the second) fails first.
+		// The retry is the intent held against the first start, whose link's close is not told yet; it lifts the stop,
+		// and its start (the second) fails first.
 		runner.retry(id);
 		await eventually(
 			() => events,
