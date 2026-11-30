@@ -108,7 +108,7 @@ export function readEverything(path: string): Everything {
 				shown: r.shown === 1,
 			};
 		}),
-		grants: all("grants").map((r) => {
+		grants: all("ticks").map((r) => {
 			const party = parsed(r.party);
 			return {
 				workspace: String(r.workspace),

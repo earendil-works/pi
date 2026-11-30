@@ -56,7 +56,7 @@ describe("the entry points", () => {
 			"until",
 			"withAbortSignal",
 			"withCancel",
-			"withGranted",
+			"withTicks",
 		]);
 	});
 

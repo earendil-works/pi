@@ -42,10 +42,10 @@ function board(workspace: string, name = "Sketch", by: Source = BY): Promise<str
 	return store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
 }
 
-/** The grant rows on disk of `thing` (in `workspace`, if given): party and source parsed. */
+/** The tick rows on disk of `thing` (in `workspace`, if given): party and source parsed. */
 function grantsOf(thing: string, workspace?: string) {
 	return w
-		.rows("grants")
+		.rows("ticks")
 		.filter((row) => row.thing === thing && (workspace === undefined || row.workspace === workspace))
 		.map((row) => ({
 			workspace: String(row.workspace),

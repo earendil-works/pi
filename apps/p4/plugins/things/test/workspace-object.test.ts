@@ -54,8 +54,8 @@ async function person(name: string, workspace: string): Promise<{ principal: P4P
 
 /** Gives `party` the workspace ticks `ticks` at `workspace` itself (item 88). */
 const give = (workspace: string, party: Party, ticks: string[], gives = true) =>
-	store.setGrants(
-		{ source: BY, grants: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives })) },
+	store.setTicks(
+		{ source: BY, ticks: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives })) },
 		context,
 	);
 

@@ -138,7 +138,7 @@ export async function kindServer<K extends ThingKind>(
 		thingIn: (where, name = "Thing", input = {}) =>
 			things.make({ kind: Kind.name, name, workspace: where, input, by: BY }, context),
 		tick: (where, thing, party, tick, gives) =>
-			things.setGrants({ source: BY, grants: [{ workspace: where, thing, party, tick, gives }] }, context),
+			things.setTicks({ source: BY, ticks: [{ workspace: where, thing, party, tick, gives }] }, context),
 		holding: (principal, where, thing, fn) =>
 			host.root(async (ctx) => fn(await get(ctx, where, thing), ctx), context, { principal }),
 		granted: (principal, where, thing) =>

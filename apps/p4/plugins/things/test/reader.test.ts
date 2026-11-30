@@ -1,4 +1,4 @@
-// Stored ticks read at the kind's version now (`reader.ts`, target §23, decisions 82, 91, 177): a grant row is read
+// Stored ticks read at the kind's version now (`reader.ts`, target §23, decisions 82, 91, 177): a tick row is read
 // through `tickMapping(Kind.contract, row.version)`: a renamed tick under its new name, a split one as each target, a
 // removed one counts for nothing (reported once), a name its version never had is kept on disk and ignored, the disk
 // unchanged by the read; a row at a version the history lacks (the plugin went back) fails closed: a given one counts
@@ -48,10 +48,10 @@ const writeRows = (
 	ticks: string[],
 	gives?: boolean,
 ) =>
-	s.setGrants(
+	s.setTicks(
 		{
 			source: BY,
-			grants: ticks.map((tick) => ({
+			ticks: ticks.map((tick) => ({
 				workspace: at,
 				thing,
 				party,
@@ -80,7 +80,7 @@ describe("reading stored ticks", () => {
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		await writeRows(store, pi, thing, ada.party, ["draw", "write"], true);
 		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
-		const before = w.rows("grants");
+		const before = w.rows("ticks");
 		const renamed = Board.evolve((e) => e.renameTick("draw", "paint"));
 		await w.reload(BOARD_PLUGIN, context, boardFacetOf(renamed));
 		assert.deepEqual(await ticksAt(gives, thing, 2), ["paint", "read", "write"]);
@@ -92,7 +92,7 @@ describe("reading stored ticks", () => {
 		);
 		await w.reload(BOARD_PLUGIN, context, boardFacetOf(split));
 		assert.deepEqual(await ticksAt(gives, thing, 3), ["comment", "edit", "paint", "read"]);
-		assert.deepEqual(w.rows("grants"), before);
+		assert.deepEqual(w.rows("ticks"), before);
 		gives.release();
 	});
 
@@ -109,7 +109,7 @@ describe("reading stored ticks", () => {
 		// Read again (a write touches Pi): the row is reported no more.
 		await store.putParty({ workspace: pi, party: { kind: "agent", session: "s1" }, source: BY }, context);
 		assert.equal(refused(), 1);
-		assert.ok(w.rows("grants").some((row) => row.tick === "look"));
+		assert.ok(w.rows("ticks").some((row) => row.tick === "look"));
 		gives.release();
 	});
 

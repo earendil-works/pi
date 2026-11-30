@@ -55,7 +55,7 @@ export type Workspaces = "one" | "many";
 export type Stacking = "all" | "nearest";
 
 /**
- * What a new link of a thing of a kind starts with, as grant rows: the ticks of everyone here and of the agents; and
+ * What a new link of a thing of a kind starts with, as tick rows: the ticks of everyone here and of the agents; and
  * what a share's guests get under Read (`guests`, decision 100: ticks that change nothing, never written per link).
  */
 export type DefaultTicks<T extends string = string> = {

@@ -1,6 +1,6 @@
 // The rules of access, without any state (target §8, §11; ERNDL-1142): what a workspace ends up with, from what the
 // workspace above ends up with and its own entries (rules 1 to 3), whom a caller counts as there (rule 4), and their
-// answer for one thing (rule 5), over grant rows of one tick each (item 112). Ticks add up over every party a caller
+// answer for one thing (rule 5), over tick rows of one tick each (item 112). Ticks add up over every party a caller
 // counts as (item 106: no precedence); at least one tick lets a party in (decision 146: no `@open`). Two rules keep one
 // caller from something, each one function: a tick withheld from a person or one session's agent is withheld from them
 // by every route (`takenFromNamed`), and a people switch naming a person hides them by every route (`hiddenHere`). The
@@ -25,7 +25,7 @@ export function audienceOf(kind: Party["kind"]): Audience {
 }
 
 /**
- * One grant row as the rules read it (item 112): one tick of the thing's kind (at its contract's current version, read
+ * One tick row as the rules read it (item 112): one tick of the thing's kind (at its contract's current version, read
  * through `tickMapping`) given to a party or withheld from it, as one source wrote it. Several sources' rows of one
  * party add up.
  */
@@ -59,9 +59,9 @@ export type WorkspaceEntries = {
 	readonly members: ReadonlySet<PartyKey>;
 	/** By item key: whether that thing or party from above is shown here. */
 	readonly switches: ReadonlyMap<string, boolean>;
-	/** The grant rows written here on other things. */
+	/** The tick rows written here on other things. */
 	readonly grants: readonly GrantEntry[];
-	/** The grant rows written here on the workspace's own thing (item 88). */
+	/** The tick rows written here on the workspace's own thing (item 88). */
 	readonly ownGrants: readonly GrantEntry[];
 };
 

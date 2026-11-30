@@ -214,7 +214,7 @@ class Run {
 			for (const party of [{ kind: "everyone" }, { kind: "agents" }] as const) {
 				if (this.chance(0.8)) {
 					const grants = this.someTicks().map((tick) => ({ workspace, thing, party, tick, gives: true }));
-					await s.setGrants({ source: plugin, grants }, context);
+					await s.setTicks({ source: plugin, ticks: grants }, context);
 				}
 			}
 		} else if (roll < 27) {
@@ -253,7 +253,7 @@ class Run {
 				tick: this.pick(WORKSPACE_TICKS),
 				...(this.chance(0.85) ? { gives: this.chance(0.75) } : {}),
 			}));
-			await s.setGrants({ source: this.pick(this.sources), grants }, context);
+			await s.setTicks({ source: this.pick(this.sources), ticks: grants }, context);
 		} else if (roll < 66) {
 			const link = this.someLink();
 			// Given, or the source's row removed.
@@ -263,7 +263,7 @@ class Run {
 				tick: this.pick(TICKS),
 				...(this.chance(0.85) ? { gives: true } : {}),
 			}));
-			await s.setGrants({ source: this.pick(this.sources), grants }, context);
+			await s.setTicks({ source: this.pick(this.sources), ticks: grants }, context);
 		} else if (roll < 76) {
 			const link = this.someLink();
 			// Withheld at or below the link, or the source's row removed.
@@ -275,7 +275,7 @@ class Run {
 				tick: this.pick(TICKS),
 				...(this.chance(0.85) ? { gives: false } : {}),
 			}));
-			await s.setGrants({ source: this.pick(this.sources), grants }, context);
+			await s.setTicks({ source: this.pick(this.sources), ticks: grants }, context);
 		} else if (roll < 86) {
 			await s.addToGroup(
 				{ group: this.pick(this.groups), person: this.pick(this.persons), source: this.pick(this.sources) },

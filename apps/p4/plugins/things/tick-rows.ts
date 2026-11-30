@@ -1,5 +1,5 @@
-// Grant rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
-// (`setGrants`), one cell set whatever its sources (`setTick`), a new link's default ticks and its maker's rows. Every
+// Tick rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
+// (`setTicks`), one cell set whatever its sources (`setTick`), a new link's default ticks and its maker's rows. Every
 // row is written at the kind's current contract version; before a source's rows of one party on one thing change, its
 // older rows there are written back at the current version, read through Chord's `tickMapping` as the index reads them
 // (decision 172), so an edit names the ticks as they read now. A row at a version the history lacks stays as it is (it
@@ -17,17 +17,17 @@ import {
 	ticksOf,
 } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
-import type { GrantInput } from "./contract.server.ts";
+import type { TickInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey } from "./contract.ts";
 import { covers, type DefaultTicks, type KindInfo, tickFor } from "./kind.ts";
 import { messages } from "./messages.ts";
 import { audienceOf } from "./rules.ts";
-import { Grants, type Links, type Things } from "./tables.ts";
+import { type Links, type Things, TickRows } from "./tables.ts";
 import type { Without } from "./workspace.ts";
 
 /** The tables grants are written in, and the kinds as the write sees them. */
 export type GrantTables = {
-	readonly grants: TableOf<typeof Grants>;
+	readonly ticks: TableOf<typeof TickRows>;
 	readonly links: TableOf<typeof Links>;
 	readonly things: TableOf<typeof Things>;
 };
@@ -45,7 +45,7 @@ export function makerParty(by: Source): Party | undefined {
 }
 
 /** The grant writes of one store object. */
-export class GrantWrites {
+export class TickWrites {
 	readonly #t: GrantTables;
 	readonly #kind: (kind: string) => TableItem<KindInfo>;
 
@@ -60,7 +60,7 @@ export class GrantWrites {
 	 * tick. A written row's tick is one its kind has (on a workspace's own thing: a workspace tick); a giving one only
 	 * where the thing is linked (R15, or at a workspace itself, item 88), given only to whom it is for (R2).
 	 */
-	async setGrants(tx: Tx, touched: Touched, source: Source, grants: readonly GrantInput[]): Promise<null> {
+	async setTicks(tx: Tx, touched: Touched, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
 		for (const { workspace, thing, party, tick, gives } of grants) {
 			const own = thing === workspace;
@@ -88,7 +88,7 @@ export class GrantWrites {
 				upgraded.add(at);
 				await this.#upgrade(tx, key, info);
 			}
-			if (gives === undefined) tx.delete(this.#t.grants, key);
+			if (gives === undefined) tx.delete(this.#t.ticks, key);
 			else this.grant(tx, { workspace, thing, party, source, tick, gives, version: info.contract.version });
 			touched.workspaces.add(workspace);
 		}
@@ -98,7 +98,7 @@ export class GrantWrites {
 	/**
 	 * One cell (item 112): every row of `party`'s `tick` on `thing` written in `workspace`, whatever its source, goes
 	 * (each source's older rows of the party written back at the current version first: a row under an older name of
-	 * the tick is the same cell); then `source`'s one row, if `gives` says one (checked as `setGrants` checks it).
+	 * the tick is the same cell); then `source`'s one row, if `gives` says one (checked as `setTicks` checks it).
 	 */
 	async setTick(
 		tx: Tx,
@@ -114,20 +114,20 @@ export class GrantWrites {
 					(await tx.get(this.#t.things, { thing }))?.kind);
 		if (kind === undefined) throw invalid("args", `things: no thing ${thing}`);
 		const info = this.#kind(kind).value;
-		const theirs = query(Grants).where((g) =>
+		const theirs = query(TickRows).where((g) =>
 			and(eq(g.workspace, workspace), eq(g.thing, thing), eq(g.partyKey, key)),
 		);
 		const sources = new Set<string>();
-		for await (const row of tx.rows(this.#t.grants, theirs)) {
+		for await (const row of tx.rows(this.#t.ticks, theirs)) {
 			if (row.version !== info.contract.version) sources.add(row.sourceKey);
 		}
 		for (const sourceKey of sources) await this.#upgrade(tx, { workspace, thing, partyKey: key, sourceKey }, info);
-		tx.deleteWhere(this.#t.grants, (g) =>
+		tx.deleteWhere(this.#t.ticks, (g) =>
 			and(eq(g.workspace, workspace), eq(g.thing, thing), eq(g.partyKey, key), eq(g.tick, tick)),
 		);
 		touched.workspaces.add(workspace);
 		if (gives === undefined) return null;
-		return this.setGrants(tx, touched, source, [{ workspace, thing, party, tick, gives }]);
+		return this.setTicks(tx, touched, source, [{ workspace, thing, party, tick, gives }]);
 	}
 
 	/**
@@ -212,7 +212,7 @@ export class GrantWrites {
 		}
 	}
 
-	/** Puts one grant row. */
+	/** Puts one tick row. */
 	grant(
 		tx: Tx,
 		row: {
@@ -225,7 +225,7 @@ export class GrantWrites {
 			version: number;
 		},
 	): void {
-		tx.put(this.#t.grants, { ...row, partyKey: partyKey(row.party), sourceKey: sourceKey(row.source) });
+		tx.put(this.#t.ticks, { ...row, partyKey: partyKey(row.party), sourceKey: sourceKey(row.source) });
 	}
 
 	/**
@@ -242,11 +242,11 @@ export class GrantWrites {
 		info: KindInfo,
 	): Promise<void> {
 		const { workspace, thing, partyKey: party, sourceKey: source } = key;
-		const mine = query(Grants).where((g) =>
+		const mine = query(TickRows).where((g) =>
 			and(eq(g.workspace, workspace), eq(g.thing, thing), eq(g.partyKey, party), eq(g.sourceKey, source)),
 		);
 		const rows = [];
-		for await (const row of tx.rows(this.#t.grants, mine)) rows.push(row);
+		for await (const row of tx.rows(this.#t.ticks, mine)) rows.push(row);
 		const version = info.contract.version;
 		const current = new Map(rows.filter((row) => row.version === version).map((row) => [row.tick, row]));
 		const outputs = new Map<string, (typeof rows)[number]>();
@@ -255,7 +255,7 @@ export class GrantWrites {
 			const now = tickMapping(info.contract, row.version)?.get(row.tick);
 			// A version the history lacks, or a name its version never had: kept as it is (read as such, decisions 177, 82, 91).
 			if (now === undefined) continue;
-			tx.delete(this.#t.grants, { workspace, thing, partyKey: party, tick: row.tick, sourceKey: source });
+			tx.delete(this.#t.ticks, { workspace, thing, partyKey: party, tick: row.tick, sourceKey: source });
 			for (const tick of now) {
 				const before = outputs.get(tick);
 				if (before === undefined || (before.gives && !row.gives)) outputs.set(tick, { ...row, tick, version });
@@ -264,7 +264,7 @@ export class GrantWrites {
 		for (const [tick, row] of outputs) {
 			const there = current.get(tick);
 			if (there !== undefined && (row.gives || !there.gives)) continue;
-			tx.put(this.#t.grants, row);
+			tx.put(this.#t.ticks, row);
 		}
 	}
 }

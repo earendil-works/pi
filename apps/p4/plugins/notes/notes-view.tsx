@@ -1,9 +1,9 @@
 // The notes kind's view (target §5, §24): a notebook's notes for a reader, an add box for a writer, both for a caller
-// with Read and Write, each narrowed by its own tick (`withGranted`), so a write-only caller gets an add box and no list.
+// with Read and Write, each narrowed by its own tick (`withTicks`), so a write-only caller gets an add box and no list.
 // Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
 // (`useNames`).
 
-import { type MessagesOf, type Translator, withGranted } from "@earendil-works/p4/v1";
+import { type MessagesOf, type Translator, withTicks } from "@earendil-works/p4/v1";
 import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
@@ -12,8 +12,8 @@ import { messages } from "./messages.ts";
 /** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 	// `undefined` without Read, and without Write.
-	const read = withGranted(ref, "list", "more");
-	const write = withGranted(ref, "add", "edit", "remove");
+	const read = withTicks(ref, "read");
+	const write = withTicks(ref, "write");
 	// Watching starts the list read on the server.
 	const list = useWatch(read?.list);
 	const action = useAction();

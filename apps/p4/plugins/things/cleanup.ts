@@ -20,7 +20,7 @@ import {
 import type { Touched } from "./access.ts";
 import { managedByKey, partyKey, sourceKey } from "./contract.ts";
 import { GroupMembers, Groups, Persons } from "./people.ts";
-import { type Changes, Grants, type Retiring, Switches, type Tables, Things, WorkspaceMembers } from "./tables.ts";
+import { type Changes, type Retiring, Switches, type Tables, Things, TickRows, WorkspaceMembers } from "./tables.ts";
 
 /** The cleanup's writes inside a store transaction: each says what it touched; none checks a caller. */
 export class Cleanup {
@@ -38,7 +38,7 @@ export class Cleanup {
 	 */
 	async deleteEverythingFrom(tx: Tx, touched: Changes, key: string): Promise<null> {
 		const t = this.#t;
-		await deleteTold(tx, t.grants, Grants, (r) => eq(r.sourceKey, key), touched.workspaces, "workspace");
+		await deleteTold(tx, t.ticks, TickRows, (r) => eq(r.sourceKey, key), touched.workspaces, "workspace");
 		await deleteTold(tx, t.groupMembers, GroupMembers, (r) => eq(r.sourceKey, key), touched.persons, "person");
 		await deleteTold(
 			tx,
@@ -105,7 +105,7 @@ export class Cleanup {
 	}
 
 	/**
-	 * Of `persons`, those of whom something is left once the write commits: a membership, entry or grant row naming
+	 * Of `persons`, those of whom something is left once the write commits: a membership, entry or tick row naming
 	 * them or theirs, or a person or thing they made, but the rows the write deletes (`retiring`: the rows of
 	 * the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears, and those
 	 * things themselves). A transaction's reads see the committed rows, not its own deletes, so those are left out by
@@ -137,11 +137,11 @@ export class Cleanup {
 		}
 		const byParty = [
 			rowsNaming(tx, t.workspaceMembers, WorkspaceMembers, (r) => r.partyKey, parties),
-			rowsNaming(tx, t.grants, Grants, (r) => r.partyKey, parties),
+			rowsNaming(tx, t.ticks, TickRows, (r) => r.partyKey, parties),
 		];
 		for (const rows of byParty) for await (const row of rows) if (!gone(row)) left.add(personOf.get(row.partyKey)!);
 		const bySource = [
-			rowsNaming(tx, t.grants, Grants, (r) => r.sourceKey, owns),
+			rowsNaming(tx, t.ticks, TickRows, (r) => r.sourceKey, owns),
 			rowsNaming(tx, t.groupMembers, GroupMembers, (r) => r.sourceKey, owns),
 			rowsNaming(tx, t.workspaceMembers, WorkspaceMembers, (r) => r.sourceKey, owns),
 		];
@@ -165,7 +165,7 @@ export class Cleanup {
 		const t = this.#t;
 		const { workspaces } = touched;
 		await deleteTold(tx, t.workspaceMembers, WorkspaceMembers, (r) => eq(r.partyKey, party), workspaces, "workspace");
-		await deleteTold(tx, t.grants, Grants, (r) => eq(r.partyKey, party), workspaces, "workspace");
+		await deleteTold(tx, t.ticks, TickRows, (r) => eq(r.partyKey, party), workspaces, "workspace");
 		await deleteTold(tx, t.switches, Switches, (r) => eq(r.itemKey, party), workspaces, "workspace");
 	}
 

@@ -63,23 +63,23 @@ const person = (id: string): Party => ({ kind: "person", person: id });
 
 /** Gives `party` `ticks` on `thing` in `workspace`, one row each, as `source`. */
 function grant(workspace: string, thing: string, party: Party, ticks: string[], source: Source = MARIO) {
-	return store.setGrants(
-		{ source, grants: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) },
+	return store.setTicks(
+		{ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) },
 		context,
 	);
 }
 
 /** Withholds `ticks` from `party` on `thing` in `workspace`, as `source`. */
 function withhold(workspace: string, thing: string, party: Party, ticks: string[], source: Source = MARIO) {
-	return store.setGrants(
-		{ source, grants: ticks.map((tick) => ({ workspace, thing, party, tick, gives: false })) },
+	return store.setTicks(
+		{ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives: false })) },
 		context,
 	);
 }
 
 /** Removes `source`'s rows of `ticks` for `party` on `thing` in `workspace`. */
 function reset(workspace: string, thing: string, party: Party, ticks: string[], source: Source = MARIO) {
-	return store.setGrants({ source, grants: ticks.map((tick) => ({ workspace, thing, party, tick })) }, context);
+	return store.setTicks({ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick })) }, context);
 }
 
 /** What `caller` (`person:<id>` or `worker:<session>`) gets for `thing` in `workspace`: its ticks, or none. */
@@ -229,7 +229,7 @@ describe("below a link only less", () => {
 	it("unlinking a thing where it is not linked changes nothing: the withholdings written there stay", async () => {
 		await store.unlink({ workspace: c.fix, thing: c.sketch }, context);
 		assert.equal(
-			w.rows("grants").filter(({ workspace, thing }) => workspace === c.fix && thing === c.sketch).length,
+			w.rows("ticks").filter(({ workspace, thing }) => workspace === c.fix && thing === c.sketch).length,
 			1,
 		);
 	});
@@ -238,7 +238,7 @@ describe("below a link only less", () => {
 		await store.link({ workspace: c.club, thing: c.sketch }, context);
 		await store.unlink({ workspace: c.team, thing: c.sketch }, context);
 		assert.equal(await ticks(c.fix, c.sketch, `person:${c.ada}`), undefined);
-		const left = w.rows("grants").filter(({ thing }) => thing === c.sketch);
+		const left = w.rows("ticks").filter(({ thing }) => thing === c.sketch);
 		assert.deepEqual(
 			left.filter((g) => g.workspace === c.team),
 			[],
@@ -253,7 +253,7 @@ describe("below a link only less", () => {
 		await store.unlink({ workspace: c.club, thing: c.sketch }, context);
 		assert.deepEqual((await store.things.one.page({ thing: c.sketch }, 1, context)).items, []);
 		assert.deepEqual(
-			w.rows("grants").filter(({ thing }) => thing === c.sketch),
+			w.rows("ticks").filter(({ thing }) => thing === c.sketch),
 			[],
 		);
 	});

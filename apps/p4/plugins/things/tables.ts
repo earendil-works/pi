@@ -1,5 +1,5 @@
 // The things store's own tables (data model F: on disk only what people set): things and the workspace tree, links,
-// who is put in where, switches and grant rows (item 112), with the indexes their named queries and writes search; the
+// who is put in where, switches and tick rows (item 112), with the indexes their named queries and writes search; the
 // people tables are `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in
 // place. What a write tells besides what it touched (`Changes`).
 
@@ -100,7 +100,7 @@ export const Switches = defineTable("things.switches", {
  * at the version of the kind's contract it was written at (decision 172: read through `tickMapping`). By source (its cleanup), by party (a deleted group's), by
  * thing (a deleted thing's, wherever written).
  */
-export const Grants = defineTable("things.grants", {
+export const TickRows = defineTable("things.ticks", {
 	version: 1,
 	columns: {
 		workspace: str(),
@@ -149,7 +149,7 @@ export type Tables = PeopleTables & {
 	readonly links: TableOf<typeof Links>;
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
-	readonly grants: TableOf<typeof Grants>;
+	readonly ticks: TableOf<typeof TickRows>;
 };
 
 /** The tables the writes write: the store's, and the lifecycle's and the removal's. */

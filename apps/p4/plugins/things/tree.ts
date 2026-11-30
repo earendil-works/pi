@@ -17,20 +17,20 @@ import {
 	THINGS_PLUGIN,
 	WORKSPACE_KIND,
 } from "./contract.ts";
-import { type GrantWrites, makerParty } from "./grants.ts";
 import type { KindInfo } from "./kind.ts";
 import { messages } from "./messages.ts";
 import {
 	type Changes,
-	Grants,
 	Links,
 	type Retired,
 	Switches,
 	Things,
+	TickRows,
 	WorkspaceMembers,
 	Workspaces,
 	type WriteTables,
 } from "./tables.ts";
+import { makerParty, type TickWrites } from "./tick-rows.ts";
 import type { Without, WorkspaceMemberData } from "./workspace.ts";
 
 /** What the tree's writes read of the kinds: a registered kind, and the data of a workspace family member. */
@@ -62,10 +62,10 @@ const AGENT_MAKER_TICKS: ReadonlySet<string> = new Set(["link", "hide", "rename"
 export class TreeWrites {
 	readonly #t: WriteTables;
 	readonly #kinds: TreeKinds;
-	readonly #grants: GrantWrites;
+	readonly #grants: TickWrites;
 	readonly #cleanup: Cleanup;
 
-	constructor(t: WriteTables, kinds: TreeKinds, grants: GrantWrites, cleanup: Cleanup) {
+	constructor(t: WriteTables, kinds: TreeKinds, grants: TickWrites, cleanup: Cleanup) {
 		this.#t = t;
 		this.#kinds = kinds;
 		this.#grants = grants;
@@ -192,7 +192,7 @@ export class TreeWrites {
 		await this.#cleanup.retireWorkspace(tx, touched, workspace);
 		for (const thing of going) await this.removeThing(tx, touched, thing);
 		tx.deleteWhere(t.links, (l) => eq(l.workspace, workspace));
-		tx.deleteWhere(t.grants, (g) => eq(g.workspace, workspace));
+		tx.deleteWhere(t.ticks, (g) => eq(g.workspace, workspace));
 		tx.deleteWhere(t.switches, (w) => eq(w.workspace, workspace));
 		tx.deleteWhere(t.workspaceMembers, (m) => eq(m.workspace, workspace));
 		const agent = partyKey({ kind: "agent", session: workspace });
@@ -205,7 +205,7 @@ export class TreeWrites {
 			touched.workspaces,
 			"workspace",
 		);
-		await deleteTold(tx, t.grants, Grants, (g) => eq(g.partyKey, agent), touched.workspaces, "workspace");
+		await deleteTold(tx, t.ticks, TickRows, (g) => eq(g.partyKey, agent), touched.workspaces, "workspace");
 		// What other workspaces wrote about it: switches on its agent elsewhere (index `by_item`).
 		await deleteTold(tx, t.switches, Switches, (w) => eq(w.itemKey, agent), touched.workspaces, "workspace");
 		tx.delete(t.workspaces, { workspace });
@@ -260,7 +260,7 @@ export class TreeWrites {
 		const link = await tx.get(this.#t.links, { workspace, thing });
 		if (link === undefined) return null;
 		const last = await this.#linkedOnlyIn(tx, workspace, thing);
-		tx.deleteWhere(this.#t.grants, (g) => and(eq(g.workspace, workspace), eq(g.thing, thing)));
+		tx.deleteWhere(this.#t.ticks, (g) => and(eq(g.workspace, workspace), eq(g.thing, thing)));
 		tx.delete(this.#t.links, { workspace, thing });
 		touched.workspaces.add(workspace);
 		if (last) await this.removeThing(tx, touched, thing);
@@ -279,7 +279,7 @@ export class TreeWrites {
 		if (row === undefined) return null;
 		const item = itemKey({ kind: "thing", thing });
 		await deleteTold(tx, t.links, Links, (l) => eq(l.thing, thing), touched.workspaces, "workspace");
-		await deleteTold(tx, t.grants, Grants, (g) => eq(g.thing, thing), touched.workspaces, "workspace");
+		await deleteTold(tx, t.ticks, TickRows, (g) => eq(g.thing, thing), touched.workspaces, "workspace");
 		await deleteTold(tx, t.switches, Switches, (w) => eq(w.itemKey, item), touched.workspaces, "workspace");
 		touched.retiring.things.add(thing);
 		await this.#cleanup.deleteEverythingFrom(tx, touched, sourceKey({ kind: "thing", thing }));

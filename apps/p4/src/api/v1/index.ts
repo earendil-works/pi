@@ -1,6 +1,6 @@
 // p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once (so a
 // plugin that needs one more of Chord's exports never forces an API change), pi-ai's types of providers, `defineFacet`
-// typed with p4's principals, p4's host kinds, and the helpers for plugins: `withGranted` (`granted.ts`), `contribute`,
+// typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks` (`ticks.ts`), `contribute`,
 // `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process
 // passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md
 // §2): the things layer's shared names and kinds (`defineThing`, `defineThingFamily`, the workspace family, the shared
@@ -58,7 +58,7 @@ export { defineThingFamily, familyMemberParts } from "../../../plugins/things/fa
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { P4Principal } from "../../app.ts";
-export { type With, withGranted } from "./granted.ts";
+export { type WithTicks, withTicks } from "./ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */
 export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {

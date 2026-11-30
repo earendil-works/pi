@@ -46,7 +46,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
-import { Gives, type GrantInput, ThingsStore } from "../plugins/things/contract.server.ts";
+import { Gives, ThingsStore, type TickInput } from "../plugins/things/contract.server.ts";
 import type { ManagedBy, Party, Source } from "../plugins/things/contract.ts";
 import { FactsMap } from "../plugins/things/facts.ts";
 import thingsServer from "../plugins/things/server.ts";
@@ -71,7 +71,7 @@ export type BenchSide = {
 	group(name: string, managedBy: ManagedBy, outside: boolean): Promise<string>;
 	addToGroup(group: string, person: string, source: Source): Promise<unknown>;
 	putParty(workspace: string, party: Party, source: Source): Promise<unknown>;
-	setGrants(source: Source, grants: GrantInput[]): Promise<unknown>;
+	setTicks(source: Source, grants: TickInput[]): Promise<unknown>;
 	removeWorkspace(workspace: string): Promise<unknown>;
 	deleteEverythingFrom(source: Source): Promise<unknown>;
 	parentOf(workspace: string): Promise<string>;
@@ -215,7 +215,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		group: (name, managedBy, outside) => s.makeGroup({ name, managedBy, outside }, context),
 		addToGroup: (group, person, source) => s.addToGroup({ group, person, source }, context),
 		putParty: (workspace, party, source) => s.putParty({ workspace, party, source }, context),
-		setGrants: (source, grants) => s.setGrants({ source, grants }, context),
+		setTicks: (source, grants) => s.setTicks({ source, ticks: grants }, context),
 		removeWorkspace: (workspace) => s.removeWorkspace({ workspace }, context),
 		deleteEverythingFrom: (source) => s.deleteEverythingFrom({ source }, context),
 		parentOf: async (workspace) => (await s.workspaces.one.page({ workspace }, 1, context)).items[0]!.parent,
@@ -407,13 +407,13 @@ async function changes(
 	const { pi } = side;
 	const timed = async (
 		source: Source,
-		grant: GrantInput,
+		grant: TickInput,
 		holders: readonly Reference<typeof Board.contract>[],
 		done: (ref: Reference<typeof Board.contract>) => boolean,
 	) => {
 		const marks = ["things.store.wait", "things.store.commit", "things.access.adopt"].map(counted);
 		const start = performance.now();
-		await side.setGrants(source, [grant]);
+		await side.setTicks(source, [grant]);
 		const write = performance.now() - start;
 		for (const ref of holders) await until(ref.state, (state) => state.kind === "live" && done(ref), context);
 		const last = performance.now() - start;

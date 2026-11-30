@@ -317,6 +317,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "notesRead(things),",
 		tests: ["plugins/notes/test/worker.test.ts"],
 	},
+	{
+		rule: "withTicks answers a reference only when every tick named is granted",
+		file: "src/api/v1/ticks.ts",
+		find: "ticks.every((tick) => granted.has(tick))",
+		replace: "ticks.some((tick) => granted.has(tick))",
+		tests: ["test/ticks.test.ts"],
+	},
 ];
 
 /** Runs `tests` in `app` (the copy's `apps/p4`); answers whether they all passed. */

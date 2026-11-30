@@ -165,7 +165,7 @@ describe("the plans of the things store's queries", () => {
 					`${T}.workspace-members:by_party`,
 				],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],
-				["grants.here", pages(things.grants.here, { workspace: team }), undefined],
+				["ticks.here", pages(things.ticks.here, { workspace: team }), undefined],
 				["persons.one", pages(things.persons.one, { person: ann }), undefined],
 				["persons.owners", pages(things.persons.owners, {}), `${T}.persons:by_owner`],
 				["personNames.ofIds", pages(things.personNames.ofIds, { persons: [ann, "none"] }), undefined],

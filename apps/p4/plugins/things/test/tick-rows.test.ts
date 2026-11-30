@@ -1,4 +1,4 @@
-// Grant rows (`grants.ts`, item 112, target §11, §23): one row per tick, given only where the thing is linked, withheld
+// Tick rows (`grants.ts`, item 112, target §11, §23): one row per tick, given only where the thing is linked, withheld
 // anywhere, removed with `gives` left out; a tick the kind lacks, or one for another audience, refused; all of one
 // write or none; a link starts with the kind's default ticks (but those `without` names) and linking again changes
 // nothing; a kind of one workspace is linked once; `setTick` replaces every source's row of a cell, under its name now;
@@ -43,10 +43,10 @@ const plain = (name: string) =>
 
 /** Writes `party`'s rows of `ticks` on `thing` in `at` as `source` (`gives` left out: removed). */
 const write = (at: string, thing: string, party: Party, ticks: string[], gives?: boolean, source: Source = BY) =>
-	store.setGrants(
+	store.setTicks(
 		{
 			source,
-			grants: ticks.map((tick) => ({
+			ticks: ticks.map((tick) => ({
 				workspace: at,
 				thing,
 				party,
@@ -60,12 +60,12 @@ const write = (at: string, thing: string, party: Party, ticks: string[], gives?:
 /** The stored rows of `party` on `thing`: `tick/version` (`!` for a withheld one), sorted. */
 const rowsOf = (thing: string, party: Party) =>
 	w
-		.rows("grants")
+		.rows("ticks")
 		.filter((row) => row.thing === thing && String(row.party) === JSON.stringify(party))
 		.map((row) => `${row.gives === 1 ? "" : "!"}${row.tick}/${row.version}`)
 		.sort();
 
-describe("grant rows (item 112)", () => {
+describe("tick rows (item 112)", () => {
 	it("are one per tick: given only where linked, withheld anywhere, removed with `gives` left out", async () => {
 		const team = await plain("Team");
 		const thing = await board(pi);
@@ -86,12 +86,12 @@ describe("grant rows (item 112)", () => {
 		const ada = { kind: "person", person: "ada" } as const;
 		await assert.rejects(write(pi, thing, ada, ["bash"], true), /cannot be given|tickNotFor|bash/);
 		await assert.rejects(write(pi, thing, { kind: "agents" }, ["look"], true));
-		const before = w.rows("grants");
+		const before = w.rows("ticks");
 		await assert.rejects(
-			store.setGrants(
+			store.setTicks(
 				{
 					source: BY,
-					grants: [
+					ticks: [
 						{ workspace: pi, thing, party: ada, tick: "read", gives: true },
 						{ workspace: pi, thing, party: { kind: "everyone" }, tick: "read" },
 						{ workspace: pi, thing, party: ada, tick: "fly", gives: true },
@@ -101,7 +101,7 @@ describe("grant rows (item 112)", () => {
 			),
 			/has no tick fly/,
 		);
-		assert.deepEqual(w.rows("grants"), before);
+		assert.deepEqual(w.rows("ticks"), before);
 	});
 });
 
@@ -113,7 +113,7 @@ describe("linking", () => {
 		await store.link({ workspace: team, thing }, context);
 		const parties = (at: string) =>
 			w
-				.rows("grants")
+				.rows("ticks")
 				.filter((row) => row.thing === thing && row.workspace === at)
 				.map((row) => `${JSON.parse(String(row.party)).kind} ${row.tick}`)
 				.sort();

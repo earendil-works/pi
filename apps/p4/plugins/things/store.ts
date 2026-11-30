@@ -30,7 +30,6 @@ import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { type Caller, sourceKey, WORKSPACE_KIND } from "./contract.ts";
 import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
-import { GrantWrites } from "./grants.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import { type HookPart, Lifecycle, Pending } from "./lifecycle.ts";
@@ -43,7 +42,6 @@ import { Gone, Removal, Removing } from "./removal.ts";
 import { SignOutRuns } from "./sign-outs.ts";
 import {
 	type Changes,
-	Grants,
 	Links,
 	type Retired,
 	type Retiring,
@@ -51,9 +49,11 @@ import {
 	type Tables,
 	ThingColumns,
 	Things,
+	TickRows,
 	WorkspaceMembers,
 	Workspaces,
 } from "./tables.ts";
+import { TickWrites } from "./tick-rows.ts";
 import { TreeWrites } from "./tree.ts";
 import type { WorkspaceMemberData } from "./workspace.ts";
 
@@ -69,7 +69,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			links: self.table(Links),
 			workspaceMembers: self.table(WorkspaceMembers),
 			switches: self.table(Switches),
-			grants: self.table(Grants),
+			ticks: self.table(TickRows),
 			...openPeopleTables(self),
 		};
 		const pending = self.table(Pending);
@@ -104,7 +104,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// The workspace family's members are declared with its helper (`workspace.ts`): their data is a member's.
 			members.value.get(WORKSPACE_KIND)?.get(familyMember)?.value.data as WorkspaceMemberData | undefined;
 		const cleanup = new Cleanup(t);
-		const grants = new GrantWrites(t, kindOf);
+		const grants = new TickWrites(t, kindOf);
 		const tree = new TreeWrites(
 			{ ...t, pending, removing, gone },
 			{ kind: kindOf, workspaceMember },
@@ -265,8 +265,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			setSwitch: (args, ctx) => write((tx, touched) => tree.setSwitch(tx, touched, args), ctx),
 			setDefaults: (args, ctx) => write((tx, touched) => tree.setDefaults(tx, touched, args), ctx),
-			setGrants: ({ source, grants: rows }, ctx) =>
-				write((tx, touched) => grants.setGrants(tx, touched, source, rows), ctx),
+			setTicks: ({ source, ticks: rows }, ctx) =>
+				write((tx, touched) => grants.setTicks(tx, touched, source, rows), ctx),
 			setTick: (args, ctx) => write((tx, touched) => grants.setTick(tx, touched, args), ctx),
 			putParty: (args, ctx) => write((tx, touched) => tree.putParty(tx, touched, args), ctx),
 			removeParty: (args, ctx) => write(async (tx, touched) => tree.removeParty(tx, touched, args), ctx),
@@ -475,8 +475,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				here: ({ workspace }: { workspace: string }) => query(Switches).where((w) => eq(w.workspace, workspace)),
 			},
 		),
-		grants: self.queries(
-			t.grants,
+		ticks: self.queries(
+			t.ticks,
 			{
 				map: ({ workspace, thing, party, source, tick, gives, version }, partner) => ({
 					workspace,
@@ -493,7 +493,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{
 				// The key's prefix; each joined with its thing by key (its kind).
 				here: ({ workspace }: { workspace: string }) =>
-					query(Grants)
+					query(TickRows)
 						.where((g) => eq(g.workspace, workspace))
 						.join(ThingColumns, (g) => ({ thing: g.thing })),
 			},

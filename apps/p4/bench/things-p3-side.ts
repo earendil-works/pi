@@ -45,7 +45,7 @@ export async function p3Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		group: (name, managedBy, outside) => things.makeGroup({ name, managedBy: p3(managedBy), outside }, context),
 		addToGroup: (group, person, source) => things.addToGroup({ group, person, source: p3(source) }, context),
 		putParty: (workspace, party, source) => things.putParty({ workspace, party, source: p3(source) }, context),
-		setGrants: (source, grants) => things.setGrants({ source: p3(source), grants }, context),
+		setTicks: (source, grants) => things.setGrants({ source: p3(source), grants }, context),
 		removeWorkspace: (workspace) => things.removeWorkspace({ workspace }, context),
 		deleteEverythingFrom: (source) => things.deleteEverythingFrom({ source: p3(source) }, context),
 		parentOf: async (workspace) => (await things.workspaces.one.page({ workspace }, 1, context)).items[0]!.parent,

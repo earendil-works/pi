@@ -93,7 +93,7 @@ export const SwitchRow = obj({ workspace: str(), item: Item, shown: bool() });
  * One row of a grant (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
  * with the thing's kind and the version of the kind's contract it was written at.
  */
-export const GrantRow = obj({
+export const TickRow = obj({
 	workspace: str(),
 	thing: str(),
 	kind: str(),
@@ -108,7 +108,7 @@ export const GrantRow = obj({
  * One row of a grant as a source writes it: `gives` the tick (where the thing is linked), withholds it (`false`: there
  * and below, by every route for a person), or, left out, removes the source's row.
  */
-export const GrantInput = obj({
+export const TickInput = obj({
 	workspace: str(),
 	thing: str(),
 	party: Party,
@@ -116,8 +116,8 @@ export const GrantInput = obj({
 	gives: opt(bool()),
 });
 
-/** One row of a grant as a source writes it (see `GrantInput`). */
-export type GrantInput = Static<typeof GrantInput>;
+/** One row of a grant as a source writes it (see `TickInput`). */
+export type TickInput = Static<typeof TickInput>;
 
 /** A person: their id, name, whether they have the owner flag, and who made them. */
 export const PersonRow = obj({ person: str(), name: str(), owner: bool(), madeBy: Source });
@@ -184,7 +184,7 @@ export const ThingsStore = local("things.store", {
 			where: obj({ partyKey: str() }),
 		}),
 		switches: queries(SwitchRow, { here: obj({ workspace: str() }) }),
-		grants: queries(GrantRow, { here: obj({ workspace: str() }) }),
+		ticks: queries(TickRow, { here: obj({ workspace: str() }) }),
 		persons: queries(PersonRow, { one: obj({ person: str() }), owners: obj({}) }),
 		/** Persons' names: what `People` re-exposes (a facade lists the same item schema, ERNDL-1290). */
 		personNames: queries(PersonName, { ofIds: obj({ persons: arr(str()) }) }),
@@ -226,10 +226,10 @@ export const ThingsStore = local("things.store", {
 		setSwitch: method(obj({ workspace: str(), item: Item, shown: opt(bool()) })),
 		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),
 		/**
-		 * Writes `source`'s grant rows (a source rewrites only its own), all or none: a giving one only where the thing
+		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
 		 * is linked, a tick only to whom it is for; each at the kind's current version.
 		 */
-		setGrants: method(obj({ source: Source, grants: arr(GrantInput) })),
+		setTicks: method(obj({ source: Source, ticks: arr(TickInput) })),
 		/**
 		 * One cell (item 112): every row of `party`'s `tick` on `thing` written in `workspace`, whatever its source, is
 		 * replaced by one row of `source` (`gives` true or false), or none (`gives` left out).

@@ -41,10 +41,10 @@ describe("the cleanup of a source", () => {
 		await store.addToGroup({ group: kept, person: kim, source: BY }, context);
 		await store.putParty({ workspace: pi, party: { kind: "group", group: guests }, source: BY }, context);
 		// A person wrote a grant for the share's group: it goes with the group.
-		await store.setGrants(
+		await store.setTicks(
 			{
 				source: BY,
-				grants: [{ workspace: pi, thing, party: { kind: "group", group: guests }, tick: "read", gives: true }],
+				ticks: [{ workspace: pi, thing, party: { kind: "group", group: guests }, tick: "read", gives: true }],
 			},
 			context,
 		);
@@ -66,7 +66,7 @@ describe("the cleanup of a source", () => {
 			),
 			[],
 		);
-		assert.ok(!w.rows("grants").some((row) => String(row.party).includes(guests)));
+		assert.ok(!w.rows("ticks").some((row) => String(row.party).includes(guests)));
 	});
 
 	it("takes the persons it made of whom nothing else is left, and ends their sign-ins after the commit", async () => {

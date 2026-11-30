@@ -115,10 +115,10 @@ describe("a kind's object", () => {
 			{ kind: Diary.name, name: "d", workspace: pi, input: { title: "t" }, by: BY },
 			context,
 		);
-		await store.setGrants(
+		await store.setTicks(
 			{
 				source: BY,
-				grants: [{ workspace: pi, thing, party: { kind: "person", person: ada }, tick: "read", gives: false }],
+				ticks: [{ workspace: pi, thing, party: { kind: "person", person: ada }, tick: "read", gives: false }],
 			},
 			context,
 		);

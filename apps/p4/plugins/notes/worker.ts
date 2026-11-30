@@ -16,7 +16,7 @@ import {
 	opt,
 	str,
 	union,
-	withGranted,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
@@ -71,7 +71,7 @@ function notesRead(things: readonly Notebook[]) {
 		replay: "safe",
 		execute: async ({ notebook, after }, _api, context) => {
 			// Read, as it is now.
-			const read = withGranted(find(things, notebook, "read").ref, "page");
+			const read = withTicks(find(things, notebook, "read").ref, "read");
 			if (read === undefined) throw forbidden(`notes: you may not read ${notebook}`);
 			const page = await read.page(after === undefined ? {} : { after }, context);
 			return { output: [{ type: "text", text: JSON.stringify(page) }], structuredOutput: page };
@@ -99,7 +99,7 @@ function notesWrite(things: readonly Notebook[]) {
 		structuredOutputSchema: obj({ id: opt(str()) }),
 		execute: async ({ notebook, change }, _api, context) => {
 			// Write, as it is now.
-			const write = withGranted(find(things, notebook, "write").ref, "add", "edit", "remove", "setOrder");
+			const write = withTicks(find(things, notebook, "write").ref, "write");
 			if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
 			let result: { id?: string } = {};
 			switch (change.kind) {

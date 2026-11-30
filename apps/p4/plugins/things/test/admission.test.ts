@@ -48,7 +48,7 @@ const put = (workspace: string, party: Party) => store.putParty({ workspace, par
 
 /** Gives `party` `ticks` on `thing` in `workspace`, one row each (source: the test). */
 const grant = (workspace: string, thing: string, party: Party, ticks: string[], source: Source = BY) =>
-	store.setGrants({ source, grants: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) }, context);
+	store.setTicks({ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) }, context);
 
 /** A board made in `workspace` by a plugin: the kind's default ticks only (everyone and the agents: read). */
 const board = (workspace: string, name = "b") =>
@@ -379,10 +379,10 @@ describe("reloads while things are held", () => {
 			await until(ref.state, (state) => state.kind === "live", within("live again", context));
 			assert.deepEqual(members(ref), ["read"]);
 			const again = await w.host.get(ThingsStore, {}, context);
-			await again.setGrants(
+			await again.setTicks(
 				{
 					source: { kind: "plugin", plugin: BOARD_PLUGIN },
-					grants: [
+					ticks: [
 						{ workspace: pi, thing, party: { kind: "everyone" }, tick: "read" },
 						{ workspace: pi, thing, party: { kind: "everyone" }, tick: "write", gives: true },
 					],

@@ -1,7 +1,7 @@
 // How the access index reads the things store: one workspace's entries (5 reads: its line, links, members, switches
 // and grants; its links joined with their things' facts, which the index keeps in its facts map, decision 176) and one
 // person's (2: the owner flag, their groups), through the store's named queries, each set read whole, page after page
-// (a set that decides access is never cut). A grant row's tick is read at the kind's current version through Chord's
+// (a set that decides access is never cut). A tick row's tick is read at the kind's current version through Chord's
 // `tickMapping(contract, row.version)` (decision 172): a renamed tick under its new name, a split one as each target,
 // a removed one as nothing, a name the row's version never had kept and ignored (decisions 82, 91). A row at a version
 // the kind's history lacks (newer than the code, or before a new base) fails closed (decision 177): a given one counts for
@@ -72,7 +72,7 @@ export type Reader = {
 /** The named queries the index reads through: the store's own. */
 export type Read = Pick<
 	Reference<typeof ThingsStore>,
-	"things" | "workspaces" | "links" | "workspaceMembers" | "switches" | "grants" | "persons" | "groupMembers"
+	"things" | "workspaces" | "links" | "workspaceMembers" | "switches" | "ticks" | "persons" | "groupMembers"
 >;
 
 /**
@@ -87,7 +87,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const links = await readAll(q.links.here, { workspace: id }, ctx);
 			const members = await readAll(q.workspaceMembers.here, { workspace: id }, ctx);
 			const switches = await readAll(q.switches.here, { workspace: id }, ctx);
-			const grants = grantEntries(await readAll(q.grants.here, { workspace: id }, ctx), kinds(), reported, ctx);
+			const grants = grantEntries(await readAll(q.ticks.here, { workspace: id }, ctx), kinds(), reported, ctx);
 			const entries: WorkspaceEntries = {
 				id,
 				familyMember: row.familyMember,
@@ -142,16 +142,16 @@ export async function readAll<T, A>(named: NamedQuery<T, A>, args: A, context: C
 	return items;
 }
 
-/** A grant row as a read item. */
-type GrantItem = Awaited<ReturnType<Read["grants"]["here"]["page"]>>["items"][number];
+/** A tick row as a read item. */
+type TickItem = Awaited<ReturnType<Read["ticks"]["here"]["page"]>>["items"][number];
 
 /**
- * The grant rows `grants` as the rules read them, each tick at its kind's current version. A row at the kind's version,
+ * The tick rows `grants` as the rules read them, each tick at its kind's current version. A row at the kind's version,
  * or of a kind no plugin registers (its ticks count for nothing, R3), reads as written; an older one through
  * `tickMapping`. One at a version the history lacks fails closed (decision 177), reported once.
  */
 function grantEntries(
-	grants: readonly GrantItem[],
+	grants: readonly TickItem[],
 	kinds: Kinds,
 	reported: Set<string>,
 	context: Context,
@@ -180,7 +180,7 @@ function grantEntries(
 }
 
 /** Reports `grant` once for the life of `reported`: it counts for nothing (or withholds everything) at this version. */
-function unreadable(grant: GrantItem, reported: Set<string>, context: Context): void {
+function unreadable(grant: TickItem, reported: Set<string>, context: Context): void {
 	// The row's identity (a Map key, built once per unreadable row).
 	const key = `${grant.workspace}\n${grant.thing}\n${partyKey(grant.party)}\n${grant.tick}\n${sourceKey(grant.source)}`;
 	if (reported.has(key)) return;
@@ -193,6 +193,6 @@ function unreadable(grant: GrantItem, reported: Set<string>, context: Context): 
 }
 
 /** `grant`'s row read as `tick`. */
-function entryOf({ thing, party, source, gives }: GrantItem, tick: string): GrantEntry {
+function entryOf({ thing, party, source, gives }: TickItem, tick: string): GrantEntry {
 	return { thing, party: partyKey(party), who: party, source, audience: audienceOf(party.kind), tick, gives };
 }
