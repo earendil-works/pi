@@ -2112,12 +2112,13 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   so its front; a splice behind the window's rows puts them in at its length), and within a splice the rows of a key it
   takes out and puts back that keep their order send their own diff at `["rows", i]` (the SQL list's rule,
   `list-ops.ts`); the window's rows are one flat copy when a splice reached it (D70's one O(n) term), none otherwise: a
-  change outside the window walks no window row, one splice and at most one row's comparison, copies nothing and sends
-  nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the window's rows in the source
-  now. **`more`** takes `first` rows behind the end from the source's current rows at its call, in a batch of its own
-  (`batch.within`), the end moved to the last of them or gone when none follows (also with no row behind it: rows
-  arriving later then join); there is no load, so its place among the commits is its call (D77) by construction, and two
-  calls in one turn are two pages.
+  change outside the window walks no window row and costs at most two splice visits and at most one row comparison: none
+  for a no-op, one for a single run or a change wholly behind the window (two for a run at its length and another behind
+  it), copies nothing and sends nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the
+  window's rows in the source now. **`more`** takes `first` rows behind the end from the source's current rows at its
+  call, in a batch of its own (`batch.within`), the end moved to the last of them or gone when none follows (also with
+  no row behind it: rows arriving later then join); there is no load, so its place among the commits is its call (D77)
+  by construction, and two calls in one turn are two pages.
 - **The list** (`ordered-list.ts`) is read as a reader reads (`query-reader.ts`'s `Reader`, generic over what it reads:
   `GivenQuery` for a named query, `GivenOrdered` for an ordered member, no arguments): wanted at activation when
   something follows it, armed, paused and resumed as a named query's list, closed at its attempt's end. Its reference's
@@ -2140,11 +2141,12 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
-  per list, the splices that reach its window and the first past it (a comparison per row put in, to the end, and one
-  for the first row past it), and one flat copy of its rows when one did; for a change outside it, one splice visited
-  and at most one comparison; per `more` one copy of the window's rows and a slice of the source's; per open list its
-  window's rows (references to the source's rows, shared with the provider) and its end. No store, no SQL, no index of
-  keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  per list, the splices that reach its window and at most two more, one at its length and the first past it (a
+  comparison per row put in, to the end, and one for the first row past it), and one flat copy of its rows when one did;
+  for a change outside it, at most two splice visits and at most one row comparison: none for a no-op, one for a single
+  run or a change wholly behind the window; per `more` one copy of the window's rows and a slice of the source's; per
+  open list its window's rows (references to the source's rows, shared with the provider) and its end. No store, no SQL,
+  no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 
@@ -4394,7 +4396,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table nothing reads live | one map lookup per written table |
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
-| a change of an ordered source (ERNDL-1317) | one pass over its ops at the source and one slice of the new rows per run several ops brought (none when the change falls back to whole rows); per list over it, the splices that reach its window and the first past it (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; for a change outside its window, one splice visited and at most one comparison; any other ops: a binary search and one slice of the new rows, then a diff of the window |
+| a change of an ordered source (ERNDL-1317) | one pass over its ops at the source and one slice of the new rows per run several ops brought (none when the change falls back to whole rows); per list over it, the splices that reach its window and at most two more, one at its length and the first past it (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; for a change outside its window, at most two splice visits and at most one row comparison: none for a no-op, one for a single run or a change wholly behind the window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |

@@ -4582,12 +4582,13 @@ Everything else from earlier lists is decided (see the entries above and `packag
   `self.ordered` from another's (a handle per recording). A pause ends a list's gap, pinned for both lists.
 - **Review round 3 (D254):** a source reads splices that touch as one (their rows put in the op's own array, or one
   slice of the new rows when several ops brought them) and drops splices that change nothing, so a window's walk costs
-  the splices that reach it and one more whatever form a provider writes a change in (a run of single-row removals
-  behind every window, no-op splices, single-row inserts past the end before a removal). Taken over the alternative, a
-  stop when the window's last row is its end row: that covers removal runs alone, and runs at the source bound every
-  form with one pass per change. An attachment's observer and settlement reach the source through its token, cut when
-  the source lets the attachment go, so neither keeps a source let go of. Staging compares with this recording's own
-  `self.ordered` handle; another's falls to `oneSource`'s refusal (no module set).
+  the splices that reach it and at most two more (one at its length, the first past it; review round 5) whatever form a
+  provider writes a change in (a run of single-row removals behind every window, no-op splices, single-row inserts past
+  the end before a removal). Taken over the alternative, a stop when the window's last row is its end row: that covers
+  removal runs alone, and runs at the source bound every form with one pass per change. An attachment's observer and
+  settlement reach the source through its token, cut when the source lets the attachment go, so neither keeps a source
+  let go of. Staging compares with this recording's own `self.ordered` handle; another's falls to `oneSource`'s refusal
+  (no module set).
 - **Review round 4 (D263):** the token the runtime's observer keeps holds neither the source nor anything of the host:
   the report a late attachment's detach needs is the settlement's alone, until it settled. The slices of the runs
   several ops brought are made once the whole change read as splices, so a change that falls back to whole rows copies
