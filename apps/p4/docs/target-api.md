@@ -115,7 +115,7 @@ described here only.
 |---|---|
 | `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime` *(reference)*, `until`, `partyKey`, `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`, and the type `With` (a reference narrowed by `withGranted`). Re-exported: Chord's plugin surface whole (everything `@earendil-works/chord` exports, among it the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`), `JsonValue`, `NativeWatchable` (what `until` follows), and pi-ai's provider and auth types (`Api`, `Model`, `Provider`, `ProviderAuth`, `OAuthAuth`, `AuthContext`, `AuthEvent`, `AuthPrompt`, `AuthResult`, `Credential`, `CredentialStore`) |
 | `/v1/server` | server only: `thingServer`, `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)*; the base's `SessionAgent` (section 9: declared by the base, served by the harness plugin), `callerKey`, `ServerRuntime` (the registry and its type; `apply` answers `ApplyResult`: the rollout, `restartNeeded`, and `comparison`, a `BaseComparison` over the bases `ServerBase`), `ServerCommands` with the type `ServerCommand`, the control plugin's `ApplyAnswer` with `AppliedHost`, `LinkOpened` with `LinkOpenedHook`, `WorkerRunners` with `WorkerRunner` and `WorkerRunnerWraps` with `WorkerRunnerWrap` (and `StartedWorker`, `WorkerState`), the worker's control messages (`ToWorker`, `FromWorker`, `workerMessage`, `workerControl`), `newToken`, `hashToken`, `matchesHash`. Re-exported: Chord's HTTP surface whole (everything `@earendil-works/chord/http` exports: `Http`, `Authenticators`, ...), its plugin script and rollout types (`PluginScript`, `RolloutHost`, `RolloutResult`, `RolloutStep`), its sync layer for the backup's server side (`FileSystemSyncRemote`, `SessionSyncStore`, `SYNC_PROTOCOL`, `JsonObject`, `PutBatchResult`, `SyncBody`), its process locks (`processLock`, `clearStaleLock`), and its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, `CrossedError`, `CrossedReport`, `Runs`, `StartSet`, `startSetOf`, `sameStart`, `runsAll`) |
-| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `homeView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`; the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`; for the base and hosts, never a view) and a view's piece of it (`ViewRoute`, `RouteShape`, `OnPiece`, `AppEntry`, section 21) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
+| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `homeView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`; the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`; for the base and hosts, never a view) and a view's piece of it (`ViewRoute`, `RouteShape`, `OnPiece`, `AppEntry`, `AppRegistry`, `composeAppEntries`, section 21) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
 | `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`); `HarnessPlugins` *(reference)* (section 19); the base's `WorkerRuntime` (the registry and its type) and `WorkerBusy`. Re-exported: Durable's tool, task, extension and conversation API (`defineTool`, `defineTask`, `defineExtension`, `defineDoc`, `LiveDoc`, `configure`, `hook`, `section`, `AssistantEntry`, `ROOT_CONVERSATION_ID`; the types `Agent`, `AgentChange`, `Conversation`, `ConversationHandle`, `ConversationId`, `ConversationRecord`, `ConversationView`, `EntryId`, `Extension`, `LiveState`, `PromptSection`, `SettledSubmissionRecord`, `Submission`, `TaskGraph`, `TaskId`, `TaskRuntime`, `ToolExecutionApi`, `Tx`), its environments (`NodeExecutionEnv`, `ExecutionEnv`) and coding tools (`createCodingTools`); pi-ai's `lazyStream`, `clampThinkingLevel`, its faux provider for plugins' tests (`fauxProvider`, `fauxAssistantMessage`, `fauxText`, `fauxToolCall`) and the types `Message`, `ModelThinkingLevel`, `Provider`; Chord's sync uploads (`uploadSession`, `FileSyncStateStore`, `FlushScheduler`; the types `SessionSyncUploader`, `SyncFileSystem`, `UploadResult`, `PutBatchResult`, `SyncBody`) |
 | `/v1/testing` | a plugin's tests: `testPlugin` (one facet built as production builds it, beside the base's facet), `testServer` (the real server in the test's process, test clients signed in as any principal), `workerScripts` (a root's worker scripts, for a runner's or a wrap's tests), the types `TestedFacet`, `TestServerOptions`, `TestServer`. Re-exported: Chord's `TestedPlugin` and the server's `ServerError` |
 
@@ -378,9 +378,10 @@ function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 | `Settings` | its part in the thing's Settings view; optional |
 | `Make` | its make step when the input needs a form (a sign-in): `MakeProps<Input>`, `{ workspace, familyMember: string, onReady(input: Input) }`, typed by `input` |
 
-Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref, route }`, `ref` being the live reference as the person,
-`route` the view's piece of the address (section 21; a view without `route` gets one with no segments).
-`thingPage` draws loading and denied itself, so a view always has a held reference.
+Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref, route }`, `ref` being the live reference as the
+person, `route` the view's piece of the address (section 21; a view without `route` gets one with no segments). Person
+and group views (`personView`, `groupView`) get `route` the same way. `thingPage` draws loading and denied itself, so a
+view always has a held reference.
 - **State is a watchable:** `useWatch(ref.order)` gives the value and re-renders on change; `useWatch(undefined)` is
   `undefined`, so a member a caller isn't granted can be watched without a branch. Outside React, a watchable's
   current value is `.value` (`ref.name.value` in a tool).
@@ -389,8 +390,9 @@ Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref, route }`, `re
 - **Ticks:** `ref.granted.has("send")` (a tick that gives no member is read this way; any granted tick is in `granted`).
 - **Events:** `useEvents(ref.voted, ({ value, at }) => ...)` calls the latest listener for each event while the
   component is mounted; it re-renders nothing by itself, and an `undefined` member (not granted) does nothing.
-- **One thing by id:** `useThing(Kind, workspace, thing)`, and `useWorkspace(workspace)` for a workspace, answer
-  `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`, like the lists, so a tool card can tell "loading" from "you can't open this".
+- **One thing by id:** `useThing(Kind, workspace, thing)`, and `useWorkspace(workspace)` for a workspace, answer `{
+  kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`, like the lists, so a tool card can tell "loading"
+  from "you can't open this".
 - **Calls:** `useAction().run((ctx) => write.add({ text }, ctx))` from an event handler, never during render. Every
   method takes `ctx`; `action.error` is the refusal's message as text.
 - **Authors** show with `useNames()`: `{ kind(name), thing(kind, name), agent(session) }`. `agent(session)` is that
@@ -661,17 +663,18 @@ views, the workspaces below they are present in, and the things there they are l
 | **Manage people** (`managePeople`) | `picker` *(reference)*, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` |
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
 
-- **`info` and `makes`** are for everyone present, `requestThing` for everyone present but guests
-  (through the contract's internal tick `request`; a guest's reference lacks it, so a page checks
-  `withGranted(ws, "requestThing")`). `info` is `{ workspace, name, familyMember, parent: Origin | null, seeds, archived,
-  app }`: `seeds` below ("Seed things"); `archived` is `no`, `here` or `above` (archived by its own mark, or below an
-  archived workspace, never naming it); `app` is the app view it inherits ("The inherited app", below).
+- **`info` and `makes`** are for everyone present, `requestThing` for everyone present but guests (through the
+  contract's internal tick `request`; a guest's reference lacks it, so a page checks `withGranted(ws, "requestThing")`).
+  `info` is `{ workspace, name, familyMember, parent: Origin | null, seeds, archived, app }`: `seeds` below ("Seed
+  things"); `archived` is `{ kind: "no" } | { kind: "here", at, by } | { kind: "above" }` (archived by its own mark, or
+  below an archived workspace, which `above` never names; `by` under the people rules); `app` is the app view it
+  inherits ("The inherited app", below).
 - **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
   `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
-  confirm, compared in the commit: `"remove"` on what has meanwhile become the thing's last link is refused (`last_link`,
-  and the page asks again with the Delete confirm); `"delete"` when another link appeared only removes this one. Without
-  `expect` (an agent's tool, server code, "Use inherited") the unlink does what the Link row says. A page that asks
-  "Delete" or "Remove from here" chooses by the management row's `onlyHere` (section 14).
+  confirm, compared in the commit: `"remove"` on what has meanwhile become the thing's last link is refused
+  (`last_link`, and the page asks again with the Delete confirm); `"delete"` when another link appeared only removes this one. Without `expect` (an agent's tool,
+  server code, a flat settings screen's "Use inherited", section 20) the unlink does what the Link row says. A page that
+  asks "Delete" or "Remove from here" chooses by the management row's `onlyHere` (section 14).
 - **Moving is one commit:** `moveThing({ thing, from, without? })`, on the destination's `Workspace`, given by its Link
   tick, removes the link at `from` with that link's grants and links the thing here with the kind's default grants
   minus `without` (as `linkThing`). The commit checks Link at both ends, the caller let in on the thing at `from`, the
@@ -798,7 +801,7 @@ self.contribute(WorkspaceKind.familyMembers.page, [
 | `app` | the id of its app view (`"coding.app"`), registered in its page part's `views`: the workspace is that app's workspace, and the workspaces below inherit the app ("The inherited app", below) |
 | `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by, familyMember }`; may answer `{ input, requires, without, showsPeople, showsThings, view }` (below) |
 | `made` (server) | after the commit: makes the seed things, retried until done; gets `{ workspace, parent, input, by, familyMember }` |
-| `views` (page) | `{ view, title, View, route?, area?, shows? }`, each `View` given `FamilyMemberViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); family-wide views come on top (section 21). An entry `{ view: "things.admin" }` without `View` names a family-wide view as this family member's own (that is how Super Admin is Pi's). `route` declares the view's piece of the address; an app view declares none (its piece is the base's, section 21) and names its registry in `shows` (section 20). `area`: `"main"` (default) or `"page"`, as for thing views (section 5) |
+| `views` (page) | `{ view, title, View, route?, area?, nests?, shows? }`, each `View` given `FamilyMemberViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); family-wide views are offered beside them (section 21). An entry `{ view: "things.admin" }` without `View` names a family-wide view as this family member's own (that is how Super Admin is Pi's). `route` declares the view's piece of the address; an app view declares none (its piece is the base's, section 21) and names its registry in `shows`, an `AppRegistry<E>` (section 20). `area`: `"main"` (default) or `"page"`, as for thing views (section 5) |
 
 `making`'s answer is written in the make's commit: `input` (resolved), the switches `without`, `showsPeople`,
 `showsThings`, `view`, and `requires`, rechecked after `making`'s await, any failure refusing the make:
@@ -902,8 +905,10 @@ export const AgentKind = defineThing("harness.agent", {
 });                                                  // no make input: A holds no data, S does
 ```
 
-The agent thing's `archived`, `setArchived` and `archive` tick go with ERNDL-1250/ERNDL-1264: archived is the
-workspace's (section 8, D228).
+The agent thing's `archived`, `setArchived` and `archive` tick go with [ERNDL-1250 p4: The agent thing and
+SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) and [ERNDL-1264 p4: sessions reimplemented (session
+defaults, SessionConfig, the sessions store)](https://linear.app/earendil/issue/ERNDL-1264): archived is the workspace's
+(section 8).
 
 ```ts
 // sessions/contract.ts: the session family member
@@ -1358,11 +1363,14 @@ Server code asks only the few questions it has (family members, nearest, the one
 - **Thing row:** `{ thing, kind, familyMember, name, from: Origin, hidden, available, letIn: true, fixed }`;
   `available: false` when its family member's plugin isn't installed; `fixed: true` for a fixed seed (section 8), so a
   page offers no Remove, Delete or Move on it whatever its kind. **Child row:** `{ workspace, familyMember, name,
-  archived, seeds }` (its `info.archived` and `info.seeds`).
+  archived, seeds }`: `archived` is `{ kind: "no" } | { kind: "here" } | { kind: "above" }` (its `info.archived` without
+  `at` and `by`, so a list needs no people check per row), `seeds` its `info.seeds`. `useLocate`'s path rows are child
+  rows.
 - **Archived workspaces fold:** `useChildren(workspace, { archived: true })` lists the workspaces right below archived
   by their own mark, `{ archived: false }` (the default) the others; `useRoots({ archived })` the same for the roots.
   Each is paged with its own `more` and has **no count** (a count would walk every child, and count what the caller
-  may not open). A workspace archived only from above (`archived: "above"`) stays in the ordinary list, marked.
+  may not open). A workspace archived only from above (`archived.kind` is `"above"`) stays in the ordinary list,
+  marked.
   Archiving changes no presence, link or tick; family members and apps decide what it means (the session family
   member stops its worker).
 - **People here:** `useWorkspacePeople(workspace)` answers paged rows `{ party, label, from: Origin, hidden }` for
@@ -1539,7 +1547,7 @@ section 2's table.
 | `ManageDialog { workspace, part: "what" \| "share", thing?, onClose }` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice` from `SessionModels`' or `NewSessionModels`' `models`; read-only without `onChange` |
 | `FromLabel { origin }` | "from Coding" or "from above", an `Origin` under the hidden-names rule |
-| `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useHost().openTarget({ workspace }, "settings")`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |
+| `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useViewHost().openTarget({ kind: "workspace", workspace }, "settings")`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |
 | `Transcript { session, conversation }` | a conversation's transcript, with tool cards |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
 | `SessionMark { row }`, `markOf(row)` *(reference)* | a session's status mark (sessions' web contract, section 20) |
@@ -1559,7 +1567,7 @@ Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialo
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe` *(reference)*, `usePreference` | sections 10, 11, 16 |
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useNames` | reading, events, calls and texts |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address (as Super Admin's Go to; inside an app, the app opens what it shows with `route.go`, section 20); the screen's id |
-| `useHostedRoute(shape, piece, onPiece)`, `useHost()` (`openTarget(target, face?)`), `HostProvider`, `useInheritedApp(workspace)` | routes and hosts (section 21): a component's typed route over a piece; ask the nearest host to show another target (the page host navigates to its address); a host providing its own; the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest`, `shown`), which the base's app route, the view order and the View menu make; an app never calls it to check its `open` |
+| `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`), `ViewHostProvider`, `useInheritedApp(workspace)` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (the page host navigates to its address); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host); the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest` and `shown`: whether the app's registry lists this family member and every one between), which the base's app route, the view order and the View menu use; an app never calls it to check its `open` |
 | `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21) |
 
 ### Built-in kinds an app seeds
@@ -1675,7 +1683,7 @@ what happens to main's.
 | worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume (new, decision 135) | |
 | worker | `Family.familyMembers.worker` | family members' worker parts: a login's request code, a machine's `env` (new) | replaces `LoginProviders` (`providers.providers`) |
 | worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
-| any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows, named by its view's `shows`, entries extending `AppEntry = { familyMember }` (section 20) | |
+| any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows: an `AppRegistry<E>` named by its view's `shows`, entries extending `AppEntry = { familyMember }`, served by the app's page facet with `composeAppEntries` (section 20) | |
 
 Base-internal, not for plugins: `things.access`, `p4.server-runtime`, `p4.page-root`, `p4.page-connection`,
 `p4.worker-runtime` (parts hold session-scoped objects through `session.hold` instead), `p4.worker-busy`, `HeldThings`.
@@ -1701,8 +1709,9 @@ Pi
   A session differs by hiding something from above or adding its own.
 - **Instructions stack `all`** (base, then project rules); **session defaults stack `nearest`**: the whole nearest
   defaults thing applies (p3's folder and model, not a mix with Coding's).
-- **The app view is Coding's** (`app: "coding.app"`, section 8). Projects and sessions have none of their own, so
-  opening one lands in the coding app with `open` naming it: `open` is the first segment of the app's piece of the
+- **The app view is Coding's** (`app: "coding.app"`, section 8). A project has no view of its own, and a session's own
+  view (the transcript) comes after the inherited app in the order, so both open in the coding app where it shows them,
+  with `open` naming them: `open` is the first segment of the app's piece of the
   address, which the base reads and checks for every app view (section 21), so the app takes it as given. The view gets
   as `workspace` the highest workspace the viewer is present in on the path from Coding down to `open`
   (`info.app.highest`): Coding itself when they are present there; a guest of one session gets that session, never a
@@ -1711,19 +1720,26 @@ Pi
   so a reloading family member keeps its last good view; a family member that isn't registered at all opens the generic
   Settings view.
 - **The app decides which workspaces it shows.** Its contract declares a registry of the family members it shows,
-  `CodingWorkspaces` (`coding.workspaces`, `defineRegistry`), named by its view's `shows`:
+  `CodingWorkspaces` (`coding.workspaces`, an `AppRegistry`), named by its view's `shows`, and its page facet serves it:
 
   ```ts
-  // coding/contract.web.tsx: one entry per family member the app shows (AppEntry: the base reads `familyMember`)
+  // coding/contract.web.tsx: one entry per family member the app shows (AppEntry: the base reads `familyMember`); its
+  // entries carry components, so the token is page-only (section 2: per-host pieces in contract.<host>.tsx)
   export type CodingWorkspace = AppEntry & {
     readonly Pane: ComponentType<{ workspace: string; piece: readonly string[]; onPiece: OnPiece }>;   // its main area
     readonly children: boolean;                                    // whether the rail lists its children
   };
-  // contributed as arrays, read by family member name
-  export const CodingWorkspaces = defineRegistry<readonly CodingWorkspace[], ReadonlyMap<string, CodingWorkspace>>(
-    "coding.workspaces", { version: 1 });
+  export const CodingWorkspaces: AppRegistry<CodingWorkspace> = defineRegistry("coding.workspaces", { version: 1 });
+
+  // coding/web.tsx: served by the page facet that registers the app view, with the base's one compose
+  host.serve(CodingWorkspaces, { compose: composeAppEntries });
   ```
 
+  `composeAppEntries` walks Chord's table in its order (plugin name, then contribution), flattens each contribution's
+  array and keeps the first entry per `familyMember`; a later entry for the same family member (a third-party
+  `sessions.session`) is left out and reported once (`registry_conflict`), as for `homeView` and tool cards. A
+  contribution going away recomposes the value. `useRegistry(CodingWorkspaces)` answers `undefined` while the registry
+  is loading: the app shows its loading state, and the base's check of `open` neither falls back nor replaces meanwhile.
   The coding plugin contributes `coding.project` (the project screen, `children: true`) and `sessions.session` (the
   session pane, `children: false`); another plugin may contribute its own family member, which gets a rail row and
   its `Pane` in the main area, never session behaviour (`SessionRows`, run marks and the agent thing stay
@@ -1854,10 +1870,15 @@ const opened = (row: SessionRow, answer: number) =>
 - **Status marks** come from the sessions web contract: `markOf(row)` answers, in this priority, `failed` (red dot, the
   reason as tooltip), `waiting` (waiting for approval), `unread` (blue dot, bold name), `working` (pi's dots), `idle`;
   `<SessionMark row />` draws it.
-- **Groups in the rail:** Pinned (`useSessionRowsOf(coding, sidebar.pinned)`), one `SessionRows` per project
-  (`archived: false`), one for the sessions right in Coding (`depth: 1`), and Archive (`archived: true`: its `count`,
-  and a list page). The rail holds one `useSessionRows` per
-  group, each with its own bookmarks (`view`).
+- **Groups in the rail:** the rail follows the app's registry. Workspace rows come from
+  `useChildren(level, { familyMembers, archived: false })` with the registry's family members but `sessions.session`,
+  and a row whose entry has
+  `children: true` expands the same way (a contributed family member shows and expands as a project does). The
+  sessions right below the app's `workspace` and below each listed workspace come from one `useSessionRows(level, {
+  depth: 1, archived: false })` each, so a session below a workspace the app doesn't show (which would fail the
+  `between` check) never appears. Then Pinned (`useSessionRowsOf(coding, sidebar.pinned)`) and Archive (`archived:
+  true`: its `count` and a list page, filtered on the page to rows whose path the registry shows). Each `useSessionRows`
+  has its own bookmarks (`view`); run and read marks are for real sessions only.
 - **The arrangement and pins** (section order, collapsed groups, time windows, `pinned: string[]`) use fixed defaults
   and local state in step 4 and become the person's preference `coding.sidebar` in step 5.
 - **"+" per project** makes the session in that project.
@@ -1865,16 +1886,19 @@ const opened = (row: SessionRow, answer: number) =>
 ### The view
 
 `CodingView` (`FamilyMemberViewProps`: `{ workspace, route }`; `route.value` is `open`, a workspace id or none) draws
-the rail beside what `open` names: its registry entry's `Pane`, or the app's start. A rail click is `route.go(id)` (a
-history entry), so Back steps through the sessions clicked inside the app, in a tab as full page. It lists the projects
-with `useChildren(workspace, { familyMembers: [Project.name] })` and keeps the arrangement in local state until the
-`coding.sidebar` preference (step 5).
+the rail beside what `open` names: its registry entry's `Pane`. With nothing opened (the app's start, which only a
+reader present in Coding reaches) the main area is an empty state, "Pick a project or a session", with New session
+when `makes` offers it and the `SettingsButton`, never a settings screen. A rail click is `route.go(id)` (a history
+entry), so Back steps through the sessions clicked inside the app, in a tab as full page. The rail lists what the
+registry shows (above) and keeps its arrangement in local state until the `coding.sidebar` preference (step 5). The
+new-session form is a sheet (`useSheet`): making the session ends it with `sheet.finish(() => route.go(session))`, so
+Back from the new session lands where the person was.
 
 ```tsx
 // "+" on a project: shown only if mayMake(makes, WorkspaceKind, SessionWorkspace). The form prefills from the nearest
 // defaults; what it leaves out the server fills the same way (section 9).
 const { thing } = await makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name: t("newSession"), input }, ctx);
-route.go(thing);                                                   // inside the app; useOpenWorkspace() would leave it
+sheet.finish(() => route.go(thing));            // pop the form's sheet, then open it inside the app (not useOpenWorkspace)
 
 // the session header's model chip: what was chosen (desired), not what last ran
 const here = useHere(AgentKind, session);                          // the fixed agent thing
@@ -1982,16 +2006,18 @@ A workspace's views come from two places:
 
 Every view gets `FamilyMemberViewProps<R>`, `{ workspace, route }` (thing, person and group views get `route` the same
 way, section 5). **View ids** are typed by hand, the plugin's short name first (`coding.app`, `transcript.session`),
-unique among one target's views, of the characters `^[a-z0-9][a-z0-9._-]{0,63}$` (they appear in addresses).
-`nests: false` (Super Admin) means the view never runs inside a host: resolution inside a host skips it at every step,
-and the hosts' View menus leave it out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole
-page, with the corner button, decision 64).
+unique among one target's views, of the characters `^[a-z0-9][a-z0-9._-]{0,63}$` (they appear in addresses). `nests:
+false` (Super Admin) means the view never runs inside a host (another view showing it, below): resolution inside a host
+skips it at every step, and the hosts' View menus leave it out. `area` is `"main"` (the default, under the top bar) or
+`"page"` (the whole page, with the corner button, decision 64).
 
 ### Which view opens
 
 **Problem.** One workspace can be shown by several views, and by different ones in different places. Example: Deploy
-fix's Opens with is Settings; clicked in the coding rail it must still open as the session pane, in a Super Admin tab
-as its Settings, and by its own address in the coding app it inherits. **Rule,** at the page level, first match wins:
+fix's Opens with is Settings. Clicked in the coding rail it still opens as the session pane (the app decides there);
+its own address `/w/<deploy-fix>` and its Super Admin tab open Settings (Opens with comes before the inherited app);
+the pinned app address `/w/<coding>/<deploy-fix>?view=coding.app` opens the coding app. With no Opens with, its own
+address opens the coding app it inherits. **Rule,** at the page level, first match wins:
 - **the address's view:** a valid `?view=`;
 - **the remembered choice:** the person's `views` preference for this workspace (with preferences, step 5; an id that
   no longer exists is ignored);
@@ -2002,11 +2028,14 @@ as its Settings, and by its own address in the coding app it inherits. **Rule,**
 - **Settings:** the generic Settings view, also for a family member that isn't registered at all (a failed build keeps
   the old code, so a reloading family member keeps its last good view).
 
-- **Inside a Super Admin tab** (the only host that resolves by the order): the remembered choice, Opens with, its own
-  view, Settings. The inherited app is offered in the tab's View menu.
+- **Inside a Super Admin tab** (the only host that resolves by the order): the remembered choice (with preferences),
+  Opens with, its own view, Settings. The inherited app is offered in the tab's View menu. A choice in a tab's View
+  menu changes that tab only; with preferences, the menu's "Use as my default" is the only way a tab writes the `views`
+  preference, for that tab's workspace.
 - **An app's main area never resolves by the order:** it shows its registry entry's `Pane` for the opened workspace
   (section 20). So inside an app, navigation keeps the app's view; the View menu is the way out.
-- **Only an address that lacks its view is resolved:** the resolved id is then written into it in place (below).
+- **Only an address that lacks its view, or names one that isn't valid for this reader (not installed, not offered
+  for this workspace, not let in), is resolved:** the resolved id is then written into it in place (below).
 
 ### The address: the base owns the front, each view its piece
 
@@ -2016,7 +2045,8 @@ checklist pane focused. The address must name all three, Back must step back thr
 into another browser must land on the same screen. If a view wrote the whole address, the coding app inside the tab
 would overwrite Super Admin's. **Rule:** the base owns `/`, `/me`, `/w/<workspace>[/t/<thing> | /p/<person> |
 /g/<group>][/settings]` and `?view=`. Everything after belongs to the view shown there, **its piece**. A view never
-writes the address: it gets its piece and a way to change it from its **host**, and declares the piece's shape. A view
+writes the address: it gets its piece and a way to change it from its **host** (the page, or the view showing it in a
+tab or an app's main area; not a host as in section 1, where code runs), and declares the piece's shape. A view
 that hosts others hands each the part after its own segments, through the same API, so a view doesn't know whether it
 is the page's view or nested in a tab.
 
@@ -2036,20 +2066,26 @@ type RouteShape<R> = {
 type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 type FamilyMemberViewProps<R> = { readonly workspace: string; readonly route: ViewRoute<R> };
 type AppEntry = { readonly familyMember: string };          // an app's registry entries extend it (section 20)
+type AppRegistry<E extends AppEntry> = Registry<readonly E[], ReadonlyMap<string, E>>;   // a view entry's `shows`
+function composeAppEntries<E extends AppEntry>(table: RegistryTable<readonly E[]>, context: ComposeContext): ReadonlyMap<string, E>;
 
 <HostedView target={target} view={viewId} piece={piece} onPiece={onPiece} />   // host a registered view
 const route = useHostedRoute(shape, piece, onPiece);                           // a typed route for a component
-const host = useHost();          // host.openTarget(target, face?): show another target where this host shows targets
+type ViewHost = { openTarget(target: Target, face?: "view" | "settings"): void };
+const host = useViewHost();      // host.openTarget(target, face?): show another target where this host shows targets
 ```
 
 - **Each host keeps the piece where it lives:** the page host gives the top view the address's piece and maps
   `onPiece` onto the address; Super Admin gives the focused tab its piece from the address and an unfocused tab its
   stored piece (a `go` from an unfocused tab focuses it and pushes; a `replace` only updates the stored piece); an app
-  gives its opened workspace's `Pane` `route.inner` and maps changes onto `route.go(open, piece)`.
-- **Another target:** `useHost().openTarget(target, face?)` asks the nearest host; the page host's default navigates
-  (a history entry) to the target's own address, Super Admin opens or focuses that target's tab. `HostedView` passes
-  the host down, and a host that shows targets itself wraps its parts in `HostProvider`.
-- **A view without `route`** gets `ViewRoute<undefined>`: segments the address carries for it are replaced away. A
+  gives its opened workspace's `Pane` `route.inner` and maps a push onto `route.go(open, piece)`, a replace onto
+  `route.replace(open, piece)`.
+- **Another target:** `useViewHost().openTarget(target, face?)` asks the nearest view host; the page host's default
+  navigates (a history entry) to the target's own address, Super Admin opens or focuses that target's tab.
+  `HostedView` passes the host down, and a host that shows targets itself wraps its parts in `ViewHostProvider`.
+  (Chord React's `useHost` and `HostProvider`, re-exported by `/v1/web`, keep their meaning: a Chord host.)
+- **An ordinary view without `route`** gets `ViewRoute<undefined>`: segments the address carries for it are replaced
+  away. (An app view declares none either, but its first segment is the base's: its `route.value` is the opened id.) A
   malformed piece (a parse that fails, an id of the wrong shape) falls back to the view's start with a replace; nothing
   throws.
 - **Reserved first segments:** after `/w/<ws>` the base reads `t`, `p`, `g` and `settings`; a view's piece never
@@ -2063,11 +2099,21 @@ The pieces of the built-in views:
 | an app view (`coding.app`) | `open`: none (the app's start), or one workspace id; read by the base for every app view | the opened workspace's `Pane`'s piece |
 | a session's view (`transcript.session`) | its focused pane: none (the transcript), or a thing's id | that pane's view's piece |
 
-**Addresses pin their view.** Every navigation writes the resolved view id: `?view=` on every page-level address
-(only the Settings face, `/w/<ws>/settings`, has none), `~v.<viewId>` or `~settings` in a tab key (a denied tab key has
-none). An address without it (typed, an old link, Go to's input) is resolved by the order and replaced in place, no
-history step. So every history entry and every copied link names its screen, whatever the reader's own preferences; a
-reader without that view (not installed, not let in, not shown by the app) falls back by the order.
+**A session's panes.** The session view's grid is the transcript plus the panes the person opened, per device. A pane
+hosts its thing's first view (its kind's or family member's, else the generic Settings view) through `HostedView`, with
+the rest of the piece; the address names the thing and that view's piece, never a face. One rule decides what may
+render, for "Open beside", a tool card's thing name, a copied link and a live change alike: the thing's row (from
+`useThings` or `useLocate`) has `letIn` and isn't hidden. A valid id that isn't open in this device's grid opens there
+and takes the focus; an ineligible one (denied, gone, hidden, or a bare row, also for a manager) gets a neutral "Not
+available" pane, naming nothing, until the person closes it; only an id of the wrong shape falls back to the
+transcript with a replace.
+
+**Addresses pin their view.** Every navigation writes the resolved view id: `?view=` on every page-level address of a
+target shown by a view (not `/`, `/me`, home's pieces or the Settings face, `/w/<ws>/settings`), `~v.<viewId>` or
+`~settings` in a tab key (a denied tab key has none). An address without it (typed, an old link, Go to's input) is
+resolved by the order and replaced in place, no history step. So every history entry and every copied link names its
+screen, whatever the reader's own preferences; a reader without that view (not installed, not let in, not shown by the
+app) falls back by the order.
 
 **App addresses.** Problem: an app's piece starts with the workspace it opens, but a guest of one session can't read
 the app's workspace to learn which app it is. Example: Kim, a guest of Deploy fix only, opens
@@ -2116,6 +2162,8 @@ address, desktop and phone alike:
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
 | resolve an address lacking its view, canonicalize an app link, fall back from a malformed piece | no step: replaced |
 | open tree nodes, drag, resize, collapse the tree | nothing |
+| open a phone tree level (`w.<ws>~tree`, `~above`, `~people`, `~archived`) | a step |
+| a phone tree level's address opened at desktop width | replaced: Super Admin's address without a tab, that node opened and selected |
 | a tab's or pane's target is revoked or gone | nothing: it shows "Not available" and stays until closed; Back to a closed tab reopens it |
 | open a sheet or dialog | a step without a new address (below) |
 
@@ -2131,7 +2179,9 @@ address, desktop and phone alike:
   lists: `path` opens and pins the tree's ancestors, `row` draws the tab.
 - **Fewer ticks:** not present in the addressed workspace: denied, as any address (an app address is decided by its
   path rule above). Present but not let in on a tab's target: the tab is "Not available" with a lock and names
-  nothing: a denied target's name and kind never reach the DOM (titles, icons, labels, chips).
+  nothing (title, chip and close label too): a denied target's name and kind never reach the DOM. The one exception is
+  section 14's: a bare row opens a tab for a Manage ticks holder, showing its Who may only; a Hide or Link holder gets
+  the row's actions, no tab. A tab of Super Admin opened on a workspace W locates its target under W (`under`).
 
 ### Home
 
@@ -2190,24 +2240,17 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   Nodes the caller isn't present in are left out; fixed things carry a lock; the focused tab's node is highlighted, its
   path pinned from `useLocate` until its parents' pages load. The tree pane collapses to a rail.
 - **Actions** (a node's ⋯ menu or right click; a sheet on long press on a phone) show only when the reference has the
-  member their tick gives, so nothing is offered and then refused: Open, Open to the side, **Go to** (full page at the
-  target's own address, keeping an open tab's hosted piece; Back returns), New (`AddThing`: workspace family members
-  first, then kinds), Add existing, Rename, **Move to** (a thing linked here and not fixed: `moveThing`, with Move here
-  or Link here for a `workspaces: "many"` kind; also by drag and drop), Hide here / Show, **Delete** when `onlyHere` else
-  **Remove from here** (`unlinkThing` with `expect`; not on a fixed thing), Delete a workspace right below, **Archive** /
-  **Restore** a workspace right below (`archiveThing` on the parent, no confirm), Who may (`ShareAndTicks`, the only
-  thing a bare row opens, for Manage ticks holders), Invite and Make group, Copy link (the tab's address in the home
-  form). Moving a workspace is not offered. Confirms name no counts (a count walks things the caller may not see):
-  "Delete “Kids' corner”? It goes with everything in it: the workspaces and sessions below, and every thing linked only
-  there, including ones you can't see. Things also linked elsewhere stay there. This can't be undone."
-- **Tabs:** one per target in the grid. A click opens the target's tab or focuses it; Ctrl/⌘-click or the split button
-  opens it to the side; tabs close only by hand. A tab's header has the target's name, **View | Settings**, and a View
-  menu when the target has more than one view or inherits an app. A workspace's tab opens by the order inside a tab, a
-  thing's its kind's or family member's view (a kind with none: Settings), a person's or group's its view, a bare row
-  Who may only; an app view runs in its tab as it is, its rail and its grid nested. Choosing the inherited app keeps the
-  tab the target's (`w.<p3>~v.coding.app/<p3>`). Super Admin wraps each tab in a `HostProvider`, so a `SettingsButton`
-  for session S inside Coding's tab opens S's tab on Settings. An archived workspace's tab shows an "Archived" or
-  "Archived above" chip. No place crumb, author or agent badge.
+  member their tick gives, so nothing is offered and then refused (the table below).
+- **Tabs:** one per target in the grid, keyed by the target only (`w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`);
+  its face and the last piece of each face are the tab's state, so a View | Settings switch keeps the tab and restores
+  that face's piece. A click opens the target's tab or focuses it; Ctrl/⌘-click or the split button opens it to the
+  side; tabs close only by hand. A tab's header has the target's name, **View | Settings**, and a View menu when the
+  target has more than one view or inherits an app. A workspace's tab opens by the order inside a tab, a thing's its
+  kind's or family member's view (a kind with none: Settings), a person's or group's its view, a bare row Who may only;
+  an app view runs in its tab as it is, its rail and its grid nested. Choosing the inherited app keeps the tab the
+  target's (`w.<p3>~v.coding.app/<p3>`). Super Admin wraps each tab in a `ViewHostProvider`, so a `SettingsButton` for
+  session S inside Coding's tab opens S's tab on Settings. An archived workspace's tab shows an "Archived" or "Archived
+  above" chip. No place crumb, author or agent badge.
 - **Plugins (owner only):** a Plugins node at the top of the owner's tree and a Plugins tab: each plugin with its root
   and state (needs install, failed, changed, loaded: the first that applies, so a failed build Chord keeps dirty reads
   "failed · changed since"), Apply, the last apply's outcome per host (the server, each worker, the page build), each
@@ -2222,6 +2265,29 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   and Archived as levels of their own); a tab fills the screen under one chip row of the open tabs, a hosted grid adds
   its own; View | Settings and the tab's View menu move into the top bar's View sheet ("This tab", filled through
   `TopBarSlot`, beside "This workspace", the page's menu); at most two chip rows sit above content.
+
+Super Admin's actions:
+
+| Action | On | Needs | Does |
+|---|---|---|---|
+| Open, Open to the side | anything | let in; a bare row: Manage ticks (Who may only) | opens or focuses its tab |
+| Go to | anything let in | let in | its own address, full page, keeping an open tab's hosted piece; Back returns |
+| New | a workspace | Make (`makes` not empty) | `AddThing`: workspace family members first, then kinds |
+| Add existing | a workspace | Link here | `AddThing`'s link side, `linkThing({ thing, without? })` |
+| Rename | a thing linked here; a workspace right below | Rename (a workspace: in its parent) | `renameThing` |
+| Move to | a thing linked here, not fixed | Link here and at the destination | `moveThing` on the destination; Move here or Link here for a `workspaces: "many"` kind; also by drag and drop |
+| Hide here / Show | a thing, person or group from above | Hide; Manage people | `hideThing`; `hideParty` |
+| Delete, or Remove from here | a thing linked here, not fixed | Link here | Delete when `onlyHere`, else Remove; `unlinkThing({ thing, expect })` |
+| Delete | a workspace right below | Link in its parent | `unlinkThing({ thing, expect: "delete" })` on the parent |
+| Archive / Restore | a workspace right below | Link in its parent | `archiveThing({ thing, archived })` on the parent; no confirm |
+| Who may | any thing, the workspace itself | Manage ticks (others: read-only) | `ShareAndTicks` |
+| Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
+| Copy link | anything let in | let in | the tab's address in the home form |
+
+Moving a workspace is not offered. Confirms name no counts (a count walks things the caller may not see): "Delete
+“Kids' corner”? It goes with everything in it: the workspaces and sessions below, and every thing linked only there,
+including ones you can't see. Things also linked elsewhere stay there. This can't be undone." A refusal is shown as the
+server words it ("Vault in use: a secret in a vault below belongs to something that stays elsewhere.", section 15).
 
 ### The chrome
 
@@ -2466,6 +2532,12 @@ What is still to decide, with whom, and the problem each decision solves.
    ([ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281); section 12).**
    Section 12's rule gates every `bash` call as an example; gating all of them would make the agent ask for every
    `ls`, gating none leaves `rm -rf` unasked. The tools plugin's real rule is undecided.
+6. **What a page showing a workspace does when it is archived (Mario, [ERNDL-1274 p4: Super Admin: the tree and the pane
+   grid](https://linear.app/earendil/issue/ERNDL-1274) §1.11; [ERNDL-1275 p4: Coding app: the coding and project family
+   members and the app view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 p4: Coding app: the
+   rail](https://linear.app/earendil/issue/ERNDL-1277); sections 14 and 21).** Anna archives Deploy fix while Leo has it
+   open in the coding app. Keeping it shown with the "Archived" chip (the current default) keeps his place; giving way
+   to the app's start, as p2 does, says plainly that it is done. Super Admin's tabs keep it open either way.
 
 ---
 
