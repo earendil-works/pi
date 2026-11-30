@@ -1,0 +1,127 @@
+// The make path (target §4, §8; main's create path renamed): what `makeThing` and a kind's one thing go through. The
+// input is checked against the registered kind's (or family member's) `input`, a trust boundary; a new id; `making`
+// runs, the family's then the family member's (a throw makes nothing); then one commit writes the thing (a workspace:
+// its line), its link, the default grants but those `without` names, and the maker's rows (decision 90). When the
+// commit is refused after `making` started, the `deleted` of each part whose `making` started runs through the
+// lifecycle's pending row, the family member's first. `made`, pending makes and the rechecks after `making` are
+// ERNDL-1246's (D163 Q2).
+
+import { type Ctx, invalid, type P4Principal, type Schema, type TableItem, type Tx } from "@earendil-works/p4/v1";
+import { checkValue } from "@earendil-works/p4/v1/server";
+import type { ThingHook } from "./contract.server.ts";
+import type { Source } from "./contract.ts";
+import type { FamilyMembersTable } from "./family.ts";
+import type { ServerHooks } from "./hooks.ts";
+import type { KindInfo } from "./kind.ts";
+import type { PendingRow } from "./lifecycle.ts";
+import { WORKSPACE_KIND } from "./rules.ts";
+import type { Changes } from "./tables.ts";
+import type { Made, TreeWrites } from "./tree.ts";
+import type { Without, WorkspaceMemberData } from "./workspace.ts";
+
+/** What the make path needs of the store: the registries now, one write, the tree's writes, the lifecycle's undo. */
+export type MakeStore = {
+	kinds(): ReadonlyMap<string, TableItem<KindInfo>>;
+	familyMembers(): FamilyMembersTable;
+	hooks(): ReadonlyMap<string, TableItem<ThingHook>>;
+	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	readonly tree: TreeWrites;
+	undo(row: PendingRow, ctx: Ctx<P4Principal>): Promise<void>;
+};
+
+/** What a make is asked for (target §8's `makeThing`, with names). */
+export type MakeRequest = {
+	readonly kind: string;
+	readonly familyMember?: string;
+	readonly workspace: string;
+	readonly name: string;
+	readonly input: unknown;
+	readonly by: Source;
+	readonly without?: Without;
+};
+
+/** What every family member declares that the make path reads: its version and its input's schema. */
+type MemberData = { readonly version: number; readonly input: Schema };
+
+/** One family member of a kind, as the make path resolves it: its name, data and server hooks. */
+type Member = { readonly name: string; readonly data: MemberData; readonly hooks: ServerHooks<unknown> | undefined };
+
+/**
+ * Makes the thing `request` asks for (the file's head); `commit` writes it (the tree's `make`/`makeWorkspace`, or the
+ * one thing's `makeOne`) and answers the id that stands. Answers it.
+ */
+export async function make(
+	store: MakeStore,
+	request: MakeRequest,
+	ctx: Ctx<P4Principal>,
+	commit: (tx: Tx, changes: Changes, made: Made, data: unknown) => Promise<string> = (tx, changes, made, data) =>
+		committed(store.tree, tx, changes, made, data),
+): Promise<string> {
+	// The kind and its family member as their plugins registered them: one generation, read before the first wait.
+	const info = store.kinds().get(request.kind)?.value;
+	if (info === undefined) throw invalid("args", `things: no kind ${request.kind}`);
+	const member = memberOf(store, info, request.familyMember);
+	// A trust boundary of the kind's: its input is checked against the schema it (or its family member) declared.
+	const failed = checkValue(member.data.input, request.input);
+	if (failed !== undefined) throw invalid("args", `things: input of ${member.name}: ${failed}`);
+	const thing = crypto.randomUUID();
+	const making = {
+		thing,
+		workspace: request.workspace,
+		input: request.input,
+		by: request.by,
+		familyMember: member.name,
+	};
+	const parts = [store.hooks().get(request.kind)?.value, member.hooks].filter((part) => part?.making !== undefined);
+	const pending: PendingRow = { thing, kind: request.kind, familyMember: member.name };
+	let started = false;
+	try {
+		for (const part of parts) {
+			started = true;
+			await part!.making!(making, ctx);
+		}
+		const made: Made = {
+			...request,
+			thing,
+			familyMember: member.name,
+			version: member.data.version,
+			without: request.without,
+		};
+		const stands = await store.write((tx, changes) => commit(tx, changes, made, member.data), ctx);
+		// Another one thing won meanwhile: what `making` prepared for this id is cleared.
+		if (stands !== thing && started) await store.undo(pending, ctx);
+		return stands;
+	} catch (error) {
+		// Only a `making` that started prepared anything to clear.
+		if (started) await store.undo(pending, ctx);
+		throw error;
+	}
+}
+
+/** The tree's write of `made`: a workspace family member's line, or any other thing's link. */
+async function committed(tree: TreeWrites, tx: Tx, changes: Changes, made: Made, data: unknown): Promise<string> {
+	if (made.kind === WORKSPACE_KIND) {
+		// The workspace family's members are declared with its helper (`workspace.ts`), so their data is a member's.
+		await tree.makeWorkspace(tx, changes, made, data as WorkspaceMemberData);
+	} else await tree.make(tx, changes, made);
+	return made.thing;
+}
+
+/**
+ * The family member `familyMember` of `info`'s kind: a `defineThing` kind's one, named as the kind (no name, or its
+ * own); a family's as the server's registry has it (`invalid` for one no plugin registers).
+ */
+function memberOf(store: MakeStore, info: KindInfo, familyMember: string | undefined): Member {
+	if (info.family === "one") {
+		if (familyMember !== undefined && familyMember !== info.name) {
+			throw invalid("args", `things: ${info.name} has no family member ${familyMember}`);
+		}
+		return { name: info.name, data: { version: info.contract.version, input: info.input }, hooks: undefined };
+	}
+	if (familyMember === undefined) throw invalid("args", `things: ${info.name} is a family: name its family member`);
+	const entry = store.familyMembers().get(info.name)?.get(familyMember)?.value;
+	if (entry === undefined) throw invalid("args", `things: no family member ${familyMember} of ${info.name}`);
+	// A family's members are declared with its helpers (`family.ts`), whose data has a version and an input; their server
+	// part is the family member's hooks with the family's functions.
+	return { name: familyMember, data: entry.data as MemberData, hooks: entry.part as ServerHooks<unknown> };
+}

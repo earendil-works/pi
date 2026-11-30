@@ -1,0 +1,562 @@
+// The access index (data model F, decision 62; ported from the access prototype onto Chord's store): what each
+// workspace somebody asks about ends up with, kept in memory in the things store's object. Loaded on demand: the first
+// question about a workspace reads its entries and its ancestors' (five reads each, `reader.ts`), a person their owner
+// flag and groups (two). Computed per workspace from the parent's result, remembered. Only a changed answer is told, as
+// a new object (Chord keeps what it is handed and compares by identity first: an answer handed out is never changed).
+// Unwatched workspaces and persons are forgotten past a threshold (an eviction threshold, not a truncation: what is
+// forgotten is read again when asked). Everything runs one operation at a time, the store's transactions among them
+// (`commit`): a load never sees half of one commit and half of the next, and what a commit changed is read again before
+// anything else is asked. A re-read that fails publishes nothing of it: the index forgets everything and ends its
+// watchers, which attach again and load what is on disk.
+//
+// The patch rule (D231): access facts (links, grants, switches, members, workspace lines and their marks) are never
+// patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function that
+// loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no access
+// (a thing's name, family member and link count: the thing facts map, `facts.ts`) are patched by key: one keyed read
+// per thing a commit's `Touched.facts` names and the map holds, a new entry, and only the watchers that can show the
+// thing (at or below a loaded workspace linking it) are asked; an unchanged answer keeps its object.
+
+import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
+import { type Caller, partyKey } from "./contract.ts";
+import { FactsMap } from "./facts.ts";
+import type { Reader } from "./reader.ts";
+import {
+	ABOVE_THE_ROOT,
+	type Answer,
+	accessHere,
+	agentCounts,
+	answerOf,
+	type Counted,
+	GONE,
+	type KindsLookup,
+	NOBODY,
+	type OwnHere,
+	ownAnswerOf,
+	ownerAnswer,
+	ownerOwnAnswer,
+	type PersonEntries,
+	personCounts,
+	sameAnswer,
+	type WorkspaceAccess,
+	type WorkspaceEntries,
+} from "./rules.ts";
+
+/** What a workspace gives a caller: each thing with an answer, by thing id. */
+export type Answers = Readonly<Record<string, Answer>>;
+
+/**
+ * What one commit wrote to: the workspaces and persons whose entries on disk differ now (read again whole); the things
+ * whose facts that decide no access changed (a rename, a link count: patched by key, D231).
+ */
+export type Touched = {
+	readonly workspaces: Set<string>;
+	readonly persons: Set<string>;
+	readonly facts: Set<string>;
+};
+
+/**
+ * What a check inside an operation (`commitIf`) asks of the index, unqueued: the answer a caller gets for a thing now,
+ * and whether a thing is available in a workspace at all (not hidden on its way there).
+ */
+export type Asks = {
+	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined>;
+	available(workspace: string, thing: string, context: Context): Promise<boolean>;
+};
+
+/** An attached watcher: the answers now, and how to stop. */
+export type Attachment = { readonly value: Answers; detach(): void };
+
+/** A workspace in memory: its entries (`undefined`: it does not exist) and its result once computed. */
+type Loaded = { entries: WorkspaceEntries | undefined; access: WorkspaceAccess | undefined };
+
+/** One attached watcher of what a workspace gives a caller (a `Gives`): its observer and the answers last told. */
+type View = {
+	readonly workspace: string;
+	readonly caller: Caller;
+	readonly observer: FollowObserver<unknown>;
+	last: Answers;
+};
+
+/** One op of a followed value's change (Chord's delta op; its module is not part of the API). */
+type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
+
+/**
+ * How many unwatched workspaces and persons are kept before they are forgotten: an eviction threshold (what is
+ * forgotten is read again when asked), so a burst of questions about many workspaces holds no memory for long.
+ */
+const KEEP_UNWATCHED = 1000;
+
+const NO_ANSWERS: Answers = {};
+
+/** The access index of one store object: `attach` for `Gives`, `commit` for the store's transactions. */
+export class AccessIndex {
+	readonly #reader: Reader;
+	readonly #kinds: () => KindsLookup;
+	/** The store attempt's context: what a commit's re-read and a recovery run under, never a caller's. */
+	readonly #context: Context;
+	readonly #keepUnwatched: number;
+	#forgetWhenAbove: number;
+	/** How many views there were at the last sweep: once half of them went, the next attach sweeps. */
+	#viewsAtSweep = 0;
+	readonly #workspaces = new Map<string, Loaded>();
+	readonly #persons = new Map<string, PersonEntries>();
+	readonly #facts = new FactsMap();
+	readonly #views = new Set<View>();
+	readonly #viewsAt = new Map<string, Set<View>>();
+	readonly #viewsOf = new Map<string, Set<View>>();
+	#queue: Promise<unknown> = Promise.resolve();
+	#closed = false;
+
+	/**
+	 * An index over `reader`, the kinds read through `kinds` at each computation, its own work after commits under
+	 * `context` (the store attempt's).
+	 */
+	constructor(reader: Reader, kinds: () => KindsLookup, context: Context, keepUnwatched = KEEP_UNWATCHED) {
+		this.#reader = reader;
+		this.#kinds = kinds;
+		this.#context = context;
+		this.#keepUnwatched = keepUnwatched;
+		this.#forgetWhenAbove = keepUnwatched;
+	}
+
+	/**
+	 * Whether it still follows the store: once its store attempt is ending (its context aborted, a reload) or ended,
+	 * nothing attaches to it any more; a watcher waits for the next attempt's index instead.
+	 */
+	get open(): boolean {
+		return !this.#closed && this.#context.abortSignal?.aborted !== true;
+	}
+
+	/**
+	 * Attaches `observer` to what `workspace` gives `caller`: loads what that needs, answers the answers now, and
+	 * tells the observer each changed value from then on, until `detach`. `undefined` once it closed.
+	 */
+	attach(
+		workspace: string,
+		caller: Caller,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<Attachment | undefined> {
+		if (!this.open) return Promise.resolve(undefined);
+		return this.#run(async () => {
+			if (!this.open) return undefined;
+			// Past the budget, or many views gone since the last sweep (a burst of holds released): forget.
+			const loaded = this.#workspaces.size + this.#persons.size;
+			if (loaded > this.#forgetWhenAbove || this.#views.size * 2 < this.#viewsAtSweep) this.forgetUnwatched();
+			await this.#ensure(workspace, context);
+			if (caller.kind === "person") await this.#ensurePerson(caller.person, context);
+			// Closed while it loaded: the close's sweep has passed, nothing may attach behind it.
+			if (this.#closed) return undefined;
+			const view: View = { workspace, caller, observer, last: NO_ANSWERS };
+			view.last = this.#answers(view, context);
+			this.#views.add(view);
+			addTo(this.#viewsAt, workspace, view);
+			if (caller.kind === "person") addTo(this.#viewsOf, caller.person, view);
+			context.telemetry.metrics?.counter("things.access.attaches").add(1);
+			return { value: view.last, detach: () => this.#detach(view) };
+		});
+	}
+
+	/**
+	 * Runs `transaction`, one commit of the store that says what it wrote to in `touched`, one at a time with every
+	 * other operation, then follows it (the patch rule, above); answers what the transaction answers once the changed
+	 * views were told. Its wait in the queue, its commit and the index's work are timed apart (`things.store.wait`,
+	 * `things.store.commit`, `things.access.adopt`).
+	 */
+	commit<R>(transaction: (touched: Touched) => Promise<R>): Promise<R> {
+		const queued = performance.now();
+		return this.#run(() => this.#committed(transaction, queued));
+	}
+
+	/**
+	 * `transaction` as `commit` runs it, if `allowed` (asked first, in the same operation: what it reads through `asks`
+	 * cannot change before the write); else what `refused` answers or throws. A check and its write as one (linking's
+	 * check of where the thing comes from).
+	 */
+	commitIf<R>(
+		allowed: (asks: Asks) => Promise<boolean>,
+		transaction: (touched: Touched) => Promise<R>,
+		refused: () => R,
+	): Promise<R> {
+		return this.#run(async () => {
+			const asks: Asks = {
+				answer: (workspace, thing, caller, context) => this.#answer(workspace, thing, caller, context),
+				available: async (workspace, thing, context) => {
+					await this.#ensure(workspace, context);
+					return this.#accessOf(workspace, context).things.has(thing);
+				},
+			};
+			if (!(await allowed(asks))) return refused();
+			return this.#committed(transaction, performance.now());
+		});
+	}
+
+	/** `commit`'s work, inside the queue (`queued`: when it was asked for). */
+	async #committed<R>(transaction: (touched: Touched) => Promise<R>, queued: number): Promise<R> {
+		const touched: Touched = { workspaces: new Set(), persons: new Set(), facts: new Set() };
+		const started = performance.now();
+		const metrics = this.#context.telemetry.metrics;
+		metrics?.histogram("things.store.wait").record(started - queued);
+		const result = await transaction(touched);
+		metrics?.histogram("things.store.commit").record(performance.now() - started);
+		const adopting = performance.now();
+		await this.#adopt(touched);
+		metrics?.histogram("things.access.adopt").record(performance.now() - adopting);
+		return result;
+	}
+
+	/**
+	 * The kinds changed (a plugin loaded, reloaded or removed): `install` puts the new kinds in place, inside the queue,
+	 * so every operation runs with one snapshot of them; then every loaded workspace is read again (its grants' ticks
+	 * read anew through `tickMapping`), every result computed again, every view asked.
+	 */
+	kindsChanged(install: () => void): Promise<void> {
+		return this.#run(async () => {
+			install();
+			if (!(await this.#reread(new Set(this.#workspaces.keys()), new Set()))) return;
+			for (const loaded of this.#workspaces.values()) loaded.access = undefined;
+			this.#ask(this.#views);
+		});
+	}
+
+	/**
+	 * The answer `caller` gets for `thing` in `workspace` now, loading what that needs (`undefined`: nothing), one at a
+	 * time with every other operation: not live (`Things.answerOf`).
+	 */
+	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined> {
+		return this.#run(() => this.#answer(workspace, thing, caller, context));
+	}
+
+	/** Drops every workspace with no view at or below it and every person nobody watches as. */
+	forgetUnwatched(): void {
+		const keep = new Set<string>();
+		for (const watched of this.#viewsAt.keys()) {
+			for (let at = watched; at !== "" && !keep.has(at); at = this.#workspaces.get(at)?.entries?.parent ?? "") {
+				keep.add(at);
+			}
+		}
+		for (const [id, loaded] of this.#workspaces) {
+			if (keep.has(id)) continue;
+			this.#workspaces.delete(id);
+			if (loaded.entries !== undefined) this.#facts.release(loaded.entries.links.keys());
+		}
+		for (const id of this.#persons.keys()) if (!this.#viewsOf.has(id)) this.#persons.delete(id);
+		this.#forgetWhenAbove = this.#workspaces.size + this.#persons.size + this.#keepUnwatched;
+		this.#viewsAtSweep = this.#views.size;
+	}
+
+	/** What is in memory: the loaded workspaces, persons and thing facts, and the views. */
+	loaded(): { readonly workspaces: number; readonly persons: number; readonly facts: number; readonly views: number } {
+		return {
+			workspaces: this.#workspaces.size,
+			persons: this.#persons.size,
+			facts: this.#facts.size,
+			views: this.#views.size,
+		};
+	}
+
+	/**
+	 * The store object ended: no later commit reaches this index, so every observer is ended `failed` (its `Gives`
+	 * attaches again to the index of the store's next attempt) and nothing more is attached.
+	 */
+	close(): void {
+		this.#closed = true;
+		this.#endViews(new ChordError({ code: "unavailable", message: "things: the access index closed" }));
+	}
+
+	/** Runs `operation` after every one queued before it (a commit too, after the index closed). */
+	#run<T>(operation: () => Promise<T>): Promise<T> {
+		const run = this.#queue.then(operation);
+		// The queue keeps no result: an attachment's answers stay only while a view keeps them.
+		this.#queue = run.then(
+			() => undefined,
+			() => undefined,
+		);
+		return run;
+	}
+
+	/** Follows a commit that wrote `touched` (the patch rule); nothing once closed (no view is left to tell). */
+	async #adopt(touched: Touched): Promise<void> {
+		if (this.#closed) return;
+		if (touched.workspaces.size === 0 && touched.persons.size === 0 && touched.facts.size === 0) return;
+		const loaded = new Set([...touched.workspaces].filter((id) => this.#workspaces.has(id)));
+		if (!(await this.#reread(loaded, touched.persons))) return;
+		const patched = await this.#patch(touched.facts);
+		if (patched === undefined) return;
+		const asked = new Set<View>();
+		for (const [id, loaded] of this.#workspaces) {
+			const dropped = this.#isAtOrBelow(id, touched.workspaces);
+			if (dropped) loaded.access = undefined;
+			if (dropped || this.#isAtOrBelow(id, patched)) for (const view of this.#viewsAt.get(id) ?? []) asked.add(view);
+		}
+		for (const id of touched.persons) for (const view of this.#viewsOf.get(id) ?? []) asked.add(view);
+		this.#ask(asked);
+	}
+
+	/**
+	 * The patch rule's keyed reads: each thing of `things` the facts map holds is read by key and its entry replaced
+	 * when it changed. Answers the loaded workspaces linking a thing whose facts changed (`undefined`: a read failed,
+	 * and the index started over).
+	 */
+	async #patch(things: ReadonlySet<string>): Promise<ReadonlySet<string> | undefined> {
+		const changed = new Set<string>();
+		try {
+			for (const thing of things) {
+				if (this.#facts.get(thing) === undefined) continue;
+				if (this.#facts.patch(thing, await this.#reader.facts(thing, this.#context))) changed.add(thing);
+			}
+		} catch (error) {
+			this.#recover(error);
+			return undefined;
+		}
+		const linking = new Set<string>();
+		if (changed.size === 0) return linking;
+		for (const [id, { entries }] of this.#workspaces) {
+			if (entries === undefined) continue;
+			for (const thing of changed) if (entries.links.has(thing)) linking.add(id);
+		}
+		return linking;
+	}
+
+	/**
+	 * Reads the entries of the loaded `workspaces` (with the ancestors of one made since it was asked about) and of the
+	 * loaded ones of `persons` again; whether it did. A read that fails recovers, so nothing half read is asked.
+	 */
+	async #reread(workspaces: ReadonlySet<string>, persons: ReadonlySet<string>): Promise<boolean> {
+		try {
+			for (const id of workspaces) {
+				const loaded = this.#workspaces.get(id);
+				if (loaded === undefined) continue;
+				const before = loaded.entries;
+				const read = await this.#reader.workspace(id, this.#context);
+				// The new links counted first, then the old ones released: an entry both have is never dropped between.
+				this.#facts.adopt(read.facts);
+				if (before !== undefined) this.#facts.release(before.links.keys());
+				loaded.entries = read.entries;
+				await this.#ensure(id, this.#context);
+			}
+			for (const id of persons) {
+				if (this.#persons.has(id)) this.#persons.set(id, await this.#reader.person(id, this.#context));
+			}
+			return true;
+		} catch (error) {
+			this.#recover(error);
+			return false;
+		}
+	}
+
+	/**
+	 * A re-read failed: what is in memory may be older than the disk, so it is all forgotten and every watcher ended
+	 * `failed`; their `Gives` attach again and load what is on disk (admissions fail closed meanwhile).
+	 */
+	#recover(error: unknown): void {
+		reportError("things: the access index could not read a change again; it starts over", error, this.#context);
+		this.#workspaces.clear();
+		this.#persons.clear();
+		this.#facts.clear();
+		this.#forgetWhenAbove = this.#keepUnwatched;
+		this.#endViews(new ChordError({ code: "unavailable", message: "things: the access index starts over" }));
+	}
+
+	/** Ends every view's observer with `error`; the views go. */
+	#endViews(error: ChordError): void {
+		const views = [...this.#views];
+		this.#views.clear();
+		this.#viewsAt.clear();
+		this.#viewsOf.clear();
+		for (const view of views) view.observer.end({ kind: "failed", error });
+	}
+
+	/** Loads `workspace` and its ancestors, each once, with the facts of the things they link. */
+	async #ensure(workspace: string, context: Context): Promise<void> {
+		for (let at = workspace; at !== ""; ) {
+			let loaded = this.#workspaces.get(at);
+			if (loaded === undefined) {
+				const read = await this.#reader.workspace(at, context);
+				this.#facts.adopt(read.facts);
+				loaded = { entries: read.entries, access: undefined };
+				this.#workspaces.set(at, loaded);
+			}
+			at = loaded.entries?.parent ?? "";
+		}
+	}
+
+	/** Loads person `person`, once. */
+	async #ensurePerson(person: string, context: Context): Promise<void> {
+		if (!this.#persons.has(person)) this.#persons.set(person, await this.#reader.person(person, context));
+	}
+
+	/** Stops `view`. */
+	#detach(view: View): void {
+		if (!this.#views.delete(view)) return;
+		removeFrom(this.#viewsAt, view.workspace, view);
+		if (view.caller.kind === "person") removeFrom(this.#viewsOf, view.caller.person, view);
+	}
+
+	/**
+	 * Asks each of `views` again and tells its observer a changed answer; a view detached meanwhile (by another's
+	 * observer) is not told, and an observer that throws is reported without keeping the others from being told.
+	 */
+	#ask(views: ReadonlySet<View>): void {
+		for (const view of [...views]) {
+			if (!this.#views.has(view)) continue;
+			const answers = this.#answers(view, this.#context);
+			if (answers === view.last) continue;
+			const ops = opsBetween(view.last, answers);
+			view.last = answers;
+			try {
+				view.observer.advance({ kind: "value", value: answers, ops, retired: false }, this.#context);
+			} catch (error) {
+				reportError("things: a watcher of the access index failed", error, this.#context);
+			}
+		}
+	}
+
+	/** `answer`'s work, inside the queue. */
+	async #answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined> {
+		await this.#ensure(workspace, context);
+		if (caller.kind === "person") await this.#ensurePerson(caller.person, context);
+		return this.#answerNow(workspace, thing, caller, context);
+	}
+
+	/** The answer `caller` (a person loaded) gets for `thing` in loaded workspace `workspace` now. */
+	#answerNow(workspace: string, thing: string, caller: Caller, context: Context): Answer | undefined {
+		const access = this.#accessOf(workspace, context);
+		const everything = this.#everything(caller);
+		const counted = everything ? NOBODY : this.#counted(access, caller);
+		if (access.own?.id === thing) return this.#ownAnswer(workspace, access.own, caller, counted, context);
+		const given = access.things.get(thing);
+		if (given === undefined) return undefined;
+		const kinds = this.#kinds();
+		const depth = this.#depths(workspace).get(given.at) ?? 0;
+		const name = this.#nameOf(thing);
+		return everything ? ownerAnswer(given.kind, kinds, depth, name) : answerOf(given, counted, kinds, depth, name);
+	}
+
+	/** How far above `workspace` (loaded, with its ancestors) each of them is: itself 0, its parent 1, ... */
+	#depths(workspace: string): ReadonlyMap<string, number> {
+		const depths = new Map<string, number>();
+		for (let at = workspace, depth = 0; at !== ""; at = this.#workspaces.get(at)?.entries?.parent ?? "", depth++) {
+			depths.set(at, depth);
+		}
+		return depths;
+	}
+
+	/** A thing's name, from the facts map (every thing available in a loaded workspace is linked in a loaded one). */
+	#nameOf(thing: string): string {
+		return this.#facts.get(thing)!.name;
+	}
+
+	/**
+	 * The view's answers now (rule 5): an owner (and the server) every tick for people of each available thing (items
+	 * 78, 99), anyone else the answer of their counted parties; the workspace's own thing among them (item 88). The last
+	 * answers when nothing differs, and each unchanged thing's answer object kept.
+	 */
+	#answers(view: View, context: Context): Answers {
+		const access = this.#accessOf(view.workspace, context);
+		const { caller } = view;
+		const owner = this.#everything(caller);
+		const counted = owner ? NOBODY : this.#counted(access, caller);
+		const kinds = this.#kinds();
+		const last = view.last;
+		const answers: Record<string, Answer> = {};
+		const depths = this.#depths(view.workspace);
+		let same = true;
+		let size = 0;
+		const put = (thing: string, answer: Answer | undefined) => {
+			if (answer === undefined) return;
+			const before = last[thing];
+			if (sameAnswer(before, answer)) answers[thing] = before!;
+			else {
+				answers[thing] = answer;
+				same = false;
+			}
+			size++;
+		};
+		for (const [thing, given] of access.things) {
+			const depth = depths.get(given.at) ?? 0;
+			const name = this.#nameOf(thing);
+			put(thing, owner ? ownerAnswer(given.kind, kinds, depth, name) : answerOf(given, counted, kinds, depth, name));
+		}
+		if (access.own !== undefined)
+			put(access.own.id, this.#ownAnswer(view.workspace, access.own, caller, counted, context));
+		return same && size === Object.keys(last).length ? last : answers;
+	}
+
+	/**
+	 * `caller`'s answer on workspace `workspace`'s own thing (`own`), `counted` there: an owner's and the server's every
+	 * workspace tick, anyone else's as their parties give it, present or not let in; with the workspaces above it they
+	 * are present in (item 96).
+	 */
+	#ownAnswer(workspace: string, own: OwnHere, caller: Caller, counted: Counted, context: Context): Answer | undefined {
+		const kinds = this.#kinds();
+		const everything = this.#everything(caller);
+		const name = this.#workspaces.get(workspace)!.entries!.name;
+		const answer = everything ? ownerOwnAnswer(own.kind, kinds, name) : ownAnswerOf(own, counted, kinds, name);
+		if (answer === undefined) return undefined;
+		const above: string[] = [];
+		for (let at = this.#workspaces.get(workspace)?.entries?.parent ?? ""; at !== ""; ) {
+			const access = this.#accessOf(at, context);
+			if (everything || this.#counted(access, caller).parties.length > 0) above.push(at);
+			at = this.#workspaces.get(at)?.entries?.parent ?? "";
+		}
+		return { ...answer, above };
+	}
+
+	/** Whether `caller` gets everything available (items 78, 99): an owner, or the server (trusted server code). */
+	#everything(caller: Caller): boolean {
+		return caller.kind === "server" || (caller.kind === "person" && this.#persons.get(caller.person)?.owner === true);
+	}
+
+	/** Rule 4: whom `caller` counts as in a workspace with `access`. */
+	#counted(access: WorkspaceAccess, caller: Caller): Counted {
+		switch (caller.kind) {
+			case "person":
+				return personCounts(access, partyKey(caller), this.#persons.get(caller.person)!);
+			case "agent":
+				return agentCounts(access, partyKey(caller));
+			case "server":
+				return NOBODY;
+		}
+	}
+
+	/** What workspace `id` (loaded, with its ancestors) ends up with: computed from the parent's, kept. */
+	#accessOf(id: string, context: Context): WorkspaceAccess {
+		const loaded = this.#workspaces.get(id)!;
+		if (loaded.access !== undefined) return loaded.access;
+		const own = loaded.entries;
+		// A workspace that does not exist, or whose line above is cut (a removal under way), gives nothing.
+		if (own === undefined) loaded.access = GONE;
+		else {
+			const above = own.parent === "" ? ABOVE_THE_ROOT : this.#accessOf(own.parent, context);
+			loaded.access = accessHere(above, own, this.#kinds());
+			context.telemetry.metrics?.counter("things.access.computes").add(1);
+		}
+		return loaded.access;
+	}
+
+	/** Whether loaded workspace `id` is one of `above` or below one (its ancestors are loaded too). */
+	#isAtOrBelow(id: string, above: ReadonlySet<string>): boolean {
+		if (above.size === 0) return false;
+		for (let at = id; at !== ""; at = this.#workspaces.get(at)?.entries?.parent ?? "") if (above.has(at)) return true;
+		return false;
+	}
+}
+
+/** The ops that turn `before` into `after`: a thing's answer set, or deleted. */
+function opsBetween(before: Answers, after: Answers): Op[] {
+	const ops: Op[] = [];
+	for (const thing of Object.keys(before)) if (after[thing] === undefined) ops.push(["d", [thing]]);
+	for (const [thing, answer] of Object.entries(after)) if (before[thing] !== answer) ops.push(["s", [thing], answer]);
+	return ops;
+}
+
+function addTo<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
+	const set = sets.get(key) ?? new Set<T>();
+	sets.set(key, set.add(value));
+}
+
+function removeFrom<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
+	const set = sets.get(key);
+	if (set?.delete(value) && set.size === 0) sets.delete(key);
+}

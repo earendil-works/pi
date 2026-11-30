@@ -1,7 +1,8 @@
 // p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
 // what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
 // on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
-// (`thingHarness` and the rest, target-api.md §2) are added here by the items that build them.
+// (target-api.md §2): the things layer's (`thingHarness`, `HeldThing`, `HarnessSession`, `HarnessPart`, ...); later
+// items add theirs.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { P4Principal } from "../../app.ts";
@@ -64,6 +65,16 @@ export {
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 export { createCodingTools } from "@earendil-works/pi-durable/tools";
+export {
+	type HarnessEffects,
+	type HarnessLocation,
+	type HarnessPart,
+	type HarnessSession,
+	type HarnessTool,
+	type HeldThing,
+	type ThingProvider,
+	thingHarness,
+} from "../../../plugins/things/contract.worker.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {

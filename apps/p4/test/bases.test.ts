@@ -1,5 +1,6 @@
 // p4's bases hold only the API's promised declarations and the base's own code (D25): of p4's files, the page's base
-// bundle, the session workers' base and the server's own code read exactly these, and no plugin's or test's file. A
+// bundle, the session workers' base and the server's own code read exactly these, and no plugin's or test's file
+// beyond the promised declarations (the things layer's and the built-in kinds' files `/v1` re-exports, ERNDL-1244). A
 // later item that adds a promised declaration to the API (a built-in kind re-exported by `/v1`) adds its file here on
 // purpose: an edit of it then answers "restart needed" (D129), as every base file's does. What else the bases read
 // (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
@@ -23,28 +24,66 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 		.sort();
 }
 
-/** The files every Node base shares: the API's module, its control messages, the principals. */
-const SHARED = ["src/api/v1/control.ts", "src/api/v1/granted.ts", "src/api/v1/index.ts", "src/app.ts", "src/files.ts"];
+/**
+ * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244): the things layer's shared names and
+ * kinds (what they import of the things plugin with them), and the built-in kinds.
+ */
+const PROMISED = [
+	"plugins/notes/contract.ts",
+	"plugins/notes/messages.ts",
+	"plugins/things/collect.ts",
+	"plugins/things/contract.ts",
+	"plugins/things/family.ts",
+	"plugins/things/kind.ts",
+	"plugins/things/messages.ts",
+	"plugins/things/workspace.ts",
+];
+
+/** The files every Node base shares: the API's module and its promised declarations, the control messages, the principals. */
+const SHARED = [
+	...PROMISED,
+	"src/api/v1/control.ts",
+	"src/api/v1/granted.ts",
+	"src/api/v1/index.ts",
+	"src/app.ts",
+	"src/files.ts",
+];
 
 describe("the bases", () => {
 	it("the page's base bundle reads the page, `/v1` and `/v1/web`", async () => {
 		const base = await buildBase(WEB_ENTRY, "browser", WEB_PREFIX, {}, context);
-		assert.deepEqual(ownFiles(base.inputs), [
-			"src/api/v1/granted.ts",
-			"src/api/v1/index.ts",
-			"src/api/v1/web.ts",
-			"src/app.ts",
-			"src/web/page.css",
-			"src/web/page.tsx",
-			"src/web/reset.css",
-		]);
+		assert.deepEqual(
+			ownFiles(base.inputs),
+			[
+				...PROMISED,
+				"plugins/things/agent-names.ts",
+				"plugins/things/contract.web.ts",
+				"plugins/things/names.ts",
+				"plugins/things/texts.ts",
+				"plugins/things/thing-page.ts",
+				"src/api/v1/granted.ts",
+				"src/api/v1/index.ts",
+				"src/api/v1/web.ts",
+				"src/app.ts",
+				"src/web/page.css",
+				"src/web/page.tsx",
+				"src/web/reset.css",
+			].sort(),
+		);
 	});
 
 	it("the session workers' base reads the worker's bootstrap, `/v1` and `/v1/worker`", async () => {
 		const inputs = await nodeBaseInputs(WORKER.entry, processConditions(WORKER.execArgv, undefined), context);
 		assert.deepEqual(
 			ownFiles(inputs),
-			[...SHARED, "src/api/v1/worker.ts", "src/local-socket.ts", "src/worker.ts"].sort(),
+			[
+				...SHARED,
+				"plugins/things/contract.worker.ts",
+				"plugins/things/thing-harness.ts",
+				"src/api/v1/worker.ts",
+				"src/local-socket.ts",
+				"src/worker.ts",
+			].sort(),
 		);
 	});
 
@@ -55,6 +94,11 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/things/admission.ts",
+				"plugins/things/callers.ts",
+				"plugins/things/contract.server.ts",
+				"plugins/things/thing-server.ts",
+				"plugins/things/things-object.ts",
 				"src/api/v1/server.ts",
 				"src/api/v1/session-agent.ts",
 				"src/base-code.ts",

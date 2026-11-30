@@ -1,0 +1,44 @@
+// The things plugin on the server: the store with its access index (`store.ts`), `Gives` (what every thing's
+// admission derives from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, every kind's data for
+// workers and pages (`ThingKindsView`), and the registries kinds, families and admissions meet in: `ThingKinds` (each
+// kind's data), `ThingHooks` (each kind's hooks), the server's family members, `AccessHandles` (the store's index,
+// decision 84) and `SignOuts` (the sign-in plugin's). The workspace family is registered here like any kind, with its
+// family members `things.pi` and `things.plain`.
+
+import { contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
+import { serveGives } from "./admission.ts";
+import { AccessHandles, SignOuts, ThingHooks, ThingKinds } from "./contract.server.ts";
+import { THINGS_PLUGIN } from "./contract.ts";
+import { serveFamilyMembers } from "./family.ts";
+import { kindView, ThingKindsView } from "./kinds.ts";
+import { serveOne } from "./one.ts";
+import { serveStore } from "./store.ts";
+import { serveThingsObjects } from "./things-object.ts";
+import { serveWorkspaceMembers, WorkspaceKind } from "./workspace.ts";
+import { serveWorkspace } from "./workspace-object.ts";
+
+export default defineFacet((host, self) => {
+	host.serve(ThingKinds, {
+		compose: (table, { report }) => keyedEntries(table, (info) => ({ [info.name]: info }), report),
+	});
+	host.serve(ThingHooks, {
+		compose: (table, { report }) => keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report),
+	});
+	serveFamilyMembers(host, "server");
+	// Only the things plugin's own store contributes the index admissions read; any other contribution is ignored.
+	host.serve(AccessHandles, { compose: (table) => table.find(({ plugin }) => plugin === THINGS_PLUGIN)?.value });
+	host.serve(SignOuts, { compose: ([first]) => first?.value });
+	// Every kind's data for workers and pages, following the registry.
+	host.serve(ThingKindsView, (_params, _principal, self) => ({
+		kinds: self.derive([self.registry(ThingKinds)], ([table]) =>
+			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, kindView(value, plugin)])),
+		),
+	}));
+	contribute(host, `${WorkspaceKind.name}.kind`, (kind) => kind.contribute(ThingKinds, WorkspaceKind.info));
+	serveWorkspaceMembers(host, self);
+	serveStore(host);
+	serveGives(host);
+	serveOne(host);
+	serveThingsObjects(host);
+	serveWorkspace(host);
+});

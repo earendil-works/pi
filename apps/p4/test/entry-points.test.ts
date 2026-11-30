@@ -2,8 +2,10 @@
 // Chord's whole plugin surface, `/v1/server` Chord's HTTP surface and `/v1/web` Chord's React bindings, each beside
 // p4's own names listed here exactly. An item that adds a name to an entry point (the things layer's `defineThing`, a
 // built-in plugin's kind) adds it to this list in the same change, so every promise the API makes is a deliberate one.
-// Types leave no trace at run time. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never
-// reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's files.
+// Types leave no trace at run time. The things layer (ERNDL-1244) adds its shared names and kinds, its server objects
+// and helpers, its page hooks and `thingHarness`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a
+// worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each
+// base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -33,10 +35,21 @@ describe("the entry points", () => {
 		assert.deepEqual(missing(v1, chord), []);
 		assert.deepEqual(own(v1, chord), [
 			"BACKGROUND_CONTEXT",
+			"Caller",
+			"NotesKind",
+			"Origin",
 			"P4Principal",
+			"Party",
 			"Server",
 			"Session",
+			"Source",
+			"Workspace",
+			"WorkspaceKind",
 			"contribute",
+			"defineThing",
+			"defineThingFamily",
+			"familyMemberParts",
+			"partyKey",
 			"reportError",
 			"until",
 			"withAbortSignal",
@@ -50,23 +63,32 @@ describe("the entry points", () => {
 		assert.deepEqual(own(server, http), [
 			"FileSystemSyncRemote",
 			"LinkOpened",
+			"OneThing",
+			"People",
 			"SYNC_PROTOCOL",
 			"ServerCommands",
 			"ServerRuntime",
 			"SessionAgent",
+			"Things",
 			"WorkerRunnerWraps",
 			"WorkerRunners",
+			"abortWhenLost",
 			"callerKey",
+			"callerOf",
+			"checkValue",
 			"clearStaleLock",
 			"crossed",
 			"crossedReport",
+			"givesTo",
 			"hashToken",
+			"makeThing",
 			"matchesHash",
 			"newToken",
 			"processLock",
 			"runsAll",
 			"sameStart",
 			"startSetOf",
+			"thingServer",
 			"uncrossed",
 			"uncrossedReport",
 			"workerControl",
@@ -98,6 +120,7 @@ describe("the entry points", () => {
 			"hook",
 			"lazyStream",
 			"section",
+			"thingHarness",
 			"uploadSession",
 		]);
 	});
@@ -114,10 +137,18 @@ describe("the entry points", () => {
 				"componentOf",
 				"defineComponent",
 				"navigate",
+				"pluginTitle",
 				"redirect",
 				"targetPath",
+				"thingPage",
+				"useAction",
 				"useComponent",
+				"useErrorText",
+				"useMessageText",
+				"useNames",
 				"useRoute",
+				"useThing",
+				"useWorkspace",
 			],
 		);
 		// Decision 167's additions among them.

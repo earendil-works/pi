@@ -1,8 +1,8 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
 // (`defineComponent`, `Components`, `useComponent`), the page's route (`Target`, `Route`, `useRoute`, `targetPath`,
-// `navigate`, `redirect`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md §2, §18) are
-// added here by the items that build them. Browser only.
+// `navigate`, `redirect`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md §2, §18): the
+// things layer's (`thingPage`, `pluginTitle`, its hooks and props); later items add theirs. Browser only.
 
 /// <reference path="./css.d.ts" />
 
@@ -67,6 +67,21 @@ export {
 // pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
+export {
+	type Action,
+	type MakeProps,
+	type Names,
+	pluginTitle,
+	type ThingHold,
+	type ThingViewProps,
+	thingPage,
+	useAction,
+	useErrorText,
+	useMessageText,
+	useNames,
+	useThing,
+	useWorkspace,
+} from "../../../plugins/things/contract.web.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the

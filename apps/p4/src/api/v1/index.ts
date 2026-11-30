@@ -3,7 +3,10 @@
 // typed with p4's principals, p4's host kinds, and the helpers for plugins: `withGranted` (`granted.ts`), `contribute`,
 // `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process
 // passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md
-// §2) are added here by the items that build those plugins.
+// §2): the things layer's shared names and kinds (`defineThing`, `defineThingFamily`, the workspace family, the shared
+// types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files (D129). Those files
+// import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated first), never a
+// name this module defines itself.
 
 import {
 	defineFacet as chordFacet,
@@ -47,6 +50,11 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
+// The built-in kinds, after the things layer's names above: their contracts call `defineThing` as they load.
+export { Caller, Origin, Party, partyKey, Source } from "../../../plugins/things/contract.ts";
+export { defineThingFamily, familyMemberParts } from "../../../plugins/things/family.ts";
+export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
+export { Workspace, WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { P4Principal } from "../../app.ts";
 export { type With, withGranted } from "./granted.ts";
 
@@ -151,3 +159,7 @@ function causeOf(error: Error): string {
 	if (error.cause === undefined) return "";
 	return ` (cause: ${error.cause instanceof Error ? error.cause.message : described(error.cause)})`;
 }
+
+// The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
+// above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
+export { NotesKind } from "../../../plugins/notes/contract.ts";

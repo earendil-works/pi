@@ -1,0 +1,177 @@
+// The things plugin's shared contract data, which every kind and every host imports through `/v1`: the typed values
+// its tables hold (who wrote something, whom a grant names, what a switch is about, who manages a group, where
+// something comes from), the one function per value that makes its key column, and who calls a thing's object, as its
+// admission hands the factory. A kind's own contract comes from `defineThing` (`kind.ts`); the workspace's from
+// `workspace.ts`; the store's and the index's objects are server only (`contract.server.ts`).
+
+import { lit, obj, type Static, str, union } from "@earendil-works/p4/v1";
+
+/** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
+export const RESERVED = "@";
+
+/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
+export const THINGS_PLUGIN = "@earendil-works/p4-things";
+
+/**
+ * Who wrote something: a person by hand, a session's agent (a thing it made), a thing (a share, a bot: what it wrote
+ * goes with it), a sign-in provider, a plugin.
+ */
+export const Source = union([
+	obj({ kind: lit("person"), person: str() }),
+	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("thing"), thing: str() }),
+	obj({ kind: lit("provider"), name: str() }),
+	obj({ kind: lit("plugin"), plugin: str() }),
+]);
+
+/** Who wrote something (see `Source`). */
+export type Source = Static<typeof Source>;
+
+/**
+ * Whom a grant names: everyone here (every person who counts as here; never an agent), the agents (of every session
+ * here and below), one person, one group, or one session's agents by name.
+ */
+export const Party = union([
+	obj({ kind: lit("everyone") }),
+	obj({ kind: lit("agents") }),
+	obj({ kind: lit("person"), person: str() }),
+	obj({ kind: lit("group"), group: str() }),
+	obj({ kind: lit("agent"), session: str() }),
+]);
+
+/** Whom a grant names (see `Party`). */
+export type Party = Static<typeof Party>;
+
+/** What a switch is about: a thing, or a party, from above. */
+export const Item = union([obj({ kind: lit("thing"), thing: str() }), obj({ kind: lit("party"), party: Party })]);
+
+/** What a switch is about (see `Item`). */
+export type Item = Static<typeof Item>;
+
+/**
+ * Who changes a group's members (target §10): owners (`people`), one workspace (holders of Manage people there), a
+ * thing (a share: its own guest group), a sign-in provider (only through `SignInFlow`), or a plugin.
+ */
+export const ManagedBy = union([
+	obj({ kind: lit("people") }),
+	obj({ kind: lit("workspace"), workspace: str() }),
+	obj({ kind: lit("thing"), thing: str() }),
+	obj({ kind: lit("provider"), name: str() }),
+	obj({ kind: lit("plugin"), plugin: str() }),
+]);
+
+/** Who changes a group's members (see `ManagedBy`). */
+export type ManagedBy = Static<typeof ManagedBy>;
+
+/**
+ * Who calls a thing's object, as data: a person, a session's agent, or the server (trusted server code). What a
+ * kind's `implement` gets as `caller` (authors, names).
+ */
+export const Caller = union([
+	obj({ kind: lit("person"), person: str() }),
+	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("server") }),
+]);
+
+/** Who calls a thing's object (see `Caller`). */
+export type Caller = Static<typeof Caller>;
+
+/**
+ * Where something comes from, as the caller may see it (the hidden-names rule, decision 96): here, a workspace above
+ * they are present in (with its name), or above, unnamed.
+ */
+export const Origin = union([
+	obj({ kind: lit("here") }),
+	obj({ kind: lit("above"), workspace: str(), name: str() }),
+	obj({ kind: lit("aboveUnnamed") }),
+]);
+
+/** Where something comes from (see `Origin`). */
+export type Origin = Static<typeof Origin>;
+
+/**
+ * The caller key of `caller` (`person:<id>`, `worker:<session>`, `server`): what `callerKey` of `/v1/server` makes of
+ * its principal, and what `Gives` and `Things.answerOf` take.
+ */
+export function callerKeyOf(caller: Caller): string {
+	switch (caller.kind) {
+		case "person":
+			return `person:${caller.person}`;
+		case "agent":
+			return `worker:${caller.session}`;
+		case "server":
+			return "server";
+	}
+}
+
+/** The admission data of every thing's object besides `granted`: who calls, and the thing's name (D6). */
+export const ThingAdmission = obj({ caller: Caller, name: str() });
+
+/** The params of every thing's object: the workspace it is held in, and the thing. */
+export const THING_PARAMS = { workspace: str(), thing: str() };
+
+/** The key of `party`: what the tables store and every map in memory is keyed by. The only writer of such a text. */
+export function partyKey(party: Party): string {
+	switch (party.kind) {
+		case "everyone":
+		case "agents":
+			return party.kind;
+		case "person":
+			return `person/${party.person}`;
+		case "group":
+			return `group/${party.group}`;
+		case "agent":
+			return `agent/${party.session}`;
+	}
+}
+
+/** The party whose key (`partyKey`) is `key`: its inverse, for what the index keeps by key. */
+export function partyOf(key: string): Party {
+	if (key === "everyone" || key === "agents") return { kind: key };
+	const at = key.indexOf("/");
+	const id = key.slice(at + 1);
+	switch (key.slice(0, at)) {
+		case "person":
+			return { kind: "person", person: id };
+		case "group":
+			return { kind: "group", group: id };
+		default:
+			return { kind: "agent", session: id };
+	}
+}
+
+/**
+ * The key of `source`; a thing's, a provider's and a plugin's are the same texts as `managedByKey` makes (a source's
+ * cleanup finds the groups it manages by it).
+ */
+export function sourceKey(source: Source): string {
+	switch (source.kind) {
+		case "person":
+			return `person/${source.person}`;
+		case "agent":
+			return `agent/${source.session}`;
+		case "thing":
+			return `thing/${source.thing}`;
+		case "provider":
+			return `provider/${source.name}`;
+		case "plugin":
+			return `plugin/${source.plugin}`;
+	}
+}
+
+/** The key of `item`: a thing's `thing/<id>`, a party's its party key (no party key starts with `thing/`). */
+export function itemKey(item: Item): string {
+	return item.kind === "thing" ? `thing/${item.thing}` : partyKey(item.party);
+}
+
+/** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */
+export function managedByKey(by: ManagedBy): string {
+	switch (by.kind) {
+		case "people":
+			return "people";
+		case "workspace":
+			return `workspace/${by.workspace}`;
+		default:
+			return sourceKey(by);
+	}
+}

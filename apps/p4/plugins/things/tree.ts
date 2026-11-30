@@ -1,0 +1,437 @@
+// The tree as the store writes it, inside its transactions (data model F): things and their links, workspaces and
+// their lines, who is put in where, switches, a removal's first commit (`cut`) and a workspace's clear. Each write
+// says what it touched (`Touched`: the workspaces read again whole, the things whose facts are patched by key, D231)
+// and what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is kept here,
+// in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
+
+import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
+import type { Touched } from "./access.ts";
+import { type Cleanup, deleteTold } from "./cleanup.ts";
+import { type Item, itemKey, type Party, partyKey, type Source, sourceKey, THINGS_PLUGIN } from "./contract.ts";
+import { type GrantWrites, makerParty } from "./grants.ts";
+import type { KindInfo } from "./kind.ts";
+import { messages } from "./messages.ts";
+import { WORKSPACE_KIND } from "./rules.ts";
+import {
+	type Changes,
+	Grants,
+	Links,
+	Switches,
+	Things,
+	WorkspaceMembers,
+	Workspaces,
+	type WriteTables,
+} from "./tables.ts";
+import type { Without, WorkspaceMemberData } from "./workspace.ts";
+
+/** What the tree's writes read of the kinds: a registered kind, and the data of a workspace family member. */
+export type TreeKinds = {
+	/** Kind `kind` as registered; `invalid` for one no plugin registers. */
+	kind(kind: string): TableItem<KindInfo>;
+	/** The data of workspace family member `familyMember` (`undefined`: no plugin registers it now). */
+	workspaceMember(familyMember: string): WorkspaceMemberData | undefined;
+};
+
+/** What a thing is made as, once its `making` ran: its id, kind, family member and its version, and where. */
+export type Made = {
+	readonly thing: string;
+	readonly kind: string;
+	readonly familyMember: string;
+	readonly version: number;
+	readonly name: string;
+	readonly workspace: string;
+	readonly by: Source;
+	readonly without: Without | undefined;
+};
+
+/** The workspace ticks an agent maker gets (target §8): never Manage people or Manage ticks, which need an explicit grant. */
+const AGENT_MAKER_TICKS: ReadonlySet<string> = new Set(["link", "hide", "rename"]);
+
+/** The tree's writes of one store object. */
+export class TreeWrites {
+	readonly #t: WriteTables;
+	readonly #kinds: TreeKinds;
+	readonly #grants: GrantWrites;
+	readonly #cleanup: Cleanup;
+
+	constructor(t: WriteTables, kinds: TreeKinds, grants: GrantWrites, cleanup: Cleanup) {
+		this.#t = t;
+		this.#kinds = kinds;
+		this.#grants = grants;
+		this.#cleanup = cleanup;
+	}
+
+	/** Pi, the root workspace, unless it exists: its thing row (family member `things.pi`) and line, by the plugin. */
+	async ensurePi(tx: Tx): Promise<null> {
+		if ((await this.root(tx)) !== undefined) return null;
+		const by: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
+		const workspace = crypto.randomUUID();
+		this.#putWorkspace(
+			tx,
+			{ workspace, familyMember: "things.pi", version: 1, name: "Pi", by, view: "" },
+			undefined,
+			{
+				showsThings: true,
+				showsPeople: true,
+			},
+		);
+		return null;
+	}
+
+	/** Pi, the root workspace (none only before the store first opened). */
+	async root(tx: Tx): Promise<string | undefined> {
+		const roots = query(Workspaces).where((w) => eq(w.parent, ""));
+		return (await tx.page(this.#t.workspaces, roots, 1)).items[0]?.workspace;
+	}
+
+	/**
+	 * Thing `made` linked in its workspace: its row (link count 1, config `{}`), the link with the kind's default
+	 * grants but those `without` names, every tick fitting its maker (decision 90).
+	 */
+	async make(tx: Tx, touched: Touched, made: Made): Promise<null> {
+		const item = this.#kinds.kind(made.kind);
+		if (made.kind === WORKSPACE_KIND) throw invalid("args", "things: a workspace is made under its parent");
+		await this.mustBeWorkspace(tx, made.workspace);
+		this.#putThing(tx, made, 1);
+		tx.put(this.#t.links, { workspace: made.workspace, thing: made.thing, of: made.kind });
+		this.#grants.defaults(tx, {
+			workspace: made.workspace,
+			thing: made.thing,
+			item,
+			granted: item.value.defaultGrants,
+			without: made.without,
+		});
+		this.#grants.giveMaker(tx, { workspace: made.workspace, thing: made.thing, info: item.value, by: made.by });
+		touched.workspaces.add(made.workspace);
+		return null;
+	}
+
+	/**
+	 * Workspace `made` (of family member `made.familyMember`, data `data`) under its parent `made.workspace`, which
+	 * holds workspaces (not a leaf, its family member installed): its thing row and line (its path the parent's and
+	 * itself), its maker put in with every workspace tick that fits them (an agent maker: Link, Hide, Rename only), and
+	 * the family member's default grants written at itself (item 88) but those `without` names.
+	 */
+	async makeWorkspace(tx: Tx, touched: Touched, made: Made, data: WorkspaceMemberData): Promise<null> {
+		// Pi is the root, made once by the store's first start (target §8), never under a parent.
+		if (made.familyMember === "things.pi") throw invalid("args", "things: Pi is never made");
+		const item = this.#kinds.kind(WORKSPACE_KIND);
+		const above = await tx.get(this.#t.workspaces, { workspace: made.workspace });
+		if (above === undefined) throw invalid("args", `things: no workspace ${made.workspace}`);
+		const aboveMember = (await tx.get(this.#t.things, { thing: made.workspace }))?.familyMember;
+		const holds = aboveMember === undefined ? undefined : this.#kinds.workspaceMember(aboveMember);
+		// A leaf holds no workspaces; one whose family member no plugin registers now may be a leaf, so it holds none either.
+		if (holds === undefined || holds.leaf) {
+			throw invalid("args", `things: ${made.workspace} holds no workspaces`, {
+				message: messages.message("leafHoldsNoWorkspaces"),
+			});
+		}
+		const workspace = made.thing;
+		this.#putWorkspace(tx, { ...made, workspace, view: "" }, above, {
+			showsThings: data.showsThings ?? true,
+			showsPeople: data.showsPeople ?? true,
+		});
+		const maker = makerParty(made.by);
+		if (maker !== undefined) {
+			this.#member(tx, touched, workspace, maker, made.by);
+			const only = maker.kind === "agent" ? AGENT_MAKER_TICKS : undefined;
+			this.#grants.giveMaker(tx, { workspace, thing: workspace, info: item.value, by: made.by, only });
+		}
+		const granted = data.defaultGrants ?? {};
+		this.#grants.defaults(tx, { workspace, thing: workspace, item, granted, without: made.without });
+		touched.workspaces.add(workspace);
+		return null;
+	}
+
+	/**
+	 * Cuts workspace `workspace`'s line (not Pi's) and keeps its removal due (`Removing`): from this commit on its
+	 * subtree gives nothing; the rest is `clear`ed in the background. Answers its path text (`undefined`: no such line).
+	 */
+	async cut(tx: Tx, touched: Touched, workspace: string): Promise<string | undefined> {
+		const line = await tx.get(this.#t.workspaces, { workspace });
+		if (line === undefined) return undefined;
+		if (line.parent === "") throw invalid("args", "things: Pi is never removed");
+		tx.delete(this.#t.workspaces, { workspace });
+		tx.put(this.#t.removing, { workspace, pathText: line.pathText });
+		touched.workspaces.add(workspace);
+		return line.pathText;
+	}
+
+	/**
+	 * Clears workspace `workspace` (cut, or below a cut line): its own groups, its links (a thing linked nowhere else
+	 * goes, with its `deleted` hooks; one linked elsewhere counts one link less), every grant, switch and member written
+	 * there, the entries naming a leaf's agent elsewhere, its line and its thing (a source too: its cleanup); its `Gone`
+	 * row put (its kinds are told). Safe to repeat.
+	 */
+	async clear(tx: Tx, touched: Changes, workspace: string): Promise<void> {
+		const t = this.#t;
+		// Reads first: Chord refuses a `get` on a table after a `deleteWhere` on it in the same transaction.
+		const row = await tx.get(t.things, { thing: workspace });
+		const going = [];
+		const staying = [];
+		for await (const link of tx.rows(
+			t.links,
+			query(Links).where((l) => eq(l.workspace, workspace)),
+		)) {
+			if (await this.#linkedOnlyIn(tx, workspace, link.thing)) going.push(link.thing);
+			else staying.push(link.thing);
+		}
+		for (const thing of staying) await this.#countLinks(tx, touched, thing, -1);
+		// Its own groups; the cleanup's last step counts what is written here as gone.
+		await this.#cleanup.retireWorkspace(tx, touched, workspace);
+		for (const thing of going) await this.removeThing(tx, touched, thing);
+		tx.deleteWhere(t.links, (l) => eq(l.workspace, workspace));
+		tx.deleteWhere(t.grants, (g) => eq(g.workspace, workspace));
+		tx.deleteWhere(t.switches, (w) => eq(w.workspace, workspace));
+		tx.deleteWhere(t.workspaceMembers, (m) => eq(m.workspace, workspace));
+		const agent = partyKey({ kind: "agent", session: workspace });
+		// Its agent put in elsewhere goes too: who is present there changed.
+		await deleteTold(
+			tx,
+			t.workspaceMembers,
+			WorkspaceMembers,
+			(m) => eq(m.partyKey, agent),
+			touched.workspaces,
+			"workspace",
+		);
+		await deleteTold(tx, t.grants, Grants, (g) => eq(g.partyKey, agent), touched.workspaces, "workspace");
+		// What other workspaces wrote about it: switches on its agent elsewhere (index `by_item`).
+		await deleteTold(tx, t.switches, Switches, (w) => eq(w.itemKey, agent), touched.workspaces, "workspace");
+		tx.delete(t.workspaces, { workspace });
+		if (row !== undefined) await this.removeThing(tx, touched, workspace);
+		tx.put(t.gone, { workspace });
+		touched.workspaces.add(workspace);
+	}
+
+	/** The thing of `kind` that `by` made, if any (a plugin's one thing: index `by_maker`). */
+	async one(tx: Tx, kind: string, by: Source): Promise<string | undefined> {
+		const key = sourceKey(by);
+		const mine = query(Things).where((r) => and(eq(r.madeByKey, key), eq(r.kind, kind)));
+		return (await tx.page(this.#t.things, mine, 1)).items[0]?.thing;
+	}
+
+	/** `make`, unless `by` made a thing of `made.kind` meanwhile: answers the thing that stands. */
+	async makeOne(tx: Tx, touched: Touched, made: Made): Promise<string> {
+		const found = await this.one(tx, made.kind, made.by);
+		if (found !== undefined) return found;
+		await this.make(tx, touched, made);
+		return made.thing;
+	}
+
+	/**
+	 * Links `thing` into `workspace` with its kind's default grants (once; a kind of `workspaces: "one"` once at all),
+	 * but those `without` names (target §8). A workspace is placed by its parent, never linked.
+	 */
+	async link(
+		tx: Tx,
+		touched: Touched,
+		{ workspace, thing, without }: { workspace: string; thing: string; without?: Without },
+	): Promise<null> {
+		const row = await tx.get(this.#t.things, { thing });
+		if (row === undefined) throw invalid("args", `things: no thing ${thing}`);
+		if (row.kind === WORKSPACE_KIND)
+			throw invalid("args", "things: a workspace is placed by its parent, never linked");
+		const item = this.#kinds.kind(row.kind);
+		await this.mustBeWorkspace(tx, workspace);
+		if ((await tx.get(this.#t.links, { workspace, thing })) !== undefined) return null;
+		if (item.value.workspaces === "one" && row.linkCount > 0) {
+			throw invalid("args", `things: a ${row.kind} is linked in one workspace only`);
+		}
+		tx.put(this.#t.links, { workspace, thing, of: row.kind });
+		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultGrants, without });
+		await this.#countLinks(tx, touched, thing, 1);
+		touched.workspaces.add(workspace);
+		return null;
+	}
+
+	/** Unlinks `thing` and what `workspace` wrote for it (R15); with its last link the thing goes. */
+	async unlink(tx: Tx, touched: Changes, { workspace, thing }: { workspace: string; thing: string }): Promise<null> {
+		const link = await tx.get(this.#t.links, { workspace, thing });
+		if (link === undefined) return null;
+		const last = await this.#linkedOnlyIn(tx, workspace, thing);
+		tx.deleteWhere(this.#t.grants, (g) => and(eq(g.workspace, workspace), eq(g.thing, thing)));
+		tx.delete(this.#t.links, { workspace, thing });
+		touched.workspaces.add(workspace);
+		if (last) await this.removeThing(tx, touched, thing);
+		else await this.#countLinks(tx, touched, thing, -1);
+		return null;
+	}
+
+	/**
+	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks are pending
+	 * (`lifecycle.ts`), and run after the commit. A thing is a source (a share, a bot): what it wrote, the groups it
+	 * manages and the persons it made go with it, in this commit (the cleanup).
+	 */
+	async removeThing(tx: Tx, touched: Changes, thing: string): Promise<null> {
+		const t = this.#t;
+		const row = await tx.get(t.things, { thing });
+		if (row === undefined) return null;
+		const item = itemKey({ kind: "thing", thing });
+		await deleteTold(tx, t.links, Links, (l) => eq(l.thing, thing), touched.workspaces, "workspace");
+		await deleteTold(tx, t.grants, Grants, (g) => eq(g.thing, thing), touched.workspaces, "workspace");
+		await deleteTold(tx, t.switches, Switches, (w) => eq(w.itemKey, item), touched.workspaces, "workspace");
+		touched.retiring.things.add(thing);
+		await this.#cleanup.deleteEverythingFrom(tx, touched, sourceKey({ kind: "thing", thing }));
+		tx.delete(t.things, { thing });
+		const retired = { thing, kind: row.kind, familyMember: row.familyMember };
+		tx.put(t.pending, retired);
+		touched.retired.push(retired);
+		return null;
+	}
+
+	/** Renames `thing` (a fact patched by key, D231; a workspace's name is in its line's entries: read again). */
+	async rename(tx: Tx, touched: Touched, thing: string, name: string): Promise<null> {
+		if ((await tx.get(this.#t.things, { thing })) === undefined) throw invalid("args", `things: no thing ${thing}`);
+		tx.update(this.#t.things, { thing }, { name });
+		touched.facts.add(thing);
+		if ((await tx.get(this.#t.workspaces, { workspace: thing })) !== undefined) touched.workspaces.add(thing);
+		return null;
+	}
+
+	/** Sets the view `thing` opens with (`""`: its kind's or family member's first); no access fact. */
+	async setView(tx: Tx, thing: string, view: string): Promise<null> {
+		if ((await tx.get(this.#t.things, { thing })) === undefined) throw invalid("args", `things: no thing ${thing}`);
+		tx.update(this.#t.things, { thing }, { view });
+		return null;
+	}
+
+	/** Sets or removes (`shown` left out) the switch for `item` in `workspace`. */
+	async setSwitch(
+		tx: Tx,
+		touched: Touched,
+		{ workspace, item, shown }: { workspace: string; item: Item; shown?: boolean },
+	): Promise<null> {
+		await this.mustBeWorkspace(tx, workspace);
+		if (shown === undefined) tx.delete(this.#t.switches, { workspace, itemKey: itemKey(item) });
+		else tx.put(this.#t.switches, { workspace, itemKey: itemKey(item), item, shown });
+		touched.workspaces.add(workspace);
+		return null;
+	}
+
+	/** Sets a workspace's defaults for things and people from above. */
+	async setDefaults(
+		tx: Tx,
+		touched: Touched,
+		{ workspace, showsThings, showsPeople }: { workspace: string; showsThings?: boolean; showsPeople?: boolean },
+	): Promise<null> {
+		await this.mustBeWorkspace(tx, workspace);
+		tx.update(
+			this.#t.workspaces,
+			{ workspace },
+			{
+				...(showsThings === undefined ? {} : { showsThings }),
+				...(showsPeople === undefined ? {} : { showsPeople }),
+			},
+		);
+		touched.workspaces.add(workspace);
+		return null;
+	}
+
+	/** Puts a person, a group or a session's agent into a workspace. */
+	async putParty(
+		tx: Tx,
+		touched: Touched,
+		{ workspace, party, source }: { workspace: string; party: Party; source: Source },
+	): Promise<null> {
+		if (party.kind === "everyone" || party.kind === "agents") {
+			throw invalid("args", `things: ${party.kind} is no party one puts in`);
+		}
+		await this.mustBeWorkspace(tx, workspace);
+		this.#member(tx, touched, workspace, party, source);
+		return null;
+	}
+
+	/** Takes `party`, put into `workspace`, out of it. */
+	removeParty(tx: Tx, touched: Touched, { workspace, party }: { workspace: string; party: Party }): null {
+		tx.delete(this.#t.workspaceMembers, { workspace, partyKey: partyKey(party) });
+		touched.workspaces.add(workspace);
+		return null;
+	}
+
+	/** Throws (`invalid`) unless `workspace` exists, as `tx` sees it. */
+	async mustBeWorkspace(tx: Tx, workspace: string): Promise<void> {
+		if ((await tx.get(this.#t.workspaces, { workspace })) === undefined) {
+			throw invalid("args", `things: no workspace ${workspace}`);
+		}
+	}
+
+	/** Whether `thing` is linked nowhere but in `workspace` (index `by_thing`, two rows): with that link it goes. */
+	async #linkedOnlyIn(tx: Tx, workspace: string, thing: string): Promise<boolean> {
+		const links = await tx.page(
+			this.#t.links,
+			query(Links).where((l) => eq(l.thing, thing)),
+			2,
+		);
+		return links.items.every((other) => other.workspace === workspace);
+	}
+
+	/** Adds `delta` to `thing`'s link count, a fact patched by key (D231). */
+	async #countLinks(tx: Tx, touched: Touched, thing: string, delta: 1 | -1): Promise<void> {
+		const row = (await tx.get(this.#t.things, { thing }))!;
+		tx.update(this.#t.things, { thing }, { linkCount: row.linkCount + delta });
+		touched.facts.add(thing);
+	}
+
+	/** Puts a new thing's row: link count `links`, config `{}` (a family member's comes with ERNDL-1245). */
+	#putThing(
+		tx: Tx,
+		{
+			thing,
+			kind,
+			familyMember,
+			version,
+			name,
+			by,
+		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "name" | "by">,
+		links: number,
+	): void {
+		tx.put(this.#t.things, {
+			thing,
+			kind,
+			familyMember,
+			version,
+			config: {},
+			name,
+			view: "",
+			madeBy: by,
+			madeByKey: sourceKey(by),
+			madeAt: Date.now(),
+			linkCount: links,
+		});
+	}
+
+	/** Puts a new workspace's thing row and line under `parent` (`undefined`: the root), its path the parent's and itself. */
+	#putWorkspace(
+		tx: Tx,
+		made: { workspace: string; familyMember: string; version: number; name: string; by: Source; view: string },
+		parent: { readonly workspace: string; readonly path: readonly string[] } | undefined,
+		shows: { readonly showsThings: boolean; readonly showsPeople: boolean },
+	): void {
+		this.#putThing(tx, { ...made, thing: made.workspace, kind: WORKSPACE_KIND }, 0);
+		const path = [...(parent?.path ?? []), made.workspace];
+		tx.put(this.#t.workspaces, {
+			workspace: made.workspace,
+			parent: parent?.workspace ?? "",
+			...shows,
+			path,
+			pathText: pathTextOf(path),
+		});
+	}
+
+	/** Puts `party` into `workspace` (`source` did it). */
+	#member(tx: Tx, touched: Touched, workspace: string, party: Party, source: Source): void {
+		touched.workspaces.add(workspace);
+		tx.put(this.#t.workspaceMembers, {
+			workspace,
+			partyKey: partyKey(party),
+			party,
+			source,
+			sourceKey: sourceKey(source),
+		});
+	}
+}
+
+/** A path as text: each id followed by `/`, so a subtree's texts start with its root's (no id holds a `/`). */
+function pathTextOf(path: readonly string[]): string {
+	return path.map((id) => `${id}/`).join("");
+}
