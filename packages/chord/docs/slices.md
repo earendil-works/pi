@@ -186,6 +186,12 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
+- **Lists over an ordered source and `bool` index columns** (built 2026-11-30, ERNDL-1317, D231, D232): the ordered
+  member kind (`contracts/ordered.ts`), `self.ordered` (`host/ordered-source.ts`), a reference's ordered member
+  (`host/ordered-member.ts`), lists over it (`host/ordered-window.ts`, `host/ordered-list.ts`), `sortedSplices`
+  (`host/sorted-splices.ts`), the splice ops shared with the SQL list (`host/list-ops.ts`), the reader generalized
+  (`host/query-reader.ts`), `bool` index columns (`store/table.ts`, `columns.ts`); example 87;
+  `test/bench/ordered-list.ts`.
 
 ## The slices
 
@@ -296,6 +302,8 @@ pattern, no code. Decided cuts are noted where they apply.
 | 3 | why a link closed (`chord.links.closed { reason }`), a heartbeat close reported (`link_closed`); a stall leaves no holder live and old | 15 |
 | 11 | a reference's named queries made on first use | 15 |
 | 11 | a facade: a reference's `queries` member re-exposed (a subset with the owner's schemas, read as the owner's declaration, one read with its direct readers, moves across the owner's and the facade's restarts) | facade (ERNDL-1290) |
+| 5, 11 | ordered members (`ordered(Row, { key, order, direction })`, local only, a fingerprint node of their own), `self.ordered` (attached while a list reads it, shared by the screens of one provider object, failures reported once and attached again after follow-over's backoff), lists over a reference's ordered member (a window through one end, ascending top-level splices clipped to it and their rows of a key sending their own diff, anything else whole, `more` at its call, `moreAfter` exact, the kept end across both objects' restarts), `sortedSplices`; a facade re-exposing one and a list over the own source refused | ERNDL-1317 |
+| 10 | `bool` index columns (tables, column sets, `evolveTable`'s `index`) | ERNDL-1317 |
 | 6 | admission with a typed value (`admission`, `admit`, the watch table, staging's rehearsal, no jobs in an admitted object) | 14 |
 | 6 | `deny(reason, message?)`: a message as data for the person in the denial's `details.message` | 15 |
 | 3 | a route's admission (`RouteOptions.admit`, one decision per principal and address, the fence after a denial, `createWorkers`' `admit`) | 14 |
@@ -538,13 +546,17 @@ Left by the first part itself:
   that is no named query (a state member, a method) is found at activation, when the reference is bound: the
   recorded reference does not carry its contract's member kinds. The case: a wrong member name in a reload that
   should keep the old code.
-- **`evolve` and `accepts` edits for named queries**: the first released contract with a `queries` member that
-  changes. A `queries` member is carried over unchanged by `evolve` today. With them, a facade's re-exposed member
+- **`evolve` and `accepts` edits for named queries and ordered members** ([ERNDL-1318 Chord: evolve and accepts
+  edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318); ordered members since
+  ERNDL-1317, D232 6b): the first released contract with a `queries` or ordered member that changes. Both are carried
+  over unchanged by `evolve` today; nothing depends on the edits (p4's ordered sources change in place until its first
+  deploy). For an ordered member, an older consumer's list would read rows mapped to its version, in its order. With them, a facade's re-exposed member
   (ERNDL-1290) resolves only the names its current contract lists: an older consumer's names would have to be checked
   there (`Attempt.queryMember`), and its member check compare the source's schemas at the consumer's version.
 - **A partner's row type in `map`** is `{ [column: string]: unknown }`: typed from the joined set when a second
   user asks.
-- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the start, a live `moreAfter`,
+- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the start, a live `moreAfter`
+  (settled for lists over an ordered source since ERNDL-1317: exact there; still the SQL list's),
   sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left join,
   aggregates, `matches`.
 

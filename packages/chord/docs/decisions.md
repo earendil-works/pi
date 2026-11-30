@@ -4526,3 +4526,38 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
   when something follows it, and then reads only while something does. Admission readers run for their decision's
   life (a decision always runs).
+
+## Lists over an ordered source (ERNDL-1317, 2026-11-30; the main session's D231 and D232 for the owner)
+
+- **The problem:** p4's lists (things here or above, the management listing, children, roots, people) come from the
+  things layer's access index, in memory. Chord's lists paged only named SQL queries. Paging SQL over the index's
+  visible ids restarts every window at each change of the visible set (x-lists' bench, `/tmp/rework/lists-q1`: a
+  screen with 150 loaded rows back to 50 after one grant, 30 SQL restarts for 30 screens); a second implementation of
+  lists in the index would copy every rule of design §11. Rejected both (D231; owner: "a and b would mean we query
+  sql again and the in memory shit is for nothing").
+- **An own member kind (D232 1):** `ordered(Row, { key, order, direction })`, local only, as `queries`; its
+  implementation is `self.ordered(attach)`, a reference's member a handle only `self.list` reads. Rejected: a
+  followed state member with order metadata, which would have reused 1242's reference members, but those pass frames
+  on at delivery, where a list changing its value can deliver a derive twice in one batch; a list takes a source's
+  change in the commit's adopt phase.
+- **The ops (D232 2):** the provider tells changes as Chord ops on the whole array; top-level splices in ascending
+  order are the cheap path, any other op takes the window's rows whole from the new value (correct, O(window)).
+  `sortedSplices` makes those ops for a provider that recomputes whole and puts equal rows back as the old objects in
+  the handed-over new array. Rejected: provider in-row ops as the cheap path (an index across a sequence of ops needs
+  the arrays between them), and returning a copy of the array (a second O(n) array per change).
+- **The order (D232 3):** as a query's: the declared fields, then the key fields not among them (total), one
+  direction; strings by UTF-16 code unit, `false` before `true`; `compare` on the declaration for providers.
+- **Failures (D232 4):** a failed call fails the lists with their last rows until the next value; an attachment that
+  fails is reported `follow_failed` once per episode and attached again after follow-over's backoff (no new numbers);
+  the object stays live. Rejected: failing the provider `transient`, as a plain `self.follow`.
+- **Restarts (D232 5):** a provider's successor attaches when the lists move to it after it went live; no
+  object-level pre-attach as followed members have. The lists keep their rows meanwhile; a `more` asked then is the
+  successor's.
+- **Limits (D232 6):** a facade re-exposing an ordered member and a list over the object's own source are refused at
+  declaration; `evolve` and `accepts` edits for ordered members are deferred with the `queries` members' (ERNDL-1318;
+  nothing depends on them: p4's sources change in place until its first deploy).
+- **`bool` index columns (D231, D232 7):** table and column-set indexes take non-`opt` `bool()` columns; keys and
+  `orderBy` stay `str()`/`int()`.
+- **The reader generalized:** `query-reader.ts`'s `Reader` reads a `Given<T>` (a named query with its arguments, or an
+  ordered member), so both kinds of list share one lifecycle; `list-ops.ts` holds the splice ops both lists send;
+  `ListRequests`' `ReadKey` and the object's kept end are tagged by the read's kind.
