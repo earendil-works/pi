@@ -46,7 +46,7 @@ describe("threadedImages", () => {
 		});
 		const first = (await prepare(images))!.data;
 		// A function does not clone: posting this request throws.
-		const unclonable = { ...DEFAULT_IMAGE_LIMITS, then: () => {} } as unknown as typeof DEFAULT_IMAGE_LIMITS;
+		const unclonable = { ...DEFAULT_IMAGE_LIMITS, unclonable: () => {} } as unknown as typeof DEFAULT_IMAGE_LIMITS;
 		await expect(images.prepare(new Uint8Array(1), "image/png", unclonable)).rejects.toThrow();
 		// Had the request stayed pending, the thread would never go idle and the next image would reuse it.
 		await new Promise((resolve) => setTimeout(resolve, 200));
