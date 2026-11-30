@@ -1,4 +1,4 @@
-# Writing p4 plugins and apps: the target API (v3.4)
+# Writing p4 plugins and apps: the target API (v3.5)
 
 For plugin and app authors: the API p4 is built to. Everything here is to be built or changed; section 27 gives the
 order, section 26 maps main's names to the new ones. **OPEN** marks a point still to decide, with whom. Code mode
@@ -15,7 +15,10 @@ review round 2), Mario's 170 (approving the main session's recommendations), and
 its Chord contract, one version, `contract.ts`, built-in kinds through `/v1`, third-party kinds pinned, make naming),
 the main session's 173 (member and tick names unique: the Workspace methods `linkThing`, `unlinkThing`, `hideThing`,
 `renameThing`, `makeThing`, `requestThing`, polls' `castVote`) and Mario's 174 (a base change answers "restart needed";
-nothing is rebuilt live). Numbers appear below only where a builder needs to look one up.
+nothing is rebuilt live), and for v3.5 175, Mario's with the designer's taken for him (the UI item: Super Admin as
+home and Pi's view, no launcher, the nested pane grid, each view's piece of the address through its host, the view
+order with named steps, an app view declared as data, the things layer's reads and writes the UI needs). Numbers
+appear below only where a builder needs to look one up.
 
 Contents:
 1. The model in one page
@@ -1380,9 +1383,9 @@ Server code asks only the few questions it has (family members, nearest, the one
   or coming down there: `{ thing, kind, familyMember, name, from, hidden, available, letIn: false, fixed }`, `from`
   under the hidden-names rule. Every management row also carries `onlyHere`: for Link holders, whether this is the
   thing's only link (so the page says Delete, not Remove from here), followed live; it says only that the thing is
-  linked elsewhere, never where. It is its own read (`useManagedThings`); `useThings` never carries bare rows. Manage ticks holders
-  are admitted to such a thing's `WhoMay { workspace, thing }` (its Who may table, opened from the row) and nothing
-  else: no reference, Settings or private state. `Workspace.setTick` stays the only write.
+  linked elsewhere, never where. It is its own read (`useManagedThings`); `useThings` never carries bare rows. Manage
+  ticks holders are admitted to such a thing's `WhoMay { workspace, thing }` (its Who may table, opened from the row)
+  and nothing else: no reference, Settings or private state. `Workspace.setTick` stays the only write.
 - **Linkable:** let in on the thing where it is linked now, Link there (not hidden on the way), Link here. Bare rows
   never feed the link picker. `AddThing` offers linkable things with Link alone, without Make.
 - **Nearest** answers `{ kind: "found", thing, from: Origin, ref } | { kind: "unavailable" } | { kind: "none" }`,
@@ -1643,9 +1646,9 @@ type ToolCard = {
 
 The complete list. Each is a Chord registry on its host, and a facet contributes **one value per registry**: an array
 when one facet brings several entries. The helpers (`thingServer`, `thingPage`, `thingHarness`, `toolCard`,
-`workspaceView`, `homeView`, `personView`, `groupView`, `preferenceView`) may be called several times in a facet; each collects its
-calls into the facet's one contribution. **New** marks a registry this rework adds; the last column says what happens
-to main's.
+`workspaceView`, `homeView`, `personView`, `groupView`, `preferenceView`) may be called several times in a facet; each
+collects its calls into the facet's one contribution. **New** marks a registry this rework adds; the last column says
+what happens to main's.
 
 | Host | Registry or helper | What a plugin contributes | From main |
 |---|---|---|---|
@@ -1723,11 +1726,11 @@ Pi
   `sessions.session`'s). A workspace whose family member the registry doesn't list doesn't appear in the app, and its
   own address opens its own view (a plain workspace made inside Coding opens in Settings).
 - **The app's main area shows the entry's `Pane`** for the opened workspace, never a view picked by the order: Deploy
-  fix set to open with Settings still opens as the session pane here. The `Pane` gets the piece after `open` and
-  reports changes through `onPiece`, which the app maps onto `route.go(open, piece)` or `route.replace(open, piece)`;
-  a `Pane` with segments of its own builds its typed route with `useHostedRoute`. The session pane is the app's header
-  above `<HostedView target={{ kind: "workspace", workspace: session }} view="transcript.session" piece={piece} onPiece={onPiece} />`,
-  so the session view keeps its own grid of the person's panes.
+  fix set to open with Settings still opens as the session pane here. The `Pane` gets the piece after `open` and reports
+  changes through `onPiece`, which the app maps onto `route.go(open, piece)` or `route.replace(open, piece)`; a `Pane`
+  with segments of its own builds its typed route with `useHostedRoute`. The session pane is the app's header above
+  `<HostedView target={{ kind: "workspace", workspace: session }} view="transcript.session" piece={piece}
+  onPiece={onPiece} />`, so the session view keeps its own grid of the person's panes.
 - **An app link names the app's own workspace,** the same for every reader: Deploy fix's invite link `/w/<deploy-fix>`
   is replaced in place with `/w/<coding>/<deploy-fix>?view=coding.app`, which opens for Anna with `workspace` Coding
   and for a guest of Deploy fix with `workspace` Deploy fix (section 21). In a Super Admin tab the app runs as it is,
@@ -1858,9 +1861,9 @@ const opened = (row: SessionRow, answer: number) =>
 ### The view
 
 `CodingView` (`FamilyMemberViewProps`: `{ workspace, route }`; `route.value` is `open`, a workspace id or none) draws
-the rail beside what `open` names: its registry entry's `Pane`, or the app's start. A rail click is `route.go(id)`
-(a history entry), so Back steps through the sessions clicked inside the app, in a tab as full page. It lists the projects with
-`useChildren(workspace, { familyMembers: [Project.name] })` and keeps the arrangement in local state until the
+the rail beside what `open` names: its registry entry's `Pane`, or the app's start. A rail click is `route.go(id)` (a
+history entry), so Back steps through the sessions clicked inside the app, in a tab as full page. It lists the projects
+with `useChildren(workspace, { familyMembers: [Project.name] })` and keeps the arrangement in local state until the
 `coding.sidebar` preference (step 5).
 
 ```tsx
@@ -2278,8 +2281,10 @@ per delete. The kinds' own gone tables (notes, checklist, canvas) go.
 
 **A kind's next version.** A kind has one version, its Chord contract's. Its next version is written with
 `Prev.evolve((e) => edits, data?)`, which returns the next kind: the edits are Chord's `evolve` edits on `Prev.contract`
-(member edits, and tick edits: `addTick(name, { label, gives })`, `removeTick(name)`, `renameTick(from, to)`,
-`changeTick(name, { label?, gives? })`, `splitTick(from, { to1: { label?, gives? }, ... })`, each the last word on its
+(member edits, and tick edits: `addTick(name, { label, gives? })`, `removeTick(name)`, `renameTick(from, to)`,
+`changeTick(name, { label })` or `changeTick(name, { gives, label? })`,
+`splitTick(from, { to1: { label?, gives? }, ... })` (a kind's ticks carry a label; Chord's own `addTick` takes it
+optional and refuses an empty `changeTick`), each the last word on its
 tick in that version), and `data` is the things layer's own data that changes with it (`for` of a new or renamed tick,
 `defaultGrants`, ...). The new kind's `contract` is `evolve(Prev.contract, edits)`; its plugin registers the newest kind
 with `thingServer`.
@@ -2487,6 +2492,8 @@ What is still to decide, with whom, and the problem each decision solves.
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide, Link and Manage ticks holders, Who may for Manage ticks holders |
 | `Views` registered per kind | family-wide workspace views (`workspaceView`) and each family member's; a View menu, the last choice remembered per person and workspace |
+| the launcher, the navigator, `/` opening the first topmost workspace | home (`/`) is Super Admin over the person's topmost workspaces: the tree and a nested pane grid; Start in only on a page load at `/` |
+| `app: true` on a view entry; `FamilyMemberViewProps { workspace, open? }`; `rest`; a view calling `navigate` | `app: "<viewId>"` on the family member's declaration, `info.app`, an app's `shows` registry; `{ workspace, route }`, `open` the first segment of an app's piece; each view's piece through its host (`ViewRoute`, `HostedView`); `navigate` for the base and hosts only |
 | groups a workspace manages, used anywhere | put in and given ticks only inside that workspace's subtree; its Manage people holders change the members |
 | coding tools seeded in Pi | seeded in the coding workspace |
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
@@ -2494,7 +2501,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, grant rows read through `tickMapping` |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input` (and `resolved`), the hooks `making` (before the commit) and `made`, `makeThing`, the page part `Make` (`MakeProps`) |
-| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing`, `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` (method names differ from tick names) |
+| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names) |
 | no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |
 
 ---
@@ -2523,7 +2530,8 @@ What is still to decide, with whom, and the problem each decision solves.
 2. **The plugins** onto the new API: notes, checklist, canvas, prompt, providers (the login family), environments (the
    machine family), files, terminals, sessions, harness, subagents, transcript, tools, backup, layout, chrome, sign-in,
    people pages.
-3. **Super Admin:** the launcher and the admin view (a family-wide workspace view).
+3. **Super Admin:** home and the admin view (a family-wide workspace view, `nests: false`) with its tree and nested pane
+   grid, the routes and the View menu (section 21); no launcher.
 4. **The coding app:** the `coding.coding` and `coding.project` family members, the flat settings screens,
    `SessionRows`, the rail with fixed arrangement defaults, tool cards.
 5. **The inbox** (requests with `thing_request`, approval gates for specific tool calls), **the vault** (the `file`
