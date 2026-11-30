@@ -106,7 +106,6 @@ describe("one instance per burst", () => {
 			import { readFileSync } from "node:fs";
 			import { compileImages } from "@earendil-works/pi-images";
 			import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
-import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 			const wasm = readFileSync(${JSON.stringify(createRequire(import.meta.url).resolve("@earendil-works/pi-images/pi-images.wasm"))});
 			const images = createPiImages(compileImages(wasm), { idleMs: 3_600_000 });
 			const gif = Uint8Array.from(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));

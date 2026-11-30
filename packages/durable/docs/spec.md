@@ -4729,29 +4729,28 @@ one policy (`src/images/encode.ts`): they decode every image, return it as it
 is when it is upright, inline, of the type it is declared as (read from its
 bytes, so an animated PNG or a JPEG-LS file is never returned as it is: an
 animated PNG reaches the model as a static PNG of its first frame, without a
-note; JPEG-LS neither decoder reads), and within the limits, and otherwise re-encode
-it at the largest size within the limits as PNG or JPEG at qualities 80, 70,
-55, 40 (JPEG first for JPEG sources), then 3/4 smaller at a time down to 1x1,
-until the base64 fits. `@earendil-works/pi-durable/images` provides
-`createPhotonImages(wasm)`, on Photon's WebAssembly, given its module or bytes:
-it decodes whole and resizes with Lanczos3, and its memory never shrinks.
-`/images/pi-images` provides `createPiImages(module)`, on
+note; JPEG-LS neither decoder reads), and within the limits, and otherwise
+re-encode it at the largest size within the limits as PNG or JPEG at qualities
+80, 70, 55, 40 (JPEG first for JPEG sources), then 3/4 smaller at a time down
+to 1x1, until the base64 fits. `@earendil-works/pi-durable/images` provides
+`createPhotonImages(wasm)`, on Photon's WebAssembly, given its module or
+bytes: it decodes whole and resizes with Lanczos3, and its memory never
+shrinks. `/images/pi-images` provides `createPiImages(module)`, on
 `@earendil-works/pi-images`, given its compiled module or a promise of it: it
 reads the format from the bytes, streams PNG rows and decodes JPEG at a
 reduced size into an area filter, turns the image upright as it writes it, and
 keeps one library instance per burst of images, dropped `idleMs` after the
 last (default 1 s, an unreferenced timer; in a worker thread, as long as the
-thread lives, whose idle exit is the one clock); a trap of the instance (its 512 MiB memory ceiling, a panic)
-answers `undefined`, any other error rejects, and either loses only that
-instance.
-Each has a `/node` entry, which reads the wasm from the installed package and
-prepares images in a worker thread that exits after 30 s without images
-(`{ worker: false }` prepares them on the calling thread), and a `/cloudflare`
-entry, which imports the wasm as a Workers module and prepares on the calling
-thread (pi-images with `idleMs: 0`: no timer that only frees memory stays
-armed). None is loaded unless imported. A conversation whose model
-does not take images still gets the image; pi-ai replaces it with a placeholder
-in requests, and the diagnostic says so.
+thread lives, whose idle exit is the one clock); a trap of the instance (its
+512 MiB memory ceiling, a panic) answers `undefined`, any other error rejects,
+and either loses only that instance. Each has a `/node` entry, which reads the
+wasm from the installed package and prepares images in a worker thread that
+exits after 30 s without images (`{ worker: false }` prepares them on the
+calling thread), and a `/cloudflare` entry, which imports the wasm as a
+Workers module and prepares on the calling thread (pi-images with `idleMs: 0`:
+no timer that only frees memory stays armed). None is loaded unless imported.
+A conversation whose model does not take images still gets the image; pi-ai
+replaces it with a placeholder in requests, and the diagnostic says so.
 
 Images reach the model in two other ways, which `/images/fit` fits with any
 processor before they are stored, so the transcript, and with it the provider's

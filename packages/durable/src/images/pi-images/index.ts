@@ -3,7 +3,7 @@
 // 12-megapixel photo fits into 2000x2000 with an 18 MiB peak; its memory goes with the instance, which is kept for a
 // burst of images and dropped after it.
 import type { ImageProcessor } from "../../tools/image-processor.ts";
-import { PiImages } from "./processor.ts";
+import { DEFAULT_IDLE_MS, PiImages } from "./processor.ts";
 
 /** How `createPiImages` keeps its instance. */
 export type PiImagesOptions = {
@@ -37,5 +37,5 @@ export function createPiImages(
 	module: WebAssembly.Module | Promise<WebAssembly.Module>,
 	options: PiImagesOptions = {},
 ): ImageProcessor {
-	return new PiImages(module, { kind: "idle", ms: options.idleMs ?? 1000 });
+	return new PiImages(module, { kind: "idle", ms: options.idleMs ?? DEFAULT_IDLE_MS });
 }

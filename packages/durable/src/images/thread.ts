@@ -84,7 +84,6 @@ class ImageThread {
 		} catch (error) {
 			throw new WorkerUnavailable("The image worker cannot start", { cause: error });
 		}
-		this.#worker.unref();
 		this.#worker.on("message", (reply: PrepareReply) => {
 			this.#started = true;
 			const request = this.#pending.get(reply.id);

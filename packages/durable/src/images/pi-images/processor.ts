@@ -13,6 +13,9 @@ import { exifOrientation } from "../exif.ts";
  */
 export type InstanceLifetime = { readonly kind: "idle"; readonly ms: number } | { readonly kind: "thread" };
 
+/** How long an idle lifetime keeps the instance after the last image unless told otherwise: a burst's gaps. */
+export const DEFAULT_IDLE_MS = 1000;
+
 /** The pi-images processor: one job (instance) per burst of images, as `createPiImages` describes. */
 export class PiImages implements ImageProcessor {
 	readonly #module: WebAssembly.Module | Promise<WebAssembly.Module>;

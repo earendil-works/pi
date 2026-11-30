@@ -89,7 +89,7 @@ function transposed(
 	return { pixels, width: height, height: width };
 }
 
-/** The upright image resized from the original with Lanczos3: to the fitted size, then to each size the loop asks for. */
+/** The upright image, resized from the original with Lanczos3 to the fitted size, then to each smaller one asked. */
 class PhotonEncoder implements ImageEncoder {
 	readonly #image: PhotonImage;
 	/** The resized copy, when the size differs from the original's. */
