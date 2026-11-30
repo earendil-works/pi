@@ -49,10 +49,8 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 			const members = self.list("members", [[store.groupMembersNamed.ofGroup, { group }]], { first: PAGE });
 			return {
 				info: constant(info),
-				members: self.derive([members.value], ([{ rows, moreAfter }]) => ({
-					rows: rows.map(({ person, name, source }) => ({ person, name, source })),
-					moreAfter,
-				})),
+				// The rows as the query maps them: an unchanged member keeps its object, so a change costs what changed.
+				members: members.value,
 				more: (ctx) => members.more(ctx),
 				addMember: async ({ person }, ctx) => {
 					await store.addToGroup({ group, person, source: by, caller }, ctx);

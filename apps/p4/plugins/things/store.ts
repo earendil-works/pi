@@ -355,8 +355,8 @@ function offered(
 /**
  * Linking's check (target §8, §14 "Linkable"), asked in the write's operation: `thing` linked in a workspace above
  * `workspace` (its path) where `caller` has Link and is let in on the thing, and available in `workspace` (not hidden
- * on its way down); `Workspace.linkThing` is given only with Link here. Refused with `mayNotLink`. The thing's links are
- * read whole, page after page (index `by_thing`).
+ * on its way down); `Workspace.linkThing` is given only with Link here. Refused with `mayNotLink`. Only the workspaces
+ * above are asked, one keyed read of the link each (the line's depth), never the thing's other links.
  */
 function linkCheck(
 	q: ReturnType<typeof namedQueries>,
@@ -368,9 +368,8 @@ function linkCheck(
 		allowed: async (asks) => {
 			const [line] = await readAll(q.workspaces.one, { workspace }, ctx);
 			if (line === undefined || !(await asks.available(workspace, thing, ctx))) return false;
-			const above = new Set(line.path.slice(0, -1));
-			for (const { workspace: at } of await readAll(q.links.where, { thing }, ctx)) {
-				if (!above.has(at)) continue;
+			for (const at of line.path.slice(0, -1)) {
+				if ((await readAll(q.links.one, { workspace: at, thing }, ctx)).length === 0) continue;
 				const there = await asks.answer(at, at, caller, ctx);
 				if (there?.ticks.includes("link") === true && (await asks.answer(at, thing, caller, ctx)) !== undefined)
 					return true;
@@ -596,8 +595,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		groupMembersNamed: self.queries(
 			t.groupMembers,
 			{
-				// The joined set is `PersonColumns`: its `name` is a string.
-				map: ({ group, person, source }, partner) => ({ group, person, name: partner.name as string, source }),
+				// What `Group.members` shows, as is (the joined set is `PersonColumns`: its `name` is a string).
+				map: ({ person, source }, partner) => ({ person, name: partner.name as string, source }),
 			},
 			{
 				// The key's prefix, in its order (person, then source); each joined with its person by key.

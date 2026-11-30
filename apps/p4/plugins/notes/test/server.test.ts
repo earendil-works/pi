@@ -286,6 +286,24 @@ describe("a notebook's notes", () => {
 		});
 	});
 
+	it("a note added builds that note only: every other loaded note keeps its object, named once (cost audit)", async () => {
+		const ann = await n.person("Ann");
+		const notebook = await n.thingIn(n.pi);
+		await fill(ann, notebook, 120);
+		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
+			while (notes.list!.value.moreAfter) await notes.more!(ctx);
+			const before = new Map(notes.list!.value.rows.map((note) => [note.id, note]));
+			assert.equal(before.size, 120);
+			await notes.add!({ text: "new" }, ctx);
+			await until(notes.list!, (list) => list.rows[0]?.text === "new", within("the new note", ctx));
+			const rebuilt = notes.list!.value.rows.filter((note) => before.get(note.id) !== note);
+			assert.deepEqual(
+				rebuilt.map(({ text }) => text),
+				["new"],
+			);
+		});
+	});
+
 	it("refuses a note of another notebook, one that is gone, and texts outside the schema", async () => {
 		const ann = await n.person("Ann");
 		const [notebook, other] = [await n.thingIn(n.pi), await n.thingIn(n.pi)];

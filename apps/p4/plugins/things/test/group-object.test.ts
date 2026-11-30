@@ -250,6 +250,31 @@ describe("who changes a group's members", () => {
 	});
 });
 
+describe("a group's members", () => {
+	it("a member added builds that member's row only: every other loaded row keeps its object (cost audit)", async () => {
+		const owner = await store.machineOwner({}, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		for (let i = 0; i < 120; i++) {
+			const id = await store.createPerson({ name: `p${i}`, madeBy: BY }, context);
+			await store.addToGroup({ group: kids, person: id, source: BY }, context);
+		}
+		const late = await store.createPerson({ name: "late", madeBy: BY }, context);
+		await holding({ kind: "person", id: owner.person, name: owner.name }, kids, async (ref, ctx) => {
+			await until(ref.members, (list) => list.rows.length > 0, within("the first page", ctx));
+			while (ref.members.value.moreAfter) await ref.more(ctx);
+			const before = new Map(ref.members.value.rows.map((row) => [row.person, row]));
+			assert.equal(before.size, 120);
+			await store.addToGroup({ group: kids, person: late, source: BY }, context);
+			await until(ref.members, (list) => list.rows.length === 121, within("the member added", ctx));
+			const rebuilt = ref.members.value.rows.filter((row) => before.get(row.person) !== row);
+			assert.deepEqual(
+				rebuilt.map(({ name }) => name),
+				["late"],
+			);
+		});
+	});
+});
+
 describe("a group view", () => {
 	it("goes with its last holder: none left attached, its answers collected", async () => {
 		const family = await plain(pi, "Family");

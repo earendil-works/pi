@@ -405,7 +405,7 @@ members do; the things layer decides who gets them.
 
 ```ts
 // notes/server.ts
-import { type Ctx, defineFacet, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
+import { type Ctx, defineFacet, mapShared, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
 import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { type Note, NotesKind } from "./contract.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
@@ -444,13 +444,23 @@ type NotesList = { value: Watchable<{ rows: Note[]; moreAfter: boolean }>; more:
 
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
- * followed only while the caller watches `list`.
+ * followed only while the caller watches `list`. A change costs what it changed: a note is named once per note object,
+ * all of them again only when the names read change, and the authors' query keeps its arguments while they are the same.
  */
 function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
   const list = self.list("notes", [[store.notes.of, { notebook }]], { first: PAGE });
-  const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
+  let authors = { persons: [] as string[] };
+  const ids = self.derive([list.value], ([{ rows }]) => {
+    const persons = personsOf(rows).slice(0, AUTHORS);
+    if (persons.join() !== authors.persons.join()) authors = { persons };
+    return authors;
+  });
   const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
-  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => ({ rows: named(rows, found.rows), moreAfter }));
+  let naming = { names: [] as readonly PersonName[], map: namedBy([]) };
+  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => {
+    if (naming.names !== found.rows) naming = { names: found.rows, map: namedBy(found.rows) };
+    return { rows: naming.map(rows), moreAfter };
+  });
   return { value, more: (ctx) => list.more(ctx) };
 }
 
@@ -459,10 +469,12 @@ function personsOf(notes: readonly StoredNote[]): string[] {
   return [...new Set(notes.flatMap(({ author }) => (author.kind === "person" ? [author.person] : [])))].sort();
 }
 
-/** `notes` with their authors named; a person without a name read shows their id. */
-function named(notes: readonly StoredNote[], persons: readonly { person: string; name: string }[]): Note[] {
+type PersonName = { readonly person: string; readonly name: string };
+
+/** Names notes' authors by `persons` (a person without a name read shows their id), each note object once. */
+function namedBy(persons: readonly PersonName[]): (notes: readonly StoredNote[]) => Note[] {
   const names = new Map(persons.map(({ person, name }) => [person, name]));
-  return notes.map(({ author, ...note }) =>
+  return mapShared(({ author, ...note }: StoredNote) =>
     author.kind === "person" ? { ...note, author: { ...author, name: names.get(author.person) ?? author.person } } : { ...note, author },
   );
 }
@@ -479,6 +491,9 @@ function named(notes: readonly StoredNote[], persons: readonly { person: string;
   they are. A member a tick gives may be a builder instead (chapter 3), run only for a caller granted it.
 - **`People`** is the things layer's object for persons; its named query `persons.ofIds({ persons })` answers
   `{ person, name }`. The names read is bounded (`AUTHORS`): it is one query with every distinct author as an argument.
+- **A derive keeps what did not change** (Chord's `mapShared`): the list keeps an unchanged note's object, and
+  `namedBy` maps each note object once, so a note added builds one named note, not one per loaded note. A derive
+  that builds new objects for unchanged data costs the whole value on every change, for every reader.
 - **Every write is awaited inside the method.** The things layer counts running calls for deletion (chapter 15); work
   started and not awaited isn't counted.
 
@@ -518,7 +533,7 @@ Plain HTML, so the example shows only the API; a real plugin uses the design sys
 ```tsx
 // notes/notes-view.tsx
 import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { type Author, type Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -528,6 +543,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   const add = ref.add;                             // absent without Write
   const action = useAction();
   const { t } = useMessages(messages);
+  const names = useNames();                        // once for the list
   return (
     <section>
       {add && <AddNote onAdd={(text) => action.run((ctx) => add({ text }, ctx))} />}
@@ -536,7 +552,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
       ) : list.rows.length === 0 ? (
         <p>{t("empty")}</p>
       ) : (
-        <ul>{list.rows.map((note) => <NoteRow key={note.id} note={note} />)}</ul>
+        <ul>{list.rows.map((note) => <NoteRow key={note.id} note={note} author={authorName(note.author, names, t)} />)}</ul>
       )}
       {list?.moreAfter && <button onClick={() => action.run((ctx) => ref.more(ctx))}>{t("more")}</button>}
       {action.error && <p role="alert">{action.error}</p>}
@@ -544,17 +560,16 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   );
 }
 
-/** One note: its text, its author and when it was written. */
-function NoteRow({ note }: { note: Note }) {
-  const names = useNames();
+/** One note: its text, its author and when it was written; drawn again only when one of them changes. */
+const NoteRow = memo(function NoteRow({ note, author }: { note: Note; author: string }) {
   const { t } = useMessages(messages);
   return (
     <li>
       <p>{note.text}</p>
-      <small>{t("written", authorName(note.author, names, t), note.at)}</small>
+      <small>{t("written", author, note.at)}</small>
     </li>
   );
-}
+});
 
 /** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
 function authorName(author: Author, names: Names, t: (key: "byPi") => string): string {
@@ -583,7 +598,8 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
   went, `ref.add` would be gone on the next render.
 - **`useNames().agent(session)`** names an agent author by its session's name for a reader present in that session,
   and as "an agent" for anyone else, so a note never leaks the name of a session the reader isn't in (chapter 5
-  explains this rule).
+  explains this rule). It is called once, in the list: the sessions named in a render are the ones it holds.
+- **`memo` on the row:** the server keeps an unchanged note's object, so a note added draws one row, not every row.
 - **Every call goes through `useAction`,** from an event handler, never during render. Every method takes `ctx` last.
   A refusal shows as `action.error`, the message as text.
 

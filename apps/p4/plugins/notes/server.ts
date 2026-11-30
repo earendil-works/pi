@@ -8,6 +8,7 @@ import {
 	type Ctx,
 	defineFacet,
 	invalid,
+	mapShared,
 	type P4Principal,
 	type Reference,
 	type Self,
@@ -79,7 +80,9 @@ function orderOf(
 
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
- * followed only while the caller watches `list`. A new order starts the list again at its first page.
+ * followed only while the caller watches `list`. A new order starts the list again at its first page. A change costs
+ * what it changed: a note is named once per note object (the list keeps an unchanged note's), all of them again only
+ * when the names read change, and the authors' query keeps its arguments while the authors are the same.
  */
 function notesList(
 	self: Self<P4Principal>,
@@ -89,12 +92,24 @@ function notesList(
 ): NotesList {
 	const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));
 	const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
-	const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
+	let authors: { persons: string[] } = { persons: [] };
+	const ids = self.derive([list.value], ([{ rows }]) => {
+		const persons = personsOf(rows).slice(0, AUTHORS);
+		if (persons.length !== authors.persons.length || persons.some((person, i) => person !== authors.persons[i])) {
+			authors = { persons };
+		}
+		return authors;
+	});
 	const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
-	const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => ({
-		rows: named(rows, found.rows),
-		moreAfter,
-	}));
+	// The names read last and the mapper naming notes by them (a join: mapped again when the names change).
+	let naming: { readonly names: readonly PersonName[]; readonly map: (notes: readonly StoredNote[]) => Note[] } = {
+		names: [],
+		map: namedBy([]),
+	};
+	const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => {
+		if (naming.names !== found.rows) naming = { names: found.rows, map: namedBy(found.rows) };
+		return { rows: naming.map(rows), moreAfter };
+	});
 	return { value, more: (ctx) => list.more(ctx) };
 }
 
@@ -127,7 +142,7 @@ async function pageOf(
 	const names = persons.length === 0 ? [] : (await people.persons.ofIds.page({ persons }, persons.length, ctx)).items;
 	return {
 		order,
-		rows: named(found.items, names),
+		rows: namedBy(names)(found.items),
 		...(found.next === undefined ? {} : { next: `${prefix}${found.next}` }),
 	};
 }
@@ -137,10 +152,16 @@ function personsOf(notes: readonly StoredNote[]): string[] {
 	return [...new Set(notes.flatMap(({ author }) => (author.kind === "person" ? [author.person] : [])))].sort();
 }
 
-/** `notes` with their authors named; a person without a name read (past `AUTHORS`, or gone) shows their id. */
-function named(notes: readonly StoredNote[], persons: readonly { person: string; name: string }[]): Note[] {
+/** A person's id and name, as `People` reads them. */
+type PersonName = { readonly person: string; readonly name: string };
+
+/**
+ * Names notes' authors by `persons` (a person without a name read, past `AUTHORS` or gone, shows their id), each note
+ * object once (`mapShared`): an unchanged note keeps its named object.
+ */
+function namedBy(persons: readonly PersonName[]): (notes: readonly StoredNote[]) => Note[] {
 	const names = new Map(persons.map(({ person, name }) => [person, name]));
-	return notes.map(({ author, ...note }) =>
+	return mapShared(({ author, ...note }: StoredNote) =>
 		author.kind === "person"
 			? { ...note, author: { ...author, name: names.get(author.person) ?? author.person } }
 			: { ...note, author },

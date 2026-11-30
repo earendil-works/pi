@@ -159,9 +159,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/facts.test.ts`],
 	},
 	{
-		rule: "target §8: linking checks where the thing comes from above",
+		rule: "target §8: linking checks where the thing is linked above",
 		file: `${T}/store.ts`,
-		find: "if (!above.has(at)) continue;",
+		find: "if ((await readAll(q.links.one, { workspace: at, thing }, ctx)).length === 0) continue;",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
@@ -491,13 +491,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/access.test.ts"],
 	},
 	{
-		rule: "a commit that touched only workspaces is followed where it touched a group view's presence",
-		file: "plugins/things/access.ts",
-		find: "if (!byKeys.has(view) && !managing && presence !== undefined && at !== undefined) {",
-		replace: "if (false) {",
-		tests: ["plugins/things/test/group-object.test.ts"],
-	},
-	{
 		rule: "a touched managing workspace makes a group view look anew (the manager check first)",
 		file: "plugins/things/access.ts",
 		find: "const managing = view.managing !== undefined && this.#isAtOrBelow(view.managing, touched.workspaces);",
@@ -505,11 +498,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/group-object.test.ts"],
 	},
 	{
-		rule: "a group's presence is looked for only where both the caller and the group may be",
-		file: "plugins/things/access.ts",
-		find: "for (const at of await this.#reader.whereFrom([target], context)) if (theirs.has(at)) candidates.add(at);",
-		replace: "for (const at of theirs) candidates.add(at);",
-		tests: ["plugins/things/test/group-object.test.ts"],
+		rule: "a group's presence is looked for where its lines and the caller's meet: the deeper of each pair",
+		file: "plugins/things/reader.ts",
+		find: "if (entry.pathText.startsWith(root.pathText)) meets.add(entry.workspace);",
+		replace: "if (entry.pathText.startsWith(root.pathText)) meets.add(root.workspace);",
+		tests: ["plugins/things/test/group-object.test.ts", "plugins/things/test/picker.test.ts"],
 	},
 	{
 		rule: "the owner's picker check lets in only what the owner's list holds",
@@ -519,10 +512,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/picker.test.ts"],
 	},
 	{
-		rule: "a sign-in unused for 400 days ends at the start",
+		rule: "a sign-in unused for 400 days ends once due: at the start, and while the server runs",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (now - lastUsed > SIGN_IN_IDLE_MS) gone.push(id);",
-		replace: "if (false) gone.push(id);",
+		find: "if (due !== undefined && due < now) {",
+		replace: "if (due !== undefined && due < now - SIGN_IN_IDLE_MS) {",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
@@ -530,13 +523,6 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/sign-in/sign-ins.ts",
 		find: "					forget(ended);\n					continue;",
 		replace: "					continue;",
-		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
-	},
-	{
-		rule: "a sign-in ended at the start has the base close its links (a reload keeps them)",
-		file: "plugins/sign-in/sign-ins.ts",
-		find: "return forget(idle);",
-		replace: "return null;",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
@@ -562,11 +548,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/group-object.test.ts"],
 	},
 	{
-		rule: "group views a commit asks share its read of each touched workspace's subtree",
+		rule: "a group view asked by a commit touching only workspaces looks where they meet again, with no read of it",
 		file: "plugins/things/access.ts",
-		find: "subtrees.set(workspace, below);",
-		replace: "",
-		tests: ["plugins/things/test/access.test.ts"],
+		find: "if (!byKeys.has(view) && !managing && meetings !== undefined) {",
+		replace: "if (false) {",
+		tests: ["plugins/things/test/access.test.ts", "plugins/things/test/group-object.test.ts"],
 	},
 	{
 		rule: "a group's admission denies once its row is gone (its holders' info is the admitted row)",
@@ -574,6 +560,35 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (found === undefined || now === "none") return DENIED;',
 		replace: 'if (now === "none") return DENIED;',
 		tests: ["plugins/things/test/group-object.test.ts"],
+	},
+	{
+		rule: "notes' list names a note once per note object: all again only when the names change",
+		file: "plugins/notes/server.ts",
+		find: "if (naming.names !== found.rows) naming = { names: found.rows, map: namedBy(found.rows) };",
+		replace: "naming = { names: found.rows, map: namedBy(found.rows) };",
+		tests: ["plugins/notes/test/server.test.ts"],
+	},
+	{
+		rule: "notes' authors query keeps its arguments while the authors are the same",
+		file: "plugins/notes/server.ts",
+		find: "if (persons.length !== authors.persons.length || persons.some((person, i) => person !== authors.persons[i])) {",
+		replace: "if (true) {",
+		tests: ["plugins/notes/test/server.test.ts"],
+	},
+	{
+		rule: "a group's members are the rows as the query maps them: an unchanged member keeps its object",
+		file: "plugins/things/group-object.ts",
+		find: "members: members.value,",
+		replace:
+			"members: self.derive([members.value], ([{ rows, moreAfter }]) => ({ rows: rows.map((row) => ({ ...row })), moreAfter })),",
+		tests: ["plugins/things/test/group-object.test.ts"],
+	},
+	{
+		rule: "linking's check reads the link of each workspace above only",
+		file: "plugins/things/store.ts",
+		find: "for (const at of line.path.slice(0, -1)) {",
+		replace: "await readAll(q.links.where, { thing }, ctx);\n\t\t\tfor (const at of line.path.slice(0, -1)) {",
+		tests: ["plugins/things/test/workspace-object.test.ts"],
 	},
 	{
 		rule: "the plan check judges every read of a case on its own",

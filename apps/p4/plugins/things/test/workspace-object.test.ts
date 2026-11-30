@@ -150,6 +150,19 @@ describe("linking", () => {
 		});
 	});
 
+	it("refuses a thing whose Link the caller has only where it passes through above, not where it is linked", async () => {
+		const team = await plain(pi, "Team");
+		const inner = await plain(team, "Inner");
+		const ada = await person("Ada", pi);
+		await give(team, ada.party, ["link"]);
+		await give(inner, ada.party, ["link"]);
+		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		await holding(ada.principal, inner, async (ref, ctx) => {
+			// The plan is linked in Pi, where Ada has no Link; it only comes down through Team.
+			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
+		});
+	});
+
 	it("refuses a thing hidden between where it comes from and here, and one from a sibling (not from above)", async () => {
 		const team = await plain(pi, "Team");
 		const inner = await plain(team, "Inner");
@@ -165,6 +178,27 @@ describe("linking", () => {
 		await holding(ada.principal, inner, async (ref, ctx) => {
 			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
 			await refused(ref.linkThing!({ thing: sketch }, ctx), "invalid", "mayNotLink");
+		});
+	});
+});
+
+describe("what linking costs", () => {
+	it("reads, for its check, the link of each workspace above only, not the thing's links elsewhere (cost audit)", async () => {
+		// A plan made in Pi and linked in 60 other workspaces; Ada, with Link in Pi and Team, links it into Team.
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", pi);
+		await give(pi, ada.party, ["link"]);
+		await give(team, ada.party, ["link"]);
+		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		for (let i = 0; i < 60; i++)
+			await store.link({ workspace: await plain(pi, `elsewhere ${i}`), thing: plan }, context);
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await until(ref.state, () => ref.linkThing !== undefined, within("Link in Team", ctx));
+			const rows = w.count("things.access.rows");
+			await ref.linkThing!({ thing: plan }, ctx);
+			const read = w.count("things.access.rows") - rows;
+			// Team's line and Pi's link of the plan, then Team read again by the commit: none of the 60 other links.
+			assert.ok(read <= 20, `linking read ${read} rows`);
 		});
 	});
 });

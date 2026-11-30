@@ -1,11 +1,12 @@
 // The notes kind's view (target §5, §24): a notebook's notes for a reader, an add box for a writer, both for a caller
 // with Read and Write, each narrowed by its own tick (`withTicks`), so a write-only caller gets an add box and no list.
 // Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
-// (`useNames`).
+// (`useNames`, once for the list). A row renders again only when its note, its author's name or the writer changes:
+// the server keeps an unchanged note's object, so a note added renders one row.
 
 import { type MessagesOf, type Translator, withTicks } from "@earendil-works/p4/v1";
 import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -17,7 +18,15 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 	// Watching starts the list read on the server.
 	const list = useWatch(read?.list);
 	const action = useAction();
+	const { run } = action;
 	const { t } = useMessages(messages);
+	const names = useNames();
+	// One function each while the writer and `run` stay: rows keep their props.
+	const onEdit = useMemo(
+		() => write && ((id: string, text: string) => run((ctx) => write.edit({ id, text }, ctx))),
+		[write, run],
+	);
+	const onRemove = useMemo(() => write && ((id: string) => run((ctx) => write.remove({ id }, ctx))), [write, run]);
 	return (
 		<section>
 			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
@@ -33,8 +42,9 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 						<NoteRow
 							key={note.id}
 							note={note}
-							onEdit={write && ((text) => action.run((ctx) => write.edit({ id: note.id, text }, ctx)))}
-							onRemove={write && (() => action.run((ctx) => write.remove({ id: note.id }, ctx)))}
+							author={authorName(note.author, names, t)}
+							onEdit={onEdit}
+							onRemove={onRemove}
 						/>
 					))}
 				</ul>
@@ -49,19 +59,20 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 	);
 }
 
-/** One note: its text and author, with Edit and Delete for a writer. */
-function NoteRow({
+/** One note: its text and author (named by the list), with Edit and Delete for a writer. */
+const NoteRow = memo(function NoteRow({
 	note,
+	author,
 	onEdit,
 	onRemove,
 }: {
 	readonly note: Note;
-	readonly onEdit: ((text: string) => void) | undefined;
-	readonly onRemove: (() => void) | undefined;
+	readonly author: string;
+	readonly onEdit: ((id: string, text: string) => void) | undefined;
+	readonly onRemove: ((id: string) => void) | undefined;
 }) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
 	const { t } = useMessages(messages);
-	const names = useNames();
 	if (editing !== undefined && onEdit !== undefined) {
 		return (
 			<li>
@@ -69,7 +80,7 @@ function NoteRow({
 				<button
 					type="button"
 					onClick={() => {
-						onEdit(editing);
+						onEdit(note.id, editing);
 						setEditing(undefined);
 					}}
 				>
@@ -84,20 +95,20 @@ function NoteRow({
 	return (
 		<li>
 			<p>{note.text}</p>
-			<small>{t("written", authorName(note.author, names, t), note.at)}</small>
+			<small>{t("written", author, note.at)}</small>
 			{onEdit && (
 				<button type="button" onClick={() => setEditing(note.text)}>
 					{t("edit")}
 				</button>
 			)}
 			{onRemove && (
-				<button type="button" onClick={onRemove}>
+				<button type="button" onClick={() => onRemove(note.id)}>
 					{t("remove")}
 				</button>
 			)}
 		</li>
 	);
-}
+});
 
 /** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
 function authorName(author: Author, names: Names, t: Translator<"notes", MessagesOf<typeof messages>>): string {
