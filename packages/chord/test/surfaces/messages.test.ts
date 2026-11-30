@@ -2,17 +2,20 @@
 // other catalog by the first (type errors for a missing, unknown or wrongly typed key) and checks its declaration; `t`
 // renders down a language's chain (the host's catalog first, then the plugin's own, then the first catalog), reporting
 // fallbacks; a contributed message that throws is reported and skipped; `t.message` builds typed data and `t.render`
-// renders it, a foreign namespace or an unknown key showing the key.
+// renders it, a foreign namespace or an unknown key showing the key; `renderMessage` renders a message of any namespace
+// with the same lookup over the host's catalogs (ERNDL-1320).
 
 import { describe, expect, it } from "vitest";
 import {
 	createLanguage,
 	defineMessages,
 	formatNumber,
+	formatTime,
 	type MessageData,
 	type MessageSchema,
 	type MessagesOf,
 	type MessagesReport,
+	renderMessage,
 	type Static,
 	type Translation,
 } from "../../src/index.ts";
@@ -208,5 +211,127 @@ describe("messages as data", () => {
 		const wrong: MessageData = { namespace: "notes", key: "when", params: ["not a date"] };
 		expect(notes.in(language("de", [], reports)).render(wrong)).toBe("when");
 		expect(reports[0]).toMatchObject({ kind: "failed", namespace: "notes", key: "when", plugin: undefined });
+	});
+});
+
+describe("a message of any namespace (renderMessage)", () => {
+	/** Notes' time format, declared once: `formatTime` keeps one formatter per language and options object. */
+	const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" };
+	const stamped = defineMessages("stamped", {
+		en: {
+			written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
+			title: "Notes",
+			broken: (n: number) => `${n}`,
+		},
+		de: {
+			written: (author, at) => `${author} · ${formatTime(at, WRITTEN)}`,
+			title: "Notizen",
+			broken: (n) => `${n}`,
+		},
+	});
+	const at = Date.UTC(2026, 10, 3, 14, 5);
+
+	/** A page's language over what `contributions` (by plugin, in plugin-name order) contribute, its reports collected. */
+	function page(
+		locale: string,
+		contributions: Record<string, readonly Translation[]>,
+		reports: MessagesReport[] = [],
+	) {
+		const table = Object.entries(contributions).map(([plugin, value]) => ({ plugin, version: 1, value }));
+		return createLanguage(locale, composeTranslations(table, { report: () => {} }), (each) => reports.push(each));
+	}
+
+	it("renders as the plugin's own `t` does, its functions in the reader's language", () => {
+		const de = page("de", { "@test/stamped": stamped.translations });
+		const written = stamped.message("written", "Ada", at);
+		expect(renderMessage(written, de)).toBe("Ada · 03.11.2026, 14:05");
+		expect(renderMessage(written, de)).toBe(stamped.in(de).render(written));
+		expect(renderMessage(written, page("en", { "@test/stamped": stamped.translations }))).toBe(
+			"Ada · Nov 3, 2026, 2:05 PM",
+		);
+	});
+
+	it("falls back down the chain to the first catalog, never to a pack that sorts first, reported", () => {
+		const reports: MessagesReport[] = [];
+		const french: Translation = { namespace: "stamped", locale: "fr", messages: { title: "Notes (fr)" } };
+		const partial: Translation = { namespace: "stamped", locale: "de-AT", messages: {} };
+		const austria = page("de-AT", { "@a/fr": [french, partial], "@b/stamped": stamped.translations }, reports);
+		expect(renderMessage(stamped.message("title"), austria)).toBe("Notizen");
+		const japan = page("ja", { "@a/fr": [french], "@b/stamped": stamped.translations }, reports);
+		expect(renderMessage(stamped.message("title"), japan)).toBe("Notes");
+		expect(reports).toEqual([
+			{ kind: "fallback", namespace: "stamped", locale: "de-AT", key: "title", used: "de" },
+			{ kind: "fallback", namespace: "stamped", locale: "ja", key: "title", used: undefined },
+		]);
+	});
+
+	it("reports a contributed message that throws and goes on down the chain, as `t` does", () => {
+		const reports: MessagesReport[] = [];
+		const error = new Error("broken pack");
+		const pack: Translation = {
+			namespace: "stamped",
+			locale: "de",
+			messages: {
+				title: () => {
+					throw error;
+				},
+			},
+			override: true,
+		};
+		const de = page("de", { "@a/pack": [pack], "@b/stamped": stamped.translations }, reports);
+		const title = stamped.message("title");
+		expect(renderMessage(title, de)).toBe("Notizen");
+		expect(stamped.in(de).render(title)).toBe("Notizen");
+		const failed = { kind: "failed", namespace: "stamped", locale: "de", key: "title", plugin: "@a/pack", error };
+		expect(reports).toEqual([failed, failed]);
+	});
+
+	it("takes a key a partial override lacks from the plugin's own catalog of the locale, as `t` does", () => {
+		const reports: MessagesReport[] = [];
+		const pack: Translation = { namespace: "stamped", locale: "de", messages: { title: "Notizen!" }, override: true };
+		const de = page("de", { "@a/pack": [pack], "@b/stamped": stamped.translations }, reports);
+		const both = [stamped.message("title"), stamped.message("written", "Ada", at)];
+		expect(both.map((message) => renderMessage(message, de))).toEqual(["Notizen!", "Ada · 03.11.2026, 14:05"]);
+		expect(both.map((message) => stamped.in(de).render(message))).toEqual(["Notizen!", "Ada · 03.11.2026, 14:05"]);
+		expect(reports).toEqual([]);
+	});
+
+	it("reads own keys only: an inherited name is an unknown key", () => {
+		const reports: MessagesReport[] = [];
+		const en = page("en", { "@test/stamped": stamped.translations }, reports);
+		expect(renderMessage({ namespace: "stamped", key: "constructor", params: [] }, en)).toBe("constructor");
+		expect(reports).toEqual([{ kind: "unknown", namespace: "stamped", key: "constructor", expected: "stamped" }]);
+	});
+
+	it("shows the key of a namespace with no first catalog here, an unknown key and params that are no list", () => {
+		const reports: MessagesReport[] = [];
+		const onlyPack: Translation = { namespace: "absent", locale: "de", messages: { hello: "Hallo" } };
+		const de = page("de", { "@a/pack": [onlyPack], "@b/stamped": stamped.translations }, reports);
+		const wrong = { namespace: "stamped", key: "title", params: "no list" } as unknown as MessageData;
+		expect(renderMessage({ namespace: "absent", key: "hello", params: [] }, de)).toBe("hello");
+		expect(renderMessage({ namespace: "stamped", key: "renamed", params: [] }, de)).toBe("renamed");
+		expect(renderMessage(wrong, de)).toBe("title");
+		expect(reports.map(({ kind, namespace, key }) => `${kind} ${namespace} ${key}`)).toEqual([
+			"unknown absent hello",
+			"unknown stamped renamed",
+			"unknown stamped title",
+		]);
+	});
+
+	it("shows the key of a first catalog's message that throws, reported, as `t` does", () => {
+		const reports: MessagesReport[] = [];
+		const throwing = defineMessages("throwing", {
+			en: {
+				count: (): string => {
+					throw new Error("bad");
+				},
+			},
+		});
+		const en = page("en", { "@test/throwing": throwing.translations }, reports);
+		expect(renderMessage(throwing.message("count"), en)).toBe("count");
+		expect(throwing.in(en).render(throwing.message("count"))).toBe("count");
+		// Each render: the host's catalog (the plugin's own, contributed) reported, then the first catalog's throw.
+		const plugins = reports.map((each) => (each.kind === "failed" ? each.plugin : each.kind));
+		expect(plugins).toEqual(["@test/throwing", undefined, "@test/throwing", undefined]);
 	});
 });

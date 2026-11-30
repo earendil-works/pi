@@ -45,14 +45,17 @@ from `@earendil-works/chord`.
   host, `FALLBACK_THEMES`, `activeTheme(themes, pick, mode)`, `themeVariables` (`--<role>`, `--<web extra>`),
   `terminalColor` (a role's `tui` override, else its colour, else the fallback's; true colour or the nearest of 256);
   `ThemeChoice` (remote on the server, per principal: `pick` `{ dark, light }` and `choose`) with `themeChoiceFacet`
-  keeping every pick in one persisted document by principal key (`preference.ts`, shared with the locale choice);
+  keeping every pick in one persisted document by the host's principal key (`host.principalKey`; `preference.ts`,
+  shared with the locale choice);
   `followActiveTheme(host, mode, changed, ctx)`.
 - **Messages and languages** (`messages.ts`, `language.ts`, `format.ts`, `translations.ts`, `locale-choice.ts`,
   `active-language.ts`; design §23): `defineMessages(namespace, catalogs)` (a typed `t`; `t.message`, `t.render`,
-  `t.in(language)`, `t.translations`), `MessagesOf`, `MessageData` and `MessageSchema` (defined in `data`, re-exported); `Language`
+  `t.in(language)`, `t.translations`, its first catalog marked `first: true`), `renderMessage(message, language)` (a
+  message of any namespace, through the same lookup over the index's own catalogs), `MessagesOf`, `MessageData` and `MessageSchema` (defined in `data`, re-exported); `Language`
   (`createLanguage(locale, translations, report)`; internally the render scope `inLanguage`, `matchLocale`,
-  `resolveLocale`); `formatTime`, `formatNumber`; the `Translations` registry (a list of `{ namespace, locale, messages, override? }` per
-  contributor; one catalog per namespace and locale) with `translationsFacet`; `LocaleChoice` with
+  `resolveLocale`); `formatTime`, `formatNumber` (one formatter per language and options object); the `Translations`
+  registry (a list of `{ namespace, locale, messages, override?, first? }` per contributor; one catalog per namespace and
+  locale, and each namespace's own catalogs, `TranslationIndex.own`) with `translationsFacet`; `LocaleChoice` with
   `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the host's language as
   its page state (`hostLanguage`).
 - **A reference read while live** (`live.ts`; slice 15 §1.5): `liveGrant(ref)`, the reference's `granted` while it is

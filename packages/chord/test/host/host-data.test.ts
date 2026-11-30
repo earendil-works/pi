@@ -265,7 +265,7 @@ describe("a delete limited to one plugin (slice 14 §6, test 16)", () => {
 					// The setup serves every type: this plugin takes its own.
 					if (names.includes(Type.name)) (facet.serve as (...args: unknown[]) => void)(Type, ...rest);
 				}) as FacetHost["serve"];
-				setup()({ serve, references: facet.references });
+				setup()({ serve, references: facet.references, principalKey: facet.principalKey });
 			});
 		const h = createHost({ store, onError: () => {} });
 		await h.load(

@@ -34,6 +34,7 @@ export {
 	type Messages,
 	type MessagesOf,
 	type MessageValue,
+	renderMessage,
 	type Translator,
 } from "./messages.ts";
 export {
@@ -60,6 +61,7 @@ export {
 	themeVariables,
 } from "./themes.ts";
 export {
+	type OwnCatalogs,
 	type Translation,
 	type TranslationIndex,
 	Translations,

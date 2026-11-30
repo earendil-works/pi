@@ -5,7 +5,8 @@
 // a type error); values are strings or functions (plurals, word order). `t` renders in a language: bound to a host's
 // (`useMessages`, `scope.messages`, `t.in`), or plain, in the render under way's, else in the first catalog.
 // `t.message` builds a message as data (`{ namespace, key, params }`) for state, notices and errors, which each client
-// renders with `t.render` in its own language, checked at runtime (it crossed a link).
+// renders with `t.render` in its own language, checked at runtime (it crossed a link). A page renders a message of any
+// plugin (a denial, a tick's label) with `renderMessage`: the same lookup, over the catalogs its host composed.
 
 import { checkName } from "../contracts/names.ts";
 import type { MessageData, MessageParam } from "../data/index.ts";
@@ -75,7 +76,11 @@ export function defineMessages<const N extends string, M extends Catalog>(
 	const first = own.values().next().value;
 	if (first === undefined) throw new Error(`${namespace}: defineMessages needs a catalog`);
 	const source: Source = { namespace, own, first };
-	const translations = [...own].map(([locale, messages]) => ({ namespace, locale, messages }));
+	// The first catalog is marked: the host's index keeps this list as the namespace's own, for `renderMessage`.
+	const translations = [...own].map(
+		([locale, messages]): Translation =>
+			messages === first ? { namespace, locale, messages, first: true } : { namespace, locale, messages },
+	);
 	// The overloads `Messages` types are these functions', keyed by the catalog's shape.
 	return Object.assign(translator<N, CatalogShape<M>>(source, currentLanguage), {
 		namespace,
@@ -90,44 +95,90 @@ type Source = { readonly namespace: string; readonly own: ReadonlyMap<string, Ca
 
 /** A translator of `source`'s messages in the language `language` reads at each call. */
 function translator<N extends string, M>(source: Source, language: () => Language | undefined): Translator<N, M> {
-	const t = (key: string, ...args: unknown[]): string => renderKey(source, language(), key, args);
-	const render = (message: MessageData): string => renderData(source, language(), message);
+	const { namespace, own, first } = source;
+	const t = (key: string, ...args: unknown[]): string => renderKey(namespace, own, first, language(), key, args);
+	const render = (message: MessageData): string => renderData(namespace, own, first, language(), message);
 	// The overloads `Translator` types are this one function's, keyed by the catalog's shape.
 	return Object.assign(t, { render }) as unknown as Translator<N, M>;
 }
 
 /**
- * `key` of `source` in `language`: down its chain, at each locale the host's contributed catalog, then the plugin's own;
- * else the first catalog.
+ * A message of any namespace as data in `language`, as its plugin's `t.render` renders it: the namespace's own
+ * catalogs are the ones its `defineMessages` contributed to the host (`TranslationIndex.own`); a namespace the host has
+ * none of shows the key, reported.
  */
-function renderKey(source: Source, language: Language | undefined, key: string, args: readonly unknown[]): string {
-	if (language === undefined) return call(source.first[key]!, args);
+export function renderMessage(message: MessageData, language: Language): string {
+	const own = language.translations.own.get(message.namespace);
+	return renderData(message.namespace, own?.locales ?? NO_CATALOGS, own?.first, language, message);
+}
+
+/** No own catalogs: a namespace the host has none of. */
+const NO_CATALOGS: ReadonlyMap<string, Catalog> = new Map();
+
+/**
+ * A message as data in `language`, of `namespace` with its `own` catalogs and its `first` (`undefined`: none on this
+ * host). Checked first (wire input: the message crossed a link as state): another namespace, a key the first catalog
+ * lacks or params that are no list show the key, reported; so does a message that throws.
+ */
+function renderData(
+	namespace: string,
+	own: ReadonlyMap<string, Catalog>,
+	first: Catalog | undefined,
+	language: Language | undefined,
+	message: MessageData,
+): string {
+	const { key, params } = message;
+	if (message.namespace !== namespace || first === undefined || !Object.hasOwn(first, key) || !Array.isArray(params)) {
+		language?.report({ kind: "unknown", namespace: message.namespace, key, expected: namespace });
+		return key;
+	}
+	try {
+		return renderKey(namespace, own, first, language, key, params);
+	} catch (error) {
+		language?.report({ kind: "failed", namespace, locale: language.locale, key, plugin: undefined, error });
+		return key;
+	}
+}
+
+/**
+ * `key` of `namespace` in `language`: down its chain, at each locale the host's contributed catalog, then the
+ * namespace's `own`; else its `first` catalog. Outside a language: the first catalog.
+ */
+function renderKey(
+	namespace: string,
+	own: ReadonlyMap<string, Catalog>,
+	first: Catalog,
+	language: Language | undefined,
+	key: string,
+	args: readonly unknown[],
+): string {
+	if (language === undefined) return call(first[key]!, args);
 	return inLanguage(language, () => {
 		for (const [index, locale] of language.chain.entries()) {
-			const contributed = language.translations.catalogs.get(source.namespace)?.get(locale);
+			const contributed = language.translations.catalogs.get(namespace)?.get(locale);
 			if (contributed !== undefined && Object.hasOwn(contributed.value.messages, key)) {
 				try {
-					return found(language, source, key, index, call(contributed.value.messages[key]!, args));
+					return found(language, namespace, key, index, call(contributed.value.messages[key]!, args));
 				} catch (error) {
 					// A contributed catalog is a plugin's code: reported, and the chain goes on (design §17).
 					const { plugin } = contributed;
-					language.report({ kind: "failed", namespace: source.namespace, locale, key, plugin, error });
+					language.report({ kind: "failed", namespace, locale, key, plugin, error });
 				}
 			}
-			const own = source.own.get(locale);
-			if (own !== undefined && own !== contributed?.value.messages && Object.hasOwn(own, key)) {
-				return found(language, source, key, index, call(own[key]!, args));
+			const catalog = own.get(locale);
+			if (catalog !== undefined && catalog !== contributed?.value.messages && Object.hasOwn(catalog, key)) {
+				return found(language, namespace, key, index, call(catalog[key]!, args));
 			}
 		}
-		return found(language, source, key, language.chain.length, call(source.first[key]!, args));
+		return found(language, namespace, key, language.chain.length, call(first[key]!, args));
 	});
 }
 
 /** `text`, found at `index` in `language`'s chain (its length: the first catalog), a fallback reported past the first. */
-function found(language: Language, source: Source, key: string, index: number, text: string): string {
+function found(language: Language, namespace: string, key: string, index: number, text: string): string {
 	if (index > 0) {
 		const used = language.chain[index];
-		language.report({ kind: "fallback", namespace: source.namespace, locale: language.locale, key, used });
+		language.report({ kind: "fallback", namespace, locale: language.locale, key, used });
 	}
 	return text;
 }
@@ -135,23 +186,4 @@ function found(language: Language, source: Source, key: string, index: number, t
 /** A message's text: the text, or the function called with `args` (typed by the catalog's signature). */
 function call(value: MessageValue, args: readonly unknown[]): string {
 	return typeof value === "string" ? value : (value as (...params: readonly unknown[]) => string)(...args);
-}
-
-/**
- * A message as data in `language`. Checked first (wire input: the message crossed a link as state): another namespace,
- * a key the first catalog lacks or params that are no list show the key, reported; so does a message that throws.
- */
-function renderData(source: Source, language: Language | undefined, message: MessageData): string {
-	const { namespace, key, params } = message;
-	const known = namespace === source.namespace && Object.hasOwn(source.first, key) && Array.isArray(params);
-	if (!known) {
-		language?.report({ kind: "unknown", namespace, key, expected: source.namespace });
-		return key;
-	}
-	try {
-		return renderKey(source, language, key, params);
-	} catch (error) {
-		language?.report({ kind: "failed", namespace, locale: language.locale, key, plugin: undefined, error });
-		return key;
-	}
 }

@@ -2099,3 +2099,32 @@ The SQL list is unchanged against main (round 3: 424 against 435 µs; round 2: 4
 426; 479.5 against 479.7-479.8 KiB in each). 0.3 KiB more per list at 35 lists, where 30 lists are averaged (the
 window's object that tells its splices' rows apart, `StoredKeys`, made once per window). The one-list heap is one
 sample per run with no warm-up list to subtract, too noisy to compare (990.7 to 1,030.6 KiB over the rounds).
+
+## Messages in a language (2026-11-30; ERNDL-1320, D281, D282)
+
+Script: `test/bench/messages.ts`, run from `packages/chord` with
+`node --conditions=source --experimental-strip-types --expose-gc test/bench/messages.ts` through `heavy.sh bench`
+(Node 24.4.1, Intel Core i9-13900, pinned to CPUs 0-7, peak 1-minute load 1.43). A German language over a host's
+composed catalogs (the plugin's own and a partial override pack); per case 2,000 warm runs, then 7 bursts of 10,000,
+the median µs per run (min-max). A = origin/main `de5344be5` (the same script; it has no `renderMessage`, so those rows
+are skipped), B = rw-1320.
+
+| case | A | B |
+| --- | --- | --- |
+| `t.render`: a text | 0.091 (0.077-0.176) | 0.105 (0.091-0.200) |
+| `t.render`: a function with `formatTime`, constant options (notes' `written`) | 35.813 (35.113-36.020) | 1.135 (1.112-1.259) |
+| `t.render`: a key the override lacks (the plugin's own catalog) | 0.175 (0.055-0.311) | 0.088 (0.061-0.112) |
+| `renderMessage`: a text | | 0.056 (0.052-0.075) |
+| `renderMessage`: a function with `formatTime`, constant options | | 1.139 (1.133-1.159) |
+| `renderMessage`: a key the override lacks | | 0.068 (0.066-0.072) |
+| `formatTime`, constant options, in the language | 35.059 (34.745-72.290) | 0.976 (0.974-1.003) |
+| `formatTime`, an options literal per call, in the language | 29.630 (29.610-30.213) | 36.539 (35.855-36.878) |
+
+- A message whose function formats a time with options costs about 1 µs instead of 36: the formatter is kept per
+  language and options object (a 50-note page's authors: about 57 µs a render instead of 1.8 ms).
+- `renderMessage` costs what the bound `t.render` costs: it is the same lookup (the text rows differ by a few
+  hundredths of a µs, inside their spread).
+- **An options literal per call is about 7 µs slower than before** (36.5 against 29.6 µs): each call makes its
+  formatter as before and also files it in the language's `WeakMap` under a key that dies with the call (an ephemeron
+  entry the collector processes). This is the case the docs tell callers to avoid (declare options once as a
+  constant, 1 µs); a cache by the options' content would compare them by serializing them, which the code rules refuse.

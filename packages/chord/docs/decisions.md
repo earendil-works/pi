@@ -4609,3 +4609,30 @@ Everything else from earlier lists is decided (see the entries above and `packag
   several ops brought are made once the whole change read as splices, so a change that falls back to whole rows copies
   none. Every change of the source's state goes through one setter, which cuts the token of an attachment the next
   state does not hold.
+
+## A message of any namespace, formatters per options, preferences by the host's key (ERNDL-1320, 2026-11-30; the main session's D280, D281, D282 for the owner)
+
+- **The problem:** a page renders other plugins' messages (a denial, a tick's label, an author line), and Chord
+  rendered only through a plugin's own bound `t`. p4's hand-made renderer called catalog functions outside the
+  language (`formatTime` in the process locale: "Nov 3, 2026" for a German reader where `t` gives "03.11.2026"),
+  crashed on a contributed message that throws, read inherited keys (`constructor`) and fell back to the
+  first-inserted catalog (a pack sorting first by plugin name). Found in ERNDL-1244's round-2 review (Opus S1, Astra
+  must 3).
+- **One lookup (D281 (b)):** `renderMessage(message, language)`, an export over the bound `t.render`'s private lookup
+  (`renderData`, `renderKey`, now taking a namespace's parts positionally), not a second copy. Rejected: fixing p4's
+  copy (a hand-made version of a Chord primitive).
+- **Own catalogs in the index (D282 Q1 (a) and its addendum):** `defineMessages` marks its first catalog `first:
+  true`; the composed `TranslationIndex.own` keeps, per namespace, the catalogs of the contribution that marks a first
+  catalog (its plugin's `t.translations`) by canonical locale, and that first catalog; the first by plugin name wins,
+  a second is reported `registry_conflict`. Only the first catalog first (the decision before the addendum) made a
+  partial override differ: the bound `t` takes a key the pack lacks from its own catalog of the locale, which the
+  override had replaced in the index, so `renderMessage` fell to English. Rejected: English then the key; the
+  first-inserted catalog. `Translations` stays version 1: the field is optional in contributions and only Chord reads
+  `own`.
+- **A `Language` required (D282 Q2 (a)):** before a host follows a language the caller shows the key.
+- **Formatters per language and options object (D281, Opus S2):** a `WeakMap` by the options object inside the one by
+  the language; the defaults are constants in the same maps. A formatter costs about 34 µs, a format about 1 µs.
+  Outside a render nothing is kept (D282 Q4): no hot path, and the platform's default locale can change.
+- **Preferences by the host's key (D280 (a), D282 Q3 (a)):** `FacetHost.principalKey(principal, context)` exposes the
+  host's key function (valid for the host's life); `preferenceFacet` keys picks by it, so an app whose key leaves the
+  sign-in out keeps one pick per person. Rejected: per-device choices; giving remote factories the key.

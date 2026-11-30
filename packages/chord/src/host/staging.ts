@@ -72,11 +72,12 @@ export type Staged = {
 	readonly plugins: Map<string, StagedPlugin>;
 };
 
-/** What staging needs of its host: whom it acts as, where it lives, and its presence lists for setups. */
+/** What staging needs of its host: whom it acts as, where it lives, and its presence lists and keys for setups. */
 export type StagingHost = {
 	readonly principal: Principal | undefined;
 	readonly address: unknown;
 	references<C extends Contract>(Type: C): Watchable<readonly Presence<C, Principal>[]>;
+	principalKey(principal: Principal, context: Context): string;
 };
 
 /** An npm package name, scoped or not. */
@@ -111,7 +112,7 @@ export function stagePlugin<P extends Principal>({ name, facet }: PluginFacet<P>
 	const types = new Map<string, Served>();
 	const registries = new Map<string, StagedRegistry>();
 	try {
-		const { served, contributions } = setUp(name, facet, references);
+		const { served, contributions } = setUp<P>(name, facet, { references, principalKey: host.principalKey });
 		for (const entry of served) stageEntry(name, entry, types, registries, host);
 		return { name, types, registries, contributions };
 	} catch (error) {
