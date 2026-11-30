@@ -9,8 +9,7 @@
 // `no_model` (its inputs `unanswered`); until then the conversation keeps the model it has, the choice waiting in memory
 // for the next change of the models (nothing stored). The harness's startup waits once until the follower has written
 // what the settings and the models allow (`applied`), so a worker's first input runs on them. Submits and resumes
-// configure nothing. A conversation works at
-// its own location, else its owner conversation's, else the session's.
+// configure nothing. A conversation works at its own location, else its owner conversation's, else the session's.
 
 import { type Context, conversationId, conversationKey, type ModelChoice } from "@earendil-works/p4/v1";
 import {

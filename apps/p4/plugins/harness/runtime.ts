@@ -48,8 +48,8 @@ import { Wakeups } from "./wakeups.ts";
 
 /**
  * How long a resume or a submit waits, in all, for the holding's first value and the parts' readiness and effects
- * before it goes on with what was given (reported): a holding or a model provider that never gets ready must not stop the agent.
- * A liveness bound, not a limit on data.
+ * before it goes on with what was given (reported): a holding or a model provider that never gets ready must not stop
+ * the agent. A liveness bound, not a limit on data.
  */
 export const READY_MS = 10_000;
 
@@ -125,9 +125,9 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 * Waits, all of it within `READY_MS`, until the holding's first value is known (when a plugin gives one) and applied,
 	 * the parts are ready with their effects run (a give or an effect started meanwhile waited for too), and, once at
 	 * startup, the follower has written what the first settings and the models allow (the settings and the holding come
-	 * apart, and a worker's first input must run on the row's model; known as none, they don't delay). Past the bound, or on a failure, it goes on, reported;
-	 * the caller's own cancellation stays one and lets go of the caller at once (each shared wait a `Completion` the
-	 * caller leaves).
+	 * apart, and a worker's first input must run on the row's model; known as none, they don't delay). Past the bound,
+	 * or on a failure, it goes on, reported; the caller's own cancellation stays one and lets go of the caller at once
+	 * (each shared wait a `Completion` the caller leaves).
 	 */
 	const ready = async (context: Context): Promise<void> => {
 		const { context: bound, cancel } = withCancel(context);

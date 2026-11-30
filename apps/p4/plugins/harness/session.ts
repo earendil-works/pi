@@ -39,9 +39,9 @@ export function openSession(
 			// The holding gives a kind's list only things of that kind, which are of its contract.
 			return (holding()?.things.get(Kind.name) ?? []) as readonly HeldThing<typeof Kind>[];
 		},
-		// What a give keeps, with the give's `ready` or `effect` context: released when that context ends. A tool that needs
-		// an object for one call uses the call scope instead (`chord(async (ctx) => ..., context)`: its references are
-		// released when it settles), not `session.hold`.
+		// What a give keeps, with the give's `ready` or `effect` context: released when that context ends. A tool that
+		// needs an object for one call uses the call scope instead (`chord(async (ctx) => ..., context)`: its references
+		// are released when it settles), not `session.hold`.
 		hold: <C extends Contract>(Type: C, params: ParamsOf<C>, context: Context) => {
 			const ref = runtime.host.hold(Type, params, context);
 			const signal = context.abortSignal;
