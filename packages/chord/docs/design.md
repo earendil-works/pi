@@ -2079,17 +2079,24 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   runtime ending the observer `failed`, fail it the same way and attach again after follow-over's backoff (1 s doubling
   to 60 s, `nextDelay`) while a window is open; the object stays live (D232 4). `end({ kind: "ended" })` is final for
   that attachment: its rows stay while lists read them, and once none does the source lets them go, and the next window
-  attaches again. The attempt's end detaches it and retires its windows.
+  attaches again. The attempt's end detaches it and retires its windows. An attachment's observer and its pending
+  settlement reach the source only through the attachment's token, which the source cuts when it lets the attachment go:
+  a runtime keeping an old observer, or an attach still pending, keeps no source (a superseded provider's source is
+  collected while its attach pends), and a late attachment is detached once, its errors reported.
 - **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
-  (`ascendingSplices`: one pass over the ops, whatever the number of windows); any other ops (`["r", value]`, a move, `s` of a
-  whole row, in-row ops, splices out of order) make each window take its rows from the new value (the rows through its
-  end: a binary search and one slice, then the list's frame a diff of its rows: O(window)). Nothing checks the
-  provider's order: rows out of order are the provider's bug, as any value is its provider's. **`sortedSplices(before,
-  after, ordered)`** gives a provider that recomputes its rows whole those ops by a merge walk, O(before + after): a row
-  of a key at the same place equal to its row before (`sameJson`) is put back into `after` as `before`'s object (`after`
-  is the caller's new array, handed over), so it sends nothing; a changed one is a splice of one row out and one in. A
-  provider that knows what changed (the index's incremental sources) writes the splices itself.
+  (`ascendingSplices`: one pass over the ops, whatever the number of windows): splices that touch (one starting where
+  the one before stopped in the rows before) are read as one, whose rows put in are the op's own array when one op
+  brought them, else one slice of the new rows (they stand together there), and a splice that changes nothing is
+  dropped; so two splices a window sees have an unchanged row between them, and a run of single-row ops costs it one
+  splice. Any other ops (`["r", value]`, a move, `s` of a whole row, in-row ops, splices out of order) make each window
+  take its rows from the new value (the rows through its end: a binary search and one slice, then the list's frame a
+  diff of its rows: O(window)). Nothing checks the provider's order: rows out of order are the provider's bug, as any
+  value is its provider's. **`sortedSplices(before, after, ordered)`** gives a provider that recomputes its rows whole
+  those ops by a merge walk, O(before + after): a row of a key at the same place equal to its row before (`sameJson`) is
+  put back into `after` as `before`'s object (`after` is the caller's new array, handed over), so it sends nothing; a
+  changed one is a splice of one row out and one in. A provider that knows what changed (the index's incremental
+  sources) writes the splices itself.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2130,11 +2137,11 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   provider's successor, open through it exactly; another provider, member or order opens a first page; a paused list
   drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
   pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
-- **Cost:** per change one pass over its ops at the source; per list, the splices that reach its window (a comparison
-  per row put in, to the end, and one for the first row past it) and the first one past it, and one flat copy of its rows when one did; nothing more for a
-  change outside it; per `more` one copy of the window's rows and a slice of the source's; per open list its window's
-  rows (references to the source's rows, shared with the provider) and its end. No store, no SQL, no index of keys.
-  Measured: `benchmarks.md`, "Lists over an ordered source".
+- **Cost:** per change one pass over its ops at the source; per list, the splices that reach its window and the first
+  past it (a comparison per row put in, to the end, and one for the first row past it), and one flat copy of its rows
+  when one did; nothing more for a change outside it; per `more` one copy of the window's rows and a slice of the
+  source's; per open list its window's rows (references to the source's rows, shared with the provider) and its end. No
+  store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 

@@ -4554,8 +4554,9 @@ Everything else from earlier lists is decided (see the entries above and `packag
   object-level pre-attach as followed members have. The lists keep their rows meanwhile; a `more` asked then is the
   successor's.
 - **Limits (D232 6):** a facade re-exposing an ordered member and a list over the object's own source are refused at
-  declaration; `evolve` and `accepts` edits for ordered members are deferred with the `queries` members' ([ERNDL-1318 Chord: evolve and accepts edits for ordered and
-  queries members](https://linear.app/earendil/issue/ERNDL-1318); nothing depends on them: p4's sources change in place until its first deploy).
+  declaration; `evolve` and `accepts` edits for ordered members are deferred with the `queries` members' ([ERNDL-1318
+  Chord: evolve and accepts edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318);
+  nothing depends on them: p4's sources change in place until its first deploy).
 - **`bool` index columns (D231, D232 7):** table and column-set indexes take non-`opt` `bool()` columns; keys and
   `orderBy` stay `str()`/`int()`.
 - **The reader generalized:** `query-reader.ts`'s `Reader` reads a `Given<T>` (a named query with its arguments, or an
@@ -4579,3 +4580,11 @@ Everything else from earlier lists is decided (see the entries above and `packag
   idle (a later window attaches it); the calls an attachment made before it resolved are let go of also when it is
   let go of or rejects; an attach that throws at its call fails as one that rejects. Staging tells this factory's own
   `self.ordered` from another's (a handle per recording). A pause ends a list's gap, pinned for both lists.
+- **Review round 3 (D254):** a source reads splices that touch as one (their rows put in the op's own array, or one
+  slice of the new rows when several ops brought them) and drops splices that change nothing, so a window's walk costs
+  the splices that reach it and one more whatever form a provider writes a change in (a run of single-row removals
+  behind every window, no-op splices, single-row inserts past the end before a removal). Taken over the alternative, a
+  stop when the window's last row is its end row: that covers removal runs alone, and runs at the source bound every
+  form with one pass per change. An attachment's observer and settlement reach the source through its token, cut when
+  the source lets the attachment go, so neither keeps a source let go of. Staging compares with this recording's own
+  `self.ordered` handle; another's falls to `oneSource`'s refusal (no module set).
