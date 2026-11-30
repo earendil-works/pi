@@ -1,22 +1,22 @@
 // The harness core's numbers (ERNDL-1265), in two parts, every number a metric of the result format
 // (`support/result.ts`).
 // - Applying a holding, in this process, p4's agent parts (`plugins/harness/agent-parts.ts`) against p3's (main's,
-//   `harness-p3-side.ts`), with 10 kinds each holding one thing whose part gives one tool per granted tick: a grant
-//   change of one kind (3 ticks, then 2, alternating) timed from the holding's value to its extension installed, the
-//   registry's publications per apply, the heap's growth after GC per apply over 1,000 such applies, and the heap one
-//   installed part keeps (1,000 kinds against none).
+//   `support/harness-p3-side.ts`), with 10 kinds each holding one thing whose part gives one tool per granted tick: a
+//   grant change of one kind (3 ticks, then 2, alternating) timed from the holding's value to its extension installed,
+//   the registry's publications per apply, the heap's growth after GC per apply over 1,000 such applies, and the heap
+//   one installed part keeps (1,000 kinds against none).
 // - Session workers of launched `p4 server`s (this checkout's source, or the release with `--release <dir>`), 10 at a
 //   time, every one from the same release, flags and compile cache: idle without the harness plugin (a release copy
 //   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider whose
-//   provider is pi-ai's real Anthropic provider against a local HTTPS stub, `stub.ts`, and two tools) loading its
-//   provider at start; then with the provider loaded on its first request (`lazyStream`, as the providers plugin's): a
-//   worker's start until its harness resumed (the first cold), idle, a streamed answer, a burst of 20 turns (two in
-//   three with a tool call), V8's heap against the rest after it, and an image through the worker's processor
-//   (Photon's thread alive, then gone). Each worker's USS is sampled every 250 ms once its fleet's workers all started,
-//   until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory test of
-//   performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and
-//   burst rows carry the 55 MiB budget in a release run (`--release`; the image's rows carry none): a source run's
-//   workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS.
+//   provider is pi-ai's real Anthropic provider against a local HTTPS stub, `support/stub.ts`, and two tools) loading
+//   its provider at start; then with the provider loaded on its first request (`lazyStream`, as the providers
+//   plugin's): a worker's start until its harness resumed (the first cold), idle, a streamed answer, a burst of 20
+//   turns (two in three with a tool call), V8's heap against the rest after it, and an image through the worker's
+//   processor (Photon's thread alive, then gone). Each worker's USS is sampled every 250 ms once its fleet's workers
+//   all started, until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory
+//   test of performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle,
+//   answer and burst rows carry the 55 MiB budget in a release run (`--release`; the image's rows carry none): a
+//   source run's workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS.
 //   The coding tools and a subagent tool join it with ERNDL-1268 and ERNDL-1266.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
@@ -46,13 +46,13 @@ import { AgentParts } from "../plugins/harness/agent-parts.ts";
 import { COMMAND, WORKER_V8_FLAGS } from "../src/install.ts";
 import { askServer } from "../src/local-socket.ts";
 import { childrenOf, type Launched, PROBE } from "../test/support.ts";
-import { p3Side } from "./harness-p3-side.ts";
-import { startStub } from "./stub.ts";
+import { p3Side } from "./support/harness-p3-side.ts";
 import { launchTracked } from "./support/launched.ts";
 import { isSettled, SAMPLE_MS, type Sample, settled, uss, ussByMapping, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
+import { startStub } from "./support/stub.ts";
 
-/** One side of the apply rows: a holding applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the others unchanged. */
+/** One side of the apply rows: a holding applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the rest unchanged. */
 export type ApplySide = { apply(grant: number): void; publications(): number };
 
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
@@ -359,8 +359,8 @@ function run(command: string, args: readonly string[]): Promise<void> {
 }
 
 /**
- * One launched server with `WORKERS` session workers, each worker's USS sampled every 250 ms from when all started until
- * its run ends.
+ * One launched server with `WORKERS` session workers, each worker's USS sampled every 250 ms from when all started
+ * until its run ends.
  */
 class Fleet {
 	readonly dataDir: string;
@@ -460,8 +460,8 @@ class Fleet {
 
 /**
  * Writes the bench plugin's request code (`plugins/hbench/worker.ts`): pi-ai's Anthropic provider of this checkout,
- * bundled with its SDK into one CommonJS file of the plugin, outside its script, which the worker loads with Node on the
- * first request (or at start for the eager row).
+ * bundled with its SDK into one CommonJS file of the plugin, outside its script, which the worker loads with Node on
+ * the first request (or at start for the eager row).
  */
 async function writeRequestCode(plugin: string): Promise<void> {
 	await build({

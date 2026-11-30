@@ -70,12 +70,13 @@ needed (a checkout's bases are recorded at the first apply; a release records no
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
-- `plugins/`: everything else, one directory per plugin (`runner`, `control`, `things`, `notes`, `sign-in`).
+- `plugins/`: everything else, one directory per plugin (`runner`, `control`, `things`, `notes`, `sign-in`, `harness`:
+  the agent's runtime on a session's worker, Durable with the kinds' parts, `target-api.md` §6).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
-  `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
+  `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
   `test/` folder.
-- `bench/`: the benches (`skeleton.ts`, `runner.ts`, `apply.ts`), their result format and readings (`bench/support/`),
+- `bench/`: the benches (`skeleton.ts`, `runner.ts`, `apply.ts`, `things.ts`, `harness.ts`), their result format and readings (`bench/support/`),
   their plugins (`bench/plugins/`) and `npm run bench:compare`, the A/B of a base ref against this checkout
   (`bench/compare/`); their tests in `bench/test/`.
 

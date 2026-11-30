@@ -858,7 +858,8 @@ problem and recommendation.
        `refresh` when one of the `decides` results changes (`===`), and answers the stop; no part writes its own.
      - **Session-scoped objects:** `HarnessSession.hold(Contract, params, ctx)` holds an object as the session's
        worker for the worker's life, once per contract and params, shared by parts (the login part's `SessionModels`);
-       `WorkerRuntime` and `self.open` stay out of the parts' API.
+       `WorkerRuntime` and `self.open` stay out of the parts' API. (Item 180 changes the lifetime: a plain reference
+       for as long as `ctx` lasts.)
      - **`session.make`** answers `{ thing, held }` once the thing is in the published held list; tools never wait for
        the held list themselves. A make the agent couldn't hold is refused as an ordinary error (decision 168), so
        there is no `notHeld` answer.
@@ -1144,3 +1145,44 @@ problem and recommendation.
        wherever the part defines them (its own properties, a class's method, or a getter answering one, read only at a
        call), the part as `this`.
 
+
+## The harness core (ERNDL-1265, 2026-11-30)
+
+180. DECIDED (Mario and the main session, 2026-11-30; built in ERNDL-1265): **the harness on a session's worker.**
+     - **Its inputs are registries it declares:** `HeldThings` (what the agent holds) and `SessionSettings` (what the
+       session's people and agents chose), both base-internal and contributed by the sessions plugin, so the harness
+       core lands before the agent thing and never reads `SessionFacts`; tests give both as fixtures. The worker's
+       reporter (run states, conversations, newest answers, the earliest sleep) is the sessions plugin's. The worker
+       counts busy while a task can run and while its current deadline publication is not acknowledged by the server
+       (an acknowledgement counts for its own publication only), so an idle stop never strands a sleep.
+     - **One Durable registry, kept in place:** the harness's own extensions and the always-installed ones
+       (`HarnessPlugins`) installed at open, each kind's extension under the kind's name, replaced in place, a new kind
+       appended, never reordered; one owner per name, departures before arrivals; a refused install leaves its kind
+       out, reported. A part's effect runs once per part function, after its extension is installed and before work
+       resumes; its new tasks wait for it.
+     - **Readiness:** a resume and a submit wait, within one bound of 10 s, for the holding's first value applied,
+       every give's `ready` and running effect, and the settings applied; past the bound they go on, reported. A
+       give's `ready` is called once, in a context that ends with the give, and every caller's wait is its own (a
+       caller that leaves keeps nothing waiting).
+     - **Settings:** the row is the desired state and Durable's agents the applied one. Each follow (on a change of
+       the settings or of the composed models, one at a time) makes the agents match in one commit: it reads each
+       walked conversation's record and agent, configures an own model only once the composed models offer it, an own
+       compaction as given (`null` clears, absent leaves an inherited one), the session's model into a root without
+       one; a new top-level conversation is made with the session's model as it is then (one the models lack waits in
+       memory). The commit ends by checking that the settings and models it started from are still the latest, else it
+       is discarded and the next follow reconciles from what Durable holds. Durable doesn't wait for a model it doesn't
+       know (a run ends `no_model`), which is why nothing is configured before it is offered. Rejected: resolving the
+       model at each submit (Mario: settings are decoupled from submit), stored start intents, a diff against the last
+       row followed (a pass stopped part-way left it untrue).
+     - **`session.hold`** is a plain reference held as the session's worker while the context it is given lasts (a
+       give's `ready` context, or an `effect` context), and until the harness closes; Chord shares one wire hold among
+       a host's references to one object, so the harness keeps no cache. A tool's one-call objects go through
+       `chord(fn, context)`. This changes the API rework's "held once per contract and params for the worker's life".
+     - **Run settings:** `HarnessSettings`, each top-level field from the first contribution by plugin name that sets
+       it, a second reported, an object field never merged across plugins; read at each use.
+     - **Images:** the worker has one image processor (`WorkerRuntime.images`), and the harness fits every tool
+       result's image to the conversation model's limits before it is stored (Durable's `fit-images`, after the
+       always-installed extensions).
+     - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins;
+       `testHarness` in `/v1/testing` for third-party ones is
+       [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331).

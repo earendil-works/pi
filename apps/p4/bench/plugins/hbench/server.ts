@@ -15,7 +15,7 @@ import {
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { HBench } from "./contract.ts";
 
-/** The tags of the burst's turns, in turn: what the stub answers (`bench/stub.ts`). */
+/** The tags of the burst's turns, in turn: what the stub answers (`bench/support/stub.ts`). */
 const BURST = ["[tool:read]", "[tool:bash]", "[text]"] as const;
 
 export default defineFacet((host) => {

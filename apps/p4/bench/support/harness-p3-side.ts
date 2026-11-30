@@ -1,11 +1,11 @@
-// The B side of the harness bench's apply rows (`harness.ts`): p3's agent parts (main's, frozen) with the same kinds,
-// held things and tools as the p4 side, in one file that goes when p3 does. p3 is driven, never edited.
+// The B side of the harness bench's apply rows (`bench/harness.ts`): p3's agent parts (main's, frozen) with the same
+// kinds, held things and tools as the p4 side, in one file that goes when p3 does. p3 is driven, never edited.
 
 import { defineTool } from "@earendil-works/p3/v1/worker";
 import { obj } from "@earendil-works/pi-schema";
-import { AgentParts } from "../../p3/plugins/harness/agent-parts.ts";
-import type { HarnessSession, HeldThing, ThingHarnessPart } from "../../p3/plugins/things/contract.worker.ts";
-import type { ApplySide } from "./harness.ts";
+import { AgentParts } from "../../../p3/plugins/harness/agent-parts.ts";
+import type { HarnessSession, HeldThing, ThingHarnessPart } from "../../../p3/plugins/things/contract.worker.ts";
+import type { ApplySide } from "../harness.ts";
 
 /** p3's agent parts over `kinds` kinds, kind 0's grant changed by `apply`. */
 export function p3Side(kinds: number): ApplySide {
