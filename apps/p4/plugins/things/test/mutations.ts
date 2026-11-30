@@ -533,10 +533,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
-		rule: "the plan check judges every own-table step of every read",
+		rule: "the plan check judges every read of a case on its own",
 		file: "plugins/things/test/plans.ts",
-		find: "for (const step of own) assert.match(step, index, shown);",
-		replace: "assert.match(own[0]!, index, shown);",
+		find: "for (const read of reads) {",
+		replace: "for (const read of reads.slice(-1)) {",
 		tests: ["plugins/things/test/plan-check.test.ts"],
 	},
 ];
