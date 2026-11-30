@@ -453,7 +453,13 @@ async function factsBytes(): Promise<number> {
 		new Map(
 			Array.from({ length: 2004 }, (_, i) => [
 				`${i}`.padStart(36, "0"),
-				{ name: `thing ${i}`, familyMember: Board.name, memberVersion: 1, linkCount: 1 },
+				{
+					name: `thing ${i}`,
+					familyMember: Board.name,
+					memberVersion: 1,
+					memberFingerprint: Board.contract.fingerprint,
+					linkCount: 1,
+				},
 			]),
 		),
 	);
@@ -794,6 +800,8 @@ async function familyHolds(
 	const perHolder = async (contract: Contract, thing: string) => {
 		const release = Promise.withResolvers<void>();
 		const roots: Promise<unknown>[] = [];
+		// The test family records each build (`DEVICE_BUILDS`), the twin nothing: neither endpoint counts the record.
+		DEVICE_BUILDS.length = 0;
 		const before = await heap();
 		for (const { id } of sessions.slice(0, 1000)) {
 			const ready = Promise.withResolvers<void>();
@@ -815,6 +823,7 @@ async function familyHolds(
 			);
 			await ready.promise;
 		}
+		DEVICE_BUILDS.length = 0;
 		const kib = ((await heap()) - before) / 1000;
 		release.resolve();
 		await Promise.all(roots);
@@ -884,6 +893,8 @@ async function memberReinstall(
 		await flip(false);
 		await flip(true);
 	}
+	// Neither endpoint counts the test family's build record (`flip` starts it anew; the last one is cleared here).
+	DEVICE_BUILDS.length = 0;
 	const before = await heap();
 	for (let round = 0; round < 100; round++) {
 		await flip(false);
