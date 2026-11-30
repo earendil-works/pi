@@ -79,17 +79,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/facts.test.ts`],
 	},
 	{
-		rule: "a count alone asks nothing: only an answered fact's change asks views (Fable r2)",
-		file: `${T}/facts.ts`,
-		find: "if (!sameAnswered(entry, facts)) {",
-		replace: "if (entry.holders > 0) {",
-		tests: [`${T}/test/facts.test.ts`],
-	},
-	{
-		rule: "a keyed patch of a count alone asks nothing",
-		file: `${T}/facts.ts`,
-		find: "return !sameAnswered(entry, facts);",
-		replace: "return true;",
+		rule: "a link or unlink reads no thing's facts: its count is no answer's",
+		file: `${T}/tree.ts`,
+		find: "else await this.#countLinks(tx, thing, -1);",
+		replace: "else {\n\t\t\tawait this.#countLinks(tx, thing, -1);\n\t\t\ttouched.facts.add(thing);\n\t\t}",
 		tests: [`${T}/test/facts.test.ts`],
 	},
 	{
@@ -130,14 +123,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "linkCount: a link counts up",
 		file: `${T}/tree.ts`,
-		find: "await this.#countLinks(tx, touched, thing, 1);",
+		find: "await this.#countLinks(tx, thing, 1);",
 		replace: "",
 		tests: [`${T}/test/facts.test.ts`, `${T}/test/tree.test.ts`],
 	},
 	{
 		rule: "linkCount: a workspace's clear counts down what stays linked elsewhere",
 		file: `${T}/tree.ts`,
-		find: "for (const thing of staying) await this.#countLinks(tx, touched, thing, -1);",
+		find: "for (const thing of staying) await this.#countLinks(tx, thing, -1);",
 		replace: "",
 		tests: [`${T}/test/facts.test.ts`],
 	},

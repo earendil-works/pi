@@ -1034,13 +1034,13 @@ problem and recommendation.
      (a facet with two families refused).
 176. DECIDED (main session for Mario, 2026-11-30; built in ERNDL-1244): **the access index never patches access, and
      patches facts that decide no access by key.** Links, grants, switches, members and workspace lines are read again
-     whole for a touched workspace. A thing's name, family member and link count live in the index's facts map, one
-     entry per thing a loaded workspace links, shared by every workspace linking it and dropped with the last; a commit
-     names the things whose facts changed, each is read once by key (not when a re-read of a workspace linking it
-     brought them), and only when a fact an answer carries changed (the name) are the watchers at or below a workspace
-     linking it asked; a link count alone asks nothing (answers carry none; ERNDL-1248's lists read their own sources).
-     `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear. Why:
-     `name` on every reference made a rename re-read every workspace showing the thing (6 reads, 114 ms to 1,000
+     whole for a touched workspace. A thing's name and family member (with the member's declaration) live in the index's
+     facts map, one entry per thing a loaded workspace links, shared by every workspace linking it and dropped with the
+     last; a commit names the things whose facts changed, each is read once by key (not when a re-read of a workspace
+     linking it brought them), and the watchers at or below a workspace linking it are asked. A link count is no
+     answer's: `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace
+     clear for ERNDL-1248's lists, and neither read nor told by the index (T1's polish dropped it from the facts map).
+     Why: `name` on every reference made a rename re-read every workspace showing the thing (6 reads, 114 ms to 1,000
      holders); now one keyed read.
 177. DECIDED (main session, 2026-11-30; amends 112 and the version rule of 172): **a tick row at a version the history
      lacks fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its

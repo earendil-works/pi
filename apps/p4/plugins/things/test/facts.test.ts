@@ -1,8 +1,9 @@
 // The thing facts map and the patch rule (`facts.ts`, `access.ts`, decision 176), on the things plugin's host: one
 // entry per thing a loaded workspace links, shared by every workspace that links it; a rename patched by one keyed
-// read, no workspace read again, told to the `Gives` views that show the thing and to nothing else; `linkCount` right
-// after a make, a link elsewhere, an unlink, the last unlink (the thing gone), a workspace's removal, and racing
-// link/unlink pairs; access facts still read the touched workspace again whole (a grant, a switch, a member).
+// read, no workspace read again, told to the `Gives` views that show the thing and to nothing else; a link or unlink
+// reads no thing's facts (the link count is the store's, no answer's): `linkCount` right after a make, a link
+// elsewhere, an unlink, the last unlink (the thing gone), a workspace's removal, and racing link/unlink pairs; access
+// facts still read the touched workspace again whole (a grant, a switch, a member).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -51,7 +52,7 @@ const links = (thing: string) => w.rows("links").filter((row) => row.thing === t
 describe("the facts map alone", () => {
 	it("shares one entry between workspaces, replaces it only when the facts differ, and drops it with its last workspace", () => {
 		const facts = new FactsMap();
-		const plan = { name: "Plan", familyMember: "test.board", memberVersion: 1, memberFingerprint: "f", linkCount: 2 };
+		const plan = { name: "Plan", familyMember: "test.board", memberVersion: 1, memberFingerprint: "f" };
 		assert.deepEqual([...facts.adopt(new Map([["plan", plan]]))], []);
 		const first = facts.get("plan");
 		facts.adopt(new Map([["plan", { ...plan }]]));
@@ -274,7 +275,7 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 		});
 	});
 
-	it("a link elsewhere asks only the re-read workspace's views: a count changes no answer (Fable r2)", async () => {
+	it("a link or unlink elsewhere reads only the re-read workspace and asks only its views: no facts read for a count (Fable)", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const [team, club, other] = [await plain(pi, "Team"), await plain(pi, "Club"), await plain(pi, "Other")];
 		for (const at of [team, club, other]) {
@@ -294,12 +295,12 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 		// fact).
 		assert.deepEqual(await step(() => store.link({ workspace: club, thing: plan }, context)), [5, 1]);
 		assert.equal(await linkCount(plan), 2);
-		// The unlink from Club: Club's re-read no longer brings Plan's facts, so its count is one keyed read (6 reads).
-		assert.deepEqual(await step(() => store.unlink({ workspace: club, thing: plan }, context)), [6, 1]);
+		// The unlink from Club: Club read again, and no keyed read of Plan (its count is no answer's).
+		assert.deepEqual(await step(() => store.unlink({ workspace: club, thing: plan }, context)), [5, 1]);
 		// Three loaded links (Team, Club, Other): the same.
 		await store.link({ workspace: club, thing: plan }, context);
 		assert.deepEqual(await step(() => store.link({ workspace: other, thing: plan }, context)), [5, 1]);
-		assert.deepEqual(await step(() => store.unlink({ workspace: other, thing: plan }, context)), [6, 1]);
+		assert.deepEqual(await step(() => store.unlink({ workspace: other, thing: plan }, context)), [5, 1]);
 		// A rename after it all is still one keyed read told to the three views showing Plan: the map kept the count.
 		assert.deepEqual(await step(() => store.rename({ thing: plan, name: "Plan B" }, context)), [1, 2]);
 		for (const ref of views) ref.release();

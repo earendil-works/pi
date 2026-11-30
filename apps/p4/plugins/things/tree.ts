@@ -210,7 +210,7 @@ export class TreeWrites {
 			if (await this.#linkedOnlyIn(tx, workspace, link.thing)) going.push(link.thing);
 			else staying.push(link.thing);
 		}
-		for (const thing of staying) await this.#countLinks(tx, touched, thing, -1);
+		for (const thing of staying) await this.#countLinks(tx, thing, -1);
 		// Its own groups; the cleanup's last step counts what is written here as gone.
 		await this.#cleanup.retireWorkspace(tx, touched, workspace);
 		for (const thing of going) await this.removeThing(tx, touched, thing);
@@ -273,7 +273,7 @@ export class TreeWrites {
 		}
 		tx.put(this.#t.links, { workspace, thing, of: row.kind });
 		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultTicks, without });
-		await this.#countLinks(tx, touched, thing, 1);
+		await this.#countLinks(tx, thing, 1);
 		touched.workspaces.add(workspace);
 		return null;
 	}
@@ -287,7 +287,7 @@ export class TreeWrites {
 		tx.delete(this.#t.links, { workspace, thing });
 		touched.workspaces.add(workspace);
 		if (last) await this.removeThing(tx, touched, thing);
-		else await this.#countLinks(tx, touched, thing, -1);
+		else await this.#countLinks(tx, thing, -1);
 		return null;
 	}
 
@@ -437,11 +437,10 @@ export class TreeWrites {
 		return links.items.every((other) => other.workspace === workspace);
 	}
 
-	/** Adds `delta` to `thing`'s link count, a fact patched by key (decision 176). */
-	async #countLinks(tx: Tx, touched: Touched, thing: string, delta: 1 | -1): Promise<void> {
+	/** Adds `delta` to `thing`'s link count (ERNDL-1248's lists read it; no answer does, so the index is told nothing). */
+	async #countLinks(tx: Tx, thing: string, delta: 1 | -1): Promise<void> {
 		const row = (await tx.get(this.#t.things, { thing }))!;
 		tx.update(this.#t.things, { thing }, { linkCount: row.linkCount + delta });
-		touched.facts.add(thing);
 	}
 
 	/** Puts a new thing's row: link count `links`. */

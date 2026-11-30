@@ -541,7 +541,7 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 			const facts = new Map(
 				[...(found?.links.keys() ?? [])].map((thing) => [
 					thing,
-					{ name: thing, familyMember: "board", memberVersion: 1, memberFingerprint: "f", linkCount: 1 },
+					{ name: thing, familyMember: "board", memberVersion: 1, memberFingerprint: "f" },
 				]),
 			);
 			return { entries: found, facts };
@@ -552,7 +552,6 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 			familyMember: "board",
 			memberVersion: 1,
 			memberFingerprint: "f",
-			linkCount: 1,
 		}),
 		meetings: async () => new Set(),
 		group: async () => undefined,
@@ -696,7 +695,6 @@ describe("the index's own mechanics", () => {
 							familyMember: "board",
 							memberVersion: 1,
 							memberFingerprint: "f",
-							linkCount: 1,
 						},
 					]),
 				);
@@ -710,7 +708,6 @@ describe("the index's own mechanics", () => {
 					familyMember: "board",
 					memberVersion: 1,
 					memberFingerprint: "f",
-					linkCount: 1,
 				};
 			},
 			meetings: async () => new Set(),

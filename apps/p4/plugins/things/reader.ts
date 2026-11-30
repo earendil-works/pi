@@ -122,9 +122,9 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				ownTicks: ticks.filter((row) => row.thing === id),
 			};
 			const facts = new Map(
-				links.map(({ thing, familyMember, memberVersion, memberFingerprint, name, linkCount }) => [
+				links.map(({ thing, familyMember, memberVersion, memberFingerprint, name }) => [
 					thing,
-					{ name, familyMember, memberVersion, memberFingerprint, linkCount },
+					{ name, familyMember, memberVersion, memberFingerprint },
 				]),
 			);
 			return { entries, facts };
@@ -149,7 +149,6 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 						familyMember: row.familyMember,
 						memberVersion: row.version,
 						memberFingerprint: row.fingerprint,
-						linkCount: row.linkCount,
 					};
 		},
 	};

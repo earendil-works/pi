@@ -133,9 +133,9 @@ Who gets what isn't a table: the **access index** computes it in memory, inside 
 with a handful of reads; each workspace's result comes from its parent's and is kept. After a commit, **access is
 never patched**: links, grants, switches, members and workspace lines are access facts, and the touched workspaces are
 read again whole, results at and below them dropped, and their watchers asked. **Facts that decide no access are
-patched by key** (decision 176): the index keeps one entry per thing a loaded workspace links (its name, family member
-and link count), shared by every workspace that links it; a rename is one keyed read of that thing, and only the
-watchers at or below a workspace linking it are asked (a count alone asks nobody: no answer carries it). Only a
+patched by key** (decision 176): the index keeps one entry per thing a loaded workspace links (its name and family
+member), shared by every workspace that links it; a rename is one keyed read of that thing, and only the watchers at
+or below a workspace linking it are asked (a link count is the store's, for lists: the index reads none). Only a
 changed answer is told, as a new object, so a rename re-admits each holder of the thing once (every reference's `name`
 comes from its answer).
 
