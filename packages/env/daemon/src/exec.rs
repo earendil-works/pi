@@ -386,16 +386,23 @@ pub fn run(
     if control.aborted.load(Ordering::SeqCst) {
         return Err(Failure::new("aborted", "aborted"));
     }
-    // A string runs through the shell (as its last argument, or on stdin for legacy WSL bash); argv runs directly.
+    // A string runs through the shell (as its last argument, on stdin for legacy WSL bash, or in an environment variable
+    // for bash on Windows); argv runs directly.
+    let mut env_command = None;
     let (program, args, stdin_command) = match (&request.command, &request.argv) {
         (Some(command), _) => {
             let shell = sys::shell_config(request.shell_path.as_deref())?;
             let mut args = shell.args;
-            if shell.command_on_stdin {
-                (shell.program, args, Some(command.clone()))
-            } else {
-                args.push(command.clone());
-                (shell.program, args, None)
+            match shell.transport {
+                sys::CommandTransport::Argv => {
+                    args.push(command.clone());
+                    (shell.program, args, None)
+                }
+                sys::CommandTransport::Stdin => (shell.program, args, Some(command.clone())),
+                sys::CommandTransport::Env => {
+                    env_command = Some(command.clone());
+                    (shell.program, args, None)
+                }
             }
         }
         (None, Some(argv)) => match argv.split_first() {
@@ -417,9 +424,19 @@ pub fn run(
             ),
         ));
     }
+    let with_command;
+    let env = match env_command {
+        Some(command) => {
+            let mut env = request.env.clone();
+            env.insert(sys::SHELL_COMMAND_ENV_VAR.into(), Value::String(command));
+            with_command = env;
+            &with_command
+        }
+        None => &request.env,
+    };
     let launch = Launch {
         cwd: &request.cwd,
-        env: &request.env,
+        env,
         inherit_env: request.inherit_env,
     };
     let stdin = if stdin_command.is_some() {

@@ -48,7 +48,10 @@ env conformance suite and `test/differential.test.ts` check each rule below.
 ## Commands
 
 - A string runs through the shell: a configured `shellPath` that does not exist (following links) fails with
-  `shell_unavailable`; otherwise `/bin/bash`, `which bash`, then `sh`, with `-c`. An argv array runs its program
+  `shell_unavailable`; otherwise `/bin/bash`, `which bash`, then `sh`, with `-c`. On Windows the shell is Git Bash
+  under Program Files, then `where bash.exe`: a legacy WSL `bash.exe` in System32 reads the command on stdin, and
+  any other `bash.exe` outside `WindowsApps` gets it in the environment variable `PI_BASH_COMMAND`, because its Cygwin
+  runtime cuts quoted arguments after about 8 KB and splits unquoted ones at newlines. An argv array runs its program
   directly; on Windows it is searched like libuv does (working directory, then `PATH`, adding `.com` and `.exe`), and
   batch files are refused.
 - The working directory must exist (`spawn_error`).
