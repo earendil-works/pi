@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import type { AmbiguousTicks, GivesAsLiteral } from "../../src/contracts/declare.ts";
 import {
 	type AdmittedOf,
 	arr,
@@ -467,6 +468,13 @@ describe("ticks (D149)", () => {
 			});
 			return [overlapping, tables];
 		})();
+		// The checked input of a union of tables carries the guidance as each tick's `gives`, a type parameter of
+		// `AmbiguousTicks`, so TypeScript prints the sentence in the error (review of round 5, Astra).
+		type CheckedTables = NonNullable<
+			Parameters<typeof remote<"app.tables", None, 1, typeof unions, None, None, Tables>>[1]["ticks"]
+		>;
+		expectTypeOf<CheckedTables>().toMatchTypeOf<AmbiguousTicks<GivesAsLiteral>>();
+		expectTypeOf<AmbiguousTicks<"hint">[string]["gives"]>().toEqualTypeOf<"hint">();
 		// What runs gives one alternative: no member for the first, `photo` alone for the second, where the types would
 		// have demanded builders for `photo` and for `title`.
 		expect(refused.map((declared) => [...currentVersion(declared).grantable])).toEqual([[], ["photo"]]);

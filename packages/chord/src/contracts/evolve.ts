@@ -28,6 +28,7 @@ import {
 	entriesOf,
 	eventSnapshot,
 	type GivenBy,
+	type GivesAsLiteral,
 	type IsUnion,
 	keyedSnapshot,
 	memberPath,
@@ -210,7 +211,7 @@ type RenameTick<T extends TicksShape, F extends string, To extends string> = {
  * sibling targets; a union of target tables is refused (D183).
  */
 type SplitTargets<S, Givable extends string, Taken> = IsUnion<S> extends true
-	? AmbiguousTicks
+	? AmbiguousTicks<GivesAsLiteral>
 	: { readonly [K in keyof S]: K extends Taken ? never : CheckedTick<S[K], Givable | (keyof S & string)> };
 
 /** The ticks with tick `F` split into the ticks of `S`: every `gives` naming `F` names all of them. */

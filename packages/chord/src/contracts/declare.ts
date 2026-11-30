@@ -51,7 +51,7 @@ export type GivenBy<D> = D extends { readonly gives: readonly (infer G extends s
  * of tick tables is refused (D183).
  */
 type CheckedTicks<T, Members> = IsUnion<T> extends true
-	? AmbiguousTicks
+	? AmbiguousTicks<GivesAsLiteral>
 	: {
 			readonly [K in keyof T]: K extends keyof Members
 				? never
@@ -60,10 +60,11 @@ type CheckedTicks<T, Members> = IsUnion<T> extends true
 
 /**
  * What a union of tick tables is checked against (D183): each table may give other members, and a check per table
- * (a mapped type distributes over the union) would accept each; every tick's `gives` names the fix.
+ * (a mapped type distributes over the union) would accept each; every tick's `gives` is `Hint`, the fix (a type
+ * parameter, so TypeScript prints the guidance in the error instead of the alias's name).
  */
-export type AmbiguousTicks = {
-	readonly [tick: string]: { readonly label?: MessageData; readonly gives: GivesAsLiteral };
+export type AmbiguousTicks<Hint extends string> = {
+	readonly [tick: string]: { readonly label?: MessageData; readonly gives: Hint };
 };
 
 /**
@@ -117,7 +118,8 @@ type Alternatives<T, All = T> = [T] extends [never]
 		: never;
 
 /** What a `gives` the types cannot read is told (D183). */
-type GivesAsLiteral = "declare gives as a literal tuple: inline, as const, or as const satisfies TickDeclaration<...>";
+export type GivesAsLiteral =
+	"declare gives as a literal tuple: inline, as const, or as const satisfies TickDeclaration<...>";
 
 type LocalMembers<M extends { readonly [member: string]: LocalMember }> = {
 	// A followed member is told apart first: its declaration wraps a schema as `event(...)`'s does.
