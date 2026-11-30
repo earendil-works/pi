@@ -728,11 +728,18 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/family-config.test.ts`],
 	},
 	{
-		rule: "target §7: an answer changes with its thing's member declaration (version and fingerprint move together)",
+		rule: "target §7: an answer's facts change with its thing's member version (a bump with the same schema moves it alone)",
 		file: `${T}/facts.ts`,
-		find: "a.familyMember === b.familyMember &&\n\t\ta.memberVersion === b.memberVersion &&\n\t\ta.memberFingerprint === b.memberFingerprint",
-		replace: "a.familyMember === b.familyMember",
+		find: "a.memberVersion === b.memberVersion &&",
+		replace: "",
 		tests: [`${T}/test/family-config.test.ts`],
+	},
+	{
+		rule: "target §7: an answer changes with its thing's member version",
+		file: `${T}/rules.ts`,
+		find: "if (a.familyMember !== b.familyMember || a.memberVersion !== b.memberVersion) return false;",
+		replace: "if (a.familyMember !== b.familyMember) return false;",
+		tests: [`${T}/test/family-config.test.ts`, `${T}/test/rules.test.ts`],
 	},
 	{
 		rule: "target §7: a config the member's code can't read makes the thing not installed",
@@ -878,16 +885,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §7: a page's listing reads each installed member once",
 		file: `${T}/use-family-members.ts`,
-		find: "const part = byMember?.get(familyMember)?.get(plugin)?.part as PagePart | undefined;",
+		find: "const entry = byMember?.get(familyMember)?.get(plugin);",
 		replace:
-			"const part = (kind!.familyMembers.find((m) => m.familyMember === familyMember) && byMember?.get(familyMember)?.get(plugin)?.part) as PagePart | undefined;",
+			"const entry = kind!.familyMembers.find((m) => m.familyMember === familyMember) && byMember?.get(familyMember)?.get(plugin);",
 		tests: [`${T}/test/use-family-members.test.ts`],
 	},
 	{
 		rule: "target §7: a worker or page uses the part of the plugin the server installed the member from",
 		file: `${T}/family-parts.ts`,
-		find: "table.get(kind.name)?.get(familyMember)?.get(installed.plugin)?.part",
-		replace: "[...(table.get(kind.name)?.get(familyMember)?.values() ?? [])][0]?.part",
+		find: "partOf(table.get(kind.name)?.get(familyMember)?.get(installed.plugin), installed)",
+		replace: "partOf([...(table.get(kind.name)?.get(familyMember)?.values() ?? [])][0], installed)",
 		tests: [`${T}/test/family-parts.test.ts`],
 	},
 	{
@@ -912,11 +919,25 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/family-config.test.ts`],
 	},
 	{
-		rule: "target §7: a declaration's fingerprint covers its config schema",
+		rule: "target §7: a declaration's fingerprint is its config schema's alone (an input change keeps the things)",
 		file: `${T}/family.ts`,
-		find: "config === undefined ? { input } : { config, input };",
-		replace: "{ input };",
+		find: "const members = { config: declared.config };",
+		replace: "const members = { config: declared.config, input: (declared as { readonly input: Schema }).input };",
 		tests: [`${T}/test/family-config.test.ts`],
+	},
+	{
+		rule: "target §7: a host uses only a part of the server's declaration (a rollout across hosts)",
+		file: `${T}/family-parts.ts`,
+		find: 'return entry !== undefined && fitOf(declaredOf(entry), installed) === "current" ? entry.part : undefined;',
+		replace: "return entry?.part;",
+		tests: [`${T}/test/family-parts.test.ts`, `${T}/test/use-family-members.test.ts`],
+	},
+	{
+		rule: "target §7: a page shows a member's look only from a part of the server's declaration",
+		file: `${T}/use-family-members.ts`,
+		find: "const part = partOf(entry, { version: data.version, fingerprint }) as PagePart | undefined;",
+		replace: "const part = entry?.part as PagePart | undefined;",
+		tests: [`${T}/test/use-family-members.test.ts`],
 	},
 	{
 		rule: "target §7: a thing records its member's declaration at the make",
@@ -957,8 +978,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §7: a row carries its member's own default ticks",
 		file: `${T}/family.ts`,
-		find: "\t\t? { version, fingerprint, makers }\n\t\t: { version, fingerprint, makers, defaultTicks };",
-		replace: "\t\t? { version, fingerprint, makers }\n\t\t: { version, fingerprint, makers };",
+		find: "return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };",
+		replace: "return { version, makers };",
 		tests: [`${T}/test/family-members.test.ts`],
 	},
 	{
@@ -1061,11 +1082,19 @@ async function mutate(app: string): Promise<number | undefined> {
 		const at = source.indexOf(mutation.find);
 		if (at === -1 || source.indexOf(mutation.find, at + 1) !== -1)
 			throw new Error(`${mutation.rule}: not found once in ${mutation.file}`);
-		await writeFile(path, source.replace(mutation.find, mutation.replace));
+		// Spliced in, not `String.replace` (whose replacement reads `$` patterns); read back to show it is what runs.
+		const mutated = source.slice(0, at) + mutation.replace + source.slice(at + mutation.find.length);
+		await writeFile(path, mutated);
+		const applied = await readFile(path, "utf8");
+		if (applied !== mutated || applied === source)
+			throw new Error(`${mutation.rule}: not applied in ${mutation.file}`);
+		const line = source.slice(0, at).split("\n").length;
 		try {
 			const outcome = await check(app, mutation);
 			if (outcome.passed) survivors++;
-			console.log(`${outcome.passed ? "SURVIVED" : "caught  "} ${mutation.rule} (${mutation.file})`);
+			console.log(
+				`${outcome.passed ? "SURVIVED" : "caught  "} ${mutation.rule} (${mutation.file}:${line}, applied)`,
+			);
 			if (!outcome.passed) console.log(reason(outcome.output));
 		} finally {
 			await writeFile(path, source);
