@@ -16,8 +16,8 @@
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
 // cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
-// asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, and a leaf commit while
-// that person holds 15 groups (their views asked by it).
+// asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, a leaf commit while
+// that person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it.
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
@@ -570,8 +570,52 @@ async function people(
 	const client = await clientOf(side.host, { kind: "person", id: pia, name: "Pia" });
 	const refs = [...groups, ...nowhere].map((group) => client.hold(side.groupContract, { group } as never, context));
 	for (const ref of refs) await until(ref.state, (state) => state.kind !== "loading", context);
-	const leaf = sessions[0]!;
-	const leafHolder = held.find(({ principal, thing }) => principal.kind === "worker" && thing === leaf.things[0])?.ref;
+	const leafGroupViews = await leafCommits(side, sessions[0]!, held, counted);
+	// 30 persons put into a second session hold one group put into its project: 30 group views that look at that
+	// session (each sees the group there), all asked by a commit at it.
+	const shared = sessions[1]!;
+	const project = await side.parentOf(shared.id);
+	const g = await side.group("project", { kind: "people" }, false);
+	await side.putParty(project, { kind: "group", group: g }, BY);
+	const watchers: Host<P4Principal>[] = [];
+	const watching: Reference<Contract>[] = [];
+	for (let i = 0; i < 30; i++) {
+		const id = await side.person(`watcher ${i}`, BY);
+		await side.putParty(shared.id, { kind: "person", person: id }, BY);
+		const watcher = await clientOf(side.host, { kind: "person", id, name: `watcher ${i}` });
+		watchers.push(watcher);
+		watching.push(watcher.hold(side.groupContract, { group: g } as never, context));
+	}
+	for (const ref of watching) await until(ref.state, (state) => state.kind !== "loading", context);
+	const overlapping = await leafCommits(side, shared, held, counted);
+	const result = {
+		pickerPersonMs: person.ms,
+		pickerPersonOffered: person.offered,
+		pickerOwnerMs: owners.ms,
+		pickerOwnerOffered: owners.offered,
+		leafGroupViewsLastMs: leafGroupViews.ms,
+		leafGroupViewsReads: leafGroupViews.reads,
+		leafGroupViewsRows: leafGroupViews.rows,
+		leafOverlappingViewsLastMs: overlapping.ms,
+		leafOverlappingViewsReads: overlapping.reads,
+		leafOverlappingViewsRows: overlapping.rows,
+	};
+	for (const ref of [...refs, ...watching]) ref.release();
+	for (const each of [client, ...watchers]) await each.close(context);
+	return result;
+}
+
+/**
+ * Ten commits at session `leaf` (a tick of its first thing given to agents and taken back), each timed until that
+ * thing's agent holder has the change: the median time, and the index's reads and rows per commit.
+ */
+async function leafCommits(
+	side: BenchSide,
+	leaf: { id: string; things: string[] },
+	held: readonly { principal: P4Principal; thing: string; ref: Reference<typeof Board.contract> }[],
+	counted: (name: string) => number,
+): Promise<{ ms: number; reads: number; rows: number }> {
+	const holder = held.find(({ principal, thing }) => principal.kind === "worker" && thing === leaf.things[0])?.ref;
 	const plugin: Source = { kind: "plugin", plugin: side.boardPlugin };
 	const lasts: number[] = [];
 	const reads = counted("things.access.reads");
@@ -588,26 +632,19 @@ async function people(
 				...(wanted ? { gives: true } : {}),
 			},
 		]);
-		if (leafHolder !== undefined)
+		if (holder !== undefined)
 			await until(
-				leafHolder.state,
-				(state) => state.kind === "live" && (leafHolder.doDraw !== undefined) === wanted,
+				holder.state,
+				(state) => state.kind === "live" && (holder.doDraw !== undefined) === wanted,
 				context,
 			);
 		lasts.push(performance.now() - t0);
 	}
-	const result = {
-		pickerPersonMs: person.ms,
-		pickerPersonOffered: person.offered,
-		pickerOwnerMs: owners.ms,
-		pickerOwnerOffered: owners.offered,
-		leafGroupViewsLastMs: median(lasts),
-		leafGroupViewsReads: (counted("things.access.reads") - reads) / 10,
-		leafGroupViewsRows: (counted("things.access.rows") - rows) / 10,
+	return {
+		ms: median(lasts),
+		reads: (counted("things.access.reads") - reads) / 10,
+		rows: (counted("things.access.rows") - rows) / 10,
 	};
-	for (const ref of refs) ref.release();
-	await client.close(context);
-	return result;
 }
 
 /** A rename reaching 1,000 holders of one of Pi's things (as session agents), and a link elsewhere (p4). */

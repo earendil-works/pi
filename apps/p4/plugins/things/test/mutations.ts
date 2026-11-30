@@ -493,7 +493,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a commit that touched only workspaces is followed where it touched a group view's presence",
 		file: "plugins/things/access.ts",
-		find: "if (!byKeys.has(view) && !managing && view.presence !== undefined && at !== undefined) {",
+		find: "if (!byKeys.has(view) && !managing && presence !== undefined && at !== undefined) {",
 		replace: "if (false) {",
 		tests: ["plugins/things/test/group-object.test.ts"],
 	},
@@ -521,8 +521,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a sign-in unused for 400 days ends at the start",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (now - lastUsed > SIGN_IN_IDLE_MS) idle.push(id);",
-		replace: "if (false) idle.push(id);",
+		find: "if (now - lastUsed > SIGN_IN_IDLE_MS) gone.push(id);",
+		replace: "if (false) gone.push(id);",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
@@ -531,6 +531,49 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "					forget(ended);\n					continue;",
 		replace: "					continue;",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "a sign-in ended at the start has the base close its links (a reload keeps them)",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "return forget(idle);",
+		replace: "return null;",
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "an issue wakes the idle routine waiting with no sign-in",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "known.set(id, { hash, principal: signedIn, lastUsed: now });\n\t\t\t\twake?.();",
+		replace: "known.set(id, { hash, principal: signedIn, lastUsed: now });",
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "the idle routine keeps one wait: no wait raced and left behind per issue",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "if (due !== undefined) await sleep(due - now + 1, ctx);",
+		replace:
+			"if (due !== undefined) await Promise.race([sleep(due - now + 1, ctx), new Promise((r) => { wake = () => r(null); })]);",
+		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
+	},
+	{
+		rule: "a group view followed where a commit touched its presence keeps the managing workspace among what it looked at",
+		file: "plugins/things/access.ts",
+		find: "if (view.managing !== undefined) looked.add(view.managing);",
+		replace: "",
+		tests: ["plugins/things/test/group-object.test.ts"],
+	},
+	{
+		rule: "group views a commit asks share its read of each touched workspace's subtree",
+		file: "plugins/things/access.ts",
+		find: "subtrees.set(workspace, below);",
+		replace: "",
+		tests: ["plugins/things/test/access.test.ts"],
+	},
+	{
+		rule: "a group's admission denies once its row is gone (its holders' info is the admitted row)",
+		file: "plugins/things/group-object.ts",
+		find: 'if (found === undefined || now === "none") return DENIED;',
+		replace: 'if (now === "none") return DENIED;',
+		tests: ["plugins/things/test/group-object.test.ts"],
 	},
 	{
 		rule: "the plan check judges every read of a case on its own",
