@@ -8,13 +8,14 @@
 //   admits nobody, the server neither, to a worker without a session);
 // - an apply after the worker plugin's script changed (`version.ts` rewritten, then 1 s for the server's watcher to
 //   mark it): it ships to all 20; checked: the workers step lists each of the 20 sessions reloaded with no plugin
-//   failed, and every held object then shows the new version; 10 rounds (4 quick), the first apart as the cold run (on
+//   failed, and every held object then shows the new version; 20 rounds (10 quick), the first apart as the cold run (on
 //   p4 it also records the bases, `performance.md`);
 // - an apply with nothing changed right after each, the 20 workers running (checked: no step stopped, nothing failed);
 // - memory before the rollouts and after them: the server's USS and each worker's, read settled (`performance.md`; the
 //   server once V8's heap reducer had its 30 s), each worker's with the budget's 55 MiB, so a rollout's growth shows.
-// Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 4
-// rollouts, with the same 20 workers. The metrics are named alike for p4 and p3, so `bench:compare --against p3` pairs
+// Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 10
+// rollouts, with the same 20 workers (with 4, a run's median moved by 20 %: a same-commit quick compare called the
+// applies regressed, 2026-11-30). The metrics are named alike for p4 and p3, so `bench:compare --against p3` pairs
 // them.
 // Not like for like beyond the change: p3's server and workers load every built-in plugin of p3, p4's only its own, and
 // a reload ships a worker's whole script set (p3's is about 405 KB, ERNDL-1310), so the rollout row is mostly the set's
@@ -48,7 +49,7 @@ const results = benchResults("runner");
 const WORKERS = 20;
 
 /** How many rollouts of a changed worker script are measured. */
-const ROUNDS = results.runs(10, 4);
+const ROUNDS = results.runs(20, 10);
 
 /** The bench's plugin, as written for p4. */
 const PLUGIN = fileURLToPath(new URL("./plugins/worker-start/", import.meta.url));

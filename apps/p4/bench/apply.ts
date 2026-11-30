@@ -10,7 +10,7 @@
 //   `bench.heap`, with the growth per apply since the reading before, so what the records and the sweeps keep per
 //   apply shows, and a plateau tells apart from a leak.
 // Every number is a metric of the result format (`support/result.ts`), named alike for p4 and p3 so `bench:compare
-// --against p3` pairs them; quick runs (`P4_BENCH_QUICK=1`) take 5 launches and 5 applies of each kind. The soak's
+// --against p3` pairs them; quick runs (`P4_BENCH_QUICK=1`) take 10 launches and 10 applies of each kind. The soak's
 // readings are metrics too (each reading, each growth per apply), for a person comparing soaks; `bench:compare` does
 // not pass `--soak`.
 // Every answer is checked: no step stopped, every host reloaded with no plugin failed. Run from apps/p4 with Node 26:
@@ -39,7 +39,7 @@ console.log(`${app} from a copy of this checkout's source, Node ${process.versio
 const results = benchResults("apply");
 
 /** How many warm launches, and how many applies of each kind. */
-const RUNS = results.runs(20, 5);
+const RUNS = results.runs(20, 10);
 
 /** The soak's readings: after this many applies. */
 const SOAK = [1, 10, 50, 100, 200, 400, 600, 800, 1000];

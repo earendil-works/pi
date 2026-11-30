@@ -12,9 +12,9 @@ describe("the apply bench", () => {
 		const result = await quickRun("apply");
 		assert.equal(result.bench, "apply");
 		assert.deepEqual(declared(result), [
-			["first apply after a start", "ms", undefined, true, 5],
-			["apply after a base edit", "ms", undefined, false, 5],
-			["apply, nothing changed since", "ms", undefined, false, 5],
+			["first apply after a start", "ms", undefined, true, 10],
+			["apply after a base edit", "ms", undefined, false, 10],
+			["apply, nothing changed since", "ms", undefined, false, 10],
 		]);
 	});
 });

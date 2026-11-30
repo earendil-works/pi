@@ -12,7 +12,7 @@
 //   build and the base scans) and is the cold run, the next build nothing;
 // - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`performance.md`; the
 //   server once V8's heap reducer had its 30 s).
-// Times are medians of 20 runs (5 quick) with min and max, the first (cold) run apart. Every number is a metric of the
+// Times are medians of 20 runs (10 quick) with min and max, the first (cold) run apart. Every number is a metric of the
 // result format (`support/result.ts`), so `bench:compare` compares it.
 // Run from apps/p4, with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/skeleton.ts
 // [--release <dir>]: with it, the release `npm run release:p4:local -- --out <dir>` installed in `<dir>/install` runs.
@@ -41,7 +41,7 @@ console.log(`p4 from ${release === undefined ? "source" : `the release in ${rele
 const results = benchResults("skeleton");
 
 /** How many warm launches, worker starts and applies are measured (the cold first comes on top). */
-const RUNS = results.runs(20, 5);
+const RUNS = results.runs(20, 10);
 
 const root = await mkdtemp(join(tmpdir(), "p4-bench-"));
 // The release enables Node's compile cache: a directory of the bench's own, empty for the cold launch. A source run
