@@ -5,8 +5,9 @@
 // worker's and a page's do. Sides, each in a process of its own, alternated over 3 rounds:
 // - `p4`: p4's things layer (`admitThing` over `Gives` and the index);
 // - `p4-baseline`: the same holds of a bare kind (the board's members and ticks under another name) admitted by a derive
-//   over one shared local per thing (Chord's own cost of an admitted hold, no access model): what "over Chord's own" is
-//   measured against;
+//   over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every hold's
+//   grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over Chord's
+//   own" is measured against;
 // - `p3`: main's things plugin (`things-p3-side.ts`), driven, not edited.
 // Heap and times run with no-op telemetry (D117: the in-memory recorder keeps a record per add, a false leak); counted
 // work (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
@@ -153,12 +154,14 @@ const Bare = defineThing("bench.bare", {
 /** The baseline's shared object per thing. */
 const Shared = local("bench.shared", { version: 1, params: { thing: str() }, members: { title: str() } });
 
-/** The baseline's admission: every caller, every tick (as a holder of every board tick has). */
-const ALL = allow({
-	granted: ["read", "write", "draw", "moderate", "bash", "look"],
-	caller: { kind: "server" },
-	name: "",
-});
+/**
+ * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default grants; each side asserts
+ * it before measuring), so both sides hold the same granted members.
+ */
+const READ = allow({ granted: ["read"], caller: { kind: "server" }, name: "" });
+
+/** What every hold of the seed is granted, on each side: Read and the member it gives (compared like with like). */
+const GRANTED = ["doRead", "read"];
 
 const bareFacet = defineFacet((host) => {
 	host.serve(Shared, ({ thing }) => ({ title: constant(thing) }));
@@ -175,7 +178,7 @@ const bareFacet = defineFacet((host) => {
 			doBash: async () => null,
 			doLook: async () => null,
 		}),
-		{ admit: ({ thing }, _principal, self) => self.derive([self.get(Shared, { thing }).title], () => ALL) },
+		{ admit: ({ thing }, _principal, self) => self.derive([self.get(Shared, { thing }).title], () => READ) },
 	);
 });
 
@@ -356,6 +359,11 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	result.holdsMs = performance.now() - t0;
 	result.holds = held.length;
 	result.perHoldKiB = ((await heap()) - before) / held.length;
+	// Every compared hold has the same grant on every side, or the heap per hold compares different members.
+	for (const { ref } of held) {
+		const granted = [...ref.granted].sort();
+		if (granted.join() !== GRANTED.join()) throw new Error(`a hold granted ${granted.join()}, not ${GRANTED.join()}`);
+	}
 	if (recorder !== undefined) result.coldReads = counted("things.access.reads") - reads;
 	if (which !== "p4-baseline")
 		Object.assign(result, await changes(side, contract, held, piThings, sessions, persons, counted));
