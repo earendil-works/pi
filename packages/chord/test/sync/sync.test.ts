@@ -4,7 +4,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
 import { int, opt, str } from "../../src/contracts/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -913,6 +913,43 @@ describe("remote bodies", () => {
 });
 
 // Each test moves megabytes through gzip and SQLite: about 2 s on a CI runner, over 5 s when the suite loads it.
+describe("upload cost", () => {
+	/** Counts the reads of `store`'s outbox from now on. */
+	function countReads(store: Store): { count: number } {
+		const reads = { count: 0 };
+		const outbox = store.outbox!;
+		const read = outbox.read.bind(outbox);
+		outbox.read = (after, limit, ctx) => {
+			reads.count++;
+			return read(after, limit, ctx);
+		};
+		return reads;
+	}
+
+	it("reads a small batch once and encodes each commit at most twice, also over several pages", async () => {
+		// Reviewers (Opus, Fable, 2026-11-27): each commit was stringified up to five times and the outbox read twice.
+		const small = device("laptop", await remote());
+		await small.commit(seedBatches().slice(0, 5));
+		const reads = countReads(await small.store());
+		await small.upload();
+		// The batch's read (its lines in hand, no second read for the body), the fingerprint's, the one finding nothing left.
+		expect(reads.count).toBe(3);
+
+		const many = device("laptop", await remote());
+		const commits = 250;
+		await many.commit(Array.from({ length: commits }, (_, i) => entry(i)));
+		const stringify = vi.spyOn(JSON, "stringify");
+		try {
+			await many.upload();
+			// Each commit encoded once per read of its page (twice: the range, then the body), plus the slot and head
+			// files and the fingerprint's line.
+			expect(stringify.mock.calls.length).toBeLessThanOrEqual(2 * commits + 10);
+		} finally {
+			stringify.mockRestore();
+		}
+	});
+});
+
 describe("bounded memory", { timeout: 30_000 }, () => {
 	/** Rows of `size` characters each, one per commit: about `count * size` bytes of history. */
 	function bigBatches(count: number, size: number): Rows[] {
