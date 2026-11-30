@@ -475,11 +475,12 @@ describe("the local runner's stops and exits", () => {
 	it("a stop suspends the session before its worker stops, so its holders do not start it again", async () => {
 		await ready(t);
 		await t.runner.stop("a");
-		// After the exit counted: the route resolves the session again only if a retry lifted the stop meanwhile.
-		assert.deepEqual(t.route, ["suspend a: running", "recover a: none"]);
+		// Before the worker stops, against the start the route may not have settled (the base holds it): the route
+		// resolves the session again only if a retry lifts the stop meanwhile.
+		assert.deepEqual(t.route, ["suspend a: running", "recover a: running"]);
 		assert.deepEqual(t.runner.state(), {});
 		t.runner.retry("a");
-		assert.deepEqual(t.route, ["suspend a: running", "recover a: none", "retry a: none"]);
+		assert.deepEqual(t.route, ["suspend a: running", "recover a: running", "retry a: none"]);
 	});
 
 	// ERNDL-1293: the route refuses the link of a session stopped while its worker started (still suspended when the
@@ -760,7 +761,8 @@ describe("the local runner's close", () => {
 		await t.runner.start(Session({ id: "a" }), context);
 		await (await t.standIn()).next();
 		await t.runner.close();
-		assert.deepEqual(t.route, ["recover a: none"]);
+		// Asked before the stop: held by the base against the start the route has not settled.
+		assert.deepEqual(t.route, ["recover a: starting"]);
 	});
 });
 

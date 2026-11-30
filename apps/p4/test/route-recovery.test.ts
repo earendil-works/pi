@@ -1,7 +1,8 @@
-// The base's recovery of the route to session workers (`src/route-recovery.ts`, D196, D198), on a real Chord route: a
-// recover asked while the address's start is unsettled is held and runs once the start failed (rejected, or its link
-// closed before its handshake), after the route handled that; a handshake satisfies it; with no unsettled start it is
-// the route's at once; a settled address keeps nothing. The two orders the recovery relies on are pinned here.
+// The base's recovery of the route to session workers (`src/route-recovery.ts`, D196, D198, D219), on a real Chord
+// route: a restart (`recover`, `retry`) asked while the address's start is unsettled is held against it and runs once,
+// as a `recover`, after the route handled the start's failure (rejected, or its link closed, also right after a hello);
+// a live, open link drops it (nothing asked of the route); the start it launched is not charged with it; with no
+// unsettled start it is the route's at once; a settled address keeps nothing. The two orders it relies on are pinned.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -62,9 +63,17 @@ async function served(starts: ((address: Address<typeof Session>) => Promise<Sta
 		},
 		context,
 	);
-	const recovery = new RouteRecovery(route);
+	// The route's own controls, each call counted (`recovers`: what the recovery asked of the route).
+	let recovers = 0;
+	const recovery = new RouteRecovery({
+		...route,
+		recover: (address) => {
+			recovers++;
+			route.recover(address);
+		},
+	});
 	await server.load([], context);
-	return { server, recovery, starts: () => count };
+	return { server, recovery, starts: () => count, recovers: () => recovers };
 }
 
 /** A start whose worker host serves `Ping`: its link completes its handshake. */
@@ -138,9 +147,10 @@ describe("a recover while the route resolves", () => {
 		assert.equal(starts(), 2);
 	});
 
-	it("is satisfied by a link that completes its handshake: nothing starts again", async () => {
+	// Fable and Astra, ERNDL-1295 review round 3: counted at the route itself, so the healthy branch is pinned.
+	it("is dropped by a link that completes its handshake and stays open: nothing is asked of the route", async () => {
 		const gate = Promise.withResolvers<void>();
-		const { server, recovery, starts } = await served([
+		const { server, recovery, starts, recovers } = await served([
 			async (address) => {
 				await gate.promise;
 				return live(address);
@@ -153,6 +163,76 @@ describe("a recover while the route resolves", () => {
 		await until(hold.state, (state) => state.kind === "live", within("live", context));
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		assert.equal(starts(), 1);
+		assert.equal(recovers(), 0, "the live link satisfied the held restart");
+	});
+
+	// Astra, ERNDL-1295 review round 3 (must 1): a hello arrived and the link closed before the route took it.
+	it("runs once for a link that greeted and closed before the route took it", async () => {
+		const enter = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const { server, recovery, starts } = await served([
+			async (address) => {
+				const start = await live(address);
+				enter.resolve();
+				await gate.promise;
+				// The link closes right after it delivered its first message (the worker's hello) to the route.
+				const link: Link = {
+					send: (message) => start.link.send(message),
+					close: () => start.link.close(),
+					onClose: (listener) => start.link.onClose(listener),
+					onMessage: (listener) =>
+						start.link.onMessage((message) => {
+							listener(message);
+							start.link.close();
+						}),
+				};
+				return { ...start, link };
+			},
+			live,
+		]);
+		const hold = held(server, "g");
+		await enter.promise;
+		recovery.handle.recover(Session({ id: "g" }));
+		gate.resolve();
+		await until(hold.state, (state) => state.kind === "live", within("live after the held recover", context));
+		assert.equal(starts(), 2);
+	});
+
+	// Astra, ERNDL-1295 review round 3 (must 3): a retry lifted a stop but went past the start under way, which failed.
+	it("holds a retry too: it lifts a stop at once and runs again once the start under way failed", async () => {
+		const gate = Promise.withResolvers<void>();
+		const { server, recovery, starts } = await served([
+			async () => {
+				await gate.promise;
+				throw new Error("the start failed");
+			},
+			live,
+		]);
+		const hold = held(server, "h");
+		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
+		recovery.handle.retry(Session({ id: "h" }));
+		gate.resolve();
+		await until(hold.state, (state) => state.kind === "live", within("live after the held retry", context));
+		assert.equal(starts(), 2);
+	});
+
+	it("runs once: the start it launched is not charged with it", async () => {
+		const gate = Promise.withResolvers<void>();
+		const failing = async (): Promise<Start> => {
+			await gate.promise;
+			throw new Error("the start failed");
+		};
+		const { server, recovery, starts, recovers } = await served([failing, failing]);
+		const hold = held(server, "i");
+		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
+		recovery.handle.recover(Session({ id: "i" }));
+		recovery.handle.recover(Session({ id: "i" }));
+		gate.resolve();
+		await until(hold.state, (state) => state.kind === "failed", within("failed", context));
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.equal(starts(), 2, "one more start, for the held restart");
+		assert.equal(recovers(), 1);
+		assert.equal(hold.state.value.kind, "failed", "the second start's failure is the holders'");
 	});
 
 	it("with no unsettled start is the route's at once: a failed address resolves again", async () => {

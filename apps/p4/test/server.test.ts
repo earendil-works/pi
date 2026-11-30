@@ -7,9 +7,9 @@
 // object).
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, it, mock, type TestContext } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
 import { createHost, type HostError, type Link, memoryLinkPair } from "@earendil-works/chord";
@@ -134,10 +134,16 @@ async function answerOf(path: string, request: unknown, ms?: number): Promise<un
 type Facets = readonly { name: string; facet: ReturnType<typeof defineFacet> }[];
 
 /**
- * A server starting on a new data directory with the built-in plugins, `facets`, and the data directory's user root
- * (`plugins`, not required) holding `plugins`' files; what its `onStop` and `onError` heard.
+ * A server starting on a new data directory with the built-in plugins (`builtIn`: p4's own, or a copy a case edits),
+ * `facets`, and the data directory's user root (`plugins`, not required) holding `plugins`' files; what its `onStop`
+ * and `onError` heard.
  */
-async function starting(t: TestContext, facets: Facets = [], plugins: Readonly<Record<string, string>> = {}) {
+async function starting(
+	t: TestContext,
+	facets: Facets = [],
+	plugins: Readonly<Record<string, string>> = {},
+	builtIn = PLUGINS,
+) {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
@@ -148,7 +154,7 @@ async function starting(t: TestContext, facets: Facets = [], plugins: Readonly<R
 		{
 			dataDir,
 			roots: [
-				{ path: PLUGINS, required: true },
+				{ path: builtIn, required: true },
 				{ path: root, required: false },
 			],
 			port: 0,
@@ -168,9 +174,38 @@ async function starting(t: TestContext, facets: Facets = [], plugins: Readonly<R
 }
 
 /** `starting`, once the server runs. */
-async function server(t: TestContext, facets: Facets = [], plugins: Readonly<Record<string, string>> = {}) {
-	const { started, ...rest } = await starting(t, facets, plugins);
+async function server(
+	t: TestContext,
+	facets: Facets = [],
+	plugins: Readonly<Record<string, string>> = {},
+	builtIn = PLUGINS,
+) {
+	const { started, ...rest } = await starting(t, facets, plugins, builtIn);
 	return { running: await started, ...rest };
+}
+
+/** A copy of the built-in plugins, without their tests, that a case edits and applies; removed after it. */
+async function builtInCopy(t: TestContext): Promise<string> {
+	const dir = await mkdtemp(join(tmpdir(), "p4-builtin-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	await cp(PLUGINS, dir, { recursive: true, filter: (path) => basename(path) !== "test" });
+	return dir;
+}
+
+/** Edits the runner plugin in `builtIn` and applies it once marked; the new runner, once contributed. */
+async function replaceRunner(running: RunningServer, builtIn: string, old: WorkerRunner): Promise<WorkerRunner> {
+	const file = join(builtIn, "runner", "local-runner.ts");
+	await writeFile(file, (await readFile(file, "utf8")).replace("runner: closed", "runner: closed now"));
+	await until(
+		running.plugins,
+		(marks) => marks.dirty.includes("@earendil-works/p4-runner"),
+		within("the runner's edit marked", context, 10_000),
+	);
+	assert.equal((await running.runtime.apply(context)).stopped, undefined);
+	return eventually(
+		() => running.runner.now(context),
+		(runner) => runner !== undefined && runner !== old,
+	).then((runner) => runner ?? assert.fail("no runner"));
 }
 
 /** The worker object the tests hold to start a session's worker: a single-file plugin of the user's root. */
@@ -455,11 +490,11 @@ const slowBridge = defineFacet((_host, self) =>
 	})),
 );
 
-describe("a recover the runner asks while the route has not settled the session's start (D196, D198)", () => {
+describe("a restart the runner asks while the route has not settled the session's start (D196, D198, D219)", () => {
 	// Opus, ERNDL-1295 review round 2: the stop queued behind a start under way killed the worker whose link the route
 	// had taken after a retry; the wrap's route end closed 30 ms later, the recover asked meanwhile found the address
 	// linked, and the holder stayed failed.
-	it("Opus's slow bridge: a retry while a stop waits for a start under way leaves the holder live", async (t) => {
+	it("a retry while a stop waits for a start under way leaves the holder live, also behind a wrap closing late", async (t) => {
 		const { running } = await server(t, [{ name: "test.slow-bridge", facet: slowBridge }], HELD);
 		const { runtime } = running;
 		const scripts = runtime.workerScripts;
@@ -489,7 +524,7 @@ describe("a recover the runner asks while the route has not settled the session'
 	// Astra, ERNDL-1295 review round 2 (must 2): a stop counted its exit while a wrap still held the start's result; the
 	// recover asked then found the route resolving, and the route then took the dead link.
 	for (const order of ["stop, retry", "stop, the last holder's release, a new hold", "a crash, an apply"] as const) {
-		it(`Astra's late start result after ${order}: the holder goes live with no further retry`, async (t) => {
+		it(`a start result a wrap returns late, after ${order}: the holder goes live with no further retry`, async (t) => {
 			const entered = Promise.withResolvers<void>();
 			const gate = Promise.withResolvers<void>();
 			t.after(() => gate.resolve());
@@ -521,6 +556,132 @@ describe("a recover the runner asks while the route has not settled the session'
 			await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
 		});
 	}
+
+	// Astra, ERNDL-1295 review round 3 (must 1): a hello arrived and the link closed while the route was installing it;
+	// the route found no open link and failed the holder, and a handshake taken as success dropped the only retry.
+	it("a link that greeted and closed before the route took it runs the held restart: the holder goes live", async (t) => {
+		const hello = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		t.after(() => gate.resolve());
+		const disconnected = Promise.withResolvers<void>();
+		let starts = 0;
+		const eof = defineFacet((_host, self) =>
+			self.contribute(WorkerRunnerWraps, (inner) => ({
+				...passing(inner, []),
+				start: async (address, ctx) => {
+					const started = await inner.start(address, ctx);
+					if (++starts !== 1) return started;
+					// The worker's real hello buffered in a memory pair, drained to the route as it takes the link, then
+					// the end: the runner's link closed meanwhile.
+					const [far, near] = memoryLinkPair();
+					let ended = false;
+					near.onMessage((message) => started.link.send(message));
+					started.link.onMessage((message) => {
+						near.send(message);
+						hello.resolve();
+					});
+					near.onClose(() => started.link.close());
+					started.link.onClose(() => {
+						ended = true;
+						disconnected.resolve();
+					});
+					await gate.promise;
+					const link: Link = {
+						send: (message) => far.send(message),
+						close: () => far.close(),
+						onClose: (listener) => far.onClose(listener),
+						onMessage: (listener) => {
+							far.onMessage(listener);
+							if (ended) far.close();
+						},
+					};
+					return { link, refused: () => started.refused() };
+				},
+			})),
+		);
+		const { running } = await server(t, [{ name: "test.eof", facet: eof }], HELD);
+		const id = "eof";
+		const holder = running.runtime.host.hold(Held, { session: id }, context);
+		t.after(() => holder.release());
+		await hello.promise;
+		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
+		const stopped = runner.stop(id);
+		runner.retry(id);
+		await stopped;
+		await disconnected.promise;
+		gate.resolve();
+		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+	});
+
+	// Astra, ERNDL-1295 review round 3 (musts 2, 3): a runner replaced after its worker said `ready` but before the route
+	// took that worker's link, and a retry after a counted crash, each with the start's result still held by a wrap.
+	for (const order of ["the runner replaced", "a crash, then a retry"] as const) {
+		for (const stop of [false, true]) {
+			const name = stop ? "an explicit stop keeps it stopped until a retry" : "the holder goes live";
+			it(`a start result a wrap returns late, after its worker is ready and ${order}: ${name}`, async (t) => {
+				const entered = Promise.withResolvers<void>();
+				const gate = Promise.withResolvers<void>();
+				t.after(() => gate.resolve());
+				const builtIn = await builtInCopy(t);
+				const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD, builtIn);
+				const id = "pending";
+				const holder = running.runtime.host.hold(Held, { session: id }, context);
+				t.after(() => holder.release());
+				const old = (await running.runner.now(context)) ?? assert.fail("no runner");
+				await entered.promise;
+				const first = await eventually(
+					() => old.state()[id],
+					(state) => state?.status === "running",
+				);
+				if (order === "a crash, then a retry") {
+					assert.ok(first !== undefined && first.status === "running");
+					process.kill(first.pid, "SIGKILL");
+					await eventually(
+						() => old.state()[id],
+						(state) => state?.status === "failed",
+					);
+					old.retry(id);
+					if (stop) await old.stop(id);
+				} else {
+					if (stop) await old.stop(id);
+					await replaceRunner(running, builtIn, old);
+				}
+				gate.resolve();
+				if (stop) {
+					await until(
+						holder.state,
+						(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
+						within("still suspended", context, 10_000),
+					);
+					((await running.runner.now(context)) ?? assert.fail("no runner")).retry(id);
+				}
+				await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+			});
+		}
+	}
+
+	// Astra, ERNDL-1295 review round 3 (must 4): the link's callbacks kept the whole start result, a wrap's refusal-only
+	// resources with it, for the live worker's life.
+	it("a live worker's link keeps nothing a wrap gave only for a refusal", async (t) => {
+		let owner: WeakRef<object> | undefined;
+		const keeping = defineFacet((_host, self) =>
+			self.contribute(WorkerRunnerWraps, (inner) => ({
+				...passing(inner, []),
+				start: async (address, ctx) => {
+					const started = await inner.start(address, ctx);
+					const refusing = { refused: () => started.refused() };
+					owner = new WeakRef(refusing);
+					return { link: started.link, refused: () => refusing.refused() };
+				},
+			})),
+		);
+		const { running } = await server(t, [{ name: "test.keeping", facet: keeping }], HELD);
+		const holder = running.runtime.host.hold(Held, { session: "kept" }, context);
+		t.after(() => holder.release());
+		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+		assert.ok(owner !== undefined && (await collected([owner])), "the live link keeps the refusal's resources");
+		assert.equal(holder.state.value.kind, "live");
+	});
 
 	it("the control: stop, retry, a second stop while the start result is held: the session stays stopped", async (t) => {
 		const entered = Promise.withResolvers<void>();

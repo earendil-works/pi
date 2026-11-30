@@ -57,9 +57,10 @@ export type ServerRuntime = {
 	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
 	/**
-	 * The route to session workers: `retry`, `recover` and `suspend` an address. A `recover` asked while the route has
-	 * not settled the address's start (it resolves it, or holds a link not yet past its handshake) waits for it: it runs
-	 * once that start failed, and a live link satisfies it.
+	 * The route to session workers: `retry`, `recover` and `suspend` an address. A `retry` or `recover` asked while the
+	 * route has not settled the address's start (it resolves it, or holds a link not yet past its handshake) is held
+	 * against that start (a `retry` lifts a stop at once too): it runs once, as a `recover`, if the start fails, and a
+	 * live open link drops it.
 	 */
 	readonly sessions: RouteHandle<typeof Session>;
 	/** How a session's worker process starts: its entry module and Node flags. */

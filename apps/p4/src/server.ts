@@ -198,7 +198,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				// Through the recovery: a recover the runner asks waits for the start the route resolves (D196, D198).
+				// Through the recovery: a restart the runner asks waits for the start the route resolves (D196, D198, D219).
+				// The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the recovery's
+				// reaction to it would run before the route's.
 				resolve: (address, routing) =>
 					recovery.resolve(address, async () => {
 						const started = await startWorker(used, address, routing);

@@ -1,10 +1,10 @@
 // The local runner: each session's worker as a process on this machine (`worker-process.ts`), one operation at a time
 // per session (a start waits for the previous worker's exit). A crash fails the session until `retry` or a rollout; a
-// stop suspends it until `retry` (a rollout and the runner's close recover the route, never lift a stop; the base holds
-// a recover until the route settled the session's start, D196). A rollout reaches every running or starting worker, a
-// start that has not forked yet included. `close` refuses new starts, forks nothing for a start under way, stops every
-// worker at once, not after what its session queued (a start queued behind a worker that no longer answers would wait
-// for its exit forever), and recovers for the next runner the sessions it failed.
+// stop suspends it until `retry` (a rollout, a stop and the runner's close recover the route, never lift a stop; the
+// base holds every restart against the session's start the route has not settled, D196, D219). A rollout reaches every
+// running or starting worker, a start that has not forked yet included. `close` refuses new starts, forks nothing for a
+// start under way, stops every worker at once, not after what its session queued (a start queued behind a worker that
+// no longer answers would wait for its exit forever), and recovers every session it retires for the next runner.
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -79,13 +79,13 @@ export class LocalRunner implements WorkerRunner {
 		this.#runtime().sessions.suspend(Session({ id }));
 		const queue = this.#queues.get(id);
 		if (queue === undefined) return;
+		// Against the start the route has not settled, if any (the base holds it): should a `retry` (or the last holder's
+		// release and a new hold) lift the suspension while that start runs, the worker the queued stop then kills leaves
+		// the route's holders failed, and this resolves the session again; a suspension still in force keeps it stopped.
+		this.#runtime().sessions.recover(Session({ id }));
 		// The live worker at once: a start queued behind its exit waits for it. Then whatever that start forks.
 		void queue.worker?.stop();
 		await this.#enqueue(queue, async () => void (await queue.worker?.stop()));
-		// A `retry` (or the last holder's release and a new hold) while that start ran lifted the suspension: the route
-		// took the link the queued stop then closed before its handshake, which failed its holders. The route still wants
-		// the session, so it resolves it again; a suspension still in force keeps it stopped.
-		this.#runtime().sessions.recover(Session({ id }));
 	}
 
 	retry(id: string): void {
@@ -191,16 +191,14 @@ export class LocalRunner implements WorkerRunner {
 	}
 
 	/**
-	 * Stops `queue`'s worker for the runner's close, and has the route recover its session for the next runner when its
-	 * holders may be failed: a worker stopped before it was ready (its link may have closed before its handshake), or a
-	 * session failed here (a crash, also one this close counted), whose failure goes with this runner. A stopped session
-	 * stays stopped: the close is no `retry`.
+	 * Stops `queue`'s worker for the runner's close, a recover of its session asked first, for the next runner: the base
+	 * holds it against a start the route has not settled (a worker the route never bound, ready or not), which then fails;
+	 * a failed session (a crash) resolves again now; a live one is the route's to resolve again once its link closes. A
+	 * stopped session stays stopped: the close is no `retry`.
 	 */
 	async #closeWorker(queue: WorkerQueue): Promise<void> {
-		const worker = queue.worker;
-		const starting = worker?.status === "starting";
-		await worker?.stop();
-		if (starting || queue.failed !== undefined) this.#runtime().sessions.recover(Session({ id: queue.id }));
+		this.#runtime().sessions.recover(Session({ id: queue.id }));
+		await queue.worker?.stop();
 	}
 
 	/** Clears session `id`'s failure: its next start forks. */
