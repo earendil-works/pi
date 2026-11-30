@@ -36,7 +36,7 @@ import { unreadableWhy } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
 import { incarnationOf } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
-import { type Deleted, type HookPart, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
+import { type DeleteOf, type HookPart, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
 import { OneSeeding } from "./one.ts";
@@ -51,7 +51,7 @@ import {
 } from "./people.ts";
 import { namesOf, offeredTo, offers } from "./picker.ts";
 import { type Kinds, lookupOf, readAll, readerOf } from "./reader.ts";
-import { serveRemoval } from "./removal.ts";
+import { serveRemoval, type Told } from "./removal.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import {
 	type Changes,
@@ -401,10 +401,10 @@ function linkCheck(
 }
 
 /**
- * The `deleted` hook of `row`'s part `part` as registered now (`null`: that part has none); `undefined` while no plugin
- * registers the kind, or, for a family's thing, no member at the thing's version or newer is installed (target §7: the
- * delete waits whole, so its hooks run in order, by code that knows what the thing holds, once a compatible member is
- * back). Looked up at each call, never kept across an await (Chord §17: a contribution may end meanwhile).
+ * What clears `row`'s part `part` as registered now: its `deleted` hook, or none; a wait while no plugin registers the
+ * kind, or, for a family's thing, no member at the thing's version or newer is installed (target §7: the delete waits
+ * whole, so its hooks run in order, by code that knows what the thing holds, once a compatible member is back). Looked
+ * up at each call, never kept across an await (Chord §17: a contribution may end meanwhile).
  */
 function deleteOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
@@ -412,41 +412,46 @@ function deleteOf(
 	members: FamilyMembersTable,
 	{ kind, familyMember, memberVersion, memberFingerprint }: RetireArgs,
 	part: HookPart,
-): Deleted | null | undefined {
+): DeleteOf {
 	const own = hooks.get(kind);
-	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
+	if (own === undefined && kind !== WORKSPACE_KIND) return WAIT;
 	const entry = members.get(kind)?.get(familyMember);
 	const written = { version: memberVersion, fingerprint: memberFingerprint };
 	const compatible = entry !== undefined && fitOf(written, declaredOf(entry.value)) !== "other";
-	if (!compatible && kinds.get(kind)?.value.family === "many") return undefined;
+	if (!compatible && kinds.get(kind)?.value.family === "many") return WAIT;
 	// A family's members are declared with its helpers: their server part has the hooks.
-	if (part === "member") return (entry?.value.part as ServerHooks<unknown> | undefined)?.deleted ?? null;
-	return own?.value.deleted ?? null;
+	const deleted =
+		part === "member" ? (entry?.value.part as ServerHooks<unknown> | undefined)?.deleted : own?.value.deleted;
+	return deleted === undefined ? NONE : { kind: "hook", deleted };
 }
 
-/** Who gives a `workspaceGone` now: each registered kind (`<kind>`) and family member (`<kind>/<member>`) with one. */
-function workspaceGoneNames(hooks: ReadonlyMap<string, TableItem<ThingHook>>, members: FamilyMembersTable): string[] {
-	const names: string[] = [];
-	for (const [kind, { value }] of hooks) if (value.workspaceGone !== undefined) names.push(kind);
+/** A part without a hook, and one waiting for its kind or member (`DeleteOf`). */
+const NONE: DeleteOf = { kind: "none" };
+const WAIT: DeleteOf = { kind: "wait" };
+
+/** Who gives a `workspaceGone` now: each registered kind and family member with one. */
+function workspaceGoneNames(hooks: ReadonlyMap<string, TableItem<ThingHook>>, members: FamilyMembersTable): Told[] {
+	const names: Told[] = [];
+	for (const [name, { value }] of hooks) if (value.workspaceGone !== undefined) names.push({ kind: "kind", name });
 	for (const [family, byName] of members) {
-		for (const [name, { value }] of byName) {
+		for (const [member, { value }] of byName) {
 			// A family's members are declared with its helpers: their server part has the hooks.
-			if ((value.part as ServerHooks<unknown>).workspaceGone !== undefined) names.push(`${family}/${name}`);
+			if ((value.part as ServerHooks<unknown>).workspaceGone !== undefined) {
+				names.push({ kind: "member", family, member });
+			}
 		}
 	}
 	return names;
 }
 
-/** The `workspaceGone` `name` (a `workspaceGoneNames` entry) gives now, if it still does. */
+/** The `workspaceGone` `told` (a `workspaceGoneNames` entry) gives now, if it still does. */
 function workspaceGoneOf(
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
-	name: string,
+	told: Told,
 ): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined {
-	// A kind's name holds no `/`: one with it names a family member.
-	const slash = name.indexOf("/");
-	if (slash < 0) return hooks.get(name)?.value.workspaceGone;
-	const part = members.get(name.slice(0, slash))?.get(name.slice(slash + 1))?.value.part as ServerHooks<unknown>;
+	if (told.kind === "kind") return hooks.get(told.name)?.value.workspaceGone;
+	const part = members.get(told.family)?.get(told.member)?.value.part as ServerHooks<unknown> | undefined;
 	return part?.workspaceGone;
 }
 

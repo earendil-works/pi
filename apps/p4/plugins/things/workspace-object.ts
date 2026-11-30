@@ -3,7 +3,8 @@
 // only): anyone present is let in with zero workspace ticks and sees its info; each workspace tick they hold grants its
 // members (Link: `linkThing`, `unlinkThing`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`;
 // Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`). Every change is one write
-// of the things store with the caller as its source.
+// of the things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's the
+// things plugin's.
 
 import {
 	type Admission,

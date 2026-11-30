@@ -1207,13 +1207,15 @@ problem and recommendation.
      code, for the next process), and a later process start retries it at once (possibly new code), so a hook still
      broken crashes at most five times per process start, each reported. A kind's registration is compared by its
      contribution's value: a registry composes new entries for every kind when one plugin changes, which is no new code
-     for the others. A run let through records it in its state (`passed`), so its rerun after a reload of the things
-     plugin doesn't wait again. The shared pieces are `jobs.ts`'s (`chainOnRestartLimit`, the finish of every job;
-     `passCrashGate`; `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`), which the
-     pending makes use too. Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at
-     every start and hooks change), whose routine kept a store attempt serving through a reload; restarting a chained
-     run at once (a crash loop); a persisted identity of code (no object can read one); comparing a kind's registry
-     entry (another kind's reload would release its crashed run).
+     for the others; a telling's wait (any kind's hooks) compares every name and value, since a registry also composes a
+     new table for a contributor that shows nothing new (a family member it refuses, the same hook object again). A run
+     let through records it in its state (`passed`), so its rerun after a reload of the things plugin doesn't wait
+     again. The shared pieces are `jobs.ts`'s (`chainOnRestartLimit`, the finish of every job; `passCrashGate`;
+     `retrying`; `untilRegistrationChange`, `untilAnyRegistrationChange`, `untilRegistered`), which the pending makes
+     use too. Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at every start and
+     hooks change), whose routine kept a store attempt serving through a reload; restarting a chained run at once (a
+     crash loop); a persisted identity of code (no object can read one); comparing a kind's registry entry (another
+     kind's reload would release its crashed run).
 181. DECIDED (Mario, 2026-12-01, by voice; built in T1's polish): **a person's or an agent's acts by hand are no one's
      to take back, and a source's persons stay only for what others gave them.** `Source` gains `{ kind: "manual" }`: a
      put-in, a member added or a group made by a person or a session's agent records it (as ERNDL-1247's cells set by
@@ -1222,7 +1224,10 @@ problem and recommendation.
      workspace's people, so deleting its session takes no one out. `madeBy` keeps the person or agent, as history. A
      cleanup (`deleteEverythingFrom`) takes only an automated source (a thing, a sign-in provider, a plugin), by its
      type. A person such a source made survives its removal only if someone else gave them something: put in somewhere,
-     a membership in another group, a tick row naming them; things they made and rows they wrote (a maker's own rows) no
-     longer keep them, and go with them. Why: a share's guest who wrote one note became a permanent person with a live
-     sign-in; and removing Mario's wife must not drop the kids she put into Family. Rejected: the acting person as the
-     rows' source (their own removal or a cleanup by it would take back what they did for others).
+     a membership in another group, a tick row naming them. The rows about them they wrote themselves (a maker's own
+     rows, sourced as them) keep no one and go with them; the things they made stay, with `madeBy`. A row by hand counts
+     as given, whoever did it: `manual` records no doer, and a person a source made can give themselves something only
+     with Manage people, which someone else gave them, so they would stay anyway (a doer is ERNDL-706's to add if person
+     removal needs it). Why: a share's guest who wrote one note became a permanent person with a live sign-in; and
+     removing Mario's wife must not drop the kids she put into Family. Rejected: the acting person as the rows' source
+     (their own removal or a cleanup by it would take back what they did for others).

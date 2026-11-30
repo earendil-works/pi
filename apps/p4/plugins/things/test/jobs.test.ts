@@ -3,7 +3,7 @@
 // throws is tried again until it succeeds, reported each time; a refused make's undo clears what its making prepared,
 // even when the call was cancelled. Never given up: a run cut off by five crashes in a row is started again and, in the
 // same process, waits for new code: a retire or a telling for a reload of a kind's plugin (another kind's reload is no
-// new code), a sign-out for another `SignOuts`, a removal (the store's own code) for the next process; a later process
+// new code for a retire; a new registry table showing nothing new, none for a telling), a sign-out for another `SignOuts`, a removal (the store's own code) for the next process; a later process
 // start (another incarnation) retries at once, and a run past its wait doesn't wait again when a things reload resumes
 // it. A reload of the things plugin while a delete hook runs: a question asked meanwhile loads one index (the next
 // store's), and a thing held across it stays live (never `failed`): the old store's runs drain as jobs, not in a routine
@@ -15,17 +15,21 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	obj,
 	type P4Principal,
 	type PluginFacet,
+	str,
 	until,
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import { Gives, SignOuts, ThingsStore } from "../contract.server.ts";
+import { Gives, SignOuts, ThingHooks, ThingsStore } from "../contract.server.ts";
 import type { CleanupSource, Source } from "../contract.ts";
+import { FamilyMemberRegistries } from "../family.ts";
 import { defineThing } from "../kind.ts";
-import { thingServer } from "../thing-server.ts";
+import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
+import { Device } from "./devices.ts";
 import { BOARD_PLUGIN } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -361,6 +365,57 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 			told,
 			Array.from({ length: 6 }, () => team),
 		);
+	});
+
+	/**
+	 * A telling of a workspace whose `workspaceGone` hangs, cut off by five crashes with plugin `extra` loaded: then
+	 * `extra` is reloaded with `next`, which composes a new table of `changed` showing nothing new; no sixth call.
+	 */
+	async function noNewCode(
+		extra: PluginFacet<P4Principal>,
+		next: PluginFacet<P4Principal>["facet"],
+		changed: (w: World) => Promise<{ readonly value: unknown }>,
+	): Promise<World> {
+		behaviour = "hang";
+		const first = await open(undefined, [extra]);
+		const team = await space(first, await piOf(first), "Team");
+		await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: team }, context);
+		await reached(told, 1);
+		const w = await crashedFiveTimes(first, (_next, run) => reached(told, run), [extra]);
+		await waiting(w, "things.gone", told, 5);
+		const table = await changed(w);
+		const before = table.value;
+		await w.reload(extra.name, context, next);
+		await eventually(
+			() => table.value,
+			(now) => now !== before,
+		);
+		await waiting(w, "things.gone", told, 5);
+		return w;
+	}
+
+	it("a telling's wait for new code ignores a new table of a family member the registry refuses", async () => {
+		// Its config schema refuses `{}`: the server installs no such member, and composes the members anew without it.
+		const Strict = Device.familyMember("test.strict", {
+			version: 1,
+			makers: "people",
+			config: obj({ host: str() }),
+			input: obj({}),
+		});
+		const w = await noNewCode(
+			{ name: "extra", facet: defineFacet(() => {}) },
+			defineFacet((host) =>
+				thingFamilyMemberServer(host, Strict, { connect: async () => "", describe: async () => "" }),
+			),
+			(at) => at.host.registry(FamilyMemberRegistries.server, context),
+		);
+		assert.ok(JSON.stringify(w.errors).includes("test.strict is not installed"));
+	});
+
+	it("a telling's wait for new code ignores a new table of a plugin contributing the same hooks again", async () => {
+		const same = { kind: "test.same" };
+		const extra = { name: "extra", facet: defineFacet((_host, self) => self.contribute(ThingHooks, same)) };
+		await noNewCode(extra, { ...extra.facet }, (at) => at.host.registry(ThingHooks, context));
 	});
 });
 

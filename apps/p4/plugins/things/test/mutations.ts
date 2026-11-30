@@ -582,8 +582,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a delete waits for a plugin serving its kind",
 		file: `${T}/lifecycle.ts`,
-		find: "const deleted = await untilRegistered(hooks, members, () => store.deleteOf(row, part), once);",
-		replace: "const deleted = store.deleteOf(row, part) ?? null;",
+		find: 'return found.kind === "wait" ? undefined : found;',
+		replace: 'return found.kind === "wait" ? { kind: "none" } : found;',
 		tests: [`${T}/test/jobs.test.ts`, `${T}/test/store.test.ts`],
 	},
 	{
@@ -781,7 +781,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §7: a removed member's thing's delete waits for it",
 		file: `${T}/store.ts`,
-		find: 'if (!compatible && kinds.get(kind)?.value.family === "many") return undefined;',
+		find: 'if (!compatible && kinds.get(kind)?.value.family === "many") return WAIT;',
 		replace: "",
 		tests: [`${T}/test/store.test.ts`],
 	},
@@ -1071,17 +1071,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a delete looks each part's hook up as it calls it",
 		file: `${T}/lifecycle.ts`,
-		find: "for (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tconst deleted = await untilRegistered(hooks, members, () => store.deleteOf(row, part), once);\n\t\t\t\t\t\tif (deleted !== null) await deleted(row.thing, once);\n\t\t\t\t\t}",
+		find: 'for (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tconst now = await untilRegistered(hooks, members, () => ready(store.deleteOf(row, part)), once);\n\t\t\t\t\t\tif (now.kind === "hook") await now.deleted(row.thing, once);\n\t\t\t\t\t}',
 		replace:
-			"const resolved = [];\n\t\t\t\t\tfor (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tresolved.push(await untilRegistered(hooks, members, () => store.deleteOf(row, part), once));\n\t\t\t\t\t}\n\t\t\t\t\tfor (const deleted of resolved) if (deleted !== null) await deleted(row.thing, once);",
+			'const resolved = [];\n\t\t\t\t\tfor (const part of DELETE_ORDER) {\n\t\t\t\t\t\tif (!row.parts.includes(part)) continue;\n\t\t\t\t\t\tresolved.push(await untilRegistered(hooks, members, () => ready(store.deleteOf(row, part)), once));\n\t\t\t\t\t}\n\t\t\t\t\tfor (const now of resolved) if (now.kind === "hook") await now.deleted(row.thing, once);',
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{
 		rule: "a telling looks each kind's workspaceGone up as it calls it",
 		file: `${T}/removal.ts`,
-		find: "for (const name of store.workspaceGoneNames()) {\n\t\t\t\t\t\tconst workspaceGone = store.workspaceGoneOf(name);",
+		find: "for (const told of store.workspaceGoneNames()) {\n\t\t\t\t\t\tconst workspaceGone = store.workspaceGoneOf(told);",
 		replace:
-			"const taken = store.workspaceGoneNames().map((name) => [name, store.workspaceGoneOf(name)] as const);\n\t\t\t\t\tfor (const [name, workspaceGone] of taken) {",
+			"const taken = store.workspaceGoneNames().map((told) => [told, store.workspaceGoneOf(told)] as const);\n\t\t\t\t\tfor (const [told, workspaceGone] of taken) {",
 		tests: [`${T}/test/removal.test.ts`],
 	},
 	{
@@ -1162,6 +1162,35 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const use = useOf(token, id, await tx.get(table, { id }), now);",
 		replace:
 			"const use = useOf(token, id, await (async () => { for await (const _ of tx.rows(table, query(SignInsTable))); return tx.get(table, { id }); })(), now);",
+		tests: ["plugins/sign-in/test/plans.test.ts"],
+	},
+	// ERNDL-1244, T1 polish round 3.
+	{
+		rule: "a telling's wait for new code compares every kind's hooks by name and value, not the table",
+		file: `${T}/jobs.ts`,
+		find: "(now) => !sameValues(now, hooksNow),",
+		replace: "(now) => now !== hooksNow,",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a telling's wait for new code compares every family member by name and value, not the table",
+		file: `${T}/jobs.ts`,
+		find: "now.size !== membersNow.size || [...now].some(([kind, entries]) => !sameValues(entries, membersNow.get(kind))),",
+		replace: "now !== membersNow,",
+		tests: [`${T}/test/jobs.test.ts`],
+	},
+	{
+		rule: "a family member's workspaceGone is told",
+		file: `${T}/store.ts`,
+		find: "	return part?.workspaceGone;\n}",
+		replace: "	return undefined;\n}",
+		tests: [`${T}/test/removal.test.ts`],
+	},
+	{
+		rule: "a request's token is one physical read (the plans test)",
+		file: "plugins/sign-in/sign-ins.ts",
+		find: "const use = useOf(token, id, await tx.get(table, { id }), now);",
+		replace: "await tx.get(table, { id });\n\t\t\t\tconst use = useOf(token, id, await tx.get(table, { id }), now);",
 		tests: ["plugins/sign-in/test/plans.test.ts"],
 	},
 ];

@@ -111,10 +111,12 @@ export class Cleanup {
 	/**
 	 * Of `persons`, those someone else gave something that is left once the write commits: a put-in, a membership or
 	 * a tick row naming them, written by another than themselves, but the rows the write deletes (`retiring`: the rows
-	 * of the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears). What
-	 * they made or wrote keeps no one: a guest who wrote a note goes with the share that made them. A transaction's
-	 * reads see the committed rows, not its own deletes, so those are left out by what they are. Three reads for all of
-	 * them (each an index search, IN).
+	 * of the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears). A
+	 * row by hand (`manual`) always counts: who did it is not recorded, and a person a source made can give themselves
+	 * something only with Manage people, which someone else gave them, so they would stay anyway. The rows they wrote
+	 * about themselves (a maker's own, sourced as them) keep no one: a guest who wrote a note goes with the share that
+	 * made them. A transaction's reads see the committed rows, not its own deletes, so those are left out by what they
+	 * are. Three reads for all of them (each an index search, IN).
 	 */
 	async #somethingLeftOf(tx: Tx, persons: readonly string[], retiring: Retiring): Promise<ReadonlySet<string>> {
 		const t = this.#t;

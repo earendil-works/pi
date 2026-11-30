@@ -11,11 +11,15 @@ import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/
  */
 export type Read = (begin: () => void) => Promise<unknown>;
 
-/** A recording database: the statements read since `reads.clear()`, every one read (`ever`), and their plans. */
+/**
+ * A recording database: the statements read since `reads.clear()`, every one read (`ever`), every execution in order
+ * (`runs`: a test empties it to count one phase's physical reads; `reads` keeps a statement once), and their plans.
+ */
 export type Recorded = {
 	readonly database: DatabaseSync;
 	readonly reads: Set<string>;
 	readonly ever: Set<string>;
+	readonly runs: string[];
 	/** A statement of the test's own, not recorded (a count it waits on). */
 	unrecorded(sql: string): ReturnType<DatabaseSync["prepare"]>;
 	/** The steps of the plan SQLite makes of statement `sql`. */
@@ -30,6 +34,7 @@ export function recorded(stores: RegExp): Recorded {
 	const prepare = database.prepare.bind(database);
 	const reads = new Set<string>();
 	const ever = new Set<string>();
+	const runs: string[] = [];
 	database.prepare = (sql) => {
 		const statement = prepare(sql);
 		if (!sql.startsWith("SELECT ") || !stores.test(sql)) return statement;
@@ -39,6 +44,7 @@ export function recorded(stores: RegExp): Recorded {
 		const ran = () => {
 			reads.add(sql);
 			ever.add(sql);
+			runs.push(sql);
 		};
 		// Chord passes positional parameters only.
 		const listed = (...parameters: SQLInputValue[]) => {
@@ -68,6 +74,7 @@ export function recorded(stores: RegExp): Recorded {
 		database,
 		reads,
 		ever,
+		runs,
 		unrecorded: prepare,
 		plan,
 		plansOf: async (read) => {

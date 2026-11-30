@@ -1,9 +1,9 @@
-// The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: the start reads the earliest sign-in
-// by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one search of the key;
-// `rows.ofPerson` searches `by_person` (in its order: created, then id), `rows.ofIdentity` searches `by_identity`,
-// `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes that look rows up (a revoke, a
-// person's revokes, a completion's identity) search the key or an index. Only `rows.all` reads the sign-ins whole
-// (nothing of the table is kept in memory, things-decisions 178).
+// The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: the start reads the earliest
+// sign-in by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one read, a search
+// of the key; `rows.ofPerson` searches `by_person` (in its order: created, then id), `rows.ofIdentity` searches
+// `by_identity`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes that look rows up
+// (a revoke, a person's revokes, a completion's identity) search the key or an index. Only `rows.all` reads the
+// sign-ins whole (nothing of the table is kept in memory, things-decisions 178).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
@@ -32,7 +32,7 @@ const whole = (step: string) => /^SCAN t( |$)/.test(step) && !step.startsWith(`S
 describe("the plans of the sign-in plugin's reads", () => {
 	it("search their index or the key, and never sort", async () => {
 		const recording = recorded(/sign-in\.(sign-ins|flow):/);
-		const { ever, reads, plan, plansOf } = recording;
+		const { ever, reads, runs, plan, plansOf } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -91,13 +91,17 @@ describe("the plans of the sign-in plugin's reads", () => {
 			// in the store's queue: a write queued after it ends after that read, so nothing of it lands among the
 			// recorded reads below.
 			await signIns.revokeOf({ persons: [] }, context);
-			// A request's token: its sign-in's row by key (in the transaction that would write its last use), nothing else.
-			for (const plan of await plansOf(() => signIns.verify(first.token, context))) {
-				assert.ok(
-					plan.length === 1 && plan[0]!.startsWith(`SEARCH ${S} USING PRIMARY KEY `),
-					`a token's check: ${plan.join(" | ")}`,
-				);
-			}
+			// A request's token: one physical read, its sign-in's row by key (in the transaction that would write its last
+			// use), nothing else.
+			runs.length = 0;
+			await signIns.verify(first.token, context);
+			const checked = runs.filter(ofSignIns);
+			assert.equal(checked.length, 1, `a token's check: ${checked.join(" | ")}`);
+			const keyed = plan(checked[0]!);
+			assert.ok(
+				keyed.length === 1 && keyed[0]!.startsWith(`SEARCH ${S} USING PRIMARY KEY `),
+				`a token's check: ${keyed.join(" | ")}`,
+			);
 			await assertPlans(recording, [
 				["rows.ofPerson", pages(signIns.rows.ofPerson, { person: ann }), `${S}:by_person`],
 				["rows.ofIdentity", pages(signIns.rows.ofIdentity, { provider: "test", subject: ann }), `${S}:by_identity`],

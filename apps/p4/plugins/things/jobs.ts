@@ -154,8 +154,10 @@ export async function untilRegistrationChange(
 }
 
 /**
- * Resolves once any kind's hooks or family member changes (a reload, an install or an uninstall of any of them): a
- * registry composes a new table only when one of its contributions changes, so any new table is new code.
+ * Resolves once any kind's hooks or family member is another contribution than now (a reload, an install or an
+ * uninstall of any of them: new code), compared by their names and values. A new table alone is no evidence: a registry
+ * composes one for a contributor that changed nothing it shows (a family member it refuses and leaves out, a facet
+ * contributing the same hook object again). A crash gate's wait; `untilRegistered` wakes on any new table.
  */
 export async function untilAnyRegistrationChange(
 	hooks: HooksRegistry,
@@ -165,14 +167,26 @@ export async function untilAnyRegistrationChange(
 	const [hooksNow, membersNow] = [hooks.value, members.value];
 	await untilEither(
 		hooks,
-		(now) => now !== hooksNow,
+		(now) => !sameValues(now, hooksNow),
 		members,
-		(now) => now !== membersNow,
+		(now) =>
+			now.size !== membersNow.size || [...now].some(([kind, entries]) => !sameValues(entries, membersNow.get(kind))),
 		ctx,
 	);
 }
 
-/** `find`'s first defined answer: asked now, and again after every change of the hooks or the family members. */
+/** Whether `a` and `b` hold the same names, each with the same contribution (the entries' wrappers aside). */
+function sameValues<T>(
+	a: ReadonlyMap<string, TableItem<T>>,
+	b: ReadonlyMap<string, TableItem<T>> | undefined,
+): boolean {
+	return a.size === b?.size && [...a].every(([name, item]) => b.get(name)?.value === item.value);
+}
+
+/**
+ * `find`'s first defined answer: asked now, and again after every new table of the hooks or the family members (a
+ * cheap wake: `find` judges what it shows).
+ */
 export async function untilRegistered<T>(
 	hooks: HooksRegistry,
 	members: MembersRegistry,
@@ -182,7 +196,14 @@ export async function untilRegistered<T>(
 	for (;;) {
 		const found = find();
 		if (found !== undefined) return found;
-		await untilAnyRegistrationChange(hooks, members, ctx);
+		const [hooksNow, membersNow] = [hooks.value, members.value];
+		await untilEither(
+			hooks,
+			(now) => now !== hooksNow,
+			members,
+			(now) => now !== membersNow,
+			ctx,
+		);
 	}
 }
 

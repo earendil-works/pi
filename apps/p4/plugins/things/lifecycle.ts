@@ -72,6 +72,15 @@ export const Retire = defineJob("things.retire", {
 /** A part's `deleted` hook, as a registration offers it now. */
 export type Deleted = NonNullable<ServerHooks<unknown>["deleted"]>;
 
+/**
+ * What clears a part of a removed thing now: its `deleted` hook, none (the part declares no hook), or a wait (no plugin
+ * registers the kind, or no member that reads the thing's declaration is installed).
+ */
+export type DeleteOf =
+	| { readonly kind: "hook"; readonly deleted: Deleted }
+	| { readonly kind: "none" }
+	| { readonly kind: "wait" };
+
 /** The parts' order of a delete: the family member's first, then the kind's (the reverse of `making`'s order). */
 const DELETE_ORDER: readonly HookPart[] = ["member", "kind"];
 
@@ -79,11 +88,8 @@ const DELETE_ORDER: readonly HookPart[] = ["member", "kind"];
 export type LifecycleStore = {
 	readonly hooks: HooksRegistry;
 	readonly members: MembersRegistry;
-	/**
-	 * The `deleted` hook of `row`'s part `part` as registered now (`null`: none); `undefined` while no plugin registers
-	 * the kind, or no member that reads the row's declaration is installed (it waits).
-	 */
-	deleteOf(row: RetireArgs, part: HookPart): Deleted | null | undefined;
+	/** What clears `row`'s part `part` as registered now (see `DeleteOf`). */
+	deleteOf(row: RetireArgs, part: HookPart): DeleteOf;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -112,8 +118,8 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 					// Each part's hook looked up as it is called: a plugin may reload during the one before.
 					for (const part of DELETE_ORDER) {
 						if (!row.parts.includes(part)) continue;
-						const deleted = await untilRegistered(hooks, members, () => store.deleteOf(row, part), once);
-						if (deleted !== null) await deleted(row.thing, once);
+						const now = await untilRegistered(hooks, members, () => ready(store.deleteOf(row, part)), once);
+						if (now.kind === "hook") await now.deleted(row.thing, once);
 					}
 				},
 				ctx,
@@ -132,4 +138,9 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 			await job.start(row, ctx, { key: row.thing });
 		},
 	};
+}
+
+/** `found`, once it is no wait (`untilRegistered`'s find). */
+function ready(found: DeleteOf): Exclude<DeleteOf, { readonly kind: "wait" }> | undefined {
+	return found.kind === "wait" ? undefined : found;
 }

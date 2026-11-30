@@ -61,6 +61,11 @@ export const Gone = defineJob("things.gone", {
 	persist: { resume: "rerun" },
 });
 
+/** Who is told a workspace is gone: a kind (`kind`), or a member `member` of family `family`. */
+export type Told =
+	| { readonly kind: "kind"; readonly name: string }
+	| { readonly kind: "member"; readonly family: string; readonly member: string };
+
 /** What the removal needs of the store: its reads and writes, the registries, the process's incarnation. */
 export type RemovalStore = {
 	/** One workspace under `pathPrefix` that still has its line, if any (the named query `workspaces.under`). */
@@ -69,10 +74,10 @@ export type RemovalStore = {
 	clear(workspace: string, ctx: Ctx<P4Principal>): Promise<void>;
 	readonly hooks: HooksRegistry;
 	readonly members: MembersRegistry;
-	/** Who gives a `workspaceGone` now: each kind (`<kind>`) and family member (`<kind>/<member>`) with one. */
-	workspaceGoneNames(): readonly string[];
-	/** The `workspaceGone` `name` gives now, if it still does: looked up as it is called, never kept across an await. */
-	workspaceGoneOf(name: string): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
+	/** Who gives a `workspaceGone` now: each kind and family member with one. */
+	workspaceGoneNames(): readonly Told[];
+	/** The `workspaceGone` `told` gives now, if it still does: looked up as it is called, never kept across an await. */
+	workspaceGoneOf(told: Told): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -127,12 +132,13 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 					// Every hook runs even when one throws; the run tries them all again. Who to tell is taken now, each
 					// hook looked up as it is called (a plugin may reload during the one before; one gone is skipped).
 					const failed: unknown[] = [];
-					for (const name of store.workspaceGoneNames()) {
-						const workspaceGone = store.workspaceGoneOf(name);
+					for (const told of store.workspaceGoneNames()) {
+						const workspaceGone = store.workspaceGoneOf(told);
 						if (workspaceGone === undefined) continue;
 						try {
 							await workspaceGone(workspace, once);
 						} catch (error) {
+							const name = told.kind === "kind" ? told.name : `${told.family}'s ${told.member}`;
 							failed.push(new Error(`${name}'s workspaceGone`, { cause: error }));
 						}
 					}
