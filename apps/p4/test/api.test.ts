@@ -1,7 +1,8 @@
 // p4's API module (`src/api/v1/index.ts`): `contribute`, an object that only contributes, with what a facet's own
 // `self.contribute` cannot use; `until`, the first value of a watchable that passes; and `reportError`, which describes
-// any value it is given in one line and never throws. The API's module graphs: `/v1` holds no Node module (a page
-// bundles it), and a session worker's never reaches `/v1/server` (the server's HTTP stack stays out of every worker).
+// any value it is given in one line and never throws. The API's module graphs: `/v1` holds no Node module (it bundles
+// for a browser, as a page does), and a session worker's never reaches `/v1/server` (the server's HTTP stack stays out
+// of every worker).
 
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
@@ -199,14 +200,14 @@ describe("reportError", () => {
 	});
 });
 
-/** The files `entry`'s bundle for `platform` reads, p4's own followed (its self-imports by the condition `source`). */
-async function inputsOf(entry: string, platform: "browser" | "node"): Promise<Metafile["inputs"]> {
+/** The files a Node bundle of `entry` reads of p4's own modules (its self-imports by the condition `source`). */
+async function p4InputsOf(entry: string): Promise<Metafile["inputs"]> {
 	const result = await build({
 		entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
 		bundle: true,
 		write: false,
 		metafile: true,
-		platform,
+		platform: "node",
 		format: "esm",
 		conditions: ["source"],
 		logLevel: "silent",
@@ -232,17 +233,27 @@ function externalImports(inputs: Metafile["inputs"]): string[] {
 }
 
 describe("the API's module graphs", () => {
-	it("`/v1` holds no Node module: a page bundles it", async () => {
-		const imports = externalImports(await inputsOf("../src/api/v1/index.ts", "browser"));
-		assert.deepEqual(
-			imports.filter((path) => path.startsWith("node:")),
-			[],
+	// Astra M4 and Fable S1, ERNDL-1295 review round 2: a graph that left every other package out passed a bare "fs".
+	it("`/v1` holds no Node module: it bundles for a browser, every package it reaches included", async () => {
+		const result = await build({
+			entryPoints: [fileURLToPath(new URL("../src/api/v1/index.ts", import.meta.url))],
+			bundle: true,
+			write: false,
+			metafile: true,
+			platform: "browser",
+			format: "esm",
+			conditions: ["source"],
+			logLevel: "silent",
+		});
+		const inputs = Object.keys(result.metafile.inputs);
+		assert.ok(
+			inputs.some((file) => file.includes("packages/chord/src/")),
+			"Chord's modules were bundled",
 		);
-		assert.ok(imports.includes("@earendil-works/chord"), "the graph was followed");
 	});
 
 	it("a session worker's modules never reach `/v1/server`", async () => {
-		const inputs = await inputsOf("../src/worker.ts", "node");
+		const inputs = await p4InputsOf("../src/worker.ts");
 		assert.ok(
 			Object.keys(inputs).some((file) => file.endsWith("src/api/v1/worker.ts")),
 			"the graph was followed",
