@@ -1,23 +1,26 @@
-// The harness core's numbers (ERNDL-1265), in two parts.
+// The harness core's numbers (ERNDL-1265), in two parts, every number a metric of the result format
+// (`support/result.ts`).
 // - Applying a holding, in this process, p4's agent parts (`plugins/harness/agent-parts.ts`) against p3's (main's,
 //   `harness-p3-side.ts`), with 10 kinds each holding one thing whose part gives one tool per granted tick: a grant
 //   change of one kind (3 ticks, then 2, alternating) timed from the holding's value to its extension installed, the
-//   registry's publications per apply, the heap after GC over 1,000 such applies, and the heap one installed part keeps
-//   (100 kinds against none).
+//   registry's publications per apply, the heap's growth after GC per apply over 1,000 such applies, and the heap one
+//   installed part keeps (1,000 kinds against none).
 // - Session workers of launched `p4 server`s (this checkout's source, or the release with `--release <dir>`), 10 at a
 //   time, every one from the same release, flags and compile cache: idle without the harness plugin (a release copy
-//   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider whose provider is
-//   pi-ai's real Anthropic provider against a local HTTPS stub, `stub.ts`, and two tools) loading its provider at start;
-//   then with the provider loaded on its first request (`lazyStream`, as the providers plugin's): a worker's start until
-//   its harness resumed (the first cold), idle, a streamed answer, a burst of 20 turns (two in three with a tool call),
-//   V8's heap against the rest after it, and an image through the worker's processor (Photon's thread alive, then
-//   gone). Each worker's USS is sampled every 250 ms once its fleet's workers all started, until its run ends, and read
-//   settled by p3's memory test's rule (`measure.ts`): the memory test of performance.md (p3's old base,
-//   `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: it fails when a worker passes its 55 MiB budget in
-//   idle, the answer or the burst (the image's peak a row of its own); the coding tools and a subagent tool join it
-//   with ERNDL-1268 and ERNDL-1266.
+//   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider whose
+//   provider is pi-ai's real Anthropic provider against a local HTTPS stub, `stub.ts`, and two tools) loading its
+//   provider at start; then with the provider loaded on its first request (`lazyStream`, as the providers plugin's): a
+//   worker's start until its harness resumed (the first cold), idle, a streamed answer, a burst of 20 turns (two in
+//   three with a tool call), V8's heap against the rest after it, and an image through the worker's processor
+//   (Photon's thread alive, then gone). Each worker's USS is sampled every 250 ms once its fleet's workers all started,
+//   until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory test of
+//   performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and
+//   burst rows carry the 55 MiB budget, which `bench:compare` fails a head on (the image's rows carry none); read it
+//   from a release (`--release`): a source run's workers transpile and load unbundled sources, about twice the USS.
+//   The coding tools and a subagent tool join it with ERNDL-1268 and ERNDL-1266.
+// A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
-//   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
+//   node --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
 
 import { execFile, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -26,6 +29,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context, type TableItem } from "@earendil-works/p4/v1";
 import {
 	createRegistry,
@@ -42,21 +47,10 @@ import { COMMAND, WORKER_V8_FLAGS } from "../src/install.ts";
 import { askServer } from "../src/local-socket.ts";
 import { childrenOf, type Launched, PROBE } from "../test/support.ts";
 import { p3Side } from "./harness-p3-side.ts";
-import { launchTracked } from "./launched.ts";
-import {
-	isSettled,
-	line,
-	median,
-	mib,
-	SAMPLE_MS,
-	type Sample,
-	settled,
-	stats,
-	uss,
-	ussByMapping,
-	withinBudget,
-} from "./measure.ts";
 import { startStub } from "./stub.ts";
+import { launchTracked } from "./support/launched.ts";
+import { isSettled, SAMPLE_MS, type Sample, settled, uss, ussByMapping, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { benchResults } from "./support/result.ts";
 
 /** One side of the apply rows: a holding applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the others unchanged. */
 export type ApplySide = { apply(grant: number): void; publications(): number };
@@ -70,12 +64,18 @@ const P4 =
 		: [join(release, "install", "node_modules", "@earendil-works", "p4", "dist", "p4.js")];
 console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
 
-/** How many applies the apply rows time, and how many workers the worker rows start. */
-const APPLIES = 1000;
-const WORKERS = 10;
+const results = benchResults("harness");
 
-const gc = (globalThis as { gc?: () => void }).gc;
-if (gc === undefined) throw new Error("bench/harness.ts: run with --expose-gc");
+/** How many applies the apply rows time, and how many workers the worker rows start. */
+const APPLIES = results.runs(1000, 100);
+const WORKERS = results.runs(10, 3);
+
+/** The worker rows' budget (performance.md): no session worker's USS above 55 MiB in the memory test's phases. */
+const BUDGET = { budget: WORKER_BUDGET_MIB };
+
+// The heap rows read after full collections, as `bench:compare` runs the bench without flags.
+setFlagsFromString("--expose-gc");
+const gc = runInNewContext("gc") as () => void;
 
 for (const [name, side] of [
 	["p4", p4Side],
@@ -90,15 +90,12 @@ for (const [name, side] of [
 		const started = performance.now();
 		kinds.apply(i % 2);
 		times.push(performance.now() - started);
-		if (i === 0 || i === APPLIES / 2 - 1 || i === APPLIES - 1) heap.push(settledHeap());
+		if (i === 0 || i === APPLIES - 1) heap.push(settledHeap());
 	}
-	line(
-		`${name}: a grant change of 1 of 10 kinds, applied`,
-		`${stats(times.slice(1), 3)}, first ${times[0]!.toFixed(3)} ms`,
-	);
-	line(`${name}: publications per apply`, ((kinds.publications() - before) / APPLIES).toFixed(2));
-	line(`${name}: heap after GC, applies 1/${APPLIES / 2}/${APPLIES}`, heap.map((kib) => `${kib} KiB`).join(", "));
-	line(`${name}: heap one installed part keeps`, `${partHeap(side).toFixed(2)} KiB`);
+	results.time(`${name}: a grant change of 1 of 10 kinds, applied`, times.slice(1), { cold: times[0]! });
+	results.count(`${name}: publications per apply`, [(kinds.publications() - before) / APPLIES]);
+	results.perOperation(`${name}: heap after GC, growth per apply`, [(heap.at(-1)! - heap[0]!) / APPLIES]);
+	results.size(`${name}: heap one installed part keeps`, [partHeap(side)]);
 }
 
 /** p4's agent parts over `kinds` kinds (`ApplySide`). */
@@ -168,21 +165,12 @@ function partHeap(side: (kinds: number) => ApplySide): number {
 	return (full - empty) / 1000;
 }
 
-/** The heap used after a full GC, in KiB. */
+/** The heap used after a full GC, in bytes. */
 function settledHeap(): number {
-	gc!();
-	gc!();
-	return Math.round(process.memoryUsage().heapUsed / 1024);
+	gc();
+	gc();
+	return process.memoryUsage().heapUsed;
 }
-
-/**
- * p3's old base, as performance.md records its memory test (4 workers, with the coding tools, a subagent tool, two
- * providers and telemetry; not rerunnable on today's p3): idle, after the answer, burst peak, after the burst (MiB).
- */
-const P3_RECORDED = { idle: 17.9, answered: 28.6, burstPeak: 41.4, bursted: 33.8 };
-
-/** The budget: no session worker's USS above it, in any phase (performance.md). */
-const BUDGET_MIB = 55;
 
 /**
  * The worker rows, every one from the same release (or checkout), the same flags and one compile cache, `WORKERS`
@@ -204,22 +192,27 @@ async function workers(): Promise<void> {
 		P4_HBENCH_PROVIDER: undefined,
 	};
 	try {
-		if (release === undefined) line("worker USS, idle, no harness", "measured from a release only (--release)");
-		else {
+		if (release !== undefined) {
 			const fleet = await Fleet.start(await withoutHarness(release, root), join(root, "bare"), "probe", env);
-			await fleet.run(async () => row("idle, no harness plugin (the skeleton's worker)", await fleet.settled()));
+			await fleet.run(async () =>
+				results.memory("worker, idle, no harness plugin (the skeleton's worker)", await fleet.settled(), BUDGET),
+			);
 		}
 		const alone = await Fleet.start(P4, join(root, "alone"), "probe", env);
-		await alone.run(async () => row("idle, the harness open, nothing held", await alone.settled()));
+		await alone.run(async () =>
+			results.memory("worker, idle, the harness open, nothing held", await alone.settled(), BUDGET),
+		);
 		const eager = await Fleet.start(P4, join(root, "eager"), "hbench", { ...env, P4_HBENCH_PROVIDER: "eager" });
-		await eager.run(async () => row("idle, the bench plugin, its provider loaded at start", await eager.settled()));
+		await eager.run(async () =>
+			results.memory("worker, idle, the bench plugin, its provider loaded at start", await eager.settled(), BUDGET),
+		);
 		const fleet = await Fleet.start(P4, join(root, "lazy"), "hbench", env);
 		await fleet.run(() => memoryTest(fleet));
 		await processorAlone();
-		const p3 = P3_RECORDED;
-		line(
-			"p3's old base, recorded (performance.md)",
-			`idle ${p3.idle}, after the answer ${p3.answered}, burst peak ${p3.burstPeak}, after the burst ${p3.bursted} MiB`,
+		// p3's old base, as performance.md records its memory test (4 workers, with the coding tools, a subagent tool, two
+		// providers and telemetry; not rerunnable on today's p3): printed beside the rows, not a metric.
+		console.log(
+			"p3's old base, recorded: idle 17.9, after the answer 28.6, burst peak 41.4, after the burst 33.8 MiB",
 		);
 	} finally {
 		await stub.close();
@@ -227,64 +220,47 @@ async function workers(): Promise<void> {
 	}
 }
 
-/** Prints a row of every worker's USS (KiB): the median and the highest. */
-function row(name: string, kib: readonly number[]): void {
-	line(`worker USS, ${name} (median; max of ${kib.length})`, `${mib(median(kib))}; ${mib(Math.max(...kib))}`);
-}
-
 /**
  * The memory test on `fleet` (the provider loaded on its first request): its starts, idle, a streamed answer, a burst,
- * what V8 holds against the rest after it, then an image (Photon's thread alive, then gone); the budget over the memory
- * test's phases and with the image.
+ * what V8 holds against the rest after it, then an image (Photon's thread alive, then gone). The memory test's phases
+ * (idle, the answer, the burst) carry the budget; the image's rows don't (its policy is open).
  */
 async function memoryTest(fleet: Fleet): Promise<void> {
-	line("worker: start to harness resumed, first (cold)", `${fleet.starts[0]!.toFixed(0)} ms`);
-	line("worker: start to harness resumed, warm", stats(fleet.starts.slice(1)));
-	row("idle, the bench plugin, its provider loaded on the first request", await fleet.settled());
+	results.time("worker: start to harness resumed", fleet.starts.slice(1), { cold: fleet.starts[0]! });
+	results.memory(
+		"worker, idle, the bench plugin, its provider loaded on the first request",
+		await fleet.settled(),
+		BUDGET,
+	);
 	const answering = Date.now();
-	const idle = fleet.peaks(0, answering);
+	results.memory("worker, peak while idle", fleet.peaks(0, answering), BUDGET);
 	await command(fleet.dataDir, "hbench.answer");
-	line(`streamed answer, ${WORKERS} workers at once (stub ~15 s)`, seconds(answering));
+	results.time(`a streamed answer, ${WORKERS} workers at once (the stub's about 15 s)`, [Date.now() - answering]);
 	const answered = await fleet.settled();
 	const bursting = Date.now();
-	const answer = fleet.peaks(answering, bursting);
-	row("peak in the answer and until settled after it", answer);
-	row("after the answer", answered);
+	results.memory("worker, peak in the answer and until settled after it", fleet.peaks(answering, bursting), BUDGET);
+	results.memory("worker, after the answer", answered, BUDGET);
 	await command(fleet.dataDir, "hbench.burst");
-	line(`burst of 20 turns, ${WORKERS} workers at once`, seconds(bursting));
+	results.time(`a burst of 20 turns, ${WORKERS} workers at once`, [Date.now() - bursting]);
 	const bursted = await fleet.settled();
-	const burst = fleet.peaks(bursting);
-	row("peak in the burst and until settled after it", burst);
-	row("after the burst", bursted);
+	results.memory("worker, peak in the burst and until settled after it", fleet.peaks(bursting), BUDGET);
+	results.memory("worker, after the burst", bursted, BUDGET);
 	await heapAndNative(fleet, "after the burst", bursted);
-	// The memory test's phases end here (p3's: idle, an answer, a burst); the image comes on top.
-	const tested = fleet.peaks(0);
-	row("peak in idle, the answer and the burst", tested);
+	results.memory("worker, peak in idle, the answer and the burst", fleet.peaks(0), BUDGET);
 	const imaging = Date.now();
 	await command(fleet.dataDir, "hbench.image");
 	const imaged = Date.now();
-	row("peak while the image is prepared (Photon's thread starting)", fleet.peaks(imaging));
+	results.memory("worker, peak while the image is prepared (Photon's thread starting)", fleet.peaks(imaging));
 	// Photon's thread exits 30 s after its last image: read settled before that, then once it exited.
-	row("while Photon's thread lives (settled, or at 25 s)", await fleet.settled(imaged, imaged + 25_000));
+	results.memory(
+		"worker, while Photon's thread lives (settled, or at 25 s)",
+		await fleet.settled(imaged, imaged + 25_000),
+	);
 	await sleep(Math.max(0, imaged + 31_000 - Date.now()));
 	const exited = await fleet.settled();
-	row("after Photon's thread exited", exited);
+	results.memory("worker, after Photon's thread exited", exited);
 	await heapAndNative(fleet, "after Photon's thread exited", exited);
-	const peaks = fleet.peaks(0);
-	row("peak in any phase, the image's included", peaks);
-	const within = (kib: readonly number[]) => (Math.max(...kib) / 1024 > BUDGET_MIB ? "EXCEEDED" : "within");
-	line(`the ${BUDGET_MIB} MiB budget, the memory test's phases`, within(tested));
-	line(`the ${BUDGET_MIB} MiB budget, with an image`, within(peaks));
-	// The memory test fails over the budget in its phases; the image's row stays a measurement (its policy is open).
-	const { pids } = fleet;
-	withinBudget(
-		[
-			{ phase: "idle", pids, kib: idle },
-			{ phase: "the answer", pids, kib: answer },
-			{ phase: "the burst", pids, kib: burst },
-		],
-		BUDGET_MIB,
-	);
+	results.memory("worker, peak in any phase, the image's included", fleet.peaks(0));
 }
 
 /**
@@ -305,19 +281,19 @@ async function processorAlone(): Promise<void> {
 			spawn(process.execPath, [...flags, "--input-type=module", "-e", code], { cwd, stdio: "ignore" }),
 		);
 		try {
-			row(name, await Promise.all(children.map(({ pid }) => settled(pid!))));
+			results.memory(name, await Promise.all(children.map(({ pid }) => settled(pid!))));
 		} finally {
 			for (const child of children) child.kill();
 		}
 	}
 }
 
-/** What V8 holds against the rest of each worker's USS (`readings`, KiB, read `when`): medians, MiB. */
+/** What V8 holds against the rest of each worker's USS (`readings`, bytes, read `when`), each worker a value. */
 async function heapAndNative(fleet: Fleet, when: string, readings: readonly number[]): Promise<void> {
 	const answer = await askServer(fleet.dataDir, { kind: "command", name: "hbench.heap" }, 60_000);
 	if (answer.kind !== "answered" || answer.answer.kind !== "answer")
 		throw new Error(`bench: ${JSON.stringify(answer)}`);
-	// The bench plugin's answer: one entry per worker (`HeapUse` with its pid).
+	// The bench plugin's answer: one entry per worker (`HeapUse` with its pid), in bytes.
 	const heaps = answer.answer.value as {
 		pid: number;
 		used: number;
@@ -326,30 +302,38 @@ async function heapAndNative(fleet: Fleet, when: string, readings: readonly numb
 		external: number;
 	}[];
 	const mappings = await Promise.all(fleet.pids.map(ussByMapping));
-	const kib = (bytes: number) => bytes / 1024;
-	const of = (values: readonly number[]) => mib(median(values));
-	line(`${when}: USS`, of(readings));
-	line(
-		`${when}: V8 heap, resident / live`,
-		`${of(heaps.map((h) => kib(h.physical)))} / ${of(heaps.map((h) => kib(h.used)))}`,
+	results.memory(
+		`worker, ${when}: V8 heap, resident`,
+		heaps.map((h) => h.physical),
 	);
-	line(
-		`${when}: V8's own malloc, external`,
-		`${of(heaps.map((h) => kib(h.malloced)))}, ${of(heaps.map((h) => kib(h.external)))}`,
+	results.memory(
+		`worker, ${when}: V8 heap, live`,
+		heaps.map((h) => h.used),
 	);
-	line(
-		`${when}: USS by mapping: glibc arena / anonymous / files`,
-		`${of(mappings.map((m) => m.arena))} / ${of(mappings.map((m) => m.anonymous))} / ${of(mappings.map((m) => m.files))}`,
+	results.memory(
+		`worker, ${when}: V8's own malloc`,
+		heaps.map((h) => h.malloced),
 	);
-	line(
-		`${when}: native (USS less V8's resident heap)`,
-		of(fleet.pids.map((pid, i) => readings[i]! - kib(heaps.find((h) => h.pid === pid)?.physical ?? 0))),
+	results.memory(
+		`worker, ${when}: external`,
+		heaps.map((h) => h.external),
 	);
-}
-
-/** Seconds since `since`, one decimal. */
-function seconds(since: number): string {
-	return `${((Date.now() - since) / 1000).toFixed(1)} s`;
+	results.memory(
+		`worker, ${when}: USS in glibc's arena`,
+		mappings.map((m) => m.arena),
+	);
+	results.memory(
+		`worker, ${when}: USS anonymous`,
+		mappings.map((m) => m.anonymous),
+	);
+	results.memory(
+		`worker, ${when}: USS file-backed`,
+		mappings.map((m) => m.files),
+	);
+	results.memory(
+		`worker, ${when}: native (USS less V8's resident heap)`,
+		fleet.pids.map((pid, i) => readings[i]! - (heaps.find((h) => h.pid === pid)?.physical ?? 0)),
+	);
 }
 
 /**
@@ -440,29 +424,31 @@ class Fleet {
 	}
 
 	/**
-	 * Every worker's USS (KiB) once all settled since `since` (`isSettled`), or the last samples at `by`, whichever comes
-	 * first.
+	 * Every worker's USS (bytes) once all settled since `since` (`isSettled`), or the last samples at `by`, whichever
+	 * comes first.
 	 */
 	async settled(since = Date.now(), by = Number.POSITIVE_INFINITY): Promise<number[]> {
 		for (;;) {
 			await sleep(SAMPLE_MS);
 			const now = Date.now();
 			if (now >= by || this.pids.every((pid) => isSettled(this.#samples.get(pid)!, since, now)))
-				return this.pids.map((pid) => this.#samples.get(pid)!.at(-1)!.kib);
+				return this.pids.map((pid) => this.#samples.get(pid)!.at(-1)!.bytes);
 		}
 	}
 
-	/** Each worker's highest sample (KiB) from `from` until `to` (on, without it). */
+	/** Each worker's highest sample (bytes) from `from` until `to` (on, without it). */
 	peaks(from: number, to = Number.POSITIVE_INFINITY): number[] {
 		return this.pids.map((pid) =>
-			this.#samples.get(pid)!.reduce((peak, { t, kib }) => (t >= from && t < to ? Math.max(peak, kib) : peak), 0),
+			this.#samples
+				.get(pid)!
+				.reduce((peak, { t, bytes }) => (t >= from && t < to ? Math.max(peak, bytes) : peak), 0),
 		);
 	}
 
 	/** Samples every worker each `SAMPLE_MS` while the run lasts. */
 	async #sample(): Promise<void> {
 		while (this.#sampling) {
-			for (const pid of this.pids) this.#samples.get(pid)!.push({ t: Date.now(), kib: await uss(pid) });
+			for (const pid of this.pids) this.#samples.get(pid)!.push({ t: Date.now(), bytes: await uss(pid) });
 			await sleep(SAMPLE_MS);
 		}
 	}
@@ -495,3 +481,4 @@ async function command(dataDir: string, name: string): Promise<void> {
 
 // Last: the worker rows use the class and constants above, initialized once the module ran to here.
 await workers();
+await results.write();

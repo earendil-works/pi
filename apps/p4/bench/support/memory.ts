@@ -1,6 +1,7 @@
 // The benches' memory readings (`performance.md`, "How to measure"), every one in bytes: a process's USS from `/proc`,
-// read once it settled (a session worker's; a server's after a full garbage collection, through the bench's `gc`
-// plugin), and the bytes the JavaScript heap allocates per call of a function. And the session worker's budget and the
+// read once it settled by p3's memory test's rule (sampled every 250 ms, 12 s idle at least, so a worker's memory
+// reducer has run; a server's after a full garbage collection, through the bench's `gc` plugin), where it sits by
+// mapping, and the bytes the JavaScript heap allocates per call of a function. And the session worker's budget and the
 // server's threshold, in MiB as memory metrics record them.
 
 import { readFile } from "node:fs/promises";
@@ -13,24 +14,54 @@ import type { Threshold } from "./result.ts";
 /** `performance.md`'s budget: no session worker's USS above 55 MiB, in any phase. */
 export const WORKER_BUDGET_MIB = 55;
 
-/** How long the USS must stay within `SETTLED_BYTES` to count as settled. */
-const SETTLED_MS = 4000;
+/** How often `settled` samples a process's USS. */
+export const SAMPLE_MS = 250;
 
-/** How far the USS may move over `SETTLED_MS` and still count as settled: 0.25 MiB. */
-const SETTLED_BYTES = 256 * 1024;
+/**
+ * An idle process is read settled no sooner than this: a session worker's memory reducer starts 8 s after its last
+ * work (`--gc-memory-reducer-start-delay-ms=8000`, `WORKER_V8_FLAGS`), and what it releases must be in the reading.
+ */
+const SETTLE_MIN_MS = 12_000;
 
-/** How long `settled` waits at most. */
-const SETTLED_LIMIT_MS = 40_000;
+/** Settled: the USS moved less than `STABLE_BYTES` (0.25 MiB) over `STABLE_MS`. */
+const STABLE_BYTES = 256 * 1024;
+const STABLE_MS = 4000;
 
-/** The USS of `pid` in bytes once it settled: it moved less than 0.25 MiB over 4 s, or 40 s passed. */
+/** An idle process is read at the latest this long after `settled` started, settled or not. */
+const SETTLE_MAX_MS = 40_000;
+
+/** One sample of a process's USS: when (ms since the epoch) and how much (bytes). */
+export type Sample = { readonly t: number; readonly bytes: number };
+
+/**
+ * Whether a process idle since `since` settled by `now`, from its `samples` (oldest first, one each `SAMPLE_MS`), by
+ * p3's memory test's rule (`753bc0bb2:apps/p3/old/test/release/memory.test.ts`): 40 s passed, or 12 s passed and its
+ * USS moved less than 0.25 MiB over the last 4 s.
+ */
+export function isSettled(samples: readonly Sample[], since: number, now: number): boolean {
+	if (now - since >= SETTLE_MAX_MS) return true;
+	if (now - since < SETTLE_MIN_MS) return false;
+	let count = 0;
+	let low = Number.POSITIVE_INFINITY;
+	let high = Number.NEGATIVE_INFINITY;
+	for (let i = samples.length - 1; i >= 0 && samples[i]!.t >= now - STABLE_MS; i--) {
+		count++;
+		low = Math.min(low, samples[i]!.bytes);
+		high = Math.max(high, samples[i]!.bytes);
+	}
+	return count >= STABLE_MS / SAMPLE_MS - 1 && high - low < STABLE_BYTES;
+}
+
+/** The USS of `pid` in bytes once it settled (`isSettled`), sampled every `SAMPLE_MS` from now on. */
 export async function settled(pid: number): Promise<number> {
-	const deadline = Date.now() + SETTLED_LIMIT_MS;
-	let last = await uss(pid);
+	const since = Date.now();
+	const samples: Sample[] = [];
 	for (;;) {
-		await sleep(SETTLED_MS);
-		const now = await uss(pid);
-		if (Math.abs(now - last) < SETTLED_BYTES || Date.now() > deadline) return now;
-		last = now;
+		const t = Date.now();
+		const bytes = await uss(pid);
+		samples.push({ t, bytes });
+		if (isSettled(samples, since, t)) return bytes;
+		await sleep(SAMPLE_MS);
 	}
 }
 
@@ -83,6 +114,27 @@ export async function uss(pid: number): Promise<number> {
 	const rollup = await readFile(`/proc/${pid}/smaps_rollup`, "utf8");
 	const kib = (field: string) => Number(new RegExp(`^${field}:\\s+(\\d+)`, "m").exec(rollup)?.[1] ?? 0);
 	return (kib("Private_Clean") + kib("Private_Dirty")) * 1024;
+}
+
+/**
+ * Where `pid`'s USS sits, in bytes, by mapping: glibc's main arena (`[heap]`), anonymous memory (V8's heap pages, other
+ * malloc arenas, thread stacks) and file-backed pages (the binary's and libraries' private pages).
+ */
+export async function ussByMapping(pid: number): Promise<{ arena: number; anonymous: number; files: number }> {
+	const smaps = await readFile(`/proc/${pid}/smaps`, "utf8");
+	const sums = { arena: 0, anonymous: 0, files: 0 };
+	let into: keyof typeof sums = "anonymous";
+	for (const line of smaps.split("\n")) {
+		const mapping = /^[0-9a-f]+-[0-9a-f]+ \S+ \S+ \S+ \S+\s*(.*)$/.exec(line);
+		if (mapping !== null) {
+			const name = mapping[1]!;
+			into = name === "[heap]" ? "arena" : name === "" || name.startsWith("[") ? "anonymous" : "files";
+			continue;
+		}
+		const field = /^Private_(?:Clean|Dirty):\s+(\d+)/.exec(line);
+		if (field !== null) sums[into] += Number(field[1]) * 1024;
+	}
+	return sums;
 }
 
 /**
