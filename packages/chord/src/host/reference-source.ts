@@ -5,8 +5,8 @@
 // object of its identity), it moves them and sends one frame, a diff from the last value; while it points at nothing it
 // keeps the last value (a pointer, no copy), with one `failed` call when its target failed (none while it loads).
 
-import type { Context } from "../context/index.ts";
-import type { ChordError } from "../data/index.ts";
+import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
+import { ChordError } from "../data/index.ts";
 import { diffRevisions, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import {
@@ -14,6 +14,8 @@ import {
 	type Dependent,
 	type DeriveSource,
 	handedOut,
+	NONE_START,
+	notReady,
 	Source,
 	type Subscriber,
 	type WatchStart,
@@ -24,8 +26,8 @@ import { Watch, type WatchCall, type WatchEnd } from "../watch.ts";
  * Where a reference's source stands: never had a value (`unbound`: reads throw what its reference has instead),
  * following an instance's member, holding its last value while pointing at nothing (`failure` while its target is
  * failed: new watches start with it; `told`: its watches got a failure since that value, so the next is whole), failed
- * (a member its target's live variant lacks, or its compute threw when it was held: reads throw, `last` is the last
- * good value) or ended with its reference (nothing kept).
+ * (a member its target's live instance lacks (not granted), or its compute threw when it was held: reads throw, `last`
+ * is the last good value) or ended with its reference (nothing kept).
  */
 type SourceState =
 	| { readonly kind: "unbound" }
@@ -34,15 +36,43 @@ type SourceState =
 	| { readonly kind: "failed"; readonly error: unknown; readonly last: JsonValue | undefined }
 	| { readonly kind: "ended"; readonly error: ChordError };
 
+/** Never had a value, or (a followed member nothing follows) has none now. */
+const UNBOUND: SourceState = { kind: "unbound" };
+
 /** A reference owning its sources: what a read of one that never had a value throws. */
 export interface SourceOwner {
 	none(): ChordError;
 }
 
+/**
+ * The reference of a followed member's source (ERNDL-1242: `listOf`, `whileFollowed`), told when the member is followed
+ * through it (`followed`) and when no longer: over a link its object asks the provider for the member, or stops.
+ */
+export interface MemberFollows {
+	/** The reference's object in errors (the list rule names it). */
+	readonly label: string;
+	memberFollowed(member: string, followed: boolean): void;
+}
+
+/** A followed member's name and its reference, which a source of it tells of its followers. */
+export type FollowedMember = { readonly member: string; readonly reference: MemberFollows };
+
 const ENDED: WatchEnd = { kind: "ended" };
 
 /** No failure told: a held value's `failure` while its target loads. */
 const NO_FAILURE = undefined;
+
+/** What its watches had before a move: a failure they were told. */
+const TOLD: unique symbol = Symbol("told");
+
+/** What its watches had before a move: no value and no failure (they wait for a first outcome). */
+const NOTHING: unique symbol = Symbol("nothing");
+
+/** What its watches have before a move: a value, or neither (`TOLD`, `NOTHING`). */
+type Shown = JsonValue | typeof TOLD | typeof NOTHING;
+
+/** What `#keep` keeps of a followed member nothing follows: nothing (ERNDL-1242). */
+const NOTHING_KEPT: WatchStart = NONE_START;
 
 /**
  * One member (or key) of one reference. Bound, it is a dependent of the instance's member (its own dependents are
@@ -50,14 +80,14 @@ const NO_FAILURE = undefined;
  * they are, and a derive member stays lazy while nothing follows it; holding or moving moves them.
  */
 export class ReferenceSource extends Source implements Dependent {
-	#state: SourceState = { kind: "unbound" };
+	#state: SourceState = UNBOUND;
 	/**
 	 * Its watches and subscribers, each subscribed to the bound member while bound; held, they get nothing. Made by the
 	 * first.
 	 */
 	#passed: Set<Subscriber> | undefined;
-	/** What its watches had at a re-bind (`undefined` for no value: they had a failure), until the re-bind's frame. */
-	#framed: { readonly value: JsonValue | undefined } | undefined;
+	/** What its watches had at a re-bind (`Shown`), until the re-bind's frame. */
+	#framed: { readonly shown: Shown } | undefined;
 	/** Its reference: what a read throws while it never had a value (its failure, `not_ready`, or `released`). */
 	readonly #owner: SourceOwner;
 	/**
@@ -65,10 +95,71 @@ export class ReferenceSource extends Source implements Dependent {
 	 * "References share one wire hold"), what tells whether it has now; the member's failure then shows no last value.
 	 */
 	#unseen: (() => boolean) | undefined;
+	/**
+	 * Its member and reference when that member is followed (ERNDL-1242): it has a value only while something follows it
+	 * here, and keeps no last value otherwise; `undefined` for a plain member or a key.
+	 */
+	readonly #followed: FollowedMember | undefined;
 
-	constructor(batch: Batch, owner: SourceOwner) {
+	constructor(batch: Batch, owner: SourceOwner, followed?: FollowedMember) {
 		super(batch);
 		this.#owner = owner;
+		this.#followed = followed;
+	}
+
+	/** Whether its member is followed and nothing follows it here: it has no value then (reads throw `not_ready`). */
+	get #asleep(): boolean {
+		return this.#followed !== undefined && this.followers === 0;
+	}
+
+	/** What a read of a followed member nothing follows throws. */
+	#notFollowed(): ChordError {
+		const message = `${this.#followed!.member}: a followed member has a value only while something follows it`;
+		return new ChordError({ code: "not_ready", message });
+	}
+
+	/**
+	 * Something follows it now: the member it is bound to too, and its reference tells its object of a followed one,
+	 * which has a value from now on (its dependents are marked: a derive that found none computes again).
+	 */
+	protected override followed(): void {
+		const state = this.#state;
+		if (state.kind === "ended") return;
+		if (state.kind === "bound" && state.source instanceof Source) state.source.follow();
+		const followed = this.#followed;
+		if (followed === undefined) return;
+		followed.reference.memberFollowed(followed.member, true);
+		this.#availabilityChanged();
+	}
+
+	/**
+	 * Nothing follows it: it lets go of the member it is bound to; a followed member also of its last value (it has none
+	 * while unfollowed, and its dependents are marked), and its reference tells its object.
+	 */
+	protected override unfollowed(): void {
+		const state = this.#state;
+		if (state.kind === "ended") return;
+		if (state.kind === "bound" && state.source instanceof Source) state.source.unfollow();
+		const followed = this.#followed;
+		if (followed === undefined) return;
+		// Its last value goes; a failure stays (a member its binding lacks still lacks it when followed again).
+		if (state.kind === "held") this.#state = UNBOUND;
+		else if (state.kind === "failed" && state.last !== undefined) this.#state = { ...state, last: undefined };
+		followed.reference.memberFollowed(followed.member, false);
+		this.#availabilityChanged();
+	}
+
+	/**
+	 * A followed member got or lost its value by its followers alone (nothing it reads changed): its dependents are
+	 * marked, in a batch of their own as a reader's pause is, so a derive over it never keeps what it found before.
+	 */
+	#availabilityChanged(): void {
+		if (this.dependents.size > 0) this.batch.within(() => this.dependents.invalidate(), BACKGROUND_CONTEXT);
+	}
+
+	/** Whether it is a followed member's source (the list rule stops at one: a plain member may not reach it). */
+	get followedMember(): FollowedMember | undefined {
+		return this.#followed;
 	}
 
 	/**
@@ -86,6 +177,7 @@ export class ReferenceSource extends Source implements Dependent {
 
 	get value(): JsonValue {
 		const state = this.#state;
+		if (this.#asleep && state.kind !== "ended") throw this.#notFollowed();
 		switch (state.kind) {
 			case "bound":
 				return state.source.value;
@@ -99,9 +191,13 @@ export class ReferenceSource extends Source implements Dependent {
 		}
 	}
 
-	/** What a new watch starts at: the bound member's start, the held value (after its failure), or the failure. */
+	/**
+	 * What a new watch starts at: the bound member's start, the held value (after its failure), or the failure; `none`
+	 * while a followed member nothing follows, or before its reference's first value.
+	 */
 	start(): WatchStart {
 		const state = this.#state;
+		if (this.#asleep && state.kind !== "ended") return NONE_START;
 		switch (state.kind) {
 			case "bound":
 				return this.#startOf(state.source);
@@ -110,11 +206,14 @@ export class ReferenceSource extends Source implements Dependent {
 					? { kind: "value", value: state.value }
 					: { kind: "failed", error: state.failure, last: state.value };
 			case "failed":
-				return { kind: "failed", error: state.error, last: state.last };
-			case "unbound":
-				throw this.#owner.none();
+				return state;
+			case "unbound": {
+				// Its reference's own state says why: not live yet (none) or failed before its first value.
+				const error = this.#owner.none();
+				return notReady(error) ? NONE_START : { kind: "failed", error, last: undefined };
+			}
 			case "ended":
-				throw state.error;
+				return { kind: "failed", error: state.error, last: undefined };
 		}
 	}
 
@@ -124,11 +223,21 @@ export class ReferenceSource extends Source implements Dependent {
 	 */
 	openWatch(context: Context): Watch<JsonValue> {
 		this.batch.assertOutside("watch");
-		const start = this.start();
-		if (start.kind === "failed" && start.last === undefined) throw start.error;
-		const value = start.kind === "value" ? start.value : start.last!;
-		const watch: Watch<JsonValue> = new Watch(value, () => this.unsubscribe(watch), this.batch.reportListener);
-		this.subscribe(watch);
+		// Followed while the watch is made, until it follows itself: a followed member has a value only then
+		// (`openWhenValued` made sure it has one), and a derive behind it stays computed.
+		this.follow();
+		let watch: Watch<JsonValue>;
+		let start: WatchStart;
+		try {
+			start = this.start();
+			if (start.kind === "none") throw this.unreadable();
+			if (start.kind === "failed" && start.last === undefined) throw start.error;
+			const value = start.kind === "value" ? start.value : start.last!;
+			watch = new Watch(value, () => this.unsubscribe(watch), this.batch.reportListener);
+			this.subscribe(watch);
+		} finally {
+			this.unfollow();
+		}
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
 		if (start.kind === "failed") watch.fail(handedOut(start.error), context);
 		return watch;
@@ -147,26 +256,29 @@ export class ReferenceSource extends Source implements Dependent {
 	/** Feeds `subscriber` the bound member's frames (it subscribes there) and the moves' frames. */
 	subscribe(subscriber: Subscriber): void {
 		this.#passed ??= new Set();
+		if (this.#passed.has(subscriber)) return;
 		this.#passed.add(subscriber);
 		const state = this.#state;
 		if (state.kind === "bound" && state.source instanceof Source) state.source.subscribe(subscriber);
+		this.follow();
 	}
 
 	/** As `Source.unsubscribe`. */
 	unsubscribe(subscriber: Subscriber): void {
-		this.#passed?.delete(subscriber);
+		if (this.#passed?.delete(subscriber) !== true) return;
 		const state = this.#state;
 		if (state.kind === "bound" && state.source instanceof Source) state.source.unsubscribe(subscriber);
+		this.unfollow();
 	}
 
 	/** The bound member changed: its dependents are marked (its frames reach the subscribers directly). */
 	invalidate(): void {
-		for (const dependent of this.dependents) dependent.invalidate();
+		this.dependents.invalidate();
 	}
 
 	/** The bound member's document was retired: its dependents carry the flag on. */
 	sourceRetired(visited: Set<Dependent>): void {
-		for (const dependent of this.dependents) dependent.sourceRetired(visited);
+		this.dependents.sourceRetired(visited);
 	}
 
 	/**
@@ -177,7 +289,7 @@ export class ReferenceSource extends Source implements Dependent {
 		const state = this.#state;
 		if (state.kind === "ended" || (state.kind === "bound" && state.source === source)) return;
 		this.#leave();
-		if (this.watched) this.#framed = { value: this.#shown() };
+		if (this.watched) this.#framed = { shown: this.#shown() };
 		this.#state = { kind: "bound", source };
 		this.#hook(source);
 		// Marks the derives downstream: a failed one recomputes too (self-healing).
@@ -215,8 +327,9 @@ export class ReferenceSource extends Source implements Dependent {
 	}
 
 	/**
-	 * Its target's live variant lacks the member, inside a batch: reads throw `error`; watches and subscribers get one
-	 * failure call and stay open (a later instance may bring the member back, as `[["r", value]]`).
+	 * Its target's live instance lacks the member (not granted), inside a batch: reads throw `error`; watches and
+	 * subscribers get one failure call and stay open (a later instance may bring the member back, as `[["r",
+	 * value]]`).
 	 */
 	vanish(error: ChordError, context: Context): void {
 		const state = this.#state;
@@ -250,58 +363,69 @@ export class ReferenceSource extends Source implements Dependent {
 	 */
 	end(error: ChordError): void {
 		this.#leave();
+		// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
 		this.#state = { kind: "ended", error };
 		this.#framed = undefined;
 		// A copy: an ending watch unsubscribes itself.
 		const passed = this.#passed;
 		this.#passed = undefined;
 		if (passed !== undefined) for (const subscriber of [...passed]) subscriber.end(ENDED);
-		for (const dependent of this.dependents) dependent.invalidate();
+		this.dependents.invalidate();
 	}
 
-	/** Delivers a move's frame: the diff from the watches' value to the new member's. */
+	/**
+	 * Delivers a move's frame: the diff from the watches' value to the new member's; a failure unless they were told one
+	 * already (a first one reaches watches waiting for a first outcome, ERNDL-1242); nothing while the new member has
+	 * none.
+	 */
 	deliver(context: Context): void {
 		const framed = this.#framed;
 		this.#framed = undefined;
 		if (framed === undefined) return;
-		let after: JsonValue;
-		try {
-			after = this.value;
-		} catch (error) {
-			if (framed.value !== undefined) this.#call({ kind: "failed", error: handedOut(error) }, context);
+		const start = this.start();
+		if (start.kind === "none") return;
+		const before = framed.shown;
+		if (start.kind === "failed") {
+			if (before !== TOLD) this.#call({ kind: "failed", error: handedOut(start.error) }, context);
 			return;
 		}
-		const before = framed.value;
+		const after = start.value;
 		if (after === before) return;
-		// After a failure (no value framed): whole, even when unchanged.
-		const ops: readonly Op[] = before === undefined ? [["r", after]] : diffRevisions(before, after);
+		// After a failure or with no value framed: whole, even when unchanged.
+		const ops: readonly Op[] = before === TOLD || before === NOTHING ? [["r", after]] : diffRevisions(before, after);
 		if (ops.length > 0) this.#call({ kind: "value", value: after, ops, retired: false }, context);
 	}
 
 	/**
 	 * Stops following the bound member and keeps its value (`failure`: the failure it is held with); a member whose value
-	 * throws becomes failed. Whether it holds a value.
+	 * throws becomes failed, one with none yet (a followed member nothing follows, or one not run yet) keeps nothing.
+	 * Whether it holds a value.
 	 */
 	#keep(failure: unknown): boolean {
 		const state = this.#state as Extract<SourceState, { readonly kind: "bound" }>;
-		const start = this.#startOf(state.source);
+		const start: WatchStart = this.#asleep ? NOTHING_KEPT : this.#startOf(state.source);
 		this.#leave();
-		if (start.kind === "value") {
-			this.#state = { kind: "held", value: start.value, failure, told: failure !== NO_FAILURE };
-			return true;
+		switch (start.kind) {
+			case "value":
+				this.#state = { kind: "held", value: start.value, failure, told: failure !== NO_FAILURE };
+				return true;
+			case "failed":
+				this.#state = { kind: "failed", error: handedOut(start.error), last: start.last };
+				return false;
+			case "none":
+				this.#state = UNBOUND;
+				return false;
 		}
-		this.#state = { kind: "failed", error: handedOut(start.error), last: start.last };
-		return false;
 	}
 
 	/**
-	 * What the member it follows starts at: its value, or its failure with its last good value, none while its reference
-	 * has not seen the member (`unseen`; seen once, it stays seen).
+	 * What the member it follows starts at: its value, its failure with its last good value (none while its reference
+	 * has not seen the member: `unseen`; seen once, it stays seen), or none.
 	 */
 	#startOf(source: DeriveSource): WatchStart {
 		if (!(source instanceof Source)) return { kind: "value", value: source.value };
 		const start = source.start();
-		if (start.kind === "value" || this.#unseen === undefined) return start;
+		if (start.kind !== "failed" || this.#unseen === undefined) return start;
 		if (!this.#unseen()) return { kind: "failed", error: start.error, last: undefined };
 		this.#unseen = undefined;
 		return start;
@@ -313,20 +437,20 @@ export class ReferenceSource extends Source implements Dependent {
 	}
 
 	/**
-	 * The value its watches have before a move; `undefined` when they had a failure since it (their next value is whole,
-	 * `[["r", value]]`, even when unchanged).
+	 * What its watches have before a move: its value; `TOLD` when they had a failure since it, `NOTHING` when they had
+	 * neither (their next value is whole, `[["r", value]]`, even when unchanged).
 	 */
-	#shown(): JsonValue | undefined {
+	#shown(): Shown {
 		const state = this.#state;
-		if (state.kind === "unbound" || (state.kind === "held" && state.told)) return undefined;
+		if (state.kind === "held" && state.told) return TOLD;
 		const start = this.start();
-		return start.kind === "value" ? start.value : undefined;
+		return start.kind === "value" ? start.value : start.kind === "failed" ? TOLD : NOTHING;
 	}
 
 	/** Its last good value, which watches opened while it is failed start at; `undefined` when it never had one. */
 	#lastGood(): JsonValue | undefined {
 		const start = this.start();
-		return start.kind === "value" ? start.value : start.last;
+		return start.kind === "value" ? start.value : start.kind === "failed" ? start.last : undefined;
 	}
 
 	/** Starts reading `source`: its changes mark this source's dependents, its frames reach the subscribers. */
@@ -334,6 +458,7 @@ export class ReferenceSource extends Source implements Dependent {
 		if (!(source instanceof Source)) return;
 		source.dependents.add(this);
 		if (this.#passed !== undefined) for (const subscriber of this.#passed) source.subscribe(subscriber);
+		if (this.followers > 0) source.follow();
 	}
 
 	/** Stops following the bound source, when bound: no more marks or frames from it. */
@@ -344,5 +469,6 @@ export class ReferenceSource extends Source implements Dependent {
 		if (!(source instanceof Source)) return;
 		source.dependents.delete(this);
 		if (this.#passed !== undefined) for (const subscriber of this.#passed) source.unsubscribe(subscriber);
+		if (this.followers > 0) source.unfollow();
 	}
 }

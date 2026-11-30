@@ -216,7 +216,6 @@ test("bare-host TUI facets register, render session/model pickers and reload wit
 					const defaultCwd = self.state("/fixture");
 					const defaultEnv = self.state(null);
 					return {
-						variant: "owner",
 						sessions,
 						defaultCwd,
 						defaultEnv,
@@ -236,6 +235,7 @@ test("bare-host TUI facets register, render session/model pickers and reload wit
 						restore: () => {},
 					};
 				},
+				["owner"],
 			],
 			[
 				Models,
@@ -262,7 +262,6 @@ test("bare-host TUI facets register, render session/model pickers and reload wit
 					const enabledModels = self.state([]);
 					const scopedModels = self.state([]);
 					return {
-						variant: "owner",
 						models,
 						resources,
 						defaultModel,

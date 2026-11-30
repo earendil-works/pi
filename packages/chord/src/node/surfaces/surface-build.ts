@@ -1,16 +1,16 @@
 // A client surface's build (owner decision "A" on startup cost): its base bundle and its kind's first published set,
 // made off the server's start: the kit starts it right after the server listens, and every request for the page or a
 // surface file waits for it (and starts it when nothing did). A base that does not build fails only what needs it:
-// those requests answer 503, the server runs on. Built from the real files at every start.
+// those requests answer 503, the server runs on. Built from the real files at every start; a change of a file it read
+// asks for a restart (decision "A base change answers restart needed": the app records `inputs` with
+// `Plugins.watchBase`). What the scripts objects show (building, then each set) is followed, never pushed.
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "../../context/index.ts";
-import type { Principal } from "../../data/index.ts";
-import type { Host } from "../../host/index.ts";
-import type { ScriptSet } from "../../surfaces/index.ts";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "../../context/index.ts";
+import type { FollowAttach, FollowObserver } from "../../host/index.ts";
+import type { ScriptSet, ScriptsState } from "../../surfaces/index.ts";
 import type { HttpResponse } from "../http/index.ts";
 import type { BaseInputs, Built, Plugins, RolloutStep } from "../plugins/index.ts";
 import { type BaseBundle, type BasePlatform, type BaseResolution, buildBase } from "./bundle.ts";
-import { publishTo, type SurfaceName } from "./current.ts";
 import { PublishedScripts } from "./published.ts";
 import { served } from "./served.ts";
 
@@ -28,42 +28,31 @@ export type SurfaceBuildOptions = {
 };
 
 /** A built surface's parts, or why there are none. */
-type Outcome<P extends Principal> =
-	| { readonly kind: "built"; readonly base: BaseBundle; readonly published: PublishedScripts<P> }
+type Outcome =
+	| { readonly kind: "built"; readonly base: BaseBundle; readonly published: PublishedScripts }
 	| { readonly kind: "failed"; readonly error: unknown };
 
-/** The set the scripts object shows before the build: no client holds it then (the page and the start wait). */
-const UNBUILT: ScriptSet = { base: "", combined: "", plugins: [] };
+/** What the scripts objects show until the first set is published. */
+const BUILDING: ScriptsState = { kind: "building" };
 
 /** A surface's base bundle and first set, built once, after the server's load. */
-export class SurfaceBuild<P extends Principal> {
-	readonly #surface: SurfaceName;
+export class SurfaceBuild {
 	readonly #platform: BasePlatform;
 	readonly #prefix: string;
 	readonly #options: SurfaceBuildOptions;
-	readonly #server: Host<P>;
-	#building: Promise<Outcome<P>> | undefined;
-	#outcome: Outcome<P> | undefined;
-	/** The published scripts once they took the first set (before it is published: the scripts object starts there). */
-	#published: PublishedScripts<P> | undefined;
+	/** The surface's lifetime: its close (or its context's abort) ends the build, its child killed. */
+	readonly #own: { readonly context: Context; readonly cancel: (reason?: unknown) => void };
+	#building: Promise<Outcome> | undefined;
+	#outcome: Outcome | undefined;
+	/** What the scripts objects show, and the observers following it (`attach`). */
+	#state: ScriptsState = BUILDING;
+	readonly #observers = new Set<FollowObserver<unknown>>();
 
-	constructor(
-		surface: SurfaceName,
-		platform: BasePlatform,
-		prefix: string,
-		options: SurfaceBuildOptions,
-		server: Host<P>,
-	) {
-		this.#surface = surface;
+	constructor(platform: BasePlatform, prefix: string, options: SurfaceBuildOptions, context: Context) {
 		this.#platform = platform;
 		this.#prefix = prefix;
 		this.#options = options;
-		this.#server = server;
-	}
-
-	/** The set published now: the kind's first one once taken, an empty one before. */
-	get set(): ScriptSet {
-		return this.#published?.set ?? UNBUILT;
+		this.#own = withCancel(context);
 	}
 
 	/** How the build ended, once it did. */
@@ -72,9 +61,9 @@ export class SurfaceBuild<P extends Principal> {
 	}
 
 	/**
-	 * Builds the base bundle and publishes the kind's first set (its plugins' facets built on first use) to the scripts
-	 * object, once (after the server's load: the object must be served). Shared by every waiter, so no caller's abort
-	 * ends it (the server's close fails it). Never rejects: its outcome.
+	 * Builds the base bundle and publishes the kind's first set (its plugins' facets built on first use), once (after
+	 * the server's load: the scripts objects must be served). Shared by every waiter, so no caller's abort ends it (the
+	 * surface's close does). Never rejects: its outcome.
 	 */
 	async build(): Promise<SurfaceBuilt> {
 		return publicOutcome(await this.#ready());
@@ -88,55 +77,86 @@ export class SurfaceBuild<P extends Principal> {
 	}
 
 	/** The built parts for a request (the build started when nothing did), `undefined` when it failed. */
-	async parts(): Promise<{ readonly base: BaseBundle; readonly published: PublishedScripts<P> } | undefined> {
+	async parts(): Promise<{ readonly base: BaseBundle; readonly published: PublishedScripts } | undefined> {
 		const outcome = await this.#ready();
 		return outcome.kind === "built" ? outcome : undefined;
 	}
 
+	/** Follows what the scripts objects show (`self.follow`): building, then each set published. */
+	readonly attach: FollowAttach<ScriptsState> = async (observer) => {
+		this.#observers.add(observer);
+		return { value: this.#state, detach: () => void this.#observers.delete(observer) };
+	};
+
 	/**
-	 * The rollout step publishing the kind's current set, after the build: a failed build fails the step's one host
-	 * (`name`), whose plugins stay dirty; the rollout's abort ends its wait for the build (the step rejects, the rollout
-	 * stops there; the build goes on).
+	 * The rollout step publishing the kind's current set as the rollout applied it, after the build: a failed build
+	 * fails the step's one host (`name`), whose plugins stay dirty; the rollout's abort ends its wait for the build (the
+	 * step rejects, the rollout stops there; the build goes on).
 	 */
 	step(name: string): RolloutStep {
 		return {
 			name,
 			kinds: [this.#options.kind],
-			reload: async (built: Built, context: Context) => {
+			reload: async (_built: Built, context: Context) => {
+				const { plugins, kind } = this.#options;
+				// Read as the rollout applied its build, before the wait below lets another rollout change the set.
+				const current = plugins.current(kind);
 				const outcome = await awaitWithContext(this.#ready(), context);
 				if (outcome.kind === "failed") return { hosts: [{ kind: "failed", host: name, error: outcome.error }] };
-				return outcome.published.step(name).reload(built, context);
+				const scripts = current ?? (await plugins.scripts(kind, context));
+				const { plugins: changed, failed } = outcome.published.publish(scripts);
+				this.#show(outcome.published.set);
+				return { hosts: [{ kind: "reloaded", host: name, report: { plugins: changed, failed, objects: [] } }] };
 			},
 		};
 	}
 
+	/** Ends the surface's own work: a build under way stops, its child killed. */
+	close(): void {
+		this.#own.cancel(new Error("chord: the surface closed"));
+		this.#observers.clear();
+	}
+
 	/** The build, started once. */
-	#ready(): Promise<Outcome<P>> {
-		this.#building ??= this.#run(BACKGROUND_CONTEXT).then((outcome) => {
+	#ready(): Promise<Outcome> {
+		this.#building ??= this.#run().then((outcome) => {
 			this.#outcome = outcome;
 			return outcome;
 		});
 		return this.#building;
 	}
 
-	/** Builds the base bundle, takes the kind's current set as the first and publishes it. */
-	async #run(context: Context): Promise<Outcome<P>> {
+	/** Builds the base bundle (in the base child), takes the kind's current set as the first and publishes it. */
+	async #run(): Promise<Outcome> {
 		const { kind, entry, resolution, plugins } = this.#options;
+		const context = this.#own.context;
 		try {
-			const base = await buildBase(entry, this.#platform, this.#prefix, resolution);
-			const published = new PublishedScripts(this.#surface, kind, this.#prefix, base.hash, plugins, this.#server);
-			await published.start(context);
-			this.#published = published;
-			await publishTo(this.#server, this.#surface, published.set, context);
+			// The kind's plugins build here while the base builds in its own process.
+			const scripts = plugins.scripts(kind, context);
+			scripts.catch(() => {});
+			const base = await buildBase(entry, this.#platform, this.#prefix, resolution, context);
+			const published = new PublishedScripts(this.#prefix, base.hash);
+			published.publish(await scripts);
+			this.#show(published.set);
 			return { kind: "built", base, published };
 		} catch (error) {
 			return { kind: "failed", error };
 		}
 	}
+
+	/** Shows `set` to the scripts objects, unless they show it already. */
+	#show(set: ScriptSet): void {
+		if (this.#state.kind === "built" && this.#state.set === set) return;
+		const state: ScriptsState = { kind: "built", set };
+		this.#state = state;
+		for (const observer of this.#observers) {
+			observer.advance({ kind: "value", value: state, ops: [["r", state]], retired: false }, BACKGROUND_CONTEXT);
+		}
+	}
 }
 
 /** `outcome` as callers see it. */
-function publicOutcome<P extends Principal>(outcome: Outcome<P>): SurfaceBuilt {
+function publicOutcome(outcome: Outcome): SurfaceBuilt {
 	return outcome.kind === "built"
 		? { kind: "built", base: outcome.base.hash, inputs: outcome.base.inputs }
 		: { kind: "failed", error: outcome.error };

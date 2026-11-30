@@ -35,6 +35,10 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   link's listener is set are queued, so a child makes its link before awaiting its start message. `send` returning
   `false` is backpressure, not a failure; a thrown `send`, an error in its callback or `disconnect` closes the link once
   and removes its listeners.
+- `TellingLink(inner, { linkLost, linkClosed })`: `inner` that tells once who closed it first: this side (`close`,
+  `linkLost`) or the peer's (the inner link's close, `linkClosed`); `end()` closes it without telling (something else
+  tells why it ended, as a child process's exit). Its user's one close listener runs either way; once closed it keeps
+  neither the events nor the listener. The workers component's processes use it, and so does an app's own runner.
 - `webSocketLink(socket)`: over a WebSocket, the browser's or `ws`'s (`WebSocketLike`, typed structurally): binary
   frames, `binaryType = "arraybuffer"`; messages sent while it connects wait for `open`; a socket closing or closed
   already gives a closed link; `close`, `error` and a text frame close the link once. The transport's `maxPayload`
@@ -58,7 +62,7 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
     its count following, so a state ack stays one byte. A part's length prefix is its length doubled, plus one when the part is deflated. A hold's `chain`
     as a count and 16 raw bytes per instance id, its `limit` as a varint. No outer length.
   - `textCodec`, for debugging: one JSON tuple per message with a short kind tag and positional fields (`["R", hold]`,
-    `["c", call, hold, method, args?]`, `["b", [[hold, variant, [[member, value]…], [[member, error]…]?]…]]`, `["s",
+    `["c", call, hold, method, args?]`, `["b", [[hold, [granted…], [[member, value]…], [[member, error]…]?]…]]`, `["s",
     [[hold, [[member, ops]…], [[member, error]…]?]…]]`, `["f", hold, "t" | "b", error, retryIn?]`, `["T", hold, hops]`
     for `retry`, `["l", hold]` for `loading`, `["a"]` ack (`["a", events]` an event ack), `["E", [[hold, member, at,
     value]…]]` event, `["C"]` closed, `["p"]` ping, `["P"]` pong, …; a message with an origin wrapped as
@@ -85,11 +89,12 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   trusted link; `limit?`: the decoded limit per part of the link a relay admitted it on, read only on a parent link), `release`, `call { call, hold, method, args?, segments?, old? }` (`old: true`: old work of a reload on the
   caller's host, honoured only from a trusted link and dropped by a relay from one that is not; binary: `0x20` in the
   call's kind byte, text: the seventh element, after the trace carrier), `abort`, `bound { holds: [{ hold,
-  variant, members: [{ member, value }], failed }] }` (one message may bind several holds: first bindings, re-holds),
+  granted, members: [{ member, value }], failed }] }` (`granted`: indexes into the version's sorted ticks and given
+  members, D149) (one message may bind several holds: first bindings, re-holds),
   `state { holds: [{ hold, members: [{ member, ops }], failed }] }`, `ack { events? }` (without `events`, one per
   applied `bound` or `state` of its origin; with `events`, at least 1, the `event` messages of its origin consumed
   since the last such ack, never both), `event { events: [{ hold, member, at, value }] }` (decision "Events:
-  fire-and-forget members": `member` an index into the bound variant's event members, `at` the emitting host's
+  fire-and-forget members": `member` an index into the binding's event members, `at` the emitting host's
   `Date.now()`, `value` a part; possibly without entries, a relay's filtered one), `closed { origin }` (a relay's downstream origin ended: its holds and calls go), `ping {}`, `pong {}`,
   `revoke { revocation }` (from the parent, applied with the child's own `revokedBy`; no origin), `failed { hold, cause,
   retryIn? }` (`retryIn`: the milliseconds left of the provider's backoff window, absent for a broken failure),
@@ -99,11 +104,13 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   `error`, `gone`. `error`, `gone` and a `failed` cause carry the wire error format (`WireError`: a ChordError's JSON,
   or a plugin's code and message). `args` absent is a method without arguments,
   `value` absent is `null`; `segments` present marks a payload with byte segments (its method's schema has a `bytes()`
-  leaf, `Snapshot.bytes`). `member`, `method` and `variant` are indexes into the hold's bound version's names, each
-  variant's sorted (`variantNames`, `variantOrder` in contracts). Every kind but `hello`, `revoke`, `ping` and `pong` may carry
+  leaf, `Snapshot.bytes`). `member`, `method` and `granted` are indexes into the hold's bound version's names: the
+  binding's members of each kind sorted (`memberOrder` in contracts), the version's grants sorted. Every kind but `hello`, `revoke`, `ping` and `pong` may carry
   `origin` (an integer from 1; absent: the sender's own work): a relay's number for one of its downstream origins,
   keying holds, calls, windows and acks with the ids (`OriginMessage`; decision "Relay flow control per origin").
-  `PROTOCOL_VERSION` is 1.
+  `PROTOCOL_VERSION` is 4 (since D149, D181: `bound`'s `granted` indexes a version's ticks and given members; 3 since
+  ERNDL-1242's follow sets; 2 since slice 15, when it replaced a variant; a peer of another protocol is refused at its
+  `hello`).
 - `Part = string | Uint8Array | DeflatedPart` (`params`, `args`, `value`, `bound` member values, `state` member ops,
   `part.ts`): a value's JSON text at its origin (and after a text decode), its UTF-8 bytes once a binary codec
   received it, or those bytes deflated by an origin that compresses. A part is opaque on the way and opened and parsed
@@ -140,7 +147,9 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   process did not run before a tick at least one interval late (a sleep, a blocked event loop): it is no silence, the
   silence stays what it was before, at least `ping`, so an open link pings at once. A `ping` is answered with
   `pong` at once, never queued behind the window; neither reaches the handler. It detects a silent transport, not a
-  peer that answers pings but withholds acks (the window and the pending cap bound that).
+  peer that answers pings but withholds acks (the window and the pending cap bound that). The handler learns why a
+  link closed (`LinkCloseReason`: `local`, `heartbeat`, `protocol`, `peer`); the host counts it (`chord.links.closed`)
+  and reports a heartbeat close (`link_closed`, slice 15 §4).
 - Who checks what (layers 1-3 failing close the link):
   1. the codec's `decode`: lengths and varints fit, the bytes consumed exactly, a known kind and arity, strict UTF-8,
      each JSON value parses, segment references valid and only in payloads marked as carrying bytes;

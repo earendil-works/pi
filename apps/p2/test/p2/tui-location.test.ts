@@ -70,9 +70,8 @@ function stubs(calls: Calls, role: "owner" | "guest" = "owner") {
 				const defaultCwd = self.state("/work");
 				const defaultEnv = self.state(null);
 				catalog = sessions;
-				if (role === "guest") return { variant: "guest", sessions: sessions };
+				if (role === "guest") return { sessions: sessions };
 				return {
-					variant: "owner",
 					sessions,
 					defaultCwd,
 					defaultEnv,
@@ -111,13 +110,13 @@ function stubs(calls: Calls, role: "owner" | "guest" = "owner") {
 					restore: () => {},
 				};
 			},
+			() => (role === "guest" ? ["guest"] : ["owner"]),
 		],
 		[
 			Envs,
 			(_input, _principal, self) => {
 				record("envsAcquired", true);
 				return {
-					variant: "owner",
 					envs: self.state([{ name: "gpu", config: { type: "ssh", host: "gpu.example" }, sessions: 0 }]),
 					failure: self.state(null),
 					warm: () => {
@@ -156,7 +155,6 @@ function stubs(calls: Calls, role: "owner" | "guest" = "owner") {
 		[
 			Chat,
 			(_input, _principal, self) => ({
-				variant: "participant",
 				view: self.state(view),
 				model: self.state(META),
 				liveShell: self.state(null),
@@ -173,6 +171,7 @@ function stubs(calls: Calls, role: "owner" | "guest" = "owner") {
 				abortShell: () => ({ aborted: false }),
 				dequeueOwn: () => ({ restored: [], skipped: 0 }),
 			}),
+			["participant"],
 		],
 	];
 	return { server, worker, catalog: () => catalog };

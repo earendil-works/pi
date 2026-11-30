@@ -4952,6 +4952,13 @@ text as message when it is not empty, else the error diagnostics' messages, and
 the value, if any, as `error.structuredOutput`. Which tools declare a schema is
 recorded in the start data, so a resumed script maps results as it began.
 
+When a schema-less nested tool reports `truncated`, the `codemode` result warns
+which tool returned partial text, including its `full_output` notice if supplied.
+The warnings are `nested_output_truncated` diagnostics, not part of the string
+returned to the script. Only the first five affected calls in call order are
+named; any additional calls are counted. Structured tools do not forward these
+warnings: a cut in their model-facing output need not affect their script value.
+
 The tool's description is fixed: the script environment and its globals. The
 extension's `codemode` prompt section lists the agent's `callable` tools as
 TypeScript declarations, ungrouped tools first, then every namespace a selected
@@ -6217,6 +6224,12 @@ the error), or, for a task document, right after the retirement change of the
 commit that makes its task terminal, at that commit's publication (`ended`).
 `detach()` is idempotent, and nothing follows it, not even the rest of the
 commit underway; a detached observer is referenced by nothing of the Session.
+`detach` needs no receiver: an adapter may keep it alone (Chord's `self.follow`
+does). The Session keeps of an attached observer only what later changes need,
+never the observation's first `value`: a view's mount keeps each observer's
+latest window, from which its next is derived, and the graph and a document their
+current value, so a first value nothing else holds is collected once a later one
+replaced it.
 `context` governs only the attachment: cancelling it while attaching rejects
 the attachment and leaves nothing attached; cancelling it afterwards does
 nothing, and `detach()` ends the observation.

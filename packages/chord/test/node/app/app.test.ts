@@ -5,8 +5,17 @@
 // server's records and rows belonging to the address; an existing address refused unless replaced).
 
 import { execFile, execFileSync } from "node:child_process";
-import { closeSync, constants, openSync, writeSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import {
+	closeSync,
+	constants,
+	openSync,
+	readdirSync,
+	readlinkSync,
+	realpathSync,
+	writeFileSync,
+	writeSync,
+} from "node:fs";
+import { chmod, mkdir, readdir, readFile, rename, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +30,7 @@ import { AppInfo, type AppOptions } from "../../../src/node/app/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { changesOf, flushed, rejection } from "../../support.ts";
 import { send } from "../http/support.ts";
+import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
 import { gitRepository, writePlugin } from "../plugins/support.ts";
 import {
 	ECHO_SERVER,
@@ -200,15 +210,15 @@ describe("workers", () => {
 			version: 1,
 			params: { id: str() },
 			hostAddress: ({ id }) => Team({ id }),
-			variants: { main: { state: { start: unknown() } } },
+			state: { start: unknown() },
 		});
 		const team = [
 			'import { defineFacet, hostKind, remote, str, unknown, WorkerInfo } from "@test/app/v1";',
 			'const Team = hostKind("team", { id: str() });',
-			'const Members = remote("test.members", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Team({ id }), variants: { main: { state: { start: unknown() } } } });',
+			'const Members = remote("test.members", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Team({ id }), state: { start: unknown() } });',
 			"export default defineFacet((host) => host.serve(Members, (_params, _principal, self) => {",
 			"\tconst info = self.get(WorkerInfo, {});",
-			'\treturn { variant: "main", members: { start: self.derive([info.start], ([value]) => value) } };',
+			"\treturn { start: self.derive([info.start], ([value]) => value) };",
 			"}));",
 		].join("\n");
 		const base = await tempDir();
@@ -264,13 +274,27 @@ describe("workers", () => {
 	});
 });
 
+describe("an installed built-in root (D26, D210)", () => {
+	it("never builds an edit of a built-in root the app marks installed: it is listed once, never watched or read", async () => {
+		const { app, root } = await testApp({ plugins: { echo: { "server.ts": ECHO_SERVER } }, rootInstalled: true });
+		const echo = await app.host.get(Echo, {}, context);
+		await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', '"changed"'));
+		const result = await app.applyChanges(context);
+		expect(result.stopped).toBeUndefined();
+		await flushed();
+		expect(echo.text.value).toBe("echo");
+		expect(app.plugins.state.value).toMatchObject({ dirty: [], set: false });
+		await app.close(context);
+	});
+});
+
 describe("applying changes one after another", () => {
 	it("starts a later applyChanges after the earlier one rolled out, so the newest build stays deployed", async () => {
 		const { app, root } = await testApp({ plugins: { echo: { "server.ts": ECHO_SERVER } } });
 		const echo = await app.host.get(Echo, {}, context);
 		const component = app.plugins.component;
 		const build = component.build.bind(component);
-		const rollout = component.rollout.bind(component);
+		const reload = component.reload.bind(component);
 		const events: string[] = [];
 		const built = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -285,9 +309,10 @@ describe("applying changes one after another", () => {
 			}
 			return result;
 		};
-		component.rollout = async (steps, result, ctx) => {
+		// The server's rollout step reloads its host through the component: a rollout reaching the server.
+		component.reload = async (host, result, ctx) => {
 			events.push("rollout");
-			return rollout(steps, result, ctx);
+			return reload(host, result, ctx);
 		};
 		const marks = changesOf(await app.plugins.state.watch(context));
 		const edit = async (text: string): Promise<void> => {
@@ -327,15 +352,15 @@ describe("base code", () => {
 			['import { label } from "./helper.ts";'],
 			[
 				"await started.baseWatched;",
-				"console.log(label, started.plugins.state.value.base);",
+				"console.log(label, named());",
 				`await writeFile(${helper}, 'export const label = "v2";\\n');`,
-				"await until(true);",
+				'await until("helper.ts");',
 				`await writeFile(${helper}, 'export const label = "v1";\\n');`,
-				"await until(false);",
+				'await until("none");',
 				'console.log("marked and cleared");',
 			],
 		);
-		expect(stdout).toEqual(["v1 false", "marked and cleared"]);
+		expect(stdout).toEqual(["v1 none", "marked and cleared"]);
 	}, 60_000);
 
 	it("starts with an entry whose inactive optional import is missing: the import is left out, the rest compared", async () => {
@@ -352,7 +377,7 @@ describe("base code", () => {
 				"await started.baseWatched;",
 				'console.log("started", label, errors.length);',
 				`await writeFile(${JSON.stringify(join(dir, "helper.ts"))}, 'export const label = "v2";\\n');`,
-				"await until(true);",
+				'await until("helper.ts");',
 				'console.log("marked");',
 			],
 		);
@@ -399,7 +424,7 @@ describe("base code", () => {
 	);
 
 	it.skipIf(process.platform !== "linux")(
-		"closes without waiting for a scan of its own code stalled on a read",
+		"closes without waiting for a scan of its own code stalled on a read: the scan's child is killed (ERNDL-1243 round 2, must 3)",
 		async () => {
 			const dir = await tempDir();
 			execFileSync("mkfifo", [join(dir, "held.mjs")]);
@@ -415,14 +440,17 @@ describe("base code", () => {
 					'console.log("closed", performance.now() - at < 2000);',
 					// Closed: HTTP answers no more while the scan is still stalled.
 					'console.log("http", await fetch(origin + "/_chord/owner").then(() => "answered", () => "refused"));',
-					// The scan's read ends only when the pipe is written (the process can exit then); its result is dropped.
-					'writeSync(fd, "export {};");',
+					// The scan's child is killed: no other process holds the pipe open (its read would wait while this
+					// process holds the writing end), looked up in /proc without touching the pipe.
+					`const holders = () => readdirSync("/proc").filter((pid) => /^\\d+$/.test(pid) && Number(pid) !== process.pid).some((pid) => { try { return readdirSync("/proc/" + pid + "/fd").some((each) => { try { return readlinkSync("/proc/" + pid + "/fd/" + each) === ${JSON.stringify(join(dir, "held.mjs"))}; } catch { return false; } }); } catch { return false; } });`,
+					"for (let tries = 0; tries < 500 && holders(); tries++) await new Promise((resolve) => setTimeout(resolve, 10));",
+					'console.log("reader", holders() ? "left" : "gone");',
 					"closeSync(fd);",
 					"await started.baseWatched;",
-					'console.log("errors", errors.length, "base", started.plugins.state.value.base);',
+					'console.log("errors", errors.length, "base", named());',
 				],
 			);
-			expect(stdout).toEqual(["closed true", "http refused", "errors 0 base false"]);
+			expect(stdout).toEqual(["closed true", "http refused", "reader gone", "errors 0 base none"]);
 		},
 		60_000,
 	);
@@ -436,10 +464,10 @@ describe("base code", () => {
 			[
 				`await writeFile(${JSON.stringify(join(dir, "helper.ts"))}, 'export const label = "v2";\\n');`,
 				"await started.baseWatched;",
-				"console.log(label, started.plugins.state.value.base);",
+				"console.log(label, named());",
 			],
 		);
-		expect(stdout).toEqual(["v1 true"]);
+		expect(stdout).toEqual(["v1 helper.ts"]);
 	}, 60_000);
 
 	it("does not mark a file of its own code stamped in the future: compared by its bytes (Astra)", async () => {
@@ -450,9 +478,9 @@ describe("base code", () => {
 		const stdout = await runStart(
 			dir,
 			['import { label } from "./helper.ts";'],
-			["await started.baseWatched;", "console.log(label, started.plugins.state.value.base);"],
+			["await started.baseWatched;", "console.log(label, named());"],
 		);
-		expect(stdout).toEqual(["v1 false"]);
+		expect(stdout).toEqual(["v1 none"]);
 	}, 60_000);
 
 	it("settles baseWatched only once the base bundles' records were compared (an edit right after the start)", async () => {
@@ -477,7 +505,7 @@ describe("base code", () => {
 			try {
 				await app.baseWatched;
 				expect(edits).toBe(1);
-				expect(app.plugins.state.value.base).toBe(true);
+				expect(app.plugins.state.value.base).toEqual([realpathSync(worker.entry)]);
 			} finally {
 				await app.close(context);
 			}
@@ -504,12 +532,14 @@ describe("base code", () => {
 		for (const changed of changes) {
 			const { app } = await testApp({ base: [join(dir, "api"), join(dir, "start.ts")], workers: [worker] });
 			try {
-				expect(app.plugins.state.value.base).toBe(false);
+				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, await readFile(changed));
 				await new Promise((resolve) => setTimeout(resolve, 200));
-				expect(app.plugins.state.value.base).toBe(false);
+				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, "export const changed = 1;");
-				await vi.waitFor(() => expect(app.plugins.state.value.base).toBe(true), { timeout: 5_000 });
+				await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]), {
+					timeout: 5_000,
+				});
 			} finally {
 				await app.close(context);
 			}
@@ -682,7 +712,7 @@ describe("bases built after the listen", () => {
 	);
 
 	it.skipIf(process.platform !== "linux")(
-		"an aborted Apply waiting at the web step for the initial build stops there; the build goes on (Sol)",
+		"an aborted Apply waiting for the start's recording of the bases (the initial build) stops there; the build goes on (Sol; round 2, must 2)",
 		async () => {
 			const dir = await tempDir();
 			execFileSync("mkfifo", [join(dir, "held.ts")]);
@@ -697,8 +727,7 @@ describe("bases built after the listen", () => {
 				const applied = app.applyChanges(withAbortSignal(controller.signal, context));
 				expect(await pending(applied)).toBe(true);
 				controller.abort(new Error("cancel Apply"));
-				const result = await applied;
-				expect([result.stopped?.step, (result.stopped?.error as Error).message]).toEqual(["web", "cancel Apply"]);
+				expect(await rejection(applied)).toMatchObject({ message: "cancel Apply" });
 				const fed = feed(join(dir, "held.ts"), "export {};");
 				try {
 					expect((await send(port, "GET", "/")).status).toBe(200);
@@ -743,6 +772,179 @@ describe("bases built after the listen", () => {
 			await app.close(context);
 		}
 	});
+});
+
+describe('restart needed (decision "A base change answers restart needed")', () => {
+	it("answers the base files changed since the start from applyChanges: an edit of a file the page's base read, nothing rebuilt", async () => {
+		const dir = realpathSync(await tempDir());
+		await writeFile(join(dir, "main.ts"), 'import { v } from "./dep.ts";\nglobalThis.v = v;\n');
+		await writeFile(join(dir, "dep.ts"), "export const v = 1;\n");
+		const { app } = await testApp({
+			kinds: { server: { platform: "node" }, web: { platform: "browser" } },
+			web: { entry: join(dir, "main.ts"), page: () => "<p/>", public: true },
+		});
+		try {
+			await app.baseWatched;
+			const base = app.web!.base;
+			expect((await app.applyChanges(context)).restartNeeded).toEqual([]);
+			await writeFile(join(dir, "dep.ts"), "export const v = 2;\n");
+			await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]), {
+				timeout: 5_000,
+			});
+			const result = await app.applyChanges(context);
+			expect(result.restartNeeded).toEqual([join(dir, "dep.ts")]);
+			expect(result.steps.map(({ name, hosts }) => `${name} ${hosts.map(({ kind }) => kind).join(",")}`)).toEqual([
+				"server reloaded",
+				"web reloaded",
+			]);
+			// The page keeps the base it started with: a restart builds the new one.
+			expect(app.web!.base).toBe(base);
+		} finally {
+			await app.close(context);
+		}
+	});
+
+	it("answers a base file saved with no event-loop turn before the apply (Astra, round 2, must 1)", async () => {
+		const dir = realpathSync(await tempDir());
+		const file = join(dir, "server.ts");
+		await writeFile(file, "v1");
+		const { app } = await testApp({ base: [file] });
+		// Its event marks nothing (as when it is not delivered yet): the apply's own sweep answers.
+		const mark = vi.spyOn(PluginWatcher.prototype, "mark").mockImplementation(() => {});
+		try {
+			await app.baseWatched;
+			writeFileSync(file, "v2");
+			expect((await app.applyChanges(context)).restartNeeded).toEqual([file]);
+		} finally {
+			mark.mockRestore();
+			await app.close(context);
+		}
+	});
+
+	it.skipIf(process.platform !== "linux")(
+		"answers no apply before the start recorded its own code: an apply during the scan waits for it (Astra, round 2, must 2)",
+		async () => {
+			const dir = realpathSync(await tempDir());
+			const helper = join(dir, "helper.mjs");
+			const pipe = join(dir, "held.mjs");
+			await writeFile(helper, "export const v = 1;");
+			execFileSync("mkfifo", [pipe]);
+			const stdout = await runStart(
+				dir,
+				[
+					'import { v } from "./helper.mjs";',
+					// Only the scan reads it (Node never runs the import): the scan waits on the pipe.
+					'if (process.env.CHORD_TEST_NEVER === "yes") await import("./held.mjs");',
+					`const fd = openSync(${JSON.stringify(pipe)}, "r+");`,
+				],
+				[
+					`const holders = () => readdirSync("/proc").filter((pid) => /^\\d+$/.test(pid) && Number(pid) !== process.pid).some((pid) => { try { return readdirSync("/proc/" + pid + "/fd").some((each) => { try { return readlinkSync("/proc/" + pid + "/fd/" + each) === ${JSON.stringify(pipe)}; } catch { return false; } }); } catch { return false; } });`,
+					"while (!holders()) await new Promise((resolve) => setTimeout(resolve, 10));",
+					`await writeFile(${JSON.stringify(helper)}, "export const v = 2;");`,
+					`const applies = Promise.all([started.applyChanges(context), started.applyChanges(context)]).then((all) => all.map(({ restartNeeded }) => restartNeeded.includes(${JSON.stringify(helper)})));`,
+					'const early = await Promise.race([applies, new Promise((resolve) => setTimeout(() => resolve("waiting"), 300))]);',
+					// The scan gets the file (the pipe replaced by a regular file for the watcher's later reads).
+					`unlinkSync(${JSON.stringify(pipe)}); await writeFile(${JSON.stringify(pipe)}, "export {};"); writeSync(fd, "export {};"); closeSync(fd);`,
+					'console.log("loaded", v, "early", early, "answers", (await applies).join(" "));',
+				],
+			);
+			expect(stdout).toEqual(["loaded 1 early waiting answers true true"]);
+		},
+		60_000,
+	);
+
+	it.skipIf(process.platform !== "linux")(
+		"settles an apply at the close with no read left open, though a base file became a pipe (Astra, round 2, must 3)",
+		async () => {
+			const dir = realpathSync(await tempDir());
+			const file = join(dir, "server.ts");
+			await writeFile(file, "initial");
+			const { app } = await testApp({ base: [file] });
+			await app.baseWatched;
+			const held = holdPipe(join(dir, "held.pipe"));
+			await rename(join(dir, "held.pipe"), file);
+			const opened = () =>
+				readdirSync("/proc/self/fd").filter((fd) => {
+					try {
+						return readlinkSync(`/proc/self/fd/${fd}`) === file;
+					} catch {
+						return false;
+					}
+				}).length;
+			try {
+				const applied = app.applyChanges(context).then(
+					() => "settled",
+					() => "settled",
+				);
+				await app.close(context);
+				expect(
+					await Promise.race([applied, new Promise((resolve) => setTimeout(() => resolve("pending"), 400))]),
+				).toBe("settled");
+				// Only the test's own end of the pipe stays: the watcher never keeps it open for a read that waits.
+				await vi.waitFor(() => expect(opened()).toBe(1));
+			} finally {
+				held.close();
+				await app.close(context);
+			}
+		},
+		15_000,
+	);
+
+	it("keeps a base that did not build restart needed, also once its file is fixed (round 1, must 14)", async () => {
+		const dir = realpathSync(await tempDir());
+		await writeFile(join(dir, "main.ts"), "export const broken = ;\n");
+		const { app } = await testApp({
+			kinds: { server: { platform: "node" }, web: { platform: "browser" } },
+			web: { entry: join(dir, "main.ts"), page: () => "<p/>", public: true },
+		});
+		try {
+			await app.baseWatched;
+			expect(app.plugins.state.value.base).toEqual([join(dir, "main.ts")]);
+			await writeFile(join(dir, "main.ts"), "export const fixed = 1;\n");
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			const result = await app.applyChanges(context);
+			expect(result.restartNeeded).toEqual([join(dir, "main.ts")]);
+			expect(app.plugins.state.value.base).toEqual([join(dir, "main.ts")]);
+		} finally {
+			await app.close(context);
+		}
+	});
+});
+
+describe("the kit's close and its surfaces (round 1, must 5)", () => {
+	it.skipIf(process.platform !== "linux")(
+		"kills a page build a request waits on before draining that request",
+		async () => {
+			const dir = await tempDir();
+			await writeFile(join(dir, "main.ts"), 'import "./held.ts";\n');
+			const held = holdPipe(join(dir, "held.ts"));
+			const { app, port } = await testApp({
+				unbuilt: true,
+				kinds: { server: { platform: "node" }, web: { platform: "browser" } },
+				web: { entry: join(dir, "main.ts"), page: () => "<p/>", public: true },
+			});
+			const request = new AbortController();
+			const asking = fetch(`http://127.0.0.1:${port}/_chord/web/base`, { signal: request.signal }).catch(
+				() => undefined,
+			);
+			try {
+				await untilHeld(join(dir, "held.ts"));
+				const closing = app.close(context);
+				const prompt = await Promise.race([
+					closing.then(() => true),
+					new Promise((resolve) => setTimeout(() => resolve(false), 1500)),
+				]);
+				expect(prompt).toBe(true);
+				expect(readerHolds(join(dir, "held.ts"))).toBe(false);
+			} finally {
+				request.abort();
+				held.close();
+				await app.close(context);
+				await asking;
+			}
+		},
+		15_000,
+	);
 });
 
 describe("installs", () => {
@@ -1027,7 +1229,8 @@ describe("export and import per address", () => {
 
 /**
  * Runs a start script in `dir` (a child Node process, the script its entry: what the kit scans): `head` at its top, a
- * server started with an empty plugins root (`started`, its reports in `errors`, `until(base)` waiting for the mark),
+ * server started with an empty plugins root (`started`, its reports in `errors`, `named()` the base files its marks name
+ * by file name, `until(files)` waiting until they are `files`: comma-separated, `none` for none),
  * then `body`; what it printed, by line.
  */
 async function runStart(dir: string, head: readonly string[], body: readonly string[]): Promise<string[]> {
@@ -1037,13 +1240,15 @@ async function runStart(dir: string, head: readonly string[], body: readonly str
 	await writeFile(
 		join(dir, "start.ts"),
 		[
-			`import { closeSync, constants, openSync, writeSync } from "node:fs";`,
+			`import { closeSync, constants, openSync, readdirSync, readlinkSync, unlinkSync, writeSync } from "node:fs";`,
 			`import { writeFile } from "node:fs/promises";`,
+			`import { basename } from "node:path";`,
 			`import { BACKGROUND_CONTEXT as context } from ${JSON.stringify(ctx)};`,
 			`import { startServer } from ${JSON.stringify(app)};`,
 			...head,
 			"const errors: { kind: string }[] = [];",
-			"const until = async (value: boolean) => { while (started.plugins.state.value.base !== value) await new Promise((resolve) => setTimeout(resolve, 20)); };",
+			'const named = () => started.plugins.state.value.base.map((path) => basename(path)).join(",") || "none";',
+			"const until = async (files: string) => { while (named() !== files) await new Promise((resolve) => setTimeout(resolve, 20)); };",
 			"const started = await startServer({",
 			`\tname: "chord-test", dataDir: ${JSON.stringify(join(dir, "data"))}, root: ${JSON.stringify(join(dir, "plugins"))},`,
 			'\tapi: { name: "@test/app", versions: ["v1"], modules: { "@test/app/v1": {} } }, kinds: { server: { platform: "node" } },',

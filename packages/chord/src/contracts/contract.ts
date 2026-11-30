@@ -3,20 +3,20 @@
 
 import type { Context } from "../context/index.ts";
 import type { Watchable, WatchHandle } from "../watch.ts";
-import type { Change, CurrentStep, History, VariantShape } from "./history.ts";
+import type { Change, CurrentStep, History, MembersShape, TicksShape } from "./history.ts";
 import type { Address, KindShape } from "./host-kind.ts";
+import { imagesAt, type TickImages } from "./images.ts";
+import type { MessageData } from "./message.ts";
+import type { OrderedData, OrderedMember } from "./ordered.ts";
 import type { Params, ParamsData } from "./params.ts";
-import type { Method, NullSchema, QueriesMember, Schema, Static } from "./schema.ts";
+import type { Method, NullSchema, QueriesMember, Schema, StateSchemaOf, Static } from "./schema.ts";
 import type { Snapshot } from "./snapshot.ts";
 
 export type Kind = "remote" | "local";
 
-/** The variant name of a local contract's members. */
-export const LOCAL = "members";
-
 /**
- * Everything the types know about a contract: kind, name, params, the whole history and, for a remote contract that
- * declares one, the schema of its admission's value.
+ * Everything the types know about a contract: kind, name, params, the whole history (each version's members and
+ * ticks) and, for a remote contract that declares one, the schema of its admission's data.
  */
 export type ContractShape = {
 	readonly kind: Kind;
@@ -38,61 +38,109 @@ export interface Contract<S extends ContractShape = ContractShape> {
 
 export type ShapeOf<C extends Contract> = NonNullable<C["~shape"]>;
 
-/** The variants of a contract's current version. */
-export type CurrentVariants<C extends Contract> = CurrentStep<ShapeOf<C>["history"]>["variants"];
+/** The members of a contract's current version. */
+export type CurrentMembers<C extends Contract> = CurrentStep<ShapeOf<C>["history"]>["members"];
+
+/** The ticks of a contract's current version. */
+export type CurrentTicks<C extends Contract> = CurrentStep<ShapeOf<C>["history"]>["ticks"];
+
+/** The ticks of `C`'s current version: the names an admission may grant (D149); `never` for a contract without any. */
+export type TickName<C extends Contract> = keyof CurrentTicks<C> & string;
 
 /**
- * The value a contract's admission hands its factory (slice 14 §2.1): what its `admission` schema describes; `never`
- * for a contract without one.
+ * The members some tick of `T` gives (a remote contract's grantable members): there for a caller only if granted. Any
+ * name for ticks not known in the types (a generic contract's), so code over any contract checks every member.
  */
-export type AdmittedOf<C extends Contract> = ShapeOf<C> extends { readonly admission: infer A extends Schema }
-	? Static<A>
-	: never;
+export type GivenIn<T extends TicksShape> = string extends keyof T
+	? string
+	: Exclude<T[keyof T]["gives"][number], keyof T>;
+
+/**
+ * The names a caller granted on `C` may have (`granted`, D149): its granted ticks (with the ticks they give) and the
+ * members those give.
+ */
+export type GrantedName<C extends Contract> = TickName<C> | GivenIn<CurrentTicks<C>>;
+
+/**
+ * The value a contract's admission hands its factory (slice 14 §2.1, D149): the data its `admission` schema describes
+ * and the names granted to the caller (its granted ticks and the members they give); `never` for a contract that takes
+ * no admission.
+ */
+export type AdmittedOf<C extends Contract> = WithData<C, { readonly granted: ReadonlySet<GrantedName<C>> }>;
+
+/**
+ * The value an admission allows (`allow(value)`): the data its `admission` schema describes, and the ticks the caller
+ * gets (none when left out).
+ */
+export type AllowedOf<C extends Contract> = WithData<C, { readonly granted?: readonly TickName<C>[] }>;
+
+/**
+ * `G` with the data `C`'s `admission` schema declares; `never` for a contract not served with `admit` (it declares no
+ * `admission` and no tick).
+ */
+type WithData<C extends Contract, G> = ShapeOf<C> extends { readonly admission: infer A extends Schema }
+	? Static<A> & G
+	: [TickName<C>] extends [never]
+		? never
+		: G;
 
 /** The params object of a contract. */
 export type ParamsOf<C extends Contract> = { [F in keyof ShapeOf<C>["params"]]: Static<ShapeOf<C>["params"][F]> };
 
 /**
- * What a factory returns: for `local`, a `Watchable` per state member and a function per method, `(args, context)`,
- * or `(context)` when the method takes no arguments; for `remote`, one variant `{ variant, members }` with exactly
- * that variant's members. `X` is the context the methods get.
+ * What a factory returns: a `Watchable` per state member, a function per method, `(args, context)`, or `(context)`
+ * when the method takes no arguments, an event member per event member; the state and event members a remote
+ * contract's ticks give as builders, `() => watchable`, called only if granted (slice 15 §1.3). `X` is the context the
+ * methods get.
  */
-export type Implementation<C extends Contract, X extends Context = Context> = ImplementationOf<
-	ShapeOf<C>["kind"],
-	CurrentVariants<C>,
-	X
->;
-
-type ImplementationOf<
-	K extends Kind,
-	V extends { readonly [variant: string]: VariantShape },
-	X extends Context,
-> = K extends "local"
-	? VariantImplementation<V[typeof LOCAL], X>
-	: { [N in keyof V]: { readonly variant: N; readonly members: VariantImplementation<V[N], X> } }[keyof V];
+export type Implementation<C extends Contract, X extends Context = Context> = ShapeOf<C>["kind"] extends "local"
+	? MembersImplementation<CurrentMembers<C>, X>
+	: RemoteImplementation<CurrentMembers<C>, CurrentTicks<C>, X>;
 
 /**
- * One variant's members: a `Watchable` per state member, a function per method, an `EventMember` per event member (an
- * object's own `EventSource`, or a reference's member it re-exposes) and, in a local contract, a `KeyedWatchable` per
- * keyed member and the named queries of a `queries` member.
+ * Members: a `Watchable` per state member, a function per method, an `EventMember` per event member (an object's own
+ * `EventSource`, or a reference's member it re-exposes) and, in a local contract, a `KeyedWatchable` per keyed member,
+ * the named queries of a `queries` member and the `OrderedRows` of an ordered member.
  */
-export type VariantImplementation<V extends VariantShape, X extends Context = Context> = {
+export type MembersImplementation<V extends MembersShape, X extends Context = Context> = {
 	[M in
 		| keyof V["state"]
 		| keyof V["methods"]
 		| keyof NonNullable<V["keyed"]>
 		| keyof NonNullable<V["events"]>
-		| keyof NonNullable<V["queries"]>]: M extends keyof V["methods"]
+		| keyof NonNullable<V["queries"]>
+		| keyof NonNullable<V["ordered"]>]: M extends keyof V["methods"]
 		? MethodFunction<V["methods"][M], X>
 		: M extends keyof V["state"]
-			? Watchable<Static<V["state"][M]>>
+			? Watchable<Static<StateSchemaOf<V["state"][M]>>>
 			: M extends keyof NonNullable<V["keyed"]>
 				? KeyedWatchable<Static<NonNullable<V["keyed"]>[M]>, KeyOfMember<NonNullable<V["keyed"]>[M]>>
 				: M extends keyof NonNullable<V["events"]>
 					? EventMember<Static<NonNullable<V["events"]>[M]>>
 					: M extends keyof NonNullable<V["queries"]>
 						? NamedQueriesOf<NonNullable<V["queries"]>[M]>
-						: never;
+						: M extends keyof NonNullable<V["ordered"]>
+							? OrderedRowsOf<NonNullable<V["ordered"]>[M]>
+							: never;
+};
+
+/** The rows of an ordered member declaration. */
+export type OrderedRowsOf<O> = O extends OrderedMember<infer S> ? OrderedRows<Static<S>> : never;
+
+/**
+ * An ordered member (ERNDL-1317): what `self.ordered` returns, which implements it, and what a reference has of it, which
+ * `self.list(name, ref.member, { first })` reads. Its rows are `T`, kept in the member's order by its provider.
+ */
+export interface OrderedRows<T> {
+	/** Type only: the rows. */
+	readonly "~rows": T[] | undefined;
+}
+
+/** A remote factory's members: as `MembersImplementation`, with the state and event members ticks give as builders. */
+type RemoteImplementation<V extends MembersShape, T extends TicksShape, X extends Context> = {
+	[M in keyof MembersImplementation<V, X>]: M extends Exclude<GivenIn<T>, keyof V["methods"]>
+		? () => MembersImplementation<V, X>[M]
+		: MembersImplementation<V, X>[M];
 };
 
 /** The named queries of a `queries` member declaration: one per listed name, typed by its item and arguments. */
@@ -125,7 +173,7 @@ export interface EventSubscription {
 
 /**
  * An event member as its readers have it (decision "Events: fire-and-forget members"): a reference's, which receives
- * the values its object emits while it is bound to an instance whose variant has the member, never one emitted before
+ * the values its object emits while it is bound to an instance that has the member (granted it), never one emitted before
  * it bound, never replayed. Not a `Watchable`: no value, no derive or routine source.
  */
 export interface EventMember<T> {
@@ -186,19 +234,27 @@ export type ContractData = {
 	readonly hostAddress: HostAddress | undefined;
 	/** Every version of the history, oldest first; the last is current. */
 	readonly versions: readonly VersionData[];
-	/** The kind of every member name ever declared in the history. */
-	readonly kinds: ReadonlyMap<string, MemberKind>;
+	/** The kind of every name ever declared in the history: a member's kind, or a tick (a name is one or the other). */
+	readonly kinds: ReadonlyMap<string, NameKind>;
 	/** A remote contract's admission, as its current version declares it; none without one, and for local. */
 	readonly admission: AdmissionData | undefined;
+	/**
+	 * A remote contract's: every state member, method and event member a version of the history had, whether a tick
+	 * gives it, which never changes across a history (slice 15 §1.1, D153 Q2; a new base changes it); none for local.
+	 */
+	readonly given: ReadonlyMap<string, boolean>;
 };
 
 /**
- * A contract's admission (slice 14 §2.1): the schema of the value its factory is handed, and that schema's
+ * A contract's admission (slice 14 §2.1): the schema of the data its factory is handed, and that schema's
  * fingerprint. Never part of the contract's fingerprint; a reload's staging compares it (the value is never checked).
  */
 export type AdmissionData = { readonly schema: Snapshot; readonly fingerprint: string };
 
-export type MemberKind = "state" | "method" | "keyed" | "event" | "queries";
+export type MemberKind = "state" | "method" | "keyed" | "event" | "queries" | "ordered";
+
+/** What a name of a contract's history is: a member of its kind, or a tick. */
+export type NameKind = MemberKind | "tick";
 
 /** A `hostAddress` as Chord calls it: with checked params. Plugin code: what it returns is checked where routed. */
 export type HostAddress = (params: ParamsOf<Contract>) => Address;
@@ -206,12 +262,32 @@ export type HostAddress = (params: ParamsOf<Contract>) => Address;
 export type VersionData = {
 	readonly version: number;
 	readonly fingerprint: string;
-	readonly variants: ReadonlyMap<string, VariantData>;
+	readonly members: MembersData;
+	/** Its ticks (a remote contract's, D149), sorted by name; none for a local contract. */
+	readonly ticks: readonly TickData[];
+	/** Its ticks' names, sorted: what an admission may grant at this version (an admission's indexes). */
+	readonly tickNames: readonly string[];
+	/** The members its ticks give (its grantable members): a caller has one only if a granted tick gives it. */
+	readonly grantable: ReadonlySet<string>;
+	/**
+	 * Its followed state members (ERNDL-1242: `listOf`, `whileFollowed`): a holder has their values, and the provider
+	 * runs the reads behind them, only while something follows them.
+	 */
+	readonly followed: ReadonlySet<string>;
+	/** Its ticks and grantable members, sorted: the names a binding may be granted (the wire's indexes, §22). */
+	readonly grants: readonly string[];
 	/** The changes that produced this version; empty for a base. */
 	readonly changes: readonly Change[];
+	/**
+	 * The previous version's ticks mapped to this version's (D149: renames, splits, removals; `images.ts` composes an
+	 * older version's images from these); none for a base and for a version that added, removed, renamed and split no
+	 * tick.
+	 */
+	readonly tickStep: TickImages | undefined;
 };
 
-export type VariantData = {
+/** A contract version's members, or the part of them one binding was granted. */
+export type MembersData = {
 	readonly state: ReadonlyMap<string, Snapshot>;
 	readonly methods: ReadonlyMap<string, MethodData>;
 	/** Keyed state members (slice 6a §12): only a local contract has any. */
@@ -220,6 +296,8 @@ export type VariantData = {
 	readonly events: ReadonlyMap<string, Snapshot>;
 	/** `queries` members (slice 14 §3.1): only a local contract has any. */
 	readonly queries: ReadonlyMap<string, QueriesData>;
+	/** Ordered members (ERNDL-1317): only a local contract has any. */
+	readonly ordered: ReadonlyMap<string, OrderedData>;
 };
 
 /** A `queries` member's snapshots: its items' schema, and each named query's arguments. */
@@ -229,6 +307,16 @@ export type QueriesData = { readonly item: Snapshot; readonly args: ReadonlyMap<
 export type KeyedSnapshot = Snapshot & { readonly key?: KindShape & { readonly kind: string } };
 
 export type MethodData = { readonly args: Snapshot; readonly result: Snapshot };
+
+/** A tick as `ticksOf` lists it: its name, its label (if declared) and the members and ticks it gives, sorted. */
+export type TickInfo = {
+	readonly name: string;
+	readonly label: MessageData | undefined;
+	readonly gives: readonly string[];
+};
+
+/** A tick of a version: as `TickInfo`, with its closure (the ticks it grants, itself included) and their members. */
+export type TickData = TickInfo & { readonly closure: readonly string[]; readonly members: readonly string[] };
 
 /** The data behind a contract handle; refuses spread and hand-built copies. */
 export function contractData(contract: Contract): ContractData {
@@ -248,12 +336,17 @@ export function takesNoArgs(method: MethodData): boolean {
 	return normal.type === "null" && Object.keys(normal).length === 1;
 }
 
-/** The variants of a contract's current version; a local contract has the one variant `LOCAL`. */
-export function currentVariants(contract: Contract): ReadonlyMap<string, VariantData> {
-	return contractData(contract).versions.at(-1)!.variants;
+/** A contract's current version. */
+export function currentVersion(contract: Contract): VersionData {
+	return contractData(contract).versions.at(-1)!;
 }
 
-/** The member names of one variant of a contract, by kind. */
+/** The members of a contract's current version. */
+export function currentMembers(contract: Contract): MembersData {
+	return currentVersion(contract).members;
+}
+
+/** The member names of a contract, by kind. */
 export type MemberNames = {
 	readonly state: readonly string[];
 	readonly methods: readonly string[];
@@ -261,44 +354,201 @@ export type MemberNames = {
 };
 
 /**
- * The names of the state members, methods and event members of `variant` of a contract's current version (a local
- * contract has one variant: leave `variant` out), in the order declared: for code that fills an implementation from
- * another object's members. A local contract's keyed and `queries` members are not among them.
+ * The names of the state members, methods and event members of a contract's current version, grantable ones included,
+ * in the order declared: for code that fills an implementation from another object's members. A local contract's keyed,
+ * `queries` and ordered members are not among them.
  */
-export function memberNames(contract: Contract, variant: string = LOCAL): MemberNames {
-	const found = currentVariants(contract).get(variant);
-	if (found === undefined) throw new Error(`${contract.name}: no variant "${variant}"`);
-	return { state: [...found.state.keys()], methods: [...found.methods.keys()], events: [...found.events.keys()] };
+export function memberNames(contract: Contract): MemberNames {
+	const { state, methods, events } = currentMembers(contract);
+	return { state: [...state.keys()], methods: [...methods.keys()], events: [...events.keys()] };
 }
 
-/** The variants of version `version` of a contract's history (an older consumer's binding, Q10). */
-export function variantsAt(contract: Contract, version: number): ReadonlyMap<string, VariantData> {
+/** Version `version` of a contract's history (an older consumer's binding, Q10). */
+export function versionAt(contract: Contract, version: number): VersionData {
+	const { versions } = contractData(contract);
 	// Callers name a version the provider binds (`binds`): its history has it.
-	return contractData(contract).versions.find((data) => data.version === version)!.variants;
-}
-
-/** A variant's names as links index them (2b): its state members, its methods and its event members, each sorted. */
-export type VariantNames = {
-	readonly state: readonly string[];
-	readonly methods: readonly string[];
-	readonly events: readonly string[];
-};
-
-/** The current version's variant names in the order links index them: sorted. */
-export function variantOrder(contract: Contract): readonly string[] {
-	return [...currentVariants(contract).keys()].sort();
+	return versions[versionIndex(versions, version)]!;
 }
 
 /**
- * A variant's state members, methods and event members in the order links index them: each sorted; a variant without
- * event members shares one empty list (contracts without events pay nothing for them per binding).
+ * Where `version` is in `versions`: a history's versions are contiguous from its base, so the index is the distance
+ * from the base (outside the history: an index `versions` has no entry at).
  */
-export function variantNames(variant: VariantData): VariantNames {
-	return {
-		state: [...variant.state.keys()].sort(),
-		methods: [...variant.methods.keys()].sort(),
-		events: variant.events.size === 0 ? NO_NAMES : [...variant.events.keys()].sort(),
-	};
+export function versionIndex(versions: readonly VersionData[], version: number): number {
+	return version - versions[0]!.version;
+}
+
+/** Granted nothing: the shared empty set (a contract without ticks, a denied or unbound reference). */
+export const NO_GRANTS: ReadonlySet<string> = new Set();
+
+/**
+ * The members of `version` a binding granted `granted` has: its plain members and the granted ones. Shared per version
+ * and set of granted members while anything has them: found by the set itself first (granted sets are shared,
+ * `grantedSet` in `host/admission.ts`, so a bind makes no key), else by the granted members' names, whose entry holds
+ * its members weakly and goes with them (no ever-growing table of the combinations a version saw).
+ */
+export function grantedMembers(version: VersionData, granted: ReadonlySet<string>): MembersData {
+	if (version.grantable.size === 0) return version.members;
+	const shapes = shapesOf(version);
+	let members = shapes.bySet.get(granted);
+	if (members !== undefined) return members;
+	// Another set of the same names (a consumer's, a test's) shares the members of its names' key.
+	const kept = [...version.grantable].filter((member) => granted.has(member)).sort();
+	const key = JSON.stringify(kept);
+	members = shapes.byNames.get(key)?.deref();
+	if (members === undefined) {
+		const plain = <T>(entries: ReadonlyMap<string, T>): ReadonlyMap<string, T> =>
+			new Map([...entries].filter(([member]) => !version.grantable.has(member) || granted.has(member)));
+		const { state, methods, keyed, events, queries, ordered } = version.members;
+		members = { state: plain(state), methods: plain(methods), keyed, events: plain(events), queries, ordered };
+		const ref = new WeakRef(members);
+		shapes.byNames.set(key, ref);
+		shapes.collected.register(members, { key, ref });
+	}
+	shapes.bySet.set(granted, members);
+	return members;
+}
+
+/**
+ * `version`'s granted members, made by the first. A function of its own: the registry's callback closes over this
+ * function's variables alone (one made in `grantedMembers` kept the first set granted, and its members, alive).
+ */
+function shapesOf(version: VersionData): GrantedShapes {
+	let shapes = grantedShapes.get(version);
+	if (shapes === undefined) {
+		const byNames = new Map<string, WeakRef<MembersData>>();
+		// Drops the entry of collected members, unless it holds members of the same names made since.
+		const collected = new FinalizationRegistry<{ readonly key: string; readonly ref: WeakRef<MembersData> }>(
+			({ key, ref }) => {
+				if (byNames.get(key) === ref) byNames.delete(key);
+			},
+		);
+		shapes = { bySet: new WeakMap(), byNames, collected };
+		grantedShapes.set(version, shapes);
+	}
+	return shapes;
+}
+
+/**
+ * A version's granted members: by the granted set (while the set lives), and weakly by the granted members' names,
+ * with the registry that drops a collected entry: owned by the version's entry alone (its holdings name no table).
+ */
+type GrantedShapes = {
+	readonly bySet: WeakMap<ReadonlySet<string>, MembersData>;
+	readonly byNames: Map<string, WeakRef<MembersData>>;
+	readonly collected: FinalizationRegistry<{ readonly key: string; readonly ref: WeakRef<MembersData> }>;
+};
+
+const grantedShapes = new WeakMap<VersionData, GrantedShapes>();
+
+/**
+ * The names a binding of `version` has when its caller's admission on `contract` (its current version) granted
+ * `granted` (D149, design §7): `granted` itself at the current version; at an older one, each of its ticks whose images
+ * (`images.ts`) are all granted, none of a removed one (a rename reads back, a split's targets collapse to the old name
+ * only when all are granted), and its grantable members granted by name (the current grant decides; a name is one
+ * member or one tick across the history). Kept while that history's images, that version and `granted` live: an older
+ * consumer's bindings share one set per grant.
+ */
+export function grantedAt(contract: Contract, version: number, granted: ReadonlySet<string>): ReadonlySet<string> {
+	const data = contractData(contract);
+	return grantedIn(data, versionIndex(data.versions, version), granted);
+}
+
+/** `grantedAt` for the version at `index` of `data`'s history. */
+function grantedIn(data: ContractData, index: number, granted: ReadonlySet<string>): ReadonlySet<string> {
+	const { versions } = data;
+	if (index === versions.length - 1 || granted.size === 0) return granted;
+	// Callers name a version the provider binds: its history has it.
+	const version = versions[index]!;
+	const images = imagesAt(data, index)!;
+	let byVersion = grantedAtSets.get(images);
+	if (byVersion === undefined) {
+		byVersion = new WeakMap();
+		grantedAtSets.set(images, byVersion);
+	}
+	let byGrant = byVersion.get(version);
+	if (byGrant === undefined) {
+		byGrant = new WeakMap();
+		byVersion.set(version, byGrant);
+	}
+	const known = byGrant.get(granted);
+	if (known !== undefined) return known;
+	const names = new Set<string>();
+	for (const [tick, now] of images) if (now.length > 0 && now.every((name) => granted.has(name))) names.add(tick);
+	for (const member of version.grantable) if (granted.has(member)) names.add(member);
+	const at = names.size === 0 ? NO_GRANTS : names;
+	byGrant.set(granted, at);
+	return at;
+}
+
+/**
+ * Older versions' names by the images they were read through, the version and the granted set, each weakly: the
+ * images are one history's (a version is shared by every history evolved from it, and one map may serve several of a
+ * history's versions, whose members differ), so an entry goes with its history, its version or its grant.
+ */
+const grantedAtSets = new WeakMap<
+	TickImages,
+	WeakMap<VersionData, WeakMap<ReadonlySet<string>, ReadonlySet<string>>>
+>();
+
+/**
+ * The names a binding of `version` granted `granted` on `contract` has (`grantedAt`) as the wire carries them: indexes
+ * into that version's `grants`, in a list of the caller's own (a message's lists are its codec's to write, which may be
+ * user code). Computed once per version and set, kept while both live, and copied: a copy of 2 indexes allocates 35 B
+ * in 6 ns, a walk of the grants into a grown list 200 B in 36 ns.
+ */
+export function grantIndexes(contract: Contract, version: number, granted: ReadonlySet<string>): number[] {
+	const history = contractData(contract);
+	const index = versionIndex(history.versions, version);
+	const names = grantedIn(history, index, granted);
+	if (names.size === 0) return NO_INDEXES;
+	const data = history.versions[index]!;
+	let lists = grantIndexLists.get(data);
+	if (lists === undefined) {
+		lists = new WeakMap();
+		grantIndexLists.set(data, lists);
+	}
+	let indexes = lists.get(names);
+	if (indexes === undefined) {
+		indexes = [];
+		const { grants } = data;
+		for (let index = 0; index < grants.length; index++) if (names.has(grants[index]!)) indexes.push(index);
+		lists.set(names, indexes);
+	}
+	return indexes.slice();
+}
+
+const grantIndexLists = new WeakMap<VersionData, WeakMap<ReadonlySet<string>, number[]>>();
+
+/** No indexes: one shared empty list, as before the hot-path pass. */
+const NO_INDEXES: number[] = [];
+
+/**
+ * Members' names in the order links index them: each kind sorted; members without event members share one empty list.
+ * Made once per `members` (a version's, or a version's granted to one set of names: every binding of them shares the
+ * lists) and kept weakly: gone with its contract.
+ */
+export function memberOrder(members: MembersData): MemberNames {
+	let order = memberOrders.get(members);
+	if (order === undefined) {
+		order = {
+			state: [...members.state.keys()].sort(),
+			methods: [...members.methods.keys()].sort(),
+			events: members.events.size === 0 ? NO_NAMES : [...members.events.keys()].sort(),
+		};
+		memberOrders.set(members, order);
+	}
+	return order;
+}
+
+const memberOrders = new WeakMap<MembersData, MemberNames>();
+
+/**
+ * The names of `version`'s state members, grantable ones included, sorted: what a hold's followed members are indexes
+ * into (`hold.follows`, `follow`, ERNDL-1242).
+ */
+export function sortedState(version: VersionData): readonly string[] {
+	return memberOrder(version.members).state;
 }
 
 const NO_NAMES: readonly string[] = [];

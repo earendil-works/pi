@@ -1,7 +1,8 @@
-// The member check (Q14): an implementation is one variant with exactly that variant's members, methods being
-// functions, state members JSON watchables and event members the attempt's own sources or references' event members
-// (decision "Events: fire-and-forget members"); and the resolution of what Chord follows behind every derive's declared
-// sources (JSON and native) and every contribution to a registry (slice 8).
+// The member check (Q14): an implementation has exactly its contract's members (a remote one's plain members and the
+// grantable ones granted to its caller, slice 15 §1.3), methods being functions, state members JSON watchables and
+// event members the attempt's own sources or references' event members (decision "Events: fire-and-forget members");
+// what a remote factory's return exposes for what was granted; and the resolution of what Chord follows behind every
+// derive's declared sources (JSON and native) and every contribution to a registry (slice 8).
 //
 // The rule for watches across attempts (decision "References are the only indirection"): consumers' watches and
 // derives over another object's member follow it through their reference's member (`reference-source.ts`) and keys
@@ -9,12 +10,21 @@
 // nothing they keep their last values (one `failed` call for a failure); when a new instance goes live they move by
 // name to its member (a key pinned there again), whether a document or a derive: one frame from the last value, and
 // every derive downstream recovers (decision "self healing"). A re-exposed member is the re-exposing object's
-// reference member: it holds with that object, its provider's source goes on. Holds over a link follow the live
-// instance's members and take a snapshot at each binding.
+// reference member: it holds with that object, its provider's source goes on. A re-exposed `queries` member (a facade)
+// lists a subset of its reference's queries with the same schemas; its readers read the owner's declarations. Holds
+// over a link follow the live instance's members and take a snapshot at each binding.
 
 import type { Context } from "../context/index.ts";
 import type { Contract } from "../contracts/index.ts";
-import { currentVariants, LOCAL, takesNoArgs, type VariantData } from "../contracts/internal.ts";
+import {
+	currentVersion,
+	grantedMembers,
+	type MembersData,
+	type QueriesData,
+	takesNoArgs,
+} from "../contracts/internal.ts";
+import { type ChordError, forbidden } from "../data/index.ts";
+import { invalid, sameJson } from "../data/internal.ts";
 import type { KeyedSlot } from "../documents/internal.ts";
 import {
 	type ContributionContent,
@@ -24,7 +34,9 @@ import {
 } from "../registries/internal.ts";
 import { type Derive, type DeriveInput, type DeriveSource, NativeSource } from "../state/internal.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
-import { type OwnQuery, ownQueries } from "./named-query.ts";
+import { type OwnQuery, type QueriesImplementation, resolveQueries } from "./named-query.ts";
+import { ReferenceOrdered } from "./ordered-member.ts";
+import { OrderedSource } from "./ordered-source.ts";
 import { type Binding, resolveKeyed, resolveWatchable } from "./reference.ts";
 import { ReexposedEvents, ReferenceEvents } from "./reference-events.ts";
 
@@ -38,8 +50,13 @@ export type Members = {
 	readonly keyed: ReadonlyMap<string, KeyedBinding>;
 	/** The event members: the attempt's own sources, or nodes fed by the references they re-expose (`ReexposedEvents`). */
 	readonly events: ReadonlyMap<string, EventNode>;
-	/** The `queries` members (slice 14 §3.1): the object's own named queries, by member and query name. */
-	readonly queries: ReadonlyMap<string, ReadonlyMap<string, OwnQuery>>;
+	/**
+	 * The `queries` members (slice 14 §3.1): the object's own named queries, or a reference's it re-exposes (a facade:
+	 * its readers ask only for the names its contract lists, a reference's member having a getter for each of those).
+	 */
+	readonly queries: ReadonlyMap<string, QueriesImplementation>;
+	/** The ordered members (ERNDL-1317): the attempt's own sources (`self.ordered`). */
+	readonly ordered: ReadonlyMap<string, OrderedSource>;
 };
 
 /**
@@ -60,78 +77,196 @@ export type KeyedBinding =
 export type Method = (args: unknown, context: Context) => Promise<unknown>;
 
 /**
- * Checks what a factory returned (plugin code): a local contract's members, or a remote contract's `{ variant,
- * members }` naming one of its current variants. `sources` owns the attempt's own event sources (none declared:
- * `undefined`). Errors name the variant or member (the failure cause adds the object).
+ * What a remote factory's return exposes to a caller granted `granted` (slice 15 §1.3): its plain members as returned,
+ * its granted grantable methods, and its granted grantable state and event members built (their builders called now,
+ * while the factory's declarations are open); nothing of a member not granted. Plugin code: a grantable member that is
+ * no function fails the attempt.
+ */
+export function grantedImplementation(
+	contract: Contract,
+	implementation: unknown,
+	granted: ReadonlySet<string>,
+): unknown {
+	const { grantable, members } = currentVersion(contract);
+	if (grantable.size === 0) return implementation;
+	const exposed: { [member: string]: unknown } = {};
+	// Plugin code: the member check establishes the rest of the shape.
+	const fields = implementation as Implementation;
+	// for-in over its own keys: `Object.entries` made a list and a pair per member (0.35 KiB per attempt).
+	for (const member in fields) {
+		if (!Object.hasOwn(fields, member)) continue;
+		const value = fields[member];
+		if (!grantable.has(member)) {
+			exposed[member] = value;
+			continue;
+		}
+		if (typeof value !== "function") {
+			throw new Error(`${member}: a grantable member is a function (a builder of its state or events)`);
+		}
+		if (granted.has(member)) exposed[member] = members.methods.has(member) ? value : value();
+	}
+	return exposed;
+}
+
+/**
+ * Checks what a factory returned (plugin code; a remote one's as `grantedImplementation` exposed it): exactly the
+ * contract's members, a remote one's plain members and the granted ones. `sources` owns the attempt's own event
+ * sources (none declared: `undefined`), `ordered` lists its own ordered sources. Errors name the member (the failure
+ * cause adds the object).
  */
 export function checkImplementation(
 	contract: Contract,
 	implementation: unknown,
 	sources: SourceOwner | undefined,
-): { readonly variant: string | undefined; readonly members: Members } {
-	const variants = currentVariants(contract);
-	if (contract.kind === "local") {
-		// The member check establishes the shape.
-		const members = checkMembers(variants.get(LOCAL)!, implementation as Implementation, sources);
-		return { variant: undefined, members };
-	}
-	// Plugin code: a remote factory returns `{ variant, members }`, which the checks below establish.
-	const { variant, members } = implementation as { readonly variant: string; readonly members: Implementation };
-	const data = variants.get(variant);
-	if (data === undefined) throw new Error(`variant ${JSON.stringify(variant)}: not a variant of ${contract.name}`);
-	return { variant, members: checkMembers(data, members, sources) };
+	ordered: readonly OrderedSource[],
+	granted: ReadonlySet<string>,
+): Members {
+	// The member check establishes the shape.
+	const members = grantedMembers(currentVersion(contract), granted);
+	return checkMembers(members, implementation as Implementation, sources, ordered);
 }
 
 type Implementation = { readonly [member: string]: unknown };
 
-/** The `queries` members of a variant without any: shared, never written. */
-const NO_QUERIES: ReadonlyMap<string, ReadonlyMap<string, OwnQuery>> = new Map();
+/**
+ * The error of a use of `member` (`what`: a method, a state member) that the object `label` lacks: `forbidden` for a
+ * member grantable at `version` (the caller's; the current one by default) it was not granted (slice 15 §1.3: the
+ * member exists), else `invalid/member`.
+ */
+export function lacking(
+	label: string,
+	contract: Contract,
+	member: string,
+	what: "method" | "state member",
+	version = currentVersion(contract),
+): ChordError {
+	if (version.grantable.has(member)) return forbidden(`${label} has not granted "${member}"`);
+	return invalid("member", `${label} has no ${what} "${member}"`);
+}
+
+/** No `queries` members: shared, never written. */
+const NO_QUERIES: ReadonlyMap<string, QueriesImplementation> = new Map();
+
+/** No ordered members: shared, never written. */
+const NO_ORDERED: ReadonlyMap<string, OrderedSource> = new Map();
+
+/** The refusal of an ordered member implemented by a reference's ordered member (a facade, D232 6a). */
+export function reexposedOrdered(member: string): Error {
+	return new Error(`${member}: an ordered member is what self.ordered returned, not a reference's ordered member`);
+}
+
+/** The refusal of an ordered member implemented by anything but this factory's own `self.ordered` source. */
+export function notOwnOrdered(member: string): Error {
+	return new Error(`${member}: an ordered member is what this factory's self.ordered returned`);
+}
 
 /**
- * Checks the `queries` members: each is what `self.queries` returned (an object's own named queries: a reference's
- * are not re-exposed), with a builder for every query the contract lists, which takes the contract's argument schema.
+ * Checks the ordered members (ERNDL-1317; declaration policy, D232 6a): each is what this attempt's `self.ordered`
+ * returned; a reference's ordered member re-exposed (a facade) is refused, as anything else.
  */
-function checkQueries(
-	queries: VariantData["queries"],
+function checkOrdered(
+	ordered: MembersData["ordered"],
 	own: (member: string) => unknown,
-): ReadonlyMap<string, ReadonlyMap<string, OwnQuery>> {
-	const checked = new Map<string, ReadonlyMap<string, OwnQuery>>();
-	for (const [member, { args }] of queries) {
-		const declared = ownQueries(own(member));
-		if (declared === undefined) throw new Error(`${member}: a queries member is what self.queries returned`);
-		for (const [name, schema] of args) {
-			const query = declared.get(name);
-			if (query === undefined) throw new Error(`${member}: no builder for the listed query "${name}"`);
-			query.listed(schema);
-		}
-		for (const [name, query] of declared) {
-			if (!query.checked) throw new Error(`${member}: query "${name}" is not listed and brings no argument schema`);
-		}
-		checked.set(member, declared);
+	sources: readonly OrderedSource[],
+): ReadonlyMap<string, OrderedSource> {
+	const checked = new Map<string, OrderedSource>();
+	for (const member of ordered.keys()) {
+		const value = own(member);
+		if (value instanceof ReferenceOrdered) throw reexposedOrdered(member);
+		if (!(value instanceof OrderedSource) || !sources.includes(value)) throw notOwnOrdered(member);
+		checked.set(member, value);
 	}
 	return checked;
 }
 
-/** The event members of a variant without any: shared, never written. */
-const NO_EVENTS: ReadonlyMap<string, EventNode> = new Map();
+/**
+ * Checks the `queries` members: each is what `self.queries` returned, with a builder for every query the contract
+ * lists (which takes the contract's argument schema), or a reference's `queries` member re-exposed with the schemas of
+ * the queries it lists (`checkReexposed`).
+ */
+function checkQueries(
+	queries: MembersData["queries"],
+	own: (member: string) => unknown,
+): ReadonlyMap<string, QueriesImplementation> {
+	const checked = new Map<string, QueriesImplementation>();
+	for (const [member, data] of queries) {
+		const implementation = resolveQueries(own(member));
+		if (implementation === undefined) {
+			throw new Error(`${member}: a queries member is what self.queries returned or a reference's queries member`);
+		}
+		if (implementation.kind === "reexposed") checkReexposed(member, data, implementation);
+		else checkOwn(member, data, implementation.queries);
+		checked.set(member, implementation);
+	}
+	return checked;
+}
+
+/** Checks an object's own named queries: a builder for every listed query (it takes the contract's argument schema). */
+function checkOwn(member: string, data: QueriesData, declared: ReadonlyMap<string, OwnQuery>): void {
+	for (const [name, schema] of data.args) {
+		const query = declared.get(name);
+		if (query === undefined) throw new Error(`${member}: no builder for the listed query "${name}"`);
+		query.listed(schema);
+	}
+	for (const [name, query] of declared) {
+		if (!query.checked) throw new Error(`${member}: query "${name}" is not listed and brings no argument schema`);
+	}
+}
 
 /**
- * Checks members against a variant's (exactly its members, methods being functions, state members JSON watchables,
+ * Checks a re-exposed `queries` member (declaration policy: plugin code is bundled without type checks): its reference's
+ * member has every query this contract lists, with the same argument schema, and the same item schema, so readers get
+ * what this contract says (results are not validated). Its contract is the one the reference bound with.
+ */
+function checkReexposed(
+	member: string,
+	data: QueriesData,
+	{ binding, member: source }: Extract<QueriesImplementation, { readonly kind: "reexposed" }>,
+): void {
+	// A reference's `queries` member is made from its contract's member of that name.
+	const offered = currentVersion(binding.contract).members.queries.get(source)!;
+	const from = `${binding.label}'s "${source}"`;
+	if (!sameJson(offered.item.normal, data.item.normal)) {
+		throw new Error(`${member}: re-exposes ${from} with another item schema`);
+	}
+	for (const [name, schema] of data.args) {
+		const args = offered.args.get(name);
+		if (args === undefined) throw new Error(`${member}: ${from} has no query "${name}"`);
+		if (!sameJson(args.normal, schema.normal)) {
+			throw new Error(`${member}: query "${name}" has another argument schema than ${from}`);
+		}
+	}
+}
+
+/** No event members: shared, never written. */
+const NO_EVENTS: ReadonlyMap<string, EventNode> = new Map();
+
+/** No methods, state members or keyed members: shared, never written (each written only when the contract has some). */
+const NO_METHODS = new Map<string, Method>();
+const NO_STATE = new Map<string, DeriveSource>();
+const NO_KEYED = new Map<string, KeyedBinding>();
+
+/**
+ * Checks an implementation against `members` (exactly those, methods being functions, state members JSON watchables,
  * keyed members keyed document handles and event members the attempt's own sources or references' event members); a
  * method without arguments is called with the context alone.
  */
 function checkMembers(
-	{ state, methods, keyed, events, queries }: VariantData,
+	{ state, methods, keyed, events, queries, ordered }: MembersData,
 	implementation: Implementation,
 	sources: SourceOwner | undefined,
+	orderedSources: readonly OrderedSource[],
 ): Members {
-	for (const member of Object.keys(implementation)) {
+	// for-in over its own keys: `Object.keys` made a list per attempt.
+	for (const member in implementation) {
+		if (!Object.hasOwn(implementation, member)) continue;
 		if (
 			!state.has(member) &&
 			!methods.has(member) &&
 			!keyed.has(member) &&
 			!events.has(member) &&
-			!queries.has(member)
+			!queries.has(member) &&
+			!ordered.has(member)
 		) {
 			throw new Error(`${member}: not a member`);
 		}
@@ -139,26 +274,34 @@ function checkMembers(
 	// Own properties only: an inherited `toString` is no implementation of a member named so.
 	const own = (member: string): unknown =>
 		Object.hasOwn(implementation, member) ? implementation[member] : undefined;
+	// Methods and state members are the contract's names with the object's values (a map of each per object kept
+	// 216 B for names every object of the version shares); keyed members, rare, a map per object that has some.
+	const calls =
+		methods.size === 0
+			? NO_METHODS
+			: memberValues(methods, (member, data): Method => {
+					const method = own(member);
+					if (typeof method !== "function") throw new Error(`${member}: a method is a function`);
+					// A method with arguments is called as it is (no wrapper per object and method): plugin code, called
+					// with its arguments and a context, whatever it returns made a promise by its caller.
+					return takesNoArgs(data) ? (_args: unknown, context: Context) => method(context) : (method as Method);
+				});
+	const watched =
+		state.size === 0
+			? NO_STATE
+			: memberValues(state, (member): DeriveSource => {
+					const source = resolveWatchable(own(member));
+					if (source === undefined) throw new Error(`${member}: a state member is a JSON watchable`);
+					return source;
+				});
 	const checked = {
-		methods: new Map<string, Method>(),
-		state: new Map<string, DeriveSource>(),
-		keyed: new Map<string, KeyedBinding>(),
+		methods: calls,
+		state: watched,
+		keyed: keyed.size === 0 ? NO_KEYED : new Map<string, KeyedBinding>(),
 		events: NO_EVENTS,
 		queries: NO_QUERIES,
+		ordered: NO_ORDERED,
 	};
-	for (const [member, data] of methods) {
-		const method = own(member);
-		if (typeof method !== "function") throw new Error(`${member}: a method is a function`);
-		const call: Method = takesNoArgs(data)
-			? (_args, context) => method(context)
-			: (args, context) => method(args, context);
-		checked.methods.set(member, call);
-	}
-	for (const member of state.keys()) {
-		const source = resolveWatchable(own(member));
-		if (source === undefined) throw new Error(`${member}: a state member is a JSON watchable`);
-		checked.state.set(member, source);
-	}
 	for (const [member, { key }] of keyed) {
 		const resolved = resolveKeyed(own(member));
 		if (resolved === undefined) throw new Error(`${member}: a keyed member is a keyed document handle`);
@@ -172,8 +315,95 @@ function checkMembers(
 	}
 	if (events.size > 0) checked.events = checkEvents(events, own, sources);
 	if (queries.size > 0) checked.queries = checkQueries(queries, own);
+	if (ordered.size > 0) checked.ordered = checkOrdered(ordered, own, orderedSources);
 	return checked;
 }
+
+/**
+ * One kind of a checked implementation's members as a map: the names its contract's version declares, shared by every
+ * object of the version (`memberValues`), and the values of this object, in the same order. Never written once made.
+ */
+class MemberValues<V> implements ReadonlyMap<string, V> {
+	readonly #indexes: ReadonlyMap<string, number>;
+	readonly #values: readonly V[];
+
+	constructor(indexes: ReadonlyMap<string, number>, values: readonly V[]) {
+		this.#indexes = indexes;
+		this.#values = values;
+	}
+
+	get size(): number {
+		return this.#values.length;
+	}
+
+	get(member: string): V | undefined {
+		const index = this.#indexes.get(member);
+		return index === undefined ? undefined : this.#values[index];
+	}
+
+	has(member: string): boolean {
+		return this.#indexes.has(member);
+	}
+
+	forEach(callback: (value: V, member: string, map: ReadonlyMap<string, V>) => void, thisArg?: unknown): void {
+		for (const [member, index] of this.#indexes) callback.call(thisArg, this.#values[index]!, member, this);
+	}
+
+	*entries(): MapIterator<[string, V]> {
+		for (const [member, index] of this.#indexes) yield [member, this.#values[index]!];
+	}
+
+	keys(): MapIterator<string> {
+		return this.#indexes.keys();
+	}
+
+	values(): MapIterator<V> {
+		return this.#values.values();
+	}
+
+	[Symbol.iterator](): MapIterator<[string, V]> {
+		return this.entries();
+	}
+}
+
+/**
+ * The values `valueFor` gives the members of `members` in the order this check iterates them, over their positions:
+ * the version's (one map per kind, `memberIndexes`) while they are that order, else made from this iteration's and
+ * kept in their place (a contract's members change while a kept `evolve` editor changes them: positions are never
+ * those of another order). The values in a list of their exact length (a list's first push reserves 16 more).
+ */
+function memberValues<D, V>(
+	members: ReadonlyMap<string, D>,
+	valueFor: (member: string, data: D) => V,
+): ReadonlyMap<string, V> {
+	const cached = memberIndexes.get(members);
+	const values: V[] = new Array(members.size);
+	let count = 0;
+	// The names as iterated, once they left the cached positions (or there are none).
+	let names: string[] | undefined;
+	for (const [member, data] of members) {
+		values[count] = valueFor(member, data);
+		if (names !== undefined) names.push(member);
+		else if (cached?.get(member) !== count) names = [...namesBefore(cached, count), member];
+		count++;
+	}
+	values.length = count;
+	if (names === undefined && cached !== undefined && cached.size === count) return new MemberValues(cached, values);
+	names ??= namesBefore(cached, count);
+	const indexes = new Map(names.map((member, index) => [member, index]));
+	memberIndexes.set(members, indexes);
+	return new MemberValues(indexes, values);
+}
+
+/** The names at the first `count` positions of `indexes`, in their order. */
+function namesBefore(indexes: ReadonlyMap<string, number> | undefined, count: number): string[] {
+	const names: string[] = new Array(count);
+	if (indexes !== undefined) for (const [member, index] of indexes) if (index < count) names[index] = member;
+	return names;
+}
+
+/** The positions of a version's members of one kind (its `MembersData` map, granted or not), gone with the version. */
+const memberIndexes = new WeakMap<ReadonlyMap<string, unknown>, ReadonlyMap<string, number>>();
 
 /**
  * Checks event members: each is the attempt's own source (owned by `sources`) or a reference's event member, re-exposed
@@ -207,9 +437,15 @@ export function attachDerives(
 	state: ReadonlyMap<string, DeriveSource>,
 	report: (member: string | undefined) => (error: unknown) => void,
 ): void {
-	const exposed = new Map<DeriveSource, string>([...state].map(([member, source]) => [source, member]));
+	// Made only when a derive may be exposed: an admission's derives (no state members) and an attempt without derives
+	// made a map and two lists for nothing (about 0.5 KiB per activation).
+	if (derives.length === 0) return;
+	const exposed =
+		state.size === 0
+			? undefined
+			: new Map<DeriveSource, string>([...state].map(([member, source]) => [source, member]));
 	derives.forEach((derive, position) => {
-		const member = exposed.get(derive);
+		const member = exposed?.get(derive);
 		const name = member ?? `derive #${position + 1}`;
 		const resolve = (source: unknown, index: number): DeriveInput => {
 			const resolved = resolveWatchable(source) ?? (source instanceof NativeSource ? source : undefined);

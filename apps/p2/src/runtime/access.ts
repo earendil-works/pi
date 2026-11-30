@@ -31,11 +31,10 @@ export function grantMode(grant: Grant | null | undefined, session: string | und
 }
 
 export const Access = remote("p2.access", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: serverHost,
-	variants: {
-		owner: { state: {} },
-		guest: { state: { grant: GrantSchema } },
-	},
+	/** A guest's grant; the owner is granted nothing. */
+	state: { grant: GrantSchema },
+	ticks: { guest: { gives: ["grant"] } },
 });

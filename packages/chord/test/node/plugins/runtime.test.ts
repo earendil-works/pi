@@ -1,13 +1,15 @@
 // Tests of the plugin runtime (slice 10 §3, D11): loading and reloading hosts with complete sets of shipped scripts
 // (unchanged digests kept as the same facet, removed = loaded minus shipped, failed builds and evaluations kept old),
-// a required root's failed plugin rejecting `load`, and that importing it loads no esbuild.
+// what a loaded host runs (`runs`), a required root's failed plugin rejecting `load`, and that importing it loads no
+// esbuild.
 
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
+import { describe, expect, it, vi } from "vitest";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { local, str } from "../../../src/contracts/index.ts";
-import { createHost } from "../../../src/host/index.ts";
+import { createHost, defineFacet } from "../../../src/host/index.ts";
+import type { ChordHost } from "../../../src/host/internal.ts";
 import {
 	buildFacet,
 	createPluginRuntime,
@@ -15,6 +17,7 @@ import {
 	PluginError,
 	type PluginScript,
 } from "../../../src/node/plugins/index.ts";
+import { defineRegistry } from "../../../src/registries/index.ts";
 import { rejection } from "../../support.ts";
 import { HOST_PACKAGES, tempRoot, writePlugin } from "./support.ts";
 
@@ -101,6 +104,120 @@ describe("loading and reloading with complete sets", () => {
 		expect(report.plugins).toEqual({ added: [], changed: [], removed: [] });
 		expect(await label(host, "a")).toBe("a1");
 		await host.close(context);
+	});
+});
+
+/** Each plugin of `scripts` by name with its script's digest (a failed build has none). */
+function digestsOf(scripts: readonly PluginScript[]): Map<string, string | undefined> {
+	return new Map(
+		scripts.map(({ plugin, built }) => [plugin.name, built.kind === "script" ? built.digest : undefined]),
+	);
+}
+
+// ERNDL-1296 (ERNDL-1196): what a loaded host runs, which a worker sends with `ready`, `reloaded` and `reload_failed`.
+describe("runs", () => {
+	it("is each loaded plugin's script digest: none for one left out at load, the new one after a reload, the loaded one kept when the new code fails", async () => {
+		const root = await tempRoot();
+		await plugin(root, "a", "a1");
+		await plugin(root, "b", "b1");
+		await plugin(root, "throws", "", 'throw new Error("at import");');
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const first = await shipped(root);
+		await runtime.load(host, { kind: "worker", core: [], scripts: first, modules: HOST_PACKAGES }, context);
+		const at = digestsOf(first);
+		expect(runtime.runs(host)).toEqual(
+			new Map([
+				["@test/a", at.get("@test/a")],
+				["@test/b", at.get("@test/b")],
+			]),
+		);
+		await plugin(root, "a", "a2");
+		await plugin(root, "b", "", "export const = ;");
+		const second = await shipped(root);
+		await runtime.reload(host, second, context);
+		expect(runtime.runs(host)).toEqual(
+			new Map([
+				["@test/a", digestsOf(second).get("@test/a")],
+				["@test/b", at.get("@test/b")],
+			]),
+		);
+		await host.close(context);
+	});
+
+	it("after a reload aborted past its commit, is what the commit applied; after one that threw before it, what ran before", async () => {
+		const root = await tempRoot();
+		await plugin(root, "a", "a1");
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const first = await shipped(root);
+		await runtime.load(host, { kind: "worker", core: [], scripts: first, modules: HOST_PACKAGES }, context);
+		await plugin(root, "a", "a2");
+		const second = await shipped(root);
+		// The abort lands right after the reload's commit (its publication batch), while it waits for its report.
+		const { batch } = host as ChordHost;
+		const commit = batch.commit.bind(batch);
+		const controller = new AbortController();
+		const aborting = withAbortSignal(controller.signal, context);
+		const hook = vi.spyOn(batch, "commit").mockImplementation((adopt, ctx) => {
+			commit(adopt, ctx);
+			if (ctx === aborting) controller.abort();
+		});
+		expect(await rejection(runtime.reload(host, second, aborting))).toMatchObject({ code: "aborted" });
+		hook.mockRestore();
+		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		await plugin(root, "a", "a3");
+		const reload = vi.spyOn(host, "reload").mockRejectedValueOnce(new Error("reload rejected"));
+		expect(await rejection(runtime.reload(host, await shipped(root), context))).toMatchObject({
+			message: "reload rejected",
+		});
+		reload.mockRestore();
+		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		await host.close(context);
+	});
+
+	// ERNDL-1296 round 1 (Astra 4; D145): `runs` describes the last settled load or reload, which is when a worker reads it.
+	it("is the last settled set: a registry listener of a reload's published value still reads the earlier digest, the settled reload the new one", async () => {
+		const root = await tempRoot();
+		const Revision = defineRegistry<string, string>("test.revision", { version: 1 });
+		const core = [
+			{
+				name: "core",
+				facet: defineFacet((host) => host.serve(Revision, { compose: (table) => table[0]?.value ?? "" })),
+			},
+		];
+		const contributing = (value: string) =>
+			[
+				'import { defineFacet, defineRegistry } from "@earendil-works/chord";',
+				'const Revision = defineRegistry("test.revision", { version: 1 });',
+				`export default defineFacet((host, self) => self.contribute(Revision, ${JSON.stringify(value)}));`,
+			].join("\n");
+		await plugin(root, "a", "", contributing("old"));
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const first = await shipped(root);
+		await runtime.load(host, { kind: "worker", core, scripts: first, modules: HOST_PACKAGES }, context);
+		const revision = await host.registry(Revision, context);
+		const watch = await revision.watch(context);
+		let seen: string | undefined;
+		watch.start(async (call) => {
+			if (call.kind === "value" && call.value === "new") seen = runtime.runs(host).get("@test/a");
+		});
+		await plugin(root, "a", "", contributing("new"));
+		const second = await shipped(root);
+		await runtime.reload(host, second, context);
+		expect(revision.value).toBe("new");
+		expect({ seen, settled: runtime.runs(host).get("@test/a") }).toEqual({
+			seen: digestsOf(first).get("@test/a"),
+			settled: digestsOf(second).get("@test/a"),
+		});
+		await host.close(context);
+	});
+
+	it("throws for a host the runtime never loaded", () => {
+		expect(() => createPluginRuntime().runs(createHost({ onError: () => {} }))).toThrow(
+			"plugins.runs: the host was not loaded by this runtime",
+		);
 	});
 });
 

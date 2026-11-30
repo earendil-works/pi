@@ -1,10 +1,14 @@
 // The type-level history of a contract: every version's members and the changes that produced it.
 
-import type { Method, QueriesMember, Schema } from "./schema.ts";
+import type { OrderedMember } from "./ordered.ts";
+import type { Followed, Method, QueriesMember, Schema } from "./schema.ts";
 
-/** One variant's members at one version: state schemas, method signatures and event schemas. */
-export type VariantShape = {
-	readonly state: { readonly [member: string]: Schema };
+/**
+ * A contract's members at one version: state schemas (a state member possibly followed: `listOf`, `whileFollowed`),
+ * method signatures and event schemas.
+ */
+export type MembersShape = {
+	readonly state: { readonly [member: string]: StateDeclaration };
 	readonly methods: { readonly [member: string]: Method };
 	/** A local contract's keyed state members (slice 6a §12). */
 	readonly keyed?: { readonly [member: string]: Schema };
@@ -12,19 +16,34 @@ export type VariantShape = {
 	readonly events?: { readonly [member: string]: Schema };
 	/** A local contract's `queries` members (slice 14 §3.1). */
 	readonly queries?: { readonly [member: string]: QueriesMember };
+	/** A local contract's ordered members (ERNDL-1317). */
+	readonly ordered?: { readonly [member: string]: OrderedMember };
 };
 
-/** Variants by name. A local contract has the single variant `members`. */
-export type Variants = { readonly [variant: string]: VariantShape };
+/** A state member's declaration: a schema, possibly followed. */
+export type StateDeclaration = Schema | Followed;
 
 /**
- * What one edit changed: one side of one member in one variant (a union of variants when it changed several); `keyed`
- * for a local contract's keyed member (slice 7b), `event` for an event member.
+ * What one edit changed: one side of one member; `keyed` for a local contract's keyed member (slice 7b), `event` for an
+ * event member.
  */
-export type Change = readonly [variant: string, member: string, side: "state" | "args" | "result" | "keyed" | "event"];
+export type Change = readonly [member: string, side: "state" | "args" | "result" | "keyed" | "event"];
 
-/** One version: its number as digits, its variants, and the changes that produced it (`never` for a base). */
-type Step = { readonly version: string; readonly variants: Variants; readonly changes: Change };
+/**
+ * A remote contract's ticks at one version, by name: the members and ticks each gives (a local contract has none). A
+ * member some tick gives is there for a caller only if a granted tick gives it.
+ */
+export type TicksShape = { readonly [tick: string]: { readonly gives: readonly string[] } };
+
+/**
+ * One version: its number as digits, its members, its ticks, and the changes that produced it (`never` for a base).
+ */
+type Step = {
+	readonly version: string;
+	readonly members: MembersShape;
+	readonly ticks: TicksShape;
+	readonly changes: Change;
+};
 
 /** Every version from the base, oldest first. */
 export type History = readonly Step[];
@@ -47,23 +66,6 @@ export type ChangesAfter<H extends readonly Step[], V extends string> = H extend
 		? Rest[number]["changes"]
 		: ChangesAfter<Rest, V>
 	: never;
-
-/** Names of the state members or methods in any variant. */
-export type MemberNames<V extends Variants, Side extends keyof VariantShape> = {
-	[X in keyof V]: keyof V[X][Side];
-}[keyof V] &
-	string;
-
-/** The variants that have method `M`. */
-export type VariantsWith<V extends Variants, M> = {
-	[X in keyof V]: M extends keyof V[X]["methods"] ? X : never;
-}[keyof V] &
-	string;
-
-/** Method `M` (one signature in every variant that has it). */
-export type MethodAt<V extends Variants, M> = {
-	[X in keyof V]: M extends keyof V[X]["methods"] ? V[X]["methods"][M] : never;
-}[keyof V];
 
 /** `N + 1` on decimal digits, so versions beyond 9 and 99 stay literal. */
 export type Increment<N extends string> = N extends `${infer Init}9`

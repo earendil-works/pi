@@ -145,11 +145,12 @@ export const ROLLUPS_TOOL = "sidebar_rollups";
 
 /** The rollups for the owner's sidebar, and for the Familiar's `sidebar_rollups` tool (its worker only). */
 export const SidebarRollups = remote("p2.sidebar-rollups", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: serverHost,
-	variants: {
-		owner: { state: { rollups: arr(RollupEntrySchema) }, methods: ROLLUP_METHODS },
-		familiar: { methods: { list: method(undefined, arr(RollupEntrySchema)), ...ROLLUP_METHODS } },
-	},
+	/** The owner's. */
+	state: { rollups: arr(RollupEntrySchema) },
+	/** The Familiar's: `list`. */
+	methods: { list: method(undefined, arr(RollupEntrySchema)), ...ROLLUP_METHODS },
+	ticks: { owner: { gives: ["rollups"] }, worker: { gives: ["list"] } },
 });

@@ -24,13 +24,13 @@ const NotesV1 = remote("notes", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: () => Server(),
-	variants: {
-		editor: {
-			state: { notes: arr(Note) },
-			methods: { add: method(Note, str()), clear: method(), attach: method(obj({ data: bytes({ max: 4 }) })) },
-		},
-		reader: { state: { notes: arr(Note) } },
+	state: { notes: arr(Note) },
+	methods: {
+		add: method(Note, str()),
+		clear: method(),
+		attach: method(obj({ data: bytes({ max: 4 }) })),
 	},
+	ticks: { owner: { gives: ["add", "clear", "attach"] } },
 });
 const NotesV2 = evolve(NotesV1, (e) => e.args("add", NoteV2).result("add", int()));
 const NotesV3 = evolve(NotesV2, (e) => e.removeMethod("attach"));

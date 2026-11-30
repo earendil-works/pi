@@ -4,6 +4,7 @@
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import { invalid } from "../data/internal.ts";
+import { BOUND_LIMIT } from "../sqlite/index.ts";
 import { TABLES } from "./schema.ts";
 import type { ChordStore } from "./store.ts";
 import type { StoreWrite } from "./writes.ts";
@@ -79,7 +80,7 @@ export class Outbox {
 					readonly next_id: number;
 					readonly writes: string;
 				}>(
-					`SELECT seq, format, next_id, writes FROM ${TABLES.outbox} WHERE seq > ? ORDER BY seq LIMIT ?`,
+					`SELECT seq, format, next_id, writes FROM ${TABLES.outbox} WHERE seq > ? ORDER BY seq ${BOUND_LIMIT}`,
 					afterSeq,
 					limit,
 				),

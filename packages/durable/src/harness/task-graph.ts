@@ -78,6 +78,12 @@ type Mount = {
 	readonly records: Map<string, BlockedSubject>;
 };
 
+/**
+ * Where an observer's release finds its observer: none until it is registered;
+ * a release before that drops nothing.
+ */
+type ObserverSlot = { observer: Observer<TaskGraph> | undefined };
+
 /** What the graph asks the scheduler: a task's blocked reason, and when reasons may change without a commit. */
 export type TaskGraphBlocking = {
 	readonly blocked: (record: BlockedSubject) => BlockedReason | undefined;
@@ -124,17 +130,19 @@ export class TaskGraphView {
 	 * governs only the attachment.
 	 */
 	async observe(observer: Observer<TaskGraph>, context: Context): Promise<Observation<TaskGraph>> {
-		let value!: TaskGraph;
-		const attached = await this.#attach((current, release) => {
-			value = current;
-			return guardObserver(observer, release, (error) => this.#session.report(error));
-		}, context);
+		// The first revision comes back from `#attach`, never captured here: a closure made in this scope keeps the scope,
+		// and with it a captured revision, for as long as it is kept: the guard's report for the observer's life (and
+		// `create`, were anything to keep it) (ERNDL-1289).
+		const attached = await this.#attach(
+			(_value, release) => guardObserver(observer, release, (error) => this.#session.report(error)),
+			context,
+		);
 		const signal = context.abortSignal;
 		if (signal?.aborted) {
 			attached.detach();
 			throw signal.reason;
 		}
-		return observation(value, attached.observer);
+		return observation(attached.value, attached.observer);
 	}
 
 	/** A serialized watch of the graph, an observer of its mount; aborting `context` ends it `aborted`. */
@@ -152,28 +160,42 @@ export class TaskGraphView {
 		return observer;
 	}
 
-	/** Register an observer created from the current revision, atomically on the Session line. */
+	/**
+	 * Register an observer created from the current revision, atomically on the Session line. Resolves with the
+	 * observer, its release as `detach`, and that revision.
+	 */
 	#attach<O extends Observer<TaskGraph>>(
 		create: (value: TaskGraph, release: () => void) => O,
 		context: Context,
-	): Promise<{ observer: O; detach: () => void }> {
+	): Promise<{ observer: O; detach: () => void; value: TaskGraph }> {
 		return this.#session.readOnLine(async (storage) => {
 			const mount = this.#mount ?? {
 				...(await this.#build(storage, context)),
 				observers: new Set<Observer<TaskGraph>>(),
 			};
-			const detach = (): void => {
-				mount.observers.delete(observer);
-				if (mount.observers.size === 0 && this.#mount === mount) this.#mount = undefined;
-			};
+			const slot: ObserverSlot = { observer: undefined };
+			const detach = this.#release(mount, slot);
 			const observer = create(mount.value, detach);
 			// Close or cancellation may begin while the mount builds; register nothing then.
 			if (this.#closed) throw closedError(this.#session);
 			context.abortSignal?.throwIfAborted();
+			slot.observer = observer;
 			this.#mount = mount;
 			mount.observers.add(observer);
-			return { observer, detach };
+			return { observer, detach, value: mount.value };
 		});
+	}
+
+	/**
+	 * The release of the observer `slot` will hold: it drops that observer, and `mount` with its last one. Made here,
+	 * not in `#attach`: a closure there would keep `#attach`'s scope for the observer's life, with the attachment's
+	 * context and `create` (ERNDL-1289).
+	 */
+	#release(mount: Mount, slot: ObserverSlot): () => void {
+		return () => {
+			if (slot.observer !== undefined) mount.observers.delete(slot.observer);
+			if (mount.observers.size === 0 && this.#mount === mount) this.#mount = undefined;
+		};
 	}
 
 	/** On the Session line: derive every node's blocked reason again, and publish the ones that changed. */

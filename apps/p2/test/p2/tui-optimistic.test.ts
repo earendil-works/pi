@@ -63,7 +63,6 @@ function catalog(held: ReturnType<typeof gate>): Stub {
 					(rows.value ?? []).map((row) => ({ ...row, ...patch })),
 				);
 			return {
-				variant: "owner",
 				sessions: rows,
 				defaultCwd: self.state("/work"),
 				defaultEnv: self.state(null),
@@ -77,7 +76,7 @@ function catalog(held: ReturnType<typeof gate>): Stub {
 					await held.call();
 					update(ctx, { pinned: args.pinned });
 				},
-				// The owner variant's other methods: not used here.
+				// The owner's other methods: not used here.
 				create: () => SESSION,
 				relocate: () => {},
 				archive: () => {},
@@ -86,6 +85,7 @@ function catalog(held: ReturnType<typeof gate>): Stub {
 				fork: () => SESSION,
 			};
 		},
+		["owner"],
 	];
 }
 
@@ -142,12 +142,11 @@ test("chat: a sent message shows and leaves the editor at once; a refused one co
 	const held = gate();
 	const sent: string[] = [];
 	const { screen, send, runtime } = await topology(t, {
-		server: [[Sessions, (_input, _principal, self) => ({ variant: "guest", sessions: self.state([SESSION]) })]],
+		server: [[Sessions, (_input, _principal, self) => ({ sessions: self.state([SESSION]) }), ["sessions"]]],
 		worker: [
 			[
 				Chat,
 				(_input, _principal, self) => ({
-					variant: "participant",
 					view: self.state(VIEW),
 					model: self.state(META),
 					liveShell: self.state(null),
@@ -168,6 +167,7 @@ test("chat: a sent message shows and leaves the editor at once; a refused one co
 					shell: () => ({ shellId: "x" }),
 					abortShell: () => ({ aborted: false }),
 				}),
+				["participant"],
 			],
 		],
 		facets: [tuiCoreFacet, chatTui],
@@ -205,7 +205,6 @@ test("session selector: lifecycle operations mark their rows; a failure is annou
 						{ phase: "running", id: "op1", kind: "relocate", session: "s", target: null, copying: false },
 					]);
 					return {
-						variant: "owner",
 						sessions: self.state<Session[]>([SESSION]),
 						defaultCwd: self.state("/work"),
 						defaultEnv: self.state(null),
@@ -238,6 +237,7 @@ test("session selector: lifecycle operations mark their rows; a failure is annou
 						fork: () => SESSION,
 					};
 				},
+				["owner"],
 			],
 		],
 		worker: [],

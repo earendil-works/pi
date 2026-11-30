@@ -14,7 +14,7 @@ export const Reports = remote("test.reports", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	variants: { main: { methods: { report: method(str()) } } },
+	methods: { report: method(str()) },
 });
 
 /** What the fixture worker does on request, at its own address. */
@@ -22,21 +22,17 @@ export const Control = remote("test.control", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: ({ id }) => Session({ id }),
-	variants: {
-		main: {
-			methods: {
-				crash: method(int()),
-				fatal: method(str()),
-				block: method(int()),
-				blockThenCrash: method(int()),
-				busy: method(int()),
-				localCalls: method(int(), int()),
-				/** Sends the server a report and returns without waiting for its answer. */
-				report: method(str()),
-				/** Sends the server a report and exits (code 7) in the same turn. */
-				reportAndExit: method(str()),
-			},
-		},
+	methods: {
+		crash: method(int()),
+		fatal: method(str()),
+		block: method(int()),
+		blockThenCrash: method(int()),
+		busy: method(int()),
+		localCalls: method(int(), int()),
+		/** Sends the server a report and returns without waiting for its answer. */
+		report: method(str()),
+		/** Sends the server a report and exits (code 7) in the same turn. */
+		reportAndExit: method(str()),
 	},
 });
 
@@ -48,10 +44,20 @@ export type WorkerBehaviour = {
 	readonly fatal?: string;
 	/** `false`: never connect (the start timer). */
 	readonly connect?: boolean;
+	/** Wait this long before connecting (forked, its start not returned yet). */
+	readonly connectMs?: number;
+	/** Before connecting: close its IPC channel and block, alive (the server must reap it). */
+	readonly disconnectBeforeConnect?: boolean;
+	/** Every reload of its host rejects ("reload rejected") before it commits anything. */
+	readonly rejectReload?: boolean;
 	/** Wait this long after connecting, before the load. */
 	readonly loadMs?: number;
 	/** Never load. */
 	readonly hang?: boolean;
+	/** Never call `plugins.load`: it runs its host with no plugin, as an app may. */
+	readonly noLoad?: boolean;
+	/** Catch the `PluginError` of a required plugin that failed at its load and go on with what loaded, as an app may. */
+	readonly catchLoad?: boolean;
 	/** A file the closers append their names to, in the order they run. */
 	readonly log?: string;
 	/** How long the second closer takes. */
