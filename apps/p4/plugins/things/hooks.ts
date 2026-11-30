@@ -6,9 +6,8 @@ import type { Ctx, P4Principal } from "@earendil-works/p4/v1";
 import type { Source } from "./contract.ts";
 
 /**
- * What `making` gets about a thing being made: its new id, the workspace it is made in (for a workspace family
- * member: the new workspace's id, with `parent`), its input as the kind's `input` checked it, who makes it, and its
- * family member's name.
+ * What `making` gets about a thing being made: its new id, the workspace it is made in, its input as the kind's `input`
+ * checked it, who makes it, and its family member's name.
  */
 export type Making<I> = {
 	readonly thing: string;
@@ -18,10 +17,23 @@ export type Making<I> = {
 	readonly familyMember: string;
 };
 
-/** A kind's or a family member's hooks on the server (target §4): before a make's commit, and after a thing or workspace went. */
-export type ServerHooks<I> = {
+/**
+ * What a workspace family member's `making` gets (target §8): `workspace` is the new workspace itself (its id, the same
+ * as `thing`), made under `parent`.
+ */
+export type WorkspaceMaking<I> = Making<I> & { readonly parent: string };
+
+/** What `making` may answer: the thing's own default view (its Opens with, written in the make's commit; target §4). */
+export type MakingAnswer = { readonly view?: string } | undefined;
+
+/**
+ * A kind's or a family member's hooks on the server (target §4): before a make's commit, and after a thing or workspace
+ * went. `M` is what `making` gets (a workspace family member's: `WorkspaceMaking`).
+ */
+export type ServerHooks<I, M = Making<I>> = {
 	/** Prepares what is in a new thing before the commit that makes it: a throw makes nothing. */
-	readonly making?: (made: Making<I>, ctx: Ctx<P4Principal>) => Promise<void>;
+	// biome-ignore lint/suspicious/noConfusingVoidType: most hooks answer nothing (`async () => { ... }`), some a view.
+	readonly making?: (made: M, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
 	/** Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried. */
 	readonly deleted?: (thing: string, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */

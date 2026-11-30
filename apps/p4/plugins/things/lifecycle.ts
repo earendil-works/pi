@@ -8,10 +8,14 @@
 // cleared the same way, `undo`.) Deletion R's run again after calls under way is ERNDL-1251's.
 
 import {
+	arr,
 	type Ctx,
 	defineTable,
+	json,
+	oneOf,
 	type P4Principal,
 	reportError,
+	type Static,
 	sleep,
 	str,
 	type TableOf,
@@ -20,15 +24,29 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ServerHooks } from "./hooks.ts";
 
-/** A thing removed whose kind has not cleared it yet. */
+/** The parts of a thing whose hooks run: its kind's (a family's) and its family member's. */
+export const HookPart = oneOf("kind", "member");
+
+/** One part of a thing whose hooks run (see `HookPart`). */
+export type HookPart = Static<typeof HookPart>;
+
+/**
+ * A thing removed (or never made after its `making` started) whose parts have not cleared it yet: its kind, family
+ * member, and the parts whose `deleted` runs (a removed thing: both; a make refused: those whose `making` started).
+ */
 export const Pending = defineTable("things.pending", {
 	version: 1,
-	columns: { thing: str(), kind: str(), familyMember: str() },
+	columns: { thing: str(), kind: str(), familyMember: str(), parts: json(arr(HookPart), { version: 1 }) },
 	key: ["thing"],
 });
 
-/** A row of `Pending`: the thing, its kind and family member. */
-export type PendingRow = { readonly thing: string; readonly kind: string; readonly familyMember: string };
+/** A row of `Pending`: the thing, its kind and family member, and the parts whose `deleted` runs. */
+export type PendingRow = {
+	readonly thing: string;
+	readonly kind: string;
+	readonly familyMember: string;
+	readonly parts: HookPart[];
+};
 
 /** What the lifecycle needs of the store: its writes (one commit each, the index following) and its reads. */
 export type LifecycleStore = {
@@ -38,8 +56,15 @@ export type LifecycleStore = {
 	write<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	/** Every pending row. */
 	pending(ctx: Ctx<P4Principal>): Promise<readonly PendingRow[]>;
-	/** The `deleted` hooks of `kind` and its family member `familyMember` now, the member's first; `undefined` while no plugin registers the kind. */
-	deletes(kind: string, familyMember: string): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined;
+	/**
+	 * The `deleted` hooks of `parts` of `kind` and its family member `familyMember` now, the member's first (the reverse
+	 * of `making`'s order); `undefined` while no plugin registers the kind.
+	 */
+	deletes(
+		kind: string,
+		familyMember: string,
+		parts: readonly HookPart[],
+	): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined;
 };
 
 /** The delay after a delete hook's first failure; it doubles up to `LONGEST`. */
@@ -74,9 +99,10 @@ export class Lifecycle {
 	/**
 	 * `thing`, removed in a commit that wrote its pending row: its kind's delete hook runs (again, until it succeeds).
 	 */
-	retire({ thing, kind, familyMember }: PendingRow): void {
+	retire(row: PendingRow): void {
+		const { thing } = row;
 		if (this.#retiring.has(thing)) return;
-		const trying = this.#retire(thing, kind, familyMember).finally(() => this.#retiring.delete(thing));
+		const trying = this.#retire(row).finally(() => this.#retiring.delete(thing));
 		this.#retiring.set(thing, trying);
 	}
 
@@ -92,7 +118,8 @@ export class Lifecycle {
 	}
 
 	/**
-	 * Kind `kind`'s (and family member `familyMember`'s) `making` prepared `thing`, which does not stand (its commit failed, or another seeded thing won):
+	 * The parts of `row.thing` whose `making` started prepared it, and it does not stand (its commit failed, a later
+	 * `making` threw, or another seeded thing won); only their `deleted` runs:
 	 * a pending row, written under the store's own context (`ctx`, the caller's, may be cancelled), keeps the cleanup
 	 * due until the kind's delete hook ran, also when its plugin went meanwhile (it runs once one serves the kind
 	 * again). A storage failure is reported: what is left is the accepted crash case, content under an id nobody knows.
@@ -129,14 +156,11 @@ export class Lifecycle {
 		return Promise.race([this.#live.promise, untilAborted(ctx).then(() => undefined)]);
 	}
 
-	async #retire(thing: string, kind: string, familyMember: string): Promise<void> {
+	async #retire(row: PendingRow): Promise<void> {
+		const { thing, kind } = row;
 		const ctx = await this.#live.promise;
 		try {
-			for (
-				let delay = FIRST_DELAY;
-				!(await this.#retireOnce(thing, kind, familyMember, ctx));
-				delay = Math.min(delay * 2, LONGEST)
-			) {
+			for (let delay = FIRST_DELAY; !(await this.#retireOnce(row, ctx)); delay = Math.min(delay * 2, LONGEST)) {
 				await sleep(delay, ctx);
 			}
 		} catch (error) {
@@ -147,8 +171,8 @@ export class Lifecycle {
 	}
 
 	/** One try of `thing`'s delete: whether it is over (cleared, nothing to clear, or waiting for its kind's plugin). */
-	async #retireOnce(thing: string, kind: string, familyMember: string, ctx: Ctx<P4Principal>): Promise<boolean> {
-		const deletes = this.#store.deletes(kind, familyMember);
+	async #retireOnce({ thing, kind, familyMember, parts }: PendingRow, ctx: Ctx<P4Principal>): Promise<boolean> {
+		const deletes = this.#store.deletes(kind, familyMember, parts);
 		// No plugin contributes the kind now: it waits, and the next `resume` (the plugin back) tries again.
 		if (deletes === undefined) return true;
 		try {

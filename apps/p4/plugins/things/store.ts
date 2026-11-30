@@ -34,7 +34,7 @@ import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
 import { GrantWrites } from "./grants.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-import { Lifecycle, Pending } from "./lifecycle.ts";
+import { type HookPart, Lifecycle, Pending } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
 import {
@@ -209,7 +209,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					for await (const row of tx.rows(pending, query(Pending))) rows.push(row);
 					return rows;
 				}, ctx),
-			deletes: (kind, familyMember) => deletesOf(hooks.value, members.value, kind, familyMember),
+			deletes: (kind, familyMember, parts) => deletesOf(hooks.value, members.value, kind, familyMember, parts),
 		});
 		const makeStore: MakeStore = {
 			kinds: () => kinds.value,
@@ -408,20 +408,25 @@ function linkCheck(
 }
 
 /**
- * The `deleted` hooks of a thing of `kind` and family member `familyMember`: the family member's first, then the
- * kind's (target §4); `undefined` while no plugin registers the kind (its delete waits for it).
+ * The `deleted` hooks of `parts` of a thing of `kind` and family member `familyMember`: the family member's first,
+ * then the kind's (target §4: the reverse of `making`'s order); `undefined` while no plugin registers the kind (its
+ * delete waits for it).
  */
 function deletesOf(
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
 	kind: string,
 	familyMember: string,
+	parts: readonly HookPart[],
 ): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined {
 	const own = hooks.get(kind);
 	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
 	// A family's members are declared with its helpers: their server part has the hooks.
 	const member = members.get(kind)?.get(familyMember)?.value.part as ServerHooks<unknown> | undefined;
-	return [member?.deleted, own?.value.deleted].filter((deleted) => deleted !== undefined);
+	const deletes = [];
+	if (parts.includes("member") && member?.deleted !== undefined) deletes.push(member.deleted);
+	if (parts.includes("kind") && own?.value.deleted !== undefined) deletes.push(own.value.deleted);
+	return deletes;
 }
 
 /** Every registered kind's and family member's `workspaceGone`, by who gave it (`<kind>`, `<kind>/<member>`). */

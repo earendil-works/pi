@@ -22,7 +22,7 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
-import type { MakeProps, ServerHooks } from "./hooks.ts";
+import type { MakeProps, Making, ServerHooks } from "./hooks.ts";
 import {
 	type ChordTicks,
 	checkName,
@@ -54,9 +54,12 @@ export type FamilyHost = keyof FamilyParts;
  * A family member's server part as its plugin writes it: the family's server functions, each with the stored config
  * (typed by the member's schema) as its first argument, and `thingServer`'s hooks (the family's run first).
  */
-export type FamilyMemberPart<S, Config> = {
+export type FamilyMemberPart<S, Config, M = Making<unknown>> = {
 	readonly [K in keyof S]: S[K] extends (...args: infer A) => infer R ? (config: Config, ...args: A) => R : S[K];
-} & ServerHooks<unknown>;
+} & ServerHooks<unknown, M>;
+
+/** What a family's members' `making` gets: `making` in its parts (the workspace family's `WorkspaceMaking`), else `Making`. */
+export type MakingOf<P> = P extends { readonly making: infer M } ? M : Making<unknown>;
 
 /** A page part with its `Make` typed by the family member's input (`MakeProps<Input>`, target §7). */
 export type PagePart<P, Input> = Omit<P, "Make"> &
@@ -154,7 +157,9 @@ export type FamilyMember<P extends FamilyParts, Data, Config, Input> = {
 	readonly name: string;
 	readonly data: Data;
 	/** The family's server functions with the stored config first, and the hooks: the family's entry. */
-	server(part: FamilyMemberPart<P["server"], Config>): FamilyMemberEntry<FamilyMemberPart<P["server"], Config>>;
+	server(
+		part: FamilyMemberPart<P["server"], Config, MakingOf<P>>,
+	): FamilyMemberEntry<FamilyMemberPart<P["server"], Config, MakingOf<P>>>;
 	worker(part: P["worker"]): FamilyMemberEntry<P["worker"]>;
 	page(part: PagePart<P["page"], Input>): FamilyMemberEntry<PagePart<P["page"], Input>>;
 	/** Type only: the input's type. */
@@ -177,7 +182,7 @@ export type FamilyKind<K extends ThingKind, P extends FamilyParts, Member> = K &
 
 /** The part type a family's view of host `H` holds (the member's adapted server part on the server). */
 type FamilyMemberEntryPart<P extends FamilyParts, H extends FamilyHost> = H extends "server"
-	? FamilyMemberPart<P["server"], unknown>
+	? FamilyMemberPart<P["server"], unknown, MakingOf<P>>
 	: P[H];
 
 /** How a `defineThingFamily` family declares its members. */

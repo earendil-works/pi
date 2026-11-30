@@ -28,7 +28,7 @@ import {
 import type { ComponentType } from "react";
 import { Origin } from "./contract.ts";
 import { type FamilyMember, type FamilyParts, familyMembers, familyOf, memberOf } from "./family.ts";
-import type { ServerHooks } from "./hooks.ts";
+import type { WorkspaceMaking } from "./hooks.ts";
 import { checkKind, type DefaultGrants, type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { messages } from "./messages.ts";
 
@@ -102,9 +102,13 @@ export const Workspace = remote("things.workspace", {
 	},
 });
 
-/** What a workspace family member supplies on each host: hooks on the server; its look on the page (types only). */
+/**
+ * What a workspace family member supplies on each host: hooks on the server (its `making` gets the new workspace and
+ * its parent); its look on the page (types only).
+ */
 export type WorkspaceParts = FamilyParts & {
-	readonly server: ServerHooks<unknown>;
+	readonly server: Record<never, never>;
+	readonly making: WorkspaceMaking<unknown>;
 	readonly worker: Record<never, never>;
 	readonly page: { readonly title: MessageData; readonly Icon: ComponentType };
 };

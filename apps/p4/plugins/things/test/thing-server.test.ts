@@ -21,6 +21,8 @@ import {
 import { eventually } from "../../../test/until.ts";
 import { People, ThingHooks, ThingKinds, Things, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { defineThingFamily, familyMemberParts, familyMembers } from "../family.ts";
+import type { WorkspaceMaking } from "../hooks.ts";
 import { defineThing } from "../kind.ts";
 import { thingServer } from "../thing-server.ts";
 import { makeThing } from "../things-object.ts";
@@ -224,5 +226,120 @@ describe("the make path", () => {
 			{ person: ada, name: "Ada" },
 		]);
 		people.release();
+	});
+});
+
+/** A family whose kind and member hooks record what ran (`SEEN`), each told to throw by `THROW`. */
+const Family = defineThingFamily("test.family", {
+	version: 1,
+	ticks: { use: { label: label("use") } },
+	familyMembers: familyMemberParts<{ server: object; worker: object; page: object }>(),
+});
+
+const Member = Family.familyMember("test.family-member", {
+	version: 1,
+	makers: "plugin",
+	config: obj({}),
+	input: obj({}),
+});
+
+const SEEN: string[] = [];
+const THROW = { kind: false, member: false };
+
+const familyFacet = defineFacet((host, self) => {
+	thingServer(host, Family, {
+		implement: () => ({}),
+		making: async () => {
+			SEEN.push("kind.making");
+			if (THROW.kind) throw new Error("the kind could not prepare");
+			return { view: "test.family.kind-view" };
+		},
+		deleted: async () => void SEEN.push("kind.deleted"),
+	});
+	familyMembers(self, Family.familyMembers.server, [
+		Member.server({
+			making: async () => {
+				SEEN.push("member.making");
+				if (THROW.member) throw new Error("the member could not prepare");
+				return { view: "test.family.member-view" };
+			},
+			deleted: async () => void SEEN.push("member.deleted"),
+		}),
+	]);
+});
+
+describe("a refused make undoes only the parts whose `making` started", () => {
+	let f: World;
+	let s: Reference<typeof ThingsStore>;
+	let root: string;
+	beforeEach(async () => {
+		f = await world(context, [{ name: "test-family", facet: familyFacet }]);
+		s = await f.host.get(ThingsStore, {}, context);
+		root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		SEEN.length = 0;
+		THROW.kind = false;
+		THROW.member = false;
+	});
+	afterEach(() => f.close(context));
+	const makeOne = (workspace: string) =>
+		s.make({ kind: Family.name, familyMember: Member.name, workspace, name: "f", input: {}, by: BY }, context);
+	const settled = () =>
+		eventually(
+			() => f.rows("pending").length,
+			(count) => count === 0,
+		);
+
+	it("a throw in the first `making` (the kind's): only the kind's `deleted` runs", async () => {
+		THROW.kind = true;
+		await assert.rejects(makeOne(root), /the kind could not prepare/);
+		await settled();
+		assert.deepEqual(SEEN, ["kind.making", "kind.deleted"]);
+	});
+
+	it("a throw in the second `making` (the member's): both `deleted`, the member's first", async () => {
+		THROW.member = true;
+		await assert.rejects(makeOne(root), /the member could not prepare/);
+		await settled();
+		assert.deepEqual(SEEN, ["kind.making", "member.making", "member.deleted", "kind.deleted"]);
+	});
+
+	it("a commit refused after both `making`s: both `deleted`, the member's first", async () => {
+		await assert.rejects(makeOne("nowhere"), /no workspace/);
+		await settled();
+		assert.deepEqual(SEEN, ["kind.making", "member.making", "member.deleted", "kind.deleted"]);
+	});
+
+	it("`making`'s answered view is the thing's Opens with, the member's over the kind's (target §4)", async () => {
+		const thing = await makeOne(root);
+		assert.equal((await s.things.one.page({ thing }, 1, context)).items[0]?.view, "test.family.member-view");
+	});
+});
+
+describe("a workspace family member's `making`", () => {
+	it("gets the new workspace as `workspace` and its parent as `parent` (target §8)", async (t) => {
+		const made: WorkspaceMaking<unknown>[] = [];
+		const Proj = WorkspaceKind.familyMember("test.proj", {
+			version: 1,
+			leaf: false,
+			makers: "people",
+			input: obj({}),
+		});
+		const facet = defineFacet((_host, self) =>
+			familyMembers(self, WorkspaceKind.familyMembers.server, [
+				Proj.server({ making: async (one) => void made.push(one) }),
+			]),
+		);
+		const at = await world(context, [{ name: "test-proj", facet }]);
+		t.after(() => at.close(context));
+		const things = await at.host.get(ThingsStore, {}, context);
+		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const id = await things.make(
+			{ kind: WorkspaceKind.name, familyMember: Proj.name, workspace: root, name: "P", input: {}, by: BY },
+			context,
+		);
+		assert.deepEqual(
+			made.map(({ thing, workspace, parent }) => [thing, workspace, parent]),
+			[[id, id, root]],
+		);
 	});
 });

@@ -1,9 +1,10 @@
 // The make path (target §4, §8; main's create path renamed): what `makeThing` and a kind's one thing go through. The
 // input is checked against the registered kind's (or family member's) `input`, a trust boundary; a new id; `making`
-// runs, the family's then the family member's (a throw makes nothing); then one commit writes the thing (a workspace:
-// its line), its link, the default grants but those `without` names, and the maker's rows (decision 90). When the
-// commit is refused after `making` started, the `deleted` of each part whose `making` started runs through the
-// lifecycle's pending row, the family member's first. `made`, pending makes and the rechecks after `making` are
+// runs, the family's then the family member's (a throw makes nothing; a workspace family member's gets the new
+// workspace and its parent; an answer's `view` becomes the thing's Opens with); then one commit writes the thing (a
+// workspace: its line), its link, the default grants but those `without` names, and the maker's rows (decision 90).
+// When a `making` throws or the commit is refused, the `deleted` of each part whose `making` started (the one that
+// threw included) runs through the lifecycle's pending row, in the reverse order. `made`, pending makes and the rechecks after `making` are
 // ERNDL-1246's (D163 Q2).
 
 import { type Ctx, invalid, type P4Principal, type Schema, type TableItem, type Tx } from "@earendil-works/p4/v1";
@@ -13,7 +14,7 @@ import type { Source } from "./contract.ts";
 import type { FamilyMembersTable } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-import type { PendingRow } from "./lifecycle.ts";
+import type { HookPart, PendingRow } from "./lifecycle.ts";
 import { WORKSPACE_KIND } from "./rules.ts";
 import type { Changes } from "./tables.ts";
 import type { Made, TreeWrites } from "./tree.ts";
@@ -65,20 +66,33 @@ export async function make(
 	const failed = checkValue(member.data.input, request.input);
 	if (failed !== undefined) throw invalid("args", `things: input of ${member.name}: ${failed}`);
 	const thing = crypto.randomUUID();
-	const making = {
-		thing,
-		workspace: request.workspace,
-		input: request.input,
-		by: request.by,
-		familyMember: member.name,
-	};
-	const parts = [store.hooks().get(request.kind)?.value, member.hooks].filter((part) => part?.making !== undefined);
-	const pending: PendingRow = { thing, kind: request.kind, familyMember: member.name };
-	let started = false;
+	// A workspace family member is made under its parent: its `making` gets the new workspace and the parent (target §8).
+	const making =
+		request.kind === WORKSPACE_KIND
+			? {
+					thing,
+					workspace: thing,
+					parent: request.workspace,
+					input: request.input,
+					by: request.by,
+					familyMember: member.name,
+				}
+			: { thing, workspace: request.workspace, input: request.input, by: request.by, familyMember: member.name };
+	const parts: readonly { readonly part: HookPart; readonly hooks: ServerHooks<unknown> | undefined }[] = [
+		{ part: "kind", hooks: store.hooks().get(request.kind)?.value },
+		{ part: "member", hooks: member.hooks },
+	];
+	// The parts whose `making` started, the one that threw included: only theirs prepared anything to clear.
+	const started: HookPart[] = [];
+	const undo = () => store.undo({ thing, kind: request.kind, familyMember: member.name, parts: started }, ctx);
 	try {
-		for (const part of parts) {
-			started = true;
-			await part!.making!(making, ctx);
+		let view = "";
+		for (const { part, hooks } of parts) {
+			if (hooks?.making === undefined) continue;
+			started.push(part);
+			// The family member's answer comes last: its view wins over the family's.
+			const answer = await hooks.making(making, ctx);
+			if (answer?.view !== undefined) view = answer.view;
 		}
 		const made: Made = {
 			...request,
@@ -86,14 +100,14 @@ export async function make(
 			familyMember: member.name,
 			version: member.data.version,
 			without: request.without,
+			view,
 		};
 		const stands = await store.write((tx, changes) => commit(tx, changes, made, member.data), ctx);
 		// Another one thing won meanwhile: what `making` prepared for this id is cleared.
-		if (stands !== thing && started) await store.undo(pending, ctx);
+		if (stands !== thing && started.length > 0) await undo();
 		return stands;
 	} catch (error) {
-		// Only a `making` that started prepared anything to clear.
-		if (started) await store.undo(pending, ctx);
+		if (started.length > 0) await undo();
 		throw error;
 	}
 }

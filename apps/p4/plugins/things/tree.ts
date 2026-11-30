@@ -16,6 +16,7 @@ import {
 	type Changes,
 	Grants,
 	Links,
+	type Retired,
 	Switches,
 	Things,
 	WorkspaceMembers,
@@ -42,6 +43,8 @@ export type Made = {
 	readonly workspace: string;
 	readonly by: Source;
 	readonly without: Without | undefined;
+	/** Its own default view, from `making`'s answer (`""`: none). */
+	readonly view: string;
 };
 
 /** The workspace ticks an agent maker gets (target §8): never Manage people or Manage ticks, which need an explicit grant. */
@@ -127,7 +130,7 @@ export class TreeWrites {
 			});
 		}
 		const workspace = made.thing;
-		this.#putWorkspace(tx, { ...made, workspace, view: "" }, above, {
+		this.#putWorkspace(tx, { ...made, workspace }, above, {
 			showsThings: data.showsThings ?? true,
 			showsPeople: data.showsPeople ?? true,
 		});
@@ -273,7 +276,7 @@ export class TreeWrites {
 		touched.retiring.things.add(thing);
 		await this.#cleanup.deleteEverythingFrom(tx, touched, sourceKey({ kind: "thing", thing }));
 		tx.delete(t.things, { thing });
-		const retired = { thing, kind: row.kind, familyMember: row.familyMember };
+		const retired: Retired = { thing, kind: row.kind, familyMember: row.familyMember, parts: ["kind", "member"] };
 		tx.put(t.pending, retired);
 		touched.retired.push(retired);
 		return null;
@@ -382,7 +385,8 @@ export class TreeWrites {
 			version,
 			name,
 			by,
-		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "name" | "by">,
+			view,
+		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "name" | "by" | "view">,
 		links: number,
 	): void {
 		tx.put(this.#t.things, {
@@ -392,7 +396,7 @@ export class TreeWrites {
 			version,
 			config: {},
 			name,
-			view: "",
+			view,
 			madeBy: by,
 			madeByKey: sourceKey(by),
 			madeAt: Date.now(),

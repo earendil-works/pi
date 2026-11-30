@@ -45,7 +45,7 @@ describe("waiting for the store to serve", () => {
 		});
 		const { ctx, cancel } = routine();
 		const resuming = lifecycle.resume(ctx);
-		const undoing = lifecycle.undo({ thing: "t", kind: "k", familyMember: "k" }, ctx);
+		const undoing = lifecycle.undo({ thing: "t", kind: "k", familyMember: "k", parts: ["kind"] }, ctx);
 		cancel();
 		await within(Promise.all([resuming, undoing]), 1000);
 	});

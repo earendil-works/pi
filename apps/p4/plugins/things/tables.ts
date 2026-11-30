@@ -6,7 +6,7 @@
 import { arr, bool, defineColumns, defineTable, int, json, str, type TableOf, unknown } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { Item, Party, Source as SourceSchema } from "./contract.ts";
-import type { Pending } from "./lifecycle.ts";
+import type { Pending, PendingRow } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
 import type { Gone, Removing } from "./removal.ts";
 
@@ -139,8 +139,8 @@ export type Retiring = {
 	readonly workspaces: Set<string>;
 };
 
-/** A thing removed: its kind and family member (whose `deleted` hooks run after the commit). */
-export type Retired = { readonly thing: string; readonly kind: string; readonly familyMember: string };
+/** A thing removed: its kind and family member, and the parts whose `deleted` hooks run after the commit (both). */
+export type Retired = PendingRow;
 
 /** The store's tables, as its factory declared them. */
 export type Tables = PeopleTables & {
