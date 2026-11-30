@@ -21,6 +21,7 @@ import {
 import { runPlan } from "../core/orchestrator/scheduler.ts";
 import { createRepositoryVerifier } from "../core/orchestrator/session-verifier.ts";
 import { createSessionWorker } from "../core/orchestrator/session-worker.ts";
+import { openPlanState } from "../core/orchestrator/state.ts";
 import { type OrchestratorSnapshot, OrchestratorStore } from "../core/orchestrator/store.ts";
 import { type OrchestrateCommand, parseOrchestrateArgs } from "./orchestrate-args.ts";
 
@@ -91,13 +92,16 @@ async function runCommand(command: Extract<OrchestrateCommand, { kind: "run" }>)
 	const stateDir = command.stateDir ?? defaultStateDir(repoRoot);
 	const planPath = command.planPath ?? join(stateDir, "plan.json");
 	const plan = await loadPlanFile(planPath, repoRoot);
-	const store = OrchestratorStore.open(join(stateDir, "state.jsonl"));
+	const store = openPlanState(stateDir, plan);
+	if (store.archivedPath !== undefined) {
+		console.error(`Archived previous orchestration state to ${store.archivedPath}`);
+	}
 	const artifacts = ArtifactStore.open(join(stateDir, "artifacts"));
 	const worktreesDir = join(stateDir, "worktrees");
 
 	await runPlan({
 		plan,
-		store,
+		store: store.store,
 		worker: createSessionWorker({
 			repoRoot,
 			worktreesDir,
@@ -116,7 +120,7 @@ async function runCommand(command: Extract<OrchestrateCommand, { kind: "run" }>)
 		retryFailed: command.retryFailed,
 	});
 
-	const snapshot = store.snapshot();
+	const snapshot = store.store.snapshot();
 	console.log(formatStatus(snapshot));
 	if (Object.values(snapshot.tasks).some((status) => status.kind === "failed")) {
 		process.exitCode = 1;

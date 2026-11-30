@@ -134,7 +134,15 @@ export function reconcileInterrupted(store: OrchestratorStore): TaskId[] {
 
 /** Append the plan and initial task statuses when the store does not have them yet. */
 export function ensurePlan(store: OrchestratorStore, plan: Plan): void {
-	if (store.snapshot().plans[plan.id] === undefined) {
+	const snapshot = store.snapshot();
+	const storedPlan = snapshot.plans[plan.id];
+	if (storedPlan !== undefined && JSON.stringify(storedPlan) !== JSON.stringify(plan)) {
+		throw new Error(`state contains plan ${plan.id} with different tasks; open a new state directory for this plan`);
+	}
+	if (storedPlan === undefined && Object.keys(snapshot.plans).length > 0) {
+		throw new Error("state contains a different plan; open a new state directory for this plan");
+	}
+	if (storedPlan === undefined) {
 		mustAppend(store, { kind: "plan", plan });
 	}
 	const statuses = initialStatuses(plan);

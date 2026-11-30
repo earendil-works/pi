@@ -194,6 +194,17 @@
 - 验证：`npm run check` 通过（EXIT=0）
 - 已知限制：依赖安装目前只覆盖 npm；其他包管理器需要对应的安装命令
 
+## 2026-11-30 — fix(coding-agent): start a new state file when the plan changes
+
+- 分支：`feat/orchestrator-state`
+- 问题：同一状态目录里换计划后，旧 plan id 已存在，新任务 id 在 store 里未知，报 `unknown task scaffold`
+- 修改：
+  - 新增 `openPlanState`：计划内容不同（同 id 不同任务，或不同 id）时，把旧 `state.jsonl` 重命名为 `state-<时间戳>.jsonl`，新计划从空状态开始
+  - CLI 和 `/orchestrate` 都使用它，并提示归档路径
+  - `ensurePlan` 在直接遇到计划不匹配时给出明确错误，而不是 `unknown task`
+- 测试：新增 3 个归档用例，总计 104 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

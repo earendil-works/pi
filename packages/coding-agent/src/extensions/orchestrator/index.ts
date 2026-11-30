@@ -18,7 +18,8 @@ import {
 import { runPlan } from "../../core/orchestrator/scheduler.ts";
 import { createRepositoryVerifier } from "../../core/orchestrator/session-verifier.ts";
 import { createSessionWorker } from "../../core/orchestrator/session-worker.ts";
-import { type OrchestratorSnapshot, OrchestratorStore } from "../../core/orchestrator/store.ts";
+import { openPlanState } from "../../core/orchestrator/state.ts";
+import type { OrchestratorSnapshot } from "../../core/orchestrator/store.ts";
 
 function summarize(snapshot: OrchestratorSnapshot): {
 	done: number;
@@ -119,7 +120,10 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 		return;
 	}
 
-	const store = OrchestratorStore.open(join(stateDir, "state.jsonl"));
+	const planState = openPlanState(stateDir, plan);
+	if (planState.archivedPath !== undefined) {
+		ctx.ui.notify(`Previous plan state archived to ${planState.archivedPath}`, "info");
+	}
 	const artifacts = ArtifactStore.open(join(stateDir, "artifacts"));
 	const worktreesDir = join(stateDir, "worktrees");
 
@@ -136,7 +140,7 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 	try {
 		await runPlan({
 			plan,
-			store,
+			store: planState.store,
 			worker: createSessionWorker({
 				repoRoot,
 				worktreesDir,
@@ -176,7 +180,7 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 		clearInterval(taskTimer);
 	}
 
-	const result = summarize(store.snapshot());
+	const result = summarize(planState.store.snapshot());
 	const branchText = result.branches.length > 0 ? ` Branches: ${result.branches.join(", ")}.` : "";
 	const failureText = result.failures
 		.slice(0, 3)
