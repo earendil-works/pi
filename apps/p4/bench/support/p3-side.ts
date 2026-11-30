@@ -1,7 +1,8 @@
 // The p3 side of the runner and apply benches (`--app p3`, which `bench:compare --against p3` passes): everything of p3
-// they use, in one file that goes when p3 does. p3's command; the bench's plugin with its imports of p4's API rewritten to p3's; workers started by the owner's
-// client holding each worker's object on a session made first through p3's sessions plugin (p3's route admits nobody,
-// the server neither, to a worker without a session); and p3's apply answer, whose hosts are untagged on main.
+// they use, in one file that goes when p3 does. p3's command; the bench's plugin with its imports of p4's API rewritten
+// to p3's; workers started by the owner's client holding each worker's object on a session made first through p3's
+// sessions plugin (p3's route admits nobody, the server neither, to a worker without a session); and p3's apply answer,
+// whose hosts are untagged on main.
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";

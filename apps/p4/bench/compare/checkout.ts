@@ -1,5 +1,5 @@
 // The checkouts `bench:compare` runs (ERNDL-1288): the base ref in a scratch worktree beside the comparing checkout
-// (`<checkout>-bench-base`, visible and removed with the checkout's own worktree, D257), moved to the ref's commit;
+// (`<checkout>-bench-base`, visible and removed with the checkout's own worktree), moved to the ref's commit;
 // what a bench run needs built in a checkout (the packages' `dist`: p4 runs from source, but pi-ai has no source
 // exports), built only when what the build reads changed; and the lock that lets one compare at a time use a
 // checkout's scratch worktree and build its head.

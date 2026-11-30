@@ -1,6 +1,6 @@
-// `npm run bench:compare` (ERNDL-1288): p4's benches run A/B, a base against this checkout, alternating in the same
-// run on the same machine (`performance.md`, "How to measure"), and judged metric by metric through the rounds' pairs
-// (`verdict.ts`, D36).
+// `npm run bench:compare` (ERNDL-1288): p4's benches run A/B, a base against this checkout, alternating in the same run
+// on the same machine (`performance.md`, "How to measure"), and judged metric by metric through the rounds' pairs
+// (`verdict.ts`).
 //
 //   npm run bench:compare -- [--base <ref or directory> | --against p3] [--head <directory>] [--quick] [--prepare]
 //                            [bench ...]
@@ -12,16 +12,16 @@
 // - `--head`: an `apps/p4` directory, run as it is; default this checkout, built first when its packages changed.
 // - `--quick`: 4 rounds instead of 5, and each bench's quick counts (`P4_BENCH_QUICK=1`): for iterations.
 // - `--prepare`: builds what the compare needs (the base's scratch, this checkout) and exits; on slayer it runs under
-//   `heavy.sh test`, the compare under `heavy.sh bench`, so no build runs on the bench CPUs (D257). The compare
-//   prepares as well when something is not built, so it works on any machine.
+//   `heavy.sh test`, the compare under `heavy.sh bench`, so no build runs on the bench CPUs. The compare prepares as
+//   well when something is not built, so it works on any machine.
 // - benches: names of `bench/<name>.ts`; default every bench of the head (`bench/` holds benches only: their helpers
 //   are in `bench/support/`, the compare in `bench/compare/`).
 // Every round runs each bench once on each side, the side going first alternating from round to round; each run is a
-// process of its own writing its metrics as JSON (`support/result.ts`). The planned rounds flag; reruns decide: a
-// bench with a metric past its threshold the worse way runs up to `RERUN_ROUNDS` more rounds, whether its rounds
-// disagreed (inconclusive) or agreed (regressed: confirmed over all its rounds, D283). Prints the machine, the CPUs it may use, the
-// load over the runs, where every run's JSON is kept, one table of every metric and the runtime; exits 1 when a
-// metric regressed or passed its budget or a run failed, 2 when a metric stayed undecided or nothing was compared
+// process of its own writing its metrics as JSON (`support/result.ts`). The planned rounds flag; reruns decide: a bench
+// with a metric past its threshold the worse way runs up to `RERUN_ROUNDS` more rounds, whether its rounds disagreed
+// (inconclusive) or agreed (regressed: confirmed over all its rounds). Prints the machine, the CPUs it may use, the
+// load over the runs, where every run's JSON is kept, one table of every metric and the runtime; exits 1 when a metric
+// regressed or passed its budget or a run failed, 2 when a metric stayed undecided or nothing was compared
 // (`report.ts`), else 0. One compare at a time per checkout (`lockCompare`).
 
 import { rmSync } from "node:fs";

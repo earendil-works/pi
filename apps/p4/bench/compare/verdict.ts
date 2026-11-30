@@ -1,4 +1,4 @@
-// The verdicts of `bench:compare` (ERNDL-1288, D36): a bench's rounds, each a run of the base and a run of the head
+// The verdicts of `bench:compare` (ERNDL-1288): a bench's rounds, each a run of the base and a run of the head
 // side by side in time, compared metric by metric through the pairs. Per round the change of a metric is the head's
 // median against the base's (a ratio for a relative threshold, a difference for an absolute one), so a load that hits
 // both runs of a round cancels out. A metric regressed when the median of its paired changes reaches its threshold the

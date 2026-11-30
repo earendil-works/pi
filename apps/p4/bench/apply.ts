@@ -1,21 +1,20 @@
-// The apply's numbers once it compares the bases (ERNDL-1295, D129), on a copy of the app (`test/copied.ts`) launched as
-// its owner starts it, p4 or p3 (`--app p3`, the A/B's other side, whose apply compares nothing):
+// The apply's numbers once it compares the bases (ERNDL-1295), on a copy of the app (`test/copied.ts`) launched as its
+// owner starts it, p4 or p3 (`--app p3`, the A/B's other side, whose apply compares nothing):
 // - the first apply after a start: it records the bases (the page's build, the server's and the workers' scans in the
 //   base child; p3 builds the page); the first launch's apart (cold), then warm launches;
 // - an apply after a base edit (the copy's `src/api/v1/worker.ts`, a workers' and the server's base file): checked, on
 //   p4, that it answers exactly that file as restart needed and compared every base; 20 rounds;
 // - an apply with nothing changed, the edit still named: 20 rounds;
-// - `--soak` (p4 only): the server's heap after garbage collection (no-op telemetry, D117; bytecode never flushed, so
-//   no flush shrinks a reading) after 1 to 1,000 applies, each after another base edit, read by the bench plugin's
-//   `bench.heap`, with the growth per apply since the reading before, so what the records and the sweeps keep per
-//   apply shows, and a plateau tells apart from a leak.
+// - `--soak` (p4 only): the server's heap after garbage collection (no-op telemetry, as the in-memory recorder would
+//   grow the heap by design; bytecode never flushed, so no flush shrinks a reading) after 1 to 1,000 applies, each
+//   after another base edit, read by the bench plugin's `bench.heap`, with the growth per apply since the reading
+//   before, so what the records and the sweeps keep per apply shows, and a plateau tells apart from a leak.
 // Every number is a metric of the result format (`support/result.ts`), named alike for p4 and p3 so `bench:compare
 // --against p3` pairs them; quick runs (`P4_BENCH_QUICK=1`) take 10 launches and 10 applies of each kind. The soak's
 // readings are metrics too (each reading, each growth per apply), for a person comparing soaks; `bench:compare` does
-// not pass `--soak`.
-// Every answer is checked: no step stopped, every host reloaded with no plugin failed. Run from apps/p4 with Node 26:
-// node --conditions=source --disable-warning=ExperimentalWarning bench/apply.ts [--app p3] [--soak]. Every launched
-// server is stopped however the bench ends (`support/launched.ts`).
+// not pass `--soak`. Every answer is checked: no step stopped, every host reloaded with no plugin failed. Run from
+// apps/p4 with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/apply.ts [--app p3]
+// [--soak]. Every launched server is stopped however the bench ends (`support/launched.ts`).
 
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

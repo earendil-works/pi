@@ -1,4 +1,4 @@
-// The compare's verdicts (`bench/compare/verdict.ts`, D36), on rounds written by hand: a regression is judged through
+// The compare's verdicts (`bench/compare/verdict.ts`), on rounds written by hand: a regression is judged through
 // the rounds' pairs, so an outlier round does not hide it and a shift common to both sides cancels; 4 of 4 and 4 of 5
 // rounds worse regress, 3 of 5 is inconclusive, 8 of 10 after reruns regress; the threshold reached counts (+10 %
 // exactly, an absolute amount exactly), a zero change never; higher-is-better metrics are judged the other way;

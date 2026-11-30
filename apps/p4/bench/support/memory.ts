@@ -1,6 +1,7 @@
 // The benches' memory readings (`performance.md`, "How to measure"), every one in bytes: a process's USS from `/proc`,
-// read once it settled (a session worker's; a server's once V8's heap reducer had its time), and the bytes the JavaScript heap allocates per call of a
-// function. And the session worker's budget and the server's threshold, in MiB as memory metrics record them.
+// read once it settled (a session worker's; a server's once V8's heap reducer had its time), and the bytes the
+// JavaScript heap allocates per call of a function. And the session worker's budget and the server's threshold, in MiB
+// as memory metrics record them.
 
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
