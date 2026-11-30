@@ -1,0 +1,47 @@
+/**
+ * Production verifier runner: checks out the reported commit in a detached
+ * worktree, runs the acceptance checks there, and removes the worktree.
+ */
+
+import type { ArtifactStore } from "./artifacts.ts";
+import type { VerifierRunner } from "./scheduler.ts";
+import type { CommitSha } from "./types.ts";
+import { verifyAttempt } from "./verifier.ts";
+import { createVerifierWorktree, removeWorktree } from "./worktree.ts";
+
+export interface RepositoryVerifierOptions {
+	repoRoot: string;
+	worktreesDir: string;
+	baseCommit: CommitSha;
+	artifacts: ArtifactStore;
+	/** Keep verifier worktrees for inspection. Default false. */
+	keepWorktrees?: boolean;
+}
+
+/** Create the production verifier runner. */
+export function createRepositoryVerifier(options: RepositoryVerifierOptions): VerifierRunner {
+	return {
+		async verify({ task, attemptId, commit }) {
+			const worktree = await createVerifierWorktree({
+				repoRoot: options.repoRoot,
+				worktreesDir: options.worktreesDir,
+				attemptId,
+				commit,
+			});
+			try {
+				return await verifyAttempt({
+					repoRoot: options.repoRoot,
+					checkoutDir: worktree.path,
+					baseCommit: options.baseCommit,
+					commit,
+					task,
+					artifacts: options.artifacts,
+				});
+			} finally {
+				if (!options.keepWorktrees) {
+					await removeWorktree(options.repoRoot, worktree.path).catch(() => {});
+				}
+			}
+		},
+	};
+}

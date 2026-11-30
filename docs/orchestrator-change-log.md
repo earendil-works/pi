@@ -45,3 +45,22 @@
   - worker/verifier 是注入接口，真实 `AgentSession` 接入在 M3
   - 没有 planner，也没有 CLI/扩展命令
   - `needs-person` 还没有回答恢复的入口
+
+## 2026-11-30 — feat(coding-agent): wire orchestrate command with real worker sessions
+
+- 分支：`feat/orchestrator-state`
+- 范围：M3 接入 coding-agent
+- 新增：
+  - `plan-file.ts`：计划 JSON 的信任边界校验；`HEAD` 解析为 commit sha；复用 DAG 校验
+  - `session-worker.ts`：每个 attempt 建 worktree、起真实 `AgentSession`、限制工具集、挂 `submit_report`
+  - `session-verifier.ts`：detached worktree 上调用 verifier，结束后清理
+  - `cli/orchestrate-args.ts`：无依赖的参数解析，便于单测
+  - `cli/orchestrate.ts`：`pi orchestrate plan|validate|run|status`
+- 修改：`main.ts` 接入 orchestrate 子命令
+- 测试：新增 plan-file 7 个、orchestrate-args 8 个；总计 72 个通过
+- 验证：`npm run check` 通过（EXIT=0）；源码方式跑通 `orchestrate validate` 和 `orchestrate status`
+- 已知限制：
+  - 契约测试仍未实现
+  - planner 的拆解质量取决于模型；失败时只报错，不会自动重试
+  - `needs-person` 仍没有回答后恢复的入口
+  - 真实 worker 路径没有自动化测试（需要模型），只测了装配相关部分
