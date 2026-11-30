@@ -569,13 +569,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/notes/test/server.test.ts"],
 	},
 	{
-		rule: "notes' authors query keeps its arguments while the authors are the same",
-		file: "plugins/notes/server.ts",
-		find: "if (persons.length !== authors.persons.length || persons.some((person, i) => person !== authors.persons[i])) {",
-		replace: "if (true) {",
-		tests: ["plugins/notes/test/server.test.ts"],
-	},
-	{
 		rule: "a group's members are the rows as the query maps them: an unchanged member keeps its object",
 		file: "plugins/things/group-object.ts",
 		find: "members: members.value,",

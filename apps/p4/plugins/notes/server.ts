@@ -82,7 +82,7 @@ function orderOf(
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
  * followed only while the caller watches `list`. A new order starts the list again at its first page. A change costs
  * what it changed: a note is named once per note object (the list keeps an unchanged note's), all of them again only
- * when the names read change, and the authors' query keeps its arguments while the authors are the same.
+ * when the names read change.
  */
 function notesList(
 	self: Self<P4Principal>,
@@ -92,14 +92,8 @@ function notesList(
 ): NotesList {
 	const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));
 	const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
-	let authors: { persons: string[] } = { persons: [] };
-	const ids = self.derive([list.value], ([{ rows }]) => {
-		const persons = personsOf(rows).slice(0, AUTHORS);
-		if (persons.length !== authors.persons.length || persons.some((person, i) => person !== authors.persons[i])) {
-			authors = { persons };
-		}
-		return authors;
-	});
+	// The same authors are an equal value: the names query keeps its arguments.
+	const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
 	const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
 	// The names read last and the mapper naming notes by them (a join: mapped again when the names change).
 	let naming: { readonly names: readonly PersonName[]; readonly map: (notes: readonly StoredNote[]) => Note[] } = {

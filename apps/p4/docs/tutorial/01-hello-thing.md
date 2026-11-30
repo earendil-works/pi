@@ -445,16 +445,11 @@ type NotesList = { value: Watchable<{ rows: Note[]; moreAfter: boolean }>; more:
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
  * followed only while the caller watches `list`. A change costs what it changed: a note is named once per note object,
- * all of them again only when the names read change, and the authors' query keeps its arguments while they are the same.
+ * all of them again only when the names read change.
  */
 function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
   const list = self.list("notes", [[store.notes.of, { notebook }]], { first: PAGE });
-  let authors = { persons: [] as string[] };
-  const ids = self.derive([list.value], ([{ rows }]) => {
-    const persons = personsOf(rows).slice(0, AUTHORS);
-    if (persons.join() !== authors.persons.join()) authors = { persons };
-    return authors;
-  });
+  const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
   const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
   let naming = { names: [] as readonly PersonName[], map: namedBy([]) };
   const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => {
