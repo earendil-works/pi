@@ -269,6 +269,17 @@ describe.each(Object.keys(BACKENDS) as (keyof typeof BACKENDS)[])("durable code 
 		await harness.close(context);
 	});
 
+	it("points a script that reads a missing tool at the discovery globals", async () => {
+		const chat = codemodeChat();
+		chat.setup.faux.setResponses([script("return await tools.ech({});"), DONE]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const { text } = await resultText(chat.setup, root);
+		expect(text).toContain("tools.ech does not exist.");
+		expect(text).toContain("searchTools(query) finds tools by topic.");
+		await harness.close(context);
+	});
+
 	it("resumes a script after a restart without running its finished calls again", async () => {
 		const chat = codemodeChat();
 		const { harness, result } = await restart(

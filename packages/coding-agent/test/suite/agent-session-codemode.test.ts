@@ -532,6 +532,22 @@ describe("AgentSession codemode tool", () => {
 		expect(text).toContain("Tool calls made before the failure (they are not undone): echo (ok)");
 		expect((result.details as unknown as CodemodeToolDetails).calls.map((call) => call.name)).toEqual(["echo"]);
 	});
+
+	it("points a script that reads a missing tool at the discovery globals", async () => {
+		const harness = await setup();
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: "return await tools.ech({});" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+
+		await harness.session.prompt("go");
+
+		const text = resultText(codemodeResult(harness));
+		expect(text).toContain("tools.ech does not exist.");
+		expect(text).toContain("searchTools(query) finds tools by topic.");
+	});
 });
 
 describe("codemode options and store", () => {
