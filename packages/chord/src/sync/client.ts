@@ -544,7 +544,8 @@ export type FlushSchedulerOptions = {
 /**
  * Decides when to flush: some time after a commit, sooner after an urgent one, one flush at a time. Commits that arrive
  * during a flush keep their urgency and schedule the next one when it ends. A failed flush is retried with backoff
- * until one succeeds, so the last commits of a turn do not wait for the next commit.
+ * until one succeeds, so the last commits of a turn do not wait for the next commit; until then no commit schedules a
+ * flush before the retry.
  */
 export class FlushScheduler {
 	readonly #options: FlushSchedulerOptions;
@@ -554,6 +555,8 @@ export class FlushScheduler {
 	/** When the commits that arrived during a flush want the next one. */
 	#pendingDue: number | undefined;
 	#failures = 0;
+	/** After a failed flush, the retry's time: no flush is armed before it. Once the retry ran it lies in the past. */
+	#notBefore: number | undefined;
 	#closed = false;
 
 	constructor(options: FlushSchedulerOptions) {
@@ -581,7 +584,9 @@ export class FlushScheduler {
 		await this.#options.flush();
 	}
 
-	#arm(due: number): void {
+	#arm(wanted: number): void {
+		// A commit during a backoff waits for the retry: else a busy session retried a down remote every urgent delay.
+		const due = Math.max(wanted, this.#notBefore ?? wanted);
 		if (this.#due !== undefined && this.#due <= due) return;
 		this.#disarm?.();
 		this.#due = due;
@@ -601,6 +606,7 @@ export class FlushScheduler {
 				const delay = (this.#options.retryMs ?? 1000) * 2 ** this.#failures;
 				this.#failures++;
 				retry = this.#options.now() + Math.min(delay, this.#options.maxRetryMs ?? 60_000);
+				this.#notBefore = retry;
 			} finally {
 				this.#running = undefined;
 			}

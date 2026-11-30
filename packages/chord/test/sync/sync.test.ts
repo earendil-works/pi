@@ -1204,4 +1204,32 @@ describe("FlushScheduler", () => {
 		await time.advance(60_000);
 		expect(attempts).toHaveLength(3);
 	});
+
+	it("keeps backing off while commits keep coming, until a flush succeeds", async () => {
+		const time = clock();
+		const attempts: number[] = [];
+		let online = false;
+		const scheduler = new FlushScheduler({
+			...time,
+			flush: async () => {
+				attempts.push(time.now());
+				if (!online) throw new Error("offline");
+			},
+			onError: () => {},
+		});
+		// Reviewer's reproduction (Fable, 2026-11-27): an urgent commit every 100 ms made 300 attempts in a minute.
+		for (let at = 0; at < 60_000; at += 100) {
+			scheduler.notify(true);
+			await time.advance(100);
+		}
+		// The first after 200 ms, then 1, 2, 4, 8 and 16 seconds after each failure (32 more would pass the minute).
+		expect(attempts).toEqual([200, 1200, 3200, 7200, 15_200, 31_200]);
+		online = true;
+		await time.advance(60_000);
+		// The retry succeeded; commits flush at their own delays again.
+		const flushed = attempts.length;
+		scheduler.notify(true);
+		await time.advance(200);
+		expect(attempts).toHaveLength(flushed + 1);
+	});
 });

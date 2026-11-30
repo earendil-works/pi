@@ -81,6 +81,7 @@
 - `FileSystemSyncRemote` writes a session's files one write at a time (the per-session queue `putBatch` had now takes `putMeta`, `putSnapshot`, `foldBatches` and `deleteSnapshots` too): two `putMeta` of one session at once appended into one temporary file, so one call failed and `meta.json` held both descriptions glued together, which `getMeta` and `sessions()` could no longer read.
 - `pullSession` refuses a body that does not end at its slot's end (`LogFormatError`): a commit past it is refused before it is applied, a batch that stops before it and a store archive that ends elsewhere fail. A slot advertised as 0→1 holding two commits restored to 2, history the remote's slots did not have.
 - `uploadSession` answers `behind` also when a copy lost uploaded commits and then committed again past its bookmark: it compared heads only, so the new commits went up on top of the remote's history at the bookmark, which the copy no longer had. `SyncState` keeps `syncedHash`, the SHA-256 of the commit at `syncedHead` as uploaded, and an upload whose outbox holds that sequence again compares the two.
+- `FlushScheduler` keeps backing off while commits keep coming: a commit during a backoff armed its own, earlier flush, so a busy session retried a down remote at every urgent delay (300 attempts a minute) instead of after 1, 2, 4 … 60 seconds. No flush is armed before the retry until one succeeds.
 
 ## [1.7.0] - 2026-11-27
 
