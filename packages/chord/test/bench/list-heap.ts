@@ -87,10 +87,11 @@ let frames = 0;
 const open = async (from: number, count: number) => {
 	for (let i = from; i < from + count; i++) {
 		const screen = await host.get(Subagents, { view: `v${i}` }, context);
-		while (screen.list.value.rows.length < loaded) await screen.more(context);
+		// Watched first: a list nobody follows has no value (ERNDL-1242), and reads only while followed.
 		(await screen.list.watch(context)).start(async () => {
 			frames++;
 		});
+		while (screen.list.value.rows.length < loaded) await screen.more(context);
 		kept.push(screen);
 	}
 };

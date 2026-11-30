@@ -2037,3 +2037,47 @@ build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source la
   files), once per start, after the bases are built, off every request's path (`app.baseWatched`). A scans four more
   files (`node-base.ts`, `base-process.ts`, `fingerprints.ts` and `content-reads.ts`, Chord's own, now in the start
   script's graph).
+
+## Lists over an ordered source (2026-11-30; ERNDL-1317, D231, D232)
+
+A list over a reference's ordered member keeps a window over rows a provider holds in memory: a change reaches it as
+splices clipped to the window, `more` reads the rows behind the end at its call. Measured against a list over a named
+query on the same rows (the SQL list, design §11 "Lists"), and the SQL list against origin/main after the shared code
+moved (`list-ops.ts`, the generic reader). slayer, Node 24.4.1, source layout, `heavy.sh bench` (bench CPUs 0-7, peak
+1-minute load 3.12 and 2.33); logs `/tmp/rework/ordered/bench.log`, `bench-listheap.log`.
+
+**`test/bench/ordered-list.ts ordered|sql 2000 30`**: 2,000 rows by name, 30 lists (one object each) of a first page of
+50 and two more pages (150 rows loaded), each watched by a listener that takes every frame, on one host (no link: the
+numbers are the list's own work and the frame's delivery to a same-host watch). `ordered`: the rows in an in-memory
+index that tells each change as one splice (its array copy included in the change); `sql`: the same rows in a SQLite
+`:memory:` table read by a named query, each change a write. Medians of 200 rounds after 20; the median of 5 runs
+alternating the modes (min-max over the runs).
+
+| | ordered | SQL list |
+| --- | --- | --- |
+| `more` (one page of 50, the call to its resolution) | 23.8 µs (22.0-25.6) | 86.6 µs (83.5-95.2) |
+| a row put in and taken out in front of every window, per affected screen, frame delivered | 1.5 µs (1.3-1.9) | 6.0 µs (5.9-7.1) |
+| a row put in and taken out behind every window, until the host is idle (all 30 lists) | 7.7 µs (7.1-9.7) | 76.5 µs (74.9-92.6) |
+| frames for a change behind every window | 0 | 0 |
+| heap one more list object adds (150 rows loaded) | 24.8 KiB | 106.8 KiB (105.6-106.8) |
+
+x-lists' estimate for this mechanism (`/tmp/rework/lists-q1/report.md` §4.1: about 0.18 ms per affected screen with the
+frame's encode and link delivery, `more` about 0.1 ms) is met by a wide margin on the list's own work. A change behind
+every window copies no row and sends no frame (the cost guards in `ordered-list.test.ts` and `ordered-window.test.ts`
+count `chord.ordered.rows_copied`: 0 for it, 30 × 51 for a row in front of 30 windows of 50); the time left is the
+index's own array copy and the 30 windows' skip. A list's heap is its window's row array (references to the
+source's rows, which the provider holds once for every list) and its end; the SQL list keeps its window's stored rows,
+their keys, decoded rows and the read's registration.
+
+**`test/bench/list-heap.ts 1000 1|35`** (the SQL list; A = origin/main `7614cdf46`, B = this branch, the same file on
+both sides, fixed here to watch a list before reading it: since ERNDL-1242 a list nobody follows has no value; three
+rounds alternating A and B):
+
+| loaded × lists | a message, A | a message, B | heap per list A / B |
+| --- | --- | --- | --- |
+| 1,000 × 1 | 37 µs (37-37) | 38 µs (37-39) | 1,023.5 / 1,029.3 KiB (990.7-1,029.3) |
+| 1,000 × 35 | 428 µs (424-432) | 426 µs (425-428) | 479.5 / 479.7 KiB |
+
+The SQL list is unchanged: equal times, and 0.2 KiB more per list at 35 lists, where 30 lists are averaged (the
+window's object that tells its splices' rows apart, `StoredKeys`, made once per window). The one-list heap is one
+sample per run with no warm-up list to subtract: B's 990.7 to 1,029.3 KiB against A's 1,023.5 in every run.
