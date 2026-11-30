@@ -301,8 +301,8 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 			const facet = { installed: REMOTE.facet, uninstalled: NO_REMOTE, renewed: { ...REMOTE.facet } }[remote];
 			const devices = [...plugins, DEVICES, { ...REMOTE, facet }, TWIN];
 			const report = await host.reload(devices, context);
+			// The things plugin stays: its store's reference `s` too (a new one per reload would be kept by the bench).
 			if (report.failed.length > 0) throw new Error("the reload failed", { cause: report.failed[0]!.error });
-			s = await host.get(ThingsStore, {}, context);
 		},
 		close: async () => {
 			await host.close(context);
