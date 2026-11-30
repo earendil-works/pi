@@ -60,7 +60,7 @@ import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
 import { type FollowAttach, FollowSource } from "./follow.ts";
 import { type FollowOverAttach, followedOver, followOver } from "./follow-over.ts";
 import type { HostError } from "./host.ts";
-import type { ListOptions } from "./list.ts";
+import type { ListOptions } from "./list-lifecycle.ts";
 import { attemptNodes, checkListRule, followedReads, getsFollowed } from "./member-reads.ts";
 import {
 	attachDerives,

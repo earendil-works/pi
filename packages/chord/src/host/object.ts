@@ -36,7 +36,7 @@ import { Attempt, type PinnedKey, type Self } from "./attempt.ts";
 import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
-import type { ListMemory } from "./list.ts";
+import type { ListMemory } from "./list-lifecycle.ts";
 import { impliedMembers, MemberDemand } from "./member-demand.ts";
 import type { MembersChange, ResolvedQuery, Unserved } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";

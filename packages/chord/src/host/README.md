@@ -442,6 +442,9 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   a list's end by its name across attempts (`ChordObject.listMemory`): the same query, order and arguments open
   through it, other arguments a first page. One source for now. The ops of a splice (rows of a key put back sending
   their own diff) are `list-ops.ts`, shared with lists over an ordered source.
+- Every list's lifecycle (D241; `list-lifecycle.ts`): `ListLifecycle`, the base of both lists, holds a list's name,
+  page size, `more` requests, the end its object keeps, the gap while what it reads stopped serving, and its failure,
+  retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each list keeps its windows and `ask`.
 - Lists over an ordered source (ERNDL-1317, D231, D232; `ordered-source.ts`, `ordered-member.ts`, `ordered-window.ts`,
   `ordered-list.ts`, `sorted-splices.ts`): a local contract's `ordered(Row, { key, order, direction })` member is
   implemented by `self.ordered(attach)`, another runtime's rows in the member's order (its value the whole array, each

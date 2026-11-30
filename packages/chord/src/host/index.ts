@@ -33,7 +33,7 @@ export {
 	type ReloadOptions,
 	type ReloadReport,
 } from "./host.ts";
-export type { ListOptions } from "./list.ts";
+export type { ListOptions } from "./list-lifecycle.ts";
 export type { PartnerRow, QueriesOptions } from "./named-query.ts";
 export type { Native, NativeCloseReason, NativeOptions } from "./native.ts";
 export type { Presence } from "./presence.ts";

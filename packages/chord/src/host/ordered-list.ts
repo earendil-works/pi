@@ -7,7 +7,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { Batch, FramedOwner } from "../state/internal.ts";
-import { type ListKeeping, ListLifecycle, type ListValue } from "./list.ts";
+import { type ListKeeping, ListLifecycle, type ListValue } from "./list-lifecycle.ts";
 import type { OrderedRead } from "./list-requests.ts";
 import type { ReferenceOrdered } from "./ordered-member.ts";
 import type { OrderedSource } from "./ordered-source.ts";
