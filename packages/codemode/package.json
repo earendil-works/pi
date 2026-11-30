@@ -73,7 +73,7 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"@earendil-works/djs": "file:../../vendor/earendil-works-djs-0.3.1.tgz"
+		"@earendil-works/djs": "0.3.1"
 	},
 	"devDependencies": {
 		"vitest": "4.1.12"
