@@ -4,6 +4,9 @@
 
 import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
+/** How `written` shows a note's time: one options object, so the reader's language keeps one formatter for it. */
+const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
 	en: {
@@ -29,7 +32,6 @@ export const messages = defineMessages("notes", {
 		noNote: "This note is not here any more.",
 		orderChanged: "The notebook's order changed; read it again from the start.",
 		/** Who wrote a note and when, the time in the reader's language. */
-		written: (author: string, at: number) =>
-			`${author} · ${formatTime(at, { dateStyle: "medium", timeStyle: "short" })}`,
+		written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
 	},
 });

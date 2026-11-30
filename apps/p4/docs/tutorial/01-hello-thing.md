@@ -239,6 +239,9 @@ kind comes as a pinned dependency instead: the target API, section 2).
 // notes/messages.ts
 import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
+/** How `written` shows a time: one options object, so each language keeps one formatter for it. */
+const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
   en: {
@@ -251,7 +254,7 @@ export const messages = defineMessages("notes", {
     newNote: "A new note",
     add: "Add",
     byPi: "Pi",
-    written: (author: string, at: number) => `${author} · ${formatTime(at, { dateStyle: "medium", timeStyle: "short" })}`,
+    written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
   },
 });
 ```

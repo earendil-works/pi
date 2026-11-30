@@ -184,6 +184,9 @@ The files are shown whole.
 // notes/messages.ts
 import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
+/** How `written` shows a time: one options object, so each language keeps one formatter for it. */
+const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
   en: {
@@ -207,7 +210,7 @@ export const messages = defineMessages("notes", {
     byPi: "Pi",
     noNote: "This note is not here any more.",
     orderChanged: "The notebook's order changed; read it again from the start.",
-    written: (author: string, at: number) => `${author} · ${formatTime(at, { dateStyle: "medium", timeStyle: "short" })}`,
+    written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
   },
 });
 ```
