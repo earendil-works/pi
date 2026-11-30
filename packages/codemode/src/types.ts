@@ -1,4 +1,4 @@
-import type { CodemodeDuring } from "./deprecated.ts";
+import type { CodemodeDuring } from "./replay.ts";
 import type { CodemodeWasmModule } from "./wasm.ts";
 
 export interface CodemodeToolContext {
@@ -97,7 +97,7 @@ export type CodemodeResult =
 			output: CodemodeOutputItem[];
 			calls: CodemodeCall[];
 			storeWrites: CodemodeStoreWrites;
-			/** @deprecated With `start()`: the result it was processing when the script ended. */
+			/** In a `start()` run: the result it was processing when the script ended. */
 			during?: CodemodeDuring;
 	  }
 	| {
@@ -105,7 +105,7 @@ export type CodemodeResult =
 			error: CodemodeError;
 			output: CodemodeOutputItem[];
 			calls: CodemodeCall[];
-			/** @deprecated With `start()`: the result it was processing when the script ended. */
+			/** In a `start()` run: the result it was processing when the script ended. */
 			during?: CodemodeDuring;
 	  };
 

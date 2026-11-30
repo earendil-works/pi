@@ -77,6 +77,7 @@ async function run(mode: "codemode" | "plain", shape: Shape, n: number): Promise
 		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
 		const ms = performance.now() - started;
 		await harness.close(context);
+		await sandbox.close();
 		return { ms, commits };
 	} finally {
 		await rm(directory, { recursive: true, force: true });

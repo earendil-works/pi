@@ -3,7 +3,7 @@
  * the runs a host drives itself (`begin()`, `resume()`, and a saved run begun again when its snapshot is refused). A
  * subclass only says where a VM runs, in `open()`: in a worker thread (`CodemodeSandbox`), on the calling thread
  * (`InlineCodemodeSandbox`), or step by step in another isolate (`RemoteCodemodeSandbox`); and which engine that is,
- * for the deprecated `start()`'s fingerprint (`engineName()`).
+ * for `start()`'s fingerprint (`engineName()`).
  *
  * One execution:
  * 1. The deadline and the abort listener are armed; either aborts the execution's stop signal with the error it ends
@@ -14,9 +14,10 @@
  *    step without awaiting them are never run, and recorded as `cancelled` too.
  */
 
-import { type CodemodeRun, type CodemodeRunOptions, deprecated, startRun } from "../deprecated.ts";
+import { deprecated } from "../deprecated.ts";
 import { toCodemodeIdentifier } from "../identifier.ts";
 import { fuelOfBudget } from "../limits.ts";
+import { type CodemodeRun, type CodemodeRunOptions, startRun } from "../replay.ts";
 import {
 	BUILTIN_GLOBALS,
 	type CodemodeDelivery,
@@ -35,7 +36,6 @@ import type {
 	CodemodeCall,
 	CodemodeError,
 	CodemodeExecuteOptions,
-	CodemodeModule,
 	CodemodeOutcome,
 	CodemodeOutputItem,
 	CodemodeResult,
@@ -169,8 +169,8 @@ export abstract class CodemodeSandboxBase {
 	/**
 	 * Runs `code` deterministically, with the caller answering its calls in `seq` order: the same script, start time,
 	 * seed, tools, globals, and store, answered with the same results, makes the same calls. Never rejects for script
-	 * failures; abort through `options.signal`.
-	 * @deprecated Use `begin()` and `resume()`: a run the host drives and saves, instead of one it replays.
+	 * failures; abort through `options.signal`. A host that persists runs journals the results and replays the script
+	 * after a restart (`begin()` and `resume()` save and load its state instead).
 	 */
 	start(code: string, options: CodemodeRunOptions): CodemodeRun {
 		if (this.closed) throw new Error("Sandbox is closed");
@@ -195,11 +195,14 @@ export abstract class CodemodeSandboxBase {
 		}
 		const globals = options.globals ?? [];
 		checkGlobals(globals);
+		if (options.modules !== undefined) checkModules(options.modules, globals);
+		const missingToolHint = options.missingToolHint ?? this.missingToolHint;
 		const scope: CodemodeScope = {
 			tools: declared,
 			globals,
+			...(options.modules === undefined ? {} : { modules: options.modules }),
 			...(options.store === undefined ? {} : { store: options.store }),
-			...(this.missingToolHint === undefined ? {} : { missingToolHint: this.missingToolHint }),
+			...(missingToolHint === undefined ? {} : { missingToolHint }),
 		};
 		const origin = { startedAt: options.startedAt, seed: options.seed };
 		const stop = new AbortController();
@@ -424,7 +427,10 @@ function checkGlobals(globals: readonly { name: string }[]): void {
  * Checks modules: specifiers not empty and unique, tool names unique within a module. A specifier may not be a
  * built-in global or a global's namespace: djs gives a namespace import of such a specifier the namespace instead.
  */
-function checkModules(modules: readonly CodemodeModule[], globals: readonly { name: string }[]): void {
+function checkModules(
+	modules: readonly { specifier: string; tools: readonly { name: string }[] }[],
+	globals: readonly { name: string }[],
+): void {
 	const namespaces = new Set(
 		globals.filter((global) => global.name.includes(".")).map((global) => global.name.split(".")[0]!),
 	);

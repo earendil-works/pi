@@ -3,8 +3,7 @@ import { type CodemodeHostCall, type CodemodeRun, type CodemodeRunOptions, Codem
 
 /**
  * `start()` runs a script deterministically with the caller answering its calls, so a durable host can replay it
- * after a restart. A deprecated API that goes away in the next release: its tests run on the worker sandbox only, as
- * `start()` is built on the runs every sandbox shares.
+ * after a restart. Its tests run on the worker sandbox only, as `start()` is built on the runs every sandbox shares.
  */
 const STARTED_AT = Date.UTC(2026, 0, 15, 10, 0, 0);
 const sandbox = new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 });
@@ -186,6 +185,44 @@ describe("start()", () => {
 		const result = await recorded.run.result;
 		expect(result).toMatchObject({ ok: false, error: { kind: "aborted", message: "diverged" }, output: [] });
 		expect(() => recorded.run.deliver(1, STARTED_AT, 1, { ok: true, value: null })).not.toThrow();
+	});
+
+	it("numbers the calls it hands out 1, 2, ..., whatever the output and store calls in between", async () => {
+		const recorded = start(`text("a"); await tools.echo(1); store("k", 1); text(load("k")); await tools.echo(2);
+			console.log("b"); return await tools.echo(3);`);
+		expect(await recorded.run.result).toMatchObject({ ok: true, value: 3, during: { seq: 3, issued: 3 } });
+		expect(recorded.calls.map((call) => call.id)).toEqual([1, 2, 3]);
+	});
+
+	it("reports the calls the script made in its last step without awaiting them, never handing them out", async () => {
+		const recorded = start(`await tools.echo(1); tools.wait("left"); tools.echo(2); return "done";`);
+		const result = await recorded.run.result;
+		expect(result).toMatchObject({ ok: true, value: "done", during: { seq: 1, issued: 3 } });
+		expect(recorded.calls.map((call) => call.id)).toEqual([1]);
+		expect(recorded.run.dropped).toMatchObject([
+			{ id: 2, name: "wait", args: "left" },
+			{ id: 3, name: "echo", args: 2 },
+		]);
+		expect(result.calls.map(({ name, status }) => [name, status])).toEqual([
+			["echo", "ok"],
+			["wait", "cancelled"],
+			["echo", "cancelled"],
+		]);
+	});
+
+	it("reaches the tools of its modules by import, and ends a missing tool's error with its hint", async () => {
+		const imported = start(`import { echo } from "@mcp/github";\nreturn await echo("x");`, {
+			tools: [],
+			modules: [{ specifier: "@mcp/github", tools: [{ name: "echo" }] }],
+		});
+		expect(await imported.run.result).toMatchObject({ ok: true, value: "x" });
+		expect(imported.calls).toMatchObject([{ id: 1, target: "tool", name: "echo", module: "@mcp/github" }]);
+
+		const missing = start("return tools.ech;", { missingToolHint: "searchTools(query) finds tools." });
+		const result = await missing.run.result;
+		expect(result.ok ? "" : result.error.message).toMatch(
+			/tools\.ech does not exist\..*searchTools\(query\) finds tools\./,
+		);
 	});
 });
 

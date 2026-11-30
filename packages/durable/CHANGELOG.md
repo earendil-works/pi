@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Code mode runs scripts on djs and saves a waiting script as a snapshot (`pi.codemode.saved`) before its calls launch, with the results it applied (`pi.codemode.deliveries`), instead of journaling every result and replaying the script after a restart (`pi.codemode.journal` is gone). A restart continues the script from its snapshot; a snapshot a newer djs refuses is begun again from the stored results, which run no call again. A script that waits on its calls longer than `parkAfterMs` (new option, default 1000) parks until one finishes. Scripts with a `timeout_ms` never park, and a script that holds a value a snapshot cannot write ends as interrupted after a restart. `CODEMODE_MODULE_VERSION` is 6: calls started under the journal format end with an error that asks for the script to be run again. Needs `@earendil-works/pi-codemode` with `begin()` and `resume()`.
+- Code mode runs scripts on djs (through `@earendil-works/pi-codemode`): scripts may be TypeScript, import a namespace's tools (`import { x } from "<namespace>"`), and a read of a missing tool names the close matches and `searchTools()`. Restarts still replay the script from its journal. `CODEMODE_MODULE_VERSION` is 7, and the VM's fingerprint names djs: a call started on QuickJS ends after a restart with an error that asks for the script to be run again.
 
 ### Fixed
 

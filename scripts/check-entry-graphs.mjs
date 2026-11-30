@@ -59,24 +59,24 @@ const BUDGETS = {
 	},
 	"packages/codemode": {
 		// Node and Bun users never load the Cloudflare entry, which imports the `cloudflare:workers` built-in.
-		".": { maxFiles: 17, forbid: ["codemode/src/cloudflare.ts"] },
+		".": { maxFiles: 18, forbid: ["codemode/src/cloudflare.ts"] },
 		// Runtimes without Node built-ins (Workers, browsers) import these: the sandboxes on djs, without the
 		// declaration renderer and the source parser of the main entry, and never the worker-thread host. The remote
 		// sandbox's run shares its base with the worker's (runtime/proxy-run.ts); its remote side is runtime/serve.ts.
 		"./portable": {
-			maxFiles: 13,
+			maxFiles: 14,
 			forbid: ["codemode/src/index.ts", "codemode/src/declarations.ts", "runtime/worker-host.ts", "runtime/worker.ts"],
 		},
 		// A remote's client runs no VM: it never reaches the djs module (wasm.ts), which Wrangler would upload with it.
 		"./remote": {
-			maxFiles: 10,
+			maxFiles: 11,
 			forbid: ["codemode/src/wasm.ts", "runtime/serve.ts", "runtime/inline.ts", "runtime/worker-host.ts"],
 		},
 		// The worker thread gets the compiled module from its host: it never reaches the default loader (wasm.ts), which
 		// would bundle djs's embedded module into every worker.
 		"./worker": { maxFiles: 8, forbid: ["codemode/src/wasm.ts", "codemode/src/deprecated.ts"] },
 		"./cloudflare": {
-			maxFiles: 14,
+			maxFiles: 15,
 			forbid: ["codemode/src/index.ts", "codemode/src/declarations.ts", "runtime/worker-host.ts", "runtime/worker.ts"],
 		},
 	},

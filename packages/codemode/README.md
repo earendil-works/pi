@@ -213,7 +213,7 @@ const result = await sandbox.execute(code, { signal, store });
 
 Import the sandbox from `/remote` in the agent's Worker: that entry has only the client, so Wrangler does not upload the djs module with the agent (`/portable` would; type imports from it cost nothing). `remote` is called once per execution, and once per step of a run the agent drives, and picks the Durable Object that runs it.
 
-Runs the agent drives itself ([Saved runs](#saved-runs), as pi's durable code mode does) work on a `RemoteCodemodeSandbox` too: each `advance()` is one RPC that carries the saved run there and back (`resume()` takes none: the saved run lists the calls it waits on), and nothing stays alive in the sandbox object while tools run or the script waits. Measured in Node with the object's code path: a step costs about 1 ms and 1 KB each way for a small script, and grows with what the script holds (about 12 ms and 150 KB each way for 100 KB of live data, about 1 s and 5 MB for a million-element array), since every step loads and saves the whole run.
+Runs the agent drives itself ([Saved runs](#saved-runs)) work on a `RemoteCodemodeSandbox` too: each `advance()` is one RPC that carries the saved run there and back (`resume()` takes none: the saved run lists the calls it waits on), and nothing stays alive in the sandbox object while tools run or the script waits. Measured in Node with the object's code path: a step costs about 1 ms and 1 KB each way for a small script, and grows with what the script holds (about 12 ms and 150 KB each way for 100 KB of live data, about 1 s and 5 MB for a million-element array), since every step loads and saves the whole run.
 
 - **One object per session**, `getByName(sessionId)`, keeps a session's scripts together. Two scripts of the same session take turns on one thread.
 - **One object per execution**, `getByName(crypto.randomUUID())`, runs every script on its own.
@@ -318,9 +318,42 @@ const codemodeTool: AgentTool = {
 
 `result.output` items already have the shape of `@earendil-works/pi-ai`'s `TextContent` and `ImageContent`. Calling `tool.execute()` directly skips the agent's `beforeToolCall` and `afterToolCall` hooks. To apply them to nested calls too, run each call through `runToolCall()` from `@earendil-works/pi-agent-core`, as the [mcp-codemode example](https://github.com/earendil-works/pi/tree/main/packages/agent/examples/mcp-codemode) does. That example also rejects failed nested calls inside the script and combines codemode with MCP tools.
 
+## Deterministic runs
+
+`sandbox.start(code, options)` runs a script so that a host can run it again after a restart and get the same behavior, for example to resume it from a durable log of its calls' results, as pi's durable code mode does. `execute()` is unaffected.
+
+The VM only runs when the host hands it something, and has no timers or I/O, so it is deterministic except for what it reads from its environment. `start()` fixes that:
+
+- **Time:** `Date.now()` reads `startedAt`, then the `now` of the result being processed, never going backwards. `performance.now()` counts from `startedAt`.
+- **Randomness:** `Math.random()` comes from `seed`.
+- **Timezone:** UTC, whatever the host's.
+- **Garbage collection:** a `WeakRef` never loses its target, and a `FinalizationRegistry` never calls back.
+- **Result order:** the host answers each call with a result number (1, 2, ...), and the VM applies results strictly in that order, whatever order a transport delivers them in.
+
+The run declares its own tools, modules, and globals, and the host answers every call itself:
+
+```ts
+const run = sandbox.start(code, {
+	startedAt: Date.now(),
+	seed: 7,
+	tools: [{ name: "read", description: "Read a file" }],
+	onStarted: (fingerprint) => {}, // what the VM is: djs build, heap and fuel limits
+	onCall: (call) => {
+		// call.id counts the run's calls, 1, 2, ... in the order the script made them.
+		void readFile(call.args).then((text) => run.deliver(nextResult++, Date.now(), call.id, { ok: true, value: text }));
+	},
+	onIdle: (seq, issued) => {}, // after result `seq` (0: the first run), `issued` calls in total
+});
+const result = await run.result;
+```
+
+A run has no deadline unless `timeoutMs` is given. Result numbers must run 1, 2, ... without gaps. `modules` and `missingToolHint` work as for `execute()`. The same script, `startedAt`, `seed`, tools, modules, globals and store, answered with the same results in the same order, makes the same calls with the same arguments and produces the same output on any VM with the same fingerprint. Calls the script made in its last step without awaiting them are never handed to `onCall`; once the run ended, `run.dropped` lists them, numbered on from the others. `result.during` says which result the VM was processing when the script ended and how many calls it had issued, so a replay can check that it ends where the recorded run did. To end a run with an error the script cannot catch, abort its `signal`.
+
+Replaying costs the script's whole computation again, and its host keeps every result; [Saved runs](#saved-runs) keep the run's state instead.
+
 ## Saved runs
 
-For hosts that answer a script's calls themselves and keep it across restarts, as pi's durable code mode does, every sandbox also hands out the run: `begin(code, scope)` starts a `CodemodeDrivenRun` that reaches what `scope` declares (not the sandbox's tools and globals). The host advances it, answers its calls by id, and while it waits can save it as JSON and continue it later, in another process:
+For hosts that answer a script's calls themselves and keep its state across restarts, instead of replaying it ([Deterministic runs](#deterministic-runs)), every sandbox also hands out the run: `begin(code, scope)` starts a `CodemodeDrivenRun` that reaches what `scope` declares (not the sandbox's tools and globals). The host advances it, answers its calls by id, and while it waits can save it as JSON and continue it later, in another process:
 
 ```ts
 const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
@@ -342,7 +375,7 @@ if (resumed.result !== undefined) use(resumed.result);
 
 A scope takes `tools`, `globals`, and `modules` in the shapes of the options without their functions (a `CodemodeTool` without `execute` fits), plus the `store` and `missingToolHint`; every field is optional. A call names what it reaches: `target: "tool"` with the tool's `name` (from `tools`, or from what a script imports from `scope.modules`, with the module's specifier as `module`), or `target: "global"`; `args` is the tool's argument, or a spread global's argument list. A run that ends lists the calls it made but no longer awaits in `dropped`; they never run. `save()` rejects when the run holds a value a snapshot cannot write (a `WeakRef`). On `CodemodeSandbox` an aborted `advance()` terminates the run's worker and ends the run; continue from its last save; on a remote sandbox, which keeps nothing between steps, such a run ends with a sandbox error. The CPU budget counts across saves. `execute()` is built on the same runs.
 
-Runs that can be saved are deterministic from their start: their clock moves only when a result is applied, and `Math.random()` is seeded. A snapshot loads only into the djs build that compiles its waiting functions the same way; a newer one refuses it. `resume()` then calls its third argument for every delivery of the saves so far, in order, and begins the script again from them: no call is made again, and a script that takes another path ends with an error naming the first difference. A delivery names its call (`id`, `target`, `name`) and has the host's `outcome` and the clock; `call` is the call as the VM recorded it, opaque. A host that keeps a call's result elsewhere (pi's durable code mode keeps tool results in their nested tasks) may store a delivery without its `outcome` and rebuild it. Without the deliveries the run ends with a sandbox error (on a remote sandbox, which learns of the refusal at the next step, once that step ran). `close()` disposes the runs `begin()` and `resume()` made. `CodemodeSaved` and `CodemodeRecordedCall` are opaque JSON: store them as they are, since their contents may change between versions. A saved run carries its format version; `resume()` rejects one saved in a format it does not read.
+Runs that can be saved are deterministic from their start: their clock moves only when a result is applied, and `Math.random()` is seeded. A snapshot loads only into the djs build that compiles its waiting functions the same way; a newer one refuses it. `resume()` then calls its third argument for every delivery of the saves so far, in order, and begins the script again from them: no call is made again, and a script that takes another path ends with an error naming the first difference. A delivery names its call (`id`, `target`, `name`) and has the host's `outcome` and the clock; `call` is the call as the VM recorded it, opaque. A host that keeps a call's result elsewhere (say, with the task that ran the call) may store a delivery without its `outcome` and rebuild it. Without the deliveries the run ends with a sandbox error (on a remote sandbox, which learns of the refusal at the next step, once that step ran). `close()` disposes the runs `begin()` and `resume()` made. `CodemodeSaved` and `CodemodeRecordedCall` are opaque JSON: store them as they are, since their contents may change between versions. A saved run carries its format version; `resume()` rejects one saved in a format it does not read.
 
 ## Results
 
@@ -375,7 +408,6 @@ These names of earlier versions still work for a release and warn once per proce
 
 | Deprecated | Use instead |
 | --- | --- |
-| `start()`, `CodemodeRun`, `CodemodeRunOptions` | `begin()` and `resume()` ([Saved runs](#saved-runs)) |
 | `loadQuickJSWasm()` | `loadCodemodeWasm()` |
 | QuickJS's module (`quickjs-wasi/quickjs.wasm`) as `wasm` | no `wasm` option: djs's own module is loaded instead |
 | `registerTool()`, `unregisterTool()`, `tools`, `globals` | the `tools` and `globals` options |

@@ -20,6 +20,7 @@
 
 ### Changed
 
+- `start()`: a call's `id` counts the calls the run hands to `onCall`, as before; calls the script made in its last step without awaiting them are never handed out, and `run.dropped` lists them once the run ended. New options `modules` and `missingToolHint`. In a deterministic run a `WeakRef` never loses its target, where 1.7.0 had no `WeakRef` and `FinalizationRegistry`.
 - `interruptBudget` and `maxInterruptBudget` keep their names and values (100000, `DEFAULT_INTERRUPT_BUDGET`, is about 2 s of computing) but count the VM's work in this package's own unit instead of QuickJS's polls: only computing counts, never waiting on tools, a saved run carries what it used, and long built-in calls stop at the budget.
 - `CodemodeSandbox` runs each script in a worker of its own, as before; a deadline, an abort, or `close()` stops the VM, also inside a long built-in call, and terminates the worker. `InlineCodemodeSandbox` runs the VM on the calling thread and yields to the event loop every 10 ms while a script computes; a long built-in call runs until it ends or the CPU budget does.
 - Calls a script made but did not await when it ended are never run, and are reported as `cancelled`.
@@ -28,7 +29,6 @@
 
 Each warns once per process (`PI_CODEMODE_DEPRECATED`) and goes in a later release:
 
-- `start()` and its types (`CodemodeRun`, `CodemodeRunOptions`, `CodemodeDeclaredTool`, `CodemodeDeclaredGlobal`, `CodemodeDuring`): use `begin()` and `resume()`, a run the host drives and saves instead of one it replays.
 - `loadQuickJSWasm()`, now the djs module: use `loadCodemodeWasm()`. It does not warn: it is the same function.
 - QuickJS's module (`quickjs-wasi/quickjs.wasm`) given as `wasm`, as hosts that bundle the engine did: the sandbox loads djs's own module instead; leave the option out.
 - `registerTool()`, `unregisterTool()`, and the `tools` and `globals` getters: pass `tools` and `globals` to the constructor.

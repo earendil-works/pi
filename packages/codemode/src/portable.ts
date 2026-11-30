@@ -3,15 +3,16 @@
  * `node:*` modules, so this entry works in Cloudflare Workers, Durable Objects, and browsers: `InlineCodemodeSandbox` runs
  * the VM on the calling thread, `RemoteCodemodeSandbox` in another isolate.
  */
+
+export { toCodemodeIdentifier } from "./identifier.ts";
+export { DEFAULT_INTERRUPT_BUDGET } from "./limits.ts";
 export type {
 	CodemodeDeclaredGlobal,
 	CodemodeDeclaredTool,
 	CodemodeDuring,
 	CodemodeRun,
 	CodemodeRunOptions,
-} from "./deprecated.ts";
-export { toCodemodeIdentifier } from "./identifier.ts";
-export { DEFAULT_INTERRUPT_BUDGET } from "./limits.ts";
+} from "./replay.ts";
 export type {
 	CodemodeDelivery,
 	CodemodeDrivenRun,

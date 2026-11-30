@@ -7,13 +7,13 @@
  * freed only once the garbage collector finds the wasm instance unreachable, so a few runs in a row hold gigabytes.
  *
  * Solution: one worker per run. The host keeps everything but the VM: tools, call records, the deadline, the abort
- * signal, and the durable host's saved runs. The worker runs the VM, its output and its store (`worker.ts`), and
+ * signal, and a host's saved runs. The worker runs the VM, its output and its store (`worker.ts`), and
  * sends output item by item. An aborted step (deadline, abort, `close()`) sets a shared interrupt flag, which the VM
  * polls also inside a long built-in call, and terminates the worker, which frees its memory at once. A run that ended
  * terminates its worker too.
  */
 import { Worker } from "node:worker_threads";
-import { engineBuild } from "../deprecated.ts";
+import { engineBuild } from "../replay.ts";
 import { type CodemodeScope, type RunStart, savedRun, type VmRun } from "../run.ts";
 import type { CodemodeSandboxOptions } from "../types.ts";
 import { engineModule } from "../wasm.ts";
