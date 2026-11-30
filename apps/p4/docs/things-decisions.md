@@ -1021,17 +1021,17 @@ problem and recommendation.
 
 ## The things layer's core (ERNDL-1244, 2026-11-30)
 
-171. DECIDED (main session, D38, D46 (E), D243; for Mario): **families' registries are three shared registries, one per
+171. DECIDED (main session for Mario, 2026-11-30): **families' registries are three shared registries, one per
      host** (`things.family-members.server`, `.worker`, `.page`), served by the things plugin, each a map by family, then
-     family member name. A facet contributes a member's part with its host's helper (D289:
-     `thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`, each `(self, Member, part)`),
+     family member name. A facet contributes a member's part with its host's helper
+     (`thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`, each `(self, Member, part)`),
      through the setup-scoped collector, once per shared registry, and may bring members of several families (an ssh
      plugin: a machine and a login). No `.value` on a token (a registry has a value
      per host); a held thing carries its family member's worker part as `HeldThing.familyMemberPart`, and server code
      reads a family's members through `familyMembersOf(self, Kind)` (ERNDL-1245). Rejected: a registry per family
      served by the family's plugin (`serveFamily` in every family facet); the view as the shared token typed per family
      (a facet with two families refused).
-176. DECIDED (main session for Mario, D231; built in ERNDL-1244): **the access index never patches access, and patches
+176. DECIDED (main session for Mario, 2026-11-30; built in ERNDL-1244): **the access index never patches access, and patches
      facts that decide no access by key.** Links, grants, switches, members and workspace lines are read again whole for
      a touched workspace. A thing's name, family member and link count live in the index's facts map, one entry per
      thing a loaded workspace links, shared by every workspace linking it and dropped with the last; a commit names the
@@ -1039,13 +1039,13 @@ problem and recommendation.
      and only when a fact an answer carries changed (the name) are the watchers at or below a workspace linking it
      asked; a link count alone asks nothing (answers carry none; ERNDL-1248's lists read their own sources).
      `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear.
-     Why: D6's `name` on every reference made a rename re-read every workspace showing the thing (D18: 6 reads, 114 ms
-     to 1,000 holders); now one keyed read.
-177. DECIDED (main session, D237; amends 112 and the version rule of 172): **a grant row at a version the history lacks
+     Why: `name` on every reference made a rename re-read every workspace showing the thing (6 reads, 114 ms to 1,000
+     holders); now one keyed read.
+177. DECIDED (main session, 2026-11-30; amends 112 and the version rule of 172): **a grant row at a version the history lacks
      fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its party
      there; both are reported once per row. Rejected: both count for nothing (a code downgrade or a new history base
      would lift a ✕).
-178. DECIDED (main session, D236, D237; b1244's builder decisions, reversible): `linkThing` checks Link where the thing
+178. DECIDED (main session, 2026-11-30, with b1244's builder decisions; reversible): `linkThing` checks Link where the thing
      comes from above and that it is available here (not main's "Link wherever it is linked"); the owner's answers are
      made per thing (each carries its name); `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed
      group is changed by owners only until manager edits are designed; the owner's picker reads every person and group;

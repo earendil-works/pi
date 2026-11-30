@@ -140,11 +140,11 @@ the harness, the coding tools and a subagent tool: never compare the two.
   | a change at a leaf | 0.63 ms | 0.58 ms |
   | a plain workspace made by server code; a removal's first commit | 0.67 ms; 0.18 ms | 0.66 ms; 0.15 ms |
   | a source's cleanup with 50 persons it made (target: under 20 ms) | 1.69 ms | 1.77 ms |
-  | a rename reaching 1,000 holders (D6): reads, time to the last | 1 keyed read, 66 ms | (D18: 6 reads, 114 ms) |
+  | a rename reaching 1,000 holders (`name` on every reference): reads, time to the last | 1 keyed read, 66 ms | (before the facts map: 6 reads, 114 ms) |
   | a link elsewhere: time, reads (the linked workspace read again, its link an access fact, its join bringing the count: no keyed read; only that workspace's views asked, since no answer carries a count) | 8.9 ms, 5 | – |
   | the facts map per thing (one entry shared by every workspace linking it; S2's 2,004 links in P's index) | 189 B | – |
 
-  The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference (D6), accepted as such (D265);
+  The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference, accepted as such;
   over Chord's own it is 0.76 KiB, inside the 2 KiB budget. A link elsewhere asks no view outside the linked workspace,
   and none at all in S2 (no view is held on that session's workspace): its time (5.9 to 10.0 ms across rounds 1-3) is
   the re-read and the commit. The owner's picker is measured with the people range

@@ -225,9 +225,9 @@ export const ThisDevice = MachineKind.familyMember("environments.this-device", {
 What is new over `defineThing`:
 - **`familyMembers: familyMemberParts<{ server; worker; page }>()`** gives the types of what a family member supplies on
   each host; the parts go into the three registries the things plugin serves (`things.family-members.server`,
-  `.worker`, `.page`), shared by every family (D46).
+  `.worker`, `.page`), shared by every family (decision 171).
 - **`MachineKind.familyMember(name, {...})`** is a family member's shared declaration, data only. A host's helper takes
-  the member and its part there, as `thingServer`, `thingHarness` and `thingPage` take a kind (D289):
+  the member and its part there, as `thingServer`, `thingHarness` and `thingPage` take a kind:
   `thingFamilyMemberServer(self, Member, part)`, `thingFamilyMemberHarness(self, Member, part)`,
   `thingFamilyMemberPage(self, Member, part)`, each typed by that host's part; no part casts.
 - **`config: unknown()` on the family.** Each family member brings its own schema; the family stores and shows it, and
@@ -267,7 +267,7 @@ export default defineFacet((host, self) => {
 - **`localHost`** is the plugin's own code (Node here, Pi's data folder hidden), not p4 API. The `MachineHosts`
   registry, through which Files and Terminals reach a machine, is fed by the family members' `connect`.
 - **The helpers collect:** a facet may call them for several members, families and hosts; each shared registry gets one
-  contribution of the facet, an array of every family member it brings (D243).
+  contribution of the facet, an array of every family member it brings.
 
 ### `environments/worker.ts`: `env`, and where tools run
 
@@ -306,7 +306,7 @@ export default defineFacet((_host, self) => {
       env: async (location, ctx) => {
         const held = working(location.machine);
         if (held === undefined) return undefined;                        // no Work there: no environment
-        return held.familyMemberPart?.env(held.thing, location, ctx);         // its family member's worker part (D38)
+        return held.familyMemberPart?.env(held.thing, location, ctx);         // its family member's worker part
       },
     };
   });
@@ -582,7 +582,7 @@ Reinstalling the plugin brings it back as it was.
 | `defineThingFamily(name, {...})` | declares a family: a kind whose family members come from plugins ([reference](16-reference.md)) |
 | `familyMemberParts<{ server; worker; page }>()` | the types of what a family member supplies on each host |
 | `Family.familyMember(name, { version, makers, config, input })` | a family member's shared declaration, data only |
-| `thingFamilyMemberServer(self, Member, part)`, `thingFamilyMemberHarness(...)`, `thingFamilyMemberPage(...)` | contributes a family member's part on its host (D289), into the shared registries `things.family-members.<host>`; server code reads a family's members through `familyMembersOf`, a worker part reaches its own member as `HeldThing.familyMemberPart` |
+| `thingFamilyMemberServer(self, Member, part)`, `thingFamilyMemberHarness(...)`, `thingFamilyMemberPage(...)` | contributes a family member's part on its host, into the shared registries `things.family-members.<host>`; server code reads a family's members through `familyMembersOf`, a worker part reaches its own member as `HeldThing.familyMemberPart` |
 | `implement`'s `familyMember`, `config`, `writeConfig` | a thing's family member part (`undefined` when uninstalled), its stored config, the checked write |
 | `one: { familyMember, name, input }`, `OneThing { kind }` | the family's single thing (This device), made in Pi; found from server code |
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine family) |
