@@ -3,7 +3,8 @@
 // when the app's answers come back, whatever the machine's load: the launcher's requests in flight are the ones held.
 
 import { createServer, type IncomingMessage, request, type Server, type ServerResponse } from "node:http";
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
+import { type Duplex, pipeline } from "node:stream";
 
 /** A proxy to the app on `port` (127.0.0.1) holding the requests for one path while `hold` is on. */
 export class HoldingProxy {
@@ -15,7 +16,7 @@ export class HoldingProxy {
 	readonly #host: string;
 	readonly #path: string;
 	/** The upgraded sockets, both sides: the server's `closeAllConnections` no longer knows them. */
-	readonly #piped = new Set<Socket>();
+	readonly #piped = new Set<Duplex>();
 	/** The held requests' forwards while holding; `undefined` while requests pass at once. */
 	#held: (() => void)[] | undefined;
 
@@ -33,10 +34,8 @@ export class HoldingProxy {
 		this.#host = `127.0.0.1:${port}`;
 		this.#path = path;
 		this.url = url;
-		server.on("request", (incoming: IncomingMessage, outgoing: ServerResponse) => this.#request(incoming, outgoing));
-		server.on("upgrade", (incoming: IncomingMessage, socket: Socket, head: Buffer) =>
-			this.#upgrade(incoming, socket, head),
-		);
+		server.on("request", (incoming, outgoing) => this.#request(incoming, outgoing));
+		server.on("upgrade", (incoming, socket, head) => this.#upgrade(incoming, socket, head));
 	}
 
 	/** How many requests for the path wait. */
@@ -49,9 +48,9 @@ export class HoldingProxy {
 		this.#held ??= [];
 	}
 
-	/** Forwards the held requests, and the later ones at once. */
+	/** Forwards the held requests, and the later ones at once (after `hold`). */
 	release(): void {
-		const held = this.#held ?? [];
+		const held = this.#held!;
 		this.#held = undefined;
 		for (const forward of held) forward();
 	}
@@ -76,7 +75,8 @@ export class HoldingProxy {
 				},
 				(answer) => {
 					outgoing.writeHead(answer.statusCode!, answer.headers);
-					answer.pipe(outgoing);
+					// An answer the app cuts short ends the launcher's too, rather than leaving it waiting.
+					pipeline(answer, outgoing, () => {});
 				},
 			);
 			// The app closing under a request ends the launcher's too.
@@ -88,7 +88,7 @@ export class HoldingProxy {
 	}
 
 	/** Pipes an upgrade (the launcher's link socket) to the app as raw bytes: the request's head, then both ways. */
-	#upgrade(incoming: IncomingMessage, socket: Socket, head: Buffer): void {
+	#upgrade(incoming: IncomingMessage, socket: Duplex, head: Buffer): void {
 		const upstream = connect(this.#port, "127.0.0.1");
 		const lines = [`${incoming.method} ${incoming.url} HTTP/${incoming.httpVersion}`];
 		for (let index = 0; index < incoming.rawHeaders.length; index += 2) {
