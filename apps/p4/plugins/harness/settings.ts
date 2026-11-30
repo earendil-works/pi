@@ -8,9 +8,9 @@
 // compaction or its explicit clear; a root without a model, the session's) and configures that, Durable recording
 // nothing for a value it holds already. A model is written only once the composed models have it: Durable doesn't wait
 // for a model it doesn't know, it ends the run `no_model` (its inputs `unanswered`); until then the conversation keeps
-// the model it has, and the next follow on new models looks again (the row is the memory; only the model a new
-// conversation was made with waits in memory). The commit writes only if the settings and models it started from are
-// still the latest, so a superseded follow writes nothing and the next one starts from Durable's state. The harness's
+// the model it has, and the next follow on new models looks again; only the model a new conversation (not the root)
+// was made with waits in memory. The commit ends by checking that the settings and models it started from are still
+// the latest, so a superseded follow writes nothing and the next one starts from Durable's state. The harness's
 // readiness waits until a follow committed with the current pair (`applied`), so a submit runs on them. Submits and
 // resumes configure nothing. A conversation works at its own location, else its owner conversation's, else the
 // session's.
@@ -44,6 +44,12 @@ type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
 /** The settings and the models one follow reconciles from. */
 type Pair = { readonly settings: SessionSettings | null; readonly models: Models };
 
+/**
+ * Thrown at the end of a follow's commit whose settings or models are no longer the latest, so Durable discards the
+ * writes it staged (a commit that returns publishes them); the follow catches it as superseded.
+ */
+const SUPERSEDED = new Error("superseded: the settings or the models changed during the follow");
+
 /** No conversation entries (no settings, or none given). */
 const NO_ENTRIES: SessionSettings["conversations"] = new Map();
 
@@ -74,9 +80,10 @@ export class ConversationSettings {
 		if (record.owner !== undefined || record.parent !== undefined) return;
 		const model = this.#sources.settings()?.model;
 		if (model === undefined || model === null) return;
-		// A creation that rolls back leaves a choice for no conversation, dropped by the follow that finds its model.
+		// A creation that rolls back leaves a choice for no conversation, dropped by the follow that finds its model. The
+		// root waits for nothing of its own: while it has no model, each follow gives it the session's model as it is then.
 		if (this.#offered(model, this.#sources.models())) await configure(tx, record.id, changeOf(model));
-		else this.#waiting.set(record.id, model);
+		else if (record.id !== ROOT_CONVERSATION_ID) this.#waiting.set(record.id, model);
 	};
 
 	/**
@@ -84,10 +91,10 @@ export class ConversationSettings {
 	 * call at a time), in one commit: each entry's own model if the models have it and its compaction (an object set,
 	 * an explicit `null` cleared, an absent one left: a fork's or a subagent's may be inherited; a model none or absent
 	 * leaves the agent's); the session's model into a root that has neither its own nor any; each waiting model a new
-	 * conversation was made with, once offered, into one that still has none. The commit reads before it writes and
-	 * writes only if the settings and models are still the ones the call started from; else it writes nothing and the
-	 * call ends unfinished (the change makes the next call). The entries are skipped when they and the models are those
-	 * of the last finished call, which made Durable match them.
+	 * conversation was made with, once offered, into one that still has none (`#reconcile`). The commit ends by checking
+	 * that the settings and models are still the ones the call started from; else Durable discards what it staged and
+	 * the call ends unfinished (the change makes the next call). The entries are skipped when they and the models are
+	 * those of the last finished call, which made Durable match them.
 	 */
 	async follow(context: Context): Promise<void> {
 		const settings = this.#sources.settings();
@@ -102,35 +109,13 @@ export class ConversationSettings {
 				? NO_ENTRIES
 				: conversations;
 		const waiting = [...this.#waiting];
-		const finished = await this.#sources.durable().commit(async (tx) => {
-			const changes: (readonly [ConversationId, AgentChange])[] = [];
-			for (const [key, own] of entries) {
-				const id = conversationId(key);
-				const change = this.#wanted(own, from.models);
-				// A conversation gone (a creation rolled back) takes nothing.
-				if (change !== undefined && (await tx.conversation(id)) !== undefined) changes.push([id, change]);
-			}
-			const model = settings?.model ?? undefined;
-			if (
-				model !== undefined &&
-				ownChoice(conversations, ROOT_CONVERSATION_ID) === undefined &&
-				this.#offered(model, from.models) &&
-				(await withoutModel(tx, ROOT_CONVERSATION_ID))
-			)
-				changes.push([ROOT_CONVERSATION_ID, changeOf(model)]);
-			for (const [id, choice] of waiting)
-				if (
-					ownChoice(conversations, id) === undefined &&
-					this.#offered(choice, from.models) &&
-					(await withoutModel(tx, id))
-				)
-					changes.push([id, changeOf(choice)]);
-			// Checked after the reads, right before the writes: time queued behind other commits lets no older pair through.
-			if (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) return false;
-			for (const [id, change] of changes) await configure(tx, id, change);
-			return true;
-		}, context);
-		if (!finished) return;
+		try {
+			await this.#sources.durable().commit((tx) => this.#reconcile(tx, from, entries, waiting), context);
+		} catch (error) {
+			// Superseded: nothing written, and the change made the next follow.
+			if (error === SUPERSEDED) return;
+			throw error;
+		}
 		// A waiting model is done with once written (or its conversation gone, or its agent given one), or once the
 		// conversation has an own model.
 		for (const [id, choice] of waiting)
@@ -139,6 +124,46 @@ export class ConversationSettings {
 		const round = this.#round;
 		this.#round = new Completion();
 		round.complete();
+	}
+
+	/**
+	 * A follow's commit in `tx`: reads what each conversation wants of `from` (its `entries`, the root, the `waiting`
+	 * models new conversations were made with) and what its agent holds, stages the changes, then throws `SUPERSEDED`
+	 * if `from` is no longer the latest.
+	 */
+	async #reconcile(
+		tx: Tx,
+		from: Pair,
+		entries: SessionSettings["conversations"],
+		waiting: readonly (readonly [ConversationId, ModelChoice])[],
+	): Promise<void> {
+		const conversations = from.settings?.conversations ?? NO_ENTRIES;
+		const changes: (readonly [ConversationId, AgentChange])[] = [];
+		for (const [key, own] of entries) {
+			const id = conversationId(key);
+			const change = this.#wanted(own, from.models);
+			// A conversation gone (a creation rolled back) takes nothing.
+			if (change !== undefined && (await tx.conversation(id)) !== undefined) changes.push([id, change]);
+		}
+		const model = from.settings?.model ?? undefined;
+		if (
+			model !== undefined &&
+			ownChoice(conversations, ROOT_CONVERSATION_ID) === undefined &&
+			this.#offered(model, from.models) &&
+			(await withoutModel(tx, ROOT_CONVERSATION_ID))
+		)
+			changes.push([ROOT_CONVERSATION_ID, changeOf(model)]);
+		for (const [id, choice] of waiting)
+			if (
+				ownChoice(conversations, id) === undefined &&
+				this.#offered(choice, from.models) &&
+				(await withoutModel(tx, id))
+			)
+				changes.push([id, changeOf(choice)]);
+		for (const [id, change] of changes) await configure(tx, id, change);
+		// The last step, once every write is staged: nothing that changed while it read, queued or staged lets an older
+		// pair through (a commit that returns publishes what it staged; one that throws, nothing).
+		if (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) throw SUPERSEDED;
 	}
 
 	/**

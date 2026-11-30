@@ -43,7 +43,6 @@ export {
 	type Agent,
 	type AgentChange,
 	AgentDoc,
-	type AgentState,
 	AssistantEntry,
 	CompactionTask,
 	type Conversation,

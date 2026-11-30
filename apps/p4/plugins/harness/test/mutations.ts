@@ -507,13 +507,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RUNTIME,
 	},
 	{
-		rule: "§6: a follow writes only while its settings and models are the latest",
-		file: `${H}/settings.ts`,
-		find: "if (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) return false;",
-		replace: "",
-		tests: [...SETTINGS, ...RUNTIME],
-	},
-	{
 		rule: "§6: the follower takes the models' changes (a waiting choice written once offered)",
 		file: `${H}/runtime.ts`,
 		find: "composed: changed,",
@@ -615,7 +608,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§6: a pass writes only if its settings and models are still the latest",
 		file: `${H}/settings.ts`,
-		find: "if (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) return false;",
+		find: "if (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) throw SUPERSEDED;",
 		replace: "",
 		tests: [...SETTINGS, ...RUNTIME],
 	},
@@ -632,6 +625,28 @@ const MUTATIONS: readonly Mutation[] = [
 		find: " && this.#sources.models() === done.models",
 		replace: "",
 		tests: [...SETTINGS, ...RUNTIME],
+	},
+	{
+		rule: "§6: a stale pair discards the writes the pass staged",
+		file: `${H}/settings.ts`,
+		find: "from.models) throw SUPERSEDED;",
+		replace: "from.models) return;",
+		tests: [...SETTINGS, ...RUNTIME],
+	},
+	{
+		rule: "§6: the pair is checked once every write is staged",
+		file: `${H}/settings.ts`,
+		find: "\t\tfor (const [id, change] of changes) await configure(tx, id, change);\n\t\t// The last step, once every write is staged: nothing that changed while it read, queued or staged lets an older\n\t\t// pair through (a commit that returns publishes what it staged; one that throws, nothing).\n\t\tif (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) throw SUPERSEDED;\n",
+		replace:
+			"\t\tif (this.#sources.settings() !== from.settings || this.#sources.models() !== from.models) throw SUPERSEDED;\n\t\tfor (const [id, change] of changes) await configure(tx, id, change);\n",
+		tests: [...SETTINGS, ...RUNTIME],
+	},
+	{
+		rule: "§6: the root takes no model it was made with, only the session's as it is",
+		file: `${H}/settings.ts`,
+		find: "else if (record.id !== ROOT_CONVERSATION_ID) this.#waiting.set(record.id, model);",
+		replace: "else this.#waiting.set(record.id, model);",
+		tests: RUNTIME,
 	},
 ];
 

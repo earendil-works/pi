@@ -23,8 +23,10 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import {
+	AgentDoc,
 	againWhen,
 	type Conversation,
+	type ConversationId,
 	chord,
 	createCodingTools,
 	defineExtension,
@@ -48,6 +50,7 @@ import {
 	SessionSettings,
 	type SubmissionId,
 	ToolTask,
+	type Tx,
 	thingHarness,
 	WorkerBusy,
 } from "@earendil-works/p4/v1/worker";
@@ -75,6 +78,9 @@ afterEach(async () => {
 	await world?.close(context);
 	world = undefined;
 });
+
+/** One conversation's own choices in the session's settings. */
+type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
 
 /** A caller's own value in its context (a GC case's marker). */
 const CALLER = createContextKey<object>("test caller");
@@ -1431,6 +1437,108 @@ describe("the models", () => {
 				mock.restoreAll();
 			}
 		});
+
+	it("gives a root without a model the session's model as it is when the models have it, not the one it was made with", async () => {
+		// Astra's must 1 (review round 8): the root took both the session's new model and the one it was made with in one
+		// pass, the latter last, and kept the old model.
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		assert.equal((await root.agent(context)).model, undefined);
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m2" } });
+		await settledFor(0);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+		const asked: string[] = [];
+		FAUX.setResponses([
+			(_context, _options, _state, model) => {
+				asked.push(model.id);
+				return fauxAssistantMessage("ok");
+			},
+		]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-root" }, context);
+		assert.equal(await settled(harness, id), "done");
+		assert.deepEqual(asked, ["m2"]);
+		// Another top-level conversation keeps the model it was made with.
+		assert.equal((await other.agent(context)).model?.modelId, "m1");
+	});
+
+	it("writes nothing of a pass whose choice is withdrawn while it stages its writes", async () => {
+		// Astra's must 2 (review round 8): the pair was checked before staging; a withdrawal during it still committed B,
+		// and the next request ended `no_model` though m1 was there.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
+		let given = true;
+		let refresh: (() => void) | undefined;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.late", Late, () => ({
+					providers: given ? [late.provider] : [],
+					again: (asked) => {
+						refresh = asked;
+						return () => {};
+					},
+				})),
+			],
+		});
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		const ids = await harness.durable.commit(async (tx) => {
+			const made: ConversationId[] = [];
+			for (let i = 0; i < 64; i++) made.push((await tx.createConversation({ ownership: { kind: "ownerless" } })).id);
+			return made;
+		}, context);
+		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+		const entries = ids.map((id): [string, Own] => [String(id), { compaction }]);
+		// The pass's first agent document opened: it stages its writes.
+		const staging = Promise.withResolvers<void>();
+		const commit = harness.durable.commit.bind(harness.durable);
+		let first = true;
+		mock.method(harness.durable, "commit", <T>(change: (tx: Tx) => T | Promise<T>, ctx: Context) => {
+			if (!first) return commit(change, ctx);
+			first = false;
+			return commit((tx) => {
+				// The transaction's document reads, observed (neither delayed nor reordered).
+				const observed = tx as unknown as { doc(...args: unknown[]): Promise<unknown> };
+				const doc = observed.doc.bind(tx);
+				observed.doc = (...args) => {
+					if (args[0] === AgentDoc) staging.resolve();
+					return doc(...args);
+				};
+				return change(tx);
+			}, ctx);
+		});
+		try {
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([...entries, ["1", { model: { ...CHOICE, provider: "late-1", model: "b" } }]]),
+			});
+			await staging.promise;
+			world.settle({ ...SETTINGS, conversations: new Map(entries) });
+			given = false;
+			refresh!();
+			await waitFor(
+				async () =>
+					(await (await harness.durable.conversation(ids[0]!, context))!.agent(context)).compaction
+						?.reserveTokens === 512,
+			);
+			const asked: string[] = [];
+			FAUX.setResponses([
+				(_context, _options, _state, model) => {
+					asked.push(model.id);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			const id = await harness.submit(undefined, { text: "hi", requestId: "r-staged" }, context);
+			assert.equal(await settled(harness, id), "done");
+			assert.deepEqual(asked, ["m1"]);
+		} finally {
+			mock.restoreAll();
+		}
+	});
 
 	it("runs a submit made while a pass commits on what that pass writes", async () => {
 		// Astra's must 1 (review round 7): a submit right after the pass began writing ran on the old model.
