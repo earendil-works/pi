@@ -8,6 +8,9 @@
 #   tools/vm status             target, address, user, tools, desktop session, app
 #   tools/vm sync               copy the sources into the VM (C:\dev\p3-windows)
 #   tools/vm test               sync, then the unit tests (Pi.Core.Tests)
+#   tools/vm format [--check]   sync, `dotnet format` in the VM (whitespace, code style and analyzer fixes), the C#
+#                               files it changed copied back here; --check only says whether something would change
+#                               (exit 2 then)
 #   tools/vm build              sync, stop the app, build it (Debug, for the VM's architecture)
 #   tools/vm ui-test [filter]   build, then the UI tests (Pi.UITests) in the desktop session; they take the screen
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
@@ -208,6 +211,43 @@ Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '
 		"${SSH[@]}" "tar -xzf - -C ${REMOTE//\\//}"
 }
 
+# dotnet format in the VM (the .NET SDK is there), then the C# files it changed back here. A file edited here since the
+# sync is left as it is and named (several sessions may work in this checkout): checked right before it is replaced.
+format() {
+	if [ "${1:-}" = "--check" ]; then
+		sync
+		ps "Set-Location '$REMOTE'; & '$DOTNET' format Pi.slnx --verify-no-changes -v:minimal; exit \$LASTEXITCODE"
+		return
+	fi
+	local before out code back file
+	before=$(cd "$APP" && find . -name '*.cs' -not -path '*/bin/*' -not -path '*/obj/*' -exec shasum {} + | sort -k2)
+	sync
+	# dotnet format's report, then the files whose content it changed, each as `changed: path`.
+	out=$(ps "Set-Location '$REMOTE'
+\$files = Get-ChildItem -Recurse -Filter *.cs | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' }
+\$hashes = @{}; foreach (\$f in \$files) { \$hashes[\$f.FullName] = (Get-FileHash \$f.FullName).Hash }
+& '$DOTNET' format Pi.slnx -v:minimal; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
+foreach (\$f in \$files) {
+	if ((Get-FileHash \$f.FullName).Hash -ne \$hashes[\$f.FullName]) {
+		'changed: ' + (Resolve-Path -Relative \$f.FullName).Substring(2).Replace('\\', '/')
+	}
+}" | tr -d '\r') || { code=$?; printf '%s\n' "$out"; exit "$code"; }
+	grep -v '^changed: ' <<<"$out" || true
+	grep -q '^changed: ' <<<"$out" || { echo "nothing to format"; return; }
+	back=$(mktemp -d)
+	"${SSH[@]}" "tar -czf - -C ${REMOTE//\\//} --exclude bin --exclude obj --exclude TestResults ." |
+		tar -xzf - -C "$back" --include '*.cs'
+	while IFS= read -r file; do
+		if [ "$(cd "$APP" && shasum "./$file" 2>/dev/null)" != "$(awk -v f="./$file" '$2 == f' <<<"$before")" ]; then
+			echo "left as it is (edited here since the sync): $file" >&2
+		else
+			mv "$back/$file" "$APP/$file"
+			echo "formatted: $file"
+		fi
+	done < <(sed -n 's/^changed: //p' <<<"$out")
+	rm -rf "$back"
+}
+
 stop() {
 	ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300"
 }
@@ -317,13 +357,15 @@ tunnel() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
 case "$cmd" in
 	setup) setup "${1:-}" ;;
 	status) status ;;
 	sync) sync ;;
+	format) format "${1:-}" ;;
 	test) sync; ps "Set-Location '$REMOTE'; & '$DOTNET' test Pi.Core.Tests -v:minimal -nologo; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }" ;;
 	build) build ;;
 	ui-test) ui_test "${1:-}" ;;

@@ -20,6 +20,7 @@ runs on its desktop.
 tools/vm setup             # once per VM: SSH, .NET 10 and the helpers in C:\Tools (--native-aot: and MSVC)
 tools/vm dev               # copy the sources into the VM, build (Debug), start the app on Windows' desktop
 tools/vm test              # Pi.Core's unit tests
+tools/vm format            # dotnet format in the VM, the C# files it changed copied back (--check: only report)
 tools/vm ui-test           # the UI tests (they take the VM's screen)
 tools/vm publish           # Release with Native AOT (needs the MSVC Build Tools: tools/vm setup --native-aot)
 tools/vm measure win-arm64 # publish, then size, start and idle memory
@@ -34,9 +35,9 @@ do). SSH commands run in Windows' service session, where windows are invisible, 
 signed-in user's session through a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened
 by WebView2's own environment variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the
 app, and reached through an SSH tunnel; any process in the VM can reach that port, which is harmless with the stand-in
-but would give it the owner's page once p3 runs there. Under QEMU, WebView2 renders on the CPU, so numbers need Parallels
-(with its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the window's first frames come
-late.
+but would give it the owner's page once p3 runs there. Under QEMU, WebView2 renders on the CPU, so numbers need
+Parallels (with its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the window's first
+frames come late.
 
 On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64 -p:Platform=x64`, `dotnet test
 Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests` on the desktop (`tools/vm` passes
@@ -44,6 +45,14 @@ Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UIT
 `dotnet publish Pi\Pi.csproj -c Release -r win-x64 -p:Platform=x64` for the Native AOT build (with the MSVC Build
 Tools). `Pi.Core` has no Windows dependency, so its tests should run with any .NET 10 SDK; only Windows ran them so
 far.
+
+**Formatting:** `dotnet format` (part of the .NET SDK, no other tool) formats the C# by `.editorconfig`: tabs three
+columns wide, LF line ends, lines up to 120 columns, as the repo's Biome configuration; it also applies code style and
+analyzer fixes of warning severity. Run `tools/vm format` before
+committing C# changes (on a Windows PC: `dotnet format Pi.slnx`). It formats in the VM and copies back the files it
+changed, except one edited here since it started, which it names. `tools/vm format --check` exits 2 when it would change
+something, also for an analyzer warning. dotnet format neither wraps long lines nor comments: wrap them at 120 columns
+by hand (older files still have lines over it). The root `npm run check` does not cover C#.
 
 ## Tests
 
@@ -90,16 +99,17 @@ far.
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
   bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), the window's caption
-  (`CaptionRegions.cs`), what the window shows, as one state machine (`WindowState.cs`, with `NavigationIds.cs`), where a link goes (`PageNavigation.cs`), the channel to
-  the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`) and the page's
-  background colour (`PageBackground.cs`).
+  (`CaptionRegions.cs`), what the window shows, as one state machine (`WindowState.cs`, with `NavigationIds.cs`), where
+  a link goes (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2
+  profile's name (`PiProfile.cs`) and the page's background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring (in the page's CSS pixels: DIPs over
   the text scale), the caption regions, the theme, full screen. `PageHost.cs` is one web view and what lives with it:
-  the channel and the sign-in, what the window shows (its state, shown under the cover as a debug string), the navigation, message and process events. `WebViewBridge.cs` makes
-  the host bridge's calls into WebView2, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame,
-  `FullScreenKey.cs` is F11, `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits,
-  `PiDataDirectory.cs` a Pi's data directory by its real path (its profile's key until the Pi's id is readable),
-  `StandInChannel.cs` and `StandIn/` the stand-in Pi, `Assets/Pi.ico` the icon.
+  the channel and the sign-in, what the window shows (its state, shown under the cover as a debug string), the
+  navigation, message and process events. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
+  `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
+  `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits, `PiDataDirectory.cs` a Pi's
+  data directory by its real path (its profile's key until the Pi's id is readable), `StandInChannel.cs` and `StandIn/`
+  the stand-in Pi, `Assets/Pi.ico` the icon.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.

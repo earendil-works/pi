@@ -1,0 +1,14 @@
+# The Windows app's C# formatting, which `dotnet format` applies (tools/vm format): tabs three columns wide and lines up
+# to 120 columns, as the repo's Biome configuration; LF line ends. dotnet format does not wrap long lines: wrap by hand.
+# Only C#: the other files keep their own (the PowerShell scripts CRLF through .gitattributes, the projects 2 spaces).
+root = true
+
+[*.cs]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+indent_size = 3
+tab_width = 3
+max_line_length = 120
