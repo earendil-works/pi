@@ -539,7 +539,7 @@ export default defineFacet((_host, self) => {
 // notes/notes-view.tsx
 import { withTicks } from "@earendil-works/p4/v1";
 import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -549,7 +549,12 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);                             // watching starts the list read on the server
   const action = useAction();
+  const { run } = action;                                        // one function while the language stays
   const { t } = useMessages(messages);
+  const names = useNames();                                      // once for the list
+  // One function each while the writer stays: an unchanged row keeps its props, and `memo` skips it.
+  const onEdit = useMemo(() => write && ((id: string, text: string) => run((ctx) => write.edit({ id, text }, ctx))), [write, run]);
+  const onRemove = useMemo(() => write && ((id: string) => run((ctx) => write.remove({ id }, ctx))), [write, run]);
   return (
     <section>
       {write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
@@ -562,12 +567,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
       ) : (
         <ul>
           {list.rows.map((note) => (
-            <NoteRow
-              key={note.id}
-              note={note}
-              onEdit={write && ((text) => action.run((ctx) => write.edit({ id: note.id, text }, ctx)))}
-              onRemove={write && (() => action.run((ctx) => write.remove({ id: note.id }, ctx)))}
-            />
+            <NoteRow key={note.id} note={note} author={authorName(note.author, names, t)} onEdit={onEdit} onRemove={onRemove} />
           ))}
         </ul>
       )}
@@ -577,16 +577,17 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   );
 }
 
-/** One note: its text and author, with Edit and Delete for a writer. */
-function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: string) => void; onRemove?: () => void }) {
+/** One note: its text and author (named by the list), with Edit and Delete for a writer. */
+const NoteRow = memo(function NoteRow({ note, author, onEdit, onRemove }: {
+  note: Note; author: string; onEdit?: (id: string, text: string) => void; onRemove?: (id: string) => void;
+}) {
   const [editing, setEditing] = useState<string | undefined>(undefined);
-  const names = useNames();
   const { t } = useMessages(messages);
   if (editing !== undefined && onEdit !== undefined) {
     return (
       <li>
         <textarea value={editing} onChange={(e) => setEditing(e.target.value)} />
-        <button onClick={() => { onEdit(editing); setEditing(undefined); }}>{t("save")}</button>
+        <button onClick={() => { onEdit(note.id, editing); setEditing(undefined); }}>{t("save")}</button>
         <button onClick={() => setEditing(undefined)}>{t("cancel")}</button>
       </li>
     );
@@ -594,12 +595,12 @@ function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: strin
   return (
     <li>
       <p>{note.text}</p>
-      <small>{t("written", authorName(note.author, names, t), note.at)}</small>
+      <small>{t("written", author, note.at)}</small>
       {onEdit && <button onClick={() => setEditing(note.text)}>{t("edit")}</button>}
-      {onRemove && <button onClick={onRemove}>{t("remove")}</button>}
+      {onRemove && <button onClick={() => onRemove(note.id)}>{t("remove")}</button>}
     </li>
   );
-}
+});
 
 /** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
 function authorName(author: Author, names: Names, t: (key: "byPi") => string): string {
@@ -626,6 +627,8 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
 - **`useWatch(read?.list)`:** `useWatch(undefined)` is `undefined`, so a caller without Read watches nothing and the
   server opens no list read for them.
 - **`withTicks(ref, "read")?.order`** in the Settings part: the same narrowing, for the one member it shows.
+- **A note added draws one row:** the server keeps every other note's object, `useAction().run` stays one function, and
+  the handlers take the note's id, so each other row gets the props it had and `memo` skips it.
 
 ### `notes-settings.tsx`
 

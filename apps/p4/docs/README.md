@@ -42,20 +42,21 @@ surfaces) and its plugin guide (`packages/chord/docs/plugin-authoring.md`).
 
 ## Where each topic is
 
-One place per topic, each with a worked example in the built-in plugin that does it best. The examples are p3's: paths
-in the last column are under `apps/p3/plugins/` until p4's plugins exist.
+One place per topic, each with a worked example in the built-in plugin that does it best. Paths in the last column
+starting `notes/` are p4's notes plugin (`apps/p4/plugins/notes/`); the others are p3's (`apps/p3/plugins/`, its old
+API) until p4 has a plugin that shows them.
 
 | Topic | The place | The example |
 | --- | --- | --- |
 | a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
-| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/kind.ts:74-102` |
-| serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:23-64` |
-| the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:95-175`; a migration: `canvas/store.ts:63-81` |
-| lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:29-49` |
-| the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:43-47` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
-| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:33-82`; components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
-| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:8-35` |
-| errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:178-180`; `files/places.ts` |
+| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/contract.ts:58-92` |
+| serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:33-62` |
+| the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:56-140`; a migration: `canvas/store.ts:63-81` |
+| lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:72-143` |
+| the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:27-40` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
+| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:14-111`; components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
+| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-37` |
+| errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:142-145`; `files/places.ts` |
 | HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
 | tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |
 | budgets and numbers, A/B compares | `performance.md`; for a kind: "A kind's numbers"; "How to measure" for the result format and `bench:compare` | p4's base: `apps/p4/bench/skeleton.ts`; a kind: `apps/p3/bench/machine-kinds.ts` |

@@ -87,7 +87,7 @@ test sign-ins end when the server stops), `host` (the server's host: `root`, the
 `plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps included),
 `apply(ctx)` (with its `restartNeeded` and `comparison`), `restart(ctx)`, `stop(ctx)` (the data directory kept) and
 `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
-whose link check judges only the links it signed in itself. The tests' own `test/support.ts` adds the probe (`PROBE`:
+whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own `test/support.ts` adds the probe (`PROBE`:
 a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and
 `shut`, has the commands `probe.start` and `probe.commit` for a launched server, and whose route `GET /_probe/principal`
 answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
@@ -175,37 +175,34 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 
 ## A kind's tests
 
-What a kind plugin tests and with which helper, tier by tier, as p3 has it: the paths in this section are under
-`apps/p3/`, the reference until the things layer's items ([ERNDL-1244 p4: Kinds, facets and registries: defineThing,
-thingServer, thingPage, thingHarness](https://linear.app/earendil/issue/ERNDL-1244) on) bring p4's helpers to the target
-API (`defineThing`, `thingServer`, ticks in the contract). The helpers are in `plugins/things/test/`; the worked example
-is the notes plugin's `test/` folder, one file per source file (the sample below is
-`plugins/notes/test/server.test.ts:143-159`, shortened).
+What a kind plugin tests and with which helper, tier by tier. The helpers are p4's, in `apps/p4/plugins/things/test/`;
+the worked example is the notes plugin's `apps/p4/plugins/notes/test/`, one file per source file. Paths without a
+prefix are under `apps/p4/`; a case p4 has no kind for yet points at p3's (`apps/p3/...`), whose API is the old one.
 
-**p4's helpers** (ERNDL-1244) are in `apps/p4/plugins/things/test/`: `kindServer` (`kind-server.ts`; its `giving` hands
-`fn` the kind's `HarnessPart` built from real references held as the session's worker, and `runTool`/`toolNames` take
-that part), `refused`, `checkCatalog` (`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on
-the same file), the reference model of the access rules (`reference.ts`, against which `access.test.ts` runs random
-writes) and the mutation check (`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a copy, one
-test must fail; a rule of the types, `types: true`, fails the type check of its test). The worked example is
-`apps/p4/plugins/notes/test/`. A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1`
-re-exports the things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1`
-half-loaded (`plugins/things/test/messages.test.ts`).
+**The helpers:** `kindServer` (`kind-server.ts`; its `giving` hands `fn` the kind's `HarnessPart` built from real
+references held as the session's worker, and `runTool`/`toolNames` take that part), `refused`, `checkCatalog`
+(`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file), the reference model of
+the access rules (`reference.ts`, against which `access.test.ts` runs random writes) and the mutation check
+(`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a copy, one test must fail; a rule of the
+types, `types: true`, fails the type check of its test; a round runs only the mutants of the rules it adds or changes,
+in parallel copies). A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1` re-exports the
+things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1` half-loaded
+(`plugins/things/test/messages.test.ts`).
 
 | Helper | What it is | Where |
 | --- | --- | --- |
-| `kindServer(plugin, Kind, context, beside?)` | the plugin tier for a kind: the kind's server facet beside the things plugin's on a counted host. It gives `person(name, workspace?)`, `workspace(session)` (a workspace with that session's agent put in), `thingIn(where, name?)`, `tick(where, thing, party, tick, gives)`, `holding(principal, where, thing, fn)`, `granted(principal, where, thing)`, `holders(principals, where, thing)`, `count(metric)`, `reload()`, `giving(at, things, fn)`, `worker(session)`, `close()` | `plugins/things/test/kind-server.ts:49-95` (each method with its doc comment) |
+| `kindServer(plugin, Kind, context, beside?)` | the plugin tier for a kind: the kind's server facet beside the things plugin's on a counted host. It gives `person(name, workspace?)`, `workspace(session)` (a workspace with that session's agent put in), `thingIn(where, name?)`, `tick(where, thing, party, tick, gives)`, `holding(principal, where, thing, fn)`, `granted(principal, where, thing)`, `holders(principals, where, thing)`, `count(metric)`, `reload()`, `giving(at, things, fn)`, `worker(session)`, `close()` | `plugins/things/test/kind-server.ts:46-87` (each method with its doc comment) |
 | `giving` | the kind's harness part, taken from its built worker facet, given real references held as the session's worker: `fn` gets the part's extension. `runTool(extension, name, args, context)` runs a tool as the agent would; `toolNames(extension)` lists them | `plugins/notes/test/worker.test.ts:38-41` |
-| `refused(promise, code, key?)` | asserts a refusal's code and the key of its message | `plugins/things/test/kind-server.ts:240-248` |
+| `refused(promise, code, key?)` | asserts a refusal's code and the key of its message | `plugins/things/test/kind-server.ts:257-270` |
 | `kindE2E(context)` | tier 3 for a kind: the real server on a copy of the built-in plugins, with `person`, `thingIn`, `ticks`, `client(principal)` (over `/chord`, as a page) and `reload(folder, plugin)`, a real edit of the facet and an apply | `plugins/things/test/kind-e2e.ts:19-87` |
 | `checkCatalog(messages)` | every key of the catalog has a text, and a second catalog renders in its place | `plugins/things/test/catalog.ts:8-28` |
-| `Browser`, `PHONE`, `DESKTOP`, `BROWSER_SKIP` | the browser driver for a view's test (below, "UI tests") | `plugins/chrome/test/browser.ts` |
+| `Browser`, `PHONE`, `DESKTOP`, `BROWSER_SKIP` | the browser driver for a view's test (below, "UI tests"); p3's until [ERNDL-1271 p4: chrome reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271) | `apps/p3/plugins/chrome/test/browser.ts` |
 
 ```ts
 // plugins/notes/test/server.test.ts: every case gets its own server
-let n: KindServer<typeof Notes>;
+let n: KindServer<typeof NotesKind>;
 beforeEach(async () => {
-	n = await kindServer({ name: "@earendil-works/p3-notes", root: ROOT, server: notesServer }, NotesKind, context);
+	n = await kindServer({ name: NOTES, root: ROOT, server: notesServer }, NotesKind, context);
 });
 afterEach(() => n.close());
 
@@ -216,7 +213,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 		await notes.add!({ text: "first" }, ctx);
 		await n.tick(n.pi, notebook, { kind: "person", person: ann.id }, "write", false);
 		await until(notes.state, (state) => state.kind === "live" && notes.add === undefined, within("a reader", ctx));
-		assert.deepEqual([notes.edit, notes.remove, notes.granted.size], [undefined, undefined, 0]);
+		assert.deepEqual([...notes.granted].sort(), READ);
 		// … then removed from Pi: `notes.state` fails, denied
 	});
 });
@@ -224,25 +221,25 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 
 | What is tested (guide §8) | How | The notes plugin's case |
 | --- | --- | --- |
-| the kind (8.4) | registered by its plugin; named by its thing; its content gone with its last link, only its own; `delete` run again | `plugins/notes/test/server.test.ts:52-95` |
-| who gets what (8.1) | a person put in, the agent, each tick alone, `@open` alone, the owner, nobody outside: assert the granted names and the members. Guests: with shares | `plugins/notes/test/server.test.ts:98-108`, `plugins/notes/test/server.test.ts:110-133`, `plugins/notes/test/server.test.ts:135-141`; each tick alone: `plugins/checklist/test/server.test.ts:108-122` |
-| a grant changed while held (8.2) | the same hold loses or gains the member, live; removed from the workspace: denied | `plugins/notes/test/server.test.ts:143-159` |
-| hidden (8.3) | hidden in a workspace: denied there, live, still there where shown | `plugins/notes/test/server.test.ts:161-176` |
-| refusals | the code and the message's key; values outside the schema | `plugins/notes/test/server.test.ts:242-256` |
-| lists | each caller's pages; no gap and no duplicate as rows move; a page read now | `plugins/notes/test/server.test.ts:259-364` |
-| settings | the default; `configure` reaching every holder; a value outside the schema refused; gone with the thing. Notes calls the hook as the server does; who may configure (Configure where the thing is linked, through `Workspace.configure`) is pinned once, in the things plugin | `plugins/notes/test/server.test.ts:366-478`; `plugins/things/test/workspaces.test.ts:544-558` |
-| making a thing | `n.thingIn` makes one through the things store, with no input and no maker's grant: enough for a kind without `create.input`. A kind with one tests the real path: a person with Make calls `Workspace.make({ kind, name, input })` on a held workspace | `plugins/things/test/workspaces.test.ts:784-787` |
-| reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:327-344`; `plugins/notes/test/e2e.test.ts:31-71` |
-| counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change | `plugins/notes/test/server.test.ts:480-506`; one read for many holders: `plugins/checklist/test/server.test.ts:232-256` |
-| GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:508-518`; `plugins/checklist/test/server.test.ts:258-290` |
-| the store alone | order, uniqueness, bounds, what a clock gone back does (a mocked clock, never a sleep) | `plugins/notes/test/store.test.ts:18-56` |
-| a migration (decision 125) | a store the old version wrote is opened by the new one: every old row reads as the new shape | `plugins/canvas/test/store.test.ts:135-205` |
+| the kind (8.4) | registered by its plugin; named by its thing, a rename followed; a make's first note; its content gone with its last link, only its own; `deleted` run again | `plugins/notes/test/server.test.ts:67-127` |
+| who gets what (8.1) | a person put in, the agent, each tick alone, the owner, nobody outside: assert the granted names and the members. Guests: with shares | `plugins/notes/test/server.test.ts:130-185` |
+| a grant changed while held (8.2) | the same hold loses or gains the member, live; removed from the workspace: denied | `plugins/notes/test/server.test.ts:186-202` |
+| hidden (8.3) | hidden in a workspace: denied there, live, still there where shown | `plugins/notes/test/server.test.ts:204-219` |
+| refusals | the code and the message's key; values outside the schema | `plugins/notes/test/server.test.ts:307-321` |
+| lists | each caller's pages; no gap and no duplicate as rows move; a page read now | `plugins/notes/test/server.test.ts:324-416` |
+| a setting | state plus a method behind a tick (target §3: no settings): its default, the method reaching every holder, a value outside the schema refused, gone with the thing | `plugins/notes/test/server.test.ts:418-478` |
+| making a thing | `n.thingIn` makes one through the things store as server code; a kind with an `input` tests it through the make path (`making` gets it, an input outside the schema is refused) | `plugins/notes/test/server.test.ts:83-99` |
+| reload (8.6) | plugin tier: `n.reload()` while held, pages and holds kept. End to end: `kindE2E`'s `reload`, both holders rebind, nothing reported | `plugins/notes/test/server.test.ts:379-397`; `plugins/notes/test/e2e.test.ts:31-71` |
+| counted work | `n.count("chord.query.runs")` per common action, the number pinned: a shared live query runs once however many hold it, a list once per holder, nothing for what did not change; a change rebuilds only what it changed (every other row keeps its object) | `plugins/notes/test/server.test.ts:480-510`, `:289-306`; the page's rows: `plugins/notes/test/notes-view.test.ts` |
+| GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:512-522` |
+| the store alone | order, uniqueness, bounds, what a clock gone back does (a mocked clock, never a sleep) | `plugins/notes/test/store.test.ts:18-57` |
+| a migration (decision 125) | a store the old version wrote is opened by the new one: every old row reads as the new shape | `apps/p3/plugins/canvas/test/store.test.ts:135-205` |
 | plans (8.5) | every named query's statement searches the index its comment names, with no temporary B-tree: add the kind's queries to the plans test (`pages` for a query of many rows, `first` for a keyed one) | `plugins/things/test/plans.test.ts` |
-| messages (8.9) | `checkCatalog(messages)` | `plugins/notes/test/messages.test.ts:7-11` |
-| the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:43-181`; a flag kind: `plugins/tools/test/worker.test.ts:46-69` |
-| a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
-| routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a browser's cookie | `plugins/files/test/server.test.ts:355-356` (and the cases below it); `plugins/files/test/transfers.test.ts:84-145` |
-| the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P3_BROWSER_TESTS=1`, in `apps/p3` | `plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
+| messages (8.9) | `checkCatalog(messages)`; a message that takes a time renders it in the reader's language | `plugins/notes/test/messages.test.ts:14-29` |
+| the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:47-175` |
+| a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`apps/p3/plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `apps/p3/plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
+| routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a signed-in request (a bearer token; a single-use URL token for a navigation, `SignIns.urlToken`) | `apps/p3/plugins/files/test/server.test.ts:355-356` (and the cases below it, signed in by p3's cookie); `apps/p3/plugins/files/test/transfers.test.ts:84-145` |
+| the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P3_BROWSER_TESTS=1`, in `apps/p3`, until ERNDL-1271 | `apps/p3/plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
 | the worker's memory (8.11), frozen values (8.12) | not available yet: the memory test is not ported ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)), and no helper freezes what a kind hands to Chord | – |
 
 Rules of form: the test file's header lists what it pins, in the words of the `it` names; one `describe` per

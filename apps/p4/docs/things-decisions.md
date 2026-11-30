@@ -1031,36 +1031,39 @@ problem and recommendation.
      reads a family's members through `familyMembersOf(self, Kind)` (ERNDL-1245). Rejected: a registry per family
      served by the family's plugin (`serveFamily` in every family facet); the view as the shared token typed per family
      (a facet with two families refused).
-176. DECIDED (main session for Mario, 2026-11-30; built in ERNDL-1244): **the access index never patches access, and patches
-     facts that decide no access by key.** Links, grants, switches, members and workspace lines are read again whole for
-     a touched workspace. A thing's name, family member and link count live in the index's facts map, one entry per
-     thing a loaded workspace links, shared by every workspace linking it and dropped with the last; a commit names the
-     things whose facts changed, each is read once by key (not when a re-read of a workspace linking it brought them),
-     and only when a fact an answer carries changed (the name) are the watchers at or below a workspace linking it
-     asked; a link count alone asks nothing (answers carry none; ERNDL-1248's lists read their own sources).
-     `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear.
-     Why: `name` on every reference made a rename re-read every workspace showing the thing (6 reads, 114 ms to 1,000
+176. DECIDED (main session for Mario, 2026-11-30; built in ERNDL-1244): **the access index never patches access, and
+     patches facts that decide no access by key.** Links, grants, switches, members and workspace lines are read again
+     whole for a touched workspace. A thing's name, family member and link count live in the index's facts map, one
+     entry per thing a loaded workspace links, shared by every workspace linking it and dropped with the last; a commit
+     names the things whose facts changed, each is read once by key (not when a re-read of a workspace linking it
+     brought them), and only when a fact an answer carries changed (the name) are the watchers at or below a workspace
+     linking it asked; a link count alone asks nothing (answers carry none; ERNDL-1248's lists read their own sources).
+     `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear. Why:
+     `name` on every reference made a rename re-read every workspace showing the thing (6 reads, 114 ms to 1,000
      holders); now one keyed read.
-177. DECIDED (main session, 2026-11-30; amends 112 and the version rule of 172): **a tick row at a version the history lacks
-     fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its party
-     there; both are reported once per row. Rejected: both count for nothing (a code downgrade or a new history base
-     would lift a ✕).
-178. DECIDED (main session, 2026-11-30, with b1244's builder decisions; reversible): `linkThing` checks Link where the
-     thing comes from above and that it is available here (not main's "Link wherever it is linked"); the owner's answers
-     are made per thing (each carries its name); `Workspace.makeGroup` makes a workspace-managed group, a
-     `people`-managed group is changed by owners only until manager edits are designed; the owner's picker reads every
-     person and group; sign-ins are kept in memory by id; the owner provider's route sits under `/_p4/sign-in/owner/`;
-     `useNames().agent` is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion`
-     are not carried; `Group.members` lists one row per source that put a person in; a group's presence is a view of the
-     access index widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing), which looks for the
-     group's presence only where its lines and the caller's meet (the picker check's rule: keyed reads of the lines,
-     never the caller's whole region); the sign-in plugin's
-     link check judges a link by the token it carries (a token of its own shape whose sign-in is gone closes it; another
-     authenticator's, a test server's, are left alone), so a reload between a link's authentication and its open changes
-     nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code serving the person, which names its
-     caller's sign-in (`SignIns` is a local contract: a call to it has no signed-in caller); `SignInFlow.identify` maps
-     an identity to a person the provider already knows (the owner link's: the machine owner's identity must exist
-     before `complete({ makes: "none" })`; rejected: `complete` taking a known person, a second path through it), at the
-     cost of one identity row written per owner sign-in; `complete` takes the sign-in's `label` and `kind` (browser or
-     device), which the provider knows and `/me` lists.
+177. DECIDED (main session, 2026-11-30; amends 112 and the version rule of 172): **a tick row at a version the history
+     lacks fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its
+     party there; both are reported once per row. Rejected: both count for nothing (a code downgrade or a new history
+     base would lift a ✕).
+178. DECIDED (main session, 2026-11-30, with b1244's builder decisions; reversible): `linkThing` checks Link in a
+     workspace above where the thing is linked (one keyed read of the link per workspace above) and that it is available
+     here (not main's "Link wherever it is linked"); the owner's answers are made per thing (each carries its name);
+     `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed group is changed by owners only until
+     manager edits are designed; the owner's picker reads every person and group; sign-ins are kept in memory by id; the
+     owner provider's route sits under `/_p4/sign-in/owner/`; `useNames().agent` is built on shared `Workspace` holds;
+     main's list probes, `@open`, settings and `ticksVersion` are not carried; `Group.members` lists one row per source
+     that put a person in; a group's presence is a view of the access index widened to `Group`'s whole admission
+     (`GroupAccess`: change, see or nothing), which looks for the group's presence only where its lines and the caller's
+     meet (the picker check's rule: keyed reads of the lines, never the caller's whole region); `Group.info` is the
+     group's row as its admission read it (a group's name and manager never change), so a group removed while held
+     denies and fails nothing; the sign-in plugin's link check judges a link by the token it carries (a token of its own
+     shape whose sign-in is gone closes it; another authenticator's, a test server's, are left alone), so a reload
+     between a link's authentication and its open changes nothing; `SignIns.urlToken({ signIn, path })` is asked by the
+     server code serving the person, which names its caller's sign-in (`SignIns` is a local contract: a call to it has
+     no signed-in caller); `SignInFlow.identify` maps an identity to a person the provider already knows (the owner
+     link's: the machine owner's identity must exist before `complete({ makes: "none" })`; rejected: `complete` taking a
+     known person, a second path through it), at the cost of one identity row written per owner sign-in; `complete`
+     takes the sign-in's `label` and `kind` (browser or device), which the provider knows and `/me` lists; the sign-in
+     plugin's idle routine ends sign-ins unused for 400 days with one wait at a time, also those already due when the
+     plugin starts (their links closed: a reload keeps the base's).
 

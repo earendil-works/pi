@@ -101,7 +101,8 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `definePreference(key, { version, schema, default, migrate? })` | a preference | [14](14-approvals-and-more.md) |
 | `invalid("args", text, { message })`, `forbidden(text, { message })` | refusals: text for logs and agents, message for people | [2](02-agents-use-it.md) |
 | `constant`, `PluginError`, `withAbortSignal` | a fixed watchable; a plugin's own error; a Chord context from an abort signal (Chord's, re-exported) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
-| `formatTime`, `until`, `partyKey`, `MAIN_CONVERSATION`, `conversationKey(id)` | times, waiting for a value, a party's key, the main conversation's key, a conversation's key | [1](01-hello-thing.md), [7](07-who-may.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `formatTime`, `until`, `partyKey`, `sourceKey`, `MAIN_CONVERSATION`, `conversationKey(id)` | times, waiting for a value, a party's key, a source's key (a member row's React key), the main conversation's key, a conversation's key | [1](01-hello-thing.md), [6](06-people.md), [7](07-who-may.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `SIGN_IN_STORAGE`\*, `LINK_PROTOCOL`\*, `TOKEN_PROTOCOL`\* | where a page keeps its sign-in's token, and the subprotocols its link offers (§10) | [15](15-under-the-hood.md) |
 | types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | promised kinds `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind` | every built-in kind, promised for other plugins (a later built-in kind joins with its plugin) | [5](05-workspaces.md)–[12](12-an-app.md) |
 | contracts `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf` | pickers and the rail | [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
@@ -117,6 +118,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
 | `Things` (`make`, `request`, `answerOf`\*) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `People` (`persons.ofIds`) | names for authors; people writes are internal to the things plugin | [1](01-hello-thing.md), [6](06-people.md) |
+| `SignIns`\*, `SignInFlow`\*, `SignInProviders`\* | the sign-in plugin's: sign-ins (`issue`, `revoke`, `urlToken`, ...), what a provider calls once someone proved who they are, the providers' routes under `/_p4/sign-in/<name>/` (§10) | [15](15-under-the-hood.md) |
 | `Secrets` (`put`, `get`, `replace`, `remove`) | the vault, server only | [10](10-logins-and-secrets.md) |
 | `SessionConfig` | the sessions plugin's promise to the harness | [11](11-sessions.md) |
 | `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-families-machines.md) |

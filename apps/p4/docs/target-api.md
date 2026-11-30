@@ -1097,14 +1097,14 @@ const manage = ws && withTicks(ws, "managePeople");                  // absent w
 action.run(async (ctx) => setUrl((await manage.invite({ name: "Kim", role: "guest" }, ctx)).url));
 
 // a group's page: members, and changes for whoever passes the manager check
-const group = useGroup(kids);                  // Reference<Group> | undefined: info { name, managedBy }, members listOf({ person, name, source })
+const group = useGroup(kids);                  // Reference<Group> | undefined: info { group, name, managedBy }, members listOf({ person, name, source })
 const change = group && withTicks(group, "change");
 action.run((ctx) => change.addMember({ person: leo }, ctx));
 ```
 
 - **`Workspace.invite({ name, role, uses?, expires?, group? })`** answers `{ url }`; `role` is `"member"` or
   `"guest"`. Making a group is `Workspace.makeGroup({ name })` (Manage people), managed by that workspace.
-- **`Group`** has `info` (`{ name, managedBy }`), `members` (a list of `{ person, name, source }`, one row per source
+- **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }`, one row per source
   that put the person in, a page at a time) for those who may see them, and `addMember({ person })`,
   `removeMember({ person })` (the tick `change`) for its manager. No group removal in this rework, as on main: a group
   goes with its manager (a workspace-managed group with its workspace). Its admission follows the access index's group
@@ -1716,6 +1716,8 @@ what happens to main's.
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
 | server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals | kept, fed by the machine family members' `connect` |
 | server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host | kept, private to environments and terminals |
+| server | `SignInProviders` (`sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
+| server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `control.plugins` (section 21) call the base's one apply path | kept |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, Settings, Make), `personView` *(reference)*, `groupView` *(reference)* | a kind's views and parts; views of persons and groups | replace `ThingParts`, `Views` |
@@ -1732,7 +1734,8 @@ what happens to main's.
 | worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
 | any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows: an `AppRegistry<E>` named by its view's `shows`, entries extending `AppEntry = { familyMember }`, served by the app's page facet with `composeAppEntries` (section 20) | |
 
-Base-internal, not for plugins: `things.access`, `p4.server-runtime`, `p4.page-root`, `p4.page-connection`,
+Base-internal, not for plugins: `things.access`, `things.sign-outs` (the sign-in plugin ends a removed person's
+sign-ins through it), `p4.server-runtime`, `p4.page-root`, `p4.page-connection`,
 `p4.worker-runtime` (parts hold session-scoped objects through `session.hold` instead), `p4.worker-busy`, `HeldThings`.
 
 ---
@@ -2518,10 +2521,18 @@ function notesList(self: Self, store: Reference<typeof NotesStore>, people: Refe
   const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
   const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));   // each once, sorted
   const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
-  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => ({ rows: named(rows, found.rows), moreAfter }));
+  let naming = { names: [] as readonly PersonName[], map: namedBy([]) };          // a join: mapped again when the names change
+  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => {
+    if (naming.names !== found.rows) naming = { names: found.rows, map: namedBy(found.rows) };
+    return { rows: naming.map(rows), moreAfter };                               // `mapShared`: each note object named once
+  });
   return { value, more: (ctx) => list.more(ctx) };
 }
 ```
+
+- **A change costs what it changed:** the list keeps an unchanged note's object, and `namedBy` (Chord's `mapShared`)
+  names each note object once, so a note added builds one named note; the same authors are an equal value, so the
+  names query keeps its arguments.
 
 - **`order`** is the stored row, `"newest"` while none was set: an ordinary live read for a caller with Read, watched or
   not. The list and its names sleep while nobody watches `list`, and `more` then does nothing.

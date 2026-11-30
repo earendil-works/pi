@@ -285,7 +285,7 @@ import { messages } from "./messages.ts";
 /** A group's members, for whoever may see them; Remove for whoever passes the group's manager check. */
 export function GroupMembers({ group }: { group: string }) {
   const ref = useGroup(group);                                    // Reference<Group> | undefined
-  const info = useWatch(ref?.info);                               // { name, managedBy }
+  const info = useWatch(ref?.info);                               // { group, name, managedBy }
   const members = useWatch(ref?.members);                         // { rows: { person, name, source }[], moreAfter }
   const change = ref && withTicks(ref, "change");
   const action = useAction();
