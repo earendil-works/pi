@@ -49,6 +49,43 @@ describe("Input component", () => {
 			assert.strictEqual(input.getValue(), "sonne");
 		});
 
+		it("is one undo step, and typing after it starts a new one", () => {
+			const input = new Input();
+			for (const char of "foo bar") input.handleInput(char);
+
+			input.setValue("");
+			input.handleInput("x");
+
+			input.handleInput("\x1b[45;5u"); // Ctrl+- (undo) removes "x"
+			assert.strictEqual(input.getValue(), "");
+			input.handleInput("\x1b[45;5u"); // Ctrl+- (undo) restores the value before setValue
+			assert.strictEqual(input.getValue(), "foo bar");
+		});
+
+		it("ends a kill, so the next kill is a new kill ring entry", () => {
+			const input = new Input();
+			input.setValue("one two");
+			input.handleInput("\x17"); // Ctrl+W kills "two"
+
+			input.setValue("first");
+			input.handleInput("\x17"); // Ctrl+W kills "first"
+			input.handleInput("\x19"); // Ctrl+Y
+			assert.strictEqual(input.getValue(), "first");
+		});
+
+		it("ends a yank, so yank-pop after it does nothing", () => {
+			const input = new Input();
+			input.setValue("one two");
+			input.handleInput("\x17"); // Ctrl+W kills "two"
+			input.handleInput("\x01"); // Ctrl+A
+			input.handleInput("\x0b"); // Ctrl+K kills "one " as a second entry
+			input.handleInput("\x19"); // Ctrl+Y yanks "one "
+
+			input.setValue("abcdef");
+			input.handleInput("\x1by"); // Alt+Y
+			assert.strictEqual(input.getValue(), "abcdef");
+		});
+
 		it("puts the cursor after a shorter value that replaces a longer one", () => {
 			const input = new Input();
 			input.setValue("hello world");
