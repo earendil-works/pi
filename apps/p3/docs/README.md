@@ -86,6 +86,9 @@ Radius artifacts, visible to the Earendil organization. Background reading; the 
   the image grid in messages (first draft).
 - [ImageViewer component spec](https://radius.earendil.com/artifact/01m8eyjz1teahsx76b5v2ag5qb), Max: design spec
   for the image viewer (first draft).
+- [Super Admin, views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c): the UX
+  target for Super Admin, views, routes and the pane grid (interactive sketches, desktop and phone); the issues
+  ERNDL-1254, 1271, 1274, 1311, 1312 are the reference.
 
 ## The code, at a glance
 
