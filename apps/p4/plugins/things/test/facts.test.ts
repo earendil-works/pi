@@ -265,7 +265,7 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 		});
 	});
 
-	it("a link elsewhere: every loaded link's views are asked, the re-read's facts not read again by key", async () => {
+	it("a link elsewhere asks only the re-read workspace's views: a count changes no answer (Fable r2)", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const [team, club, other] = [await plain(pi, "Team"), await plain(pi, "Club"), await plain(pi, "Other")];
 		for (const at of [team, club, other]) {
@@ -281,19 +281,21 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 			await write();
 			return [w.count("things.access.reads") - reads, w.count("things.access.asked") - asked];
 		};
-		// The link into Club re-reads Club (5 reads) and changes Plan's count: Team's and Club's views are asked.
-		assert.deepEqual(await step(() => store.link({ workspace: club, thing: plan }, context)), [5, 2]);
-		// The unlink from Club: Club's re-read no longer brings Plan's facts, so its count is one keyed read (6 reads);
-		// Team's and Club's views are asked.
-		assert.deepEqual(await step(() => store.unlink({ workspace: club, thing: plan }, context)), [6, 2]);
-		// Three loaded links (Team, Club, Other): a link into Other asks all three, an unlink from it too.
+		// The link into Club re-reads Club (5 reads; the count comes with it): only Club's view is asked (an access fact).
+		assert.deepEqual(await step(() => store.link({ workspace: club, thing: plan }, context)), [5, 1]);
+		assert.equal(await linkCount(plan), 2);
+		// The unlink from Club: Club's re-read no longer brings Plan's facts, so its count is one keyed read (6 reads).
+		assert.deepEqual(await step(() => store.unlink({ workspace: club, thing: plan }, context)), [6, 1]);
+		// Three loaded links (Team, Club, Other): the same.
 		await store.link({ workspace: club, thing: plan }, context);
-		assert.deepEqual(await step(() => store.link({ workspace: other, thing: plan }, context)), [5, 3]);
-		assert.deepEqual(await step(() => store.unlink({ workspace: other, thing: plan }, context)), [6, 3]);
+		assert.deepEqual(await step(() => store.link({ workspace: other, thing: plan }, context)), [5, 1]);
+		assert.deepEqual(await step(() => store.unlink({ workspace: other, thing: plan }, context)), [6, 1]);
+		// A rename after it all is still one keyed read told to the three views showing Plan: the map kept the count.
+		assert.deepEqual(await step(() => store.rename({ thing: plan, name: "Plan B" }, context)), [1, 2]);
 		for (const ref of views) ref.release();
 	});
 
-	it("a joined link re-read does not swallow the change of facts at the original link (Astra's repro)", async () => {
+	it("a joined link asks only the workspace it joins (Astra's case; a count is no answered fact)", async () => {
 		const team = await plain(pi, "Team");
 		const plan = await board(pi, "Plan");
 		const owner = (await store.machineOwner({}, context)).person;
@@ -303,11 +305,21 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 		for (const view of views) assert.equal(view.answers.value[plan]?.name, "Plan");
 		const before = w.count("things.access.asked");
 		await store.link({ workspace: team, thing: plan }, context);
-		assert.equal(
-			w.count("things.access.asked") - before,
-			2,
-			"Pi's and Team's views show the thing with its new count",
-		);
+		assert.equal(w.count("things.access.asked") - before, 1, "Team's view (read again); Pi's answers carry no count");
 		for (const view of views) view.release();
+	});
+
+	it("a link among 50 watched workspaces asks one view (Fable's repro)", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
+		const plan = await board(pi, "Plan");
+		const spaces: string[] = [];
+		for (let i = 0; i < 50; i++) spaces.push(await plain(pi, `w${i}`));
+		const views = spaces.map((workspace) => w.host.hold(Gives, { workspace, caller: `person:${ada}` }, context));
+		for (const ref of views) await until(ref.state, (state) => state.kind === "live", within("live", context));
+		const before = w.count("things.access.asked");
+		await store.link({ workspace: spaces[0]!, thing: plan }, context);
+		assert.equal(w.count("things.access.asked") - before, 1);
+		for (const ref of views) ref.release();
 	});
 });

@@ -30,7 +30,7 @@ export class FactsMap {
 	/**
 	 * One more loaded workspace links each thing of `read` (its link rows' facts, as just read): the entry is counted, and
 	 * takes the read's facts when they differ (the disk is newer than a patch could have made them). Answers the things
-	 * whose facts changed.
+	 * whose answered facts changed (`answered`: what a `Gives` answer carries); a count alone changes no answer.
 	 */
 	adopt(read: ReadonlyMap<string, ThingFacts>): ReadonlySet<string> {
 		const changed = new Set<string>();
@@ -43,7 +43,7 @@ export class FactsMap {
 			if (sameFacts(entry, facts)) entry.holders++;
 			else {
 				this.#entries.set(thing, entryOf(facts, entry.holders + 1));
-				changed.add(thing);
+				if (!sameAnswered(entry, facts)) changed.add(thing);
 			}
 		}
 		return changed;
@@ -59,13 +59,14 @@ export class FactsMap {
 
 	/**
 	 * `thing`'s facts as one keyed read found them (`undefined`: the thing is gone, a later re-read drops its links):
-	 * a new entry object when they differ; answers whether they did. A thing no loaded workspace links is not kept.
+	 * a new entry object when they differ; answers whether its answered facts did (a count alone changes no answer). A
+	 * thing no loaded workspace links is not kept.
 	 */
 	patch(thing: string, facts: ThingFacts | undefined): boolean {
 		const entry = this.#entries.get(thing);
 		if (entry === undefined || facts === undefined || sameFacts(entry, facts)) return false;
 		this.#entries.set(thing, entryOf(facts, entry.holders));
-		return true;
+		return !sameAnswered(entry, facts);
 	}
 
 	/** Forgets every entry (the index starts over). */
@@ -77,6 +78,14 @@ export class FactsMap {
 /** An entry of `facts` that `holders` loaded workspaces link. */
 function entryOf({ name, familyMember, linkCount }: ThingFacts, holders: number): Entry {
 	return { name, familyMember, linkCount, holders };
+}
+
+/**
+ * Whether two facts say the same of what an answer carries: the name (D6) and the family member (read by
+ * ERNDL-1245's member version); the link count is the lists' (ERNDL-1248, from their own sources), never an answer's.
+ */
+function sameAnswered(a: ThingFacts, b: ThingFacts): boolean {
+	return a.name === b.name && a.familyMember === b.familyMember;
 }
 
 /** Whether two facts say the same: field by field. */

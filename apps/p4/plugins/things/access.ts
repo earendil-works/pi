@@ -13,10 +13,11 @@
 // patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function that
 // loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no access
 // (a thing's name, family member and link count: the thing facts map, `facts.ts`) are patched by key: one keyed read
-// per thing a commit's `Touched.facts` names and the map holds, a new entry, and only the watchers that can show the
-// thing (at or below a loaded workspace linking it) are asked; an unchanged answer keeps its object. Facts a commit's
-// whole re-read of a workspace already brought changed (a link's joined count) are not read again by key, and are told
-// the same way: to every loaded workspace linking the thing, not only the one read again.
+// per thing a commit's `Touched.facts` names and the map holds, a new entry; only when a fact an answer carries changed
+// (the name; a link count is the lists' own, never an answer's) are the watchers that can show the thing asked (at or
+// below a loaded workspace linking it), and an unchanged answer keeps its object. Facts a commit's whole re-read of a
+// workspace already brought are not read again by key; a name changed there is told the same way, to every loaded
+// workspace linking the thing.
 
 import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
 import { type Caller, partyKey } from "./contract.ts";
@@ -79,6 +80,12 @@ type View = {
 	readonly observer: FollowObserver<unknown>;
 	last: Answers;
 };
+
+/**
+ * What a commit's whole re-reads brought: every thing whose facts came with them (read in this operation: no keyed
+ * read again), and those whose answered facts changed (asked like a keyed patch's).
+ */
+type Reread = { readonly brought: ReadonlySet<string>; readonly renamed: ReadonlySet<string> };
 
 /** One op of a followed value's change (Chord's delta op; its module is not part of the API). */
 type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
@@ -302,7 +309,8 @@ export class AccessIndex {
 		if (this.#closed) return;
 		if (touched.workspaces.size === 0 && touched.persons.size === 0 && touched.facts.size === 0) return;
 		const loaded = new Set([...touched.workspaces].filter((id) => this.#workspaces.has(id)));
-		// The things whose facts the whole re-reads changed (a link's joined count): told like a keyed patch's (D231).
+		// What the whole re-reads brought: their things' facts, read in this operation, and which of them an answer
+		// carries changed (a renamed thing linked in a re-read workspace), told like a keyed patch's (D231).
 		const reread = await this.#reread(loaded, touched.persons);
 		if (reread === undefined) return;
 		const patched = await this.#patch(touched.facts, reread);
@@ -319,15 +327,15 @@ export class AccessIndex {
 
 	/**
 	 * The patch rule's keyed reads: each thing of `things` the facts map holds is read by key and its entry replaced
-	 * when it changed, but those of `reread` (whose facts this operation's whole re-reads already changed, read in it).
-	 * Answers the loaded workspaces linking a thing whose facts changed either way (`undefined`: a read failed, and the
-	 * index started over).
+	 * when it changed, but those `reread` brought (read in this operation already). Answers the loaded workspaces linking
+	 * a thing whose answered facts changed either way (`undefined`: a read failed, and the index started over): a count
+	 * alone asks nothing.
 	 */
-	async #patch(things: ReadonlySet<string>, reread: ReadonlySet<string>): Promise<ReadonlySet<string> | undefined> {
-		const changed = new Set(reread);
+	async #patch(things: ReadonlySet<string>, reread: Reread): Promise<ReadonlySet<string> | undefined> {
+		const changed = new Set(reread.renamed);
 		try {
 			for (const thing of things) {
-				if (changed.has(thing) || this.#facts.get(thing) === undefined) continue;
+				if (reread.brought.has(thing) || this.#facts.get(thing) === undefined) continue;
 				if (this.#facts.patch(thing, await this.#reader.facts(thing, this.#context))) changed.add(thing);
 			}
 		} catch (error) {
@@ -345,14 +353,12 @@ export class AccessIndex {
 
 	/**
 	 * Reads the entries of the loaded `workspaces` (with the ancestors of one made since it was asked about) and of the
-	 * loaded ones of `persons` again; answers the things whose facts the reads changed, `undefined` if a read failed (the
-	 * index recovers, so nothing half read is asked).
+	 * loaded ones of `persons` again; answers what the reads brought (`Reread`), `undefined` if a read failed (the index
+	 * recovers, so nothing half read is asked).
 	 */
-	async #reread(
-		workspaces: ReadonlySet<string>,
-		persons: ReadonlySet<string>,
-	): Promise<ReadonlySet<string> | undefined> {
-		const changed = new Set<string>();
+	async #reread(workspaces: ReadonlySet<string>, persons: ReadonlySet<string>): Promise<Reread | undefined> {
+		const brought = new Set<string>();
+		const renamed = new Set<string>();
 		try {
 			for (const id of workspaces) {
 				const loaded = this.#workspaces.get(id);
@@ -360,15 +366,16 @@ export class AccessIndex {
 				const before = loaded.entries;
 				const read = await this.#reader.workspace(id, this.#context);
 				// The new links counted first, then the old ones released: an entry both have is never dropped between.
-				for (const thing of this.#facts.adopt(read.facts)) changed.add(thing);
+				for (const thing of this.#facts.adopt(read.facts)) renamed.add(thing);
+				for (const thing of read.facts.keys()) brought.add(thing);
 				if (before !== undefined) this.#facts.release(before.links.keys());
 				loaded.entries = read.entries;
-				await this.#ensure(id, this.#context, changed);
+				for (const thing of await this.#ensure(id, this.#context)) renamed.add(thing);
 			}
 			for (const id of persons) {
 				if (this.#persons.has(id)) this.#persons.set(id, await this.#reader.person(id, this.#context));
 			}
-			return changed;
+			return { brought, renamed };
 		} catch (error) {
 			this.#recover(error);
 			return undefined;
@@ -398,20 +405,22 @@ export class AccessIndex {
 	}
 
 	/**
-	 * Loads `workspace` and its ancestors, each once, with the facts of the things they link; the things whose facts
-	 * those reads changed go into `changed` (after a commit: told like a patch's).
+	 * Loads `workspace` and its ancestors, each once, with the facts of the things they link; answers the things whose
+	 * answered facts those reads changed (only a commit's re-read, `#reread`, can meet one: the map follows every commit).
 	 */
-	async #ensure(workspace: string, context: Context, changed?: Set<string>): Promise<void> {
+	async #ensure(workspace: string, context: Context): Promise<ReadonlySet<string>> {
+		const renamed = new Set<string>();
 		for (let at = workspace; at !== ""; ) {
 			let loaded = this.#workspaces.get(at);
 			if (loaded === undefined) {
 				const read = await this.#reader.workspace(at, context);
-				for (const thing of this.#facts.adopt(read.facts)) changed?.add(thing);
+				for (const thing of this.#facts.adopt(read.facts)) renamed.add(thing);
 				loaded = { entries: read.entries, access: undefined };
 				this.#workspaces.set(at, loaded);
 			}
 			at = loaded.entries?.parent ?? "";
 		}
+		return renamed;
 	}
 
 	/** Loads person `person`, once. */

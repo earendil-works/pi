@@ -133,7 +133,8 @@ never patched**: links, grants, switches, members and workspace lines are access
 read again whole, results at and below them dropped, and their watchers asked. **Facts that decide no access are
 patched by key** (D231): the index keeps one entry per thing a loaded workspace links (its name, family member and
 link count), shared by every workspace that links it; a rename is one keyed read of that thing, and only the watchers
-at or below a workspace linking it are asked. Only a changed answer is told, as a new object, so a rename re-admits
+at or below a workspace linking it are asked (a count alone asks nobody: no answer carries it). Only a changed answer
+is told, as a new object, so a rename re-admits
 each holder of the thing once (every reference's `name` comes from its answer).
 
 The rules go top down, as chapters 3 to 7 taught them:

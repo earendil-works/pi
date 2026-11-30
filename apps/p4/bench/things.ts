@@ -15,7 +15,8 @@
 // index's reads for them; one worker's holds starting (its first question cold); a change at the root reaching the last
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
 // cleanup with 50 persons it made; on p4 also D6's rename reaching 1,000 holders (reads and time), a link elsewhere
-// updating `linkCount` (one keyed read), and the facts map's memory per thing. The picker is T1b's.
+// (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
+// asked), and the facts map's memory per thing. The picker is T1b's.
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 

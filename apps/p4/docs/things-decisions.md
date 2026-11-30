@@ -1034,8 +1034,10 @@ problem and recommendation.
      facts that decide no access by key.** Links, grants, switches, members and workspace lines are read again whole for
      a touched workspace. A thing's name, family member and link count live in the index's facts map, one entry per
      thing a loaded workspace links, shared by every workspace linking it and dropped with the last; a commit names the
-     things whose facts changed, each is read once by key, and only the watchers at or below a workspace linking it are
-     asked. `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear.
+     things whose facts changed, each is read once by key (not when a re-read of a workspace linking it brought them),
+     and only when a fact an answer carries changed (the name) are the watchers at or below a workspace linking it
+     asked; a link count alone asks nothing (answers carry none; ERNDL-1248's lists read their own sources).
+     `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear.
      Why: D6's `name` on every reference made a rename re-read every workspace showing the thing (D18: 6 reads, 114 ms
      to 1,000 holders); now one keyed read.
 177. DECIDED (main session, D237; amends 112 and the version rule of 172): **a grant row at a version the history lacks
