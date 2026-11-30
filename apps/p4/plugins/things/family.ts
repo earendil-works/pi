@@ -85,9 +85,12 @@ export type FamilyHost = keyof FamilyParts;
  * (typed by the member's schema) as its first argument, and `thingServer`'s hooks (the family's run first), whose
  * `making` gets `M` (the member's input typed; a workspace member's: `WorkspaceMaking`).
  */
-export type FamilyMemberPart<S, Config, M = Making<unknown>> = {
+export type FamilyMemberPart<S, Config, M = Making<unknown>> = MemberFunctions<S, Config> & ServerHooks<unknown, M>;
+
+/** The family's server functions `S` as a member's part has them: each with the stored config (`Config`) first. */
+export type MemberFunctions<S, Config> = {
 	readonly [K in keyof S]: S[K] extends (...args: infer A) => infer R ? (config: Config, ...args: A) => R : S[K];
-} & ServerHooks<unknown, M>;
+};
 
 /** A page part with its `Make` typed by the family member's input (`MakeProps<Input>`, target §7). */
 export type PagePart<P, Input> = Omit<P, "Make"> &
@@ -182,7 +185,9 @@ export type Declared = { readonly version: number; readonly fingerprint: string 
 /** What a member's declaration says that a listing of members shows: its version, makers and own default ticks. */
 export type RowData = { readonly version: number; readonly makers: Makers; readonly defaultTicks?: DefaultTicks };
 
-/** A member's data as a listing of members shows it: its version, makers and own default ticks (when it declares them). */
+/**
+ * A member's data as a listing of members shows it: its version, makers and own default ticks (when it declares them).
+ */
 export function rowData(data: unknown): RowData {
 	// A family's members are declared with its helpers: their data has a version and makers, a workspace member's
 	// default ticks too.
@@ -207,8 +212,8 @@ const FINGERPRINTS = new WeakMap<object, string>();
  * The fingerprint of a member's declaration `data`: Chord's normal-form hash of its config schema, as a local contract
  * with that one state member has it (names, titles and descriptions aside): what decides whether its code reads a
  * stored config. Equal schemas give equal fingerprints, from any plugin or module. `""` for a member without a config
- * (a workspace member, a `defineThing` kind): nothing stored for it to read, so nothing to tell apart. Its make input is
- * no part of it: a stale input is refused by the server's own check of it.
+ * (a workspace member, a `defineThing` kind): nothing stored for it to read, so nothing to tell apart. Its make input
+ * is no part of it: a stale input is refused by the server's own check of it.
  */
 export function memberFingerprint(data: unknown): string {
 	// A family's members are declared with its helpers: their data is an object, with a config schema for a

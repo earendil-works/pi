@@ -85,6 +85,11 @@ const typedRows = (self: Self<P4Principal>, ctx: Context) => {
 	void remote?.server.describe({ host: "box" }, ctx);
 	// @ts-expect-error the remote device's config needs its host
 	void remote?.server.describe({ wrong: 42 }, ctx);
+	// A row's `server` has the family's functions only: its lifecycle hooks are the store's to call.
+	// @ts-expect-error no `making` on a token's row
+	void remote?.server.making;
+	// @ts-expect-error nor on a row read by name
+	void devices.get("test.remote")?.server.deleted;
 	// @ts-expect-error a member of another family is no token here
 	devices.get(Team);
 	// A union of tokens answers a union of rows: a config only one of them takes is refused until narrowed.

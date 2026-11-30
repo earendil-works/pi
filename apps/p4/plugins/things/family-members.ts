@@ -30,12 +30,14 @@ import {
 	type FamilyMembersTable,
 	type FamilyParts,
 	familyMembersIn,
+	type MemberFunctions,
 	type MemberPart,
 	memberFingerprint,
 	memberVersionOf,
 	rowData,
 } from "./family.ts";
 import { bind } from "./family-config.ts";
+import type { ServerHooks } from "./hooks.ts";
 import type { DefaultTicks, Makers } from "./kind.ts";
 import { type MemberView, memberViews } from "./kinds-view.ts";
 
@@ -44,7 +46,7 @@ import { type MemberView, memberViews } from "./kinds-view.ts";
  * `server` part typed `Server` (by name: the config `unknown`, the caller passing one the member's schema accepts; by
  * the member's token: its own config).
  */
-export type FamilyMemberRow<S, Server = FamilyMemberPart<S, unknown>> = {
+export type FamilyMemberRow<S, Server = MemberFunctions<S, unknown>> = {
 	readonly familyMember: string;
 	/** The plugin that contributed it (the server's winner). */
 	readonly plugin: string;
@@ -56,7 +58,10 @@ export type FamilyMemberRow<S, Server = FamilyMemberPart<S, unknown>> = {
 	readonly defaultTicks?: DefaultTicks;
 	/** The family's interface bound to `thing` (of this member): each call reads its config (target §7). */
 	part(thing: string): S;
-	/** Its server part as contributed: each function takes the config first, which the caller passes. */
+	/**
+	 * Its server part as contributed, typed as the family's functions only: each takes the config first, which the
+	 * caller passes. Its lifecycle hooks (`making`, `deleted`, ...) are the store's to call, not a reader's.
+	 */
 	readonly server: Server;
 };
 
@@ -169,7 +174,12 @@ function isInstalledAs(member: DeclaredMember, family: string, entry: FamilyMemb
 }
 
 /** The row `get` answers for token `Member`: its `server` typed by its config; for a union of tokens, one per token. */
-type TokenRow<S, Member> = Member extends unknown ? FamilyMemberRow<S, MemberPart<Member, "server">> : never;
+type TokenRow<S, Member> = Member extends unknown
+	? FamilyMemberRow<S, FunctionsOf<MemberPart<Member, "server">>>
+	: never;
+
+/** A member's server part without the lifecycle hooks: those are the store's to call (`making`, `deleted`, ...). */
+type FunctionsOf<Part> = Omit<Part, keyof ServerHooks<unknown>>;
 
 /** A family as `familyMembersOf` takes it: its name, its contract (whose name types its members' tokens) and parts. */
 type FamilyOf = { readonly name: string; readonly contract: Contract; readonly "~parts"?: FamilyParts };
