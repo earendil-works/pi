@@ -165,8 +165,9 @@ origin/main and puts its output in ready.md; a regression or an undecided row ne
   - **its settled USS**, threshold 12 MiB: what the machine pays, deciding only past glibc arena retention, measured
     +5 to +10 MiB, independent of side and order (12 runs of the skeleton's server on two checkouts, after the
     collection: the process's `[heap]` mapping 19.6 or 24.6 to 30.0 MiB, the V8 heap 22 MiB in every run, unchanged
-    over an idle minute and a second collection). It catches a native leak beyond that noise; the heap row catches the
-    finer growth.
+    over an idle minute and a second collection; the workers' V8 flags `--managed-zone-memory` and
+    `--gc-memory-reducer-start-delay-ms=8000` given to the server as well left it in 4 runs of 12). It catches a native
+    leak beyond that noise; the heap row catches the finer growth.
 
   A session worker's USS stays its row (with the 55 MiB budget): it moves by under 0.2 MiB between runs of the same
   code.

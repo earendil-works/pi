@@ -72,8 +72,9 @@ export const SERVER_HEAP_THRESHOLD: Threshold = { kind: "absolute", amount: 2 };
 /**
  * The threshold of a server's settled USS, even after a full collection: glibc arena retention, measured +5 to +10 MiB,
  * independent of side and order (12 runs of the skeleton's server on two checkouts, 2026-11-30: its `[heap]` mapping
- * 19.6 or 24.6 to 30.0 MiB, the V8 heap 22 MiB in all). 12 MiB lets the row catch a native leak beyond that noise; the
- * heap row catches the finer growth.
+ * 19.6 or 24.6 to 30.0 MiB, the V8 heap 22 MiB in all; with the workers' `--managed-zone-memory` and 8 s reducer delay
+ * as well, 4 runs of 12 still 25.6 to 28.7 MiB). 12 MiB lets the row catch a native leak beyond that noise; the heap
+ * row catches the finer growth.
  */
 export const SERVER_USS_THRESHOLD: Threshold = { kind: "absolute", amount: 12 };
 
