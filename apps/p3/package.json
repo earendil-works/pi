@@ -67,6 +67,7 @@
 		"@earendil-works/pi-schema": "1.7.0",
 		"@earendil-works/pi-telemetry": "1.7.0",
 		"esbuild": "0.28.2",
+		"marked": "18.0.11",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"ws": "8.21.0",
