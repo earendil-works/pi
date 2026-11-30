@@ -5,7 +5,9 @@
 // runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a trust
 // boundary); `makeThing` through `Things` makes a thing of a kind, and a plain workspace by server code (its line, its
 // family member's default ticks at itself; a leaf parent refused); `Things.answerOf` answers now; `People` re-exposes
-// persons' names.
+// persons' names. A family's `implement` (target §7) gets its thing's family member, its server part bound to the
+// thing, for members of two plugins; its config is read only by a holder whose ticks build it (a Work-only agent's
+// reference has no config and opens no read); a `defineThing` kind's has no member, config `{}` and no `writeConfig`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,6 +20,7 @@ import {
 	obj,
 	type Reference,
 	str,
+	until,
 } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
 import { People, ThingHooks, ThingKinds, Things, ThingsStore } from "../contract.server.ts";
@@ -28,6 +31,7 @@ import { defineThing } from "../kind.ts";
 import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
 import { makeThing } from "../things-object.ts";
 import { Plain, WorkspaceKind } from "../workspace.ts";
+import { DEVICES, Device, REMOTE } from "./devices.ts";
 import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -259,6 +263,8 @@ describe("the make path", () => {
 			ticks: ["read"],
 			depth: 0,
 			name: "Plan",
+			familyMember: Board.name,
+			memberVersion: 1,
 		});
 		assert.equal(await things.answerOf({ workspace: pi, thing, caller: "person:nobody" }, context), null);
 		things.release();
@@ -378,5 +384,71 @@ describe("a workspace family member's `making`", () => {
 			made.map(({ thing, workspace, parent }) => [thing, workspace, parent]),
 			[[id, id, root]],
 		);
+	});
+});
+
+describe("a family's `implement`", () => {
+	/** A world with the device family; a remote and a local device made in Pi. */
+	async function devices() {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const device = (familyMember: string, input: unknown) =>
+			store.make({ kind: Device.name, familyMember, name: familyMember, workspace: pi, input, by: BY }, context);
+		return { box: await device("test.remote", { config: { host: "box" } }), here: await device("test.local", {}) };
+	}
+
+	it("gets each thing's family member bound to it, for members of two plugins", async () => {
+		const { box, here } = await devices();
+		const used = await w.host.root(async (ctx) => {
+			const remote = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			const local = await ctx.get(Device.contract, { workspace: pi, thing: here });
+			return [await remote.doUse!(ctx), await local.doUse!(ctx)];
+		}, context);
+		assert.deepEqual(used, [`remote box ${box}`, `local ${here}`]);
+	});
+
+	it("opens no config read for a holder whose ticks don't build it: a Work-only agent's reference has no config", async () => {
+		const { box } = await devices();
+		await store.putParty({ workspace: pi, party: { kind: "agent", session: "s1" }, source: BY }, context);
+		const before = w.count("chord.query.runs");
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
+				assert.deepEqual([ref.config, ref.setConfig, ref.doUse], [undefined, undefined, undefined]);
+				assert.ok(ref.granted.has("work"));
+			},
+			context,
+			{ principal: { kind: "worker", session: "s1" } },
+		);
+		assert.equal(w.count("chord.query.runs") - before, 0);
+		// The server holds Edit: its reference builds `config`, which opens the thing's config read.
+		await w.host.root(async (ctx) => {
+			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			assert.deepEqual(await until(ref.config!, () => true, ctx), { host: "box" });
+		}, context);
+		assert.ok(w.count("chord.query.runs") - before > 0);
+	});
+
+	it("gives a `defineThing` kind no member, the config `{}`, and no config to write", async () => {
+		const args: unknown[] = [];
+		const Seen = defineThing("test.seen", { version: 1, ticks: { see: { label: label("see") } } });
+		const facet = defineFacet((host) =>
+			thingServer(host, Seen, {
+				implement: ({ familyMember, config, writeConfig }) => {
+					args.push(familyMember, config.value, writeConfig);
+					return {};
+				},
+			}),
+		);
+		await w.close(context);
+		w = await world(context, [{ name: "test-seen", facet }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const thing = await store.make({ kind: Seen.name, name: "s", workspace: pi, input: {}, by: BY }, context);
+		await w.host.root(async (ctx) => void (await ctx.get(Seen.contract, { workspace: pi, thing })), context);
+		assert.deepEqual(args.slice(0, 2), [undefined, {}]);
+		await assert.rejects((args[2] as (config: unknown, ctx: unknown) => Promise<null>)({}, context), /has no config/);
 	});
 });

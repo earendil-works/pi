@@ -4,6 +4,7 @@
 // object only follows what is on disk.
 
 import {
+	ChordError,
 	type Ctx,
 	type FacetHost,
 	invalid,
@@ -14,7 +15,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { OneThing, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { type Source, sourceKey } from "./contract.ts";
-import type { KindInfo } from "./kind.ts";
+import type { KindInfo, OneThingDeclaration } from "./kind.ts";
 import { type MakeStore, make } from "./make.ts";
 
 /** What `OneSeeding` works with: the kinds registered now, a read transaction, and the store's make path. */
@@ -53,14 +54,22 @@ export class OneSeeding {
 	}
 
 	/**
-	 * Every kind that asks for a one thing has it, once its kind is registered: at the start, and when the registries
-	 * change. A failure is reported once per generation of the kind; the next start, or a change, tries again.
+	 * Every kind that asks for a one thing has it, once its kind (and, for a family, the family member it names) is
+	 * registered: at the start, and when the registries change. A failure is reported once per generation of the kind;
+	 * the next start, or a change, tries again.
 	 */
 	async all(ctx: Ctx<P4Principal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
-			if (value.one === undefined) continue;
+			if (value.one === undefined || !this.#memberInstalled(kind, value.one)) continue;
 			await this.thing(kind, ctx).catch(() => {});
 		}
+	}
+
+	/** Whether the family member a family's one thing names is installed (a `defineThing` kind's names none). */
+	#memberInstalled(kind: string, one: OneThingDeclaration): boolean {
+		return (
+			one.familyMember === undefined || this.#store.make.familyMembers().get(kind)?.has(one.familyMember) === true
+		);
 	}
 
 	/** `thing`'s work, one per kind at a time. */
@@ -70,6 +79,10 @@ export class OneSeeding {
 			const entry = kinds().get(kind);
 			const one = entry?.value.one;
 			if (entry === undefined || one === undefined) throw invalid("args", `things: ${kind} has no one thing`);
+			// Made once its family member registers (the store seeds again then): waiting, not a failure to report.
+			if (!this.#memberInstalled(kind, one)) {
+				throw new ChordError({ code: "unavailable", message: `things: ${kind}'s one thing waits for its member` });
+			}
 			try {
 				const by: Source = { kind: "plugin", plugin: entry.plugin };
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);

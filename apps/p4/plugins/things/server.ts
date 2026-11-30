@@ -10,7 +10,8 @@ import { contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
 import { AccessHandles, SignOuts, ThingHooks, ThingKinds } from "./contract.server.ts";
 import { THINGS_PLUGIN } from "./contract.ts";
-import { serveFamilyMembers } from "./family.ts";
+import { FamilyMemberRegistries, familyMembersIn } from "./family.ts";
+import { serveFamilyMembers } from "./family-members.ts";
 import { serveGroup } from "./group-object.ts";
 import { kindView, ThingKindsView } from "./kinds-view.ts";
 import { serveMe } from "./me-object.ts";
@@ -28,14 +29,21 @@ export default defineFacet((host, self) => {
 	host.serve(ThingHooks, {
 		compose: (table, { report }) => keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report),
 	});
-	serveFamilyMembers(host, "server");
+	serveFamilyMembers(host);
 	// Only the things plugin's own store contributes the index admissions read; any other contribution is ignored.
 	host.serve(AccessHandles, { compose: (table) => table.find(({ plugin }) => plugin === THINGS_PLUGIN)?.value });
 	host.serve(SignOuts, { compose: ([first]) => first?.value });
-	// Every kind's data for workers and pages, following the registry.
+	// Every kind's data for workers and pages, with each family's installed members, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
-		kinds: self.derive([self.registry(ThingKinds)], ([table]) =>
-			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, kindView(value, plugin)])),
+		kinds: self.derive(
+			[self.registry(ThingKinds), self.registry(FamilyMemberRegistries.server)],
+			([table, members]) =>
+				Object.fromEntries(
+					[...table].map(([name, { value, plugin }]) => [
+						name,
+						kindView(value, plugin, familyMembersIn(members, value)),
+					]),
+				),
 		),
 	}));
 	contribute(host, `${WorkspaceKind.name}.kind`, (kind) => kind.contribute(ThingKinds, WorkspaceKind.info));

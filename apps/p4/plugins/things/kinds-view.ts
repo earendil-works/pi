@@ -1,6 +1,7 @@
 // Every registered kind's data for workers and pages (target §3, "Live kind data"): `ThingKindsView`, one object for
 // anyone connected, following the server's `ThingKinds` registry (each kind as its own plugin registered it), its
-// ticks and labels read from the registered contract (`ticksOf`), never from a copy. Plain data: no code, no schema.
+// ticks and labels read from the registered contract (`ticksOf`), never from a copy; and a family's installed members
+// as the server decides them (target §7: workers and pages follow the server). Plain data: no code, no schema.
 
 import {
 	arr,
@@ -15,13 +16,30 @@ import {
 	Server,
 	type Static,
 	str,
+	type TableItem,
 	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
+import { type FamilyMemberEntry, rowData } from "./family.ts";
 import { type KindInfo, TickFor, tickFor } from "./kind.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
 const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(), num(), bool(), nul()])) });
+
+/** Default ticks as data: per party, the tick names (see `DefaultTicks`). */
+const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) });
+
+/** A family's installed member as the server decides it: its plugin (the winner), version, makers, own default ticks. */
+export const MemberView = obj({
+	familyMember: str(),
+	plugin: str(),
+	version: num(),
+	makers: union([lit("anyone"), lit("people"), lit("plugin")]),
+	defaultTicks: opt(DefaultTicksValue),
+});
+
+/** A family's installed member as workers and pages read it (see `MemberView`). */
+export type MemberView = Static<typeof MemberView>;
 
 /** A kind's data as workers and pages read it: what the Who may table, the add dialog and harness parts need. */
 export const KindView = obj({
@@ -31,11 +49,13 @@ export const KindView = obj({
 	/** Its contract's version. */
 	version: num(),
 	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, gives: arr(str()) })),
-	defaultTicks: obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) }),
+	defaultTicks: DefaultTicksValue,
 	makers: union([lit("anyone"), lit("people"), lit("plugin")]),
 	workspaces: union([lit("one"), lit("many")]),
 	stacking: union([lit("all"), lit("nearest")]),
 	family: union([lit("one"), lit("many")]),
+	/** A family's installed members (none for a `defineThing` kind: its one member is the kind). */
+	familyMembers: arr(MemberView),
 });
 
 /** A kind's data as workers and pages read it (see `KindView`). */
@@ -49,8 +69,15 @@ export const ThingKindsView = remote("things.kinds", {
 	state: { kinds: map(KindView) },
 });
 
-/** `info`, registered by `plugin`, as workers and pages read it: plain data, made once per registry change. */
-export function kindView(info: KindInfo, plugin: string): KindView {
+/**
+ * `info`, registered by `plugin`, as workers and pages read it, with its installed members `members` (the server's
+ * table of the family): plain data, made once per registry change.
+ */
+export function kindView(
+	info: KindInfo,
+	plugin: string,
+	members: ReadonlyMap<string, TableItem<FamilyMemberEntry>>,
+): KindView {
 	const { name, contract, defaultTicks, makers, workspaces, stacking, family } = info;
 	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
@@ -71,5 +98,10 @@ export function kindView(info: KindInfo, plugin: string): KindView {
 		workspaces,
 		stacking,
 		family,
+		familyMembers: [...members].map(([familyMember, item]) => ({
+			familyMember,
+			plugin: item.plugin,
+			...rowData(item.value.data),
+		})),
 	} as KindView;
 }

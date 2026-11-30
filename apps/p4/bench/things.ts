@@ -400,7 +400,7 @@ async function factsBytes(): Promise<number> {
 		new Map(
 			Array.from({ length: 2004 }, (_, i) => [
 				`${i}`.padStart(36, "0"),
-				{ name: `thing ${i}`, familyMember: Board.name, linkCount: 1 },
+				{ name: `thing ${i}`, familyMember: Board.name, memberVersion: 1, linkCount: 1 },
 			]),
 		),
 	);

@@ -434,7 +434,12 @@ class SecondIndex {
 	constructor(r: Run) {
 		this.#r = r;
 		this.#index = new AccessIndex(
-			readerOf(r.store, () => LOOKUP, new Set()),
+			readerOf(
+				r.store,
+				() => LOOKUP,
+				() => undefined,
+				new Set(),
+			),
 			() => LOOKUP,
 			context,
 			2,
@@ -518,6 +523,7 @@ function rows(
 	return {
 		id,
 		familyMember: "things.plain",
+		memberVersion: 1,
 		name: id,
 		parent,
 		showsThings: true,
@@ -539,13 +545,13 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 			const facts = new Map(
 				[...(found?.links.keys() ?? [])].map((thing) => [
 					thing,
-					{ name: thing, familyMember: "board", linkCount: 1 },
+					{ name: thing, familyMember: "board", memberVersion: 1, linkCount: 1 },
 				]),
 			);
 			return { entries: found, facts };
 		},
 		person: async () => ({ owner: false, groups: [] }),
-		facts: async (thing) => ({ name: thing, familyMember: "board", linkCount: 1 }),
+		facts: async (thing) => ({ name: thing, familyMember: "board", memberVersion: 1, linkCount: 1 }),
 		meetings: async () => new Set(),
 		group: async () => undefined,
 	};
@@ -599,9 +605,26 @@ describe("the index's own mechanics", () => {
 		await changed(index, { workspaces: new Set(["later"]) });
 		assert.deepEqual(heard, [
 			{
-				sketch: { kind: "board", version: 1, ticks: ["a"], depth: 2, name: "sketch" },
+				sketch: {
+					kind: "board",
+					version: 1,
+					ticks: ["a"],
+					depth: 2,
+					name: "sketch",
+					familyMember: "board",
+					memberVersion: 1,
+				},
 				// Ada is present in it: its own thing lets her in (item 88), with no tick.
-				later: { kind: "things.workspace", version: 1, ticks: [], depth: 0, name: "later", above: [] },
+				later: {
+					kind: "things.workspace",
+					version: 1,
+					ticks: [],
+					depth: 0,
+					name: "later",
+					familyMember: "things.plain",
+					memberVersion: 1,
+					above: [],
+				},
 			},
 		]);
 		assert.deepEqual(index.loaded().workspaces, 3);
@@ -664,7 +687,7 @@ describe("the index's own mechanics", () => {
 				const facts = new Map(
 					[...(found?.links.keys() ?? [])].map((thing) => [
 						thing,
-						{ name: names.get(thing)!, familyMember: "board", linkCount: 1 },
+						{ name: names.get(thing)!, familyMember: "board", memberVersion: 1, linkCount: 1 },
 					]),
 				);
 				return { entries: found, facts };
@@ -672,7 +695,7 @@ describe("the index's own mechanics", () => {
 			person: async () => ({ owner: false, groups: [] }),
 			facts: async (thing) => {
 				reads.facts++;
-				return { name: names.get(thing)!, familyMember: "board", linkCount: 1 };
+				return { name: names.get(thing)!, familyMember: "board", memberVersion: 1, linkCount: 1 };
 			},
 			meetings: async () => new Set(),
 			group: async () => undefined,

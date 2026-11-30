@@ -21,6 +21,8 @@ export type Answer =
 			readonly ticks: string[];
 			readonly depth: number;
 			readonly name: string;
+			readonly familyMember: string;
+			readonly memberVersion: number;
 			readonly above?: string[];
 	  }
 	| undefined;
@@ -49,7 +51,7 @@ export function kindTicksOf(
 /** Every row of every table the rules read. */
 export type Everything = {
 	readonly workspaces: { id: string; parent: string; showsThings: boolean; showsPeople: boolean }[];
-	readonly things: { thing: string; kind: string; name: string }[];
+	readonly things: { thing: string; kind: string; name: string; familyMember: string; memberVersion: number }[];
 	readonly links: { workspace: string; thing: string; of: string }[];
 	readonly members: { workspace: string; party: string }[];
 	readonly switches: { workspace: string; item: string; person: boolean; shown: boolean }[];
@@ -95,7 +97,13 @@ export function readEverything(path: string): Everything {
 			showsThings: r.showsThings === 1,
 			showsPeople: r.showsPeople === 1,
 		})),
-		things: all("things").map((r) => ({ thing: String(r.thing), kind: String(r.kind), name: String(r.name) })),
+		things: all("things").map((r) => ({
+			thing: String(r.thing),
+			kind: String(r.kind),
+			name: String(r.name),
+			familyMember: String(r.familyMember),
+			memberVersion: Number(r.version),
+		})),
 		links: all("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
 		members: all("workspace-members").map((r) => ({ workspace: String(r.workspace), party: keyOf(parsed(r.party)) })),
 		switches: all("switches").map((r) => {
@@ -150,9 +158,14 @@ function isOwner(all: Everything, caller: Caller): boolean {
 	return caller.kind === "person" && all.persons.some((p) => p.id === caller.person && p.owner);
 }
 
-/** Thing `thing`'s name. */
-function nameOf(all: Everything, thing: string): string {
-	return all.things.find((t) => t.thing === thing)?.name ?? "";
+/** Thing `thing`'s answered facts: its name, family member and the member's version. */
+function factsOf(all: Everything, thing: string): { name: string; familyMember: string; memberVersion: number } {
+	const found = all.things.find((t) => t.thing === thing);
+	return {
+		name: found?.name ?? "",
+		familyMember: found?.familyMember ?? "",
+		memberVersion: found?.memberVersion ?? 0,
+	};
 }
 
 /** The way from the root to `workspace`, root first; none when a workspace on it does not exist. */
@@ -177,7 +190,7 @@ export function ownFrom(all: Everything, kinds: KindTicks, workspace: string, ca
 	if (way === undefined) return undefined;
 	const kind = "things.workspace";
 	const ticksOf = kinds.get(kind)?.ticks ?? new Map();
-	const name = nameOf(all, workspace);
+	const facts = factsOf(all, workspace);
 	const above: string[] = [];
 	for (const step of way.slice(0, -1).reverse()) {
 		const state = walk(all, kinds, step.id, step.id);
@@ -185,7 +198,7 @@ export function ownFrom(all: Everything, kinds: KindTicks, workspace: string, ca
 	}
 	if (isOwner(all, caller)) {
 		const ticks = [...ticksOf].filter(([, forWhom]) => forWhom !== "agents").map(([tick]) => tick);
-		return { kind, version: 1, ticks: ticks.sort(), depth: 0, name, above };
+		return { kind, version: 1, ticks: ticks.sort(), depth: 0, ...facts, above };
 	}
 	const state = walk(all, kinds, workspace, workspace);
 	const parties = counted(all, caller, state);
@@ -203,7 +216,7 @@ export function ownFrom(all: Everything, kinds: KindTicks, workspace: string, ca
 		for (const tick of given) if (!withheld.includes(tick)) ticks.add(tick);
 	}
 	for (const g of grants.filter((g) => !g.gives && g.party === named)) ticks.delete(g.tick);
-	return { kind, version: 1, ticks: [...ticks].sort(), depth: 0, name, above };
+	return { kind, version: 1, ticks: [...ticks].sort(), depth: 0, ...facts, above };
 }
 
 /** The rules for one thing: an answer only with at least one tick (decision 146). */
@@ -217,12 +230,18 @@ export function answerFrom(
 	if (wayTo(all, workspace) === undefined) return undefined;
 	const state = walk(all, kinds, workspace, thing);
 	if (state.kind === undefined) return undefined;
-	const name = nameOf(all, thing);
+	const facts = factsOf(all, thing);
 	if (isOwner(all, caller)) {
 		const forPeople = [...(kinds.get(state.kind)?.ticks ?? [])].filter(([, forWhom]) => forWhom !== "agents");
 		// A kind with no people tick gives the owner nothing.
 		if (forPeople.length === 0) return undefined;
-		return { kind: state.kind, version: 1, ticks: forPeople.map(([tick]) => tick).sort(), depth: state.depth, name };
+		return {
+			kind: state.kind,
+			version: 1,
+			ticks: forPeople.map(([tick]) => tick).sort(),
+			depth: state.depth,
+			...facts,
+		};
 	}
 	// A tick withheld from the caller's person or session agent applies whatever route they count by (item 106).
 	const named = caller.kind === "person" ? `person/${caller.person}` : `agent/${caller.session}`;
@@ -231,7 +250,7 @@ export function answerFrom(
 	for (const party of counted(all, caller, state)) for (const tick of state.ticks.get(party) ?? []) ticks.add(tick);
 	const kept = [...ticks].filter((tick) => !taken.includes(tick)).sort();
 	if (kept.length === 0) return undefined;
-	return { kind: state.kind, version: 1, ticks: kept, depth: state.depth, name };
+	return { kind: state.kind, version: 1, ticks: kept, depth: state.depth, ...facts };
 }
 
 /**

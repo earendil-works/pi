@@ -19,6 +19,7 @@ import type { Harness } from "@earendil-works/pi-durable";
 import type { ThingKind } from "./kind.ts";
 import type { FamilyWorkerPart } from "./thing-harness.ts";
 
+export { memberPartOf } from "./family-parts.ts";
 export {
 	type FamilyWorkerPart,
 	type ThingHarness,
@@ -30,7 +31,8 @@ export {
 /**
  * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it is linked
  * (0 in it), its family member and that member's worker part (`undefined` for a kind declared with `defineThing`, and
- * while the member's plugin is not installed on the worker), the agent's reference to it (a reference has no params,
+ * while the server lacks the member or its plugin brings no worker part: the holding resolves it with `memberPartOf`,
+ * following the server, target §7), the agent's reference to it (a reference has no params,
  * so a part names a thing to its tools by `thing`), and the ticks it had granted when the list was published.
  */
 export type HeldThing<K extends ThingKind = ThingKind> = {

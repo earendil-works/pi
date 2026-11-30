@@ -1,0 +1,124 @@
+// The family tests' family (target §7): devices, a machine's shape. The family declares Use and Edit (people) and Work
+// (agents), a status everyone let in reads (`unavailable` while the thing's family member isn't installed), its config
+// under Edit and `setConfig` writing it; its server part `connect(thing, ctx)` and `describe(ctx)`. Two family
+// members from two plugins: `test.local` (the family's own plugin, no config, the family's one thing) and
+// `test.remote` (its own plugin, an address as config its make input carries, at version 2 with a `migrate` from
+// version 1's `{ name }`). What the family's object was built with is recorded, and what the hooks ran.
+
+import {
+	type Context,
+	constant,
+	defineFacet,
+	type FacetHost,
+	method,
+	obj,
+	oneOf,
+	type P4Principal,
+	type PluginFacet,
+	str,
+	unknown,
+} from "@earendil-works/p4/v1";
+import { defineThingFamily, familyMemberParts } from "../family.ts";
+import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
+
+const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+/** What a device family member supplies on the server: a connection to one of its things, and a description of itself. */
+export type DeviceServer = {
+	connect(thing: string, ctx: Context): Promise<string>;
+	describe(ctx: Context): Promise<string>;
+};
+
+/** The device family. */
+export const Device = defineThingFamily("test.device", {
+	version: 1,
+	makers: "people",
+	state: { status: oneOf("ready", "unavailable"), config: unknown() },
+	methods: { setConfig: method(obj({ config: unknown() })), doUse: method(undefined, str()) },
+	ticks: {
+		use: { label: label("use"), for: "people", gives: ["doUse"] },
+		work: { label: label("work"), for: "agents" },
+		edit: { label: label("edit"), for: "people", gives: ["config", "setConfig"] },
+	},
+	defaultTicks: { everyone: ["use"], agents: ["work"] },
+	one: { familyMember: "test.local", name: "Local", input: {} },
+	familyMembers: familyMemberParts<{
+		server: DeviceServer;
+		worker: { readonly shell: string };
+		page: { readonly title: string };
+	}>(),
+});
+
+/** The local device: no config, made only by its plugin (the family's one thing). */
+export const Local = Device.familyMember("test.local", {
+	version: 1,
+	makers: "plugin",
+	config: obj({}),
+	input: obj({}),
+});
+
+/** A remote device's address: its config, which its make input carries. */
+export const Address = obj({ host: str({ min: 1 }) });
+
+/** A remote device, at version 2: version 1's config was `{ name }`. */
+export const Remote = Device.familyMember("test.remote", {
+	version: 2,
+	makers: "people",
+	config: Address,
+	input: obj({ config: Address }),
+	migrate: (old) => ({ host: (old as { readonly name: string }).name }),
+});
+
+/** What the device family's object was built for: `<thing> <bound|none>` per build. */
+export const DEVICE_BUILDS: string[] = [];
+
+/** What the device hooks ran, in order. */
+export const DEVICE_HOOKS: string[] = [];
+
+/** Serves the device family on `host` (its object recording what it was built with, its `deleted` recorded). */
+export function serveDevices(host: FacetHost<P4Principal>): void {
+	thingServer(host, Device, {
+		implement: (args) => {
+			DEVICE_BUILDS.push(`${args.thing} ${args.familyMember === undefined ? "none" : "bound"}`);
+			const { thing, familyMember } = args;
+			return {
+				status: constant(familyMember === undefined ? "unavailable" : "ready"),
+				config: () => args.config,
+				setConfig: ({ config }, ctx) => args.writeConfig(config, ctx),
+				doUse: async (ctx) => {
+					if (familyMember === undefined) throw new Error("test: no family member");
+					return familyMember.connect(thing, ctx);
+				},
+			};
+		},
+		deleted: async (thing) => void DEVICE_HOOKS.push(`family deleted ${thing}`),
+	});
+}
+
+/** The device family's plugin: the family served, and the local device's server part. */
+export const DEVICES: PluginFacet<P4Principal> = {
+	name: "test-devices",
+	facet: defineFacet((host, self) => {
+		serveDevices(host);
+		thingFamilyMemberServer(self, Local, {
+			connect: async (_config, thing) => `local ${thing}`,
+			describe: async () => "local",
+		});
+	}),
+};
+
+/** The remote device's plugin: its server part (its config handed in first), its hooks recorded. */
+export const REMOTE: PluginFacet<P4Principal> = {
+	name: "test-remote",
+	facet: defineFacet((_host, self) =>
+		thingFamilyMemberServer(self, Remote, {
+			connect: async (config, thing) => `remote ${config.host} ${thing}`,
+			describe: async (config) => `remote ${config.host}`,
+			making: async ({ thing, input }) => void DEVICE_HOOKS.push(`remote making ${thing} ${input.config.host}`),
+			deleted: async (thing) => void DEVICE_HOOKS.push(`remote deleted ${thing}`),
+		}),
+	),
+};
+
+/** The remote device's plugin uninstalled: a facet contributing nothing. */
+export const NO_REMOTE = defineFacet(() => {});

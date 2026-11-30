@@ -3,7 +3,9 @@
 // second; `OneThing` names it live and, deleted, it is made again at once; linked elsewhere and unlinked from Pi it
 // stays; a kind that asks for none is refused. Races and failures: two unlinks at once of a thing's two links remove
 // it; a failed `deleted` is tried again (also in a fresh host on the same disk); a delete whose kind no plugin serves
-// waits for it; one thing's `deleted` never runs twice at once.
+// waits for it, and so does one whose family member is not installed (target §7: neither part's hook runs until it is
+// back, then the member's first); one thing's `deleted` never runs twice at once. A family's one thing waits for the
+// member it names and is made once that registers.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -21,10 +23,12 @@ import { OneThing, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
 import { thingServer } from "../thing-server.ts";
+import { DEVICE_HOOKS, DEVICES, Device, Local, NO_REMOTE, REMOTE, serveDevices } from "./devices.ts";
 import { BOARD_PLUGIN, Board, boardFacet, HOOKS } from "./kinds.ts";
 import { storedRows, THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
@@ -217,5 +221,55 @@ describe("races, failures and restarts", () => {
 			(count) => count === 0,
 		);
 		assert.ok(HOOKS.includes(`deleted ${thing}`));
+	});
+
+	it("waits with a delete whose family member is not installed, both parts' hooks, then runs them, the member's first", async () => {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const box = await store.make(
+			{
+				kind: Device.name,
+				familyMember: "test.remote",
+				name: "box",
+				workspace: pi,
+				input: { config: { host: "box" } },
+				by: BY,
+			},
+			context,
+		);
+		DEVICE_HOOKS.length = 0;
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await store.unlink({ workspace: pi, thing: box }, context);
+		assert.equal(w.rows("pending").length, 1);
+		// The family's plugin reloaded (its hooks registered anew): the delete still waits for the member.
+		await w.reload(DEVICES.name, context);
+		assert.deepEqual(DEVICE_HOOKS, []);
+		assert.equal(w.rows("pending").length, 1);
+		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await eventually(
+			() => w.rows("pending").length,
+			(count) => count === 0,
+		);
+		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`, `family deleted ${box}`]);
+	});
+});
+
+describe("a family's one thing", () => {
+	it("waits for the family member it names, reported as nothing, and is made once that member registers", async (t) => {
+		const reported = t.mock.method(console, "error", () => {});
+		await w.close(context);
+		const withoutLocal = defineFacet((host) => serveDevices(host));
+		w = await world(context, [{ name: DEVICES.name, facet: withoutLocal }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		const one = await w.host.get(OneThing, { kind: Device.name }, context);
+		assert.equal(one.thing.value, "");
+		await w.reload(DEVICES.name, context, DEVICES.facet);
+		const made = await until(one.thing, (thing) => thing !== "", within("the one thing", context));
+		const [row] = (await store.things.one.page({ thing: made }, 1, context)).items;
+		assert.deepEqual([row?.familyMember, row?.name], [Local.name, "Local"]);
+		assert.ok(!reported.mock.calls.some((call) => String(call.arguments[0]).includes("one thing")));
+		one.release();
 	});
 });

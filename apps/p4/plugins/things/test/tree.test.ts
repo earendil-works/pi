@@ -74,6 +74,7 @@ describe("the tree", () => {
 		assert.deepEqual(row, {
 			workspace: team,
 			familyMember: "things.plain",
+			memberVersion: 1,
 			name: "Team",
 			parent: pi,
 			showsThings: true,
@@ -131,7 +132,17 @@ describe("making and deleting a thing", () => {
 		);
 		assert.deepEqual(
 			(await store.links.here.page({ workspace: pi }, 10, context)).items.filter((link) => link.thing === thing),
-			[{ workspace: pi, thing, kind: Board.name, familyMember: Board.name, name: "Sketch", linkCount: 1 }],
+			[
+				{
+					workspace: pi,
+					thing,
+					kind: Board.name,
+					familyMember: Board.name,
+					memberVersion: 1,
+					name: "Sketch",
+					linkCount: 1,
+				},
+			],
 		);
 		const grants = grantsOf(thing, pi);
 		assert.deepEqual(grants.map(({ party, source, tick }) => `${party.kind} ${source.kind} ${tick}`).sort(), [

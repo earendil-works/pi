@@ -49,6 +49,11 @@ export {
 export { callerOf } from "../../../plugins/things/callers.ts";
 export { abortWhenLost, givesTo, OneThing, People, Things } from "../../../plugins/things/contract.server.ts";
 export {
+	type FamilyMemberRow,
+	type FamilyMembers,
+	familyMembersOf,
+} from "../../../plugins/things/family-members.ts";
+export {
 	type ThingImplementArgs,
 	type ThingImplementation,
 	thingFamilyMemberServer,

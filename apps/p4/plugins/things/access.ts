@@ -791,8 +791,9 @@ export class AccessIndex {
 		kinds: KindsLookup,
 	): Answer | undefined {
 		const depth = depths.get(given.at) ?? 0;
-		const name = this.#nameOf(thing);
-		return everything ? ownerAnswer(given.kind, kinds, depth, name) : answerOf(given, counted, kinds, depth, name);
+		// Every thing available in a loaded workspace is linked in a loaded one: the facts map has it.
+		const facts = this.#facts.get(thing)!;
+		return everything ? ownerAnswer(given.kind, kinds, depth, facts) : answerOf(given, counted, kinds, depth, facts);
 	}
 
 	/** How far above `workspace` (loaded, with its ancestors) each of them is: itself 0, its parent 1, ... */
@@ -802,11 +803,6 @@ export class AccessIndex {
 			depths.set(at, depth);
 		}
 		return depths;
-	}
-
-	/** A thing's name, from the facts map (every thing available in a loaded workspace is linked in a loaded one). */
-	#nameOf(thing: string): string {
-		return this.#facts.get(thing)!.name;
 	}
 
 	/**
@@ -850,8 +846,8 @@ export class AccessIndex {
 	#ownAnswer(workspace: string, own: OwnHere, caller: Caller, counted: Counted, context: Context): Answer | undefined {
 		const kinds = this.#kinds();
 		const everything = this.#everything(caller);
-		const name = this.#workspaces.get(workspace)!.entries!.name;
-		const answer = everything ? ownerOwnAnswer(own.kind, kinds, name) : ownAnswerOf(own, counted, kinds, name);
+		const entries = this.#workspaces.get(workspace)!.entries!;
+		const answer = everything ? ownerOwnAnswer(own.kind, kinds, entries) : ownAnswerOf(own, counted, kinds, entries);
 		if (answer === undefined) return undefined;
 		const above: string[] = [];
 		for (let at = this.#workspaces.get(workspace)?.entries?.parent ?? ""; at !== ""; ) {

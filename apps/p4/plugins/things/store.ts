@@ -135,7 +135,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					await people.ensureOwner(tx, runtime.value.machine.user);
 					return tree.ensurePi(tx);
 				}, ctx);
-				index = new AccessIndex(readerOf(q, kindsNow, reported), kindsNow, ctx);
+				// A family member's version as installed now (the data its declaration has, `family.ts`'s helpers).
+				const memberVersion = (kind: string, familyMember: string) =>
+					(members.value.get(kind)?.get(familyMember)?.value.data as { readonly version: number } | undefined)
+						?.version;
+				index = new AccessIndex(readerOf(q, kindsNow, memberVersion, reported), kindsNow, ctx);
 				return index;
 			},
 			(opened) => opened.close(),
@@ -216,7 +220,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					for await (const row of tx.rows(pending, query(Pending))) rows.push(row);
 					return rows;
 				}, ctx),
-			deletes: (kind, familyMember, parts) => deletesOf(hooks.value, members.value, kind, familyMember, parts),
+			deletes: (kind, familyMember, parts) =>
+				deletesOf(kinds.value, hooks.value, members.value, { kind, familyMember }, parts),
 		});
 		const makeStore: MakeStore = {
 			kinds: () => kinds.value,
@@ -257,7 +262,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await removal.resume(ctx);
 		};
 		self.on(hooks, resume);
-		self.on(members, resume);
+		// A family member installed: its things' waiting deletes run, and a family's one thing of it is made.
+		self.on(members, async (value, ctx) => {
+			await resume(value, ctx);
+			if (live !== undefined) await seeding.all(live);
+		});
 		self.on(signOutsRegistry, async (_value, ctx) => {
 			if (live !== undefined) await signOuts.left(ctx);
 		});
@@ -273,6 +282,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			unlink: (args, ctx) => write((tx, touched) => tree.unlink(tx, touched, args), ctx),
 			rename: ({ thing, name }, ctx) => write((tx, touched) => tree.rename(tx, touched, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
+			setConfig: (args, ctx) => write((tx, touched) => tree.setConfig(tx, touched, args), ctx),
 			removeWorkspace: async ({ workspace }, ctx) => {
 				const pathText = await write((tx, touched) => tree.cut(tx, touched, workspace), ctx);
 				if (pathText !== undefined) removal.removed(workspace, pathText);
@@ -389,20 +399,22 @@ function linkCheck(
 
 /**
  * The `deleted` hooks of `parts` of a thing of `kind` and family member `familyMember`: the family member's first,
- * then the kind's (target §4: the reverse of `making`'s order); `undefined` while no plugin registers the kind (its
- * delete waits for it).
+ * then the kind's (target §4: the reverse of `making`'s order); `undefined` while no plugin registers the kind, or the
+ * family's member (target §7: a removed member's thing waits whole, so its hooks still run in order once it is back).
  */
 function deletesOf(
+	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
-	kind: string,
-	familyMember: string,
+	{ kind, familyMember }: { readonly kind: string; readonly familyMember: string },
 	parts: readonly HookPart[],
 ): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined {
 	const own = hooks.get(kind);
 	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
+	const entry = members.get(kind)?.get(familyMember);
+	if (entry === undefined && kinds.get(kind)?.value.family === "many") return undefined;
 	// A family's members are declared with its helpers: their server part has the hooks.
-	const member = members.get(kind)?.get(familyMember)?.value.part as ServerHooks<unknown> | undefined;
+	const member = entry?.value.part as ServerHooks<unknown> | undefined;
 	const deletes = [];
 	if (parts.includes("member") && member?.deleted !== undefined) deletes.push(member.deleted);
 	if (parts.includes("kind") && own?.value.deleted !== undefined) deletes.push(own.value.deleted);
@@ -454,14 +466,26 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
 			},
 		),
+		configs: self.queries(
+			t.things,
+			{
+				map: ({ thing, kind, familyMember, version, config }) => ({ thing, kind, familyMember, version, config }),
+				reads: ["thing", "kind", "familyMember", "version", "config"],
+			},
+			{
+				// The key.
+				one: ({ thing }: { thing: string }) => query(Things).where((r) => eq(r.thing, thing)),
+			},
+		),
 		workspaces: self.queries(
 			t.workspaces,
 			{
-				// The joined set is `ThingColumns`: its family member and name are strings (a line whose thing is gone:
-				// "").
+				// The joined set is `ThingColumns`: its family member and name are strings, its version a number (a line
+				// whose thing is gone: "" and 0).
 				map: ({ workspace, parent, showsThings, showsPeople, path, pathText }, partner) => ({
 					workspace,
 					familyMember: (partner.familyMember as string | undefined) ?? "",
+					memberVersion: (partner.version as number | undefined) ?? 0,
 					name: (partner.name as string | undefined) ?? "",
 					parent,
 					showsThings,
@@ -500,6 +524,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					thing,
 					kind: of,
 					familyMember: partner.familyMember as string,
+					memberVersion: partner.version as number,
 					name: partner.name as string,
 					linkCount: partner.linkCount as number,
 				}),

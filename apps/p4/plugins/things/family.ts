@@ -5,8 +5,11 @@
 // (`things.family-members.server`, `.worker`, `.page`), each a map by family and member name. A facet contributes a
 // member's part on its host with `thingFamilyMemberServer`, `thingFamilyMemberHarness` or `thingFamilyMemberPage`
 // (`contributeMember` here, through the setup-scoped collector: one contribution per facet and registry, any number of
-// members and families). What uses families beyond the declaration (config, Make per family member,
-// uninstalled members, reading them: `familyMembersOf`) is ERNDL-1245's. Data only: contract files import it.
+// members and families). A member's declaration is checked here (its input's `config` field is its config schema;
+// `migrate` after version 1), and so are a family's server functions (they answer a promise and take a context last:
+// the things layer binds them to a thing's config). The server's registry (what is installed) is composed by
+// `family-members.ts`, a worker's and a page's here (every plugin's part kept: they follow the server,
+// `family-parts.ts`); a thing's config is `family-config.ts`'s. Data only: contract files import it.
 //
 // Import order: `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
@@ -14,6 +17,7 @@
 
 import {
 	type ComposeContext,
+	type Context,
 	type Contract,
 	defineRegistry,
 	type FacetHost,
@@ -26,12 +30,13 @@ import {
 	type TableItem,
 	type TickName,
 } from "@earendil-works/p4/v1";
-import { collect, collectedByKey } from "./collect.ts";
+import { collect } from "./collect.ts";
 import type { MakeProps, Making, ServerHooks } from "./hooks.ts";
 import {
 	type ChordTicks,
 	checkName,
 	type Declaration,
+	type DefaultTicks,
 	declareKind,
 	type EditorOf,
 	type Edits,
@@ -49,6 +54,19 @@ import type { DeclareWorkspaceMember } from "./workspace.ts";
 
 /** What a family member supplies on each host, as the family declares it (types only). */
 export type FamilyParts = { readonly server: object; readonly worker: object; readonly page: object };
+
+/**
+ * A family's server functions as the things layer binds them to a thing (target §7): each answers a promise and takes
+ * a context last (`connect(thing, ctx)`, `models(credential, ctx)`), which reads the thing's config at the call. A
+ * function of another shape becomes `never`, so a family declaring one fails to compile.
+ */
+export type ServerFunctions<S> = {
+	readonly [K in keyof S]: S[K] extends (...args: infer A) => Promise<unknown>
+		? A extends readonly [...unknown[], Context]
+			? S[K]
+			: never
+		: never;
+};
 
 /** The type marker of a family's parts: `familyMemberParts<{ server: ...; worker: ...; page: ... }>()`. */
 export type FamilyMemberParts<P extends FamilyParts> = { readonly "~parts"?: P };
@@ -86,36 +104,58 @@ export type FamilyMemberEntry<Part = unknown> = {
 	readonly part: Part;
 };
 
-/** The family members of every family on one host: by family, then by family member (the first by plugin name wins). */
+/**
+ * The server's family members of every family (what is installed, target §7): by family, then by family member, the
+ * first by plugin name winning a name (`family-members.ts` composes it).
+ */
 export type FamilyMembersTable = ReadonlyMap<string, ReadonlyMap<string, TableItem<FamilyMemberEntry>>>;
+
+/**
+ * A worker's or page's family members of every family: by family, by family member, then by plugin. Every plugin's part
+ * is kept: which one a host uses is the server's winner's (workers and pages follow the server, `family-parts.ts`).
+ */
+export type FamilyPartsTable = ReadonlyMap<string, ReadonlyMap<string, ReadonlyMap<string, FamilyMemberEntry>>>;
 
 /** The shared registries, one per host (decision 171): each facet contributes every family member it brings, once. */
 export const FamilyMemberRegistries: {
-	readonly [H in FamilyHost]: Registry<readonly FamilyMemberEntry[], FamilyMembersTable>;
+	readonly server: Registry<readonly FamilyMemberEntry[], FamilyMembersTable>;
+	readonly worker: Registry<readonly FamilyMemberEntry[], FamilyPartsTable>;
+	readonly page: Registry<readonly FamilyMemberEntry[], FamilyPartsTable>;
 } = {
 	server: defineRegistry("things.family-members.server", { version: 1 }),
 	worker: defineRegistry("things.family-members.worker", { version: 1 }),
 	page: defineRegistry("things.family-members.page", { version: 1 }),
 };
 
-/** Serves the shared family-member registries of the hosts `host` is (the things plugin's facet on each host). */
-export function serveFamilyMembers(host: FacetHost<P4Principal>, on: FamilyHost): void {
-	host.serve(FamilyMemberRegistries[on], { compose: composeFamilyMembers });
+/**
+ * Serves the worker's or page's shared family-member registry (the things plugin's facet there): every plugin's part
+ * per member kept; the server reports duplicates. One facet's second part of a member is reported (its first kept).
+ */
+export function serveFamilyParts(host: FacetHost<P4Principal>, on: "worker" | "page"): void {
+	host.serve(FamilyMemberRegistries[on], { compose: composeFamilyParts });
 }
 
-/**
- * A shared registry's value: every contribution's family members by family, then by name; a name taken already is
- * reported naming both plugins, the first by plugin name keeps it (target §7, the duplicates' rule).
- */
-function composeFamilyMembers(
+/** A worker's or page's registry value: every contribution's family members by family, member and plugin. */
+function composeFamilyParts(
 	table: RegistryTable<readonly FamilyMemberEntry[]>,
 	{ report }: ComposeContext,
-): FamilyMembersTable {
-	const byKey = collectedByKey(table, (entry) => `${entry.family}/${entry.familyMember}`, report);
-	const families = new Map<string, Map<string, TableItem<FamilyMemberEntry>>>();
-	for (const item of byKey.values()) {
-		const family = families.get(item.value.family) ?? new Map<string, TableItem<FamilyMemberEntry>>();
-		families.set(item.value.family, family.set(item.value.familyMember, item));
+): FamilyPartsTable {
+	const families = new Map<string, Map<string, Map<string, FamilyMemberEntry>>>();
+	for (const { value, plugin } of table) {
+		for (const entry of value) {
+			const family = families.get(entry.family) ?? new Map<string, Map<string, FamilyMemberEntry>>();
+			families.set(entry.family, family);
+			const byPlugin = family.get(entry.familyMember) ?? new Map<string, FamilyMemberEntry>();
+			family.set(entry.familyMember, byPlugin);
+			if (byPlugin.has(plugin)) {
+				report({
+					message: `"${entry.family}/${entry.familyMember}" is contributed twice`,
+					plugins: [plugin, plugin],
+				});
+				continue;
+			}
+			byPlugin.set(plugin, entry);
+		}
 	}
 	return families;
 }
@@ -131,10 +171,18 @@ export function contributeMember(self: FacetSelf, host: FamilyHost, member: Decl
 	]);
 }
 
-/**
- * The family members of family `family` in `table` (a host's shared registry's value), by name. Its reader in server
- * code is ERNDL-1245's `familyMembersOf`; until then its tests use it.
- */
+/** What a member's declaration says that a listing of members shows (every member declares a version and makers). */
+export type RowData = { readonly version: number; readonly makers: Makers; readonly defaultTicks?: DefaultTicks };
+
+/** A member's data as a listing of members shows it: its version, makers and own default ticks (when it declares them). */
+export function rowData(data: unknown): RowData {
+	// A family's members are declared with its helpers: their data has a version and makers, a workspace member's
+	// default ticks too.
+	const { version, makers, defaultTicks } = data as RowData;
+	return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };
+}
+
+/** The family members of family `family` in `table` (the server's shared registry's value), by name. */
 export function familyMembersIn(
 	table: FamilyMembersTable,
 	family: { readonly name: string },
@@ -183,13 +231,49 @@ type PartTaker<Member, H extends FamilyHost> = Member extends { readonly "~parts
 	? (part: Parts[H]) => void
 	: never;
 
-/** What a family member of a `defineThingFamily` family declares (target §7). */
+/**
+ * What a family member of a `defineThingFamily` family declares (target §7): its version, who makes things of it, its
+ * config's schema, its make input (whose `config` field, when it has one, is the thing's first config: its schema is
+ * `config` itself), and how a config written at an older version reads now (`migrate`, pure, declared with the config's
+ * first change of meaning: never on version 1; without it an older config reads as it is).
+ */
 export type FamilyMemberData<C extends Schema, I extends Schema> = {
 	readonly version: number;
 	readonly makers: Makers;
 	readonly config: C;
 	readonly input: I;
+	readonly migrate?: (old: unknown, from: number) => Static<C>;
 };
+
+/**
+ * Refuses (in the types) a member input whose `config` field is not the member's config: a property the declaration
+ * lacks, so the call fails to compile.
+ */
+type ReservedConfig<C extends Schema, I extends Schema> = "config" extends keyof Static<I>
+	? [Static<I>["config"]] extends [Static<C>]
+		? [Static<C>] extends [Static<I>["config"]]
+			? unknown
+			: ConfigRefused
+		: ConfigRefused
+	: unknown;
+
+/** What a member input whose `config` isn't the member's config schema lacks (see `ReservedConfig`). */
+type ConfigRefused = { readonly "~config": "an input's config field is the member's config schema" };
+
+/**
+ * Checks a `defineThingFamily` member's declaration at runtime (what its types already say, for a plain JavaScript
+ * caller and a schema TypeScript sees as equal): its input's `config` field is required and is the member's `config`
+ * schema itself; `migrate` only after version 1.
+ */
+export function checkFamilyMember(name: string, data: FamilyMemberData<Schema, Schema>): void {
+	// A member's input is an object schema (`obj`): JSON Schema's `properties` and `required`.
+	const input = data.input as { readonly properties?: Readonly<Record<string, Schema>>; readonly required?: string[] };
+	const config = input.properties?.config;
+	if (config !== undefined && (config !== data.config || input.required?.includes("config") !== true)) {
+		throw new Error(`${name}: its input's config field must be required and its config schema itself`);
+	}
+	if (data.migrate !== undefined && data.version === 1) throw new Error(`${name}: version 1 has no config to migrate`);
+}
 
 /**
  * How each sort of family declares its members, by tag, for a family of contract `C` and parts `P`: a
@@ -230,7 +314,7 @@ export type FamilyKind<C extends Contract, I, P extends FamilyParts, D extends D
 /** How `defineThingFamily` family `F` declares its members: their `making` gets their input typed. */
 type DeclareMember<P extends FamilyParts, F extends string> = <const C extends Schema, const I extends Schema>(
 	name: string,
-	data: FamilyMemberData<C, I>,
+	data: FamilyMemberData<C, I> & ReservedConfig<C, I>,
 ) => FamilyMember<P, FamilyMemberData<C, I>, Static<C>, Static<I>, Making<Static<I>>, F>;
 
 /**
@@ -242,7 +326,7 @@ export function defineThingFamily<
 	const N extends string,
 	const V extends number,
 	const T extends ChordTicks,
-	P extends FamilyParts,
+	P extends FamilyParts & { readonly server: ServerFunctions<P["server"]> },
 	const S extends States = Record<never, never>,
 	const M extends Methods = Record<never, never>,
 	const E extends Events = Record<never, never>,
@@ -253,7 +337,10 @@ export function defineThingFamily<
 ): FamilyKind<ThingContract<N, V, S, M, E, T>, Static<I>, P, "thing"> {
 	const kind = declareKind<N, V, T, S, M, E, I>(name, declaration, "many");
 	// The family's name never changes with its versions: one declarer serves them all.
-	const declare: DeclarerOf<P, "thing"> = () => (memberName, data) => memberOf(name, memberName, data);
+	const declare: DeclarerOf<P, "thing"> = () => (memberName, data) => {
+		checkFamilyMember(memberName, data);
+		return memberOf(name, memberName, data);
+	};
 	return familyOf(kind, declare);
 }
 

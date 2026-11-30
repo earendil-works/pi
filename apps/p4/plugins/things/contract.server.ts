@@ -56,6 +56,15 @@ export const ThingRow = obj({
 });
 
 /**
+ * A thing's config as stored (target §7): its kind, family member, the member's version the config was written at, and
+ * the config (JSON, the family member's readable part).
+ */
+export const ConfigRow = obj({ thing: str(), kind: str(), familyMember: str(), version: int(), config: unknown() });
+
+/** A thing's config as stored (see `ConfigRow`). */
+export type ConfigRow = Static<typeof ConfigRow>;
+
+/**
  * A workspace: its id, its family member and name (its thing's), the workspace above (`""`: none), its two defaults,
  * and its path from the root (itself last), also as text (`pathText`: each id followed by `/`), for prefix reads of a
  * subtree.
@@ -63,6 +72,7 @@ export const ThingRow = obj({
 export const WorkspaceRow = obj({
 	workspace: str(),
 	familyMember: str(),
+	memberVersion: int(),
 	name: str(),
 	parent: str(),
 	showsThings: bool(),
@@ -74,12 +84,16 @@ export const WorkspaceRow = obj({
 /** A workspace (see `WorkspaceRow`). */
 export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
-/** A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, decision 176). */
+/**
+ * A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, decision 176):
+ * its family member and the member's version its config was written at, its name and link count.
+ */
 export const LinkRow = obj({
 	workspace: str(),
 	thing: str(),
 	kind: str(),
 	familyMember: str(),
+	memberVersion: int(),
 	name: str(),
 	linkCount: int(),
 });
@@ -140,8 +154,9 @@ export const GroupMemberRow = obj({ group: str(), person: str(), source: Source,
 
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
- * they were read at, how far above it is linked, its name; on a workspace's own thing also the workspaces above it
- * the caller is present in (item 96).
+ * they were read at, how far above it is linked, its name, its family member and the member's version its config was
+ * written at (what the admission of a family's thing reads: whether that member is installed, target §7); on a
+ * workspace's own thing also the workspaces above it the caller is present in (item 96).
  */
 export const Answer = obj({
 	kind: str(),
@@ -149,6 +164,8 @@ export const Answer = obj({
 	ticks: arr(str()),
 	depth: int(),
 	name: str(),
+	familyMember: str(),
+	memberVersion: int(),
 	above: opt(arr(str())),
 });
 
@@ -173,6 +190,8 @@ export const ThingsStore = local("things.store", {
 			ofIds: obj({ things: arr(str()) }),
 			ofMaker: obj({ sourceKey: str(), kind: str() }),
 		}),
+		/** A thing's stored config with its family member and version (target §7): `implement`'s `config` follows it. */
+		configs: queries(ConfigRow, { one: obj({ thing: str() }) }),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: str() }),
 			children: obj({ parent: str() }),
@@ -224,6 +243,11 @@ export const ThingsStore = local("things.store", {
 		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
 		/** Sets the view a thing opens with (`""`: its kind's or family member's first). */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/**
+		 * Stores `config` as `thing`'s, written at its family member's version `version` (`writeConfig`'s write, checked
+		 * against the member's schema before): refused `unavailable` when the thing is gone or of another family member.
+		 */
+		setConfig: method(obj({ thing: str(), familyMember: str(), version: int(), config: unknown() })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told

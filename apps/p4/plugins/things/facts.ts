@@ -4,8 +4,16 @@
 // own), counted by the loaded workspaces that link the thing, gone with the last of them. Patched by key (the patch
 // rule): a rename or a link elsewhere is one keyed read and a new entry object; access facts are never patched.
 
-/** What the index knows of a thing beyond access: its name (every reference's), family member and link count. */
-export type ThingFacts = { readonly name: string; readonly familyMember: string; readonly linkCount: number };
+/**
+ * What the index knows of a thing beyond access: its name (every reference's), family member and the member's version
+ * its config was written at (what a family's admission reads, target §7), and link count.
+ */
+export type ThingFacts = {
+	readonly name: string;
+	readonly familyMember: string;
+	readonly memberVersion: number;
+	readonly linkCount: number;
+};
 
 /**
  * One shared entry, one object per thing: its facts, and how many loaded workspaces link the thing (counted in place).
@@ -82,19 +90,19 @@ export class FactsMap {
 const NONE: ReadonlySet<string> = new Set();
 
 /** An entry of `facts` that `holders` loaded workspaces link. */
-function entryOf({ name, familyMember, linkCount }: ThingFacts, holders: number): Entry {
-	return { name, familyMember, linkCount, holders };
+function entryOf({ name, familyMember, memberVersion, linkCount }: ThingFacts, holders: number): Entry {
+	return { name, familyMember, memberVersion, linkCount, holders };
 }
 
 /**
- * Whether two facts say the same of what an answer carries: the name and the family member (read by
- * ERNDL-1245's member version); the link count is the lists' (ERNDL-1248, from their own sources), never an answer's.
+ * Whether two facts say the same of what an answer carries: the name, the family member and its version; the link
+ * count is the lists' (ERNDL-1248, from their own sources), never an answer's.
  */
 function sameAnswered(a: ThingFacts, b: ThingFacts): boolean {
-	return a.name === b.name && a.familyMember === b.familyMember;
+	return a.name === b.name && a.familyMember === b.familyMember && a.memberVersion === b.memberVersion;
 }
 
 /** Whether two facts say the same: field by field. */
 function sameFacts(a: ThingFacts, b: ThingFacts): boolean {
-	return a.name === b.name && a.familyMember === b.familyMember && a.linkCount === b.linkCount;
+	return sameAnswered(a, b) && a.linkCount === b.linkCount;
 }

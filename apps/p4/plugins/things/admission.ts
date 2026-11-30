@@ -2,7 +2,10 @@
 // workspace and caller that follows the store's access index through the handle the store contributes
 // (`AccessHandles`, decision 84). A held thing's admission runs no query of its own for a person or an agent: it
 // reads its caller's answer for the thing from `Gives` and grants the answer's ticks (Chord takes their closure and
-// adds the members they give, decision 172), with the thing's name, or denies with a message the person sees.
+// adds the members they give, decision 172), with the thing's name, or denies with a message the person sees. A
+// family's thing (`admitFamilyThing`, target §7) is admitted with its family member and whether that member is
+// installed now (the server's registry has it, and the thing's config is no newer than the member's code): a member
+// installed or removed re-admits the holders of its things once, with `implement`'s `familyMember` set or not.
 
 import {
 	type Admission,
@@ -12,6 +15,7 @@ import {
 	deny,
 	type FacetHost,
 	type P4Principal,
+	type Static,
 	ticksOf,
 	until,
 	type Watchable,
@@ -19,13 +23,17 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import type { Answers } from "./access.ts";
 import { callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
-import { AccessHandles, Gives, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
+import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
 
 /** What a thing's object is admitted with: its kind's ticks granted, who calls, and the thing's name. */
 export type ThingAdmitted = { readonly granted: string[]; readonly caller: Caller; readonly name: string };
+
+/** What a family's thing's object is admitted with besides: its family member, and whether it is installed now. */
+export type FamilyAdmitted = ThingAdmitted & { readonly familyMember: string; readonly installed: boolean };
 
 /** One decision of the admission: `allow` of an admitted value, or a denial. */
 type Decision = Admission<ThingAdmitted>;
@@ -50,22 +58,100 @@ export function admitThing(contract: Contract) {
 		self: AdmitSelf,
 	): Watchable<Decision> => {
 		if (principal.kind === "server") {
-			const row = self.liveQuery(self.get(ThingsStore, {}).things.one, { thing }, { first: 1 });
-			return self.derive([row], ([{ rows }]) => {
-				const found = rows[0];
+			return self.derive([serverRow(thing, self)], ([found]) =>
+				found === undefined || found.kind !== contract.name
+					? DENIED
+					: allow({ granted: all, caller: SERVER, name: found.name }),
+			);
+		}
+		const caller = callerOfPrincipal(principal);
+		return self.derive([givesOf(workspace, principal, self)], ([answers]) => {
+			const mine = admissible(answers[thing], contract);
+			if (mine.kind === "denied") return mine.decision;
+			return decided(mine.answer, () => allow({ granted: [...mine.answer.ticks], caller, name: mine.answer.name }));
+		});
+	};
+}
+
+/**
+ * The admission of a family's object (contract `contract`, target §7): `admitThing`'s, its admitted value with the
+ * thing's family member and whether it is installed now (`installedNow`), read from the server's family-member
+ * registry beside the answer. A registry change that leaves a thing's installedness as it was hands Chord the same
+ * decision (one per answer and installedness), so only a member installed or removed re-admits its things' holders.
+ */
+export function admitFamilyThing(contract: Contract) {
+	const installedDecision = decidedOnce<Admission<FamilyAdmitted>>();
+	const removedDecision = decidedOnce<Admission<FamilyAdmitted>>();
+	const all = ticksOf(contract).map(({ name }) => name);
+	return (
+		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
+		principal: P4Principal,
+		self: AdmitSelf,
+	): Watchable<Admission<FamilyAdmitted>> => {
+		const members = self.registry(FamilyMemberRegistries.server);
+		if (principal.kind === "server") {
+			return self.derive([serverRow(thing, self), members], ([found, table]) => {
 				if (found === undefined || found.kind !== contract.name) return DENIED;
-				return allow({ granted: all, caller: SERVER, name: found.name });
+				const { familyMember, version: memberVersion } = found;
+				const installed = installedNow(table, contract.name, familyMember, memberVersion);
+				return allow({ granted: all, caller: SERVER, name: found.name, familyMember, installed });
 			});
 		}
 		const caller = callerOfPrincipal(principal);
-		const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
-		return self.derive([gives], ([answers]) => {
-			const mine = answers[thing];
-			if (mine === undefined || mine.kind !== contract.name) return DENIED;
-			if (mine.version !== contract.version) return CATCHING_UP;
-			return decided(mine, () => allow({ granted: [...mine.ticks], caller, name: mine.name }));
+		return self.derive([givesOf(workspace, principal, self), members], ([answers, table]) => {
+			const mine = admissible(answers[thing], contract);
+			if (mine.kind === "denied") return mine.decision;
+			const { answer } = mine;
+			const installed = installedNow(table, contract.name, answer.familyMember, answer.memberVersion);
+			return (installed ? installedDecision : removedDecision)(answer, () =>
+				allow({
+					granted: [...answer.ticks],
+					caller,
+					name: answer.name,
+					familyMember: answer.familyMember,
+					installed,
+				}),
+			);
 		});
 	};
+}
+
+/** The server's admission reads the thing's row (target §22: a gone thing's row denies server code that holds it). */
+function serverRow(thing: string, self: AdmitSelf): Watchable<Static<typeof ThingRow> | undefined> {
+	const row = self.liveQuery(self.get(ThingsStore, {}).things.one, { thing }, { first: 1 });
+	return self.derive([row], ([{ rows }]) => rows[0]);
+}
+
+/** What `principal` (a person or an agent) gets in `workspace`, live. */
+function givesOf(workspace: string, principal: P4Principal, self: AdmitSelf): Watchable<Answers> {
+	return self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
+}
+
+/**
+ * A caller's answer for a thing of `contract`, if it admits them: denied when there is none or it is of another kind
+ * (an id held under the wrong contract), catching up while it was read at another version of the kind (its plugin
+ * just reloaded: the names would mean something else).
+ */
+function admissible(
+	answer: Answer | undefined,
+	contract: Contract,
+):
+	| { readonly kind: "answer"; readonly answer: Answer }
+	| { readonly kind: "denied"; readonly decision: Admission<never> } {
+	if (answer === undefined || answer.kind !== contract.name) return { kind: "denied", decision: DENIED };
+	if (answer.version !== contract.version) return { kind: "denied", decision: CATCHING_UP };
+	return { kind: "answer", answer };
+}
+
+/**
+ * Whether family `family`'s member `familyMember` is installed now for a thing whose config was written at the member's
+ * version `memberVersion`: the server's registry has it, and that version is no newer than its code's (a downgrade
+ * fails closed, target §7).
+ */
+function installedNow(table: FamilyMembersTable, family: string, familyMember: string, memberVersion: number): boolean {
+	const entry = table.get(family)?.get(familyMember)?.value;
+	// A family's members are declared with its helpers: their data has a version.
+	return entry !== undefined && memberVersion <= (entry.data as { readonly version: number }).version;
 }
 
 /**

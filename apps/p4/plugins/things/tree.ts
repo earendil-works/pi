@@ -4,7 +4,7 @@
 // 176) and what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is
 // kept here, in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
 
-import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
+import { and, ChordError, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { type Cleanup, deleteTold } from "./cleanup.ts";
 import {
@@ -41,12 +41,16 @@ export type TreeKinds = {
 	workspaceMember(familyMember: string): WorkspaceMemberData | undefined;
 };
 
-/** What a thing is made as, once its `making` ran: its id, kind, family member and its version, and where. */
+/**
+ * What a thing is made as, once its `making` ran: its id, kind, family member and its version, its first config (target
+ * §7: the make input's `config`, `{}` without one), and where.
+ */
 export type Made = {
 	readonly thing: string;
 	readonly kind: string;
 	readonly familyMember: string;
 	readonly version: number;
+	readonly config: unknown;
 	readonly name: string;
 	readonly workspace: string;
 	readonly by: Source;
@@ -96,7 +100,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Thing `made` linked in its workspace: its row (link count 1, config `{}`), the link with the kind's default
+	 * Thing `made` linked in its workspace: its row (link count 1, its first config), the link with the kind's default
 	 * grants but those `without` names, every tick fitting its maker (decision 90).
 	 */
 	async make(tx: Tx, touched: Touched, made: Made): Promise<null> {
@@ -301,6 +305,30 @@ export class TreeWrites {
 		return null;
 	}
 
+	/**
+	 * Stores `config` as `thing`'s, written at its family member's version `version` (target §7); refused `unavailable`
+	 * when the thing is gone or no longer of `familyMember`. A new version is a fact the answers carry (the admission
+	 * reads it: a config newer than the member's code fails closed), patched by key (decision 176).
+	 */
+	async setConfig(
+		tx: Tx,
+		touched: Touched,
+		{
+			thing,
+			familyMember,
+			version,
+			config,
+		}: { thing: string; familyMember: string; version: number; config: unknown },
+	): Promise<null> {
+		const row = await tx.get(this.#t.things, { thing });
+		if (row === undefined || row.familyMember !== familyMember) {
+			throw new ChordError({ code: "unavailable", message: `things: ${thing} is no thing of ${familyMember} now` });
+		}
+		tx.update(this.#t.things, { thing }, row.version === version ? { config } : { config, version });
+		if (row.version !== version) touched.facts.add(thing);
+		return null;
+	}
+
 	/** Sets the view `thing` opens with (`""`: its kind's or family member's first); no access fact. */
 	async setView(tx: Tx, thing: string, view: string): Promise<null> {
 		if ((await tx.get(this.#t.things, { thing })) === undefined) throw invalid("args", `things: no thing ${thing}`);
@@ -385,7 +413,7 @@ export class TreeWrites {
 		touched.facts.add(thing);
 	}
 
-	/** Puts a new thing's row: link count `links`, config `{}` (a family member's comes with ERNDL-1245). */
+	/** Puts a new thing's row: link count `links`. */
 	#putThing(
 		tx: Tx,
 		{
@@ -393,10 +421,11 @@ export class TreeWrites {
 			kind,
 			familyMember,
 			version,
+			config,
 			name,
 			by,
 			view,
-		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "name" | "by" | "view">,
+		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "config" | "name" | "by" | "view">,
 		links: number,
 	): void {
 		tx.put(this.#t.things, {
@@ -404,7 +433,7 @@ export class TreeWrites {
 			kind,
 			familyMember,
 			version,
-			config: {},
+			config,
 			name,
 			view,
 			madeBy: by,
@@ -421,7 +450,8 @@ export class TreeWrites {
 		parent: { readonly workspace: string; readonly path: readonly string[] } | undefined,
 		shows: { readonly showsThings: boolean; readonly showsPeople: boolean },
 	): void {
-		this.#putThing(tx, { ...made, thing: made.workspace, kind: WORKSPACE_KIND }, 0);
+		// A workspace family member declares no config (target §8).
+		this.#putThing(tx, { ...made, thing: made.workspace, kind: WORKSPACE_KIND, config: {} }, 0);
 		const path = [...(parent?.path ?? []), made.workspace];
 		tx.put(this.#t.workspaces, {
 			workspace: made.workspace,

@@ -4,12 +4,12 @@
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { collectedByKey } from "./collect.ts";
-import { serveFamilyMembers } from "./family.ts";
+import { serveFamilyParts } from "./family.ts";
 import { ThingHarnessParts } from "./thing-harness.ts";
 
 export default defineFacet((host) => {
 	host.serve(ThingHarnessParts, {
 		compose: (table, { report }) => collectedByKey(table, (part) => part.kind, report),
 	});
-	serveFamilyMembers(host, "worker");
+	serveFamilyParts(host, "worker");
 });

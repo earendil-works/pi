@@ -6,7 +6,10 @@
 // a call running on it rejected `unavailable` (pinned, ERNDL-1182); holding 40 things in one workspace attaches once
 // and runs no live query; the index's reads and computations are counted; a kind's plugin reloaded at a next version
 // reads its rows through `tickMapping` and admits the new contract; reloads of the things plugin and of a kind's plugin
-// while things are held lose nothing; the caches and handles let go of what they were keyed by.
+// while things are held lose nothing; the caches and handles let go of what they were keyed by. A family's thing
+// (`admitFamilyThing`) is admitted with its family member installed or not: a member uninstalled or reinstalled
+// re-admits each holder of its things once and nobody else, a reload of its code nobody (the next call runs the new
+// code), and a `defineThing` kind's holders never; its decisions go with their answers.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -28,7 +31,8 @@ import { collected, eventually, within } from "../../../test/until.ts";
 import { type AccessHandle, AccessHandles, Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
-import { thingServer } from "../thing-server.ts";
+import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
+import { DEVICE_BUILDS, DEVICES, Device, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -191,6 +195,8 @@ describe("a thing held by a person or an agent", () => {
 			ticks: ["draw"],
 			depth: 0,
 			name: "o",
+			familyMember: Other.name,
+			memberVersion: 1,
 		});
 		gives.release();
 		await as(ada, async (ctx) => {
@@ -479,5 +485,92 @@ describe("caches and handles", () => {
 		assert.ok(seen.at(-1)!.deref()?.open);
 		assert.ok(await collected(seen.slice(0, first)));
 		watcher.release();
+	});
+});
+
+describe("a family's thing", () => {
+	/** A world with the device family, both members installed; Ada in Pi; a remote and a local device made there. */
+	async function devices() {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const ada = await person("Ada");
+		await put(pi, { kind: "person", person: ada.id });
+		const device = (familyMember: string, input: unknown) =>
+			store.make({ kind: Device.name, familyMember, name: familyMember, workspace: pi, input, by: BY }, context);
+		const box = await device("test.remote", { config: { host: "box" } });
+		const here = await device("test.local", {});
+		DEVICE_BUILDS.length = 0;
+		return { ada, box, here };
+	}
+
+	it("re-admits each holder of an uninstalled member's things once, without its part; a reinstall once more, with it", async () => {
+		const { ada, box, here } = await devices();
+		await as(ada, async (ctx) => {
+			const remote = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			const local = await ctx.get(Device.contract, { workspace: pi, thing: here });
+			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
+			assert.deepEqual(DEVICE_BUILDS.sort(), [`${box} bound`, `${here} bound`].sort());
+			DEVICE_BUILDS.length = 0;
+			await w.reload(REMOTE.name, context, NO_REMOTE);
+			await until(remote.status, (status) => status === "unavailable", within("the uninstall", ctx));
+			assert.deepEqual(DEVICE_BUILDS, [`${box} none`]);
+			await w.reload(REMOTE.name, context, REMOTE.facet);
+			await until(remote.status, (status) => status === "ready", within("the reinstall", ctx));
+			assert.deepEqual(DEVICE_BUILDS, [`${box} none`, `${box} bound`]);
+			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
+			assert.equal(local.status.value, "ready");
+		});
+	});
+
+	it("re-admits nobody on a reload of the member's code: the next call runs the new code", async () => {
+		const { ada, box } = await devices();
+		await as(ada, async (ctx) => {
+			const remote = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
+			DEVICE_BUILDS.length = 0;
+			const next = defineFacet((_host, self) =>
+				thingFamilyMemberServer(self, Remote, {
+					connect: async (config, thing) => `next ${config.host} ${thing}`,
+					describe: async () => "next",
+				}),
+			);
+			await w.reload(REMOTE.name, context, next);
+			await eventually(
+				() => remote.doUse!(ctx),
+				(answer) => answer === `next box ${box}`,
+			);
+			assert.deepEqual(DEVICE_BUILDS, []);
+		});
+	});
+
+	it("leaves a `defineThing` kind's holders be when a family member is installed or removed", async () => {
+		const { ada } = await devices();
+		const plan = await board(pi, "Plan");
+		await as(ada, async (ctx) => {
+			await ctx.get(Board.contract, { workspace: pi, thing: plan });
+			BUILDS.length = 0;
+			await w.reload(REMOTE.name, context, NO_REMOTE);
+			await w.reload(REMOTE.name, context, REMOTE.facet);
+			assert.deepEqual(BUILDS, []);
+		});
+	});
+
+	it("lets a decision go with its answer", async () => {
+		const { ada, box } = await devices();
+		const gone = await as(ada, async (ctx) => {
+			const held = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+			const answer = new WeakRef(gives.answers.value[box]!);
+			gives.release();
+			// A new answer replaces it (Edit given): the old one, and both its decisions, are no one's any more.
+			await grant(pi, box, { kind: "person", person: ada.id }, ["edit"]);
+			await until(held.state, () => held.setConfig !== undefined, within("the rebind", context));
+			await w.reload(REMOTE.name, context, NO_REMOTE);
+			await until(held.status, (status) => status === "unavailable", within("the uninstall", ctx));
+			return answer;
+		});
+		assert.ok(await collected([gone]));
 	});
 });

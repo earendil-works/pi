@@ -29,6 +29,7 @@ export {
 	useThing,
 	useWorkspace,
 } from "./thing-page.ts";
+export { type FamilyMemberListing, useFamilyMembers } from "./use-family-members.ts";
 
 /** A call a view makes: whether one runs, and the text of the last failure as the person reads it. */
 export type Action = {

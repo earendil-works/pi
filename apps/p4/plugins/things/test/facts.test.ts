@@ -51,7 +51,7 @@ const links = (thing: string) => w.rows("links").filter((row) => row.thing === t
 describe("the facts map alone", () => {
 	it("shares one entry between workspaces, replaces it only when the facts differ, and drops it with its last workspace", () => {
 		const facts = new FactsMap();
-		const plan = { name: "Plan", familyMember: "test.board", linkCount: 2 };
+		const plan = { name: "Plan", familyMember: "test.board", memberVersion: 1, linkCount: 2 };
 		assert.deepEqual([...facts.adopt(new Map([["plan", plan]]))], []);
 		const first = facts.get("plan");
 		facts.adopt(new Map([["plan", { ...plan }]]));
@@ -161,10 +161,11 @@ describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 	/** An index over workspaces `links` names (each linking those things, Ada present), the facts as `facts` says now. */
 	const indexOver = (links: Record<string, string[]>, facts: Map<string, { name: string; linkCount: number }>) => {
 		const reads = { facts: 0 };
-		const factsOf = (thing: string) => ({ ...facts.get(thing)!, familyMember: "board" });
+		const factsOf = (thing: string) => ({ ...facts.get(thing)!, familyMember: "board", memberVersion: 1 });
 		const entriesOf = (id: string): WorkspaceEntries => ({
 			id,
 			familyMember: "things.plain",
+			memberVersion: 1,
 			name: id,
 			parent: "",
 			showsThings: true,

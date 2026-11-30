@@ -6,7 +6,7 @@
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";
 import { collectedByKey } from "./collect.ts";
-import { serveFamilyMembers } from "./family.ts";
+import { serveFamilyParts } from "./family.ts";
 import { messages } from "./messages.ts";
 import { PluginTitles, pluginTitle, ThingPages, thingFamilyMemberPage } from "./thing-page.ts";
 import { Pi, Plain } from "./workspace.ts";
@@ -17,7 +17,7 @@ export default defineFacet((host, self) => {
 	});
 	// One title per plugin: a facet contributes its own once.
 	host.serve(PluginTitles, { compose: (table) => new Map(table.map((item) => [item.plugin, item])) });
-	serveFamilyMembers(host, "page");
+	serveFamilyParts(host, "page");
 	pluginTitle(self, { title: messages.message("workspaces"), Icon: FolderIcon });
 	thingFamilyMemberPage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
 	thingFamilyMemberPage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });

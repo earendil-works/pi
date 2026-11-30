@@ -1,7 +1,9 @@
 // The things plugin's server facet (`server.ts`): every registered kind's data for workers and pages
 // (`ThingKindsView`: ticks with labels, whom each is for and what it gives, as the registered contract has them; the
 // version, the default ticks, the plugin that registered it), for a session's worker and a person alike; the workspace
-// family registered as a kind of the things plugin; the server's family members of Pi and a plain workspace.
+// family registered as a kind of the things plugin; the server's family members of Pi and a plain workspace; a family's
+// ticks once, with its installed members as the server decides them (each member's plugin, version and makers; a
+// member uninstalled gone from the list).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,6 +13,7 @@ import { THINGS_PLUGIN } from "../contract.ts";
 import { FamilyMemberRegistries, familyMembersIn } from "../family.ts";
 import { ThingKindsView } from "../kinds-view.ts";
 import { WorkspaceKind } from "../workspace.ts";
+import { DEVICES, Device, NO_REMOTE, REMOTE } from "./devices.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -63,4 +66,38 @@ describe("the things plugin on the server", () => {
 		assert.ok(members.has("things.pi") && members.has("things.plain"));
 		assert.equal(members.get("things.pi")?.plugin, THINGS_PLUGIN);
 	});
+
+	it("gives a family's ticks once and its installed members, each with its plugin, version and makers", async () => {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE]);
+		const view = await w.host.get(ThingKindsView, {}, context);
+		const device = () => view.kinds.value[Device.name];
+		await until(view.kinds, (table) => table[Device.name] !== undefined, within("the device family", context));
+		assert.deepEqual(
+			device()?.ticks.map(({ name }) => name),
+			["edit", "use", "work"],
+		);
+		assert.deepEqual(
+			[...(device()?.familyMembers ?? [])].sort((a, b) => a.familyMember.localeCompare(b.familyMember)),
+			[
+				{ familyMember: "test.local", plugin: "test-devices", version: 1, makers: "plugin" },
+				{ familyMember: "test.remote", plugin: "test-remote", version: 2, makers: "people" },
+			],
+		);
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await until(
+			view.kinds,
+			(table) => table[Device.name]?.familyMembers.length === 1,
+			within("the uninstall", context),
+		);
+		assert.deepEqual(membersOf(device()), ["test.local"]);
+		view.release();
+	});
 });
+
+/** The family members a kind's data lists. */
+function membersOf(
+	kind: { readonly familyMembers: readonly { readonly familyMember: string }[] } | undefined,
+): string[] {
+	return (kind?.familyMembers ?? []).map(({ familyMember }) => familyMember);
+}

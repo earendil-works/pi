@@ -17,7 +17,7 @@ import {
 	Translations,
 	translationsFacet,
 } from "@earendil-works/p4/v1";
-import { FamilyMemberRegistries, familyMembersIn } from "../family.ts";
+import { FamilyMemberRegistries } from "../family.ts";
 import { PluginTitles, pluginTitle, ThingPages, thingPage } from "../thing-page.ts";
 import thingsWeb from "../web.ts";
 import { WorkspaceKind } from "../workspace.ts";
@@ -107,8 +107,8 @@ describe("the things plugin's web facet", () => {
 			["@earendil-works/p4-things", "workspaces"],
 			["test-board", "plugin"],
 		]);
-		const members = familyMembersIn((await page.registry(FamilyMemberRegistries.page, context)).value, WorkspaceKind);
-		assert.deepEqual([...members.keys()].sort(), ["things.pi", "things.plain"]);
+		const members = (await page.registry(FamilyMemberRegistries.page, context)).value.get(WorkspaceKind.name);
+		assert.deepEqual([...(members?.keys() ?? [])].sort(), ["things.pi", "things.plain"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("things")?.get("en") !== undefined);
 	});

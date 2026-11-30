@@ -2,7 +2,8 @@
 // input is checked against the registered kind's (or family member's) `input`, a trust boundary; a new id; `making`
 // runs, the family's then the family member's (a throw makes nothing; a workspace family member's gets the new
 // workspace and its parent; an answer's `view` becomes the thing's Opens with); then one commit writes the thing (a
-// workspace: its line), its link, the default ticks but those `without` names, and the maker's rows (decision 90).
+// workspace: its line; its first config, the input's `config` or `{}`, target §7), its link, the default ticks but
+// those `without` names, and the maker's rows (decision 90).
 // When a `making` throws or the commit is refused, the `deleted` of each part whose `making` started (the one that
 // threw included) runs through the lifecycle's pending row, in the reverse order. `made`, pending makes and the
 // rechecks after `making` are ERNDL-1246's.
@@ -40,8 +41,11 @@ export type MakeRequest = {
 	readonly without?: Without;
 };
 
-/** What every family member declares that the make path reads: its version and its input's schema. */
-type MemberData = { readonly version: number; readonly input: Schema };
+/**
+ * What every family member declares that the make path reads: its version, its input's schema, and its config's schema
+ * (a `defineThingFamily` member's; a workspace member and a `defineThing` kind declare none).
+ */
+type MemberData = { readonly version: number; readonly input: Schema; readonly config?: Schema };
 
 /** One family member of a kind, as the make path resolves it: its name, data and server hooks. */
 type Member = { readonly name: string; readonly data: MemberData; readonly hooks: ServerHooks<unknown> | undefined };
@@ -99,6 +103,7 @@ export async function make(
 			thing,
 			familyMember: member.name,
 			version: member.data.version,
+			config: firstConfig(member.data, request.input),
 			without: request.without,
 			view,
 		};
@@ -110,6 +115,17 @@ export async function make(
 		if (started.length > 0) await undo();
 		throw error;
 	}
+}
+
+/**
+ * A new thing's first config (target §7): its input's `config`, a field reserved for it (a member's declaration makes
+ * its schema the member's `config`), else `{}`.
+ */
+function firstConfig(data: MemberData, input: unknown): unknown {
+	if (data.config === undefined) return {};
+	// The input is checked against the member's input schema (an object, closed: `config` there only if declared).
+	const fields = input as { readonly config?: unknown };
+	return fields.config ?? {};
 }
 
 /** The tree's write of `made`: a workspace family member's line, or any other thing's link. */

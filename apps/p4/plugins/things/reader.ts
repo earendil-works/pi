@@ -5,7 +5,9 @@
 // `tickMapping(contract, row.version)` (decision 172): a renamed tick under its new name, a split one as each target,
 // a removed one as nothing, a name the row's version never had kept and ignored (decisions 82, 91). A row at a version
 // the kind's history lacks (newer than the code, or before a new base) fails closed (decision 177): a given one counts
-// for nothing, a withheld one withholds every tick of the kind from its party; each such row is reported once.
+// for nothing, a withheld one withholds every tick of the kind from its party; each such row is reported once. So is a
+// thing whose config was written at a newer version of its family member than the installed code (target §7: its
+// admission fails closed, as not installed).
 
 import {
 	type Context,
@@ -92,10 +94,16 @@ export type Read = Pick<
 >;
 
 /**
- * How the index reads through `q`, the kinds now from `kinds`. Rows of a grant its kind cannot read are reported once
- * each for the life of `reported` (the store object's).
+ * How the index reads through `q`, the kinds now from `kinds`, the installed family members' versions from
+ * `memberVersion` (`undefined`: not installed). Rows of a grant its kind cannot read, and things whose config is newer
+ * than their member's code, are reported once each for the life of `reported` (the store object's).
  */
-export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Reader {
+export function readerOf(
+	q: Read,
+	kinds: () => Kinds,
+	memberVersion: (kind: string, familyMember: string) => number | undefined,
+	reported: Set<string>,
+): Reader {
 	return {
 		workspace: async (id, ctx) => {
 			const [row] = await readAll(q.workspaces.one, { workspace: id }, ctx);
@@ -107,6 +115,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const entries: WorkspaceEntries = {
 				id,
 				familyMember: row.familyMember,
+				memberVersion: row.memberVersion,
 				name: row.name,
 				parent: row.parent,
 				showsThings: row.showsThings,
@@ -117,9 +126,12 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				ticks: ticks.filter((row) => row.thing !== id),
 				ownTicks: ticks.filter((row) => row.thing === id),
 			};
-			const facts = new Map(
-				links.map(({ thing, familyMember, name, linkCount }) => [thing, { name, familyMember, linkCount }]),
-			);
+			const facts = new Map<string, ThingFacts>();
+			for (const link of links) {
+				const { thing, kind, familyMember, memberVersion: written, name, linkCount } = link;
+				if (written > (memberVersion(kind, familyMember) ?? written)) newerConfig(link, reported, ctx);
+				facts.set(thing, { name, familyMember, memberVersion: written, linkCount });
+			}
 			return { entries, facts };
 		},
 		person: async (id, ctx) => {
@@ -137,7 +149,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const [row] = await readAll(q.things.one, { thing }, ctx);
 			return row === undefined
 				? undefined
-				: { name: row.name, familyMember: row.familyMember, linkCount: row.linkCount };
+				: { name: row.name, familyMember: row.familyMember, memberVersion: row.version, linkCount: row.linkCount };
 		},
 	};
 }
@@ -278,6 +290,23 @@ function unreadable(grant: TickItem, reported: Set<string>, context: Context): v
 	reported.add(key);
 	reportError(
 		`things: a grant of ${grant.tick} on ${grant.thing} in ${grant.workspace}, written at version ${grant.version} of ${grant.kind}, counts for nothing here`,
+		undefined,
+		context,
+	);
+}
+
+/** Reports `link`'s thing once for the life of `reported`: its config is newer than its member's code. */
+function newerConfig(
+	{ thing, familyMember, memberVersion }: { thing: string; familyMember: string; memberVersion: number },
+	reported: Set<string>,
+	context: Context,
+): void {
+	// The thing's config version (a Map key, built once per such thing read).
+	const key = `config\n${thing}\n${memberVersion}`;
+	if (reported.has(key)) return;
+	reported.add(key);
+	reportError(
+		`things: ${thing}'s config was written at version ${memberVersion} of ${familyMember}, newer than its code: it counts as not installed`,
 		undefined,
 		context,
 	);

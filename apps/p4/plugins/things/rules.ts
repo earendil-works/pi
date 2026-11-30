@@ -45,8 +45,9 @@ export type TickEntry = {
 export type WorkspaceEntries = {
 	/** Its id: the id of its own thing, whose grants are written here (item 88). */
 	readonly id: string;
-	/** Its own thing's family member (of `things.workspace`). */
+	/** Its own thing's family member (of `things.workspace`), and that member's version its thing was written at. */
 	readonly familyMember: string;
+	readonly memberVersion: number;
 	/** Its own thing's name. */
 	readonly name: string;
 	/** The workspace above (`""`: none, the root). */
@@ -343,7 +344,7 @@ export function answerOf(
 	counted: Counted,
 	kinds: KindsLookup,
 	depth: number,
-	name: string,
+	facts: Answered,
 ): Answer | undefined {
 	const taken = counted.named === undefined ? undefined : given.takenFromNamed.get(counted.named);
 	const union = new Set<string>();
@@ -351,7 +352,19 @@ export function answerOf(
 		for (const tick of given.ticks.get(party) ?? []) if (taken?.has(tick) !== true) union.add(tick);
 	}
 	if (union.size === 0) return undefined;
-	return { kind: given.kind, version: kinds.versionOf(given.kind), ticks: [...union].sort(), depth, name };
+	return answer(given.kind, kinds, [...union].sort(), depth, facts);
+}
+
+/**
+ * What an answer says of a thing beyond its ticks: its name (every reference's), its family member and the member's
+ * version its config was written at (a family's admission reads them: target §7).
+ */
+export type Answered = { readonly name: string; readonly familyMember: string; readonly memberVersion: number };
+
+/** The answer of `ticks` on a thing of `kind`, `depth` above, with `facts`' answered fields (its facts carry more). */
+function answer(kind: string, kinds: KindsLookup, ticks: string[], depth: number, facts: Answered): Answer {
+	const { name, familyMember, memberVersion } = facts;
+	return { kind, version: kinds.versionOf(kind), ticks, depth, name, familyMember, memberVersion };
 }
 
 /**
@@ -359,28 +372,28 @@ export function answerOf(
  * in everyone present), with the workspace ticks of their counted parties less what is withheld from their named party;
  * `undefined` when they are not counted here.
  */
-export function ownAnswerOf(own: OwnHere, counted: Counted, kinds: KindsLookup, name: string): Answer | undefined {
+export function ownAnswerOf(own: OwnHere, counted: Counted, kinds: KindsLookup, facts: Answered): Answer | undefined {
 	if (counted.parties.length === 0) return undefined;
 	const taken = counted.named === undefined ? undefined : own.takenFromNamed.get(counted.named);
 	const ticks = new Set<string>();
 	for (const party of counted.parties) {
 		for (const tick of own.ticks.get(party) ?? []) if (taken?.has(tick) !== true) ticks.add(tick);
 	}
-	return { kind: own.kind, version: kinds.versionOf(own.kind), ticks: [...ticks].sort(), depth: 0, name };
+	return answer(own.kind, kinds, [...ticks].sort(), 0, facts);
 }
 
 /**
  * Rule 5 for an owner (items 78, 99): every tick of the kind meant for people (`people` or `all`), none for agents
  * only; `undefined` for a kind with no people tick (target §3: nobody is let in on it as a person, the owner included).
  */
-export function ownerAnswer(kind: string, kinds: KindsLookup, depth: number, name: string): Answer | undefined {
+export function ownerAnswer(kind: string, kinds: KindsLookup, depth: number, facts: Answered): Answer | undefined {
 	const ticks = ownerTicks(kind, kinds);
-	return ticks.length === 0 ? undefined : { kind, version: kinds.versionOf(kind), ticks, depth, name };
+	return ticks.length === 0 ? undefined : answer(kind, kinds, ticks, depth, facts);
 }
 
 /** Rule 5 for an owner on a workspace's own thing: every workspace tick (they are for all), present or not. */
-export function ownerOwnAnswer(kind: string, kinds: KindsLookup, name: string): Answer {
-	return { kind, version: kinds.versionOf(kind), ticks: ownerTicks(kind, kinds), depth: 0, name };
+export function ownerOwnAnswer(kind: string, kinds: KindsLookup, facts: Answered): Answer {
+	return answer(kind, kinds, ownerTicks(kind, kinds), 0, facts);
 }
 
 /** The ticks of `kind` for people, sorted: the one list per kinds generation, handed on. */
@@ -395,6 +408,7 @@ export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolea
 	if (a === b) return true;
 	if (a === undefined || b === undefined || a.kind !== b.kind || a.version !== b.version) return false;
 	if (a.depth !== b.depth || a.name !== b.name) return false;
+	if (a.familyMember !== b.familyMember || a.memberVersion !== b.memberVersion) return false;
 	return sameNames(a.ticks, b.ticks) && sameNames(a.above ?? NO_NAMES, b.above ?? NO_NAMES);
 }
 

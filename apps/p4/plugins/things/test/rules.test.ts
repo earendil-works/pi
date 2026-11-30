@@ -369,11 +369,15 @@ describe("a tick's audience", () => {
 	});
 });
 
+/** The sketch's answered facts (its name, family member and version). */
+const SKETCH = { name: "Sketch", familyMember: "k", memberVersion: 1 };
+
 describe("the rules alone", () => {
 	/** A workspace's entries: nothing, then `own`. */
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
 		id: "w",
 		familyMember: "things.plain",
+		memberVersion: 1,
 		name: "w",
 		ownTicks: [],
 		parent: "",
@@ -422,12 +426,14 @@ describe("the rules alone", () => {
 		);
 		const below = accessHere(top, entries({ ticks: [grantOf({ tick: "draw" })] }), lookup);
 		const ada = personCounts(below, "person/ada", { owner: false, groups: [] });
-		assert.deepEqual(answerOf(below.things.get("sketch")!, ada, lookup, 1, "Sketch"), {
+		assert.deepEqual(answerOf(below.things.get("sketch")!, ada, lookup, 1, SKETCH), {
 			kind: "k",
 			version: 1,
 			ticks: ["read"],
 			depth: 1,
 			name: "Sketch",
+			familyMember: "k",
+			memberVersion: 1,
 		});
 	});
 
@@ -440,7 +446,7 @@ describe("the rules alone", () => {
 				onlyRead,
 			);
 			const ada = personCounts(here, "person/ada", { owner: false, groups: [] });
-			return answerOf(here.things.get("sketch")!, ada, onlyRead, 0, "Sketch")?.ticks;
+			return answerOf(here.things.get("sketch")!, ada, onlyRead, 0, SKETCH)?.ticks;
 		};
 		assert.equal(answer(grantOf({ party: "person/ada", tick: "fly" })), undefined);
 		assert.deepEqual(answer(grantOf({ party: "person/ada" })), ["read"]);
