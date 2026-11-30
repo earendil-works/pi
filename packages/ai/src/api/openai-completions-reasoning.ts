@@ -130,11 +130,7 @@ function isOpenAIReasoningDetail(detail: unknown): detail is OpenAIReasoningDeta
 	}
 }
 
-/**
- * Validates a streamed `reasoning_details` wire delta and normalizes signature-only `reasoning.text`
- * deltas (where `text` is omitted or `null`, as OpenRouter/Bifrost emit for Claude's final signature
- * chunk) so `text` is always a string.
- */
+/** Validates a streamed `reasoning_details` delta, normalizing signature-only `reasoning.text` deltas to `text: ""`. */
 export function parseOpenAIReasoningDetail(detail: unknown): OpenAIReasoningDetail | undefined {
 	if (isOpenAIReasoningDetail(detail)) return detail;
 	if (
@@ -165,27 +161,21 @@ function hasValidCommonReasoningDetailFields(candidate: Record<string, unknown>)
  */
 export function appendOpenAIReasoningDetail(details: OpenAIReasoningDetail[], detail: OpenAIReasoningDetail): void {
 	const lastDetail = details[details.length - 1];
-	if (lastDetail && sameReasoningDetailEntry(lastDetail, detail)) {
-		if (detail.type === "reasoning.text" && lastDetail.type === "reasoning.text") {
-			lastDetail.text += detail.text;
-			if (detail.signature) lastDetail.signature ||= detail.signature;
-			fillMissingCommonReasoningDetailFields(lastDetail, detail);
-			return;
-		}
-		if (detail.type === "reasoning.summary" && lastDetail.type === "reasoning.summary") {
-			lastDetail.summary += detail.summary;
-			fillMissingCommonReasoningDetailFields(lastDetail, detail);
-			return;
-		}
+	const sameIndex =
+		lastDetail !== undefined &&
+		(detail.index === undefined || lastDetail.index === undefined || detail.index === lastDetail.index);
+	if (sameIndex && detail.type === "reasoning.text" && lastDetail.type === "reasoning.text") {
+		lastDetail.text += detail.text;
+		if (detail.signature) lastDetail.signature ||= detail.signature;
+		fillMissingCommonReasoningDetailFields(lastDetail, detail);
+		return;
+	}
+	if (sameIndex && detail.type === "reasoning.summary" && lastDetail.type === "reasoning.summary") {
+		lastDetail.summary += detail.summary;
+		fillMissingCommonReasoningDetailFields(lastDetail, detail);
+		return;
 	}
 	details.push({ ...detail });
-}
-
-function sameReasoningDetailEntry(lastDetail: OpenAIReasoningDetail, detail: OpenAIReasoningDetail): boolean {
-	return (
-		lastDetail.type === detail.type &&
-		(detail.index === undefined || lastDetail.index === undefined || detail.index === lastDetail.index)
-	);
 }
 
 function fillMissingCommonReasoningDetailFields(
