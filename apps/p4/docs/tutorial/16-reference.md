@@ -81,6 +81,10 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 Facets are found by file name: `server.ts`, `web.tsx`, `worker.ts`, each `export default defineFacet((host, self) =>
 { ... })`; `package.json` only names the package. Chapter numbers below link to the chapter that introduces the item.
+The tables hold what the chapters use; target §2 lists every entry point in full: the base's own names (`P4Principal`,
+`Server`, `Session`, `contribute`, `reportError`, `ServerRuntime`, `WorkerRuntime`, `PageRoot`, the runners and
+commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/testing` for a plugin's tests
+(`testPlugin`, `testServer`, `workerScripts`).
 
 ## Shared (`/v1`)
 
@@ -118,6 +122,7 @@ Facets are found by file name: `server.ts`, `web.tsx`, `worker.ts`, each `export
 | `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-families-machines.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
 | `callerOf`, `familyMembersOf`, `nearestOf`\*, `hereOf`\*, `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-families-machines.md) |
+| `SessionAgent`\*, `callerKey`\* | the base's contract the route to a session's worker holds (declared by the base, served by the harness plugin), and a principal's key in it | [11](11-sessions.md) |
 
 ## Page (`/v1/web`)
 
@@ -150,7 +155,7 @@ Facets are found by file name: `server.ts`, `web.tsx`, `worker.ts`, each `export
 | `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode | [2](02-agents-use-it.md), [11](11-sessions.md) |
 | `Family.familyMembers.worker`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-families-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
-| `NodeExecutionEnv`, `ConversationId`, `lazyStream` | Durable's local execution environment and conversation id; a stream that starts after an async step (`/v1/worker`) | [9](09-families-machines.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`, `lazyStream` | Durable's local execution environment and its type, the conversation id; a stream that starts after an async step (`/v1/worker`) | [9](09-families-machines.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | an event member's `on(listener, ctx)` | listens to a kind's events on the worker until `ctx` is aborted | [13b](13b-polls.md) |
 
 ## The `Workspace` contract and the agent tools
