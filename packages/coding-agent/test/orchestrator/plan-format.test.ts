@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPlan } from "../../src/core/orchestrator/plan-format.ts";
+import { formatPlan, formatPlanSummary } from "../../src/core/orchestrator/plan-format.ts";
 import type { Plan, TaskSpec } from "../../src/core/orchestrator/types.ts";
 
 function task(overrides: Partial<TaskSpec>): TaskSpec {
@@ -55,5 +55,17 @@ describe("formatPlan", () => {
 	it("marks read-only tasks", () => {
 		const text = formatPlan(plan([task({ id: "read", kind: "investigate", writeScope: [] })]));
 		expect(text).toContain("writes: (read-only)");
+	});
+
+	it("summarizes tasks without write scopes", () => {
+		const text = formatPlanSummary(
+			plan([
+				task({ id: "scaffold", title: "scaffold" }),
+				task({ id: "notes", title: "notes", dependsOn: ["scaffold"] }),
+			]),
+		);
+		expect(text).toContain("[1] scaffold - scaffold");
+		expect(text).toContain("[2] notes - notes (after 1)");
+		expect(text).not.toContain("writes:");
 	});
 });

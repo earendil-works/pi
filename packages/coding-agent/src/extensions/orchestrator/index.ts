@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
 import { ArtifactStore } from "../../core/orchestrator/artifacts.ts";
-import { formatPlan } from "../../core/orchestrator/plan-format.ts";
+import { formatPlanSummary } from "../../core/orchestrator/plan-format.ts";
 import { generatePlan } from "../../core/orchestrator/planner.ts";
 import {
 	createInitialCommit,
@@ -90,18 +90,20 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 		return;
 	}
 
+	const stateDir = join(repoRoot, ".pi", "orchestrator");
+	mkdirSync(stateDir, { recursive: true });
+	const planPath = join(stateDir, "plan.json");
+	writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`);
+
 	const approved = await ctx.ui.confirm(
 		`Run plan with ${plan.tasks.length} tasks?`,
-		`${formatPlan(plan)}\n\nEach task runs in its own worktree and commits to agent/<task>-<n>.`,
+		`${formatPlanSummary(plan)}\n\nFull plan: ${planPath}\nEach task runs in its own worktree and commits to agent/<task>-<n>.`,
 	);
 	if (!approved) {
-		ctx.ui.notify("Orchestration cancelled", "info");
+		ctx.ui.notify(`Orchestration cancelled; plan saved to ${planPath}`, "info");
 		return;
 	}
 
-	const stateDir = join(repoRoot, ".pi", "orchestrator");
-	mkdirSync(stateDir, { recursive: true });
-	writeFileSync(join(stateDir, "plan.json"), `${JSON.stringify(plan, null, 2)}\n`);
 	const store = OrchestratorStore.open(join(stateDir, "state.jsonl"));
 	const artifacts = ArtifactStore.open(join(stateDir, "artifacts"));
 	const worktreesDir = join(stateDir, "worktrees");

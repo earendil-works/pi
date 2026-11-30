@@ -70,3 +70,24 @@ export function formatPlan(plan: Plan, width: number = DEFAULT_WIDTH): string {
 
 	return lines.join("\n");
 }
+
+/**
+ * A short plan view for a confirmation dialog: one line per task, no write
+ * scopes. The full plan is written to disk before the prompt.
+ */
+export function formatPlanSummary(plan: Plan, width: number = DEFAULT_WIDTH): string {
+	const order = topologicalOrder(plan);
+	const numbers = new Map<TaskId, number>(order.map((taskId, index) => [taskId, index + 1]));
+	const byId = new Map(plan.tasks.map((task) => [task.id, task]));
+	const lines: string[] = [`${plan.tasks.length} tasks from ${plan.baseCommit.slice(0, 8)}`];
+
+	for (const taskId of order) {
+		const task = byId.get(taskId);
+		if (task === undefined) continue;
+		const deps =
+			task.dependsOn.length > 0 ? ` (after ${task.dependsOn.map((dep) => numbers.get(dep)).join(", ")})` : "";
+		lines.push(...wrapWords(`[${numbers.get(task.id)}] ${task.id} - ${task.title}${deps}`, width));
+	}
+
+	return lines.join("\n");
+}

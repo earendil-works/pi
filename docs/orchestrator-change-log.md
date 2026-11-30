@@ -132,6 +132,17 @@
 - 测试：新增 1 个，总计 93 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): shorten orchestrate confirmation
+
+- 分支：`feat/orchestrator-state`
+- 问题：确认对话框把整段计划放进标题，计划长时 Yes/No 选项被挤到看不见；且它用 ↑↓ + Enter，不是输入 y
+- 修改：
+  - 新增 `formatPlanSummary`：每个任务一行，无写集，依赖用编号
+  - 确认前先把完整计划写入 `.pi/orchestrator/plan.json`，对话框提示文件路径
+  - 取消时提示计划已保存，不执行
+- 测试：新增 1 个，总计 94 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`
