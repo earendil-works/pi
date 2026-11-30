@@ -6633,7 +6633,15 @@ export class InteractiveMode {
 
 	private async showLoginDialog(providerId: string, providerName: string, onBack?: () => void): Promise<void> {
 		const previousModel = this.session.model;
-		const dialog = new LoginDialogComponent(this.ui, providerId, (_success, _message) => {}, providerName);
+		// A provider's own sign-in wording (e.g. "Sign in with ChatGPT") replaces the generic "Login to <provider>".
+		const loginLabel = this.session.modelRuntime.getProvider(providerId)?.auth.oauth?.loginLabel;
+		const dialog = new LoginDialogComponent(
+			this.ui,
+			providerId,
+			(_success, _message) => {},
+			providerName,
+			loginLabel,
+		);
 		this.editorContainer.clear();
 		this.editorContainer.addChild(dialog);
 		this.ui.setFocus(dialog);
