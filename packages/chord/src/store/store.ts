@@ -272,17 +272,21 @@ export class ChordStore implements Store {
 		return awaitWithContext(turn, context);
 	}
 
-	/** The switch's turn in the commit queue: the setting written, then the outbox in memory follows it. */
+	/** The switch's turn in the commit queue: the setting written, and the outbox in memory with it. */
 	async #switchOutbox(on: boolean): Promise<void> {
 		this.assertUsable();
 		if (on === (this.#outbox !== undefined)) return;
 		const floor = on ? this.#lastSeq : 0;
 		try {
-			await this.#db.transaction((executor) => writeOutboxSetting(executor, on, floor));
+			await this.#db.transaction(async (executor) => {
+				await writeOutboxSetting(executor, on, floor);
+				// Inside the transaction: a trim's transaction (outside the commit queue; the backend runs one at a
+				// time) sees the switch whole, or not at all. A failed switch fails the store.
+				this.#outbox = on ? new Outbox(this, floor) : undefined;
+			});
 		} catch (error) {
 			throw this.#fail(error);
 		}
-		this.#outbox = on ? new Outbox(this, floor) : undefined;
 	}
 
 	onCommitted(listener: (lastSeq: number) => void, onError: (error: unknown) => void): () => void {
