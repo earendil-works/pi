@@ -17,7 +17,7 @@ import {
 	ticksOf,
 } from "@earendil-works/p4/v1";
 import type { ThingsStore } from "./contract.server.ts";
-import { itemKey, partyKey, sourceKey } from "./contract.ts";
+import { itemKey, type ManagedBy, partyKey, sourceKey } from "./contract.ts";
 import type { ThingFacts } from "./facts.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
 import { audienceOf, type KindsLookup, type PersonEntries, type TickEntry, type WorkspaceEntries } from "./rules.ts";
@@ -67,12 +67,28 @@ export type Reader = {
 	person(id: string, context: Context): Promise<PersonEntries>;
 	/** One thing's facts (`undefined`: it is gone): the patch rule's keyed read (decision 176). */
 	facts(thing: string, context: Context): Promise<ThingFacts | undefined>;
+	/**
+	 * The workspaces a caller whose parties have keys `keys` may be present in: where one of them is put in, and every
+	 * workspace below (presence comes down unless a switch hides it); the index keeps those where they count.
+	 */
+	whereFrom(keys: readonly string[], context: Context): Promise<ReadonlySet<string>>;
+	/** Who manages group `group` (`undefined`: no such group): one keyed read. */
+	group(group: string, context: Context): Promise<ManagedBy | undefined>;
 };
 
 /** The named queries the index reads through: the store's own. */
 export type Read = Pick<
 	Reference<typeof ThingsStore>,
-	"things" | "workspaces" | "links" | "workspaceMembers" | "switches" | "ticks" | "persons" | "groupMembers"
+	| "things"
+	| "workspaces"
+	| "links"
+	| "workspaceMembers"
+	| "switches"
+	| "ticks"
+	| "persons"
+	| "personNames"
+	| "groups"
+	| "groupMembers"
 >;
 
 /**
@@ -115,6 +131,8 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				groups: [...groups].map(([party, outside]) => ({ party, outside })),
 			};
 		},
+		whereFrom: (keys, ctx) => whereFrom(q, keys, ctx),
+		group: async (group, ctx) => (await readAll(q.groups.one, { group }, ctx))[0]?.managedBy,
 		facts: async (thing, ctx) => {
 			const [row] = await readAll(q.things.one, { thing }, ctx);
 			return row === undefined
@@ -125,6 +143,29 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 }
 
 const NO_FACTS: ReadonlyMap<string, ThingFacts> = new Map();
+
+/**
+ * The workspaces a caller whose parties have keys `keys` may be present in (the index's and the picker's `whereFrom`):
+ * where one of them is put in, and every workspace below; a line cut by a removal gives none.
+ */
+export async function whereFrom(
+	q: Pick<Read, "workspaceMembers" | "workspaces">,
+	keys: readonly string[],
+	context: Context,
+): Promise<ReadonlySet<string>> {
+	const candidates = new Set<string>();
+	for (const key of keys) {
+		for (const { workspace } of await readAll(q.workspaceMembers.where, { partyKey: key }, context)) {
+			if (candidates.has(workspace)) continue;
+			const [line] = await readAll(q.workspaces.one, { workspace }, context);
+			if (line === undefined) continue;
+			for (const below of await readAll(q.workspaces.under, { pathPrefix: line.pathText }, context)) {
+				candidates.add(below.workspace);
+			}
+		}
+	}
+	return candidates;
+}
 
 /** How many rows one read of an access set takes; a set is read whole, page after page. */
 const PAGE = 1000;

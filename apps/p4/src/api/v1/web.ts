@@ -78,6 +78,8 @@ export {
 	thingPage,
 	useAction,
 	useErrorText,
+	useGroup,
+	useMe,
 	useMessageText,
 	useNames,
 	useThing,

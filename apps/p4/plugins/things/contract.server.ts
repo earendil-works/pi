@@ -22,6 +22,7 @@ import {
 	nul,
 	num,
 	obj,
+	oneOf,
 	opt,
 	queries,
 	type RefState,
@@ -34,7 +35,7 @@ import {
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import type { Attachment } from "./access.ts";
+import type { Attachment, GroupAttachment } from "./access.ts";
 import { Caller, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
@@ -131,6 +132,9 @@ export type PersonName = Static<typeof PersonName>;
 /** A group: its id, name, who changes its members, and whether it is outside. */
 export const GroupRow = obj({ group: str(), name: str(), managedBy: ManagedBy, outside: bool() });
 
+/** A member of a group with their name, as one source put them there. */
+export const GroupMemberNamed = obj({ group: str(), person: str(), name: str(), source: Source });
+
 /** A person in a group, as one source put them there, with whether the group is outside. */
 export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
 
@@ -185,10 +189,14 @@ export const ThingsStore = local("things.store", {
 		}),
 		switches: queries(SwitchRow, { here: obj({ workspace: str() }) }),
 		ticks: queries(TickRow, { here: obj({ workspace: str() }) }),
-		persons: queries(PersonRow, { one: obj({ person: str() }), owners: obj({}) }),
+		// `all`: every person in key order (the owner's picker).
+		persons: queries(PersonRow, { one: obj({ person: str() }), owners: obj({}), all: obj({}) }),
 		/** Persons' names: what `People` re-exposes (a facade lists the same item schema, ERNDL-1290). */
 		personNames: queries(PersonName, { ofIds: obj({ persons: arr(str()) }) }),
-		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }) }),
+		// `all`: every group in key order (the owner's picker, things-decisions 178).
+		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }), all: obj({}) }),
+		/** A group's members with their names, one row per source (`Group.members`). */
+		groupMembersNamed: queries(GroupMemberNamed, { ofGroup: obj({ group: str() }) }),
 		groupMembers: queries(GroupMemberRow, {
 			ofPerson: obj({ person: str() }),
 			of: obj({ group: str(), person: str() }),
@@ -238,15 +246,34 @@ export const ThingsStore = local("things.store", {
 			obj({ workspace: str(), thing: str(), party: Party, tick: str(), gives: opt(bool()), source: Source }),
 		),
 		/** Puts a person, a group or one session's agent into a workspace. */
-		putParty: method(obj({ workspace: str(), party: Party, source: Source })),
+		/**
+		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
+		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there (R18).
+		 */
+		putParty: method(obj({ workspace: str(), party: Party, source: Source, caller: opt(Caller) })),
 		/** Takes a party put into a workspace out of it. */
 		removeParty: method(obj({ workspace: str(), party: Party })),
 		/** Makes a person (no owner flag), made by `madeBy` (the cleanup of that source takes them). */
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), str()),
 		/** Makes a global group managed by `managedBy` (outside: a share's guest group, never Everyone here). */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy, outside: bool() }), str()),
+		/** Makes a group workspace `workspace` manages and puts it in there, as `source`, in one commit; answers its id. */
+		makeWorkspaceGroup: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }), source: Source }), str()),
 		/** Puts a person into a group as `source` did (a second source: a second row). */
-		addToGroup: method(obj({ group: str(), person: str(), source: Source })),
+		addToGroup: method(obj({ group: str(), person: str(), source: Source, caller: opt(Caller) })),
+		/**
+		 * The parties `caller` may put into `workspace` (none: a group's page) whose name has `query` in it, by name
+		 * (`Workspace.picker`, R18).
+		 */
+		picker: method(
+			obj({ workspace: opt(str()), caller: Caller, query: str({ max: 200 }) }),
+			arr(obj({ party: Party, name: str() })),
+		),
+		/**
+		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
+		 * of that name is made when missing): only `SignInFlow` calls it, so provider groups change only through it.
+		 */
+		setProviderGroups: method(obj({ provider: str(), person: str(), groups: arr(str({ min: 1, max: 200 })) })),
 		/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 		removeFromGroup: method(obj({ group: str(), person: str(), source: Source })),
 		/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
@@ -363,6 +390,13 @@ export type AccessHandle = {
 		caller: Caller,
 		context: Context,
 	): Promise<Static<typeof Answer> | undefined>;
+	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
+	group(
+		group: string,
+		caller: Caller,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<GroupAttachment | undefined>;
 };
 
 /**
@@ -393,6 +427,17 @@ export type SignOut = (persons: readonly string[], context: Context) => Promise<
 
 /** The one `SignOut` (the sign-in plugin's): the first by plugin name. */
 export const SignOuts = defineRegistry<SignOut, SignOut | undefined>("things.sign-outs", { version: 1 });
+
+/**
+ * What caller `caller` (a caller key) may do with group `group` (target §10): `change` its members (the manager check),
+ * `see` it (a manager, an owner, a member, or one it is present for: the group presence), or `none`; followed live
+ * through the access index's group views. What `Group`'s admission derives from. Server code only.
+ */
+export const GroupAccess = local("things.group-access", {
+	version: 1,
+	params: { group: str(), caller: str() },
+	members: { access: oneOf("change", "see", "none") },
+});
 
 /**
  * The one thing of a kind (target §3's `one`) for server code of any plugin: `thing` its id, live (`""` while it is

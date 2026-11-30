@@ -2,7 +2,7 @@
 // admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count
 // there only): anyone present is let in with zero workspace ticks and sees its info; each workspace tick they hold
 // grants its members (Link: `linkThing`, `unlinkThing`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`,
-// `setView`). Every change is one write of the things store with the caller as its source.
+// `setView`; Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`). Every change is one write of the things store with the caller as its source.
 
 import {
 	type Admission,
@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED, decidedOnce } from "./admission.ts";
-import { callerOfPrincipal } from "./callers.ts";
+import { callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
 import { Gives, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
 import type { Origin } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -42,6 +42,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			const parentArgs = self.derive([line], ([{ rows }]) => ({ workspace: rows[0]?.parent ?? "" }));
 			const parent = self.liveQuery(store.workspaces.one, parentArgs, { first: 1 });
 			const caller = callerOfPrincipal(principal);
+			const by = sourceOfPrincipal(principal);
 			return {
 				info: self.derive([line, parent, own], ([lines, parents, answer]) =>
 					infoOf(workspace, lines.rows[0], parents.rows[0], answer ?? undefined),
@@ -70,7 +71,14 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					await mustBeHere(store, workspace, thing, ctx);
 					return store.setView({ thing, view }, ctx);
 				},
-				// Given by Manage people and Manage ticks: their calls come with ERNDL-1244's people part and ERNDL-1247.
+				putIn: ({ party }, ctx) => store.putParty({ workspace, party, source: by, caller }, ctx),
+				takeOut: ({ party }, ctx) => store.removeParty({ workspace, party }, ctx),
+				hideParty: ({ party, shown }, ctx) =>
+					store.setSwitch({ workspace, item: { kind: "party", party }, shown }, ctx),
+				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
+				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source: by }, ctx),
+				picker: ({ query }, ctx) => store.picker({ workspace, caller, query }, ctx),
+				// Given by Manage ticks: `setTick` comes with ERNDL-1247.
 			};
 		},
 		{ admit: admitWorkspace() },

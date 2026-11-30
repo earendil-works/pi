@@ -98,6 +98,8 @@ export class Cleanup {
 	async removeGroup(tx: Tx, touched: Changes, group: string): Promise<null> {
 		const t = this.#t;
 		touched.retiring.groups.add(group);
+		// Its views (`GroupAccess`) look again: the group is gone.
+		touched.parties.add(partyKey({ kind: "group", group }));
 		await deleteTold(tx, t.groupMembers, GroupMembers, (r) => eq(r.group, group), touched.persons, "person");
 		await this.#unname(tx, touched, partyKey({ kind: "group", group }));
 		tx.delete(t.groups, { group });

@@ -56,6 +56,8 @@ export type Touched = {
 	readonly workspaces: Set<string>;
 	readonly persons: Set<string>;
 	readonly facts: Set<string>;
+	/** The parties put into a workspace (a new line of theirs) or gone (a removed group): their group views look again. */
+	readonly parties: Set<string>;
 };
 
 /**
@@ -65,7 +67,28 @@ export type Touched = {
 export type Asks = {
 	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined>;
 	available(workspace: string, thing: string, context: Context): Promise<boolean>;
+	offered: Offered;
 };
+
+/**
+ * What the picker offers `caller` (R18, decision 106): the party keys present in `workspace` (if any) and in each of
+ * `candidates` where the caller counts as present, persons hidden there left out.
+ */
+export type Offered = (
+	workspace: string | undefined,
+	candidates: Iterable<string>,
+	caller: Caller,
+	context: Context,
+) => Promise<ReadonlySet<string>>;
+
+/**
+ * What a caller may do with a group (`Group`'s admission, target §10): change its members (the manager check), see its
+ * info and members (a manager, an owner, a member, or one it is present for: the group presence), or nothing.
+ */
+export type GroupAccess = "change" | "see" | "none";
+
+/** An attached group view: the caller's access to the group now, and how to stop. */
+export type GroupAttachment = { readonly value: GroupAccess; detach(): void };
 
 /** An attached watcher: the answers now, and how to stop. */
 export type Attachment = { readonly value: Answers; detach(): void };
@@ -87,6 +110,25 @@ type View = {
  */
 type Reread = { readonly brought: ReadonlySet<string>; readonly renamed: ReadonlySet<string> };
 
+/**
+ * One attached group view (`GroupAccess`; the group presence widened to the whole of `Group`'s admission): what
+ * `caller` may do with group `group`; the workspaces it looked at to find out (kept while it is attached), and what it
+ * told last.
+ */
+type GroupView = {
+	readonly group: string;
+	readonly caller: Caller;
+	readonly observer: FollowObserver<unknown>;
+	/** The workspaces it looked at last (indexed in `#groupViewsAt` while attached). */
+	loaded: ReadonlySet<string>;
+	/**
+	 * What a commit must touch to change its answer, besides those workspaces: the group's party key, the caller's, its
+	 * person's id and their groups' keys at the last look (indexed in `#groupViewsOf` while attached).
+	 */
+	keys: ReadonlySet<string>;
+	last: GroupAccess;
+};
+
 /** One op of a followed value's change (Chord's delta op; its module is not part of the API). */
 type Op = Extract<Parameters<FollowObserver<unknown>["advance"]>[0], { readonly kind: "value" }>["ops"][number];
 
@@ -100,6 +142,8 @@ const NO_ANSWERS: Answers = {};
 
 /** No thing: what `#ensure` answers when its loads renamed nothing. */
 const NO_THINGS: ReadonlySet<string> = new Set();
+/** No workspace: what a group view has loaded before its first answer. */
+const NO_WORKSPACES: ReadonlySet<string> = new Set();
 
 /** The access index of one store object: `attach` for `Gives`, `commit` for the store's transactions. */
 export class AccessIndex {
@@ -117,6 +161,11 @@ export class AccessIndex {
 	readonly #views = new Set<View>();
 	readonly #viewsAt = new Map<string, Set<View>>();
 	readonly #viewsOf = new Map<string, Set<View>>();
+	readonly #groupViews = new Set<GroupView>();
+	/** The group views by a workspace they looked at. */
+	readonly #groupViewsAt = new Map<string, Set<GroupView>>();
+	/** The group views by a key a commit touches (`GroupView.keys`). */
+	readonly #groupViewsOf = new Map<string, Set<GroupView>>();
 	#queue: Promise<unknown> = Promise.resolve();
 	#closed = false;
 
@@ -191,6 +240,7 @@ export class AccessIndex {
 	): Promise<R> {
 		return this.#run(async () => {
 			const asks: Asks = {
+				offered: (workspace, candidates, caller, context) => this.#offered(workspace, candidates, caller, context),
 				answer: (workspace, thing, caller, context) => this.#answer(workspace, thing, caller, context),
 				available: async (workspace, thing, context) => {
 					await this.#ensure(workspace, context);
@@ -209,7 +259,7 @@ export class AccessIndex {
 
 	/** `commit`'s work, inside the queue (`queued`: when it was asked for). */
 	async #committed<R>(transaction: (touched: Touched) => Promise<R>, queued: number): Promise<R> {
-		const touched: Touched = { workspaces: new Set(), persons: new Set(), facts: new Set() };
+		const touched: Touched = { workspaces: new Set(), persons: new Set(), facts: new Set(), parties: new Set() };
 		const started = performance.now();
 		const metrics = this.#context.telemetry.metrics;
 		metrics?.histogram("things.store.wait").record(started - queued);
@@ -259,10 +309,71 @@ export class AccessIndex {
 		if (loaded > this.#forgetWhenAbove || this.#views.size * 2 < this.#viewsAtSweep) this.forgetUnwatched();
 	}
 
+	/** What the picker offers `caller` (`Offered`), one operation in the queue: not live. */
+	offered(
+		workspace: string | undefined,
+		candidates: Iterable<string>,
+		caller: Caller,
+		context: Context,
+	): Promise<ReadonlySet<string>> {
+		return this.#run(async () => {
+			try {
+				return await this.#offered(workspace, candidates, caller, context);
+			} finally {
+				// A one-shot read loads what no view keeps: the budget holds for it as for an attach.
+				this.#sweep();
+			}
+		});
+	}
+
+	/**
+	 * Attaches `observer` to what `caller` may do with group `group` (`GroupAccess`): loads what that needs, answers it
+	 * now, and tells each change from then on until `detach`; `undefined` once closed.
+	 */
+	attachGroup(
+		group: string,
+		caller: Caller,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<GroupAttachment | undefined> {
+		if (!this.open) return Promise.resolve(undefined);
+		return this.#run(async () => {
+			if (!this.open) return undefined;
+			this.#sweep();
+			const view: GroupView = { group, caller, observer, loaded: NO_WORKSPACES, keys: NO_WORKSPACES, last: "none" };
+			await this.#groupAccess(view, context);
+			if (this.#closed) return undefined;
+			this.#groupViews.add(view);
+			this.#indexGroupView(view);
+			context.telemetry.metrics?.counter("things.access.attaches").add(1);
+			return { value: view.last, detach: () => this.#detachGroup(view) };
+		});
+	}
+
+	/** Stops group view `view`. */
+	#detachGroup(view: GroupView): void {
+		if (!this.#groupViews.delete(view)) return;
+		this.#unindexGroupView(view);
+	}
+
+	/** Files `view` under the workspaces it looked at and the keys a commit must touch to change it. */
+	#indexGroupView(view: GroupView): void {
+		for (const at of view.loaded) addTo(this.#groupViewsAt, at, view);
+		for (const key of view.keys) addTo(this.#groupViewsOf, key, view);
+	}
+
+	/** Takes `view` out of both indexes. */
+	#unindexGroupView(view: GroupView): void {
+		for (const at of view.loaded) removeFrom(this.#groupViewsAt, at, view);
+		for (const key of view.keys) removeFrom(this.#groupViewsOf, key, view);
+	}
+
 	/** Drops every workspace with no view at or below it and every person nobody watches as. */
 	forgetUnwatched(): void {
 		const keep = new Set<string>();
-		for (const watched of this.#viewsAt.keys()) {
+		const persons = new Set(this.#viewsOf.keys());
+		for (const view of this.#groupViews) if (view.caller.kind === "person") persons.add(view.caller.person);
+		for (const watched of [...this.#viewsAt.keys(), ...this.#groupViewsAt.keys()]) {
 			for (let at = watched; at !== "" && !keep.has(at); at = this.#workspaces.get(at)?.entries?.parent ?? "") {
 				keep.add(at);
 			}
@@ -272,18 +383,18 @@ export class AccessIndex {
 			this.#workspaces.delete(id);
 			if (loaded.entries !== undefined) this.#facts.release(loaded.entries.links.keys());
 		}
-		for (const id of this.#persons.keys()) if (!this.#viewsOf.has(id)) this.#persons.delete(id);
+		for (const id of this.#persons.keys()) if (!persons.has(id)) this.#persons.delete(id);
 		this.#forgetWhenAbove = this.#workspaces.size + this.#persons.size + this.#keepUnwatched;
 		this.#viewsAtSweep = this.#views.size;
 	}
 
-	/** What is in memory: the loaded workspaces, persons and thing facts, and the views. */
+	/** What is in memory: the loaded workspaces, persons and thing facts, and the views of both kinds attached. */
 	loaded(): { readonly workspaces: number; readonly persons: number; readonly facts: number; readonly views: number } {
 		return {
 			workspaces: this.#workspaces.size,
 			persons: this.#persons.size,
 			facts: this.#facts.size,
-			views: this.#views.size,
+			views: this.#views.size + this.#groupViews.size,
 		};
 	}
 
@@ -310,7 +421,7 @@ export class AccessIndex {
 	/** Follows a commit that wrote `touched` (the patch rule); nothing once closed (no view is left to tell). */
 	async #adopt(touched: Touched): Promise<void> {
 		if (this.#closed) return;
-		if (touched.workspaces.size === 0 && touched.persons.size === 0 && touched.facts.size === 0) return;
+		if (touched.workspaces.size + touched.persons.size + touched.facts.size + touched.parties.size === 0) return;
 		const loaded = new Set([...touched.workspaces].filter((id) => this.#workspaces.has(id)));
 		// What the whole re-reads brought: their things' facts, read in this operation, and which of them an answer
 		// carries changed (a renamed thing linked in a re-read workspace), told like a keyed patch's (decision 176).
@@ -326,6 +437,129 @@ export class AccessIndex {
 		}
 		for (const id of touched.persons) for (const view of this.#viewsOf.get(id) ?? []) asked.add(view);
 		this.#ask(asked);
+		await this.#askGroups(touched);
+	}
+
+	/**
+	 * Asks again the group views a commit can change, found through their indexes: one whose person, party, group or
+	 * one of the person's groups the commit touched, or one that looked at a touched workspace or one below it; tells a
+	 * changed one.
+	 */
+	async #askGroups(touched: Touched): Promise<void> {
+		const asked = new Set<GroupView>();
+		for (const key of [...touched.persons, ...touched.parties]) {
+			for (const view of this.#groupViewsOf.get(key) ?? []) asked.add(view);
+		}
+		if (touched.workspaces.size > 0) {
+			for (const [at, views] of this.#groupViewsAt) {
+				if (this.#isAtOrBelow(at, touched.workspaces)) for (const view of views) asked.add(view);
+			}
+		}
+		for (const view of asked) {
+			if (!this.#groupViews.has(view)) continue;
+			const before = view.last;
+			this.#unindexGroupView(view);
+			try {
+				await this.#groupAccess(view, this.#context);
+			} catch (error) {
+				this.#recover(error);
+				return;
+			} finally {
+				this.#indexGroupView(view);
+			}
+			if (view.last === before) continue;
+			try {
+				view.observer.advance(
+					{ kind: "value", value: view.last, ops: [["r", view.last]], retired: false },
+					this.#context,
+				);
+			} catch (error) {
+				reportError("things: a watcher of the access index failed", error, this.#context);
+			}
+		}
+	}
+
+	/**
+	 * What `view`'s caller may do with its group now (target §10): the manager check (an owner for a `people`-managed
+	 * group; Manage people at the managing workspace itself for a workspace-managed one; nobody here for one a share, a
+	 * provider or a plugin manages) gives `change`; a manager, an owner, a member, or a person the group is present for
+	 * (in a workspace where they are present: their person's and groups' lines and every workspace below, loaded until
+	 * one counts them present with the group present) may `see`. Records the workspaces it looked at.
+	 */
+	async #groupAccess(view: GroupView, context: Context): Promise<void> {
+		const { group, caller } = view;
+		const looked = new Set<string>();
+		const target = partyKey({ kind: "group", group });
+		const keys = new Set([target]);
+		view.loaded = looked;
+		view.keys = keys;
+		view.last = "none";
+		const managedBy = await this.#reader.group(group, context);
+		if (managedBy === undefined || caller.kind === "server") return;
+		keys.add(partyKey(caller));
+		const entries = caller.kind === "person" ? await this.#person(caller.person, context) : undefined;
+		if (caller.kind === "person") keys.add(caller.person);
+		for (const { party } of entries?.groups ?? []) keys.add(party);
+		const manager =
+			managedBy.kind === "workspace"
+				? await this.#managesPeopleAt(managedBy.workspace, caller, looked, context)
+				: managedBy.kind === "people" && entries?.owner === true;
+		if (manager) {
+			view.last = "change";
+			return;
+		}
+		if (entries === undefined || caller.kind !== "person") return;
+		if (entries.owner || entries.groups.some(({ party }) => party === target)) {
+			view.last = "see";
+			return;
+		}
+		const parties = [partyKey(caller), ...entries.groups.map(({ party }) => party)];
+		for (const at of await this.#reader.whereFrom(parties, context)) {
+			looked.add(at);
+			await this.#ensure(at, context);
+			const access = this.#accessOf(at, context);
+			if (access.present.has(target) && this.#counted(access, caller) !== NOBODY) {
+				view.last = "see";
+				return;
+			}
+		}
+	}
+
+	/** Whether `caller` holds Manage people at `workspace` itself (its own answer there), noting what it looked at. */
+	async #managesPeopleAt(workspace: string, caller: Caller, looked: Set<string>, context: Context): Promise<boolean> {
+		looked.add(workspace);
+		const own = await this.#answer(workspace, workspace, caller, context);
+		return own?.ticks.includes("managePeople") === true;
+	}
+
+	/** Person `person`'s entries, loaded once. */
+	async #person(person: string, context: Context): Promise<PersonEntries> {
+		await this.#ensurePerson(person, context);
+		return this.#persons.get(person)!;
+	}
+
+	/** `Offered`'s work, inside the queue (the caller's operation keeps the budget at its boundary). */
+	async #offered(
+		workspace: string | undefined,
+		candidates: Iterable<string>,
+		caller: Caller,
+		context: Context,
+	): Promise<ReadonlySet<string>> {
+		if (caller.kind === "person") await this.#ensurePerson(caller.person, context);
+		const parties = new Set<string>();
+		const add = (access: WorkspaceAccess) => {
+			for (const party of access.present) if (!access.hidden.has(party)) parties.add(party);
+		};
+		if (workspace !== undefined) {
+			await this.#ensure(workspace, context);
+			add(this.#accessOf(workspace, context));
+		}
+		for (const at of candidates) {
+			await this.#ensure(at, context);
+			const access = this.#accessOf(at, context);
+			if (this.#counted(access, caller) !== NOBODY) add(access);
+		}
+		return parties;
 	}
 
 	/**
@@ -400,10 +634,13 @@ export class AccessIndex {
 
 	/** Ends every view's observer with `error`; the views go. */
 	#endViews(error: ChordError): void {
-		const views = [...this.#views];
+		const views = [...this.#views, ...this.#groupViews];
 		this.#views.clear();
 		this.#viewsAt.clear();
 		this.#viewsOf.clear();
+		this.#groupViews.clear();
+		this.#groupViewsAt.clear();
+		this.#groupViewsOf.clear();
 		for (const view of views) view.observer.end({ kind: "failed", error });
 	}
 

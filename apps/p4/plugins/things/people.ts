@@ -179,6 +179,46 @@ export class PeopleWrites {
 		return null;
 	}
 
+	/**
+	 * Replaces the groups sign-in provider `provider` put `person` in with the groups named `names` (one of the provider's
+	 * groups of a missing name is made, managed by the provider): the person's rows of the provider's source (index
+	 * `by_person`), and the provider's groups (index `by_manager`, few).
+	 */
+	async setProviderGroups(
+		tx: Tx,
+		touched: Touched,
+		{ provider, person, groups: names }: { provider: string; person: string; groups: readonly string[] },
+	): Promise<null> {
+		await this.#mustBePerson(tx, person);
+		const source: Source = { kind: "provider", name: provider };
+		const key = sourceKey(source);
+		const byName = new Map<string, string>();
+		for await (const row of tx.rows(
+			this.#t.groups,
+			query(Groups).where((g) => eq(g.managedByKey, key)),
+		)) {
+			byName.set(row.name, row.group);
+		}
+		const wanted = new Set<string>();
+		for (const name of names) {
+			let group = byName.get(name);
+			if (group === undefined) {
+				group = await this.makeGroup(tx, { name, managedBy: source, outside: false });
+				byName.set(name, group);
+			}
+			wanted.add(group);
+		}
+		const rows = query(GroupMembers).where((m) => eq(m.person, person));
+		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
+			if (row.sourceKey === key && !wanted.delete(row.group)) {
+				tx.delete(this.#t.groupMembers, { group: row.group, person, sourceKey: key });
+			}
+		}
+		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key });
+		touched.persons.add(person);
+		return null;
+	}
+
 	/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 	async removeFromGroup(
 		tx: Tx,

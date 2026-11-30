@@ -433,6 +433,8 @@ export class TreeWrites {
 	/** Puts `party` into `workspace` (`source` did it). */
 	#member(tx: Tx, touched: Touched, workspace: string, party: Party, source: Source): void {
 		touched.workspaces.add(workspace);
+		// A new line of the party's: where it may be present now (a presence view of it looks again, `access.ts`).
+		touched.parties.add(partyKey(party));
 		tx.put(this.#t.workspaceMembers, {
 			workspace,
 			partyKey: partyKey(party),

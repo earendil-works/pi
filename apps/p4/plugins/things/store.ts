@@ -24,11 +24,11 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { AccessIndex, type Asks, type Touched } from "./access.ts";
+import { AccessIndex, type Asks, type Offered, type Touched } from "./access.ts";
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
-import { type Caller, sourceKey, WORKSPACE_KIND } from "./contract.ts";
+import { type Caller, type Party, partyKey, sourceKey, WORKSPACE_KIND } from "./contract.ts";
 import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
@@ -36,7 +36,16 @@ import { type HookPart, Lifecycle, Pending } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
 import { OneSeeding } from "./one.ts";
-import { GroupColumns, GroupMembers, Groups, openPeopleTables, PeopleWrites, Persons } from "./people.ts";
+import {
+	GroupColumns,
+	GroupMembers,
+	Groups,
+	openPeopleTables,
+	PeopleWrites,
+	PersonColumns,
+	Persons,
+} from "./people.ts";
+import { namesOf, offeredTo, offers } from "./picker.ts";
 import { type Kinds, lookupOf, readAll, readerOf } from "./reader.ts";
 import { Gone, Removal, Removing } from "./removal.ts";
 import { SignOutRuns } from "./sign-outs.ts";
@@ -135,6 +144,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			attach: async (workspace, caller, observer, ctx) => index?.attach(workspace, caller, observer, ctx),
 			answer: async (workspace, thing, caller, ctx) => index?.answer(workspace, thing, caller, ctx),
+			group: async (group, caller, observer, ctx) => index?.attachGroup(group, caller, observer, ctx),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;
@@ -268,11 +278,47 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setTicks: ({ source, ticks: rows }, ctx) =>
 				write((tx, touched) => grants.setTicks(tx, touched, source, rows), ctx),
 			setTick: (args, ctx) => write((tx, touched) => grants.setTick(tx, touched, args), ctx),
-			putParty: (args, ctx) => write((tx, touched) => tree.putParty(tx, touched, args), ctx),
+			putParty: ({ caller, ...args }, ctx) =>
+				write(
+					(tx, touched) => tree.putParty(tx, touched, args),
+					ctx,
+					caller === undefined || caller.kind === "server"
+						? undefined
+						: offered(q, { workspace: args.workspace, caller, party: args.party }, ctx),
+				),
 			removeParty: (args, ctx) => write(async (tx, touched) => tree.removeParty(tx, touched, args), ctx),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
-			addToGroup: (args, ctx) => write((tx, touched) => people.addToGroup(tx, touched, args), ctx),
+			makeWorkspaceGroup: ({ workspace, name, source }, ctx) =>
+				write(async (tx, touched) => {
+					await tree.mustBeWorkspace(tx, workspace);
+					const group = await people.makeGroup(tx, {
+						name,
+						managedBy: { kind: "workspace", workspace },
+						outside: false,
+					});
+					await tree.putParty(tx, touched, { workspace, party: { kind: "group", group }, source });
+					return group;
+				}, ctx),
+			addToGroup: ({ caller, ...args }, ctx) =>
+				write(
+					(tx, touched) => people.addToGroup(tx, touched, args),
+					ctx,
+					caller === undefined || caller.kind === "server"
+						? undefined
+						: offered(q, { caller, party: { kind: "person", person: args.person } }, ctx),
+				),
+			picker: async ({ workspace, caller, query: text }, ctx) => {
+				const offeredNow: Offered = (at, candidates, who, context) => index!.offered(at, candidates, who, context);
+				const keys = await offeredTo(
+					q,
+					offeredNow,
+					{ ...(workspace === undefined ? {} : { workspace }), caller },
+					ctx,
+				);
+				return namesOf(q, keys, text, ctx);
+			},
+			setProviderGroups: (args, ctx) => write((tx, touched) => people.setProviderGroups(tx, touched, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx, touched) => people.removeFromGroup(tx, touched, args), ctx),
 			removeMember: (args, ctx) => write((tx, touched) => people.removeMember(tx, touched, args), ctx),
 			machineOwner: async (_args, ctx) => {
@@ -287,6 +333,26 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				(await index!.answer(workspace, thing, callerOfKey(caller), ctx)) ?? null,
 		};
 	});
+}
+
+/**
+ * The picker's check (R18), asked in the write's operation: the picker offers `caller` the party there; refused with
+ * `notOffered`.
+ */
+function offered(
+	q: ReturnType<typeof namedQueries>,
+	{ workspace, caller, party }: { readonly workspace?: string; readonly caller: Caller; readonly party: Party },
+	ctx: Context,
+): Checked<null> {
+	return {
+		allowed: (asks) =>
+			offers(q, asks.offered, { ...(workspace === undefined ? {} : { workspace }), caller, party }, ctx),
+		refused: () => {
+			throw invalid("args", `things: ${partyKey(party)} is not offered to the caller here`, {
+				message: messages.message("notOffered"),
+			});
+		},
+	};
 }
 
 /**
@@ -506,6 +572,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				one: ({ person }: { person: string }) => query(Persons).where((p) => eq(p.person, person)),
 				// Index `by_owner`: the persons with the owner flag.
 				owners: (_args: Record<never, never>) => query(Persons).where((p) => eq(p.owner, 1)),
+				// The key's order, whole: every person (the owner's picker, things-decisions 178).
+				all: (_args: Record<never, never>) => query(Persons),
 			},
 		),
 		personNames: self.queries(
@@ -524,6 +592,22 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				one: ({ group }: { group: string }) => query(Groups).where((g) => eq(g.group, group)),
 				// The key, IN: the groups of a list.
 				ofIds: ({ groups }: { groups: string[] }) => query(Groups).where((g) => inArray(g.group, groups)),
+				// The key's order, whole: every group (the owner's picker, things-decisions 178).
+				all: (_args: Record<never, never>) => query(Groups),
+			},
+		),
+		groupMembersNamed: self.queries(
+			t.groupMembers,
+			{
+				// The joined set is `PersonColumns`: its `name` is a string.
+				map: ({ group, person, source }, partner) => ({ group, person, name: partner.name as string, source }),
+			},
+			{
+				// The key's prefix, in its order (person, then source); each joined with its person by key.
+				ofGroup: ({ group }: { group: string }) =>
+					query(GroupMembers)
+						.where((m) => eq(m.group, group))
+						.join(PersonColumns, (m) => ({ person: m.person })),
 			},
 		),
 		groupMembers: self.queries(

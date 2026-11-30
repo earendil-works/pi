@@ -27,7 +27,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
-import { Origin, WORKSPACE_KIND } from "./contract.ts";
+import { Origin, Party, WORKSPACE_KIND } from "./contract.ts";
 import { type FamilyMember, type FamilyParts, familyOf, memberOf } from "./family.ts";
 import type { WorkspaceMaking } from "./hooks.ts";
 import { checkKind, type DefaultTicks, type KindInfo, kindOf, type Makers } from "./kind.ts";
@@ -62,8 +62,8 @@ export type WorkspaceInfo = Static<typeof WorkspaceInfo>;
 /**
  * A workspace, held by anyone present there (target §8): its info, and every change one of its ticks gives. Method
  * names differ from tick names (decision 173): Link gives `linkThing`/`unlinkThing`, Hide `hideThing`/`setShowsThings`,
- * Rename `renameThing`/`setView`. Manage people and Manage ticks give no member until ERNDL-1244's people part and
- * ERNDL-1247 add theirs.
+ * Rename `renameThing`/`setView`, Manage people the people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`,
+ * `makeGroup`, `picker`). Manage ticks gives no member until ERNDL-1247 adds `setTick`.
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
@@ -87,12 +87,27 @@ export const Workspace = remote("things.workspace", {
 		renameThing: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
 		/** Sets the view `thing` (linked here or a workspace right below) opens with ("Opens with"); `""` clears it. */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
+		/** Puts a person, a group or one session's agent in here: one the picker offers the caller (R18). */
+		putIn: method(obj({ party: Party })),
+		/** Takes a party put in here out. */
+		takeOut: method(obj({ party: Party })),
+		/** Shows or hides a person, group or agent from above here and below (a person hidden by every route). */
+		hideParty: method(obj({ party: Party, shown: bool() })),
+		/** The default for people from above here: shown or hidden until switched. */
+		setShowsPeople: method(obj({ shown: bool() })),
+		/** Makes a group this workspace manages, put in here; answers its id. */
+		makeGroup: method(obj({ name: str({ min: 1, max: 200 }) }), str()),
+		/** The parties the caller may put in here whose name has `query` in it, by name (R18). */
+		picker: method(obj({ query: str({ max: 200 }) }), arr(obj({ party: Party, name: str() }))),
 	},
 	ticks: {
 		link: { label: messages.message("tickLink"), gives: ["linkThing", "unlinkThing"] },
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		rename: { label: messages.message("tickRename"), gives: ["renameThing", "setView"] },
-		managePeople: { label: messages.message("tickManagePeople") },
+		managePeople: {
+			label: messages.message("tickManagePeople"),
+			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "picker"],
+		},
 		manageTicks: { label: messages.message("tickManageTicks") },
 	},
 });
