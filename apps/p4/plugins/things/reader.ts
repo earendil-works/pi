@@ -1,5 +1,5 @@
-// How the access index reads the things store: one workspace's entries (5 reads: its line, links, members, switches
-// and grants; its links joined with their things' facts, which the index keeps in its facts map, decision 176) and one
+// How the access index reads the things store: one workspace's entries (5 reads: its line, links, members, switches and
+// grants; its links joined with their things' facts, which the index keeps in its facts map, decision 176) and one
 // person's (2: the owner flag, their groups), through the store's named queries, each set read whole, page after page
 // (a set that decides access is never cut). A tick row's tick is read at the kind's current version through Chord's
 // `tickMapping(contract, row.version)` (decision 172): a renamed tick under its new name, a split one as each target,
@@ -61,7 +61,9 @@ export type ReadWorkspace = {
 	readonly facts: ReadonlyMap<string, ThingFacts>;
 };
 
-/** How the index reads what is on disk: one workspace's entries with its links' facts, one person's, one thing's facts. */
+/**
+ * How the index reads what is on disk: one workspace's entries with its links' facts, one person's, one thing's facts.
+ */
 export type Reader = {
 	workspace(id: string, context: Context): Promise<ReadWorkspace>;
 	person(id: string, context: Context): Promise<PersonEntries>;

@@ -1,8 +1,8 @@
 // A family's members on the page (target §7, §14): `useFamilyMembers(Kind)`, what the add dialog lists. The server's
 // installed members (`ThingKindsView`), each with the page part of the plugin the server installed it from, of the
-// server's declaration (its title, icon and make step; none, or another declaration's: a generic look), then each member only a page part names (`installed: false`: no
-// make offers it). Every row carries its member's plugin and its own default ticks, which the add dialog groups by
-// and previews; all from the registries, no read of its own.
+// server's declaration (its title, icon and make step; none, or another declaration's: a generic look), then each
+// member only a page part names (`installed: false`: no make offers it). Every row carries its member's plugin and its
+// own default ticks, which the add dialog groups by and previews; all from the registries, no read of its own.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import { useHold, useRegistry, useWatch } from "@earendil-works/p4/v1/web";

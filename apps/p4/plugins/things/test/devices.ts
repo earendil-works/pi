@@ -1,9 +1,10 @@
 // The family tests' family (target §7): devices, a machine's shape. The family declares Use and Edit (people) and Work
 // (agents), a status everyone let in reads (`unavailable` while the thing's family member isn't installed), its config
-// under Edit and `setConfig` writing it; its server part `connect(thing, ctx)` and `describe(ctx)`. Two family
-// members from two plugins: `test.local` (the family's own plugin, no config, the family's one thing) and
-// `test.remote` (its own plugin, an address as config its make input carries, at version 2 with a `migrate` from
-// version 1's `{ name }`; `REMOTE_V1` is that plugin at version 1, for a downgrade). What the family's object was built with is recorded, and what the hooks ran.
+// under Edit and `setConfig` writing it; its server part `connect(thing, ctx)` and `describe(ctx)`. Two family members
+// from two plugins: `test.local` (the family's own plugin, no config, the family's one thing) and `test.remote` (its
+// own plugin, an address as config its make input carries, at version 2 with a `migrate` from version 1's `{ name }`;
+// `REMOTE_V1` is that plugin at version 1, for a downgrade). What the family's object was built with is recorded, and
+// what the hooks ran.
 
 import {
 	type Context,
@@ -23,7 +24,9 @@ import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** What a device family member supplies on the server: a connection to one of its things, and a description of itself. */
+/**
+ * What a device family member supplies on the server: a connection to one of its things, and a description of itself.
+ */
 export type DeviceServer = {
 	connect(thing: string, ctx: Context): Promise<string>;
 	describe(ctx: Context): Promise<string>;

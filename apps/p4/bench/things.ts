@@ -469,7 +469,9 @@ async function factsBytes(): Promise<number> {
 	return ((after - before) * 1024) / facts.size;
 }
 
-/** The changes, timed (medians of 10 or 20): root, leaf, a made workspace, a cut, a cleanup; on p4 a rename and a link. */
+/**
+ * The changes, timed (medians of 10 or 20): root, leaf, a made workspace, a cut, a cleanup; on p4 a rename and a link.
+ */
 async function changes(
 	side: BenchSide,
 	contract: Contract,

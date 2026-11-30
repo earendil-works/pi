@@ -1,8 +1,8 @@
 // A workspace's removal (`removal.ts`, `tree.ts`'s `cut` and `clear`; target §8): its line goes in one commit (the
-// subtree gives nothing from then on), the rest in background commits, one workspace each;
-// every kind's and family member's `workspaceGone` is told for each, retried until it succeeds, also after a restart
-// of the store; a family member uninstalled meanwhile is not told later (the hooks registered when a workspace goes run,
-// then its gone row drops); Pi is never removed; a removal waits for the store to serve before it touches anything.
+// subtree gives nothing from then on), the rest in background commits, one workspace each; every kind's and family
+// member's `workspaceGone` is told for each, retried until it succeeds, also after a restart of the store; a family
+// member uninstalled meanwhile is not told later (the hooks registered when a workspace goes run, then its gone row
+// drops); Pi is never removed; a removal waits for the store to serve before it touches anything.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

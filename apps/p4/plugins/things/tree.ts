@@ -65,7 +65,10 @@ export type Made = {
 	readonly view: string;
 };
 
-/** The workspace ticks an agent maker gets (target §8): never Manage people or Manage ticks, which need an explicit grant. */
+/**
+ * The workspace ticks an agent maker gets (target §8): never Manage people or Manage ticks, which need an explicit
+ * grant.
+ */
 const AGENT_MAKER_TICKS: ReadonlySet<string> = new Set(["link", "hide", "rename"]);
 
 /** The tree's writes of one store object. */
@@ -473,7 +476,9 @@ export class TreeWrites {
 		});
 	}
 
-	/** Puts a new workspace's thing row and line under `parent` (`undefined`: the root), its path the parent's and itself. */
+	/**
+	 * Puts a new workspace's thing row and line under `parent` (`undefined`: the root), its path the parent's and itself.
+	 */
 	#putWorkspace(
 		tx: Tx,
 		made: Pick<Made, "familyMember" | "version" | "fingerprint" | "name" | "by" | "view"> & { workspace: string },

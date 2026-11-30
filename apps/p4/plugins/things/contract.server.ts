@@ -2,10 +2,10 @@
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
-// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84;
-// a family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of removed persons (`SignOuts`), and for kinds
-// whose calls or streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it
-// (`abortWhen`, `abortWhenLost`).
+// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84; a
+// family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of
+// removed persons (`SignOuts`), and for kinds whose calls or streams name another thing what a workspace gives a caller
+// (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
 import {
 	arr,
@@ -458,7 +458,9 @@ export type AccessHandle = {
  */
 export const AccessHandles = defineRegistry<AccessHandle, AccessHandle | undefined>("things.access", { version: 1 });
 
-/** Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported). */
+/**
+ * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
+ */
 export const ThingKinds = defineRegistry<KindInfo, ReadonlyMap<string, TableItem<KindInfo>>>("things.kinds", {
 	version: 1,
 });

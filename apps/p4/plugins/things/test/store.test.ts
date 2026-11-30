@@ -1,13 +1,13 @@
 // The store's write discipline and effects (`store.ts`, `one.ts`, `lifecycle.ts`): a plugin's one thing (target §3's
-// `one`) seeded in Pi at the start by its plugin, once, with its declared input; a reload makes no
-// second; `OneThing` names it live and, deleted, it is made again at once; linked elsewhere and unlinked from Pi it
-// stays; a kind that asks for none is refused. Races and failures: two unlinks at once of a thing's two links remove
-// it; a failed `deleted` is tried again (also in a fresh host on the same disk); a delete whose kind no plugin serves
-// waits for it, and so does one whose family member is not installed, or installed at an older version than the
-// thing's (target §7: neither part's hook runs until a member at that version or newer is back, then the member's
-// first; also across a restart); one thing's `deleted` never runs twice at once. A family's one thing waits, unreported,
-// for the member it names and is made once it registers, from a plugin of its own; a failed attempt is reported once
-// per kind's and member's registration, and an install during a failing attempt is made with the new member.
+// `one`) seeded in Pi at the start by its plugin, once, with its declared input; a reload makes no second; `OneThing`
+// names it live and, deleted, it is made again at once; linked elsewhere and unlinked from Pi it stays; a kind that
+// asks for none is refused. Races and failures: two unlinks at once of a thing's two links remove it; a failed
+// `deleted` is tried again (also in a fresh host on the same disk); a delete whose kind no plugin serves waits for it,
+// and so does one whose family member is not installed, or installed at an older version than the thing's (target §7:
+// neither part's hook runs until a member at that version or newer is back, then the member's first; also across a
+// restart); one thing's `deleted` never runs twice at once. A family's one thing waits, unreported, for the member it
+// names and is made once it registers, from a plugin of its own; a failed attempt is reported once per kind's and
+// member's registration, and an install during a failing attempt is made with the new member.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";

@@ -73,9 +73,10 @@ export function admitThing(contract: Contract) {
 
 /**
  * The admission of a family's object (contract `contract`, target §7): `admitThing`'s, its admitted value with the
- * thing's family member and whether it is installed now for the thing (the installed member reads the declaration
- * the thing was written under: `fitOf`), read from the server's family-member registry beside the answer. A registry change that leaves a thing's installedness as it was hands Chord the same
- * decision (one per answer and installedness), so only a member installed or removed re-admits its things' holders.
+ * thing's family member and whether it is installed now for the thing (the installed member reads the declaration the
+ * thing was written under: `fitOf`), read from the server's family-member registry beside the answer. A registry change
+ * that leaves a thing's installedness as it was hands Chord the same decision (one per answer and installedness), so
+ * only a member installed or removed re-admits its things' holders.
  */
 export function admitFamilyThing(contract: Contract) {
 	const installedDecision = decidedOnce<Admission<FamilyAdmitted>>();
@@ -139,7 +140,9 @@ function serverRow(thing: string, self: AdmitSelf): Watchable<Static<typeof Thin
 	return self.derive([row], ([{ rows }]) => rows[0]);
 }
 
-/** The server's decision on a thing whose row is `found`: denied once it is gone, or of another kind; else `allowed`. */
+/**
+ * The server's decision on a thing whose row is `found`: denied once it is gone, or of another kind; else `allowed`.
+ */
 function serverDecision<A>(
 	found: Static<typeof ThingRow> | undefined,
 	contract: Contract,

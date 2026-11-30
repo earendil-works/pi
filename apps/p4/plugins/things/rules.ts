@@ -45,7 +45,9 @@ export type TickEntry = {
 export type WorkspaceEntries = {
 	/** Its id: the id of its own thing, whose grants are written here (item 88). */
 	readonly id: string;
-	/** Its own thing's family member (of `things.workspace`), and that member's declaration its thing was written under. */
+	/**
+	 * Its own thing's family member (of `things.workspace`), and that member's declaration its thing was written under.
+	 */
 	readonly familyMember: string;
 	readonly memberVersion: number;
 	readonly memberFingerprint: string;

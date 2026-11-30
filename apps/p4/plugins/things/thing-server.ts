@@ -66,7 +66,9 @@ export type ThingImplementArgs<C extends Contract, S = never> = {
 	readonly self: Self<P4Principal>;
 };
 
-/** A kind's server side: its object's members for one thing and caller (`name` is the things layer's), and its hooks. */
+/**
+ * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), and its hooks.
+ */
 export type ThingImplementation<C extends Contract, I, S = never> = ServerHooks<I> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, S>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;

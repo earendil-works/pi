@@ -182,10 +182,12 @@ prefix are under `apps/p4/`; a case p4 has no kind for yet points at p3's (`apps
 **The helpers:** `kindServer` (`kind-server.ts`; its `giving` hands `fn` the kind's `HarnessPart` built from real
 references held as the session's worker, and `runTool`/`toolNames` take that part), `refused`, `checkCatalog`
 (`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file), the reference model of
-the access rules (`reference.ts`, against which `access.test.ts` runs random writes) and the mutation check
-(`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a copy, one test must fail; a rule of the
-types, `types: true`, fails the type check of its test; a round runs only the mutants of the rules it adds or changes,
-in parallel copies). A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1` re-exports the
+the access rules (`reference.ts`, against which `access.test.ts` runs random writes), the family tests' device family
+(`devices.ts`: two members from two plugins, the remote one at version 2 with a `migrate`, and that plugin at version 1
+for a downgrade) and the mutation check (`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a
+copy, spliced in and read back, one test must fail; a rule of the types, `types: true`, fails the type check of its
+test; `--rule=<rule>` runs only the named ones, each run in a copy of its own, so a round checks the rules it adds or
+changes side by side). A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1` re-exports the
 things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1` half-loaded
 (`plugins/things/test/messages.test.ts`).
 

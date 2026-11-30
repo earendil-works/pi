@@ -1115,16 +1115,17 @@ problem and recommendation.
        fingerprint), and a thing the installed member can't read has no part.
      - **Server code outside `implement`** binds a thing's member through `familyMembersOf`'s rows (`part(thing)`, each
        call reading the thing's config by key); a family's own calls with no thing yet use the row's `server`, the part
-       as contributed, passing the config themselves (by name its config is `unknown`; `get(Member)`, by the member's
-       token, types it, and finds only that member of the family with the token's declaration; over a union of tokens
-       it answers a union of rows, so a config only one of them takes is refused until the token is narrowed, while a
-       part contributed for a union must fit every one). `get` and `all` read the
-       registry at each call (their rows hold functions, which no Chord derive carries; a part is read at each use, as
-       Chord's registry entries are, so a same-version reload of a member needs no notice); `installed` is the JSON
-       derive of the same registry value, rows without parts, which a consumer follows to start and stop its work per
-       member (a login's catalog loop). Rejected: a native change source firing on every part replacement (the
-       read-at-use rule covers it). Rows carry the member's plugin and own default ticks (the add dialog groups by the
-       first and previews the second); server rows carry no `installed` field (every one is), page rows do.
+       as contributed (typed as the family's functions: its lifecycle hooks are the store's), passing the config
+       themselves (by name its config is `unknown`; `get(Member)`, by the member's token, types it, and finds only that
+       member of the family with the token's declaration; over a union of tokens it answers a union of rows, so a config
+       only one of them takes is refused until the token is narrowed, while a part contributed for a union must fit
+       every one). `get` and `all` read the registry at each call (their rows hold functions, which no Chord derive
+       carries; a part is read at each use, as Chord's registry entries are, so a same-version reload of a member needs
+       no notice); `installed` is the JSON derive of the same registry value, rows without parts, which a consumer
+       follows to start and stop its work per member (a login's catalog loop). Rejected: a native change source firing
+       on every part replacement (the read-at-use rule covers it). Rows carry the member's plugin and own default ticks
+       (the add dialog groups by the first and previews the second); server rows carry no `installed` field (every one
+       is), page rows do.
      - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
        the server's registry beside the caller's answer (which carries the thing's family member and the member's
        declaration its config was written under), one decision per answer and installedness. So only an install or an

@@ -2,10 +2,11 @@
 // the declaration it was written under (its version and fingerprint). Read through the member's `migrate` when older,
 // as it is when the member declares none; a config written under a declaration the member's code can't read (a newer
 // version, or this version declared otherwise) fails closed (the thing counts as not installed). Written through
-// `writeConfig`, which the store checks in the transaction that stores it (`tree.ts`'s `setConfig`). The member's server
-// part is bound to one thing here: each of the family's server functions, by name wherever the part defines it (its
-// own properties or a class's prototype, a method or a getter answering one), reads the thing's config at its call (one keyed read) and hands it first to the
-// member's own function, looked up in the server's registry at that call (so a member's reload needs no rebind).
+// `writeConfig`, which the store checks in the transaction that stores it (`tree.ts`'s `setConfig`). The member's
+// server part is bound to one thing here: each of the family's server functions, by name wherever the part defines it
+// (its own properties or a class's prototype, a method or a getter answering one), reads the thing's config at its call
+// (one keyed read) and hands it first to the member's own function, looked up in the server's registry at that call (so
+// a member's reload needs no rebind).
 
 import { ChordError, type Context, invalid, type RegistryValue, type Schema, until } from "@earendil-works/p4/v1";
 import type { AccessHandle, ConfigRow } from "./contract.server.ts";
@@ -32,7 +33,10 @@ export function readConfig(row: Pick<ConfigRow, "version" | "fingerprint" | "con
 	return { kind: "current", config: data.migrate(row.config, row.version) };
 }
 
-/** Where a thing's config is read and written: the store's handle (`AccessHandles`), and the server's family members now. */
+/**
+ * Where a thing's config is read and written: the store's handle (`AccessHandles`), and the server's family members
+ * now.
+ */
 export type ConfigStore = {
 	readonly handles: RegistryValue<AccessHandle | undefined>;
 	members(): FamilyMembersTable;
@@ -77,7 +81,8 @@ export function bind<S>(part: object, of: ConfigOf, configs: ConfigStore): S {
 /**
  * The names of `part`'s server functions but its hooks: its own and its prototypes' up to `Object.prototype`, a
  * function value or an accessor (a getter answering one, read only at a call), never a data field nor `constructor`. A
- * part is any object its plugin wrote (a literal, a class instance: a value of unknown shape here); found once per part.
+ * part is any object its plugin wrote (a literal, a class instance: a value of unknown shape here); found once per
+ * part.
  */
 function functionNames(part: object): ReadonlySet<string> {
 	const found = NAMES.get(part);

@@ -609,8 +609,8 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
   `HeldThing.familyMemberPart`, which the holding resolves this way, per thing too: from the answer's `memberVersion`
   and `memberFingerprint`, none for a thing whose config the installed member can't read (the server counts it as not
   installed).
-- **Listing a family's members:** on the server, `familyMembersOf(self, Kind)` (`self.get`, `self.registry` and
-  `self.derive`, so in a factory) has three readers. `installed` is a live JSON watchable of the installed members' rows
+- **Listing a family's members:** on the server, `familyMembersOf(self, Kind)` (`self.registry` and `self.derive`, so in
+  a factory) has three readers. `installed` is a live JSON watchable of the installed members' rows
   `{ familyMember, plugin, version, fingerprint, makers, defaultTicks? }`: what a consumer follows to start and stop its
   work per member (`self.on(members.installed, ...)`, a login's catalog loop). `get(familyMember)` and `all()` read the
   members as the registry has them at that call, rows with `part(thing)` and `server` too: a part is read at each use,
@@ -620,8 +620,9 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
   family member); `part(thing)` is the family's interface bound to one thing of that member (each call reads the thing's
   config; a thing of another member or kind is refused `invalid`, one whose member isn't installed now `unavailable`):
   what a family's code outside `implement` uses (the `MachineHosts` resolver). `server` is the part as contributed,
-  every function taking the config first, which the caller passes: only for a family's own calls with no thing yet (a
-  login's sign-in start, `server.provider({}, ctx)`). Read by name its config is `unknown`, and the caller passes a
+  typed as the family's functions only (its lifecycle hooks are the store's to call), every function taking the config
+  first, which the caller passes: only for a family's own calls with no thing yet (a login's sign-in start,
+  `server.provider({}, ctx)`). Read by name its config is `unknown`, and the caller passes a
   config the member's schema accepts; `get(Member)`, by the member's token, types it by that member's config, and finds
   the row only while the installed member is that family's member of the token's declaration (name, version and
   fingerprint: another version's, another family's, or another plugin's declared otherwise, finds none). Over a union of
@@ -2521,7 +2522,7 @@ named):
 | Table | Key | Holds |
 |---|---|---|
 | `things.ticks` (`things.ticks` on main, renamed) | (as on main) | its `ticksVersion` column becomes `version`: the kind's version the row was written at (above) |
-| `things.things` (changed) | `thing` | adds `familyMember` (its name), `version` (the family member's version its config was written at: at the make, then by `writeConfig`) and `config` (JSON, the family member's readable config; `{}` for a `defineThing` kind and for a member whose make input brings none), section 7; and `linkCount` (the links it has in all workspaces, kept by the store in the same commit as each link, unlink and workspace clear: a fact that decides no access, decision 176) |
+| `things.things` (changed) | `thing` | adds `familyMember` (its name), `version` and `fingerprint` (the family member's declaration its config was written under: its version and its config schema's fingerprint, `""` without a config; at the make, then by `writeConfig`) and `config` (JSON, the family member's readable config; `{}` for a `defineThing` kind and for a member whose make input brings none), section 7; and `linkCount` (the links it has in all workspaces, kept by the store in the same commit as each link, unlink and workspace clear: a fact that decides no access, decision 176) |
 | `things.pending-makes` | `thing` | a make between `making` and the end of `made`: parent, kind, family member and version, the resolved non-secret input, source, phase (`making`, `committed`), retry state (section 4) |
 | `things.seeds` | `workspace`, `kind`, `seed` | the seed key and its thing, or `removed` (section 8) |
 | `things.requests` | `request` | workspace, kind, family member, `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
@@ -2529,7 +2530,8 @@ named):
 | `things.secrets` | `token` | vault and owner; `reserved: true` while the owner isn't made yet (a vault reservation), section 15 |
 | `things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 
-The deletion's pending rows stay main's `things.pending` (section 22).
+The deletion's pending rows stay main's `things.pending` (section 22), each also with the family member, its version and
+fingerprint the thing was at (a delete waits for a member that reads it, section 7).
 
 ---
 

@@ -1,12 +1,12 @@
-// p4's bases hold only the API's promised declarations and the base's own code (D25): of p4's files, the page's base
-// bundle, the session workers' base and the server's own code read exactly these, and no plugin's or test's file
-// beyond the promised declarations (the things layer's and the built-in kinds' files `/v1` re-exports, ERNDL-1244). A
-// later item that adds a promised declaration to the API (a built-in kind re-exported by `/v1`) adds its file here on
-// purpose, as ERNDL-1245 adds a family's readers: `useFamilyMembers` in `/v1/web` (with `ThingKindsView`, whose
-// member rows it lists, and the part lookup it shares with the worker), `memberPartOf` in `/v1/worker`,
-// `familyMembersOf` in `/v1/server` (with the config binding and the member rows' mapper): an edit of it then answers
-// "restart needed" (D129), as every base file's does. What else the bases read
-// (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
+// p4's bases hold only the API's promised declarations and the base's own code: of p4's files, the page's base bundle,
+// the session workers' base and the server's own code read exactly these, and no plugin's or test's file beyond the
+// promised declarations (the things layer's and the built-in kinds' files `/v1` re-exports, ERNDL-1244). A later item
+// that adds a promised declaration to the API (a built-in kind re-exported by `/v1`) adds its file here on purpose, as
+// ERNDL-1245 adds a family's readers: `useFamilyMembers` in `/v1/web` (with `ThingKindsView`, whose member rows it
+// lists, and the part lookup it shares with the worker), `memberPartOf` in the things plugin's worker module
+// `/v1/worker` re-exports from, `familyMembersOf` in `/v1/server` (with the config binding and the member rows'
+// mapper): an edit of it then answers "restart needed", as every base file's does. What else the bases read (Chord's,
+// Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
@@ -43,7 +43,10 @@ const PROMISED = [
 	"plugins/things/workspace.ts",
 ];
 
-/** The files every Node base shares: the API's module and its promised declarations, the control messages, the principals. */
+/**
+ * The files every Node base shares: the API's module and its promised declarations, the control messages, the
+ * principals.
+ */
 const SHARED = [
 	...PROMISED,
 	"src/api/v1/control.ts",
