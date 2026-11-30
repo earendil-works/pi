@@ -970,9 +970,9 @@ problem and recommendation.
 175. DECIDED (Mario: D174, D186, D194 in the p4 decision log; the designer `ux-admin`'s answers taken for him under
      D195, logged as D197 to D226, D245 and D247 with the U-numbers; the issues approved by three reviewers, D227; the
      main session's D246):
-     - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super admin
-       view. full tree on the left, whatever is selected on the right, itself a panel grid"): `/` shows the base's home
-       view (`homeView`, Super Admin) over the person's topmost workspaces, for everyone; `things.pi` names the
+     - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super
+       admin view. full tree on the left, whatever is selected on the right, itself a panel grid"): `/` shows the base's
+       home view (`homeView`, Super Admin) over the person's topmost workspaces, for everyone; `things.pi` names the
        family-wide `things.admin` as its own view. Super Admin's right side is a pane grid of tabs, one per target,
        closed only by hand; it is also the developer's view (the owner's Plugins node, tab and chip over
        `control.plugins`, D194.12, D208).
@@ -981,25 +981,28 @@ problem and recommendation.
        layout is the person's, per device and host (D194.8).
      - **Each view owns its piece of the address through its host** (D194.3; hosting by piece, U31): the base owns the
        front and `?view=`; `ViewRoute`, `RouteShape` (`opens` names the View menu's owner, U5), `HostedView`,
-       `useHostedRoute`, `useViewHost().openTarget` (U30, U39; named apart from Chord React's `useHost`, U52). Addresses pin their view (U5); closing a tab is no Back step
-       (D194.5); sheets are the one Back step without an address, owned by `useSheet` (U17, U27).
+       `useHostedRoute`, `useViewHost().openTarget` (U30, U39; named apart from Chord React's `useHost`, U52). Addresses
+       pin their view (U5); closing a tab is no Back step (D194.5); sheets are the one Back step without an address,
+       owned by `useSheet` (U17, U27).
      - **The view order with named steps** (U22): the address's view, the remembered choice (preferences), Opens with,
-       the inherited app (only if the app shows this family member and every one between, U18), its own view,
-       Settings. Only Super Admin tabs resolve by it; an app's main area shows its registry entry's `Pane`; a
-       `nests: false` view never runs inside a host (U13).
-     - **An app view is declared as data** (F-M4): `app: "<viewId>"` on the family member; `Workspace.info.app`
-       (`view`, `familyMember`, `workspace`, `highest`, `between`) from the index, the workspace itself included (U25,
-       U32); an app decides which workspaces it shows through its own registry (D194.4, U16, U33, `AppEntry` U47), an
+       the inherited app (only if the app shows this family member and every one between, U18), its own view, Settings.
+       Only Super Admin tabs resolve by it; an app's main area shows its registry entry's `Pane`; a `nests: false` view
+       never runs inside a host (U13).
+     - **An app view is declared as data** (F-M4): `app: "<viewId>"` on the family member; `Workspace.info.app` (`view`,
+       `familyMember`, `workspace`, `highest`, `between`) from the index, the workspace itself included (U25, U32); an
+       app decides which workspaces it shows through its own registry (D194.4, U16, U33, `AppEntry` U47), an
        `AppRegistry` its page facet serves with `composeAppEntries` (U53), and its rail follows it (U54); an app view's
        first segment is the base's, and the base checks it (U38, U51). The coding app's start is an empty state, its
-       new-session form a sheet (U55, U56). App links name the app's own workspace for every reader (Mario,
-       D217: the hidden-names rule hides names, not ids).
+       new-session form a sheet (U55, U56). App links name the app's own workspace for every reader (Mario, D217: the
+       hidden-names rule hides names, not ids).
      - **The things layer's reads and writes the UI needs:** `moveThing` in one commit (Mario, D194.11; U4),
-       `unlinkThing`'s optional `expect` and its `removed`/`deleted` answer (U4, D235), `onlyHere` (D194.11), `fixed`
-       on every thing row (U42, U48), `useWorkspacePeople` (F-M3), `useLocate` (U14, U26), the lists' `archived`
-       filter without counts and one tagged `archived` shape (D228 with its addenda, U50, D246; the archived property
-       itself is ERNDL-1246's item). A Super Admin tab is keyed by its target, its face and pieces its state (U57). No counts
-       anywhere a reader could learn of what they may not open (U10); a denied target's name never reaches the DOM (U9).
+       `unlinkThing`'s optional `expect` and its `removed`/`deleted` answer (U4, D235), `onlyHere` (D194.11), `fixed` on
+       every thing row (U42, U48), `useWorkspacePeople` (F-M3), `useLocate` (U14, U26), the lists' `archived` filter
+       without counts and one tagged `archived` shape (D228 with its addenda, U50, D246; the archived property itself is
+       [ERNDL-1246 p4: The workspace family and its members things.pi, things.plain,
+       sessions.session](https://linear.app/earendil/issue/ERNDL-1246)'s item). A Super Admin tab is keyed by its
+       target, its face and pieces its state (U57). No counts anywhere a reader could learn of what they may not open
+       (U10); a denied target's name never reaches the DOM (U9).
      - **Start in applies only to a page load at `/`** (F-M5); the remembered choice and Start in are built with the
        preferences (D205).
      - **Agent tools for showing things are not designed now** (Mario, D216: "agent tools for opening shit is a separate
