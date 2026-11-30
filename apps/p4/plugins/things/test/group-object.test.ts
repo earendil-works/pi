@@ -15,7 +15,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { collected, within } from "../../../test/until.ts";
-import { GroupAccess, ThingsStore } from "../contract.server.ts";
+import { AccessHandles, GroupAccess, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { Group } from "../group.ts";
 import { refused } from "./kind-server.ts";
@@ -116,6 +116,32 @@ describe("who sees a group", () => {
 	});
 });
 
+describe("a group removed", () => {
+	it("while held fails nothing: its holders' info is what they were admitted with (Opus)", async () => {
+		const kim = await person("Kim");
+		const kids = await store.makeGroup(
+			{ name: "Kids", managedBy: { kind: "plugin", plugin: "kids" }, outside: false },
+			context,
+		);
+		await store.addToGroup({ group: kids, person: kim.id, source: BY }, context);
+		await holding(kim, kids, async (ref, ctx) => {
+			(await ref.info.watch(ctx)).start(async () => {});
+			assert.deepEqual(ref.info.value, { group: kids, name: "Kids", managedBy: { kind: "plugin", plugin: "kids" } });
+			await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "kids" } }, context);
+			assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items.length, 0, "the group is gone");
+			await until(
+				ref.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Kim denied", ctx),
+			);
+		});
+		assert.deepEqual(
+			w.errors.filter(({ kind }) => kind === "derive_failed" || kind === "object_failed"),
+			[],
+		);
+	});
+});
+
 describe("who changes a group's members", () => {
 	it("a workspace-managed group: a holder of Manage people in the managing workspace, live", async () => {
 		const family = await plain(pi, "Family");
@@ -145,6 +171,40 @@ describe("who changes a group's members", () => {
 			await ref.removeMember!({ person: leo.id }, ctx);
 			await until(ref.members, (list) => list.rows.length === 0, within("Leo out", ctx));
 		});
+	});
+
+	it("a grant of Manage people at the managing workspace reaches a held view whose group's only placement went (Astra)", async () => {
+		// Home manages G, which is put only into Placed below it; P, in Home, sees G there. Placed removed: P gets
+		// nothing; then Manage people granted at Home makes P the manager, for the view P holds as for a fresh one.
+		const home = await plain(pi, "Home");
+		const placed = await plain(home, "Placed");
+		const p = await person("P", home);
+		const caller = { kind: "person", person: p.id } as const;
+		const g = await store.makeGroup(
+			{ name: "G", managedBy: { kind: "workspace", workspace: home }, outside: false },
+			context,
+		);
+		await store.putParty({ workspace: placed, party: groupParty(g), source: BY }, context);
+		const index = (await w.host.registry(AccessHandles, context)).value!;
+		const told: string[] = [];
+		const observer = {
+			advance: (call: { kind: string; value?: unknown }) =>
+				void (call.kind === "value" && told.push(String(call.value))),
+			end() {},
+		};
+		const held = await index.group(g, caller, observer as never, context);
+		assert.equal(held?.value, "see");
+		await store.removeWorkspace({ workspace: placed }, context);
+		assert.deepEqual(told, ["none"]);
+		await store.setTicks(
+			{ source: BY, ticks: [{ workspace: home, thing: home, party: caller, tick: "managePeople", gives: true }] },
+			context,
+		);
+		const fresh = await index.group(g, caller, { advance() {}, end() {} }, context);
+		assert.equal(fresh?.value, "change");
+		assert.deepEqual(told, ["none", "change"]);
+		held?.detach();
+		fresh?.detach();
 	});
 
 	it("a people-managed group: owners only; a provider's: nobody here, the owner neither", async () => {

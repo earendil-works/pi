@@ -7,8 +7,8 @@ import { listOf, method, obj, remote, Server, str } from "@earendil-works/p4/v1"
 import { ManagedBy, Source } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** A group as those who may see it see it: its name and who changes its members. */
-const GroupInfo = obj({ group: str(), name: str(), managedBy: ManagedBy });
+/** A group as those who may see it see it: its name and who changes its members (neither changes once made). */
+export const GroupInfo = obj({ group: str(), name: str(), managedBy: ManagedBy });
 
 /** A member of a group: the person, their name now, and the source that put them in (a second source: a second row). */
 const GroupMember = obj({ person: str(), name: str(), source: Source });
@@ -18,7 +18,8 @@ export const Group = remote("things.group", {
 	version: 1,
 	params: { group: str() },
 	hostAddress: () => Server(),
-	admission: obj({}),
+	// The info the admission read (the group's row): its object shows it as it was admitted.
+	admission: obj({ info: GroupInfo }),
 	state: {
 		info: GroupInfo,
 		/** The members, by person then source, a page at a time; followed only while watched. */

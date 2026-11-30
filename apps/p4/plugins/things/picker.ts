@@ -38,8 +38,8 @@ export async function offeredTo(
 
 /**
  * Whether the picker offers `caller` the party `party` in `workspace` (none: a group's page): an owner any person or
- * group that exists (read by key: what the owner's list holds), anyone else as `offeredTo` says, read only where the party can meet them (`meetings`), never
- * the whole tree below the caller.
+ * group that exists (read by key: what the owner's list holds), anyone else as `offeredTo` says, read only where the
+ * party can meet them (`meetings`), never the whole tree below the caller.
  */
 export async function offers(
 	q: PickerReads,

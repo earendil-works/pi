@@ -484,9 +484,15 @@ export class AccessIndex {
 		if (touched.workspaces.size > 0) {
 			for (const [at, views] of this.#groupViewsAt) {
 				if (!this.#isAtOrBelow(at, touched.workspaces)) continue;
-				for (const view of views) byWorkspaces.set(view, [...(byWorkspaces.get(view) ?? []), at]);
+				for (const view of views) {
+					const ats = byWorkspaces.get(view);
+					if (ats === undefined) byWorkspaces.set(view, [at]);
+					else ats.push(at);
+				}
 			}
 		}
+		// What is at and below each touched workspace, read once for every view this commit asks (and dropped with it).
+		const subtrees = new Map<string, ReadonlySet<string>>();
 		for (const view of new Set([...byKeys, ...byWorkspaces.keys()])) {
 			if (!this.#groupViews.has(view)) continue;
 			const before = view.last;
@@ -495,8 +501,9 @@ export class AccessIndex {
 				const at = byWorkspaces.get(view);
 				// The managing workspace touched: the manager check comes first, so everything is looked at anew.
 				const managing = view.managing !== undefined && this.#isAtOrBelow(view.managing, touched.workspaces);
-				if (!byKeys.has(view) && !managing && view.presence !== undefined && at !== undefined) {
-					await this.#presenceWithin(view, at, touched.workspaces, this.#context);
+				const presence = view.presence;
+				if (!byKeys.has(view) && !managing && presence !== undefined && at !== undefined) {
+					await this.#presenceWithin(view, presence, at, touched.workspaces, subtrees);
 				} else await this.#groupAccess(view, this.#context);
 			} catch (error) {
 				this.#recover(error);
@@ -589,22 +596,27 @@ export class AccessIndex {
 	}
 
 	/**
-	 * `view` asked again by a commit that touched only workspaces, its last answer from looking for the group's presence:
-	 * where it may be present is read again only at the touched workspaces among those it looked at (`at`), and the
-	 * presence is looked for in what is at or below the touched ones; a change of the caller's or the group's keys
-	 * looks anew (`#groupAccess`).
+	 * `view` asked again by a commit that touched only workspaces, its last answer from looking for the group's presence
+	 * (`presence`, where it may be): that is read again only at the touched workspaces among those it looked at (`at`),
+	 * each subtree once per commit for every view (`subtrees`), and the presence is looked for in what is at or below the
+	 * touched ones; the managing workspace stays among what it looked at (a grant there makes the caller the manager);
+	 * a change of the caller's or the group's keys looks anew (`#groupAccess`).
 	 */
 	async #presenceWithin(
 		view: GroupView,
+		presence: Set<string>,
 		at: readonly string[],
 		touched: ReadonlySet<string>,
-		context: Context,
+		subtrees: Map<string, ReadonlySet<string>>,
 	): Promise<void> {
-		const presence = view.presence!;
 		const changed = new Set<string>();
 		for (const workspace of at) {
 			if (!touched.has(workspace) || !presence.has(workspace)) continue;
-			const below = await this.#reader.subtree(workspace, context);
+			let below = subtrees.get(workspace);
+			if (below === undefined) {
+				below = await this.#reader.subtree(workspace, this.#context);
+				subtrees.set(workspace, below);
+			}
 			// Gone from below it (a removal): out; new below it (a workspace made): in.
 			const here = new Set([workspace]);
 			for (const old of [...presence]) {
@@ -615,13 +627,14 @@ export class AccessIndex {
 		}
 		for (const workspace of presence) if (this.#isAtOrBelow(workspace, touched)) changed.add(workspace);
 		const looked = new Set<string>();
+		if (view.managing !== undefined) looked.add(view.managing);
 		view.loaded = looked;
 		if (view.last === "see") {
 			// Found at a touched workspace (or below one): looked for again everywhere.
-			await this.#presentAmong(view, presence, looked, context);
+			await this.#presentAmong(view, presence, looked, this.#context);
 			return;
 		}
-		await this.#presentAmong(view, changed, looked, context);
+		await this.#presentAmong(view, changed, looked, this.#context);
 	}
 
 	/** Whether `caller` holds Manage people at `workspace` itself (its own answer there), noting what it looked at. */

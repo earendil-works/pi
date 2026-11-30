@@ -1014,6 +1014,44 @@ describe("the index under races, failures and load", () => {
 		assert.deepEqual(index.loaded(), { workspaces: 0, persons: 0, facts: 0, views: 0 });
 	});
 
+	it("group views a commit asks share its read of each touched workspace's subtree (Astra)", async () => {
+		// Eight persons in `leaf`, below `home`, where group g is put in: none is counted present with g (g is present
+		// at `leaf` only through `home`, whose members are g alone, and the persons are not in it). A commit at `leaf`
+		// asks all eight views; what is below `leaf` is read once.
+		let reads = 0;
+		const persons = Array.from({ length: 8 }, (_, i) => String(i));
+		const reader: Reader = {
+			...readerOver((id) =>
+				id === "home"
+					? rows("home", "", [], { members: new Set(["group/g"]), showsPeople: false })
+					: id === "leaf"
+						? rows("leaf", "home", [], {
+								members: new Set(persons.map((person) => `person/${person}`)),
+								showsPeople: false,
+							})
+						: undefined,
+			),
+			person: async () => ({ owner: false, groups: [] }),
+			group: async () => ({ kind: "people" }),
+			whereFrom: async (keys) => new Set(keys.includes("group/g") ? ["home", "leaf"] : ["leaf"]),
+			subtree: async (id) => {
+				reads++;
+				assert.equal(id, "leaf");
+				return new Set(["leaf"]);
+			},
+		};
+		const index = new AccessIndex(reader, () => kinds, context);
+		const held = [];
+		for (const person of persons) {
+			const attached = await index.attachGroup("g", { kind: "person", person }, { advance() {}, end() {} }, context);
+			assert.equal(attached?.value, "none");
+			held.push(attached);
+		}
+		await changed(index, { workspaces: new Set(["leaf"]) });
+		assert.equal(reads, 1);
+		for (const attached of held) attached?.detach();
+	});
+
 	it("a burst of group views released lets the next sweep forget their persons (Astra)", async () => {
 		const reader: Reader = {
 			...readerOver(() => undefined),
