@@ -60,6 +60,7 @@ import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { RouteRecovery } from "./route-recovery.ts";
 
 /** What the server's start takes. */
 export type ServerOptions = {
@@ -197,19 +198,22 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				resolve: async (address, routing) => {
-					const started = await startWorker(used, address, routing);
-					return {
-						link: started.link,
-						principal: workerPrincipal(address.params.id),
-						trusted: true,
-						// On the runner's own object: its `refused` may be a method.
-						refused: () => started.refused(),
-					};
-				},
+				// Through the recovery: a recover the runner asks waits for the start the route resolves (D196, D198).
+				resolve: (address, routing) =>
+					recovery.resolve(address, async () => {
+						const started = await startWorker(used, address, routing);
+						return {
+							link: started.link,
+							principal: workerPrincipal(address.params.id),
+							trusted: true,
+							// On the runner's own object: its `refused` may be a method.
+							refused: () => started.refused(),
+						};
+					}),
 			},
 			context,
 		);
+		const recovery = new RouteRecovery(sessions);
 		// The runner is read when its step runs: the server step may have reloaded the runner plugin or a wrap's.
 		const workers: RolloutStep = {
 			name: "workers",
@@ -227,7 +231,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,
 			store,
-			sessions,
+			sessions: recovery.handle,
 			worker: options.worker,
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),

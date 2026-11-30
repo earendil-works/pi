@@ -49,11 +49,18 @@ export type ServerRuntime = {
 	 * folder per session there, so Pis on one machine never share one.
 	 */
 	readonly workRoot: string;
-	/** The machine the server runs on: its OS user's name and its host name (what the owner and this device are first named). */
+	/**
+	 * The machine the server runs on: its OS user's name and its host name (what the owner and this device are first
+	 * named).
+	 */
 	readonly machine: { readonly user: string; readonly hostname: string };
 	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
-	/** The route to session workers: `retry`, `recover` and `suspend` an address. */
+	/**
+	 * The route to session workers: `retry`, `recover` and `suspend` an address. A `recover` asked while the route has
+	 * not settled the address's start (it resolves it, or holds a link not yet past its handshake) waits for it: it runs
+	 * once that start failed, and a live link satisfies it.
+	 */
 	readonly sessions: RouteHandle<typeof Session>;
 	/** How a session's worker process starts: its entry module and Node flags. */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };

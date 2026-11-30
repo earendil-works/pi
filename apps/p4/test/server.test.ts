@@ -1,9 +1,10 @@
-// The server's bootstrap (`src/server.ts`) apart from its workers' processes: the base's registries (`LinkOpened`
-// calls every plugin's hook on its own and its disposer keeps no request, `ServerCommands` keeps a name's first command and reports a second), the order
-// of its close (the data directory's socket, its lock, last, after the store), its answers on that socket (the control
-// plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the user's root reported, the
-// runner it uses (the one runner, a second reported and not used, the wraps composed over it once) and the route's
-// start of a worker (while no runner is contributed; a refused start told on the runner's own object).
+// The server's bootstrap (`src/server.ts`) apart from its workers' processes: the base's registries (`LinkOpened` calls
+// every plugin's hook on its own and its disposer keeps no request, `ServerCommands` keeps a name's first command and
+// reports a second), the order of its close (the data directory's socket, its lock, last, after the store), its answers
+// on that socket (the control plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the
+// user's root reported, the runner it uses (the one runner, a second reported and not used, the wraps composed over it
+// once) and the route's start of a worker (while no runner is contributed; a refused start told on the runner's own
+// object).
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, mock, type TestContext } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
-import { createHost, type HostError, type Link } from "@earendil-works/chord";
+import { createHost, type HostError, type Link, memoryLinkPair } from "@earendil-works/chord";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
 import { contribute, defineFacet, type P4Principal, Session, until, WebScripts } from "@earendil-works/p4/v1";
 import {
@@ -411,6 +412,140 @@ describe("the route's start of a worker", () => {
 		runner?.retry(id);
 		await until(worker.state, (state) => state.kind === "live", within("the new worker", context, 10_000));
 		worker.release();
+	});
+});
+
+/**
+ * A wrap holding its first start's result until `gate` resolves (`entered` once it holds it), as an async wrap that
+ * finishes adapting a link after its inner start forked may: the route's resolve is still pending meanwhile.
+ */
+function late(entered: PromiseWithResolvers<void>, gate: PromiseWithResolvers<void>) {
+	let starts = 0;
+	return defineFacet((_host, self) =>
+		self.contribute(WorkerRunnerWraps, (inner) => ({
+			...passing(inner, []),
+			start: async (address, ctx) => {
+				const started = await inner.start(address, ctx);
+				if (++starts === 1) {
+					entered.resolve();
+					await gate.promise;
+				}
+				return started;
+			},
+		})),
+	);
+}
+
+/**
+ * A wrap that puts a memory pair between the route and the runner's link, carrying messages both ways, whose route end
+ * learns of the runner's link's close 30 ms late, as a wrap over a real transport (a socket to another machine) would.
+ */
+const slowBridge = defineFacet((_host, self) =>
+	self.contribute(WorkerRunnerWraps, (inner) => ({
+		...passing(inner, []),
+		start: async (address, ctx) => {
+			const started = await inner.start(address, ctx);
+			const [far, near] = memoryLinkPair();
+			near.onMessage((message) => started.link.send(message));
+			started.link.onMessage((message) => near.send(message));
+			near.onClose(() => started.link.close());
+			started.link.onClose(() => setTimeout(() => near.close(), 30));
+			return { link: far, refused: () => started.refused() };
+		},
+	})),
+);
+
+describe("a recover the runner asks while the route has not settled the session's start (D196, D198)", () => {
+	// Opus, ERNDL-1295 review round 2: the stop queued behind a start under way killed the worker whose link the route
+	// had taken after a retry; the wrap's route end closed 30 ms later, the recover asked meanwhile found the address
+	// linked, and the holder stayed failed.
+	it("Opus's slow bridge: a retry while a stop waits for a start under way leaves the holder live", async (t) => {
+		const { running } = await server(t, [{ name: "test.slow-bridge", facet: slowBridge }], HELD);
+		const { runtime } = running;
+		const scripts = runtime.workerScripts;
+		const reading = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let reads = 0;
+		runtime.workerScripts = async (ctx) => {
+			const current = await scripts(ctx);
+			if (++reads === 1) {
+				reading.resolve();
+				await release.promise;
+			}
+			return current;
+		};
+		const id = "slow";
+		const holder = runtime.host.hold(Held, { session: id }, context);
+		t.after(() => holder.release());
+		await reading.promise;
+		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
+		const stopped = runner.stop(id);
+		runner.retry(id);
+		release.resolve();
+		await stopped;
+		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+	});
+
+	// Astra, ERNDL-1295 review round 2 (must 2): a stop counted its exit while a wrap still held the start's result; the
+	// recover asked then found the route resolving, and the route then took the dead link.
+	for (const order of ["stop, retry", "stop, the last holder's release, a new hold", "a crash, an apply"] as const) {
+		it(`Astra's late start result after ${order}: the holder goes live with no further retry`, async (t) => {
+			const entered = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+			t.after(() => gate.resolve());
+			const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
+			const id = "late";
+			let holder = running.runtime.host.hold(Held, { session: id }, context);
+			t.after(() => holder.release());
+			await entered.promise;
+			const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
+			if (order === "a crash, an apply") {
+				const first = runner.state()[id];
+				assert.ok(first !== undefined && first.status !== "failed");
+				process.kill(first.pid, "SIGKILL");
+				await eventually(
+					() => runner.state()[id],
+					(state) => state?.status === "failed",
+				);
+				assert.equal((await running.runtime.apply(context)).stopped, undefined);
+			} else {
+				const stopped = runner.stop(id);
+				if (order === "stop, retry") runner.retry(id);
+				else {
+					holder.release();
+					holder = running.runtime.host.hold(Held, { session: id }, context);
+				}
+				await stopped;
+			}
+			gate.resolve();
+			await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+		});
+	}
+
+	it("the control: stop, retry, a second stop while the start result is held: the session stays stopped", async (t) => {
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		t.after(() => gate.resolve());
+		const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
+		const id = "control";
+		const holder = running.runtime.host.hold(Held, { session: id }, context);
+		t.after(() => holder.release());
+		await entered.promise;
+		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
+		const stopped = runner.stop(id);
+		runner.retry(id);
+		await runner.stop(id);
+		await stopped;
+		gate.resolve();
+		await until(
+			holder.state,
+			(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
+			within("the holder suspended", context, 10_000),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.equal(runner.state()[id], undefined, "nothing started it again");
+		runner.retry(id);
+		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context, 10_000));
 	});
 });
 
