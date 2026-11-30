@@ -203,7 +203,7 @@ sequenceDiagram
 ## The code
 
 The sessions and harness plugins are built in; their declarations show what a session is. The coding app's page code
-(the new-session form, the session pane) and two additions to the environments plugin are what you write.
+(the new-session form, the session header) and two additions to the environments plugin are what you write.
 
 ### `sessions/contract.ts` and `harness/contract.ts`: the two declarations
 
@@ -324,7 +324,7 @@ import { messages } from "./messages.ts";
 type Draft = { model?: ModelChoice | null; location?: Location | null; shared?: boolean };
 
 /** `onMade`: the app opens the new session where it shows sessions (the coding rail: `route.go`, chapter 12). */
-export function NewSessionForm({ project, onMade, onClose }: { project: string; onMade: (session: string) => void; onClose: () => void }) {
+export function NewSessionForm({ project, onMade }: { project: string; onMade: (session: string) => void }) {
   const { t } = useMessages(messages);
   const models = useNewSessionModels(project);
   const nearest = useNearest(SessionDefaultsKind, project);
@@ -336,7 +336,6 @@ export function NewSessionForm({ project, onMade, onClose }: { project: string; 
   const start = () =>
     action.run(async (ctx) => {
       const { thing } = await makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name: t("newSession"), input: draft }, ctx);
-      onClose();
       onMade(thing);
     });
   // What each field shows: the person's choice, else the readable default; undefined: "Use workspace default".
@@ -375,9 +374,11 @@ function Field({ known, children }: { known: boolean; children: ReactNode }) {
 
 - **`makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name, input }, ctx)`** is the page's make; the
   server checks that `makes` offers the session family member in p3, then runs `making`.
-- **The form opens nothing itself:** it hands the new session to `onMade`. The coding app opens it inside the app with
-  its route (`route.go(session)`, chapter 12), so Back returns to where Anna was; `useOpenWorkspace` would leave the
-  app for the session's own address.
+- **The form opens nothing itself:** it hands the new session to `onMade`. The coding app shows the form as a sheet
+  (`useSheet`: a modal on desktop, a full-screen sheet on a phone, closed by Back or Escape) and ends it with
+  `sheet.finish(() => route.go(session))` (chapter 12): the sheet's history entry goes first, then the session opens
+  inside the app, so Back from it returns to where Anna was. `useOpenWorkspace` would leave the app for the session's
+  own address.
 - **Shown is not sent.** Each field shows the nearest defaults Anna may read, live; a field she leaves alone stays out
   of the input, and the server fills it from the nearest defaults in `making`. Defaults she can't read, or not yet
   loaded, show "Use workspace default", never an invented value.
@@ -392,34 +393,25 @@ function Field({ known, children }: { known: boolean; children: ReactNode }) {
 
 The coding plugin's `messages.ts` gains `workspaceDefault`, `defaultShared`, `defaultPrivate`, `shared` and `private`.
 
-### `coding/session-pane.tsx`: the header and the transcript
+### `coding/session-header.tsx`: the session's header
 
-The pane finds A with `useHere(AgentKind, session)` (A is fixed, so it is "the one here") and reads what was chosen,
-not what last ran. Each control appears only with its tick.
+The header sits above the session's transcript (chapter 12 puts it above the session view, `transcript.session`, which
+draws the transcript and the panes the person opens beside it). It finds A with `useHere(AgentKind, session)` (A is
+fixed, so it is "the one here") and reads what was chosen, not what last ran. Each control appears only with its tick.
 
 ```tsx
-// coding/session-pane.tsx: a session: the header (model, location, archive, settings) over its main transcript.
+// coding/session-header.tsx: a session's header (model, location, archive, settings) above its transcript.
 // The model and location chips show what was chosen for the main conversation, else the session's default.
 
 import { useState } from "react";
 import { AgentKind, type Location, MAIN_CONVERSATION, withGranted } from "@earendil-works/p4/v1";
 import {
-  ModelPicker, SettingsButton, Transcript, useAction, useHere, useMessages, useSessionModels, useWatch,
+  ModelPicker, SettingsButton, useAction, useHere, useMessages, useSessionModels, useWatch,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
-/** A session on its own: the header over its main transcript. */
-export function SessionPane({ session }: { session: string }) {
-  return (
-    <section>
-      <SessionHeader session={session} />
-      <Transcript session={session} conversation={MAIN_CONVERSATION} />
-    </section>
-  );
-}
-
-/** The session's header: model, location, archive, settings, each with its tick (chapter 12's app reuses it). */
+/** The session's header: model, location, archive, settings, each with its tick (chapter 12 puts it in the app). */
 export function SessionHeader({ session }: { session: string }) {
   const { t } = useMessages(messages);
   const here = useHere(AgentKind, session);
@@ -446,7 +438,6 @@ export function SessionHeader({ session }: { session: string }) {
           <LocationChip session={session} value={location}
             onMove={(next) => action.run((ctx) => steer.moveLocation({ conversation: MAIN_CONVERSATION, location: next }, ctx))} />
         )}
-        {/* goes with ERNDL-1250/ERNDL-1264: archived is the workspace's (target §8, D228) */}
         {archive && archived !== undefined && (
           <button onClick={() => action.run((ctx) => archive.setArchived({ archived: !archived }, ctx))}>
             {archived ? t("restoreSession") : t("archiveSession")}
@@ -479,9 +470,13 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 
 - **Every hook runs on every render.** `useWatch(agent?.ref.model)` reads `undefined` until A is found.
 - **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no `steer`, so no menu.
-- **`Transcript { session, conversation }`** draws a conversation with its composer and tool cards. It asks the worker,
-  which checks the viewer's Read, Send and Stop on A for each call: Kim gets the transcript without a composer; Leo gets
-  the composer but no Stop button.
+- **Below the header, `Transcript { session, conversation }`** draws a conversation with its composer and tool cards
+  (inside the session view, chapter 12). It asks the worker, which checks the viewer's Read, Send and Stop on A for
+  each call: Kim gets the transcript without a composer; Leo gets the composer but no Stop button.
+- **The archive button goes** with [ERNDL-1250 p4: The agent thing and
+  SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) and [ERNDL-1264 p4: sessions reimplemented (session
+  defaults, SessionConfig, the sessions store)](https://linear.app/earendil/issue/ERNDL-1264): archived becomes the
+  session workspace's own, archived from its parent (chapter 13).
 - **Move waits for a whole location:** `moveLocation` with `null` undoes a conversation's own move (it follows its
   owner again), so the chip never sends the `null` a cleared folder hands up.
 - **The server checks the move:** `moveLocation` checks the caller's Use (or the agents' Work) on the machine and the
