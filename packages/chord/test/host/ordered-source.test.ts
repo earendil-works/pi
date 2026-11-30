@@ -7,11 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import type { FollowAttach, FollowObserver } from "../../src/host/index.ts";
 import {
+	ascendingSplices,
 	type OrderedOwner,
 	OrderedSource,
 	type RowsListener,
 	type SourceSplice,
-	splicesOf,
 } from "../../src/host/ordered-source.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
@@ -121,6 +121,22 @@ describe("demand", () => {
 		expect(runtime.attaches).toBe(1);
 	});
 
+	it("attaches for a window opened after a start it skipped for no demand: the skipped start leaves it idle", async () => {
+		const runtime = new Runtime(rowsOf("ab"));
+		const { source, batch } = await sourceOver(runtime);
+		const one = listener(batch);
+		const two = listener(batch);
+		source.open(one);
+		// The skipped start runs first, then this open, then the check the close queued (a window reads it again).
+		queueMicrotask(() => source.open(two));
+		source.close(one);
+		await flushed();
+		expect(runtime.attaches).toBe(1);
+		expect(idsOf({ rows: source.rows as never })).toBe("ab");
+		expect(two.told).toEqual([{ kind: "rows", ids: "ab", splices: undefined }]);
+		source.detach();
+	});
+
 	it("drops an attachment that resolves after its last window went, detaching it", async () => {
 		const runtime = new Runtime(rowsOf("abc"));
 		const gate = Promise.withResolvers<void>();
@@ -150,7 +166,7 @@ describe("calls", () => {
 		const ops = runtime.set(rowsOf("abcd"));
 		expect(one.told).toHaveLength(1);
 		await flushed();
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", splices: splicesOf(ops) });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", splices: ascendingSplices(ops) });
 		batch.commit(() => runtime.set(rowsOf("abcde")), context);
 		expect(one.told.at(-1)).toMatchObject({ kind: "rows", ids: "abcde" });
 		expect(one.outside).toBe(0);
@@ -231,6 +247,54 @@ describe("calls", () => {
 		source.detach();
 	});
 
+	it("lets go of the calls of an attachment still pending once no window reads it (the rows they held collected)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const gate = Promise.withResolvers<{ value: JsonValue[]; detach: () => void }>();
+		let early: WeakRef<object> | undefined;
+		const attach: FollowAttach<JsonValue[]> = (observer) => {
+			const rows = rowsOf("abcd");
+			early = new WeakRef(rows);
+			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
+			return gate.promise;
+		};
+		const source = new OrderedSource(attach, quietOwner(batch));
+		const one = listener(batch);
+		source.open(one);
+		await flushed();
+		source.close(one);
+		await flushed();
+		// The attachment has not resolved: its continuation holds its token, which holds no call any more.
+		await expectCollected(early!);
+		let detached = 0;
+		gate.resolve({ value: [], detach: () => void detached++ });
+		await flushed();
+		expect(detached).toBe(1);
+		source.detach();
+	});
+
+	it("lets go of the calls of an attachment that rejected (the rows they held collected)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const gate = Promise.withResolvers<{ value: JsonValue[]; detach: () => void }>();
+		let early: WeakRef<object> | undefined;
+		let token: object | undefined;
+		const attach: FollowAttach<JsonValue[]> = (observer) => {
+			const rows = rowsOf("abcd");
+			early = new WeakRef(rows);
+			token = observer;
+			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
+			return gate.promise;
+		};
+		const source = new OrderedSource(attach, quietOwner(batch));
+		source.open(listener(batch));
+		await flushed();
+		gate.reject(new Error("down"));
+		await flushed();
+		// The rejected attachment's observer is still held here (a runtime may keep it): its token holds no call.
+		expect(token).toBeDefined();
+		await expectCollected(early!);
+		source.detach();
+	});
+
 	it("ignores the calls of an observer it let go of", async () => {
 		const runtime = new Runtime(rowsOf("abc"));
 		const { source, batch } = await sourceOver(runtime);
@@ -296,6 +360,28 @@ describe("failures", () => {
 		expect(runtime.attaches).toBe(3);
 		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abc", splices: undefined });
 		expect(counts()["chord.ordered.attaches"]).toBe(3);
+	});
+
+	it("fails an attach that throws at its call as one that rejects: reported once, attached again after the backoff", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const reports: unknown[] = [];
+		let starts = 0;
+		const attach: FollowAttach<JsonValue[]> = () => {
+			starts++;
+			if (starts === 1) throw new Error("index unavailable");
+			return Promise.resolve({ value: rowsOf("ab"), detach: () => {} });
+		};
+		const source = new OrderedSource(attach, { ...quietOwner(batch), report: (error) => void reports.push(error) });
+		const one = listener(batch);
+		source.open(one);
+		await flushed();
+		expect(reports).toEqual([new Error("index unavailable")]);
+		expect(one.told).toEqual([{ kind: "failed", error: new Error("index unavailable") }]);
+		await vi.advanceTimersByTimeAsync(1_000);
+		await flushed();
+		expect(starts).toBe(2);
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "ab", splices: undefined });
+		source.detach();
 	});
 
 	it("attaches again after its runtime ended it failed; ended for good, its rows stay", async () => {

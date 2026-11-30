@@ -75,7 +75,7 @@ type Detach = FollowAttachment<JsonValue[]>["detach"];
 
 /**
  * One attachment, by which its observer's calls are told apart: while it attaches, the last call and the end its runtime
- * made before it resolved (only those count; let go of once the attachment resolved).
+ * made before it resolved (only those count; let go of once the attachment resolved, failed, or was let go of).
  */
 type Pending = { last: WatchCall<JsonValue[]> | undefined; end: WatchEnd | undefined };
 
@@ -154,6 +154,7 @@ export class OrderedSource {
 		this.#queued = [];
 		this.#rows = undefined;
 		this.#failure = undefined;
+		if (state.kind === "attaching") release(state.pending);
 		if (state.kind === "waiting") clearTimeout(state.timer);
 		if (state.kind === "attached" || state.kind === "ended") this.#cleanUp(state.detach);
 		const windows = [...this.#windows];
@@ -161,11 +162,15 @@ export class OrderedSource {
 		for (const window of windows) window.sourceRetired();
 	}
 
-	/** Nothing reads it: its runtime is let go of (an attachment still pending is dropped when it resolves), its rows too. */
+	/**
+	 * Nothing reads it: its runtime is let go of (an attachment still pending is dropped when it resolves, and the calls
+	 * it made meanwhile at once), its rows too.
+	 */
 	#idle(): void {
 		const state = this.#state;
 		if (state.kind === "detached" || state.kind === "idle") return;
 		this.#reset();
+		if (state.kind === "attaching") release(state.pending);
 		if (state.kind === "waiting") clearTimeout(state.timer);
 		if (state.kind === "attached" || state.kind === "ended") this.#cleanUp(state.detach);
 	}
@@ -183,20 +188,20 @@ export class OrderedSource {
 	/**
 	 * Attaches its runtime (`reason` counted) on the next microtask, outside the batch a window opened in (the runtime
 	 * may call Chord, which a batch refuses), when a window still reads it then: a window opened and closed in one turn
-	 * attaches nothing (the check its close queued lets the source go). Its calls count from then on, only the last one
-	 * before it resolved.
+	 * attaches nothing: it is idle again at once, so a window opening later starts an attachment of its own. Its calls
+	 * count from then on, only the last one before it resolved.
 	 */
 	#start(reason: "demand" | "retry"): void {
 		const pending: Pending = { last: undefined, end: undefined };
 		this.#state = { kind: "attaching", pending };
 		queueMicrotask(() => {
-			if (!this.#current(pending) || this.#windows.size === 0) return;
+			if (!this.#current(pending)) return;
+			if (this.#windows.size === 0) {
+				this.#reset();
+				return;
+			}
 			this.#owner.metrics.counter("chord.ordered.attaches").add(1, { reason });
-			const observer: FollowObserver<JsonValue[]> = {
-				advance: (call) => this.#advance(pending, call),
-				end: (end) => this.#end(pending, end),
-			};
-			void this.#attached(pending, this.#attach(observer, this.#owner.context));
+			void this.#attached(pending);
 		});
 	}
 
@@ -204,20 +209,22 @@ export class OrderedSource {
 	 * The attachment `pending` resolved. Current: it is installed (ended by its runtime if it ended so), its value or its
 	 * last call's is the rows, whole, and a last call that failed makes it a failed member at once (its next value heals
 	 * it: the attachment stays). A rejection, no attachment (an absent address) and an end `failed` before it resolved
-	 * fail the attachment: attached again after the backoff. Not current (let go of meanwhile): detached.
+	 * fail the attachment: attached again after the backoff; an attach that throws at its call fails it the same way.
+	 * Not current (let go of meanwhile): detached.
 	 */
-	async #attached(pending: Pending, attaching: Promise<FollowAttachment<JsonValue[]> | undefined>): Promise<void> {
+	async #attached(pending: Pending): Promise<void> {
 		let attached: FollowAttachment<JsonValue[]> | undefined;
 		try {
-			attached = await attaching;
+			// Called inside the try (as follow-over's run): a runtime's attach may throw before it returns a promise.
+			attached = await this.#attach(this.#observer(pending), this.#owner.context);
 		} catch (error) {
+			release(pending);
 			if (this.#current(pending)) this.#fail(error);
 			return;
 		}
 		const { last, end } = pending;
 		// What came before it is consumed now: the attachment keeps no call of its own beyond this.
-		pending.last = undefined;
-		pending.end = undefined;
+		release(pending);
 		if (!this.#current(pending)) {
 			if (attached !== undefined) this.#cleanUp(attached.detach);
 			return;
@@ -244,6 +251,15 @@ export class OrderedSource {
 			this.#rows = value;
 			this.#failed(last.error);
 		}, this.#owner.context);
+	}
+
+	/**
+	 * The observer of the attachment `pending`, which its runtime keeps: made here, so that its closures hold the token
+	 * alone (closures made in `#attached` would share its scope, and so its first value and calls, for the
+	 * attachment's life).
+	 */
+	#observer(pending: Pending): FollowObserver<JsonValue[]> {
+		return { advance: (call) => this.#advance(pending, call), end: (end) => this.#end(pending, end) };
 	}
 
 	/** Whether `pending` is still the attachment it waits for. */
@@ -318,7 +334,7 @@ export class OrderedSource {
 			this.#failed(call.error);
 			return;
 		}
-		this.#take(call.value, this.#failure === undefined ? splicesOf(call.ops) : undefined);
+		this.#take(call.value, this.#failure === undefined ? ascendingSplices(call.ops) : undefined);
 	}
 
 	/** Takes `rows` (made of the rows before by `splices`; `undefined`: whole), inside a batch, and tells the windows. */
@@ -373,12 +389,19 @@ export class OrderedSource {
 	}
 }
 
+/** Lets go of the calls an attachment made before it resolved; the token stays, fencing its later calls. */
+function release(pending: Pending): void {
+	pending.last = undefined;
+	pending.end = undefined;
+}
+
 /**
  * A change's ops read once for every window (D232 2): as splices of the rows before when they are all top-level
  * splices in ascending order (each at or after the rows the one before put in), else `undefined` (the windows take the
- * rows whole). One pass over the ops, whatever the number of windows.
+ * rows whole). One pass over the ops, whatever the number of windows. Exported for the tests of the source and the
+ * window, which tell a stub's changes as the source reads them.
  */
-export function splicesOf(ops: readonly Op[]): readonly SourceSplice[] | undefined {
+export function ascendingSplices(ops: readonly Op[]): readonly SourceSplice[] | undefined {
 	const splices: SourceSplice[] = [];
 	// Where an op is in the rows before: the earlier splices' rows put in and taken out shift it.
 	let shift = 0;

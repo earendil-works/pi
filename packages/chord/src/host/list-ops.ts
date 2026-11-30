@@ -29,9 +29,10 @@ export interface SpliceKeys<S> {
 
 /**
  * Appends the ops of one splice of a list's rows at `index` of its value to `ops` (`before`: the value's rows, `put`:
- * the rows the splice puts in, as the value holds them: an array of the caller's, which an op may take). The rows that stay where they stand (`staying`) send their
- * own diff at `["rows", i]`, none when one is the same row; the other rows taken out and put in (rows gone, new rows,
- * rows that moved past the ones that stay) are splices, the ones next to each other in one op.
+ * the rows the splice puts in, as the value holds them: an array of the caller's, which an op may take). The rows that
+ * stay where they stand (`staying`) send their own diff at `["rows", i]`, none when one is the same row; the other rows
+ * taken out and put in (rows gone, new rows, rows that moved past the ones that stay) are splices, the ones next to
+ * each other in one op.
  */
 export function spliceOps<S extends ListSplice>(
 	splice: S,

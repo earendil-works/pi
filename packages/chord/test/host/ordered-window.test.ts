@@ -8,7 +8,12 @@ import { describe, expect, it } from "vitest";
 import { endOf } from "../../src/contracts/internal.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import { sortedSplices } from "../../src/host/index.ts";
-import { type OrderedSource, type OrderedStart, type RowsListener, splicesOf } from "../../src/host/ordered-source.ts";
+import {
+	ascendingSplices,
+	type OrderedSource,
+	type OrderedStart,
+	type RowsListener,
+} from "../../src/host/ordered-source.ts";
 import { type OrderedChange, type OrderedFrom, OrderedWindow } from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { metered } from "../support.ts";
@@ -41,10 +46,10 @@ class StubSource {
 		this.change(after, ops ?? sortedSplices(this.rows, after, Rows));
 	}
 
-	/** The rows become `next` (as given), told with `ops` read as a source reads them (`splicesOf`). */
+	/** The rows become `next` (as given), told with `ops` read as a source reads them (`ascendingSplices`). */
 	change(next: Row[], ops: Op[]): void {
 		this.rows = next;
-		this.listener!.sourceChanged(next, splicesOf(ops));
+		this.listener!.sourceChanged(next, ascendingSplices(ops));
 	}
 }
 
@@ -170,6 +175,71 @@ describe("a change of the source", () => {
 		expect(idsOf(w.value)).toBe("accc");
 	});
 
+	it("takes in a row put in where a removal across its end stopped: no unchanged row past the end separates it", async () => {
+		const source = new StubSource(rowsOf("abcd"));
+		const w = await windowOn(source, 2);
+		expect(idsOf(w.value)).toBe("ab");
+		// b and c out at 1, then aa in at 1: of the rows before, aa goes where c was, behind the window's rows, yet it
+		// sorts before the end b.
+		const ops: Op[] = [
+			["p", [], 1, 2, []],
+			["p", [], 1, 0, [row("aa")]],
+		];
+		const after = [row("a"), row("aa"), row("d")];
+		expect(applyImmutable(source.rows, ops)).toEqual(after);
+		source.change(after, ops);
+		expect(idsOf(w.value)).toBe("aaa");
+		expect(w.value.moreAfter).toBe(true);
+	});
+
+	it("walks on past a row put in beyond its end while a later splice still takes its rows out", async () => {
+		const source = new StubSource(rowsOf("abcd"));
+		const w = await windowOn(source, 3);
+		// z in at 1 (past the end c), then b, c and d out: the window keeps a alone.
+		const ops: Op[] = [
+			["p", [], 1, 0, [row("z")]],
+			["p", [], 2, 3, []],
+		];
+		const after = [row("a"), row("z")];
+		expect(applyImmutable(source.rows, ops)).toEqual(after);
+		source.change(after, ops);
+		expect(idsOf(w.value)).toBe("a");
+		expect(w.value.moreAfter).toBe(true);
+	});
+
+	it("compares one row and stops at the next splice for a run put in at its end past it: the rest is past it too", async () => {
+		const source = new StubSource(rowsOf("abz"));
+		const w = await windowOn(source, 2);
+		let reads = 0;
+		const run = Array.from(
+			{ length: 62 },
+			(_, at) =>
+				new Proxy(row(`c${String(at).padStart(3, "0")}`), {
+					get(target, key, receiver) {
+						if (key === "name") reads++;
+						return Reflect.get(target, key, receiver);
+					},
+				}),
+		);
+		// Each row in at the next place: of the rows before, all at 2, the window's length.
+		const ops: Op[] = run.map((each, at) => ["p", [], 2 + at, 0, [each]]);
+		const [a, b, z] = source.rows;
+		const after = [a!, b!, ...run, z!];
+		let visits = 0;
+		const counted = new Proxy(ascendingSplices(ops)!, {
+			get(target, key) {
+				if (typeof key === "string" && /^\d+$/.test(key)) visits++;
+				return Reflect.get(target, key);
+			},
+		});
+		source.rows = after;
+		w.window.sourceChanged(after, counted);
+		expect(idsOf(w.value)).toBe("ab");
+		expect(reads).toBe(1);
+		// The first splice, and the second, where the walk stops.
+		expect(visits).toBe(2);
+	});
+
 	it("sends a row of a key changed in its place as its own diff, nothing for equal rows", async () => {
 		const source = new StubSource([row("a"), { id: "b", name: "b", hidden: false }, row("c")]);
 		const w = await windowOn(source, 3);
@@ -284,6 +354,33 @@ describe("a change of the source", () => {
 			expect(w.value.moreAfter).toBe(through.length < source.rows.length);
 		}
 	});
+
+	it("follows a random sequence of changes told in split forms: each row out or in as its own splice", async () => {
+		let seed = 23;
+		const random = () => {
+			seed = (seed * 1103515245 + 12345) % 2147483648;
+			return seed / 2147483648;
+		};
+		const source = new StubSource(rowsOf("acegikmoqsuwy"));
+		const w = await windowOn(source, 3);
+		for (let round = 0; round < 300; round++) {
+			if (random() < 0.15) w.window.ask();
+			const next = source.rows
+				.filter(() => random() > 0.2)
+				.map((each) => (random() < 0.08 ? { ...each, name: `${each.name}${round}` } : each));
+			for (let add = 0; add < 3; add++)
+				next.push(row(`${String.fromCharCode(97 + Math.floor(random() * 26))}${round}.${add}`));
+			const after = sorted(next);
+			const ops = splitForms(sortedSplices(source.rows, after, Rows), random);
+			expect(applyImmutable(source.rows, ops)).toEqual(after);
+			expect(ascendingSplices(ops)).toBeDefined();
+			source.change(after, ops);
+			const end = w.window.end;
+			const through = end === undefined ? after : after.filter((each) => Rows.compare(each, rowOf(end)) <= 0);
+			expect(idsOf(w.value)).toBe(idsOf({ rows: through }));
+			expect(w.value.moreAfter).toBe(through.length < after.length);
+		}
+	});
 });
 
 describe("more", () => {
@@ -374,4 +471,26 @@ describe("closing", () => {
 /** A row at an end's position (the end's values: hidden, name, id). */
 function rowOf(end: readonly unknown[]): Row {
 	return { hidden: end[0] as boolean, name: end[1] as string, id: end[2] as string };
+}
+
+/**
+ * `ops` (top-level splices in ascending order) told in other legal forms, at random: each splice whole, its rows taken
+ * out one by one and then put in one by one, or its rows put in and then those it takes out.
+ */
+function splitForms(ops: readonly Op[], random: () => number): Op[] {
+	const split: Op[] = [];
+	for (const op of ops) {
+		const [, , at, removed, inserted] = op as ["p", [], number, number, JsonValue[]];
+		const form = random();
+		if (form < 0.4) {
+			for (let out = 0; out < removed; out++) split.push(["p", [], at, 1, []]);
+			for (const [put, each] of inserted.entries()) split.push(["p", [], at + put, 0, [each]]);
+		} else if (form < 0.7) {
+			if (inserted.length > 0) split.push(["p", [], at, 0, inserted]);
+			if (removed > 0) split.push(["p", [], at + inserted.length, removed, []]);
+		} else {
+			split.push(op);
+		}
+	}
+	return split;
 }

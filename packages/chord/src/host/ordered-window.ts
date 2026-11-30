@@ -1,10 +1,10 @@
 // A list's window on an ordered source (ERNDL-1317; design §11 "Lists over an ordered source"): the source's rows from
 // the start of its order through the list's end (a position: its end row's values of the order), or all of them while
 // it has none. A change of the source reaches it as the source's splices of the rows before (read once at the source,
-// `splicesOf`); the window walks them only until the first one past its rows, clips each to itself (rows taken out
-// before its length, rows put in at or before its end), a row of a key taken out and put back becomes its own diff,
-// and its rows are one flat copy (D70); a change that is no splices takes the rows through the end from the new value.
-// `more` reads the source's current rows at the call: no load, no queue.
+// `ascendingSplices`); the window walks them only as far as the new sorted rows can still reach it, clips each to
+// itself (rows taken out before its length, rows put in at or before its end), a row of a key taken out and put back
+// becomes its own diff, and its rows are one flat copy (D70); a change that is no splices takes the rows through the
+// end from the new value. `more` reads the source's current rows at the call: no load, no queue.
 
 import type { Context } from "../context/index.ts";
 import {
@@ -194,20 +194,21 @@ export class OrderedWindow implements RowsListener {
 	 * the requests kept meanwhile, all served, the rows one slice (D70: one copy, whatever the number of pages).
 	 */
 	#whole(rows: OrderedRowsValue): void {
+		const asked = this.#asked;
 		let count: number;
+		// Whether the end moves: a first page, and each page after it, moves it `first` rows on, or lets it go when none
+		// follows; a kept end with no page asked stays.
+		let moves: boolean;
 		if (this.#firstPage) {
 			this.#firstPage = false;
-			count = Math.min(this.#first, rows.length);
-			this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
+			count = Math.min(this.#first * (1 + asked), rows.length);
+			moves = true;
 		} else {
 			count = this.#through(rows);
+			moves = asked > 0 && this.#end !== undefined;
+			if (moves) count = Math.min(count + asked * this.#first, rows.length);
 		}
-		const asked = this.#asked;
-		if (asked > 0 && this.#end !== undefined) {
-			// Each page moves the end `first` rows on, or lets it go when none follows.
-			count = Math.min(count + asked * this.#first, rows.length);
-			this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
-		}
+		if (moves) this.#end = count < rows.length ? endOf(this.#data, fields(rows[count - 1])) : undefined;
 		this.#took += asked;
 		this.#asked = 0;
 		this.#set(rows.slice(0, count), rows.length);
@@ -232,25 +233,35 @@ export class OrderedWindow implements RowsListener {
 	}
 
 	/**
-	 * The splices that reach the window, clipped to it: walked until the first past its rows (the splices ascend, so
-	 * every later one is past them too); in each, the rows taken out before its length and the rows put in at or before
-	 * its end (a sorted run: its front).
+	 * The splices that reach the window, clipped to it: in each, the rows taken out before its length and the rows put in
+	 * at or before its end (a sorted run: its front), at its place in the window (a splice behind its rows puts its rows
+	 * in at its length: every row between went out). The new rows are sorted, so the walk stops at the first row past
+	 * the end that stays: an unchanged row behind the window's rows and every splice taken out before it, or a row put
+	 * in past the end once no splice can take a window row out any more. Each splice reaching it costs a comparison per
+	 * row it puts in, and one for the first past the end.
 	 */
 	#clipped(before: readonly JsonValue[], splices: readonly SourceSplice[]): WindowSplice[] {
 		const length = before.length;
 		const end = this.#end;
 		const reached: WindowSplice[] = [];
+		// How far the rows before are taken out without a gap from the window's rows on: a splice at or before it is
+		// not behind an unchanged row past the end.
+		let reach = length;
+		// Whether a row put in is past the end: no row put in after it reaches the window (the rows are sorted).
+		let past = false;
 		for (const { at, removed, inserted } of splices) {
-			if (at > length) break;
-			const taken = Math.min(at + removed, length) - at;
-			let put = inserted.length;
-			if (end !== undefined) {
+			if (at > reach || (past && at >= length)) break;
+			reach = Math.max(reach, at + removed);
+			const taken = Math.max(Math.min(at + removed, length) - at, 0);
+			let put: number = past ? 0 : inserted.length;
+			if (!past && end !== undefined) {
 				put = 0;
 				while (put < inserted.length && compareToEnd(this.#data, fields(inserted[put]), end) <= 0) put++;
+				past = put < inserted.length;
 			}
 			if (taken === 0 && put === 0) continue;
 			const rowsIn = put === inserted.length ? inserted : inserted.slice(0, put);
-			reached.push({ at, removed: { length: taken }, inserted: rowsIn, before });
+			reached.push({ at: Math.min(at, length), removed: { length: taken }, inserted: rowsIn, before });
 		}
 		return reached;
 	}
