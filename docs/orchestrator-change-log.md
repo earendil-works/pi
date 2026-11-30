@@ -113,6 +113,17 @@
 - 验证：`npm run check` 通过（EXIT=0）
 - 已知限制：输出被模型截断时仍会失败；第二次失败会报“after one retry”，需要重新发起或缩短需求
 
+## 2026-11-30 — fix(coding-agent): speed up orchestrate planning
+
+- 分支：`feat/orchestrator-state`
+- 问题：planner 启动慢：加载项目扩展/技能/AGENTS.md，继承高 thinking 级别，并鼓励多轮探索
+- 修改：
+  - planner 使用最小 `DefaultResourceLoader`：无扩展、无 skills、无提示模板、无主题、无 AGENTS.md
+  - planner 默认 `thinkingLevel: "low"`（worker 仍用当前会话的级别）
+  - 提示词限制探索轮数：仓库为空或很小时直接出计划
+  - planner 通过 `onProgress` 把工具调用显示在 footer，不再只是一直显示 planning
+- 测试：92 个通过；`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

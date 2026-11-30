@@ -8,6 +8,8 @@
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
+import { getAgentDir } from "../../config.ts";
+import { DefaultResourceLoader } from "../resource-loader.ts";
 import { createAgentSession } from "../sdk.ts";
 import { SessionManager } from "../session-manager.ts";
 import { parsePlanJson } from "./plan-file.ts";
@@ -20,6 +22,8 @@ export interface GeneratePlanOptions {
 	requirement: string;
 	model?: Model<any>;
 	thinkingLevel?: ThinkingLevel;
+	/** Receives short progress lines while the planner explores. */
+	onProgress?: (message: string) => void;
 }
 
 const PLANNER_TOOLS = ["read", "grep", "find", "ls"];
@@ -32,6 +36,7 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 		`Base commit: ${baseCommit}`,
 		"",
 		"Explore the repository with the read-only tools before deciding.",
+		"Do not read more than a few files; if the repository is empty or small, return the plan immediately.",
 		"Return only a JSON object, no markdown and no prose, with this shape:",
 		"{",
 		'  "id": "plan-<short-name>",',
@@ -69,12 +74,28 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 /** Generate and validate a plan for one requirement. */
 export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> {
 	const baseCommit = await resolveCommit(options.repoRoot, "HEAD");
+	// Planning needs no project extensions, skills, themes, or AGENTS.md; loading them
+	// adds startup time and prompt tokens without improving the plan.
+	const resourceLoader = new DefaultResourceLoader({
+		cwd: options.repoRoot,
+		agentDir: getAgentDir(),
+		noExtensions: true,
+		noSkills: true,
+		noPromptTemplates: true,
+		noThemes: true,
+		noContextFiles: true,
+	});
+	await resourceLoader.reload();
 	const { session } = await createAgentSession({
 		cwd: options.repoRoot,
 		tools: PLANNER_TOOLS,
 		sessionManager: SessionManager.inMemory(options.repoRoot),
+		resourceLoader,
 		model: options.model,
-		thinkingLevel: options.thinkingLevel,
+		thinkingLevel: options.thinkingLevel ?? "low",
+	});
+	const unsubscribe = session.subscribe((event) => {
+		if (event.type === "tool_execution_start") options.onProgress?.(`planning: ${event.toolName}`);
 	});
 	try {
 		await session.prompt(plannerPrompt(options.requirement, baseCommit));
@@ -96,6 +117,7 @@ export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> 
 			}
 		}
 	} finally {
+		unsubscribe();
 		session.dispose();
 	}
 }

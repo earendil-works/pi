@@ -83,7 +83,7 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 			repoRoot,
 			requirement,
 			model: ctx.model,
-			thinkingLevel: ctx.thinkingLevel,
+			onProgress: (message) => ctx.ui.setStatus("orchestrator", message),
 		});
 	} catch (error) {
 		ctx.ui.notify(`Planning failed: ${error instanceof Error ? error.message : String(error)}`, "error");
