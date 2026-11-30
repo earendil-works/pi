@@ -93,6 +93,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | schema builders (`obj`, `str`, `int`, `bool`, `arr`, `opt`, `oneOf`, `lit`, `union`, `nul`, `unknown`, `listOf`) | state, method and input types | [1](01-hello-thing.md) |
 | `defineThing(name, { version, state, methods, events, ticks, defaultGrants, makers, workspaces, stacking, input, one })`, `Kind.evolve(editor, data?)` | a kind; its next version | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [8](08-contributions.md), [15](15-under-the-hood.md) |
 | `defineThingFamily(name, { ..., familyMembers: familyMemberParts<...>() })`, `Family.familyMember(name, { version, makers, config, input })` | a family and its family members | [9](09-families-machines.md) |
+| `familyMembers(self, Family.familyMembers.<host>, [member.<host>(part), ...])` | contributes a facet's family members on its host (any number of families, one contribution per shared registry) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultGrants, showsPeople, showsThings, app })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
 | `defineFacet`, `local`, `queries`, `defineTable`, `method`, `event` | facets, the plugin's store object, tables, members | [1](01-hello-thing.md), [13b](13b-polls.md) (`event`) |
 | `defineMessages`, `Translations` | the plugin's texts, every language | [1](01-hello-thing.md) |
@@ -112,7 +113,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingServer(host, Kind, { implement, making, made, deleted, workspaceGone\*, exported?, imported? })` | a kind's object for one caller, and its hooks | [1](01-hello-thing.md), [4](04-making-things.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `implement({ thing, workspace, caller, granted, familyMember, config, writeConfig, self })` | state a tick gives as builders; `self.get` only here | [1](01-hello-thing.md), [9](09-families-machines.md) |
-| `Family.familyMembers.server`, `member.server(part)` | a family member's server part | [9](09-families-machines.md) |
+| `familyMembers(self, Family.familyMembers.server, [member.server(part)])` | a family member's server part | [9](09-families-machines.md) |
 | `makeThing(things, Kind, { familyMember?, workspace, name, input, by, seed?, fixed?, without? }, ctx)` | make as trusted code; seeds, fixed seeds | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
 | `Things` (`make`, `request`, `answerOf`\*) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
@@ -130,7 +131,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
-| `Family.familyMembers.page`, `member.page({ title, Icon, Make?, views? })`, `FamilyMemberViewProps` (`{ workspace, route }`) | family member page parts and views; an app view's `shows` names the app's registry | [9](09-families-machines.md), [12](12-an-app.md) |
+| `familyMembers(self, Family.familyMembers.page, [member.page({ title, Icon, Make?, views? })])`, `FamilyMemberViewProps` (`{ workspace, route }`) | family member page parts and views; an app view's `shows` names the app's registry | [9](09-families-machines.md), [12](12-an-app.md) |
 | `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { View, route })` | a view on every workspace; the view `/` shows (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
 | `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useViewHost` (`openTarget`), `ViewHostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
 | `useSheet`, `TopBarSlot`\*, `AppEntry`, `AppRegistry`, `composeAppEntries` | sheets in the history (Back closes them first); a top view's own controls in the top bar; an app's registry of the workspaces it shows, and the compose its app serves it with | [12](12-an-app.md), [13](13-super-admin.md) |
@@ -154,10 +155,10 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | part fields `namespace`, `tools`, `prompt`, `tasks`\*, `effect`\*, `again`; `againWhen(watchables, decides)` | tools, prompt sections, tasks, follow live state | [2](02-agents-use-it.md), [8](08-contributions.md) |
 | part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | part field `gates` | approval gates | [14](14-approvals-and-more.md) |
-| `HeldThing` (`thing`, `workspace`, `depth`, `familyMember`, `ref`, `granted`) | one held thing, nearest last | [2](02-agents-use-it.md) |
+| `HeldThing` (`thing`, `workspace`, `depth`, `familyMember`, `familyMemberPart`, `ref`, `granted`) | one held thing, nearest last; `familyMemberPart` its family member's worker part | [2](02-agents-use-it.md), [9](09-families-machines.md) |
 | `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode | [2](02-agents-use-it.md), [11](11-sessions.md) |
-| `Family.familyMembers.worker`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-families-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
+| `familyMembers(self, Family.familyMembers.worker, [...])`, `HarnessPlugins`\*, `PromptSection`, `HarnessEffects`\*, `defineSignal`\*, `createCodingTools` | family member worker parts, always-on extensions, prompt sections, effects, signals, the coding tools | [8](08-contributions.md), [9](09-families-machines.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`, `lazyStream` | Durable's local execution environment and its type, the conversation id; a stream that starts after an async step (`/v1/worker`) | [9](09-families-machines.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | an event member's `on(listener, ctx)` | listens to a kind's events on the worker until `ctx` is aborted | [13b](13b-polls.md) |
 
@@ -180,11 +181,13 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thing_request` | ask people for a thing; answers at once (step 5) | [10](10-logins-and-secrets.md) |
 | `people_manage`, `ticks_set` | Manage people, Manage ticks, for an agent holding them | [13](13-super-admin.md) |
 
-Registries a facet contributes to (one value per registry, an array for several entries): `thingServer`,
-`Family.familyMembers.server`, `Preferences`, `Http`, `MachineHosts`, `TerminalHosts`, the CLI and runner registries
-(server); `Translations` (server, page); `thingPage`, `personView`, `groupView`, `Family.familyMembers.page`,
-`workspaceView`, `homeView`, `pluginTitle`, `preferenceView`, `Components`, `toolCard` (page); `thingHarness`, `HarnessPlugins`,
-`Family.familyMembers.worker` (worker); an app's own `defineRegistry`.
+Registries a facet contributes to (one value per registry, an array for several entries): `Preferences`, `Http`,
+`MachineHosts`, `TerminalHosts`, the CLI and runner registries (server); `Translations` (server, page); `pluginTitle`,
+`Components` (page); `HarnessPlugins` (worker); an app's own `defineRegistry`. The helpers collect their calls into a
+facet's one contribution: `familyMembers(self, Family.familyMembers.<host>, [...])` into the shared
+`things.family-members.<host>` (every host), `thingPage`, `personView`, `groupView`, `workspaceView`, `homeView`,
+`preferenceView`, `toolCard` (page), `thingHarness` (worker). `thingServer(host, Kind, ...)` contributes each kind from an
+object of its own; a second plugin serving the same kind fails to load.
 
 ## Fine print: bounds and exact rules
 

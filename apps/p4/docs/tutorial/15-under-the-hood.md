@@ -106,7 +106,7 @@ or none.
 
 | Table (target) | One row is |
 |---|---|
-| `things.things` (new columns) | a thing's `familyMember`, `version` and `config` |
+| `things.things` (new columns) | a thing's `familyMember`, `version`, `config` and `linkCount` (how many workspaces link it, kept in the commit that links or unlinks it) |
 | `things.pending-makes` | a make from `making` until its `made` has run: new id, parent, kind, family member and version, resolved input, source, phase (`making`, then `committed`), retry state; a restart finds a committed make whose `made` didn't finish and runs `made` again |
 | `things.seeds` | a seed key per workspace and kind, and its thing, or `removed` once people removed it, so a retried `made` doesn't bring it back |
 | `things.requests` | a request, its derived reply address and its `RequestOutcome` (chapter 10) |

@@ -99,7 +99,10 @@ describe("a kind's registration", () => {
 				{ name: "test-diary", facet: diaryFacet },
 				{ name: "test-other", facet: diaryFacet },
 			]),
-			(error: Error) => String(error.cause).includes("served twice"),
+			(error: Error) =>
+				String(error.cause).includes(
+					`plugin "test-other": ${Diary.name}.kind is served twice (plugin "test-diary")`,
+				),
 		);
 	});
 });

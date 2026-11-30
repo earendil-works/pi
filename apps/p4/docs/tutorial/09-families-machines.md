@@ -111,7 +111,7 @@ flowchart TB
   end
   ADD -- "draws Make" --> SPG
   SPG -- "make(MachineKind, { familyMember, input })" --> FAM
-  HP == "familyMembers.worker.value.get(name)" ==> TDW
+  HP == "held.familyMemberPart" ==> TDW
   FAM -. "held list: machines with Work" .-> HP
   FAM == "familyMember.connect(thing, ctx)" ==> SSS
   FAM -- "connect" --> TDS
@@ -584,7 +584,7 @@ Reinstalling the plugin brings it back as it was.
 | `defineThingFamily(name, {...})` | declares a family: a kind whose family members come from plugins ([reference](16-reference.md)) |
 | `familyMemberParts<{ server; worker; page }>()` | a typed view per host over the shared registries, typed by that host's part |
 | `Family.familyMember(name, { version, makers, config, input })` | a family member's shared declaration, with `server()`, `worker()`, `page()` helpers |
-| `Family.familyMembers.server` / `.worker` / `.page` | the per-host registries; a facet contributes one array; `.value.get(name)` finds a family member |
+| `familyMembers(self, Family.familyMembers.server / .worker / .page, [...])` | contributes a facet's family members: the views are typed views over the shared registries `things.family-members.<host>`; server code reads a family's members through `familyMembersOf`, a worker part reaches its own member as `HeldThing.familyMemberPart` |
 | `implement`'s `familyMember`, `config`, `writeConfig` | a thing's family member part (`undefined` when uninstalled), its stored config, the checked write |
 | `one: { familyMember, name, input }`, `OneThing { kind }` | the family's single thing (This device), made in Pi; found from server code |
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine family) |

@@ -377,9 +377,9 @@ await secrets.replace({ token, owner: thing, value: refreshed }, ctx);   // an O
 - **The part that writes cleans up:** `making` writes the login's store row, so the same part's `deleted` removes it,
   both when the commit is refused after `making` (Anna lost Make meanwhile) and when the last link goes. The family
   has no `making`, so it has no `deleted` either.
-- **Every family member registers here:** `LoginKind.familyMembers.server` gets one server part per provider, its
-  `models` (full definitions from the plugin's `catalogOf`, from which the catalog loop derives the pickers'
-  `ModelInfo`), its `making` and its `deleted`. The server's registry is what "installed" means (chapter 9), so a
+- **Every family member registers here:** `familyMembers(self, LoginKind.familyMembers.server, [...])` brings one server
+  part per provider, its `models` (full definitions from the plugin's `catalogOf`, from which the catalog loop derives
+  the pickers' `ModelInfo`), its `making` and its `deleted`. The server's registry is what "installed" means (chapter 9), so a
   provider missing here is in no `makes`. These are the complete files of a tutorial plugin with four providers on
   purpose; the real providers plugin registers every pi-ai built-in provider the same way. The facet also serves the
   plugin's private store and sign-in objects.
