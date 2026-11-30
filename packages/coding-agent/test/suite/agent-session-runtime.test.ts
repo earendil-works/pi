@@ -233,6 +233,23 @@ describe("AgentSessionRuntime characterization", () => {
 		expect(parse(runtime.session.sessionFile!).dir).toBe(sessionDir);
 	});
 
+	it("clones a session continued in another cwd into that cwd", async () => {
+		const cwd = join(tmpdir(), `pi-runtime-suite-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		const sessionDir = join(cwd, "custom-sessions");
+		const { runtime } = await createRuntimeForTest(() => {}, { cwd, sessionDir });
+		const removedCwd = join(cwd, "removed");
+		mkdirSync(removedCwd);
+		const original = SessionManager.create(removedCwd, sessionDir);
+		original.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
+		rmSync(removedCwd, { recursive: true });
+
+		await runtime.switchSession(original.getSessionFile()!, { cwdOverride: cwd });
+		await runtime.fork(runtime.session.sessionManager.getLeafId()!, { position: "at" });
+
+		expect(runtime.cwd).toBe(realpathSync(cwd));
+		expect(runtime.session.sessionManager.getHeader()?.cwd).toBe(realpathSync(cwd));
+	});
+
 	// #11060
 	it("leaves no copy behind when an import fails on a missing session cwd", async () => {
 		const { runtime, tempDir } = await createRuntimeForTest(() => {});

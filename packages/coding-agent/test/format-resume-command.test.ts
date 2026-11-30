@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { APP_NAME, CONFIG_DIR_NAME, ENV_AGENT_DIR } from "../src/config.ts";
 import type { SessionManager } from "../src/core/session-manager.ts";
@@ -47,6 +47,7 @@ function createSessionManager(options: {
 	persisted?: boolean;
 	sessionFile?: string;
 	sessionId?: string;
+	sessionDir?: string;
 	customSessionDir?: string;
 	cwd?: string;
 }): SessionManager {
@@ -54,6 +55,8 @@ function createSessionManager(options: {
 		isPersisted: () => options.persisted ?? true,
 		getSessionFile: () => options.sessionFile,
 		getSessionId: () => options.sessionId ?? "0197f6e4-4cf9-7f44-a2d8-f8f7f49ee9d3",
+		// By default the session file is in the session directory, as for sessions pi created.
+		getSessionDir: () => options.sessionDir ?? (options.sessionFile && dirname(options.sessionFile)),
 		getCustomSessionDir: () => options.customSessionDir,
 		getCwd: () => options.cwd ?? process.cwd(),
 	} as unknown as SessionManager;
@@ -132,6 +135,14 @@ describe("formatResumeCommand", () => {
 		const sessionManager = createSessionManager({ sessionFile, sessionId: "test-session" });
 
 		expect(formatResumeCommand(sessionManager)).toBe(`${APP_NAME} --session test-session`);
+	});
+
+	it("resumes a session file outside the session directory by its path", () => {
+		setStdoutIsTTY(true);
+		const sessionFile = createTempFile();
+		const sessionManager = createSessionManager({ sessionFile, sessionDir: "/tmp/pi-sessions/--project--" });
+
+		expect(formatResumeCommand(sessionManager)).toBe(`${APP_NAME} --session ${sessionFile}`);
 	});
 
 	it("returns undefined when stdout is not a TTY", () => {
