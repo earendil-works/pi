@@ -47,9 +47,10 @@ sealed class WebViewBridge(CoreWebView2 core)
 	{
 		while (areas is not null && Origin is not null)
 		{
-			var last = Install();
-			await last;
-			if (last == installing && UpToDate) return;
+			if (installing.IsCompleted && UpToDate) return;
+			// Waits for the replacement under way rather than queueing one: two waiters queueing after each other's would
+			// never see the queue end (Astra, review of the state machine).
+			await (installing.IsCompleted ? Install() : installing);
 		}
 	}
 

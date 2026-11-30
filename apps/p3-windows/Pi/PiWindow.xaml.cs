@@ -10,7 +10,8 @@
 //
 // Nothing flashes: the window's own surface, XAML's background, the cover and WebView2's own background are the page's
 // background colour, the window is cloaked until XAML drew its first frame (FirstFrame.cs), and the cover stays over the
-// page until the page said it is ready (a frame of it on screen), again for each new document.
+// page until the page said it is ready (a frame of it on screen), again for each new document. Under the cover the
+// window says what it waits for: the state of the window's state machine (WindowState in Pi.Core) as a debug string.
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Input;
@@ -108,7 +109,7 @@ public sealed partial class PiWindow : Window
 	async Task StartPageAsync()
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
-		var events = new PageEvents(ShowPage, OnControls, gone => DispatcherQueue.TryEnqueue(() => ReplacePage(gone)));
+		var events = new PageEvents(Show, OnControls, gone => DispatcherQueue.TryEnqueue(() => ReplacePage(gone)));
 		var started = new PageHost(Background(), events);
 		page = started;
 		Root.Children.Insert(0, started.View);
@@ -123,7 +124,7 @@ public sealed partial class PiWindow : Window
 		gone.Close();
 		Root.Children.Remove(gone.View);
 		OnControls([]);
-		ShowPage(false);
+		Show(new WindowState.SigningIn());
 		environment = CreateEnvironment();
 		Run.Unawaited(StartPageAsync());
 	}
@@ -168,10 +169,20 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// Covers the page, or uncovers it once it said it is ready: the page says so only once a frame of it is on screen
-	/// (after its first contentful paint, which Chromium reports when the frame was presented, and one more frame).
+	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after its
+	/// first contentful paint, which Chromium reports when the frame was presented, and one more frame); else the cover,
+	/// with the state's debug string and, while it loads, a progress ring.
 	/// </summary>
-	void ShowPage(bool shown) => Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+	void Show(WindowState state)
+	{
+		bool shown = state is WindowState.Shown;
+		Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+		// A ring that is not active draws nothing, also while the page is shown.
+		Progress.IsActive = !shown && state.Loads;
+		if (shown) return;
+		StateText.Text = state.Describe();
+		Progress.Visibility = state.Loads ? Visibility.Visible : Visibility.Collapsed;
+	}
 
 	/// <summary>The page's colour behind everything (the window, the cover, WebView2's own background) and caption glyphs
 	/// that show on it.</summary>

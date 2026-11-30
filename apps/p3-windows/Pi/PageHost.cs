@@ -1,14 +1,16 @@
 // One web view showing the Pi's page, and everything that lives and dies with it: the host bridge into it, the channel
-// to the Pi, the sign-in, the cover's state (PageCover in Pi.Core) and its navigation, message and process events. The
+// to the Pi, the sign-in, what the window shows (WindowState in Pi.Core) and its navigation, message and process events. The
 // window (PiWindow.xaml.cs) measures, draws the cover and marks the caption; it makes a new PageHost when WebView2's
 // browser process ended. A host that is closed (the window closed, or its browser process ended) changes nothing more:
 // its late events are dropped and its unfinished work ends quietly.
 //
 // It signs in: it asks the channel for the Pi's address and an owner link (again every second while no Pi answers: the
 // app never starts one) and loads the link once the window's safe areas are in place for the first document, so the
-// page's first layout has them. It shows a document once its bridge said `hello` in the app's version and that it is
-// `ready` (a frame of it is on screen), and takes its controls only after that hello. When the page's process ends or
-// the Pi goes away it signs in again with a fresh owner link (the one before is used up). One sign-in at a time.
+// page's first layout has them. Every event goes through the window's state machine, which says what the window shows
+// and what to do next (load the owner link, forget the page's controls): it shows a document once its bridge said
+// `hello` in the app's version and that it is `ready` (a frame of it is on screen), and takes its controls only after
+// that hello. When the page's process ends or the Pi goes away it signs in again with a fresh owner link (the one before
+// is used up). One sign-in at a time.
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
@@ -18,27 +20,29 @@ using Rect = Pi.Core.Rect;
 
 namespace Pi;
 
-/// <summary>What the window hears from its page: whether it is shown, the page's controls, the web view gone.</summary>
-/// <param name="Shown">The page is shown (<c>true</c>) or covered.</param>
+/// <summary>What the window hears from its page: what it shows, the page's controls, the web view gone.</summary>
+/// <param name="State">What the window shows now (the cover in every state but shown).</param>
 /// <param name="Controls">The page's controls in the titlebar area (none while no greeted document reported any).</param>
 /// <param name="Gone">WebView2's browser process ended: this web view is closed and shows nothing more.</param>
-sealed record PageEvents(Action<bool> Shown, Action<IReadOnlyList<Rect>> Controls, Action<PageHost> Gone);
+sealed record PageEvents(Action<WindowState> State, Action<IReadOnlyList<Rect>> Controls, Action<PageHost> Gone);
 
 /// <summary>One web view showing the Pi's page.</summary>
 sealed class PageHost
 {
 	readonly PageEvents events;
 	readonly CancellationTokenSource closed = new();
-	readonly PageCover cover = new();
+	readonly NavigationIds navigations = new();
+	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
+	WindowState state = new WindowState.SigningIn();
 	/// <summary>The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.</summary>
 	readonly StandInChannel channel = new();
 	CoreWebView2? core;
 	WebViewBridge? bridge;
 	SafeAreas? areas;
-	/// <summary>The owner link to load once the safe areas are in place; none once loaded.</summary>
-	Uri? pending;
 	/// <summary>The sign-in under way, or the last one.</summary>
 	Task signingIn = Task.CompletedTask;
+	/// <summary>How many sign-ins started: a load of an earlier one's owner link is dropped.</summary>
+	int signIns;
 
 	/// <summary>The web view, in the page's background colour until the page draws.</summary>
 	public WebView2 View { get; }
@@ -93,9 +97,30 @@ sealed class PageHost
 	public void Update(SafeAreas areas)
 	{
 		if (closed.IsCancellationRequested) return;
+		bool first = this.areas is null;
 		this.areas = areas;
 		bridge?.Update(areas);
-		Run.Unawaited(LoadIfReadyAsync());
+		if (first) Handle(new WindowEvent.Measured());
+	}
+
+	/// <summary>Takes <paramref name="event"/> through the window's state machine, tells the window, and does the effects.</summary>
+	void Handle(WindowEvent @event)
+	{
+		var (next, effects) = WindowStates.Next(state, @event);
+		state = next;
+		events.State(state);
+		foreach (var effect in effects)
+		{
+			switch (effect)
+			{
+				case WindowEffect.Load load:
+					Run.Unawaited(LoadAsync(load.Link));
+					break;
+				case WindowEffect.ClearControls:
+					events.Controls([]);
+					break;
+			}
+		}
 	}
 
 	/// <summary>Ends this web view: nothing it still does or hears changes the window from now on.</summary>
@@ -115,11 +140,10 @@ sealed class PageHost
 
 	async Task SignInAsync()
 	{
-		cover.Lost();
+		signIns++;
+		navigations.Forget();
 		bridge!.Origin = null;
-		pending = null;
-		events.Shown(false);
-		events.Controls([]);
+		Handle(new WindowEvent.SignInStarted());
 		PiConnection found;
 		while (true)
 		{
@@ -135,6 +159,7 @@ sealed class PageHost
 			catch (Exception)
 			{
 				// No Pi answers yet (a trust boundary: whatever the channel met); ask again.
+				Handle(new WindowEvent.NoPi());
 				try
 				{
 					await Task.Delay(TimeSpan.FromSeconds(1), closed.Token);
@@ -145,23 +170,24 @@ sealed class PageHost
 				}
 			}
 		}
-		cover.SignedIn(found.Origin);
 		bridge.Origin = found.Origin;
-		pending = found.OwnerLink;
-		await LoadIfReadyAsync();
+		// What the web view did while the channel answered (an `about:` page) is no navigation of this sign-in.
+		navigations.Forget();
+		Handle(new WindowEvent.SignedIn(found.Origin, found.OwnerLink, areas is not null));
 	}
 
-	/// <summary>Loads the owner link once the link is there and the first document's safe areas are in place.</summary>
-	async Task LoadIfReadyAsync()
+	/// <summary>Loads the owner link <paramref name="link"/> once the first document's safe areas are in place.</summary>
+	async Task LoadAsync(Uri link)
 	{
-		if (pending is not { } link || areas is null || bridge is null || core is null) return;
-		pending = null;
+		int signIn = signIns;
 		try
 		{
-			await bridge.InstalledAsync();
+			await bridge!.InstalledAsync();
 		}
 		catch (Exception)
 		{
+			// A newer sign-in loads its own link.
+			if (signIn != signIns) return;
 			// WebView2 fails a script's install when its browser process ended, and may say so before ProcessFailed
 			// retires this host: wait a moment for that. A failure with the web view alive ends the app (Run.Unawaited).
 			try
@@ -174,16 +200,18 @@ sealed class PageHost
 			}
 			throw;
 		}
-		if (!closed.IsCancellationRequested) core.Navigate(link.ToString());
+		// A sign-in started meanwhile (the page's process ended under the install) loads its own link.
+		if (!closed.IsCancellationRequested && signIn == signIns) core!.Navigate(link.ToString());
 	}
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
-		var decision = PageNavigation.Decide(args.Uri, cover.Origin);
+		var decision = PageNavigation.Decide(args.Uri, state.TrustedOrigin);
 		if (decision == Navigation.Allow)
 		{
-			cover.Starting(args.NavigationId);
+			navigations.Started(args.NavigationId);
+			Handle(new WindowEvent.NavigationStarted());
 			return;
 		}
 		args.Cancel = true;
@@ -205,21 +233,20 @@ sealed class PageHost
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
-		cover.Committed(args.NavigationId);
-		events.Shown(cover.PageShown);
-		// The new document's controls are unknown until it said hello and reported them.
-		events.Controls([]);
+		Handle(new WindowEvent.Committed(navigations.IsLatest(args.NavigationId)));
 		bridge!.Resend();
 	}
 
 	void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
-		bool latest = cover.Ended(args.NavigationId);
-		events.Shown(cover.PageShown);
+		bool latest = navigations.IsLatest(args.NavigationId);
+		// Also after a commit, which already ended the wait (then nothing changes), and for a navigation within the
+		// document, which commits nothing.
+		Handle(new WindowEvent.NavigationEnded(!latest));
 		// Only when no greeted document stayed: a navigation that ends in a download leaves the page there, while a Pi
 		// that went away left WebView2's error page, whose commit forgot the hello.
-		if (latest && !args.IsSuccess && Unreachable(args.WebErrorStatus) && !cover.Greeted) SignIn();
+		if (latest && !args.IsSuccess && Unreachable(args.WebErrorStatus) && !state.TakesControls) SignIn();
 	}
 
 	/// <summary>Whether a failed load means the Pi is gone (not a load the page or the app cancelled, not an HTTP error).</summary>
@@ -234,19 +261,16 @@ sealed class PageHost
 	/// </summary>
 	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
 	{
-		if (closed.IsCancellationRequested || !PiOrigin.Contains(args.Source, cover.Origin)) return;
+		if (closed.IsCancellationRequested || !PiOrigin.Contains(args.Source, state.TrustedOrigin)) return;
 		switch (PageMessage.Parse(args.WebMessageAsJson))
 		{
 			case PageMessage.Hello hello:
-				cover.Hello(hello.Version);
-				events.Shown(cover.PageShown);
-				if (!cover.Greeted) events.Controls([]);
+				Handle(new WindowEvent.Hello(hello.Version));
 				break;
 			case PageMessage.Ready:
-				cover.Ready();
-				events.Shown(cover.PageShown);
+				Handle(new WindowEvent.Ready());
 				break;
-			case PageMessage.Controls reported when cover.Greeted:
+			case PageMessage.Controls reported when state.TakesControls:
 				events.Controls(reported.Rects);
 				break;
 		}

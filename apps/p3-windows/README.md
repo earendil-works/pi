@@ -90,12 +90,12 @@ far.
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
   bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), the window's caption
-  (`CaptionRegions.cs`), when the page is shown (`PageCover.cs`), where a link goes (`PageNavigation.cs`), the channel to
+  (`CaptionRegions.cs`), what the window shows, as one state machine (`WindowState.cs`, with `NavigationIds.cs`), where a link goes (`PageNavigation.cs`), the channel to
   the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`) and the page's
   background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring (in the page's CSS pixels: DIPs over
   the text scale), the caption regions, the theme, full screen. `PageHost.cs` is one web view and what lives with it:
-  the channel and the sign-in, the cover's state, the navigation, message and process events. `WebViewBridge.cs` makes
+  the channel and the sign-in, what the window shows (its state, shown under the cover as a debug string), the navigation, message and process events. `WebViewBridge.cs` makes
   the host bridge's calls into WebView2, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame,
   `FullScreenKey.cs` is F11, `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits,
   `PiDataDirectory.cs` a Pi's data directory by its real path (its profile's key until the Pi's id is readable),
