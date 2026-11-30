@@ -138,18 +138,19 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     just before is removed or added all the same), with the sweep's rules (D207): each discovery call takes a
     descriptor of the watcher's limiter under the caller's context and the close (none starts after it, and the caller
     stops waiting at once); a call that finds no descriptor is no answer: its root keeps its last complete listing whole
-    (reported once, `compare_failed`), and without one yet the discovery fails (the next use tries again); first uses
-    at once share one first discovery. It builds every facet of `names`, of plugins discovered since, and of plugins
-    that build otherwise now (`samePlugin`: their files moved, or another root wins them with the same files: its
-    import rules and requiredness): `{ facets, plugins, removed }`, plain data (`plugins`: the built plugins
-    as discovered, by name; a clone reloads the same). After a discovery, the plugins whose last build copied a file of
-    a plugin directory no longer discovered are marked dirty and built too (`PluginWatcher.markReaders`). A plugin whose
-    build fails keeps its loaded facet and stays dirty until an apply ships a successful build (its first build too);
-    `apply` never ships a facet of its build that a newer build replaced meanwhile (the newer one stays current, the
-    plugin dirty, with a retry mark if it had none), and builds and their records are retired per facet when discovery
-    no longer has it. Only the latest build started of a facet publishes what it used (its cache entry, the watcher's
-    record): a late, older one, or one of a plugin discovery forgot meanwhile, only returns its result; one made against
-    a discovery that changed meanwhile is checked against the new one for the plugin directories that went.
+    (reported once, `compare_failed`; `set` stays until a discovery reads every root), and without one yet the discovery
+    fails (the next use tries again); first uses at once share one first discovery. It builds every facet of `names`, of
+    plugins discovered since, and of plugins that build otherwise now (`samePlugin`: their files moved, or another root
+    wins them with the same files: its import rules and requiredness): `{ facets, plugins, removed }`, plain data
+    (`plugins`: the built plugins as discovered, by name; a clone reloads the same). After a discovery, the plugins
+    whose last build copied a file of a plugin directory no longer discovered are marked dirty and built too
+    (`PluginWatcher.markReaders`). A plugin whose build fails keeps its loaded facet and stays dirty until an apply
+    ships a successful build (its first build too); `apply` never ships a facet of its build that a newer build replaced
+    meanwhile (the newer one stays current, the plugin dirty, with a retry mark if it had none), and builds and their
+    records are retired per facet when discovery no longer has it. Only the latest build started of a facet publishes
+    what it used (its cache entry, the watcher's record): a late, older one, or one of a plugin discovery forgot
+    meanwhile, only returns its result; one made against a discovery that changed meanwhile is checked against the new
+    one for the plugin directories that went.
   - `reload(host, built, ctx)`: applies `built` to the current set of the host's kind (its removed plugins and those
     rebuilt without a facet of the kind leave it, its facets replace theirs; applied and read in one step, so two
     reloads started together each pass their own) and reloads the host with that complete set.

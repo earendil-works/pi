@@ -3026,7 +3026,8 @@ Order: the server, then every running worker by the same rules, then the clients
   limiter under the build's context and the component's close (no call starts after the close, and a caller waiting for
   the discovery stops at once); a call that finds no descriptor is no answer, never a missing entry or an invalid
   manifest: the root it was listing keeps its last complete listing whole (its path goes into the `compare_failed`
-  report), and a discovery of a root with no complete listing yet fails (the next use tries again); a facet file gone
+  report) and the plugin-set mark (`set`) stays until a discovery reads every root (the change it stands for may be in
+  that root), and a discovery of a root with no complete listing yet fails (the next use tries again); a facet file gone
   since a kept listing fails its build, the plugin keeping its loaded facet. First uses at once share one first
   discovery. It costs about 2 ms per build for p3's plugin root (19 plugins), 4
   ms for p2's built-in root (48), 8 ms for a root of 100 plugins (`benchmarks.md`). An apply (`Plugins.apply`) first

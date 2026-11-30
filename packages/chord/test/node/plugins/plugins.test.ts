@@ -1380,6 +1380,31 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 		});
 	});
 
+	it("keeps the set mark when a root's listing found no descriptor, until a discovery reads every root (Astra, round 10)", async () => {
+		const dir = await realpath(await tempRoot());
+		const [shipped, user] = [join(dir, "shipped"), join(dir, "user")];
+		await writePlugin(shipped, "core", "core", { "web.ts": "export default 0;" });
+		mkdirSync(user);
+		const { plugins, reported, names } = over([{ path: shipped, required: true, installed: true }, user]);
+		try {
+			expect(await names()).toEqual(["core"]);
+			writeFileSync(join(user, "draft.web.ts"), "export default 1;");
+			await vi.waitFor(() => expect(plugins.state.value.set).toBe(true));
+			io.unavailable.add(`readdir ${user}`);
+			await plugins.apply([noPages], context);
+			expect(unread(reported)).toContainEqual([user]);
+			expect(await names()).toEqual(["core"]);
+			expect(plugins.state.value.set).toBe(true);
+			io.unavailable.clear();
+			await plugins.apply([noPages], context);
+			expect(await names()).toEqual(["core", "draft"]);
+			expect(plugins.state.value.set).toBe(false);
+		} finally {
+			io.unavailable.clear();
+			plugins.close();
+		}
+	});
+
 	it("takes no call that found no descriptor for a missing entry: a stat, a real path (D207)", async () => {
 		await deaf(async () => {
 			const root = await realpath(await tempRoot());

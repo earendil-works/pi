@@ -217,9 +217,11 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * The plugins discovery found: marks are for them (the install of a removed one, or of one that is a single file now,
-	 * clears); the changes it had seen clear.
+	 * clears); the changes of the plugin set it had seen (`seen`) clear. A discovery that kept a root's last listing (a
+	 * call found no descriptor, D207) verified no change of the set: given `undefined`, the set mark stays until a
+	 * discovery reads every root.
 	 */
-	know(discovery: Discovery, seen: DiscoverySnapshot): void {
+	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing: no marks, nothing held.
 		if (this.#closed) return;
 		// A plugin that builds otherwise now (its files moved, another root wins it: `samePlugin`) is dirty; a directory
@@ -240,7 +242,7 @@ export class PluginWatcher extends Source {
 		for (const key of this.#used.keys()) if (!facets.has(key)) this.#forget(key);
 		this.#discovery = discovery;
 		this.#plugins = plugins;
-		if (this.#set === seen.set) this.#set = 0;
+		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
 		// A removed plugin has nothing to install (its directory went, its package.json with it).
 		for (const name of this.#install) if (!plugins.has(name)) this.#install.delete(name);
 		// A plugin directory linked from outside the roots: a tree of its own (a symlink is not followed).

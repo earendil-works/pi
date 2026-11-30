@@ -489,8 +489,8 @@ class PluginsComponent implements Plugins {
 	/**
 	 * Discovers the plugins again, every root listed but an installed one (listed once, D191, D210), each call through the
 	 * watcher's limiter; the changes of the plugin set seen until now clear. A root whose listing found no descriptor
-	 * keeps its last complete listing, and its path is reported once (`compare_failed`); one with none yet fails the
-	 * discovery (the next use tries again, D207). The component's close ends it: no call starts after it, the caller's
+	 * keeps its last complete listing, and its path is reported once (`compare_failed`), and the set mark stays (what it
+	 * stands for may be in that root); one with none yet fails the discovery (the next use tries again, D207). The component's close ends it: no call starts after it, the caller's
 	 * wait ends, nothing is published.
 	 */
 	async #discover(context: Context): Promise<void> {
@@ -513,7 +513,8 @@ class PluginsComponent implements Plugins {
 				this.#latest.delete(key);
 			}
 		}
-		this.#watcher.know(this.#discovery, seen);
+		// A root without an answer may hold the change the set mark stands for: it stays (D207).
+		this.#watcher.know(this.#discovery, unread.length === 0 ? seen : undefined);
 		if (unread.length > 0) this.#options.onError({ kind: "compare_failed", paths: unread, error });
 	}
 

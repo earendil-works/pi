@@ -4254,9 +4254,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   a directory plugin replaced by a single-file one kept an install mark nothing could clear; and "installed" was decided
   twice, from the path as given (discovery) and from the real path (the watcher). Taken: (1) a call that finds no
   descriptor (EMFILE, ENFILE on a listing, stat, real path or read) is no answer: the root it was listing keeps its last
-  complete listing whole and its path is reported once (`compare_failed`); without one yet the discovery fails and the
-  next use tries again; an installed root's listing is kept only when complete; a facet file gone since a kept listing
-  fails its build. Rejected: keeping per package (a root's listing is discovery's unit). (2) `samePlugin` (root,
+  complete listing whole and its path is reported once (`compare_failed`), and the `set` mark stays until a discovery
+  reads every root (review round 10: the change it stands for may be in that root); without one yet the discovery fails
+  and the next use tries again; an installed root's listing is kept only when complete; a facet file gone since a kept
+  listing fails its build. Rejected: keeping per package (a root's listing is discovery's unit). (2) `samePlugin` (root,
   requiredness, directory, layout, facet files) replaces `sameFiles` in the build's criterion and the watcher's marks: a
   plugin another root wins is built again with its new record; what its facets hold follows its root. Rejected:
   re-registering without a build (the import rules depend on the root). (3) Install marks only between two directory
