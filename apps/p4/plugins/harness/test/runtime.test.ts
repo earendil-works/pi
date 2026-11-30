@@ -9,6 +9,7 @@ import { afterEach, describe, it, mock } from "node:test";
 import { deflateSync } from "node:zlib";
 import {
 	BACKGROUND_CONTEXT as context,
+	contribute,
 	defineFacet,
 	defineThing,
 	local,
@@ -20,9 +21,11 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	againWhen,
+	chord,
 	defineExtension,
 	defineTask,
 	defineTool,
+	type Extension,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
@@ -105,6 +108,23 @@ describe("the always-installed extensions", () => {
 		assert.ok(names.includes("test.dispatcher"));
 		assert.ok(names.indexOf("fit-images") < names.indexOf("test.dispatcher"));
 		assert.equal(await scheduling(world), "paused");
+	});
+
+	it("follow their contributions: one added later appends, one gone is uninstalled", async () => {
+		let given: Writable<readonly Extension[]> | undefined;
+		const plugin = defineFacet((host) =>
+			contribute(host, "test.dispatchers", (object) => {
+				given = object.writable<readonly Extension[]>([defineExtension({ name: "test.first" })]);
+				object.contribute(HarnessPlugins, given);
+			}),
+		);
+		world = await harnessWorld(context, { session: false, facets: [{ name: "test.plugin", facet: plugin }] });
+		const harness = await world.harness(context);
+		given!.set([defineExtension({ name: "test.first" }), defineExtension({ name: "test.later" })]);
+		await waitFor(async () => (await extensions(harness)).some(({ name }) => name === "test.later"));
+		assert.deepEqual((await extensions(harness)).map(({ name }) => name).slice(-2), ["test.first", "test.later"]);
+		given!.set([]);
+		await waitFor(async () => !(await extensions(harness)).some(({ name }) => name.startsWith("test.")));
 	});
 });
 
@@ -315,6 +335,36 @@ describe("reloads while in use", () => {
 	});
 });
 
+describe("a tool's Chord calls", () => {
+	it("run as the session's worker: every phase context carries the worker's host", async () => {
+		const Who = defineThing("test.who", { version: 1, ticks: {}, input: obj({}) });
+		const who = defineTool({
+			name: "who_am_i",
+			description: "Answers who the tool acts as.",
+			parameters: obj({}),
+			execute: async (_args, _api, ctx) => ({
+				output: [{ type: "text", text: await chord(async (scope) => JSON.stringify(scope.principal), ctx) }],
+			}),
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [LoginKind.name]: [LOGIN], [Who.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.who", Who, () => ({ tools: [who] }))],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage([fauxToolCall("who_am_i", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("ok")]),
+		]);
+		const id = await harness.submit(undefined, { text: "who", requestId: "r-who" }, context);
+		assert.equal(await settled(harness, id), "done");
+		assert.deepEqual(
+			(await transcript(harness)).results.map((text) => JSON.parse(text)),
+			[{ kind: "worker", session: "s1" }],
+		);
+	});
+});
+
 /** A task that sleeps 300 ms, then ends: stored across a restart, it can run only where its extension is installed. */
 const Napper = defineTask<null, { phase: "nap" } | { phase: "end" }, null>({
 	name: "test.napper",
@@ -370,6 +420,34 @@ describe("a worker restart", () => {
 				const task = await resumed.durable.commit((tx) => tx.task(napper), context);
 				return task?.state.status === "terminal";
 			});
+		} finally {
+			await first.close(context);
+		}
+	});
+});
+
+describe("deadlines at a restart", () => {
+	it("resume nothing before work resumes: a due sleep waits for the holding", async () => {
+		const first = await harnessWorld(context, { session: false, facets: [napping] });
+		world = first;
+		const harness = await first.harness(context);
+		const napper = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Napper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await until(harness.deadline, (value) => value !== undefined, context);
+		await first.stop(context);
+		world = await harnessWorld(context, { facets: [napping], at: first.path });
+		try {
+			const resumed = await world.harness(context);
+			const status = async () => (await resumed.durable.commit((tx) => tx.task(napper), context))?.state.status;
+			// Past the nap's deadline, with no holding yet: the sleep stays.
+			await settledFor(500);
+			assert.equal(await status(), "sleeping");
+			world.hold(holdingOf({}));
+			world.settle(SETTINGS);
+			await waitFor(async () => (await status()) === "terminal");
 		} finally {
 			await first.close(context);
 		}
