@@ -4,8 +4,9 @@
 // their session gives them, 30 persons 15 each, every hold over an in-memory link from a client host of its own, as a
 // worker's and a page's do. Sides, each in a process of its own, alternated over 3 rounds:
 // - `p4`: p4's things layer (`admitThing` over `Gives` and the index);
-// - `p4-baseline`: the same holds of a bare kind admitted by a derive over one shared local per thing (Chord's own cost
-//   of an admitted hold, no access model): what "over Chord's own" is measured against;
+// - `p4-baseline`: the same holds of a bare kind (the board's members and ticks under another name) admitted by a derive
+//   over one shared local per thing (Chord's own cost of an admitted hold, no access model): what "over Chord's own" is
+//   measured against;
 // - `p3`: main's things plugin (`things-p3-side.ts`), driven, not edited.
 // Heap and times run with no-op telemetry (D117: the in-memory recorder keeps a record per add, a false leak); counted
 // work (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
@@ -31,6 +32,8 @@ import {
 	type Host,
 	local,
 	memoryLinkPair,
+	method,
+	obj,
 	openStore,
 	type P4Principal,
 	type ParamsOf,
@@ -49,6 +52,9 @@ import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
 import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
 import { median } from "./measure.ts";
 import { p3Side } from "./things-p3-side.ts";
+
+/** A tick's label in the bench. */
+const LABEL = { namespace: "bench", key: "tick", params: [] };
 
 /** What the bench drives on a side: its host, its board, and its store's writes. */
 export type BenchSide = {
@@ -122,24 +128,55 @@ function drive(): void {
 	}
 }
 
-/** The baseline's bare kind: the board's members and ticks, admitted by a derive over a shared local per thing. */
+/** The baseline's bare kind: the board's members and ticks under another name (the same reference to hold). */
 const Bare = defineThing("bench.bare", {
 	version: 1,
-	state: { title: str() },
-	ticks: { read: { label: { namespace: "bench", key: "read", params: [] }, gives: ["title"] } },
+	state: { title: str(), notes: obj({ text: str() }) },
+	methods: {
+		doRead: method(undefined, str()),
+		doWrite: method(),
+		doDraw: method(),
+		doModerate: method(),
+		doBash: method(),
+		doLook: method(),
+	},
+	ticks: {
+		read: { label: LABEL, gives: ["doRead"] },
+		write: { label: LABEL, gives: ["doWrite"] },
+		draw: { label: LABEL, gives: ["doDraw"] },
+		moderate: { label: LABEL, gives: ["doModerate", "notes"] },
+		bash: { label: LABEL, gives: ["doBash"] },
+		look: { label: LABEL, gives: ["doLook"] },
+	},
 });
 
 /** The baseline's shared object per thing. */
 const Shared = local("bench.shared", { version: 1, params: { thing: str() }, members: { title: str() } });
 
-/** The baseline's admission: every caller, the one tick. */
-const ALL = allow({ granted: ["read"], caller: { kind: "server" }, name: "" });
+/** The baseline's admission: every caller, every tick (as a holder of every board tick has). */
+const ALL = allow({
+	granted: ["read", "write", "draw", "moderate", "bash", "look"],
+	caller: { kind: "server" },
+	name: "",
+});
 
 const bareFacet = defineFacet((host) => {
 	host.serve(Shared, ({ thing }) => ({ title: constant(thing) }));
-	host.serve(Bare.contract, ({ thing }) => ({ title: () => constant(thing), name: constant("") }), {
-		admit: ({ thing }, _principal, self) => self.derive([self.get(Shared, { thing }).title], () => ALL),
-	});
+	host.serve(
+		Bare.contract,
+		({ thing }) => ({
+			title: constant(thing),
+			notes: () => constant({ text: "" }),
+			name: constant(""),
+			doRead: async () => "",
+			doWrite: async () => null,
+			doDraw: async () => null,
+			doModerate: async () => null,
+			doBash: async () => null,
+			doLook: async () => null,
+		}),
+		{ admit: ({ thing }, _principal, self) => self.derive([self.get(Shared, { thing }).title], () => ALL) },
+	);
 });
 
 /** p4's things layer with its test board (and the baseline's bare kind) on a host of its own. */
