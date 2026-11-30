@@ -1,7 +1,7 @@
 // What `bench:compare` prints at its end (ERNDL-1288): the table of every metric (the base's and the head's medians
 // over the rounds with their ranges, the paired change and how many rounds were worse, the verdict) and the outcome
-// with its exit code: 1 when a metric regressed, passed its budget or was measured incompletely, or a run failed, 2 when
-// a metric stayed undecided (inconclusive, gone) or nothing was compared at all, else 0.
+// with its exit code: 1 when a metric regressed, passed its budget or was measured incompletely, or a run failed, 2
+// when a metric stayed undecided (inconclusive, gone) or nothing was compared at all, else 0.
 
 import type { Unit } from "../support/result.ts";
 import { type Change, fails, type Row, type Spread, undecided, type Verdict } from "./verdict.ts";

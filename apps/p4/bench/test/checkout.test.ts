@@ -3,17 +3,19 @@
 // `packages/` and `apps/p4/`), each case with its own repository and temporary directory. The base's scratch worktree
 // is made beside the checkout and built; used again without a build; moved to a new commit and built, installed only
 // when the lockfile changed; made again and built when removed by hand; refused, and left as it is, when a file in it
-// changed (tracked or untracked), when the path holds an ordinary checkout, is an alias of another worktree (which
-// keeps its commit) or became sparse, when the scratch has a branch, and when its build changed its committed files;
-// another worktree's registration whose path is missing survives (no prune). A side directory that is a checkout's
-// `apps/p4` maps to that checkout, any other to itself. The head is built when its commit or any file changed, the
-// build script outside `packages/` included, and not otherwise. The lock is the kernel's: refused while another
-// process holds it, whatever that process's temporary directory or the path's spelling, taken once for a checkout
-// named twice, and free once its holder died. `describeHead` marks a dirty tree.
+// changed (tracked or untracked), when the path holds an ordinary checkout, is an alias of another worktree, holds a
+// clone, another worktree moved or another repository's worktree made at the path a stale registration names (each
+// keeps its commit, nothing built) or became sparse, when the scratch has a branch, and when its build changed its
+// committed files; another worktree's registration whose path is missing survives (no prune). A side directory that is
+// a checkout's `apps/p4` maps to that checkout, any other to itself (one in another project's repository too). The head
+// is built when its commit or any file changed, the build script outside `packages/` included, and not otherwise. The
+// lock is the kernel's: refused while another process holds it, whatever that process's temporary directory or the
+// path's spelling, taken once for a checkout named twice, and free once its holder died. `describeHead` marks a dirty
+// tree.
 
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -227,6 +229,37 @@ describe("the scratch's identity", () => {
 		assert.equal(await git(other, "rev-parse", "HEAD"), first);
 	});
 
+	it("is refused when another checkout occupies the path its registration names, which keeps its commit", async () => {
+		// A scratch removed by hand leaves its registration; a clone, another worktree moved there, or another repository's
+		// worktree made there, is not the scratch.
+		for (const occupant of ["clone", "moved worktree", "another repository's worktree"] as const) {
+			const repo = await fakeRepo();
+			const first = await git(repo, "rev-parse", "HEAD");
+			await prepareBase(repo, "HEAD", logged().log);
+			await commit(repo, { "build.cjs": buildScript("B") });
+			await rm(scratchOf(repo), { recursive: true, force: true });
+			if (occupant === "clone") {
+				await git(parent, "clone", "--quiet", repo, scratchOf(repo));
+				await git(scratchOf(repo), "checkout", "--quiet", "--detach", first);
+			} else if (occupant === "moved worktree") {
+				const other = join(parent, "other");
+				await git(repo, "worktree", "add", "--quiet", "--detach", other, first);
+				await rename(other, scratchOf(repo));
+			} else {
+				// A clone's own worktree made right at the path: its registration points back to it, in another repository.
+				const clone = join(parent, "clone");
+				await git(parent, "clone", "--quiet", repo, clone);
+				await git(clone, "worktree", "add", "--quiet", "--detach", scratchOf(repo), first);
+			}
+			const built = (await builds()).length;
+			await assert.rejects(prepareBase(repo, "HEAD", logged().log), /another checkout is there\); move it aside/);
+			assert.equal(await git(scratchOf(repo), "rev-parse", "HEAD"), first, occupant);
+			assert.equal((await builds()).length, built, occupant);
+			await rm(parent, { recursive: true, force: true });
+			await mkdir(join(parent, "tmp"), { recursive: true });
+		}
+	});
+
 	it("is refused when it became a sparse checkout, a file of its commit missing on disk", async () => {
 		const repo = await fakeRepo();
 		await prepareBase(repo, "HEAD", logged().log);
@@ -252,6 +285,11 @@ describe("a side directory's checkout", () => {
 		const alone = join(parent, "alone");
 		await mkdir(alone);
 		assert.equal(await checkoutOf(alone), alone);
+		// A directory in another project's repository, one with no `apps/`, is itself.
+		const project = join(parent, "project");
+		await mkdir(join(project, "side"), { recursive: true });
+		await git(project, "init", "--quiet");
+		assert.equal(await checkoutOf(join(project, "side")), join(project, "side"));
 	});
 });
 

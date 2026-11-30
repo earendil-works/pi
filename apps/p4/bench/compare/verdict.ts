@@ -166,7 +166,7 @@ function shownOf(
 	};
 }
 
-/** The verdict of `values` (and the paired change it rests on): gone, new, or judged on the rounds both sides reported. */
+/** The verdict of `values` (and its paired change): gone, new, or judged on the rounds both sides reported. */
 function judgeValues(values: readonly Values[], declared: Metric): Pick<Row, "verdict" | "change"> {
 	if (values.every((value) => value.head === undefined)) return { verdict: { kind: "gone" } };
 	const pairs = values.flatMap(({ base, head }) => (base === undefined || head === undefined ? [] : [{ base, head }]));

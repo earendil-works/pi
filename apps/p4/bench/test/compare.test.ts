@@ -1,17 +1,19 @@
-// `npm run bench:compare` as a person runs it (`bench/compare/compare.ts`), on fixture directories whose benches
-// record through the real result format: planted regressions (an allocation per call, a 5 ms delay, 2 MiB retained per
-// worker process) exit 1, confirmed over the reruns, and the same code exits 0; the side going first alternates;
-// `--quick` runs 4 rounds and gives the benches their quick counts; every run's JSON is kept; a failed run exits 1, is
-// said at once and its bench runs no more while the others complete; a bench whose results are not finite numbers or
-// record a metric twice fails; a metric gone from the head and a compare of nothing exit 2; a bench only the head has
-// runs alone; a metric a side left out in some rounds fails as incomplete; a row whose rounds disagree is rerun, then
+// `npm run bench:compare` as a person runs it (`bench/compare/compare.ts`), on fixture directories whose benches record
+// through the real result format: planted regressions (an allocation per call, a 5 ms delay, 2 MiB retained per worker
+// process) exit 1, confirmed over the reruns, and the same code exits 0; the side going first alternates; `--quick`
+// runs 4 rounds and gives the benches their quick counts; every run's JSON is kept; a failed run exits 1, is said at
+// once and its bench runs no more while the others complete; a bench whose results are not finite numbers or record a
+// metric twice fails; a metric gone from the head and a compare of nothing exit 2; a bench only the head has runs
+// alone; a metric a side left out in some rounds fails as incomplete; a row whose rounds disagree is rerun, then
 // inconclusive (exit 2); a row regressed in the planned rounds is rerun to confirm it through all the reruns: a dip in
 // one rerun does not end the confirmation, not confirmed it passes, left inconclusive it exits 2; `--against p3` runs
 // the base with `--app p3`; a second compare of the same head is refused, whatever its temporary directory; SIGTERM
 // stops the running bench's group, removes its directory with what the bench wrote there, frees the lock and reports
-// nothing; a result file that is not an object fails its bench while the others run; on a checkout, an explicit
-// `--head <checkout>/apps/p4` and the default head exclude each other (with `--prepare` too, which builds nothing
-// then), and so do an explicit base in the scratch and a ref's base.
+// nothing; the exit's cleanups remove a run's directory when a process outside the run's group still holds its output;
+// a side directory in another project's git repository is prepared as itself; a result file that is not an object fails
+// its bench while the others run; on a checkout, an explicit `--head <checkout>/apps/p4` and the default head exclude
+// each other (with `--prepare` too, which builds nothing then), and so do an explicit base in the scratch and a ref's
+// base.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -440,6 +442,63 @@ async function fakeCheckout(x: string): Promise<{ readonly repo: string; readonl
 	await git("commit", "--quiet", "-m", "one");
 	return { repo, app };
 }
+
+describe("the exit's cleanups", () => {
+	it("remove a run's directory on a signal, though the run still waits for its output to close", async () => {
+		// A bench leaves a process in a group of its own holding its stdout and stderr: on SIGTERM the run's group is
+		// gone at once and the signal's exit comes while the run still waits for its streams; only the exit's cleanups
+		// remove its directory.
+		const escaping = `
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const escaped = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+writeFileSync(new URL("./running", import.meta.url), JSON.stringify({ json: process.env.P4_BENCH_JSON, escaped: escaped.pid }));
+setInterval(() => {}, 1000);
+`;
+		const base = await side("base", { escaping });
+		const head = await side("head", { escaping });
+		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
+		const compared = spawn(
+			process.execPath,
+			[...flags, join(APP, "bench", "compare", "compare.ts"), "--base", base, "--head", head, "--quick"],
+			{ cwd: APP, env: env(), stdio: "ignore" },
+		);
+		let escaped = 0;
+		try {
+			const running = await eventually(
+				async () =>
+					JSON.parse(await readFile(join(base, "bench", "running"), "utf8")) as { json: string; escaped: number },
+				() => true,
+				30_000,
+			);
+			escaped = running.escaped;
+			const exited = new Promise<number | null>((resolve) => compared.once("exit", resolve));
+			compared.kill("SIGTERM");
+			assert.equal(await exited, 128 + 15);
+			await assert.rejects(access(join(running.json, "..")), { code: "ENOENT" });
+		} finally {
+			compared.kill("SIGKILL");
+			if (escaped > 0) process.kill(escaped, "SIGKILL");
+		}
+	});
+});
+
+describe("a side directory outside a p4 checkout", () => {
+	it("is prepared and locked as itself, also inside another project's git repository", async () => {
+		const project = join(dir, "project");
+		await mkdir(project);
+		await new Promise<void>((resolve, reject) =>
+			execFile("git", ["init", "--quiet"], { cwd: project }, (error) =>
+				error === null ? resolve() : reject(error),
+			),
+		);
+		const fixture = await side("project/side", { recording: recording([100]) });
+		const base = await side("base", { recording: recording([100]) });
+		const prepared = await compare("--head", fixture, "--base", base, "--prepare");
+		assert.equal(prepared.code, 0, prepared.out);
+		assert.match(prepared.out, /^prepared: /m);
+	});
+});
 
 describe("one compare per checkout, whatever its spelling", () => {
 	/** A bench that says it runs (a marker beside the case) and waits. */

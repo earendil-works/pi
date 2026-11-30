@@ -95,8 +95,12 @@ if (values.against !== undefined && (values.base !== undefined || positionals.le
 const quick = values.quick;
 const baseDir =
 	values.base !== undefined && (await exists(join(values.base, "bench"))) ? resolve(values.base) : undefined;
-// This checkout, asked only when a side is it or its scratch: a compare of two directories needs no checkout.
-const ownRepo = () => repositoryOf(OWN);
+// This checkout, asked once and only when a side is it or its scratch: a compare of two directories needs no checkout.
+let ownRepoAsked: Promise<string> | undefined;
+const ownRepo = () => {
+	ownRepoAsked ??= repositoryOf(OWN);
+	return ownRepoAsked;
+};
 // Every checkout and directory this compare uses: the head's, and the base's (the head's with `--against p3`); a side
 // directory that is a checkout's `apps/p4` is that checkout, so every spelling of a side locks the same.
 const headPath = values.head === undefined ? await ownRepo() : await checkoutOf(resolve(values.head));

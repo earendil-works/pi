@@ -108,7 +108,9 @@ export async function checkoutOf(dir: string): Promise<string> {
 	const top = await outputOf("git", ["rev-parse", "--show-toplevel"], { cwd: dir, limitMs: STEP_LIMIT_MS });
 	if (top.finished.kind !== "exited" || top.finished.code !== 0) return dir;
 	const root = top.stdout.trim();
-	return (await canonical(join(root, "apps", "p4"))) === (await canonical(dir)) ? root : dir;
+	// A checkout with no `apps/p4` (a fixture in another project's repository) holds no p4 side.
+	const app = await realpath(join(root, "apps", "p4")).catch(() => undefined);
+	return app === (await canonical(dir)) ? root : dir;
 }
 
 /** The scratch worktree of the checkout at `repo`: its sibling, `<repo>-bench-base`. */
@@ -123,26 +125,23 @@ async function canonical(path: string): Promise<string> {
 
 /**
  * Throws unless the path `root` is the repository `repo`'s own scratch: not a symbolic link (an alias could lead to
- * another worktree, which the checkout would then move), the worktree `repo` has registered at that very path (not an
- * ordinary checkout or another repository's), at its top, detached, not sparse (files of its commit missing on disk
- * would pass a clean status), and with no change of any file, tracked or untracked (a local edit would survive the
- * checkout and be measured as the commit). Nothing is discarded: the error says how to look and how to have it made
- * again.
+ * another worktree, which the checkout would then move), the worktree `repo` registered for that very path
+ * (`occupiedByScratch`: not a clone, another worktree moved there or another repository's checkout), detached, not
+ * sparse (files of its commit missing on disk would pass a clean status), and with no change of any file, tracked or
+ * untracked (a local edit would survive the checkout and be measured as the commit). Nothing is discarded: the error
+ * says how to look and how to have it made again.
  */
 async function ownScratch(repo: string, root: string): Promise<void> {
 	const remake = `remove it (git -C ${repo} worktree remove --force ${root}) to have it made again`;
 	if ((await lstat(root)).isSymbolicLink()) {
 		throw new Error(`bench: ${root} is a symbolic link, not this repository's scratch worktree; remove the link`);
 	}
-	const path = await realpath(root);
-	const registered = (await git(repo, ["worktree", "list", "--porcelain"]))
-		.split("\n")
-		.filter((line) => line.startsWith("worktree "))
-		.map((line) => line.slice("worktree ".length));
-	// A registration whose path is gone (removed by hand) resolves to nothing: it is compared as written.
-	const paths = await Promise.all(registered.map((entry) => realpath(entry).catch(() => entry)));
-	const own = paths.includes(path) && (await git(root, ["rev-parse", "--show-toplevel"])).trim() === path;
-	if (!own) throw new Error(`bench: ${root} is not this repository's scratch worktree; move it away or ${remake}`);
+	if (!(await occupiedByScratch(repo, root))) {
+		throw new Error(
+			`bench: ${root} is not this repository's scratch worktree (another checkout is there); move it aside, then ` +
+				`the compare makes the scratch again`,
+		);
+	}
 	const branch = await outputOf("git", ["symbolic-ref", "-q", "HEAD"], { cwd: root });
 	if (branch.finished.kind === "exited" && branch.finished.code === 0) {
 		throw new Error(
@@ -152,6 +151,32 @@ async function ownScratch(repo: string, root: string): Promise<void> {
 	const skipped = (await git(root, ["ls-files", "-t"])).split("\n").some((line) => line.startsWith("S "));
 	if (skipped) throw new Error(`bench: ${root} is a sparse checkout: files of its commit are not on disk; ${remake}`);
 	await unchangedBy("someone", root);
+}
+
+/**
+ * Whether the checkout at the path `root` is the worktree of `repo` registered for that very path: its own git
+ * directory is one of `repo`'s worktree directories, that registration points back to `root`'s `.git`, and `root` is
+ * its top. A registration outlives a scratch removed by hand, so a path that a registration names may hold another
+ * checkout (a clone, another worktree moved there); only the occupant's own git directory tells.
+ */
+async function occupiedByScratch(repo: string, root: string): Promise<boolean> {
+	const ask = async (cwd: string, args: readonly string[]) => {
+		const { finished, stdout } = await outputOf("git", args, { cwd, limitMs: STEP_LIMIT_MS });
+		return finished.kind === "exited" && finished.code === 0 ? stdout.trim() : undefined;
+	};
+	const gitDir = await ask(root, ["rev-parse", "--absolute-git-dir"]);
+	const top = await ask(root, ["rev-parse", "--show-toplevel"]);
+	if (gitDir === undefined || top === undefined) return false;
+	const common = await realpath(
+		await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).then((text) => text.trim()),
+	);
+	const path = await realpath(root);
+	// The registration's pointer back to its worktree's `.git` file, as git wrote it.
+	const back = await readFile(join(gitDir, "gitdir"), "utf8").then(
+		(text) => realpath(text.trim()).catch(() => undefined),
+		() => undefined,
+	);
+	return dirname(await realpath(gitDir)) === join(common, "worktrees") && back === join(path, ".git") && top === path;
 }
 
 /** Throws unless the checkout at `root` has no change of any file, tracked or untracked; `by` names the culprit. */
@@ -184,7 +209,7 @@ async function headKey(repo: string): Promise<string> {
 /** What a checkout's last build was made from: the key of what it held, and the lockfile it was installed from. */
 type Stamp = { readonly key: string; readonly lock: string };
 
-/** Where the stamp of the checkout at `root` lives: in `node_modules`, which `npm ci` and a removed worktree take along. */
+/** Where the stamp of the checkout at `root` lives: in `node_modules`, which `npm ci` and a removed worktree remove. */
 function stampFileOf(root: string): string {
 	return join(root, "node_modules", ".bench", "built");
 }

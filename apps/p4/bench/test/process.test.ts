@@ -1,17 +1,21 @@
 // The compare's child processes (`bench/compare/process.ts`): a command's exit code and the tail of both outputs,
-// appended to a log file when one is named, its whole standard output only through `outputOf`; a run returns only
-// once its whole process group is gone: a member the leader left behind gets SIGKILL when the leader exits, a time
-// limit stops the group, and a member that ignores SIGTERM gets SIGKILL after the grace time; a cleanup registered with
-// `onEnd` runs once when its function is called. What a signal to the compare does is pinned end to end
-// (`compare.test.ts`).
+// appended to a log file when one is named, its whole standard output only through `outputOf`; a run returns only once
+// its whole process group is gone: a member the leader left behind gets SIGKILL when the leader exits, a time limit
+// stops the group, and a member that ignores SIGTERM gets SIGKILL after the grace time; a cleanup registered with
+// `onEnd` runs once when its function is called, and when the process exits, an uncaught error's exit included. What a
+// signal to the compare does is pinned end to end (`compare.test.ts`).
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { eventually } from "../../test/until.ts";
 import { onEnd, outputOf, runProcess } from "../compare/process.ts";
+
+/** The module under test, as another process imports it. */
+const PROCESS = fileURLToPath(new URL("../compare/process.ts", import.meta.url));
 
 /** Whether a process `pid` still runs. */
 function running(pid: number): boolean {
@@ -125,5 +129,30 @@ describe("onEnd", () => {
 		cleanup();
 		cleanup();
 		assert.equal(runs, 1);
+	});
+
+	it("runs the cleanups registered when the process exits, an uncaught error's exit too", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-bench-on-end-"));
+		try {
+			const data = join(dir, "active-run");
+			await writeFile(data, "registered");
+			const script = [
+				`import { unlinkSync } from "node:fs";`,
+				`import { onEnd } from ${JSON.stringify(PROCESS)};`,
+				`onEnd(() => unlinkSync(${JSON.stringify(data)}));`,
+				`throw new Error("unrelated failure");`,
+			].join("\n");
+			const finished = await runProcess(
+				process.execPath,
+				["--input-type=module", "--conditions=source", "-e", script],
+				{ cwd: dir, limitMs: 10_000 },
+			);
+			if (finished.kind !== "exited") assert.fail(`timed out: ${finished.tail}`);
+			assert.equal(finished.code, 1);
+			assert.match(finished.tail, /Error: unrelated failure/);
+			await assert.rejects(access(data), { code: "ENOENT" });
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });

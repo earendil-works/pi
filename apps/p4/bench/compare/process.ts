@@ -4,7 +4,9 @@
 // SIGKILL, and a timed-out group gets SIGTERM, then SIGKILL after a grace time; a run returns only once no member of
 // the group is left. Work a member moved into a process group of its own is not reached. A signal to the compare
 // (SIGINT, SIGTERM, SIGHUP) marks it stopping, ends every running group and exits; however the compare ends, its exit
-// kills the groups left and runs the registered cleanups (per-run directories).
+// kills the groups left and runs the registered cleanups (per-run directories). Those are what remove a run's
+// directory when the signal's exit comes before the run's own `finally`: a process outside the group that still holds
+// the run's output keeps the run waiting for its streams after the group is gone.
 
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
@@ -37,7 +39,7 @@ export function outputOf(
 	return run(command, args, options, { kind: "stdout" });
 }
 
-/** Registers `cleanup` (synchronous) to run when the compare ends; the returned function runs it now and unregisters. */
+/** Registers `cleanup` (synchronous) to run when the compare ends; the function returned runs it now, once. */
 export function onEnd(cleanup: () => void): () => void {
 	cleanups.add(cleanup);
 	return () => {
