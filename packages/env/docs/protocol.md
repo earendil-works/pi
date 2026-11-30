@@ -76,7 +76,7 @@ request. `version` is the npm package version the daemon shipped with; `os` and 
 values (`linux`, `android`, `macos`, `windows`; `x86_64`, `aarch64`), which the client's `nodePlatform` maps to Node's
 names; `tmpdir` follows the remote Node's `os.tmpdir()` rules; `cwd` and `driveCwds` (Windows' `=C:` variables) are
 what Node's `path.resolve` falls back to for drive-relative paths. `features` lists operations added to protocol 1
-after its first release (`listFiles`, `process`); older daemons omit the field and refuse those operations as unknown, so clients
+after its first release (`listFiles`, `process`, `fsyncdir`); older daemons omit the field and refuse those operations as unknown, so clients
 check it first.
 
 File operations take `{ path }` (and the listed fields) and return `{}` unless noted:
@@ -89,6 +89,7 @@ File operations take `{ path }` (and the listed fields) and return `{}` unless n
 | `writeChunk` | `handle`, payload | appends to a kept write handle; after a failed chunk, later chunks fail with `EBADF` |
 | `truncate` | `size` | |
 | `fsync` | | |
+| `fsyncdir` | | feature `fsyncdir`: flushes the directory's list of names (`flushDir`); a path that is no directory fails with `ENOTDIR` |
 | `rename` | `to` | |
 | `mkdir` | `recursive` | |
 | `rm` | `recursive`, `force` | Node `fs.rm` semantics |
