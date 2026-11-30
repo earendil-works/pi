@@ -4554,21 +4554,28 @@ Everything else from earlier lists is decided (see the entries above and `packag
   object-level pre-attach as followed members have. The lists keep their rows meanwhile; a `more` asked then is the
   successor's.
 - **Limits (D232 6):** a facade re-exposing an ordered member and a list over the object's own source are refused at
-  declaration; `evolve` and `accepts` edits for ordered members are deferred with the `queries` members' (ERNDL-1318;
-  nothing depends on them: p4's sources change in place until its first deploy).
+  declaration; `evolve` and `accepts` edits for ordered members are deferred with the `queries` members' ([ERNDL-1318 Chord: evolve and accepts edits for ordered and
+  queries members](https://linear.app/earendil/issue/ERNDL-1318); nothing depends on them: p4's sources change in place until its first deploy).
 - **`bool` index columns (D231, D232 7):** table and column-set indexes take non-`opt` `bool()` columns; keys and
   `orderBy` stay `str()`/`int()`.
 - **The reader generalized:** `query-reader.ts`'s `Reader` reads a `Given<T>` (a named query with its arguments, or an
   ordered member), so both kinds of list share one lifecycle; `list-ops.ts` holds the splice ops both lists send;
   `ListRequests`' `ReadKey` and the object's kept end are tagged by the read's kind.
-- **Review round 1 (D241):** both lists share one lifecycle piece in `list.ts` (`ListLifecycle`: requests, kept end,
-  the gap, failure, retirement, pause, the attempt's end, `more`'s wait), each keeping its windows and its `ask`; a
-  lifecycle fix is made once (D3, D96, D125 each touched these bodies). Staging refuses a facade re-exposing an ordered
-  member as the member check does. What a list reads is named when the member resolves (the reference bound), not at
-  the factory. A source reads a change's ops once (`splicesOf`) and each window walks the splices only until the first
-  past it; requests carried to a window's first value are read with one copy; a kept end is the window's end before
-  its first value. A failed call before the attachment resolved fails the member of an attachment that stays; the
-  attachment lets go of that call once resolved; a deferred attach starts only with a window still open; a list lets go
-  of a retired source's window at once (the gap keeps its value, end and requests; a pause ends the gap). The
-  own-source refusal (6c) stays a runtime check (declaration policy): two brands would need local references to map
-  ordered members apart from `Implementation<C>`, a second mapped type for one refusal.
+- **Review round 1 (D241):** both lists share one lifecycle piece (`ListLifecycle`, in `list-lifecycle.ts` since review
+  round 2: requests, kept end, the gap, failure, retirement, pause, the attempt's end, `more`'s wait), each keeping its
+  windows and its `ask`; a lifecycle fix is made once (D3, D96, D125 each touched these bodies). Staging refuses a
+  facade re-exposing an ordered member as the member check does. What a list reads is named when the member resolves
+  (the reference bound), not at the factory. A source reads a change's ops once (`ascendingSplices`) and each window
+  walks the splices only until the first past it; requests carried to a window's first value are read with one copy; a
+  kept end is the window's end before its first value. A failed call before the attachment resolved fails the member of
+  an attachment that stays; the attachment lets go of that call once resolved; a deferred attach starts only with a
+  window still open; a list lets go of a retired source's window at once (the gap keeps its value, end and requests; a
+  pause ends the gap). The own-source refusal (6c) stays a runtime check (declaration policy): two brands would need
+  local references to map ordered members apart from `Implementation<C>`, a second mapped type for one refusal.
+- **Review round 2 (D250):** a window walks a change's splices as far as the new sorted rows can still reach it: an
+  unchanged row behind its rows that no splice took out, or a row put in past its end once no later splice can take a
+  window row out, stops the walk (a removal crossing the end lets a later splice where it stopped reach the window; a
+  run put in at the end costs one comparison per window). A deferred attach skipped for no demand leaves the source
+  idle (a later window attaches it); the calls an attachment made before it resolved are let go of also when it is
+  let go of or rejects; an attach that throws at its call fails as one that rejects. Staging tells this factory's own
+  `self.ordered` from another's (a handle per recording). A pause ends a list's gap, pinned for both lists.

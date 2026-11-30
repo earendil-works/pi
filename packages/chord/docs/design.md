@@ -1896,17 +1896,19 @@ self.liveQuery(self.get(People, {}).persons.ofIds, { persons: ids }, { first: 50
   over a facade is a holder of the inner one.
 - **When a facade ends** (its seal at a reload, after the drain's open part; its failure; its removal; the end of its
   object), its follows end and its holders are told `gone` for its re-exposed members. A reader that read through it
-  retires its read, as a direct reader's read retires with its provider: a live query or count ends its subscription
-  and keeps its last value (no failure call), a list lets go of its windows (their queries, rows and decoding: a run
+  retires its read, as a direct reader's read retires with its provider: a live query or count ends its subscription and
+  keeps its last value (no failure call), a list lets go of its windows (their queries, rows and decoding: a run
   computed before adopts into nothing) and keeps its rows, its kept end and its requests, so a `more` asked in the gap
-  is the successor's (as one asked while a provider restarts). When the successor is live the readers are told
-  (`instance` through their own reference, `moved` from a restarted inner facade) and read through the new path: a
-  list from its kept end with the requests asked meanwhile. A removed facade's readers keep their rows. The owner
-  tells no `gone`: its reads retire with its attempt, for direct and facade readers alike. **Restart cost:** a facade's
-  restart costs its readers what a provider's restart costs a direct reader: each live query or count it alone held
-  runs again on the successor (a read a direct reader keeps open is taken at once), each list reopens through its
-  kept end; equal rows send no frame. The owner's restart under a live facade costs facade readers what it costs
-  direct ones. A list through a facade keeps its end by the facade's path (the facade, its member, the name).
+  is the successor's (as one asked while a provider restarts), unless nobody follows the list meanwhile: a pause ends
+  the gap, its waiting and later `more` calls answer `null` and it opens a first page when followed again (D3). When the
+  successor is live the readers are told (`instance` through their own reference, `moved` from a restarted inner facade)
+  and read through the new path: a list from its kept end with the requests asked meanwhile. A removed facade's readers
+  keep their rows. The owner tells no `gone`: its reads retire with its attempt, for direct and facade readers alike.
+  **Restart cost:** a facade's restart costs its readers what a provider's restart costs a direct reader: each live
+  query or count it alone held runs again on the successor (a read a direct reader keeps open is taken at once), each
+  list reopens through its kept end; equal rows send no frame. The owner's restart under a live facade costs facade
+  readers what it costs direct ones. A list through a facade keeps its end by the facade's path (the facade, its member,
+  the name).
 - **A gap in the path is no failure** (D125): a reader that reads again (a move, or its arguments changed) while
   resolving its path finds a reference or object on it not live yet (by its state: unbound, waiting with no failure,
   or activating with no old attempt serving; the resolution answers `loading`, `failed` or the declaration, before
@@ -2063,23 +2065,24 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   convention), each change a `WatchCall` whose ops are Chord ops on that array (its `retired` flag is ignored: an
   ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
   list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
-  when a window still reads it then (a window opened and closed in one turn attaches nothing), and detaches a microtask
-  after the last window closed, if none opened meanwhile; detached it keeps no rows. Every list over the member of one
-  provider object (screens with equal params) shares one attachment; each list has its own window. A call inside a
-  running batch (a provider adopting in the store's commit step) is applied there, a call outside one in one batch on
-  the next microtask (as `self.follow`'s); applying it tells every window inside that batch's adopt phase, so each
-  list's frame is in the commit. Calls of an attachment let go of count nothing; of the calls before the attachment
-  resolved only the last counts, and is let go of once the attachment resolved. **Failures:** a `failed` call fails the
-  source (the windows' lists fail with their last rows, the waiting `more` calls reject), reported `follow_failed {
-  object, error }` once per failure episode; its next value heals it, taken whole; a `failed` call made before the
-  attachment resolved is the same failure of an attachment that stays (its next value heals it). An attachment that
-  rejects or answers `undefined`, and a runtime ending the observer `failed`, fail it the same way and attach again
-  after follow-over's backoff (1 s doubling to 60 s, `nextDelay`) while a window is open; the object stays live (D232
-  4). `end({ kind: "ended" })` is final for that attachment: its rows stay while lists read them, and once none does the
-  source lets them go, and the next window attaches again. The attempt's end detaches it and retires its windows.
+  when a window still reads it then (a window opened and closed in one turn attaches nothing, and the source is idle
+  again: a window opening later attaches it), and detaches a microtask after the last window closed, if none opened
+  meanwhile; detached it keeps no rows. Every list over the member of one provider object (screens with equal params)
+  shares one attachment; each list has its own window. A call inside a running batch (a provider adopting in the store's
+  commit step) is applied there, a call outside one in one batch on the next microtask (as `self.follow`'s); applying it
+  tells every window inside that batch's adopt phase, so each list's frame is in the commit. Calls of an attachment let
+  go of count nothing; of the calls before the attachment resolved only the last counts, and is let go of once the
+  attachment resolved, failed or was let go of. **Failures:** a `failed` call fails the source (the windows' lists fail
+  with their last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure
+  episode; its next value heals it, taken whole; a `failed` call made before the attachment resolved is the same failure
+  of an attachment that stays (its next value heals it). An attach that throws, rejects or answers `undefined`, and a
+  runtime ending the observer `failed`, fail it the same way and attach again after follow-over's backoff (1 s doubling
+  to 60 s, `nextDelay`) while a window is open; the object stays live (D232 4). `end({ kind: "ended" })` is final for
+  that attachment: its rows stay while lists read them, and once none does the source lets them go, and the next window
+  attaches again. The attempt's end detaches it and retires its windows.
 - **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
-  (`splicesOf`: one pass over the ops, whatever the number of windows); any other ops (`["r", value]`, a move, `s` of a
+  (`ascendingSplices`: one pass over the ops, whatever the number of windows); any other ops (`["r", value]`, a move, `s` of a
   whole row, in-row ops, splices out of order) make each window take its rows from the new value (the rows through its
   end: a binary search and one slice, then the list's frame a diff of its rows: O(window)). Nothing checks the
   provider's order: rows out of order are the provider's bug, as any value is its provider's. **`sortedSplices(before,
@@ -2093,16 +2096,20 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   rows through it exactly (a binary search; the kept end is the window's end from the start, also while its first value
   has not come or failed); then the pages of the requests carried over, all at once (the count through them, one slice:
   one copy whatever the number of pages; each request served, also past the source's end). **A change:** the source's
-  splices are walked until the first one past the window's rows (they ascend: every later one is past them too), each
-  clipped to the window (the rows it takes out before the window's length; the rows it puts in at or before the end, a
-  sorted run, so its front), and within a splice the rows of a key it takes out and puts back that keep their order send
-  their own diff at `["rows", i]` (the SQL list's rule, `list-ops.ts`); the window's rows are one flat copy when a
-  splice reached it (D70's one O(n) term), none otherwise: a change outside the window walks no window row and one
-  splice, copies nothing and sends nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow
-  the window's rows in the source now. **`more`** takes `first` rows behind the end from the source's current rows at
-  its call, in a batch of its own (`batch.within`), the end moved to the last of them or gone when none follows (also
-  with no row behind it: rows arriving later then join); there is no load, so its place among the commits is its call
-  (D77) by construction, and two calls in one turn are two pages.
+  splices are walked as far as the new rows, sorted, can still reach the window: the walk stops at an unchanged row
+  behind the window's rows that no splice took out (every later row sorts after it, past the end), or at a row put in
+  past the end once no later splice can take a window row out (a removal that crosses the end lets a splice where it
+  stopped still reach the window: `b, c` out of `a b | c d` and `aa` in where `c` was joins). Each splice is clipped to
+  the window (the rows it takes out before the window's length; the rows it puts in at or before the end, a sorted run,
+  so its front; a splice behind the window's rows puts them in at its length), and within a splice the rows of a key it
+  takes out and puts back that keep their order send their own diff at `["rows", i]` (the SQL list's rule,
+  `list-ops.ts`); the window's rows are one flat copy when a splice reached it (D70's one O(n) term), none otherwise: a
+  change outside the window walks no window row, one splice and at most one row's comparison, copies nothing and sends
+  nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the window's rows in the source
+  now. **`more`** takes `first` rows behind the end from the source's current rows at its call, in a batch of its own
+  (`batch.within`), the end moved to the last of them or gone when none follows (also with no row behind it: rows
+  arriving later then join); there is no load, so its place among the commits is its call (D77) by construction, and two
+  calls in one turn are two pages.
 - **The list** (`ordered-list.ts`) is read as a reader reads (`query-reader.ts`'s `Reader`, generic over what it reads:
   `GivenQuery` for a named query, `GivenOrdered` for an ordered member, no arguments): wanted at activation when
   something follows it, armed, paused and resumed as a named query's list, closed at its attempt's end. Its reference's
@@ -2110,7 +2117,7 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   states: the source, a gap while nothing serves yet, a failure), and another live instance of its object (a provider's
   restart) moves it: the list reads the successor's source. What a list reads (the provider object, the member, its
   order) is named when the member resolves, its reference bound. **The lifecycle** (a failure of what it reads, a
-  retirement, a pause, its attempt's end, the wait of a `more`, the kept end) is every list's, `list.ts`'s
+  retirement, a pause, its attempt's end, the wait of a `more`, the kept end) is every list's, `list-lifecycle.ts`'s
   `ListLifecycle`, shared with the SQL list (D241). When its source's attempt ends the list lets go of that window, and
   so of the source and its provider, keeping its value, its kept end and its requests: a `more` asked in the gap is the
   successor's; a pause ends the gap (its `more` answers `null`). **Requests** (`ListRequests`, its `ReadKey` an
@@ -2124,7 +2131,7 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
   pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source; per list, the splices that reach its window (a comparison
-  per row put in, to the end) and the first one past it, and one flat copy of its rows when one did; nothing more for a
+  per row put in, to the end, and one for the first row past it) and the first one past it, and one flat copy of its rows when one did; nothing more for a
   change outside it; per `more` one copy of the window's rows and a slice of the source's; per open list its window's
   rows (references to the source's rows, shared with the provider) and its end. No store, no SQL, no index of keys.
   Measured: `benchmarks.md`, "Lists over an ordered source".
@@ -4377,7 +4384,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table nothing reads live | one map lookup per written table |
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
-| a change of an ordered source (ERNDL-1317) | per list over it, the splices that reach its window (a comparison per row put in, to its end) and one flat copy of its rows when one did; nothing for a change outside its window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
+| a change of an ordered source (ERNDL-1317) | one pass over its ops at the source; per list over it, the splices that reach its window (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; nothing for a change outside its window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |
