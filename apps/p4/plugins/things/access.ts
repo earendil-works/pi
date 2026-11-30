@@ -14,7 +14,9 @@
 // loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no access
 // (a thing's name, family member and link count: the thing facts map, `facts.ts`) are patched by key: one keyed read
 // per thing a commit's `Touched.facts` names and the map holds, a new entry, and only the watchers that can show the
-// thing (at or below a loaded workspace linking it) are asked; an unchanged answer keeps its object.
+// thing (at or below a loaded workspace linking it) are asked; an unchanged answer keeps its object. Facts a commit's
+// whole re-read of a workspace already brought changed (a link's joined count) are not read again by key, and are told
+// the same way: to every loaded workspace linking the thing, not only the one read again.
 
 import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
 import { type Caller, partyKey } from "./contract.ts";
@@ -216,7 +218,7 @@ export class AccessIndex {
 	kindsChanged(install: () => void): Promise<void> {
 		return this.#run(async () => {
 			install();
-			if (!(await this.#reread(new Set(this.#workspaces.keys()), new Set()))) return;
+			if ((await this.#reread(new Set(this.#workspaces.keys()), new Set())) === undefined) return;
 			for (const loaded of this.#workspaces.values()) loaded.access = undefined;
 			this.#ask(this.#views);
 		});
@@ -299,8 +301,10 @@ export class AccessIndex {
 		if (this.#closed) return;
 		if (touched.workspaces.size === 0 && touched.persons.size === 0 && touched.facts.size === 0) return;
 		const loaded = new Set([...touched.workspaces].filter((id) => this.#workspaces.has(id)));
-		if (!(await this.#reread(loaded, touched.persons))) return;
-		const patched = await this.#patch(touched.facts);
+		// The things whose facts the whole re-reads changed (a link's joined count): told like a keyed patch's (D231).
+		const reread = await this.#reread(loaded, touched.persons);
+		if (reread === undefined) return;
+		const patched = await this.#patch(touched.facts, reread);
 		if (patched === undefined) return;
 		const asked = new Set<View>();
 		for (const [id, loaded] of this.#workspaces) {
@@ -314,14 +318,15 @@ export class AccessIndex {
 
 	/**
 	 * The patch rule's keyed reads: each thing of `things` the facts map holds is read by key and its entry replaced
-	 * when it changed. Answers the loaded workspaces linking a thing whose facts changed (`undefined`: a read failed,
-	 * and the index started over).
+	 * when it changed, but those of `reread` (whose facts this operation's whole re-reads already changed, read in it).
+	 * Answers the loaded workspaces linking a thing whose facts changed either way (`undefined`: a read failed, and the
+	 * index started over).
 	 */
-	async #patch(things: ReadonlySet<string>): Promise<ReadonlySet<string> | undefined> {
-		const changed = new Set<string>();
+	async #patch(things: ReadonlySet<string>, reread: ReadonlySet<string>): Promise<ReadonlySet<string> | undefined> {
+		const changed = new Set(reread);
 		try {
 			for (const thing of things) {
-				if (this.#facts.get(thing) === undefined) continue;
+				if (changed.has(thing) || this.#facts.get(thing) === undefined) continue;
 				if (this.#facts.patch(thing, await this.#reader.facts(thing, this.#context))) changed.add(thing);
 			}
 		} catch (error) {
@@ -339,9 +344,14 @@ export class AccessIndex {
 
 	/**
 	 * Reads the entries of the loaded `workspaces` (with the ancestors of one made since it was asked about) and of the
-	 * loaded ones of `persons` again; whether it did. A read that fails recovers, so nothing half read is asked.
+	 * loaded ones of `persons` again; answers the things whose facts the reads changed, `undefined` if a read failed (the
+	 * index recovers, so nothing half read is asked).
 	 */
-	async #reread(workspaces: ReadonlySet<string>, persons: ReadonlySet<string>): Promise<boolean> {
+	async #reread(
+		workspaces: ReadonlySet<string>,
+		persons: ReadonlySet<string>,
+	): Promise<ReadonlySet<string> | undefined> {
+		const changed = new Set<string>();
 		try {
 			for (const id of workspaces) {
 				const loaded = this.#workspaces.get(id);
@@ -349,18 +359,18 @@ export class AccessIndex {
 				const before = loaded.entries;
 				const read = await this.#reader.workspace(id, this.#context);
 				// The new links counted first, then the old ones released: an entry both have is never dropped between.
-				this.#facts.adopt(read.facts);
+				for (const thing of this.#facts.adopt(read.facts)) changed.add(thing);
 				if (before !== undefined) this.#facts.release(before.links.keys());
 				loaded.entries = read.entries;
-				await this.#ensure(id, this.#context);
+				await this.#ensure(id, this.#context, changed);
 			}
 			for (const id of persons) {
 				if (this.#persons.has(id)) this.#persons.set(id, await this.#reader.person(id, this.#context));
 			}
-			return true;
+			return changed;
 		} catch (error) {
 			this.#recover(error);
-			return false;
+			return undefined;
 		}
 	}
 
@@ -386,13 +396,16 @@ export class AccessIndex {
 		for (const view of views) view.observer.end({ kind: "failed", error });
 	}
 
-	/** Loads `workspace` and its ancestors, each once, with the facts of the things they link. */
-	async #ensure(workspace: string, context: Context): Promise<void> {
+	/**
+	 * Loads `workspace` and its ancestors, each once, with the facts of the things they link; the things whose facts
+	 * those reads changed go into `changed` (after a commit: told like a patch's).
+	 */
+	async #ensure(workspace: string, context: Context, changed?: Set<string>): Promise<void> {
 		for (let at = workspace; at !== ""; ) {
 			let loaded = this.#workspaces.get(at);
 			if (loaded === undefined) {
 				const read = await this.#reader.workspace(at, context);
-				this.#facts.adopt(read.facts);
+				for (const thing of this.#facts.adopt(read.facts)) changed?.add(thing);
 				loaded = { entries: read.entries, access: undefined };
 				this.#workspaces.set(at, loaded);
 			}

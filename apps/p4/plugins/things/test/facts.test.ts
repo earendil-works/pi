@@ -6,11 +6,14 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type FollowObserver, type Reference, until } from "@earendil-works/p4/v1";
 import { eventually, within } from "../../../test/until.ts";
+import { AccessIndex, type Answers } from "../access.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { FactsMap } from "../facts.ts";
+import type { Reader } from "../reader.ts";
+import type { KindsLookup, WorkspaceEntries } from "../rules.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -151,5 +154,159 @@ describe("`linkCount`", () => {
 			]),
 		);
 		assert.equal(await linkCount(thing), links(thing));
+	});
+});
+
+describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
+	/** An index over workspaces `links` names (each linking those things, Ada present), the facts as `facts` says now. */
+	const indexOver = (links: Record<string, string[]>, facts: Map<string, { name: string; linkCount: number }>) => {
+		const reads = { facts: 0 };
+		const factsOf = (thing: string) => ({ ...facts.get(thing)!, familyMember: "board" });
+		const entriesOf = (id: string): WorkspaceEntries => ({
+			id,
+			familyMember: "things.plain",
+			name: id,
+			parent: "",
+			showsThings: true,
+			showsPeople: true,
+			links: new Map(links[id]!.map((thing) => [thing, "board"])),
+			members: new Set(["person/p"]),
+			switches: new Map(),
+			grants: links[id]!.map((thing) => ({
+				thing,
+				party: "everyone",
+				who: { kind: "everyone" } as const,
+				source: { kind: "plugin", plugin: "test" } as const,
+				audience: "people" as const,
+				tick: "a",
+				gives: true,
+			})),
+			ownGrants: [],
+		});
+		const reader: Reader = {
+			workspace: async (id) => ({
+				entries: entriesOf(id),
+				facts: new Map(links[id]!.map((thing) => [thing, factsOf(thing)])),
+			}),
+			person: async () => ({ owner: false, groups: [] }),
+			facts: async (thing) => {
+				reads.facts++;
+				return factsOf(thing);
+			},
+		};
+		const kinds: KindsLookup = {
+			tickFor: () => "all",
+			ticksOf: () => ["a"],
+			versionOf: () => 1,
+			stackingOf: () => "all",
+		};
+		const index = new AccessIndex(reader, () => kinds, context);
+		const heard: Record<string, Answers[]> = {};
+		const attach = async (workspace: string) => {
+			const into: Answers[] = [];
+			heard[workspace] = into;
+			const observer: FollowObserver<unknown> = {
+				advance: (call) => void (call.kind === "value" && into.push(call.value as Answers)),
+				end: () => {},
+			};
+			await index.attach(workspace, { kind: "person", person: "p" }, observer, context);
+		};
+		return { index, reads, heard, attach };
+	};
+
+	it("is told to every view showing the thing, its keyed read skipped", async () => {
+		const facts = new Map([["sketch", { name: "Sketch", linkCount: 2 }]]);
+		const { index, reads, heard, attach } = indexOver({ a: ["sketch"], b: ["sketch"] }, facts);
+		await attach("a");
+		await attach("b");
+		// One commit: b written to (an access fact, read again whole) and the thing renamed.
+		facts.set("sketch", { name: "Plan", linkCount: 2 });
+		await index.commit(async (touched) => {
+			touched.workspaces.add("b");
+			touched.facts.add("sketch");
+			return null;
+		});
+		assert.equal(heard.b!.at(-1)?.sketch?.name, "Plan");
+		assert.equal(heard.a!.at(-1)?.sketch?.name, "Plan", "a's view shows the thing too");
+		assert.equal(reads.facts, 0, "the re-read brought the facts: no keyed read");
+	});
+
+	it("a mixed commit (one thing's facts re-read, another's patched by key) tells every link of each, nothing else", async () => {
+		const facts = new Map([
+			["sketch", { name: "Sketch", linkCount: 2 }],
+			["log", { name: "Log", linkCount: 2 }],
+			["memo", { name: "Memo", linkCount: 1 }],
+		]);
+		const links = { a: ["sketch", "log"], b: ["sketch"], c: ["log"], d: ["memo"], f: ["sketch"] };
+		const { index, reads, heard, attach } = indexOver(links, facts);
+		for (const workspace of Object.keys(links)) await attach(workspace);
+		const told = Object.fromEntries(Object.entries(heard).map(([id, into]) => [id, into.length]));
+		// One commit: b links the log, which is renamed (both read with b again); the memo is renamed (a keyed read).
+		links.b = ["sketch", "log"];
+		facts.set("log", { name: "Journal", linkCount: 3 });
+		facts.set("memo", { name: "Note", linkCount: 1 });
+		await index.commit(async (touched) => {
+			touched.workspaces.add("b");
+			touched.facts.add("log");
+			touched.facts.add("memo");
+			return null;
+		});
+		assert.equal(reads.facts, 1, "only the memo is read by key");
+		for (const id of ["a", "b", "c"]) assert.equal(heard[id]!.at(-1)?.log?.name, "Journal", id);
+		assert.equal(heard.d!.at(-1)?.memo?.name, "Note");
+		// f shows only the sketch, whose facts did not change: not told.
+		assert.deepEqual(Object.fromEntries(Object.entries(heard).map(([id, into]) => [id, into.length - told[id]!])), {
+			a: 1,
+			b: 1,
+			c: 1,
+			d: 1,
+			f: 0,
+		});
+	});
+
+	it("a link elsewhere: every loaded link's views are asked, the re-read's facts not read again by key", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const [team, club, other] = [await plain(pi, "Team"), await plain(pi, "Club"), await plain(pi, "Other")];
+		for (const at of [team, club, other]) {
+			await store.putParty({ workspace: at, party: { kind: "person", person: ada }, source: BY }, context);
+		}
+		const plan = await board(team, "Plan");
+		const views = [team, club, other].map((workspace) =>
+			w.host.hold(Gives, { workspace, caller: `person:${ada}` }, context),
+		);
+		for (const ref of views) await until(ref.state, (state) => state.kind === "live", within("live", context));
+		const step = async (write: () => Promise<unknown>) => {
+			const [reads, asked] = [w.count("things.access.reads"), w.count("things.access.asked")];
+			await write();
+			return [w.count("things.access.reads") - reads, w.count("things.access.asked") - asked];
+		};
+		// The link into Club re-reads Club (5 reads) and changes Plan's count: Team's and Club's views are asked.
+		assert.deepEqual(await step(() => store.link({ workspace: club, thing: plan }, context)), [5, 2]);
+		// The unlink from Club: Club's re-read no longer brings Plan's facts, so its count is one keyed read (6 reads);
+		// Team's and Club's views are asked.
+		assert.deepEqual(await step(() => store.unlink({ workspace: club, thing: plan }, context)), [6, 2]);
+		// Three loaded links (Team, Club, Other): a link into Other asks all three, an unlink from it too.
+		await store.link({ workspace: club, thing: plan }, context);
+		assert.deepEqual(await step(() => store.link({ workspace: other, thing: plan }, context)), [5, 3]);
+		assert.deepEqual(await step(() => store.unlink({ workspace: other, thing: plan }, context)), [6, 3]);
+		for (const ref of views) ref.release();
+	});
+
+	it("a joined link re-read does not swallow the change of facts at the original link (Astra's repro)", async () => {
+		const team = await plain(pi, "Team");
+		const plan = await board(pi, "Plan");
+		const owner = (await store.machineOwner({}, context)).person;
+		const views = await Promise.all(
+			[pi, team].map((workspace) => w.host.get(Gives, { workspace, caller: `person:${owner}` }, context)),
+		);
+		for (const view of views) assert.equal(view.answers.value[plan]?.name, "Plan");
+		const before = w.count("things.access.asked");
+		await store.link({ workspace: team, thing: plan }, context);
+		assert.equal(
+			w.count("things.access.asked") - before,
+			2,
+			"Pi's and Team's views show the thing with its new count",
+		);
+		for (const view of views) view.release();
 	});
 });
