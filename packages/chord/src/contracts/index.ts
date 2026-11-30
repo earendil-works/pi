@@ -5,6 +5,7 @@ export type {
 	AdmittedOf,
 	AllowedOf,
 	Contract,
+	CurrentTicks,
 	EventMember,
 	EventSource,
 	EventSubscription,
