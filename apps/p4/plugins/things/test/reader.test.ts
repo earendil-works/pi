@@ -7,10 +7,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineThing, type Reference, until } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { lookupOf } from "../reader.ts";
+import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -139,5 +141,35 @@ describe("reading stored ticks", () => {
 		assert.deepEqual(bens.answers.value[thing]?.ticks, ["draw", "read"]);
 		bens.release();
 		gives.release();
+	});
+});
+
+describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => {
+	it("lists a kind's ticks once per generation: an owner's answer of a wide kind reads no tick's audience again", () => {
+		const names = Array.from({ length: 24 }, (_, i) => `tick${String(i).padStart(2, "0")}`);
+		const Wide = defineThing("test.wide", {
+			version: 1,
+			ticks: {
+				...Object.fromEntries(names.map((name) => [name, { label: label(name) }])),
+				bash: { label: label("bash"), for: "agents" },
+			},
+		});
+		const kinds = lookupOf(new Map([[Wide.name, { plugin: "test", value: Wide.info }]]));
+		// Listed once: the same list every time, the agents' tick not in it.
+		assert.equal(kinds.peopleTicksOf(Wide.name), kinds.peopleTicksOf(Wide.name));
+		assert.deepEqual(kinds.peopleTicksOf(Wide.name), names);
+		let asked = 0;
+		const counting: KindsLookup = {
+			...kinds,
+			tickFor: (kind, tick) => {
+				asked++;
+				return kinds.tickFor(kind, tick);
+			},
+		};
+		assert.deepEqual(ownerAnswer(Wide.name, counting, 0, "Wide")?.ticks, names);
+		assert.equal(asked, 0, "an owner's answer asks no tick's audience");
+		assert.equal(kinds.tickFor(Wide.name, "bash"), "agents");
+		// A name no tick has, a prototype's key among them, is no tick.
+		assert.equal(kinds.tickFor(Wide.name, "toString"), undefined);
 	});
 });

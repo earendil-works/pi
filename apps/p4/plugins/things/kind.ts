@@ -390,16 +390,18 @@ function chordTicks(ticks: Readonly<Record<string, TickDeclaration>>): ChordTick
  */
 export function checkKind(info: KindInfo): void {
 	const ticks = ticksOf(info.contract);
-	const names = new Set(ticks.map(({ name }) => name));
 	for (const { name, label, gives } of ticks) {
 		checkName(name, `${info.name}: a tick's name`);
 		if (label === undefined) throw new Error(`${info.name}.ticks.${name}: a tick needs a label`);
 		if (gives.includes("name"))
 			throw new Error(`${info.name}.ticks.${name}: "name" is on every reference, no tick gives it`);
-		const own = info.for[name] ?? "all";
+		// Each of the contract's ticks has its `for` (`forOf`).
+		const own = tickFor(info, name)!;
 		for (const given of gives) {
-			if (!names.has(given)) continue;
-			if (!covers(info.for[given] ?? "all", own)) {
+			const of = tickFor(info, given);
+			// A member given, not a tick: no audience of its own.
+			if (of === undefined) continue;
+			if (!covers(of, own)) {
 				throw new Error(`${info.name}.ticks.${name}: gives "${given}", which is not for ${own}`);
 			}
 		}
@@ -411,11 +413,20 @@ export function checkKind(info: KindInfo): void {
 	] as const;
 	for (const [party, named, audience] of audiences) {
 		for (const tick of named ?? []) {
-			if (!names.has(tick) || !covers(info.for[tick] ?? "all", audience)) {
+			const of = tickFor(info, tick);
+			if (of === undefined || !covers(of, audience)) {
 				throw new Error(`${info.name}.defaultGrants.${party}: "${tick}" is no tick for ${party}`);
 			}
 		}
 	}
+}
+
+/**
+ * Whom `tick` of kind `info` is for; `undefined`: the kind's current version has no such tick (`for` names each of its
+ * ticks and nothing else: `forOf` in `declareKind` and `Kind.evolve`).
+ */
+export function tickFor(info: KindInfo, tick: string): TickFor | undefined {
+	return Object.hasOwn(info.for, tick) ? info.for[tick] : undefined;
 }
 
 /** Whether a tick for `given` may be given by (or to) one for `by`: `all` covers both audiences. */

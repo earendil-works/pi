@@ -197,6 +197,7 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 		const kinds: KindsLookup = {
 			tickFor: () => "all",
 			ticksOf: () => ["a"],
+			peopleTicksOf: () => ["a"],
 			versionOf: () => 1,
 			stackingOf: () => "all",
 		};

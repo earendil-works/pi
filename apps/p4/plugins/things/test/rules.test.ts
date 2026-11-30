@@ -388,6 +388,7 @@ describe("the rules alone", () => {
 	const kindsOf = (tickFor: KindsLookup["tickFor"], names: string[]): KindsLookup => ({
 		tickFor,
 		ticksOf: () => names,
+		peopleTicksOf: () => names.filter((tick) => tickFor("board", tick) !== "agents").sort(),
 		versionOf: () => 1,
 		stackingOf: () => "all",
 	});

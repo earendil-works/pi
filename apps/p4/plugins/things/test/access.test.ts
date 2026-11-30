@@ -16,16 +16,20 @@ import {
 	type FollowObserver,
 	isChordError,
 	type Reference,
+	ticksOf,
 } from "@earendil-works/p4/v1";
 import { AccessIndex, type Answers, type Touched } from "../access.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import { type Party, type Source, THINGS_PLUGIN } from "../contract.ts";
 import { lookupOf, type Reader, readerOf } from "../reader.ts";
 import { ABOVE_THE_ROOT, accessHere, type KindsLookup, type WorkspaceEntries } from "../rules.ts";
-import { WORKSPACE_TICKS, WorkspaceKind } from "../workspace.ts";
+import { Workspace, WorkspaceKind } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, Defaults, Login, SPACES_PLUGIN, TestLeaf } from "./kinds.ts";
 import { answersFrom, type Caller, type Everything, type KindTicks, kindTicksOf, readEverything } from "./reference.ts";
 import { type World, world } from "./world.ts";
+
+/** The workspace ticks, as `Workspace` declares them. */
+const WORKSPACE_TICKS = ticksOf(Workspace).map(({ name }) => name);
 
 const TICKS = ["read", "write", "draw", "moderate", "read", "write", "draw", "moderate", "bash", "look"];
 const KINDS: KindTicks = kindTicksOf([Board, WorkspaceKind, Defaults, Login]);
@@ -548,6 +552,7 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 const kinds: KindsLookup = {
 	tickFor: () => "all",
 	ticksOf: () => ["a"],
+	peopleTicksOf: () => ["a"],
 	versionOf: () => 1,
 	stackingOf: () => "all",
 };

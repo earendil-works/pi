@@ -100,6 +100,8 @@ export type WorkspaceAccess = {
 export type KindsLookup = {
 	tickFor(kind: string, tick: string): TickFor | undefined;
 	ticksOf(kind: string): readonly string[];
+	/** Its ticks for people (`people` or `all`), sorted: what an owner gets. */
+	peopleTicksOf(kind: string): readonly string[];
 	versionOf(kind: string): number;
 	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
 	stackingOf(kind: string): Stacking;
@@ -395,12 +397,9 @@ export function ownerOwnAnswer(kind: string, kinds: KindsLookup, name: string): 
 	return { kind, version: kinds.versionOf(kind), ticks: ownerTicks(kind, kinds), depth: 0, name };
 }
 
-/** The ticks of `kind` for people, sorted. */
+/** The ticks of `kind` for people, sorted (listed once per kinds generation), as an answer's own array. */
 function ownerTicks(kind: string, kinds: KindsLookup): string[] {
-	return kinds
-		.ticksOf(kind)
-		.filter((tick) => kinds.tickFor(kind, tick) !== "agents")
-		.sort();
+	return [...kinds.peopleTicksOf(kind)];
 }
 
 /** Whether two answers say the same: field by field. */

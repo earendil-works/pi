@@ -19,7 +19,7 @@ import {
 import type { Touched } from "./access.ts";
 import type { GrantInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey } from "./contract.ts";
-import { covers, type DefaultGrants, type KindInfo, type TickFor } from "./kind.ts";
+import { covers, type DefaultGrants, type KindInfo, tickFor } from "./kind.ts";
 import { messages } from "./messages.ts";
 import { audienceOf } from "./rules.ts";
 import { Grants, type Links, type Things } from "./tables.ts";
@@ -201,7 +201,8 @@ export class GrantWrites {
 		if (maker === undefined) return;
 		const audience = audienceOf(maker.kind);
 		for (const { name } of ticksOf(info.contract)) {
-			if (!covers(info.for[name] ?? "all", audience) || (only !== undefined && !only.has(name))) continue;
+			// Each of the contract's ticks has its `for` (`forOf`).
+			if (!covers(tickFor(info, name)!, audience) || (only !== undefined && !only.has(name))) continue;
 			this.grant(tx, {
 				workspace,
 				thing,
@@ -269,9 +270,4 @@ export class GrantWrites {
 			tx.put(this.#t.grants, row);
 		}
 	}
-}
-
-/** Whom `tick` of a kind is for (`undefined`: the kind's current version has no such tick). */
-function tickFor(info: KindInfo, tick: string): TickFor | undefined {
-	return ticksOf(info.contract).some(({ name }) => name === tick) ? (info.for[tick] ?? "all") : undefined;
 }

@@ -23,6 +23,8 @@ import {
 	Server,
 	type Static,
 	str,
+	type TickName,
+	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
@@ -57,12 +59,6 @@ export const WorkspaceInfo = obj({
 
 /** A workspace as everyone present sees it (see `WorkspaceInfo`). */
 export type WorkspaceInfo = Static<typeof WorkspaceInfo>;
-
-/** The workspace ticks (decisions 80, 148, 163): their names, each for people and agents alike. */
-export const WORKSPACE_TICKS = ["link", "hide", "rename", "managePeople", "manageTicks"] as const;
-
-/** A workspace tick. */
-export type WorkspaceTick = (typeof WORKSPACE_TICKS)[number];
 
 /**
  * A workspace, held by anyone present there (target §8): its info, and every change one of its ticks gives. Method
@@ -102,6 +98,9 @@ export const Workspace = remote("things.workspace", {
 	},
 });
 
+/** A workspace tick (decisions 80, 148, 163): `Workspace`'s, each for people and agents alike. */
+export type WorkspaceTick = TickName<typeof Workspace>;
+
 /**
  * What a workspace family member supplies on each host: hooks on the server (its `making` gets the new workspace and
  * its parent); its look on the page (types only).
@@ -138,7 +137,8 @@ type DeclareWorkspaceMember = <const I extends Schema>(
 const WORKSPACE_INFO: KindInfo = {
 	name: "things.workspace",
 	contract: Workspace,
-	for: Object.fromEntries(WORKSPACE_TICKS.map((tick) => [tick, "all" as const])),
+	// Read from the contract: every workspace tick, for all.
+	for: Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, "all" as const])),
 	defaultGrants: {},
 	makers: "people",
 	workspaces: "one",

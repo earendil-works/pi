@@ -18,7 +18,7 @@ import {
 	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
-import { type KindInfo, TickFor } from "./kind.ts";
+import { type KindInfo, TickFor, tickFor } from "./kind.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
 const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(), num(), bool(), nul()])) });
@@ -60,7 +60,8 @@ export function kindView(info: KindInfo, plugin: string): KindView {
 			name: tick.name,
 			// Every tick of a registered kind has a label (`checkKind`).
 			label: { ...tick.label!, params: [...tick.label!.params] },
-			for: info.for[tick.name] ?? "all",
+			// Each of the contract's ticks has its `for` (`forOf`).
+			for: tickFor(info, tick.name)!,
 			gives: [...tick.gives],
 		})),
 		defaultGrants: {

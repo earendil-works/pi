@@ -19,23 +19,36 @@ import {
 import type { ThingsStore } from "./contract.server.ts";
 import { itemKey, partyKey, sourceKey } from "./contract.ts";
 import type { ThingFacts } from "./facts.ts";
-import type { KindInfo } from "./kind.ts";
+import { type KindInfo, tickFor } from "./kind.ts";
 import { audienceOf, type GrantEntry, type KindsLookup, type PersonEntries, type WorkspaceEntries } from "./rules.ts";
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
 export type Kinds = KindsLookup & { info(kind: string): KindInfo | undefined };
 
-/** The kinds of `table` (the `ThingKinds` registry's value) as `Kinds`. */
+/** One kind's ticks as the rules read them: all, and those for people (sorted: an owner's answer). */
+type KindTicks = { readonly all: readonly string[]; readonly people: readonly string[] };
+
+const NO_TICKS: KindTicks = { all: [], people: [] };
+
+/**
+ * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`: each kind's ticks listed once,
+ * whom each is for a keyed read of its data (`tickFor`), never a scan per question.
+ */
 export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>): Kinds {
 	const ticks = new Map(
-		[...table].map(([kind, { value }]) => [kind, ticksOf(value.contract).map(({ name }) => name)]),
+		[...table].map(([kind, { value }]): [string, KindTicks] => {
+			const all = ticksOf(value.contract).map(({ name }) => name);
+			const people = all.filter((tick) => tickFor(value, tick) !== "agents").sort();
+			return [kind, { all, people }];
+		}),
 	);
 	return {
 		tickFor: (kind, tick) => {
 			const info = table.get(kind)?.value;
-			return info === undefined || !ticks.get(kind)!.includes(tick) ? undefined : (info.for[tick] ?? "all");
+			return info === undefined ? undefined : tickFor(info, tick);
 		},
-		ticksOf: (kind) => ticks.get(kind) ?? [],
+		ticksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).all,
+		peopleTicksOf: (kind) => (ticks.get(kind) ?? NO_TICKS).people,
 		versionOf: (kind) => table.get(kind)?.value.contract.version ?? 0,
 		stackingOf: (kind) => table.get(kind)?.value.stacking ?? "all",
 		info: (kind) => table.get(kind)?.value,
