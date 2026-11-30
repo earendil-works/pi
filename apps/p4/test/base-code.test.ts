@@ -2,8 +2,8 @@
 // test's own: nothing is recorded before the first apply; then the page's base (its build's inputs), the server's
 // code (its start script's graph) and the workers' (their entry's), so an edit of any names the file; a file edited
 // after the code was loaded and before the scan counts; a scan that fails is not compared, reported, and tried again
-// at the next apply; a page base that did not build is recorded as never built; the wait ends at its caller's abort and
-// at the server's close; a release records nothing.
+// at the next apply, once however many applies ask; a page base that did not build is recorded as never built; the wait
+// ends at its caller's abort and at the server's close; a release records nothing.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -44,7 +44,7 @@ async function bases() {
 /** Records over `dir`'s bases: the page "built" from its entry's graph (as a build records its inputs), unless `page`. */
 function records(
 	dir: string,
-	plugins: Plugins,
+	plugins: BaseRecordsOptions["plugins"],
 	own: Context,
 	more: { readonly page?: () => Promise<SurfaceBuilt>; readonly since?: number } = {},
 ) {
@@ -72,6 +72,23 @@ function records(
 		report: (base, error) => void reported.push({ base, error }),
 	};
 	return { records: new BaseRecords(options, own), reported, builds: () => builds };
+}
+
+/** What the records add to `plugins` (its `watchBase`), counted: one call per base recorded. */
+function counting(plugins: Plugins): {
+	readonly plugins: BaseRecordsOptions["plugins"];
+	readonly recorded: () => number;
+} {
+	let recorded = 0;
+	return {
+		plugins: {
+			watchBase: (inputs) => {
+				recorded++;
+				return plugins.watchBase(inputs);
+			},
+		},
+		recorded: () => recorded,
+	};
 }
 
 /** A context of the server's own: cancelled after the test (its close). */
@@ -148,6 +165,20 @@ describe("the bases' records", () => {
 		const second = based.compared(context);
 		own.cancel(new Error("the server closed"));
 		await assert.rejects(second, /the server closed/);
+	});
+
+	it("scans a failed base once however many applies ask again", async () => {
+		const { dir, plugins } = await bases();
+		const counted = counting(plugins);
+		await writeFile(join(dir, "server", "part.ts"), "export const part = ;\n");
+		const { records: based } = records(dir, counted.plugins, server().context);
+		assert.equal((await based.compared(context)).kind, "not_compared");
+		assert.equal(counted.recorded(), 2, "the page and the workers recorded, the server not");
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 3;\n");
+		// The first apply to resume marks the failed scan under way before the second resumes: one scan for both.
+		const both = await Promise.all([based.compared(context), based.compared(context)]);
+		assert.deepEqual(both, [{ kind: "compared" }, { kind: "compared" }]);
+		assert.equal(counted.recorded(), 3, "the server's base recorded once");
 	});
 
 	it("records nothing in a release", async () => {

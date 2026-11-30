@@ -18,7 +18,8 @@ import type { BaseComparison, ServerBase } from "@earendil-works/p4/v1/server";
 
 /** What p4 records of its bases. */
 export type BaseRecordsOptions = {
-	readonly plugins: Plugins;
+	/** The plugins component the records are added to (all they need of it). */
+	readonly plugins: Pick<Plugins, "watchBase">;
 	/** The page surface's build (the web surface's `build`) and its entry. */
 	readonly page: { readonly entry: string; build(): Promise<SurfaceBuilt> };
 	/** The server's start script: the entry of the code this process loaded. */
