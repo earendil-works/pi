@@ -8,7 +8,6 @@ export {
 	resolveSchemaRef,
 	schemaToType,
 } from "./declarations.ts";
-export { loadQuickJSWasm } from "./deprecated.ts";
 export * from "./portable.ts";
 export { CodemodeSandbox } from "./runtime/worker-host.ts";
 export {
@@ -20,3 +19,4 @@ export {
 	parseCodemodeSource,
 } from "./source.ts";
 export type { CodemodeSandboxOptions } from "./types.ts";
+export { loadQuickJSWasm } from "./wasm.ts";

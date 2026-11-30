@@ -2,7 +2,7 @@
  * One run of a script, driven by the host: a djs host-driven run, where everything the script can reach outside the
  * language is a host function named by a stable identity. No code of pi's runs in the VM, so none is in a snapshot.
  *
- * - Async host functions are the calls the host answers: `tools.<jsName>` for tools, a global's own name
+ * - Async host functions are the calls the host answers: `tools.<identifier>` for tools, a global's own name
  *   (`searchTools`, `models.classify`), and `<specifier>#<tool>` for what scripts import. The VM never calls them:
  *   they show up in `calls`, and the host settles them by id.
  * - Sync host functions are the output and the store: `text`, `image`, `exit`, `store`, `load`, `console.*`
@@ -22,8 +22,9 @@ import {
 	Sandbox,
 	SandboxError,
 	type SandboxOptions,
-} from "@earendil-works/djs";
+} from "@earendil-works/djs/core";
 import { ScriptIo } from "./host-io.ts";
+import { toCodemodeIdentifier } from "./identifier.ts";
 import { FUEL_PER_SECOND } from "./limits.ts";
 import { missingMemberMessage, scriptError } from "./script-values.ts";
 import type {
@@ -35,19 +36,25 @@ import type {
 } from "./types.ts";
 import type { CodemodeWasmModule } from "./wasm.ts";
 
-/** What a script can reach. A resumed run gets the scope it started with. */
+/**
+ * What a script can reach, in the shapes of the sandbox's options without the functions (a `CodemodeTool` or
+ * `CodemodeModule` fits once its `execute` is left out). A resumed run gets the scope it started with.
+ */
 export interface CodemodeScope {
-	/** `tools.<jsName>`, identity `tools.<jsName>`; listed in `ALL_TOOLS`. The first tool of a `jsName` wins. */
-	tools: readonly { name: string; jsName: string; description: string }[];
-	/** Globals the host answers: `name` or `ns.member`, identity the same. `spread`: called with the argument list. */
-	globals: readonly { name: string; spread: boolean }[];
-	/** What `load()` sees before the script's own writes. */
-	store: Readonly<Record<string, unknown>>;
 	/**
-	 * Virtual modules: `import { search } from "<specifier>"` binds the export's tool, a call of kind `tool` with the
-	 * identity `<specifier>#<tool>` and the call's `module`. Default: none.
+	 * `tools.<identifier>` (`toCodemodeIdentifier(name)`; the first tool of an identifier wins), also `tools["<name>"]`;
+	 * listed in `ALL_TOOLS` with its description.
 	 */
-	modules?: readonly { specifier: string; exports: readonly { name: string; tool: string }[] }[];
+	tools?: readonly { name: string; description?: string }[];
+	/** Globals the host answers: `name` or `ns.member`. `spread`: the call's argument is the argument list. */
+	globals?: readonly { name: string; spread?: boolean }[];
+	/**
+	 * Tools scripts import: `import { search } from "<specifier>"` binds the tool under its identifier, as on `tools`;
+	 * its calls carry the `module`.
+	 */
+	modules?: readonly { specifier: string; tools: readonly { name: string }[] }[];
+	/** What `load()` sees before the script's own writes. */
+	store?: Readonly<Record<string, unknown>>;
 	/**
 	 * Ends the error for a read of a tool that does not exist; a host with a way to find tools names it here.
 	 * Default: "ALL_TOOLS lists every tool."
@@ -61,7 +68,7 @@ export interface CodemodeHostCall {
 	id: number;
 	/** `tool`: a tool, from `tools` or a module; `global`: a global of the scope. */
 	target: "tool" | "global";
-	/** The tool's name (as in the scope, not its JS name), or the global's. */
+	/** The tool's name (as in the scope, not its identifier), or the global's. */
 	name: string;
 	/** For a tool the script imported: the module's specifier. Tools on `tools` and globals have none. */
 	module?: string;
@@ -301,7 +308,12 @@ class DjsRun implements VmRun {
 		}
 		// A re-run makes its output and store writes again as the script runs: they start empty then.
 		const restored = start.kind === "resume" && start.rerun === undefined ? saved : undefined;
-		this.io = new ScriptIo(scope.store, restored?.output ?? [], restored?.writes ?? { set: {}, delete: [] }, observe);
+		this.io = new ScriptIo(
+			scope.store ?? {},
+			restored?.output ?? [],
+			restored?.writes ?? { set: {}, delete: [] },
+			observe,
+		);
 		const interrupt = () => this.disposed || engine.interrupt?.() === true;
 		const { options, reached } = sandboxOptions(engine, scope, this.io, this.origin?.origin, interrupt);
 		this.sandbox = new Sandbox(options);
@@ -474,7 +486,7 @@ function settlement(outcome: CodemodeOutcome): { ok: boolean; value: unknown } {
 
 /**
  * The djs sandbox of one run: pi's capabilities as host functions by identity, and the limits; and what each async
- * host function's call reaches, by identity (`tools.<jsName>`, a global's name, `<specifier>#<tool>`).
+ * host function's call reaches, by identity (`tools.<identifier>`, a global's name, `<specifier>#<tool>`).
  */
 function sandboxOptions(
 	engine: RunEngine,
@@ -484,27 +496,33 @@ function sandboxOptions(
 	interrupt: () => boolean,
 ): { options: SandboxOptions; reached: ReadonlyMap<string, Reached> } {
 	const reached = new Map<string, Reached>();
+	// Each module's exports: identifier to identity, the first tool of an identifier winning.
+	const exports = new Map<string, Record<string, string>>();
 	for (const module of scope.modules ?? []) {
-		for (const exported of module.exports) {
-			const reaches = { target: "tool", name: exported.tool, module: module.specifier } as const;
-			reached.set(`${module.specifier}#${exported.tool}`, { reaches, spread: false });
+		const named: Record<string, string> = {};
+		for (const tool of module.tools) {
+			const identity = `${module.specifier}#${tool.name}`;
+			named[toCodemodeIdentifier(tool.name)] ??= identity;
+			const reaches = { target: "tool", name: tool.name, module: module.specifier } as const;
+			reached.set(identity, { reaches, spread: false });
 		}
+		exports.set(module.specifier, named);
 	}
 	const listed: { name: string; description: string }[] = [];
 	// `tools["my-tool"]` next to `tools.my_tool`.
 	const aliases: Record<string, string[]> = {};
-	for (const tool of scope.tools) {
-		const identity = `tools.${tool.jsName}`;
-		// The first tool of a `jsName` wins.
+	for (const tool of scope.tools ?? []) {
+		const jsName = toCodemodeIdentifier(tool.name);
+		const identity = `tools.${jsName}`;
 		if (reached.has(identity)) continue;
 		reached.set(identity, { reaches: { target: "tool", name: tool.name }, spread: false });
-		listed.push({ name: tool.jsName, description: tool.description });
-		if (tool.name !== tool.jsName) aliases[identity] = [tool.name];
+		listed.push({ name: jsName, description: tool.description ?? "" });
+		if (tool.name !== jsName) aliases[identity] = [tool.name];
 	}
 	// Each namespace's members, for the message of a read of one that does not exist.
 	const members = new Map<string, string[]>([["tools", listed.map((tool) => tool.name)]]);
-	for (const global of scope.globals) {
-		reached.set(global.name, { reaches: { target: "global", name: global.name }, spread: global.spread });
+	for (const global of scope.globals ?? []) {
+		reached.set(global.name, { reaches: { target: "global", name: global.name }, spread: global.spread === true });
 		const dot = global.name.indexOf(".");
 		if (dot === -1) continue;
 		const namespace = global.name.slice(0, dot);
@@ -551,16 +569,11 @@ function sandboxOptions(
 			);
 		},
 		// Host data: a snapshot names it, never writes it. Without tools, `tools` is an empty object: `"x" in tools` works.
-		values: scope.tools.length > 0 ? { ALL_TOOLS: listed } : { ALL_TOOLS: listed, tools: {} },
+		values: listed.length > 0 ? { ALL_TOOLS: listed } : { ALL_TOOLS: listed, tools: {} },
 		// `import { x } from "<specifier>"`: djs asks for a module once, and binds its exports by identity.
 		modules: (specifier) => {
-			const module = scope.modules?.find((candidate) => candidate.specifier === specifier);
-			if (module === undefined) return undefined;
-			return {
-				exports: Object.fromEntries(
-					module.exports.map((exported) => [exported.name, `${specifier}#${exported.tool}`]),
-				),
-			};
+			const named = exports.get(specifier);
+			return named === undefined ? undefined : { exports: named };
 		},
 		// Tools' arguments and the run's value cross as JSON; the output and store functions get plain values, so that
 		// `text(NaN)` prints NaN and `store()` reports what JSON cannot hold.

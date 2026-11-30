@@ -254,7 +254,7 @@ export class CodemodeCall {
 			// Each declared namespace is a virtual module: `import { x } from "<namespace>"` calls the tool by its own name.
 			modules: this.start.namespaces.map((namespace) => ({
 				specifier: namespace.name,
-				exports: namespace.tools.map((name) => ({ name: toCodemodeIdentifier(name), tool: name })),
+				tools: namespace.tools.map((name) => ({ name })),
 			})),
 			missingToolHint: MISSING_TOOL_HINT,
 		};

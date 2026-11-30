@@ -1,5 +1,4 @@
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from "fs";
-import { createRequire } from "module";
 import { homedir } from "os";
 import { basename, dirname, join, resolve, sep, win32 } from "path";
 import { fileURLToPath } from "url";
@@ -503,22 +502,6 @@ export function getInteractiveAssetsDir(): string {
 /** Get path to a bundled interactive asset */
 export function getBundledInteractiveAssetPath(name: string): string {
 	return join(getInteractiveAssetsDir(), name);
-}
-
-let codemodeWasmPath: string | undefined;
-
-/** Called by the Bun entry with the path of the djs wasm file embedded in the compiled executable. */
-export function setEmbeddedCodemodeWasmPath(path: string): void {
-	codemodeWasmPath = path;
-}
-
-/**
- * Get path to `@earendil-works/djs/wasm/djs.wasm`, the VM that runs codemode scripts. Resolved once so the
- * compiled module cached per path keeps working after an update removes this install (#10439).
- */
-export function getCodemodeWasmPath(): string {
-	codemodeWasmPath ??= createRequire(import.meta.url).resolve("@earendil-works/djs/wasm/djs.wasm");
-	return codemodeWasmPath;
 }
 
 /** Resolve the codemode worker entry for a release runtime. */

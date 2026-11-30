@@ -104,7 +104,7 @@ describe("QuickJS's module given as `wasm`", () => {
 		]),
 	);
 
-	it("runs on the installed djs module instead, warning once", async () => {
+	it("runs on djs's own module instead, warning once", async () => {
 		const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
 		for (const sandbox of [
 			new CodemodeSandbox({ wasm: quickjsLike }),
@@ -117,6 +117,6 @@ describe("QuickJS's module given as `wasm`", () => {
 			}
 		}
 		const messages = warn.mock.calls.map(([message]) => String(message));
-		expect(messages.filter((message) => /QuickJS's module.*djs\.wasm/.test(message))).toHaveLength(1);
+		expect(messages.filter((message) => /QuickJS's module.*djs's own module/.test(message))).toHaveLength(1);
 	});
 });

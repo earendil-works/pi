@@ -29,14 +29,12 @@ export {
 	type CodemodeRemoteMessage,
 	type CodemodeRemoteReply,
 	type CodemodeRemoteRequest,
-	type CodemodeServeOptions,
 	type CodemodeStepReply,
 	type CodemodeStepRequest,
 	RemoteCodemodeSandbox,
 	type RemoteCodemodeSandboxOptions,
-	serveCodemodeRemote,
-	serveCodemodeStep,
 } from "./runtime/remote.ts";
+export { type CodemodeServeOptions, serveCodemodeRemote, serveCodemodeStep } from "./runtime/serve.ts";
 export type {
 	CodemodeCall,
 	CodemodeCallStatus,

@@ -1,6 +1,6 @@
 // How the host reads what scripts hand it: a thrown error, console arguments, values to turn into JSON, and the
 // message for a read of a namespace member that does not exist.
-import { Opaque, type SandboxError } from "@earendil-works/djs";
+import { Opaque, type SandboxError } from "@earendil-works/djs/core";
 import type { CodemodeError } from "./types.ts";
 
 /**

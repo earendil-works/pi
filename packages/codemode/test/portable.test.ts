@@ -12,7 +12,7 @@ import { savedRun } from "../src/run.ts";
 import { inProcessRemote } from "./remote-support.ts";
 
 const wasm = loadCodemodeWasm();
-const scope = { tools: [{ name: "ask", jsName: "ask", description: "" }], globals: [], store: {} };
+const scope = { tools: [{ name: "ask" }] };
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -55,8 +55,8 @@ describe("RemoteCodemodeSandbox", () => {
 		expect(result.output).toHaveLength(5001);
 		expect(result.output[4999]).toEqual({ type: "text", text: "4999", console: true });
 		expect(result.output.at(-1)).toEqual({ type: "text", text: "after" });
-		// Five batches of 1,000 lines on their own, the call, then the last line with the result.
-		expect(exchanges).toEqual([1, 1, 1, 1, 1, 1, 2]);
+		// The start, five batches of 1,000 lines on their own, the call, then the last line with the result.
+		expect(exchanges).toEqual([1, 1000, 1000, 1000, 1000, 1000, 1, 2]);
 	});
 
 	it("caps the CPU budget and memory at the remote's limits", async () => {
@@ -118,7 +118,7 @@ describe("RemoteCodemodeSandbox", () => {
 			},
 		};
 		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote });
-		const scope = { tools: [{ name: "ask", jsName: "ask", description: "" }], globals: [], store: {} };
+		const scope = { tools: [{ name: "ask" }] };
 		const stored: CodemodeDelivery[] = [];
 		const first = await sandbox.begin("return [await tools.ask(1), await tools.ask(2), await tools.ask(3)];", scope);
 		await first.advance();

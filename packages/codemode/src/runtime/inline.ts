@@ -10,10 +10,11 @@
  * `RemoteCodemodeSandbox` to keep scripts off a thread that must stay responsive.
  */
 
-import { engineBuild, engineModule } from "../deprecated.ts";
+import { engineBuild } from "../deprecated.ts";
 import { DEFAULT_INLINE_CPU_BUDGET_MS, fuelOfMs } from "../limits.ts";
 import { type CodemodeScope, openRun, type RunStart, type VmRun } from "../run.ts";
 import type { InlineCodemodeSandboxOptions } from "../types.ts";
+import { engineModule } from "../wasm.ts";
 import { CodemodeSandboxBase } from "./execution.ts";
 
 /**

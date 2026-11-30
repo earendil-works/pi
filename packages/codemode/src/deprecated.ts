@@ -6,12 +6,13 @@
  *   ({@link startRun}), and its fingerprint's engine build ({@link engineBuild}). Runs recorded on an earlier engine
  *   do not replay on this one.
  * - `interruptBudget` and `maxInterruptBudget`: CPU budgets in QuickJS's interrupt polls ({@link interruptBudgetMs}).
- * - `loadQuickJSWasm()`: the djs module; and QuickJS's module given as `wasm` ({@link engineModule}).
+ * - `loadQuickJSWasm()` and QuickJS's module given as `wasm`: in wasm.ts, which alone loads djs's default module.
+ * - `createInlineCodemodeSandbox()` (in cloudflare.ts): an `InlineCodemodeSandbox`, which finds the module itself.
  */
-import { Sandbox } from "@earendil-works/djs";
+import { Sandbox } from "@earendil-works/djs/core";
 import type { CodemodeHostCall, VmRun } from "./run.ts";
 import type { CodemodeCall, CodemodeError, CodemodeOutcome, CodemodeResult } from "./types.ts";
-import { type CodemodeWasmModule, loadCodemodeWasm } from "./wasm.ts";
+import type { CodemodeWasmModule } from "./wasm.ts";
 
 const warned = new Set<string>();
 
@@ -21,7 +22,7 @@ export function deprecated(name: string, replacement: string): void {
 }
 
 /** Warns once per process under `key`. */
-function warnOnce(key: string, message: string): void {
+export function warnOnce(key: string, message: string): void {
 	if (warned.has(key)) return;
 	warned.add(key);
 	// Node and Bun report it as a deprecation; Workers and browsers only have the console.
@@ -29,38 +30,6 @@ function warnOnce(key: string, message: string): void {
 		?.emitWarning;
 	if (emit === undefined) console.warn(`DeprecationWarning: ${message}`);
 	else emit(message, { type: "DeprecationWarning", code: "PI_CODEMODE_DEPRECATED" });
-}
-
-/** @deprecated Use `loadCodemodeWasm()`: scripts run on djs, and this loads its module. */
-export function loadQuickJSWasm(location?: string | URL): Promise<CodemodeWasmModule> {
-	deprecated("loadQuickJSWasm()", "loadCodemodeWasm()");
-	return loadCodemodeWasm(location);
-}
-
-/**
- * The module a sandbox runs: the one it was given, else the installed djs module. Earlier versions ran on QuickJS, and
- * hosts that bundle the engine passed its module, `quickjs-wasi/quickjs.wasm`: such a module is replaced by the
- * installed djs module, with a warning that says which file to ship instead.
- */
-export async function engineModule(
-	given: CodemodeWasmModule | Promise<CodemodeWasmModule> | undefined,
-): Promise<CodemodeWasmModule> {
-	if (given === undefined) return loadCodemodeWasm();
-	const module = await given;
-	if (!isQuickJS(module)) return module;
-	warnOnce(
-		"quickjs.wasm",
-		"The `wasm` option is QuickJS's module (quickjs-wasi/quickjs.wasm): pi-codemode runs on djs now, and loads the installed @earendil-works/djs/wasm/djs.wasm instead. Ship that file and pass loadCodemodeWasm(<its path>).",
-	);
-	return loadCodemodeWasm();
-}
-
-/** Whether a compiled module is QuickJS's: it exports QuickJS's C API (`JS_GetVersion`). */
-function isQuickJS(module: CodemodeWasmModule): boolean {
-	// The Node types do not declare the WebAssembly globals (they live in the DOM lib).
-	const wasm = (globalThis as { WebAssembly?: { Module: { exports(module: object): { name: string }[] } } })
-		.WebAssembly;
-	return wasm?.Module.exports(module).some((entry) => entry.name === "JS_GetVersion") === true;
 }
 
 /** @deprecated QuickJS's default CPU budget, in interrupt polls: 2000 ms. Use `cpuBudgetMs`. */
@@ -78,7 +47,7 @@ export function interruptBudgetMs(polls: number, name: string, replacement: stri
  */
 export interface CodemodeDeclaredTool {
 	name: string;
-	/** The identifier the script uses, `tools.<jsName>`. Default: `toCodemodeIdentifier(name)`. */
+	/** The identifier the script uses, `tools.<jsName>`: only `toCodemodeIdentifier(name)`, the default, is supported. */
 	jsName?: string;
 	description?: string;
 }

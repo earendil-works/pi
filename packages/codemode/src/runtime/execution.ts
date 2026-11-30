@@ -67,7 +67,7 @@ export abstract class CodemodeSandboxBase {
 	private readonly globalsByName: ReadonlyMap<string, CodemodeTool>;
 	/** Each module's tools by name, by specifier. */
 	private readonly modulesBySpecifier: ReadonlyMap<string, ReadonlyMap<string, CodemodeTool>>;
-	/** The modules as a script's scope binds them: each tool under its identifier, the first of a name winning. */
+	/** The modules as a script's scope has them: without the functions, which do not cross to a worker. */
 	private readonly scopeModules: NonNullable<CodemodeScope["modules"]>;
 	private readonly missingToolHint: string | undefined;
 	private readonly timeoutMs: number;
@@ -102,7 +102,7 @@ export abstract class CodemodeSandboxBase {
 		);
 		this.scopeModules = modules.map((module) => ({
 			specifier: module.specifier,
-			exports: byIdentifier(module.tools).map(({ name, jsName }) => ({ name: jsName, tool: name })),
+			tools: module.tools.map((tool) => ({ name: tool.name })),
 		}));
 	}
 
@@ -114,13 +114,10 @@ export abstract class CodemodeSandboxBase {
 	execute(code: string, options: CodemodeExecuteOptions = {}): Promise<CodemodeResult> {
 		if (this.closed) return Promise.reject(new Error("Sandbox is closed"));
 		const scope: CodemodeScope = {
-			tools: byIdentifier(this.toolsByName.values()),
-			...(this.scopeModules.length === 0 ? {} : { modules: this.scopeModules }),
-			globals: [...this.globalsByName.values()].map((global) => ({
-				name: global.name,
-				spread: global.spread === true,
-			})),
-			store: options.store ?? {},
+			tools: [...this.toolsByName.values()].map(({ name, description }) => ({ name, description })),
+			modules: this.scopeModules,
+			globals: [...this.globalsByName.values()].map(({ name, spread }) => ({ name, spread })),
+			...(options.store === undefined ? {} : { store: options.store }),
 			...(this.missingToolHint === undefined ? {} : { missingToolHint: this.missingToolHint }),
 		};
 		// As they are now: a tool registered or removed meanwhile does not change a running script's.
@@ -192,20 +189,21 @@ export abstract class CodemodeSandboxBase {
 		if (new Set(declared.map((tool) => tool.name)).size !== declared.length) {
 			throw new Error("Tool names must be unique");
 		}
-		const tools = declared.map((tool) => ({
-			name: tool.name,
-			jsName: tool.jsName ?? toCodemodeIdentifier(tool.name),
-			description: tool.description ?? "",
-		}));
-		if (new Set(tools.map((tool) => tool.jsName)).size !== tools.length) {
-			throw new Error("Tool script names must be unique");
+		const jsNames = new Set<string>();
+		for (const tool of declared) {
+			const jsName = toCodemodeIdentifier(tool.name);
+			if (tool.jsName !== undefined && tool.jsName !== jsName) {
+				throw new Error(`A jsName other than toCodemodeIdentifier(name) is no longer supported: "${tool.jsName}"`);
+			}
+			if (jsNames.has(jsName)) throw new Error("Tool script names must be unique");
+			jsNames.add(jsName);
 		}
 		const globals = options.globals ?? [];
 		checkGlobals(globals);
 		const scope: CodemodeScope = {
-			tools,
-			globals: globals.map((global) => ({ name: global.name, spread: global.spread === true })),
-			store: options.store ?? {},
+			tools: declared,
+			globals,
+			...(options.store === undefined ? {} : { store: options.store }),
 			...(this.missingToolHint === undefined ? {} : { missingToolHint: this.missingToolHint }),
 		};
 		const origin = { startedAt: options.startedAt, seed: options.seed };
@@ -251,7 +249,7 @@ export abstract class CodemodeSandboxBase {
 	protected abstract engineName(): Promise<string>;
 
 	/** Runs one `execute()`'s script to its outcome (its `calls` are left empty): a run opened here, driven. */
-	protected async runScript(code: string, scope: CodemodeScope, host: VmHost): Promise<CodemodeResult> {
+	private async runScript(code: string, scope: CodemodeScope, host: VmHost): Promise<CodemodeResult> {
 		let vm: CodemodeDrivenRun;
 		try {
 			vm = await this.open(scope, { kind: "begin", code }, { signal: host.signal });
@@ -329,7 +327,7 @@ class TrackedRun implements CodemodeDrivenRun {
 }
 
 /** What `execute()` asks of the host while it runs a script: the stop signal, running calls, recording dropped ones. */
-export interface VmHost {
+interface VmHost {
 	/** Aborted when the execution is over; its reason is the {@link CodemodeError} to end with. */
 	readonly signal: AbortSignal;
 	/** Runs one call of the script. Never rejects: a failed call is an `ok: false` outcome. */
@@ -344,7 +342,7 @@ export interface VmHost {
  * it computes, and a script that loops over a tool answering at once (`for (;;) await tools.tick()`) would otherwise
  * chain steps in microtasks and starve the host's timers, its deadline included.
  */
-export async function drive(vm: CodemodeDrivenRun, host: VmHost): Promise<CodemodeResult> {
+async function drive(vm: CodemodeDrivenRun, host: VmHost): Promise<CodemodeResult> {
 	const { signal } = host;
 	let yielded = performance.now();
 	const asked = new Set<number>();
@@ -404,19 +402,6 @@ export function failed(error: CodemodeError, output: readonly CodemodeOutputItem
 /** The message of a thrown value. */
 export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
-}
-
-/** Tools under the identifiers scripts use; the first tool wins when two names normalize to the same identifier. */
-function byIdentifier(tools: Iterable<CodemodeTool>): CodemodeScope["tools"][number][] {
-	const named: CodemodeScope["tools"][number][] = [];
-	const jsNames = new Set<string>();
-	for (const tool of tools) {
-		const jsName = toCodemodeIdentifier(tool.name);
-		if (jsNames.has(jsName)) continue;
-		jsNames.add(jsName);
-		named.push({ name: tool.name, jsName, description: tool.description ?? "" });
-	}
-	return named;
 }
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;

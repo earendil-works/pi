@@ -113,21 +113,21 @@ text(JSON.parse(source).name);
 
 Supported fields are `max_output_tokens`, a token budget for the output, and `timeout_ms`, a hard deadline. The sandbox does not act on them; the caller decides. The options line is replaced by an empty line, so line numbers in stack traces still match the input. Empty input, invalid JSON, unknown fields, an options line without code, or an options line on any line but the first throw `CodemodeSourceError`. `CODEMODE_SOURCE_GRAMMAR` is a Lark grammar for providers that support grammar-constrained tool input. Both are also available from the lightweight `@earendil-works/pi-codemode/source` entry.
 
-## Bundled Node and Bun hosts
+## Bundled hosts
 
-By default `CodemodeSandbox` loads `@earendil-works/djs/wasm/djs.wasm` from the installed package, on its first run, and starts workers from this package's `runtime/worker.js`. Neither file is on disk when the host is bundled, so pass the module, and build a file that imports `@earendil-works/pi-codemode/worker` as an extra entrypoint:
+The djs module is part of djs's code, so it bundles with the host: esbuild, Bun (also compiled executables), rolldown, Vite, webpack, and Wrangler, which imports it as a compiled module. `CodemodeSandbox` starts its workers from this package's `runtime/worker.js`, which is not on disk once the host is bundled: build a file that imports `@earendil-works/pi-codemode/worker` as an extra entrypoint, and pass it:
 
 ```ts
-import { CodemodeSandbox, loadCodemodeWasm } from "@earendil-works/pi-codemode";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 
 const sandbox = new CodemodeSandbox({
 	tools,
-	// Compiled once per path and cached; each worker gets the compiled module.
-	wasm: loadCodemodeWasm(pathToWasm),
 	// The bundled worker entry. Bun compiled executables need the relative string specifier of the embedded entrypoint.
 	workerUrl: new URL("./codemode-worker.js", import.meta.url),
 });
 ```
+
+To load the module from a file or URL instead, pass `wasm: loadCodemodeWasm(location)`; it is compiled once per location, and each worker gets the compiled module.
 
 ## Usage on Cloudflare Workers
 
@@ -138,7 +138,7 @@ Cloudflare Workers cannot compile WebAssembly at runtime, and their clock does n
 | `RemoteCodemodeSandbox` | another isolate, usually a Durable Object in a separate Worker | a Durable Object that runs an agent session |
 | `InlineCodemodeSandbox` with a `cpuBudgetMs` | the calling thread | a stateless Worker, when blocking the caller is acceptable |
 
-Import them from `@earendil-works/pi-codemode/portable`, which has no Node imports. On Cloudflare, `@earendil-works/pi-codemode/cloudflare` adds the deployable Durable Object and the djs module compiled by Wrangler.
+Import them from `@earendil-works/pi-codemode/portable`, which has no Node imports, or the client alone from `@earendil-works/pi-codemode/remote`. On Cloudflare, `@earendil-works/pi-codemode/cloudflare` adds the deployable Durable Object.
 
 ### Why a separate Worker
 
@@ -149,7 +149,7 @@ A script that computes holds its thread until it awaits a tool, because the cloc
 
 In a Durable Object of a separately deployed Worker, the delay was about 50 ms. `RemoteCodemodeSandbox` therefore keeps the tools and call records in the session and sends only the VM to the sandbox Worker. Each tool call travels back to the session over Workers RPC.
 
-The remote does not have to be a Durable Object: anything with `execute()` (and `step()` for saved runs, whose `CodemodeStepRequest` and `CodemodeStepReply` it passes through unchanged) works, for example an object that posts the requests to a Web Worker whose message handler calls `serveCodemodeRemote()` and `serveCodemodeStep()`.
+The remote does not have to be a Durable Object: anything with `execute()` (and `step()` for saved runs) works, for example an object that posts the requests to a Web Worker whose message handler calls `serveCodemodeRemote()` and `serveCodemodeStep()`. Requests, messages, and replies are opaque: pass them through unchanged. A transport that loses its peer answers the remote's pending and later exchanges with `{ type: "stop" }`, which stops the VM.
 
 ### Deploying the sandbox Worker
 
@@ -192,11 +192,11 @@ Bind the class with `script_name`. Binding a class exported from the agent's own
 }
 ```
 
-Then replace the sandbox. Tools, options other than `wasm` and `cpuBudgetMs`, and results stay the same:
+Then replace the sandbox. Tools, options other than `cpuBudgetMs`, and results stay the same:
 
 ```ts
 import type { CodemodeSandboxDurableObject } from "@earendil-works/pi-codemode/cloudflare";
-import { RemoteCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
+import { RemoteCodemodeSandbox } from "@earendil-works/pi-codemode/remote";
 
 interface Env {
 	CODEMODE_SANDBOX: DurableObjectNamespace<CodemodeSandboxDurableObject>;
@@ -211,7 +211,7 @@ const sandbox = new RemoteCodemodeSandbox({
 const result = await sandbox.execute(code, { signal, store });
 ```
 
-Import the sandbox from `/portable` in the agent's Worker. Importing `/cloudflare` would also bundle the djs module there. `remote` is called once per execution, and once per step of a run the agent drives, and picks the Durable Object that runs it.
+Import the sandbox from `/remote` in the agent's Worker: that entry has only the client, so Wrangler does not upload the djs module with the agent (`/portable` would; type imports from it cost nothing). `remote` is called once per execution, and once per step of a run the agent drives, and picks the Durable Object that runs it.
 
 Runs the agent drives itself ([Saved runs](#saved-runs), as pi's durable code mode does) work on a `RemoteCodemodeSandbox` too: each `advance()` is one RPC that carries the saved run there and back (`resume()` takes none: the saved run lists the calls it waits on), and nothing stays alive in the sandbox object while tools run or the script waits. Measured in Node with the object's code path: a step costs about 1 ms and 1 KB each way for a small script, and grows with what the script holds (about 12 ms and 150 KB each way for 100 KB of live data, about 1 s and 5 MB for a million-element array), since every step loads and saves the whole run.
 
@@ -246,13 +246,13 @@ export class CodemodeSandbox extends CodemodeSandboxDurableObject {
 When blocking the caller is acceptable, for example in a stateless Worker that serves one request, run the VM on the caller's thread instead. Nothing extra needs to be deployed:
 
 ```ts
-import { createInlineCodemodeSandbox } from "@earendil-works/pi-codemode/cloudflare";
+import { InlineCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
 
-const sandbox = createInlineCodemodeSandbox({ tools, timeoutMs: 60_000, cpuBudgetMs: 1000 });
+const sandbox = new InlineCodemodeSandbox({ tools, timeoutMs: 60_000, cpuBudgetMs: 1000 });
 const result = await sandbox.execute(code);
 ```
 
-`createInlineCodemodeSandbox()` passes the djs module Wrangler compiled (`cloudflareCodemodeWasm`) to `InlineCodemodeSandbox`, with a CPU budget of 2000 ms unless given. With another bundler, import `InlineCodemodeSandbox` from `/portable` and pass your own compiled module as `wasm`. A script that computes blocks the caller until it awaits a tool or uses up its CPU budget.
+Its CPU budget is 2000 ms unless given. A script that computes blocks the caller until it awaits a tool or uses up its CPU budget.
 
 ## Declarations for the model
 
@@ -324,7 +324,7 @@ For hosts that answer a script's calls themselves and keep it across restarts, a
 
 ```ts
 const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
-const scope: CodemodeScope = { tools: [{ name: "read", jsName: "read", description: "" }], globals: [], store: {} };
+const scope: CodemodeScope = { tools: [{ name: "read" }], store: { cwd: "/repo" } };
 const run = await sandbox.begin(code, scope);
 await run.advance(signal);
 for (const call of run.calls) queue.add(call); // CodemodeHostCall: { id, target: "tool", name: "read", args }
@@ -340,7 +340,7 @@ await resumed.advance(signal);
 if (resumed.result !== undefined) use(resumed.result);
 ```
 
-A call names what it reaches: `target: "tool"` with the tool's `name` (from `tools`, or from what a script imports from `scope.modules`, with the module's specifier as `module`), or `target: "global"`; `args` is the tool's argument, or a spread global's argument list. A run that ends lists the calls it made but no longer awaits in `dropped`; they never run. `save()` rejects when the run holds a value a snapshot cannot write (a `WeakRef`). On `CodemodeSandbox` an aborted `advance()` terminates the run's worker and ends the run; continue from its last save; on a remote sandbox, which keeps nothing between steps, such a run ends with a sandbox error. The CPU budget counts across saves. `execute()` is built on the same runs.
+A scope takes `tools`, `globals`, and `modules` in the shapes of the options without their functions (a `CodemodeTool` without `execute` fits), plus the `store` and `missingToolHint`; every field is optional. A call names what it reaches: `target: "tool"` with the tool's `name` (from `tools`, or from what a script imports from `scope.modules`, with the module's specifier as `module`), or `target: "global"`; `args` is the tool's argument, or a spread global's argument list. A run that ends lists the calls it made but no longer awaits in `dropped`; they never run. `save()` rejects when the run holds a value a snapshot cannot write (a `WeakRef`). On `CodemodeSandbox` an aborted `advance()` terminates the run's worker and ends the run; continue from its last save; on a remote sandbox, which keeps nothing between steps, such a run ends with a sandbox error. The CPU budget counts across saves. `execute()` is built on the same runs.
 
 Runs that can be saved are deterministic from their start: their clock moves only when a result is applied, and `Math.random()` is seeded. A snapshot loads only into the djs build that compiles its waiting functions the same way; a newer one refuses it. `resume()` then calls its third argument for every delivery of the saves so far, in order, and begins the script again from them: no call is made again, and a script that takes another path ends with an error naming the first difference. A delivery names its call (`id`, `target`, `name`) and has the host's `outcome` and the clock; `call` is the call as the VM recorded it, opaque. A host that keeps a call's result elsewhere (pi's durable code mode keeps tool results in their nested tasks) may store a delivery without its `outcome` and rebuild it. Without the deliveries the run ends with a sandbox error (on a remote sandbox, which learns of the refusal at the next step, once that step ran). `close()` disposes the runs `begin()` and `resume()` made. `CodemodeSaved` and `CodemodeRecordedCall` are opaque JSON: store them as they are, since their contents may change between versions.
 
@@ -377,7 +377,8 @@ These names of earlier versions still work for a release and warn once per proce
 | --- | --- |
 | `start()`, `CodemodeRun`, `CodemodeRunOptions` | `begin()` and `resume()` ([Saved runs](#saved-runs)) |
 | `interruptBudget`, `maxInterruptBudget`, `DEFAULT_INTERRUPT_BUDGET` | `cpuBudgetMs`, `maxCpuBudgetMs` (100000 polls are 2000 ms) |
-| `loadQuickJSWasm()`, `cloudflareQuickJSWasm` | `loadCodemodeWasm()`, `cloudflareCodemodeWasm` |
-| QuickJS's module (`quickjs-wasi/quickjs.wasm`) as `wasm` | the djs module, `@earendil-works/djs/wasm/djs.wasm`: until then the installed one is loaded instead |
+| `loadQuickJSWasm()` | `loadCodemodeWasm()` |
+| QuickJS's module (`quickjs-wasi/quickjs.wasm`) as `wasm` | no `wasm` option: djs's own module is loaded instead |
+| `createInlineCodemodeSandbox()` | `new InlineCodemodeSandbox()` |
 | `registerTool()`, `unregisterTool()`, `tools`, `globals` | the `tools` and `globals` options |
 

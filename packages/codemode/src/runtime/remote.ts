@@ -10,15 +10,16 @@
  * separately deployed Worker.
  *
  * Solution: the caller keeps the host role (`RemoteCodemodeSandbox`: tools, call records, deadline, abort) and the
- * remote only runs the VM (`serveCodemodeRemote` and `serveCodemodeStep`, behind `CodemodeSandboxDurableObject` in
- * `@earendil-works/pi-codemode/cloudflare`; any other transport, a Web Worker's messages say, works the same).
+ * remote only runs the VM (`serveCodemodeRemote` and `serveCodemodeStep` in serve.ts, behind
+ * `CodemodeSandboxDurableObject` in `@earendil-works/pi-codemode/cloudflare`; any other transport, a Web Worker's
+ * messages say, works the same). This file is the client: it never loads the djs module.
  *
- * `execute()` takes one RPC, `remote.execute(request, exchange)`: the remote runs the VM for the whole script and calls
- * back through `exchange` with each call the script makes, and with its output, which rides along with the next call
- * or goes on its own once 1,000 items or 1 MiB piled up. Each exchange carries at most one call, so concurrent calls are
- * concurrent RPCs. When the client finishes first (deadline, abort, `close()`), it answers every pending and later
- * exchange with `{ type: "stop" }`, and the remote stops the VM there; a script that computes without calling a tool
- * runs until its CPU budget is used up.
+ * `execute()` takes one RPC, `remote.execute(request, exchange)`, which holds a session (`proxy-run.ts`, the protocol of
+ * a worker thread too) for the whole script: the remote sends the run's state through `exchange`, and the reply is
+ * the client's next request (a step with the results settled meanwhile, or `{ type: "stop" }`). Output rides along
+ * with the next state, or goes on its own once 1,000 items or 1 MiB piled up. When the client finishes first
+ * (deadline, abort, `close()`), it answers the pending and every later exchange with `stop`, and the remote stops the
+ * VM there; a script that computes runs until its CPU budget is used up.
  *
  * Runs the host drives (`begin()`, `resume()`) take one stateless RPC per step instead, `remote.step()`, so that nothing
  * stays alive on the remote while tools run or the script is parked (a Durable Object is billed for wall-clock time
@@ -31,16 +32,10 @@
  *
  * A failed RPC ends the execution or run with `kind: "sandbox"`.
  */
-import { engineModule, interruptBudgetMs } from "../deprecated.ts";
-import { DEFAULT_INLINE_CPU_BUDGET_MS, fuelOfMs } from "../limits.ts";
 import {
 	type CodemodeDelivery,
-	type CodemodeDrivenRun,
-	type CodemodeHostCall,
 	type CodemodeSave,
 	type CodemodeScope,
-	newOrigin,
-	openRun,
 	type RunEnded,
 	type RunLimits,
 	type RunStart,
@@ -48,39 +43,28 @@ import {
 	savedRun,
 	type VmRun,
 } from "../run.ts";
-import type {
-	CodemodeError,
-	CodemodeOutcome,
-	CodemodeOutputItem,
-	CodemodeResult,
-	CodemodeSandboxBaseOptions,
-} from "../types.ts";
-import type { CodemodeWasmModule } from "../wasm.ts";
-import { CodemodeSandboxBase, drive, errorMessage, failed, type OpenOptions, type VmHost } from "./execution.ts";
-import { ProxyRun } from "./proxy-run.ts";
+import type { CodemodeSandboxBaseOptions } from "../types.ts";
+import { CodemodeSandboxBase, errorMessage, type OpenOptions } from "./execution.ts";
+import { ProxyRun, type SessionMessage, type SessionRequest, SessionRun, startedSession } from "./proxy-run.ts";
 
-/** One `execute()` on the remote: the script and what it reaches, and the CPU budget. Pass it through unchanged. */
+/**
+ * One `execute()` on the remote, or the start of a step: the script or saved run, what it reaches, and its limits (the
+ * remote lowers them to its own). Opaque: pass it through unchanged; its contents are not part of the API.
+ */
 export interface CodemodeRemoteRequest {
-	job: { code: string; scope: CodemodeScope; memoryLimitBytes: number | undefined };
-	/** The CPU budget, as fuel; the remote lowers it to its own bound. */
-	fuel?: number;
+	start: RunStart;
+	scope: CodemodeScope;
+	limits: RunLimits;
 }
 
-/**
- * What the remote sends the client: output, a call, a call the script dropped, or the outcome (`done`, without the
- * output, which came before it). Pass it through unchanged.
- */
-export type CodemodeRemoteMessage =
-	| { type: "output"; items: CodemodeOutputItem[] }
-	| { type: "call"; call: CodemodeHostCall }
-	| { type: "dropped"; call: CodemodeHostCall }
-	| { type: "done"; result: CodemodeResult };
+/** What the remote sends the client in an `execute()`: the run's state and output. Opaque: pass it through unchanged. */
+export type CodemodeRemoteMessage = SessionMessage;
 
 /**
- * The client's answer to an exchange: the outcome of the call the exchange carried, `null` when it carried none, or
- * `stop` once the client no longer wants the execution. Pass it through unchanged.
+ * The client's answer to an exchange: its next request, `null` for output alone, or `stop` once the client no longer
+ * wants the execution. Opaque except for `stop`: pass it through unchanged.
  */
-export type CodemodeRemoteReply = { type: "result"; id: number; outcome: CodemodeOutcome } | { type: "stop" } | null;
+export type CodemodeRemoteReply = SessionRequest | { type: "stop" } | null;
 
 /** The client's side of an execution on the remote, which the remote calls with its messages. */
 export type CodemodeRemoteExchange = (messages: CodemodeRemoteMessage[]) => Promise<CodemodeRemoteReply>;
@@ -90,11 +74,8 @@ export type CodemodeRemoteExchange = (messages: CodemodeRemoteMessage[]) => Prom
  * unchanged; its contents are not part of the API. It holds what the remote starts or loads, the results settled
  * since the last step, and the limits (the run's CPU budget across its steps; the remote lowers what one step may use).
  */
-export interface CodemodeStepRequest {
-	start: RunStart;
-	scope: CodemodeScope;
+export interface CodemodeStepRequest extends CodemodeRemoteRequest {
 	settled: Settlement[];
-	limits: RunLimits;
 }
 
 /**
@@ -124,19 +105,6 @@ export interface RemoteCodemodeSandboxOptions extends CodemodeSandboxBaseOptions
 	remote: () => CodemodeRemote;
 }
 
-export interface CodemodeServeOptions {
-	wasm: CodemodeWasmModule | Promise<CodemodeWasmModule>;
-	/**
-	 * Upper bound for the CPU budget of one execution or step, in ms of computing, and the budget of one that names
-	 * none. Default 2000.
-	 */
-	maxCpuBudgetMs?: number;
-	/** @deprecated Use `maxCpuBudgetMs`. The bound in QuickJS's interrupt polls: 100000 of them are 2000 ms. */
-	maxInterruptBudget?: number;
-	/** Upper bound for a request's VM memory, and the limit when a request names none. */
-	maxMemoryLimitBytes?: number;
-}
-
 /**
  * Runs each script's VM on a remote, usually a Cloudflare Durable Object deployed with `CodemodeSandboxDurableObject`,
  * while tools run here. Same API and results as the other sandboxes. Differences: a script that computes without
@@ -152,203 +120,64 @@ export class RemoteCodemodeSandbox extends CodemodeSandboxBase {
 		this.remote = options.remote;
 	}
 
-	/** A run whose steps run on the remote; it starts with no RPC, idle on the calls a saved run lists. */
-	protected async open(scope: CodemodeScope, start: RunStart, { deliveries }: OpenOptions): Promise<VmRun> {
+	/**
+	 * A run on the remote: one that cannot be saved (an `execute()`'s) in one session for the whole script; the others
+	 * step by step, saved after each, starting with no RPC, idle on the calls a saved run lists.
+	 */
+	protected async open(scope: CodemodeScope, start: RunStart, { signal, deliveries }: OpenOptions): Promise<VmRun> {
+		const request = { start, scope, limits: this.limits };
+		if (start.kind === "begin" && start.origin === undefined) return this.session(request, signal);
 		const step: Stepper = (from, settled) => {
 			const remote = this.remote();
 			if (remote.step === undefined) throw new Error("The remote does not run steps: deploy this version on it");
-			return remote.step({ start: from, scope, settled, limits: this.limits });
+			return remote.step({ ...request, start: from, settled });
 		};
-		// Each step saves the run: one begun here needs an origin.
-		const first = start.kind === "begin" ? { ...start, origin: start.origin ?? newOrigin() } : start;
-		return new RemoteRun(step, first, deliveries);
+		return new RemoteRun(step, start, deliveries);
 	}
 
 	protected async engineName(): Promise<string> {
 		return "djs (remote)";
 	}
 
-	/** Runs the script's VM on the remote `remote()` picks for the whole execution, answering its calls here. */
-	protected runScript(code: string, scope: CodemodeScope, host: VmHost): Promise<CodemodeResult> {
-		return new Promise<CodemodeResult>((resolve) => {
-			const output: CodemodeOutputItem[] = [];
-			let settled = false;
-			const waiting = new Set<(reply: CodemodeRemoteReply) => void>();
-			const finish = (result: CodemodeResult) => {
-				if (settled) return;
-				settled = true;
-				for (const reply of waiting) reply({ type: "stop" });
-				waiting.clear();
-				resolve(result);
-			};
-			host.signal.addEventListener("abort", () => finish(failed(host.signal.reason as CodemodeError, output)), {
-				once: true,
-			});
-			const exchange: CodemodeRemoteExchange = (messages) =>
-				new Promise<CodemodeRemoteReply>((reply) => {
-					// Trust boundary: the remote's messages, as the transport delivered them.
-					if (settled || !Array.isArray(messages)) {
-						reply({ type: "stop" });
-						return;
-					}
-					let call: CodemodeHostCall | undefined;
-					for (const message of messages) {
-						if (message.type === "output") output.push(...message.items);
-						else if (message.type === "call") call = message.call;
-						else if (message.type === "dropped") host.dropped(message.call);
-						else if (message.type === "done") finish({ ...message.result, output });
-					}
-					if (call === undefined || settled) {
-						reply(settled ? { type: "stop" } : null);
-						return;
-					}
-					const id = call.id;
-					waiting.add(reply);
-					void host.call(call).then((outcome) => {
-						if (waiting.delete(reply)) reply({ type: "result", id, outcome });
-					});
-				});
-			const { memoryLimitBytes, fuel } = this.limits;
-			const job = { code, scope, memoryLimitBytes };
-			// Left out without a budget: a JSON transport would turn Infinity into null.
-			const request: CodemodeRemoteRequest = fuel === undefined ? { job } : { job, fuel };
-			Promise.resolve()
-				.then(() => this.remote().execute(request, exchange))
-				.then(
-					() =>
-						finish(
-							failed({ kind: "sandbox", message: "Remote sandbox returned before the script settled" }, output),
-						),
-					(error: unknown) =>
-						finish(failed({ kind: "sandbox", message: `Remote sandbox failed: ${errorMessage(error)}` }, output)),
-				);
-		});
-	}
-}
-
-/** Output buffered on the remote before it is sent without waiting for a call. */
-const FLUSH_ITEMS = 1_000;
-const FLUSH_CHARS = 1 << 20;
-
-/**
- * Remote side of an `execute()` (see {@link CodemodeRemoteRequest}): runs the script's VM here and forwards its calls
- * and output through `exchange`. Resolves once the VM has stopped and the outcome is delivered, or the client asked to
- * stop. Never rejects.
- */
-export async function serveCodemodeRemote(
-	request: CodemodeRemoteRequest,
-	exchange: CodemodeRemoteExchange,
-	options: CodemodeServeOptions,
-): Promise<void> {
-	const maxFuel = maxFuelOf(options);
-	const memoryLimitBytes = capped(request.job.memoryLimitBytes, options.maxMemoryLimitBytes);
-	const stop = new AbortController();
-	const stopped = (reply: CodemodeRemoteReply) => {
-		if (reply?.type === "stop") stop.abort({ kind: "aborted", message: "The client stopped the execution" });
-	};
-	let buffered: CodemodeOutputItem[] = [];
-	let bufferedChars = 0;
-	const dropped: CodemodeRemoteMessage[] = [];
-	const unsent = (): CodemodeRemoteMessage[] => {
-		const items = buffered;
-		buffered = [];
-		bufferedChars = 0;
-		return [...(items.length === 0 ? [] : [{ type: "output", items } as const]), ...dropped.splice(0)];
-	};
-	// A script that prints while it computes sends its output on, so that the client has it and `done` stays small.
-	const observe = (item: CodemodeOutputItem) => {
-		buffered.push(item);
-		bufferedChars += item.type === "text" ? item.text.length : item.data.length;
-		if (buffered.length >= FLUSH_ITEMS || bufferedChars >= FLUSH_CHARS) {
-			exchange(unsent()).then(stopped, () => stopped({ type: "stop" }));
-		}
-	};
-	let vm: CodemodeDrivenRun | undefined;
-	let result: CodemodeResult;
-	try {
-		const engine = {
-			module: await engineModule(options.wasm),
-			fuel: Math.min(request.fuel ?? maxFuel, maxFuel),
-			...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
+	/** A run in a session on the remote `remote()` picks, held by one `execute()` RPC. */
+	private session(request: CodemodeRemoteRequest, signal: AbortSignal | undefined): Promise<VmRun> {
+		/** The reply the remote waits for: to its last message that was not output alone. */
+		let waiting: ((reply: CodemodeRemoteReply) => void) | undefined;
+		let closed = false;
+		const reply = (answer: CodemodeRemoteReply) => {
+			const pending = waiting;
+			waiting = undefined;
+			pending?.(answer);
 		};
-		vm = openRun(engine, request.job.scope, { kind: "begin", code: request.job.code }, observe);
-		const host: VmHost = {
-			signal: stop.signal,
-			call: async (call) => {
-				const reply = await exchange([...unsent(), { type: "call", call }]).catch(
-					() => ({ type: "stop" }) as const,
-				);
-				if (reply?.type === "result") return reply.outcome;
-				stopped({ type: "stop" });
-				return { ok: false, message: "The client stopped the execution" };
+		const run = new SessionRun(
+			{
+				post: reply,
+				close: () => {
+					closed = true;
+					reply({ type: "stop" });
+				},
 			},
-			dropped: (call) => void dropped.push({ type: "dropped", call }),
-		};
-		result = await drive(vm, host);
-	} catch (error) {
-		result = failed({ kind: "sandbox", message: errorMessage(error) }, []);
-	} finally {
-		vm?.dispose();
+			[],
+		);
+		const exchange: CodemodeRemoteExchange = (messages) =>
+			new Promise<CodemodeRemoteReply>((resolve) => {
+				// Trust boundary: the remote's messages, as the transport delivered them.
+				if (closed || !Array.isArray(messages)) {
+					resolve({ type: "stop" });
+					return;
+				}
+				if (messages.some((message) => message.type !== "output")) waiting = resolve;
+				else resolve(null);
+				for (const message of messages) run.receive(message);
+			});
+		Promise.resolve()
+			.then(() => this.remote().execute(request, exchange))
+			.then(
+				() => run.fail("Remote sandbox returned before the script settled"),
+				(error: unknown) => run.fail(`Remote sandbox failed: ${errorMessage(error)}`),
+			);
+		return startedSession(run, signal);
 	}
-	if (!stop.signal.aborted) {
-		await exchange([...unsent(), { type: "done", result: { ...result, output: [] } }]).catch(() => null);
-	}
-}
-
-/**
- * Remote side of a step (see {@link CodemodeStepRequest}): starts or loads the run here, applies the settled results,
- * runs it until it waits again or ends, and saves it. Keeps nothing.
- */
-export async function serveCodemodeStep(
-	request: CodemodeStepRequest,
-	options: CodemodeServeOptions,
-): Promise<CodemodeStepReply> {
-	const { start, scope, limits } = request;
-	const used = start.kind === "resume" ? savedRun(start.saved).fuelUsed : 0;
-	const budget = limits.fuel ?? Number.POSITIVE_INFINITY;
-	const stepFuel = maxFuelOf(options);
-	const memoryLimitBytes = capped(limits.memoryLimitBytes, options.maxMemoryLimitBytes);
-	const engine = {
-		module: await engineModule(options.wasm),
-		// The run's budget, but no more than one step may use here; a timeout names the one that ran out.
-		fuel: Math.min(budget, used + stepFuel),
-		...(used + stepFuel < budget ? { budget: stepFuel } : {}),
-		...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
-	};
-	const run = openRun(engine, scope, start);
-	try {
-		if (run.refused) {
-			const { result } = run;
-			return { kind: "refused", message: result !== undefined && !result.ok ? result.error.message : "refused" };
-		}
-		for (const { id, outcome, now } of request.settled) run.settle(id, outcome, now);
-		await run.advance();
-		if (run.result !== undefined) return { kind: "done", result: run.result, dropped: run.dropped };
-		try {
-			return { kind: "idle", save: await run.save() };
-		} catch (error) {
-			const message = `The script holds a value a saved run cannot keep, which a remote sandbox needs between steps: ${errorMessage(error)}`;
-			return { kind: "done", result: failed({ kind: "sandbox", message }, run.output), dropped: run.calls };
-		}
-	} finally {
-		run.dispose();
-	}
-}
-
-/** The fuel one execution or step may use on the remote. */
-function maxFuelOf(options: CodemodeServeOptions): number {
-	const { maxCpuBudgetMs, maxInterruptBudget } = options;
-	const ms =
-		maxCpuBudgetMs ??
-		(maxInterruptBudget === undefined
-			? DEFAULT_INLINE_CPU_BUDGET_MS
-			: interruptBudgetMs(maxInterruptBudget, "maxInterruptBudget", "maxCpuBudgetMs"));
-	return fuelOfMs(ms);
-}
-
-/** A requested limit, lowered to the remote's. */
-function capped(requested: number | undefined, max: number | undefined): number | undefined {
-	return requested === undefined ? max : max === undefined ? requested : Math.min(requested, max);
 }
 
 /** Runs one step on the remote: from `start`, with `settled` applied. */

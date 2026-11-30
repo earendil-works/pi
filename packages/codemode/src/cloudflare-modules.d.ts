@@ -9,11 +9,3 @@ declare module "cloudflare:workers" {
 		constructor(ctx: unknown, env: Env);
 	}
 }
-
-// A pattern, not the exact specifier: coding-agent declares the djs module as a path for Bun, and an
-// exact declaration takes precedence where both are visible. cloudflare.ts casts the import to the
-// compiled module Wrangler actually produces.
-declare module "*/djs.wasm" {
-	const module: unknown;
-	export default module;
-}

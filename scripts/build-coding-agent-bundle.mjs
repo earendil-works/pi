@@ -228,8 +228,8 @@ for (const [outputPath, output] of Object.entries(codemodeWorkerResult.metafile.
 			`Codemode worker must only import Node builtins: ${invalid.map((imported) => imported.path).join(", ")}`,
 		);
 	}
-	// djs reads import.meta only to find its default wasm file, which the worker never loads: the host passes the
-	// compiled module.
+	// djs reads import.meta only to find a module in its own repository, which the published package never does: its
+	// default module is embedded in its code, and the host passes the worker the compiled module anyway.
 	const metaUsers = Object.keys(output.inputs).filter(
 		(input) =>
 			!input.includes("node_modules/@earendil-works/djs/") &&

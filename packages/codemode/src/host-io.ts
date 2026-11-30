@@ -1,7 +1,7 @@
 // A script's output and store, kept on the host: what `text()`, `image()`, `console.*`, `store()`, and `load()` do,
 // with their checks, limits, and messages. These are sync host functions of the VM, so none of this code runs in it.
 // They get the script's values plainly (outside the JSON boundary) and turn objects into JSON here.
-import { RunExit } from "@earendil-works/djs";
+import { RunExit } from "@earendil-works/djs/core";
 import { MAX_OUTPUT_CHARS, MAX_OUTPUT_ITEMS, MAX_STORE_TOTAL_CHARS, MAX_STORE_VALUE_CHARS } from "./limits.ts";
 import { consoleText, toJson } from "./script-values.ts";
 import type { CodemodeOutputItem, CodemodeStoreWrites } from "./types.ts";

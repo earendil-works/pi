@@ -26,6 +26,11 @@
 			"types": "./dist/portable.d.ts",
 			"import": "./dist/portable.js"
 		},
+		"./remote": {
+			"source": "./src/remote.ts",
+			"types": "./dist/remote.d.ts",
+			"import": "./dist/remote.js"
+		},
 		"./worker": {
 			"source": "./src/runtime/worker.ts",
 			"types": "./dist/runtime/worker.d.ts",
@@ -68,7 +73,7 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"@earendil-works/djs": "file:../../vendor/earendil-works-djs-0.3.0-dev.7.tgz"
+		"@earendil-works/djs": "file:../../vendor/earendil-works-djs-0.3.0-dev.9.tgz"
 	},
 	"devDependencies": {
 		"vitest": "4.1.12"

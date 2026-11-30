@@ -12,7 +12,7 @@ import { asSaved, savedRun } from "../src/run.ts";
 import { inProcessRemote } from "./remote-support.ts";
 
 const wasm = await loadCodemodeWasm();
-const scope: CodemodeScope = { tools: [{ name: "ask", jsName: "ask", description: "" }], globals: [], store: {} };
+const scope: CodemodeScope = { tools: [{ name: "ask" }] };
 
 /** Runs the host drives, in a worker, on the calling thread, or step by step on an in-process remote. */
 const BACKENDS: Record<string, (options: { cpuBudgetMs?: number }) => CodemodeSandboxBase> = {
@@ -189,12 +189,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 	});
 
 	describe("imports from virtual modules", () => {
-		const modules: CodemodeScope = {
-			tools: [],
-			globals: [],
-			store: {},
-			modules: [{ specifier: "@mcp/github", exports: [{ name: "search_issues", tool: "search-issues" }] }],
-		};
+		const modules: CodemodeScope = { modules: [{ specifier: "@mcp/github", tools: [{ name: "search-issues" }] }] };
 
 		it("binds named and namespace imports to their tools, across a save and a resume", async () => {
 			const sandbox = sandboxOf();
@@ -225,13 +220,12 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 
 		it("routes calls by identity, also from a module whose specifier has `#` or starts with `tools.`", async () => {
 			const odd: CodemodeScope = {
-				tools: [{ name: "ask-me", jsName: "ask_me", description: "" }],
+				tools: [{ name: "ask-me" }],
 				globals: [{ name: "find", spread: true }],
-				store: {},
-				modules: [{ specifier: "tools.gh#v1", exports: [{ name: "search", tool: "search-issues" }] }],
+				modules: [{ specifier: "tools.gh#v1", tools: [{ name: "search-issues" }] }],
 			};
 			const vm = await sandboxOf().begin(
-				`import { search } from "tools.gh#v1";
+				`import { search_issues as search } from "tools.gh#v1";
 				return await Promise.all([search({ q: 1 }), tools.ask_me(2), find(3, undefined)]);`,
 				odd,
 			);

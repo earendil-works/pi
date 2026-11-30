@@ -25,7 +25,7 @@ import {
 	renderToolSample,
 	toCodemodeIdentifier,
 } from "@earendil-works/pi-codemode";
-import { getCodemodeWasmPath, getCodemodeWorkerSpecifier } from "../../config.ts";
+import { getCodemodeWorkerSpecifier } from "../../config.ts";
 import type { ExtensionToolContext, ToolNamespace } from "../../core/extensions/types.ts";
 import type { SessionEntry } from "../../core/session-manager.ts";
 import { formatSize, sliceHead, sliceTail } from "../../core/tools/truncate.ts";
@@ -635,7 +635,7 @@ export async function executeCodemode(
 			// About a minute of computing: a runaway script ends even without a deadline.
 			cpuBudgetMs: 60_000,
 			missingToolHint: "ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
-			wasm: loadCodemodeWasm(getCodemodeWasmPath()),
+			wasm: loadCodemodeWasm(),
 			workerUrl: getCodemodeWorkerSpecifier(),
 			acquireWorker: () => {
 				if (!reserved) throw new Error("The script already settled");

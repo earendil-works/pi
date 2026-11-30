@@ -162,9 +162,8 @@ export interface CodemodeSandboxBaseOptions {
 /** Options of `InlineCodemodeSandbox`, which runs each VM on the calling thread. */
 export interface InlineCodemodeSandboxOptions extends CodemodeSandboxBaseOptions {
 	/**
-	 * The compiled djs module, usually from `loadCodemodeWasm()`. Default: `loadCodemodeWasm()`, the file in the
-	 * installed `@earendil-works/djs` package. Pass it when that file is not on disk, for example in a Bun compiled
-	 * executable.
+	 * The compiled djs module. Default: `loadCodemodeWasm()`, djs's own module, which also works where the host is
+	 * bundled. Pass one to load it from elsewhere, `loadCodemodeWasm(<path or URL>)`.
 	 */
 	wasm?: CodemodeWasmModule | Promise<CodemodeWasmModule>;
 }
