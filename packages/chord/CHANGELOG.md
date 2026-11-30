@@ -74,6 +74,7 @@
 - A base build or scan whose child process exits right after answering no longer fails with "ended without an answer" when the server is busy at that moment ([ERNDL-1294 Chord: a base change answers restart needed with the files](https://linear.app/earendil/issue/ERNDL-1294)).
 - A comparison of a base file reads without blocking, so a pipe put in its place never holds it (it differs) and every comparison ends, and a wait for comparisons ends at the plugins component's close; an apply whose rollout ran no longer rejects at its caller's abort ([ERNDL-1294 Chord: a base change answers restart needed with the files](https://linear.app/earendil/issue/ERNDL-1294)).
 - `pullSession` that fails after it began applying a body clears `pulling` from the sync state: a commit the copy made afterwards counted as the remote's, so the upload answered `idle` and the next pull trimmed it without uploading it.
+- `FileSystemSyncRemote` writes a session's files one write at a time (the per-session queue `putBatch` had now takes `putMeta`, `putSnapshot`, `foldBatches` and `deleteSnapshots` too): two `putMeta` of one session at once appended into one temporary file, so one call failed and `meta.json` held both descriptions glued together, which `getMeta` and `sessions()` could no longer read.
 
 ## [1.7.0] - 2026-11-27
 
