@@ -67,8 +67,8 @@ words.
 | files | `kind.ts`, `store.ts`, `server.ts`, `worker.ts`, `web.tsx`, `messages.ts`, `<thing>-view.tsx`; a second concept after what it is | `kind-pattern.md`, section 1 |
 | a view's id | the kind's name while it has one view | `plugins/notes/web.tsx:17` |
 | a test hook | `data-<plugin>…` on the view's root (its mode) and on each control | `plugins/notes/notes-view.tsx:48` |
-| a route | `/<plugin>/<what>` | `plugins/terminals/kind.ts:85` |
-| a contributing object | `<plugin>.<what>` | `plugins/terminals/attach.ts:23` |
+| a route | `/<plugin>/<what>` | `plugins/files/kind.ts:94` (`/files/download`) |
+| a contributing object | `<plugin>.<what>` | `plugins/files/transfers.ts:56` (`files.transfers`) |
 | a log or error text | starts with `<plugin>: ` | `plugins/notes/store.ts:178-180` |
 | a test | the `describe` names the mechanism, the `it` the rule; never a review round | `plugins/notes/test/server.test.ts:97` |
 

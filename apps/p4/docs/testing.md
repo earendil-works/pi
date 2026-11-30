@@ -10,10 +10,11 @@ p4 needs Node 26.3.1 or newer, tests included. On slayer the default `node` is 2
 `export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`. p4's base has no terminals yet: they come with the
 environments and terminals items ([ERNDL-1261 p4: environments
 reimplemented](https://linear.app/earendil/issue/ERNDL-1261), [ERNDL-1263 p4: terminals
-reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with pi-env's daemon, which a checkout builds with Rust
-(`cargo`, on the `PATH` or in rustup's `~/.cargo/bin`; https://rustup.rs): `npm run build:daemon`; `npm test` runs it
-first, a single test file run by hand needs it built once (and again after a change of `packages/env/daemon`). On slayer
-`cc` is a zig shim, whose linker warning ("ignoring deprecated linker optimization setting") each build prints:
+reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with pi-env's daemon. p3 builds that daemon today, and
+p4 will once those items bring it: a checkout builds it with Rust (`cargo`, on the `PATH` or in rustup's
+`~/.cargo/bin`; https://rustup.rs), in `apps/p3` with `npm run build:daemon`, which p3's `npm test` runs first (a single
+test file run by hand needs it built once, and again after a change of `packages/env/daemon`). On slayer `cc` is a zig
+shim, whose linker warning ("ignoring deprecated linker optimization setting") each build prints:
 harmless. The daemon's own Rust tests (`cargo test` in `packages/env/daemon`) need a temporary directory outside a git
 repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXXXXX)`.
 
@@ -267,7 +268,8 @@ p4's driver and its own variables.
 
 ## Android (the phone)
 
-p4 runs on Android under Termux (Node 26.3.1), as p3 does. Known differences:
+p3 runs on Android under Termux (Node 26.3.1); p4's base is p3's and is meant to run there too, but has not been run
+there yet (`performance.md`: the phone is not measured). The known differences, found with p3:
 
 - no hard links (write a temporary file and rename it);
 - no `/proc/<pid>/task/<pid>/children` (scan `/proc/*/stat` for the parent; `childrenOf` in `test/support.ts`);

@@ -37,7 +37,7 @@ rollouts) with the cold first apart:
 | What | p4 | p3 |
 | --- | --- | --- |
 | server launch to ready (its port printed), warm | 335 to 342 ms (cold 340 to 344) | 660 to 755 ms (cold 685 to 877) |
-| an apply right after a start, no worker (it builds the worker plugins) | 352 to 354 ms | 482 to 623 ms |
+| an apply right after a start, no worker (it builds the worker plugins; before the apply compared the bases) | 352 to 354 ms | 482 to 623 ms |
 | worker start to its first object, the first after a start, before any apply (builds the worker plugins) | 486 to 496 ms | 577 to 653 ms |
 | worker start to its first object, warm | 154 to 156 ms | 222 to 231 ms |
 | an apply, nothing changed, 21 workers running (before the apply compared the bases) | 0.3 ms | 0.4 ms |
@@ -60,8 +60,20 @@ since, every apply in a checkout reads each recorded base file once (D172, about
 hundred files, its own and the Chord, Durable and pi-ai sources they load), which is the 11 ms of "an apply, nothing
 changed, the bases recorded", and a release records none. The server's USS is half p3's: p4's `/v1/server` loads no
 pi-ai provider and no plugin but the runner and control (below). Not measured yet: p4's release layout and the phone
-(`bench/skeleton.ts --release` runs the release; p3's release figures, 2026-11-21: launch 117 ms warm, idle worker 14.3
-MiB, server 35.1 MiB on slayer; on the phone launch 1.6 to 1.9 s, idle worker 19.6 MiB, server 44 to 46 MiB).
+(`bench/skeleton.ts --release` runs the release). Measured on p3 (its skeleton's release, 2026-11-21; the list on p3's
+sessions plugin), the figures p4's items compare with:
+
+| What, measured on p3 | slayer, release | the phone, from source |
+| --- | --- | --- |
+| server launch to ready (its owner link printed), warm | 117 ms (cold 139 ms) | 1.6 to 1.9 s |
+| an apply, nothing changed, right after a start, no worker (it builds the worker plugins) | 8.0 ms | |
+| an apply, nothing changed, 21 workers running (builds nothing: the socket's round trip) | 0.3 ms | |
+| worker start to its first object, the first after a start, before any apply (builds the worker plugins) | 95 ms | |
+| worker start to its first object, warm | 70 ms | about 1 s |
+| idle worker, settled (sessions and runner only, no harness) | 14.3 MiB | 19.6 MiB |
+| server, settled | 35.1 MiB | 44 to 46 MiB |
+| plain `p3` to its owner link | about 250 ms | 3.4 to 3.9 s |
+| the owner's list, open / `more`, at 100,000 sessions (p4's sessions and rail items are held to it) | 0.6 / 0.45 ms | 3.4 to 5.3 / 2.6 to 4.5 ms |
 
 The worker plugins are built by whichever comes first after a start, the first worker or the first apply (Chord's
 rollout makes the whole set of every kind it rolls out): the bench times the first worker before any apply, the build's

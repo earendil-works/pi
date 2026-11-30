@@ -830,7 +830,7 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 
 ## What happens when ...
 
-**Anna makes the coding app and p4.**
+**Anna makes the coding app and p3.**
 1. In Pi's launcher, "New" lists the workspace family members `makes` offers Anna: Coding (no `madeIn`), not Project
    (`madeIn: ["coding.coding"]`). She makes Coding; its commit puts her in with every workspace tick.
 2. Coding's `made` seeds Defaults, Base instructions, Coding tools, Subagents and Skills, each by key, then asks for the

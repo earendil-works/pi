@@ -48,7 +48,7 @@ in the last column are under `apps/p3/plugins/` until p4's plugins exist.
 | Topic | The place | The example |
 | --- | --- | --- |
 | a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
-| declaring a kind: members, ticks, default grants | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/kind.ts:61-89` |
+| declaring a kind: members, ticks, default grants | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/kind.ts:74-102` |
 | serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:23-64` |
 | the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:95-175`; a migration: `canvas/store.ts:63-81` |
 | lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:29-49` |
@@ -56,7 +56,7 @@ in the last column are under `apps/p3/plugins/` until p4's plugins exist.
 | the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:33-82`; components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
 | messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:8-35` |
 | errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:178-180`; `files/places.ts` |
-| HTTP routes | `kind-pattern.md` §12 | `terminals/attach.ts:35-73` |
+| HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
 | tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |
 | budgets and numbers | `performance.md`; for a kind: "A kind's numbers" | p4's base: `apps/p4/bench/skeleton.ts`; a kind: `apps/p3/bench/machine-kinds.ts` |
 | the entry points and what they export | `target-api.md` §2; `chord-practices.md`, "The API" | `apps/p4/src/api/v1/`, pinned by `apps/p4/test/entry-points.test.ts` |
@@ -100,7 +100,7 @@ and wins where they differ (the rendered target API and tutorial predate the mov
 | Path | What |
 | --- | --- |
 | `apps/p4/README.md` | the `p4` command, the session workers, plugins and the repository layout |
-| `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's restarts (`route-recovery.ts`, `closing-link.ts`) |
+| `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's recovery (`route-recovery.ts`, `closing-link.ts`) |
 | `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`) |
 | `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session) and `control` (the command's `apply` and its answer) |
 | `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/probe/`, `test/plugins/bridge/`); a plugin's own tests sit in its `test/` folder |

@@ -37,16 +37,11 @@ Listed in [apps/p4/docs/README.md](../../p4/docs/README.md), "Reference artifact
 
 | Path | What |
 | --- | --- |
-| `apps/p3/plugins/<name>/` | the built-in plugins; which to copy from, and what not to copy from each: "The examples", below |
+| `apps/p3/plugins/<name>/` | the built-in plugins; which to copy from, and what not to copy from each: [apps/p4/docs/README.md](../../p4/docs/README.md), "The examples" |
 | `apps/p3/src/api/v1/` | the API plugins import: `@earendil-works/p3/v1`, `/v1/server`, `/v1/worker`, `/v1/web` (web facets: the components plugins offer each other, the route, icons, and the built-in plugins' web contracts, the `layout` plugin's pane layout among them), and `/v1/testing` for their tests (`testPlugin`, `testServer`) |
 | `apps/p3/src/` | the base: `bin.ts` (the `p3` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p3 is (`app.ts`: its API, facet kinds, principals) |
 | `apps/p3/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`) and the tests' probe plugin (`test/plugins/probe/`); a plugin's own tests, unit and end to end, sit in its `test/` folder |
 | `apps/p3/bench/` | benchmarks, one per slice or package |
 | `apps/p2/` | p2 (Pi Mobile), today's app: inspiration for what to build, never a source to copy |
-
-## The examples
-
-The examples table (which p3 plugin to copy a kind's shape from, and what not to copy from each) is in
-[apps/p4/docs/README.md](../../p4/docs/README.md), "The examples".
 
 Rules for this folder: the reference is not edited except to correct a fact.
