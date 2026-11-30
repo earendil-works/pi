@@ -17,7 +17,7 @@ import * as v1 from "@earendil-works/p4/v1";
 import { reportError, Session } from "@earendil-works/p4/v1";
 import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
@@ -145,8 +145,9 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);
-	// Nothing of Photon loads before the first image: its thread starts then and exits after 30 s idle.
-	const images = await createNodePhotonImages();
+	// pi-images on this thread (no image thread to start or keep): nothing of it loads before the first image, then one
+	// library instance per burst of images, dropped a second after the last and freed at V8's next collection.
+	const images = await createNodePiImages({ worker: false });
 	return { session: message.session, host, store, dir: message.dir, idleMs: message.idleMs, images, close };
 }
 

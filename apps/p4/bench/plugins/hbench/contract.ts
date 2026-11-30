@@ -26,8 +26,8 @@ export const HBench = remote("hbench.bench", {
 		resumed: method(obj({})),
 		/** Submits `text` to the main conversation and answers the settled submission's status. */
 		turn: method(str(), str()),
-		/** Has the worker's image processor prepare one 3000x2000 PNG (Photon's thread starts). */
-		image: method(obj({})),
+		/** Has the worker's image processor prepare one grey PNG of `width` x `height`. */
+		image: method(obj({ width: num(), height: num() })),
 		/** What the worker's V8 holds now. */
 		heap: method(obj({}), HeapUse),
 	},

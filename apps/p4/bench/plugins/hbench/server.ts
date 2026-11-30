@@ -1,8 +1,9 @@
 // The harness bench on the server (see `contract.ts`): commands over the data directory's socket for a launched
 // `p4 server`: `hbench.start` starts the worker of a new session (held by the server until it closes) and answers once
 // its harness resumed, with its session and pid; `hbench.answer` has every held worker stream one answer at once;
-// `hbench.burst` has every held worker take 20 turns, two in three with a tool call; `hbench.image` has every held
-// worker prepare one image; `hbench.heap` answers what every held worker's V8 holds, with its pid.
+// `hbench.burst` has every held worker take 20 turns, two in three with a tool call; `hbench.image` and
+// `hbench.large-image` have every held worker prepare one 3000x2000 or 4000x3000 PNG; `hbench.heap` answers what every
+// held worker's V8 holds, with its pid.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -48,15 +49,20 @@ export default defineFacet((host) => {
 			run: (ctx) => everyWorker(held, ["[stream] a question"], ctx),
 		});
 	});
-	contribute(host, "hbench.image", (self) => {
-		self.contribute(ServerCommands, {
-			name: "hbench.image",
-			run: async (ctx) => {
-				await Promise.all(held.map((bench) => bench.image({}, ctx)));
-				return { workers: held.length };
-			},
+	for (const [name, size] of [
+		["hbench.image", { width: 3000, height: 2000 }],
+		["hbench.large-image", { width: 4000, height: 3000 }],
+	] as const) {
+		contribute(host, name, (self) => {
+			self.contribute(ServerCommands, {
+				name,
+				run: async (ctx) => {
+					await Promise.all(held.map((bench) => bench.image(size, ctx)));
+					return { workers: held.length };
+				},
+			});
 		});
-	});
+	}
 	contribute(host, "hbench.heap", (self) => {
 		self.contribute(ServerCommands, {
 			name: "hbench.heap",

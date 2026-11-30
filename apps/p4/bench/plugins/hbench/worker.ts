@@ -153,9 +153,9 @@ export default defineFacet((host, facet) => {
 				const submission = await open!.durable.submission(id, ctx);
 				return (await submission!.wait(ctx)).status;
 			},
-			image: async () => {
+			image: async ({ width, height }) => {
 				const limits = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4.5 * 1024 * 1024 };
-				await runtime.value.images.prepare(png(3000, 2000), "image/png", limits);
+				await runtime.value.images.prepare(png(width, height), "image/png", limits);
 				return null;
 			},
 			heap: async () => {
@@ -187,15 +187,12 @@ function png(width: number, height: number): Uint8Array {
 	header.set([8, 0, 0, 0, 0], 8);
 	const row = Buffer.alloc(width + 1, 0x80);
 	row[0] = 0;
-	// A copy in an ArrayBuffer of its own: the processor hands it to its thread, which a pooled Buffer's can't be.
-	return new Uint8Array(
-		Buffer.concat([
-			Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-			chunk("IHDR", header),
-			chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
-			chunk("IEND", Buffer.alloc(0)),
-		]),
-	);
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+		chunk("IEND", Buffer.alloc(0)),
+	]);
 }
 
 /** PNG's CRC-32. */

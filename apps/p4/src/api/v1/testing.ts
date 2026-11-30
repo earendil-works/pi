@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/chord/plugins";
 import { Server, Session } from "@earendil-works/p4/v1";
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
@@ -85,8 +85,8 @@ export async function testPlugin(
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
 	let server: Host<P4Principal> | undefined;
-	// A worker's processor, as a real worker has one (nothing of Photon loads before its first image); a server has none.
-	const worker = facet.kind === "worker" ? { facet, images: await createNodePhotonImages() } : undefined;
+	// A worker's processor, as a real worker has one (nothing of it loads before its first image); a server has none.
+	const worker = facet.kind === "worker" ? { facet, images: await createNodePiImages({ worker: false }) } : undefined;
 	const host =
 		facet.kind === "server"
 			? { principal: SERVER, address: Server(), modules: SERVER_MODULES }
