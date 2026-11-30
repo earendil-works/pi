@@ -40,18 +40,33 @@ describe("threadedImages", () => {
 		expect(made).toBe(1);
 	});
 
+	it("leaves no request behind when an image cannot be posted, so the idle thread still exits", async () => {
+		const images = threadedImages(new URL("./image-thread-id-worker.ts", import.meta.url), 20, async () => {
+			throw new Error("a worker is required");
+		});
+		const first = (await prepare(images))!.data;
+		// A function does not clone: posting this request throws.
+		const unclonable = { ...DEFAULT_IMAGE_LIMITS, then: () => {} } as unknown as typeof DEFAULT_IMAGE_LIMITS;
+		await expect(images.prepare(new Uint8Array(1), "image/png", unclonable)).rejects.toThrow();
+		// Had the request stayed pending, the thread would never go idle and the next image would reuse it.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect((await prepare(images))!.data).not.toBe(first);
+	});
+
 	it("keeps the thread a new burst started while the idle one still terminated", async () => {
-		// The idle thread's termination is held until the next burst started its own thread.
-		const first = Promise.withResolvers<Worker>();
-		const release = Promise.withResolvers<void>();
-		Worker.prototype.terminate = function (this: Worker) {
-			first.resolve(this);
-			return release.promise.then(() => terminate.call(this));
-		};
 		const images = threadedImages(new URL("./image-thread-id-worker.ts", import.meta.url), 20, async () => {
 			throw new Error("a worker is required");
 		});
 		const a = (await prepare(images))!.data;
+		// The idle thread's termination is held until the next burst started its own thread. Other tests' threads
+		// terminate as usual.
+		const first = Promise.withResolvers<Worker>();
+		const release = Promise.withResolvers<void>();
+		Worker.prototype.terminate = function (this: Worker) {
+			if (String(this.threadId) !== a) return terminate.call(this);
+			first.resolve(this);
+			return release.promise.then(() => terminate.call(this));
+		};
 		const idle = await first.promise;
 		Worker.prototype.terminate = terminate;
 		const exited = once(idle, "exit");
