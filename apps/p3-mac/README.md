@@ -33,6 +33,17 @@ automationmodetool enable-automationmode-without-authentication`. They choose th
 menu, which keeps it as the dev app's user default. The page's side of the bridge is tested in p3's browser tests
 (`apps/p3/plugins/host-bridge/test/`).
 
+## Measure
+
+```sh
+scripts/measure.sh        # memory and time to the page on screen, 5 launches per page (takes the screen a few minutes)
+```
+
+It builds the Release app and measures it on a blank page from a stand-in Pi (`scripts/stand-in-pi.mjs`: the app's own
+budget) and on p3's page from this checkout, as ERNDL-1084 decided ("How it is measured"): phys_footprint of the app
+and the WebKit processes it started, once settled; the page processes' memory by category; and the time from the
+process's start to the window's log line "window: shown". The Mac should be otherwise idle.
+
 ## Known limits
 
 - The cover stays until the page's bridge says `hello` in the app's version and the page says `ready`, showing the
