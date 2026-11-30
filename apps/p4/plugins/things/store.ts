@@ -250,7 +250,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		return {
 			...q,
 			make: (args, ctx) => make(makeStore, args, ctx),
-			ensure: ({ kind }, ctx) => seeding.thing(kind, ctx),
 			link: ({ caller, ...args }, ctx) =>
 				write(
 					(tx, touched) => tree.link(tx, touched, args),

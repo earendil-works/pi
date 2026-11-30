@@ -86,7 +86,7 @@ export class OneSeeding {
 				);
 			} catch (error) {
 				// Reported here only, once per generation of the kind whose attempt failed; every waiter (a seeding pass,
-				// the re-seed after a delete, `ensure`) gets the rejection.
+				// the re-seed after a delete) gets the rejection.
 				if (!this.#failed.has(entry.value)) {
 					this.#failed.add(entry.value);
 					reportError(`things: the one thing of ${kind}`, error, ctx);

@@ -3,6 +3,10 @@
 // something comes from), the one function per value that makes its key column, and who calls a thing's object, as its
 // admission hands the factory. A kind's own contract comes from `defineThing` (`kind.ts`); the workspace's from
 // `workspace.ts`; the store's and the index's objects are server only (`contract.server.ts`).
+//
+// Import order (D265): `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
+// file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
+// authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
 import { lit, obj, type Static, str, union } from "@earendil-works/p4/v1";
 

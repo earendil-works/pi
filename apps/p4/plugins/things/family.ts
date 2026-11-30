@@ -7,13 +7,16 @@
 // `familyMembers(self, view, parts)`, the setup-scoped collector (D243): one contribution per facet and registry, any
 // number of families. What uses families beyond the declaration (config, Make per family member, uninstalled members,
 // `familyMembersOf`) is ERNDL-1245's. Data only: contract files import it.
+//
+// Import order (D265): `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
+// file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
+// authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
 import {
 	type ComposeContext,
 	defineRegistry,
 	type FacetHost,
 	type FacetSelf,
-	keyedEntries,
 	type P4Principal,
 	type Registry,
 	type RegistryTable,
@@ -21,7 +24,7 @@ import {
 	type Static,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import { collect } from "./collect.ts";
+import { collect, collectedByKey } from "./collect.ts";
 import type { MakeProps, Making, ServerHooks } from "./hooks.ts";
 import {
 	type ChordTicks,
@@ -102,11 +105,7 @@ function composeFamilyMembers(
 	table: RegistryTable<readonly FamilyMemberEntry[]>,
 	{ report }: ComposeContext,
 ): FamilyMembersTable {
-	const byKey = keyedEntries(
-		table,
-		(entries) => Object.fromEntries(entries.map((entry) => [`${entry.family}/${entry.familyMember}`, entry])),
-		report,
-	);
+	const byKey = collectedByKey(table, (entry) => `${entry.family}/${entry.familyMember}`, report);
 	const families = new Map<string, Map<string, TableItem<FamilyMemberEntry>>>();
 	for (const item of byKey.values()) {
 		const family = families.get(item.value.family) ?? new Map<string, TableItem<FamilyMemberEntry>>();
@@ -133,14 +132,14 @@ export function familyMembers<Part>(
 	view: FamilyMembersView<Part>,
 	entries: readonly FamilyMemberEntry<Part>[],
 ): void {
-	for (const entry of entries) {
-		// Its helpers make entries of their own family; one handed to another family's view is a programming error.
-		if (entry.family !== view.family) throw new Error(`${entry.familyMember} is no family member of ${view.family}`);
-	}
+	// Every family's view on a host is over the one shared registry, and each entry is filed under its own family.
 	collect(self, view.registry, entries);
 }
 
-/** The family members of `view`'s family in `table` (a host's shared registry's value), by name. */
+/**
+ * The family members of `view`'s family in `table` (a host's shared registry's value), by name. Its reader in server
+ * code is ERNDL-1245's `familyMembersOf` (B19); until then its tests use it.
+ */
 export function familyMembersIn<Part>(
 	table: FamilyMembersTable,
 	view: FamilyMembersView<Part>,

@@ -10,7 +10,7 @@ import { serveGives } from "./admission.ts";
 import { AccessHandles, SignOuts, ThingHooks, ThingKinds } from "./contract.server.ts";
 import { THINGS_PLUGIN } from "./contract.ts";
 import { serveFamilyMembers } from "./family.ts";
-import { kindView, ThingKindsView } from "./kinds.ts";
+import { kindView, ThingKindsView } from "./kinds-view.ts";
 import { serveOne } from "./one.ts";
 import { serveStore } from "./store.ts";
 import { serveThingsObjects } from "./things-object.ts";

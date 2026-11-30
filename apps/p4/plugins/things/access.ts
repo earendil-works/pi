@@ -39,6 +39,7 @@ import {
 	type PersonEntries,
 	personCounts,
 	sameAnswer,
+	type ThingHere,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
@@ -461,8 +462,22 @@ export class AccessIndex {
 		if (access.own?.id === thing) return this.#ownAnswer(workspace, access.own, caller, counted, context);
 		const given = access.things.get(thing);
 		if (given === undefined) return undefined;
-		const kinds = this.#kinds();
-		const depth = this.#depths(workspace).get(given.at) ?? 0;
+		return this.#thingAnswer(thing, given, this.#depths(workspace), everything, counted, this.#kinds());
+	}
+
+	/**
+	 * The answer for `thing`, available as `given` in a workspace whose ancestors are at `depths`: an owner's (and the
+	 * server's) every tick for people (`everything`), anyone else's what `counted` gives; its name from the facts map.
+	 */
+	#thingAnswer(
+		thing: string,
+		given: ThingHere,
+		depths: ReadonlyMap<string, number>,
+		everything: boolean,
+		counted: Counted,
+		kinds: KindsLookup,
+	): Answer | undefined {
+		const depth = depths.get(given.at) ?? 0;
 		const name = this.#nameOf(thing);
 		return everything ? ownerAnswer(given.kind, kinds, depth, name) : answerOf(given, counted, kinds, depth, name);
 	}
@@ -507,11 +522,8 @@ export class AccessIndex {
 			}
 			size++;
 		};
-		for (const [thing, given] of access.things) {
-			const depth = depths.get(given.at) ?? 0;
-			const name = this.#nameOf(thing);
-			put(thing, owner ? ownerAnswer(given.kind, kinds, depth, name) : answerOf(given, counted, kinds, depth, name));
-		}
+		for (const [thing, given] of access.things)
+			put(thing, this.#thingAnswer(thing, given, depths, owner, counted, kinds));
 		if (access.own !== undefined)
 			put(access.own.id, this.#ownAnswer(view.workspace, access.own, caller, counted, context));
 		return same && size === Object.keys(last).length ? last : answers;

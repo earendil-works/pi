@@ -115,12 +115,14 @@ describe("the shared family-member registries", () => {
 		assert.ok(JSON.stringify(w.errors).includes("contributed twice"), JSON.stringify(w.errors));
 	});
 
-	it("refuse an entry of another family handed to a family's view", () => {
+	it("file an entry under its own family, whichever family's view a JavaScript caller hands it to", async () => {
 		const facet = defineFacet((_host, self) =>
+			// Past the types: the views are over one shared registry, each entry carries its family.
 			familyMembers(self, Machine.familyMembers.server, [Ssh.server({}) as never]),
 		);
-		return assert.rejects(world(context, [{ name: "test-wrong", facet }]), (error: Error) =>
-			String(error.cause ?? error).includes("is no family member of test.machine"),
-		);
+		w = await world(context, [{ name: "test-wrong", facet }]);
+		const table = (await w.host.registry(FamilyMemberRegistries.server, context)).value;
+		assert.equal(familyMembersIn(table, Machine.familyMembers.server).get(Ssh.name), undefined);
+		assert.equal(table.get(Ssh.family)?.get(Ssh.name)?.plugin, "test-wrong");
 	});
 });

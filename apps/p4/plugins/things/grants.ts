@@ -158,11 +158,8 @@ export class GrantWrites {
 		for (const [party, ticks, left] of parties) {
 			if (ticks === undefined || left === "all") continue;
 			for (const tick of ticks) {
+				// Each default is a tick for its party: `checkKind` refused any other at the declaration.
 				if (left?.includes(tick) === true) continue;
-				const forWhom = tickFor(item.value, tick);
-				if (forWhom === undefined || !covers(forWhom, audienceOf(party.kind))) {
-					throw invalid("args", `things: ${item.value.name}'s default ${tick} cannot be given to ${party.kind}`);
-				}
 				this.grant(tx, {
 					workspace,
 					thing,

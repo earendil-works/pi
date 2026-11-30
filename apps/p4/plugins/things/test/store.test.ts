@@ -1,5 +1,5 @@
 // The store's write discipline and effects (`store.ts`, `one.ts`, `lifecycle.ts`): a plugin's one thing (target §3's
-// `one`) seeded in Pi at the start by its plugin, once, with its declared input; `ensure` answers it; a reload makes no
+// `one`) seeded in Pi at the start by its plugin, once, with its declared input; a reload makes no
 // second; `OneThing` names it live and, deleted, it is made again at once; linked elsewhere and unlinked from Pi it
 // stays; a kind that asks for none is refused. Races and failures: two unlinks at once of a thing's two links remove
 // it; a failed `deleted` is tried again (also in a fresh host on the same disk); a delete whose kind no plugin serves
@@ -65,10 +65,18 @@ async function machineWorld(t: TestContext, calls: string[]) {
 	return { w: at, store: things, pi: root, facet };
 }
 
+/** Kind `kind`'s one thing once `OneThing` names it. */
+async function oneThing(at: World, kind: string): Promise<string> {
+	const one = await at.host.get(OneThing, { kind }, context);
+	const thing = await until(one.thing, (id) => id !== "", within("the one thing", context));
+	one.release();
+	return thing;
+}
+
 const machines = (path: string) => storedRows(path, "things").filter(({ kind }) => kind === Machine.name);
 
 describe("a plugin's one thing", () => {
-	it("is seeded in Pi at the start by its plugin, once, with its input; ensure answers it; a reload makes no second", async (t) => {
+	it("is seeded in Pi at the start by its plugin, once, with its input; `OneThing` names it; a reload makes no second", async (t) => {
 		const calls: string[] = [];
 		const at = await machineWorld(t, calls);
 		await eventually(
@@ -84,16 +92,15 @@ describe("a plugin's one thing", () => {
 				.map(({ workspace }) => workspace),
 			[at.pi],
 		);
-		const [a, b] = await Promise.all([
-			at.store.ensure({ kind: Machine.name }, context),
-			at.store.ensure({ kind: Machine.name }, context),
-		]);
-		assert.deepEqual([a, b], [row?.thing, row?.thing]);
+		// The start's seeding pass and the kinds' arrival both asked for it: made once.
+		const a = await oneThing(at.w, Machine.name);
+		assert.equal(a, row?.thing);
 		assert.deepEqual(calls, [`making ${a} /`]);
 		await at.w.reload(THINGS.name, context);
 		await at.w.reload("machine", context, at.facet);
-		assert.equal(await (await at.w.host.get(ThingsStore, {}, context)).ensure({ kind: Machine.name }, context), a);
+		assert.equal(await oneThing(at.w, Machine.name), a);
 		assert.equal(machines(at.w.path).length, 1);
+		assert.deepEqual(calls, [`making ${a} /`]);
 	});
 
 	it("is named live by `OneThing`: deleted, it is made again at once and `OneThing` names the new one", async (t) => {
@@ -120,19 +127,15 @@ describe("a plugin's one thing", () => {
 			{ kind: "things.workspace", familyMember: "things.plain", workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
-		const thing = await at.store.ensure({ kind: Machine.name }, context);
+		const thing = await oneThing(at.w, Machine.name);
 		await at.store.link({ workspace: leaf, thing }, context);
 		await at.store.unlink({ workspace: at.pi, thing }, context);
 		await at.w.reload(THINGS.name, context);
-		const again = await at.w.host.get(ThingsStore, {}, context);
-		assert.equal(await again.ensure({ kind: Machine.name }, context), thing);
-		const one = await at.w.host.get(OneThing, { kind: Machine.name }, context);
-		assert.equal(await until(one.thing, (id) => id !== "", within("named", context)), thing);
-		one.release();
+		assert.equal(await oneThing(at.w, Machine.name), thing);
+		assert.equal(machines(at.w.path).length, 1);
 	});
 
-	it("is refused for a kind that asks for none, and `OneThing` names none of its things", async () => {
-		await assert.rejects(store.ensure({ kind: Board.name }, context), /has no one thing/);
+	it("is none for a kind that asks for none: `OneThing` names none of its things", async () => {
 		await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const one = await w.host.get(OneThing, { kind: Board.name }, context);
 		assert.equal(one.thing.value, "");

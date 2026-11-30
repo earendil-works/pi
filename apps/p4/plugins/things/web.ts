@@ -3,8 +3,9 @@
 // texts, its heading and the look of its workspace family members (Pi and a plain workspace). The views' host is
 // ERNDL-1254's, the page's components ERNDL-1311's.
 
-import { defineFacet, keyedEntries, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";
+import { collectedByKey } from "./collect.ts";
 import { familyMembers, serveFamilyMembers } from "./family.ts";
 import { messages } from "./messages.ts";
 import { PluginTitles, pluginTitle, ThingPages } from "./thing-page.ts";
@@ -12,8 +13,7 @@ import { Pi, Plain, WorkspaceKind } from "./workspace.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(ThingPages, {
-		compose: (table, { report }) =>
-			keyedEntries(table, (pages) => Object.fromEntries(pages.map((page) => [page.kind, page])), report),
+		compose: (table, { report }) => collectedByKey(table, (page) => page.kind, report),
 	});
 	// One title per plugin: a facet contributes its own once.
 	host.serve(PluginTitles, { compose: (table) => new Map(table.map((item) => [item.plugin, item])) });

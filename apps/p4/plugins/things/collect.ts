@@ -1,8 +1,9 @@
 // The facet's setup-scoped collector (target §19, D46): Chord takes one contribution per registry and facet, and the
 // things layer's helpers (`thingPage`, `thingHarness`, `familyMembers`) may be called several times in
-// one setup, so each call adds its entries to the facet's one contribution, an array, made at the first call.
+// one setup, so each call adds its entries to the facet's one contribution, an array, made at the first call; the
+// registries compose those arrays by key, a duplicate reported whether it came from another plugin or the same setup.
 
-import type { FacetSelf, Registry } from "@earendil-works/p4/v1";
+import type { ComposeContext, FacetSelf, Registry, RegistryTable, TableItem } from "@earendil-works/p4/v1";
 
 /** Each setup's arrays, by registry name: the one value it contributed to each. */
 const collected = new WeakMap<FacetSelf, Map<string, unknown[]>>();
@@ -25,4 +26,30 @@ export function collect<T>(self: FacetSelf, registry: Registry<readonly T[], unk
 	const value: T[] = [...entries];
 	byRegistry.set(registry.name, value);
 	self.contribute(registry, value);
+}
+
+/**
+ * A collected registry's value: every contribution's entries by key (`keyOf`). A key taken already, by another plugin's
+ * contribution or by an earlier call in the same setup, is reported naming both plugins, and the first (by plugin name)
+ * keeps it. Chord's `keyedEntries` reads a contribution as a record, which would keep one setup's second entry of a key
+ * silently; the collector's arrays are read entry by entry instead.
+ */
+export function collectedByKey<T>(
+	table: RegistryTable<readonly T[]>,
+	keyOf: (entry: T) => string,
+	report: ComposeContext["report"],
+): ReadonlyMap<string, TableItem<T>> {
+	const byKey = new Map<string, TableItem<T>>();
+	for (const { value, plugin, type } of table) {
+		for (const entry of value) {
+			const key = keyOf(entry);
+			const taken = byKey.get(key);
+			if (taken !== undefined) {
+				report({ message: `"${key}" is contributed twice`, plugins: [taken.plugin, plugin] });
+				continue;
+			}
+			byKey.set(key, type === undefined ? { value: entry, plugin } : { value: entry, plugin, type });
+		}
+	}
+	return byKey;
 }

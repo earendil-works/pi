@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { THINGS_PLUGIN } from "../contract.ts";
 import { FamilyMemberRegistries, familyMembersIn } from "../family.ts";
-import { ThingKindsView } from "../kinds.ts";
+import { ThingKindsView } from "../kinds-view.ts";
 import { WorkspaceKind } from "../workspace.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";

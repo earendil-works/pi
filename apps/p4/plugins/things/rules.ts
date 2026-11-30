@@ -8,6 +8,8 @@
 // agent route, the owner's Manage ticks locked, management ticks to named parties, workspace-managed groups in their
 // subtree) are ERNDL-1247's; Make ticks and `makes` ERNDL-1246's.
 
+import type { Static } from "@earendil-works/p4/v1";
+import type { Answer as AnswerSchema } from "./contract.server.ts";
 import type { Party, Source } from "./contract.ts";
 import type { Stacking, TickFor } from "./kind.ts";
 
@@ -120,26 +122,13 @@ export type PersonEntries = {
 export type Counted = { readonly parties: readonly PartyKey[]; readonly named: PartyKey | undefined };
 
 /**
- * What a caller gets for one thing they are let in on: its ticks, sorted (at least one, but on a workspace's own thing:
- * presence lets in there), the thing's kind and the version of its contract they were read at (what an admission
- * checks before it reads them), how far above it is linked, and its name (D6). Never a reserved tick in `ticks`.
+ * What a caller gets for one thing they are let in on (`Answer` of `contract.server.ts`, its schema): its ticks, sorted
+ * (at least one, but on a workspace's own thing: presence lets in there), the thing's kind and the version of its
+ * contract they were read at (what an admission checks before it reads them), how far above it is linked (0: here; its
+ * nearest link, what a kind that stacks `all` orders its things by), its name (D6), and only on a workspace's own thing
+ * the workspaces above it the caller is present in, nearest first (item 96). Never a reserved tick in `ticks`.
  */
-export type Answer = {
-	readonly kind: string;
-	readonly version: number;
-	readonly ticks: string[];
-	/**
-	 * How far above the asked workspace the thing is linked (0: here, 1: the parent, ...; its nearest link): what a
-	 * kind that stacks `all` orders its things by where nearer wins a clash.
-	 */
-	readonly depth: number;
-	readonly name: string;
-	/**
-	 * Only on a workspace's own thing: the workspaces above it the caller is present in, nearest first (item 96: the
-	 * only ones whose names they may see).
-	 */
-	readonly above?: string[];
-};
+export type Answer = Static<typeof AnswerSchema>;
 
 /** What the workspace above the root ends up with. */
 export const ABOVE_THE_ROOT: WorkspaceAccess = {

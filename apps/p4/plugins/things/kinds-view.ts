@@ -49,9 +49,11 @@ export const ThingKindsView = remote("things.kinds", {
 	state: { kinds: map(KindView) },
 });
 
-/** `info`, registered by `plugin`, as workers and pages read it: plain data, copied once per registry change. */
+/** `info`, registered by `plugin`, as workers and pages read it: plain data, made once per registry change. */
 export function kindView(info: KindInfo, plugin: string): KindView {
 	const { name, contract, defaultGrants, makers, workspaces, stacking, family } = info;
+	// The registered kind's own lists (labels' params, gives, default grants) handed on, not copied: values handed to
+	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
 	return {
 		name,
 		plugin,
@@ -59,19 +61,15 @@ export function kindView(info: KindInfo, plugin: string): KindView {
 		ticks: ticksOf(contract).map((tick) => ({
 			name: tick.name,
 			// Every tick of a registered kind has a label (`checkKind`).
-			label: { ...tick.label!, params: [...tick.label!.params] },
+			label: tick.label!,
 			// Each of the contract's ticks has its `for` (`forOf`).
 			for: tickFor(info, tick.name)!,
-			gives: [...tick.gives],
+			gives: tick.gives,
 		})),
-		defaultGrants: {
-			...(defaultGrants.everyone === undefined ? {} : { everyone: [...defaultGrants.everyone] }),
-			...(defaultGrants.agents === undefined ? {} : { agents: [...defaultGrants.agents] }),
-			...(defaultGrants.guests === undefined ? {} : { guests: [...defaultGrants.guests] }),
-		},
+		defaultGrants,
 		makers,
 		workspaces,
 		stacking,
 		family,
-	};
+	} as KindView;
 }

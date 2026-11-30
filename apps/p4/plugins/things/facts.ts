@@ -7,8 +7,11 @@
 /** What the index knows of a thing beyond access: its name (every reference's, D6), family member and link count. */
 export type ThingFacts = { readonly name: string; readonly familyMember: string; readonly linkCount: number };
 
-/** One shared entry: the facts, and how many loaded workspaces link the thing. */
-type Entry = { facts: ThingFacts; holders: number };
+/**
+ * One shared entry, one object per thing: its facts, and how many loaded workspaces link the thing (counted in place).
+ * Facts that change make a new entry, so a reader keeping one keeps what it read.
+ */
+type Entry = ThingFacts & { holders: number };
 
 /** The thing facts map of one access index. */
 export class FactsMap {
@@ -16,7 +19,7 @@ export class FactsMap {
 
 	/** The facts of `thing`, if a loaded workspace links it. */
 	get(thing: string): ThingFacts | undefined {
-		return this.#entries.get(thing)?.facts;
+		return this.#entries.get(thing);
 	}
 
 	/** How many things it holds facts of. */
@@ -34,12 +37,12 @@ export class FactsMap {
 		for (const [thing, facts] of read) {
 			const entry = this.#entries.get(thing);
 			if (entry === undefined) {
-				this.#entries.set(thing, { facts, holders: 1 });
+				this.#entries.set(thing, entryOf(facts, 1));
 				continue;
 			}
-			entry.holders++;
-			if (!sameFacts(entry.facts, facts)) {
-				entry.facts = facts;
+			if (sameFacts(entry, facts)) entry.holders++;
+			else {
+				this.#entries.set(thing, entryOf(facts, entry.holders + 1));
 				changed.add(thing);
 			}
 		}
@@ -60,8 +63,8 @@ export class FactsMap {
 	 */
 	patch(thing: string, facts: ThingFacts | undefined): boolean {
 		const entry = this.#entries.get(thing);
-		if (entry === undefined || facts === undefined || sameFacts(entry.facts, facts)) return false;
-		entry.facts = facts;
+		if (entry === undefined || facts === undefined || sameFacts(entry, facts)) return false;
+		this.#entries.set(thing, entryOf(facts, entry.holders));
 		return true;
 	}
 
@@ -69,6 +72,11 @@ export class FactsMap {
 	clear(): void {
 		this.#entries.clear();
 	}
+}
+
+/** An entry of `facts` that `holders` loaded workspaces link. */
+function entryOf({ name, familyMember, linkCount }: ThingFacts, holders: number): Entry {
+	return { name, familyMember, linkCount, holders };
 }
 
 /** Whether two facts say the same: field by field. */

@@ -75,8 +75,7 @@ export class Cleanup {
 
 	/**
 	 * What goes with removed workspace `workspace` of what it manages: its own groups (its Guests group, with their
-	 * memberships and every row naming them) and its invite links; what is written there counts as gone for the
-	 * write's cleanup.
+	 * memberships and every row naming them); what is written there counts as gone for the write's cleanup.
 	 */
 	async retireWorkspace(tx: Tx, touched: Changes, workspace: string): Promise<void> {
 		await this.#removeManaged(tx, touched, managedByKey({ kind: "workspace", workspace }));
@@ -95,7 +94,7 @@ export class Cleanup {
 		for (const group of managed) await this.removeGroup(tx, touched, group);
 	}
 
-	/** Removes `group`: its members, its managers, every workspace entry and grant naming it, its row. */
+	/** Removes `group`: its members, every workspace entry and grant naming it, its row. */
 	async removeGroup(tx: Tx, touched: Changes, group: string): Promise<null> {
 		const t = this.#t;
 		touched.retiring.groups.add(group);
@@ -171,8 +170,8 @@ export class Cleanup {
 	}
 
 	/**
-	 * Drops `person`'s row, the switches and invite links that name them or are theirs, and writes their sign-out (their
-	 * sign-ins end after the commit). The switches change nobody's answer: a person no longer present counts nowhere.
+	 * Drops `person`'s row and the switches that name them, and writes their sign-out (their sign-ins end after the
+	 * commit). The switches change nobody's answer: a person no longer present counts nowhere.
 	 */
 	#forget(tx: Tx, touched: Changes, person: string): void {
 		const t = this.#t;

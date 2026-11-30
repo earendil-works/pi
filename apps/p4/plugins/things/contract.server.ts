@@ -38,7 +38,7 @@ import type { Attachment } from "./access.ts";
 import { Caller, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-import type { Answer as Answered } from "./rules.ts";
+
 import { Without } from "./workspace.ts";
 
 /** A thing: its id, kind, family member and its version, name, own default view (`""`: none), maker, link count. */
@@ -203,11 +203,6 @@ export const ThingsStore = local("things.store", {
 		 */
 		make: method(MakeArgs, str()),
 		/**
-		 * Kind `kind`'s one thing (target §3): the one its plugin made, else one made in Pi through the make path, by
-		 * the plugin. Answers its id; `invalid` for a kind that asks for none.
-		 */
-		ensure: method(obj({ kind: str() }), str()),
-		/**
 		 * Links thing `thing` into workspace `workspace`, with its kind's default grants there but those `without` names
 		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
 		 * checked in the same operation as the write (target §8, "Link checks both ends"): the thing linked in a workspace
@@ -362,7 +357,12 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<Attachment | undefined>;
 	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing, or the store ended). Not live. */
-	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answered | undefined>;
+	answer(
+		workspace: string,
+		thing: string,
+		caller: Caller,
+		context: Context,
+	): Promise<Static<typeof Answer> | undefined>;
 };
 
 /**
