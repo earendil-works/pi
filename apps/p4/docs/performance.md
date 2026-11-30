@@ -165,14 +165,18 @@ the harness, the coding tools and a subagent tool: never compare the two.
   reads the link of each workspace above (the line's depth), not the thing's links elsewhere.
 - **Families on p4** (ERNDL-1245, the same bench, run against T1a's head in one `heavy.sh bench` run, each side's p3
   column as its control): every answer carries its thing's family member and the member's version its config was
-  written at, and a family's admission reads the server's family-member registry. Heap per held thing 15.72 KiB
-  (15.71 before; 0.77 over Chord's own), the facts map 197 B per thing (189 before: the member's version), the root
-  change and the rename to 1,000 holders within the run's noise (the p3 column moved more between the two runs). A
-  family member uninstalled with 100 holders of one of its things and 100 of another member's: the last holder sees it
-  unavailable after 7.1 ms, ready again after a reinstall 5.9 ms; 100 re-admissions each way, none of the other
-  member's. Heap per round of both: 36 KiB in this run, measured over a process's first rounds, against 9.3 KiB per two
-  reloads of the member's plugin that install or remove nothing (the reload's own); the bench now warms the rounds up
-  before it measures, and its next run gives the warmed number.
+  written at, and a family's admission reads the server's family-member registry. Heap per held thing 15.73 KiB
+  (15.70 before; 0.78 over Chord's own), the facts map 198 B per thing (189 before: the member's version), the root
+  change and the rename to 1,000 holders within the run's noise. A holder of a family's thing (1,000 session agents
+  holding a remote device, Work only) costs 27.32 KiB against 25.23 KiB for a plain kind with the family's members and
+  ticks: +2.1 KiB, the admission's and the object's reads of the family members' and the store's registries. A family
+  thing's object holds no store reference of its own (the store's handle in a registry serves its config reads and
+  writes): one per holder cost about 5 KiB. A family member uninstalled with 100 holders of one of its things and 100
+  of another member's: the last holder sees it unavailable after 4.3 to 8.6 ms, ready again after a reinstall 3.6 to
+  3.9 ms (three runs); 100 re-admissions each way, none of the other member's. Heap per round of both, over 100 rounds
+  after 100 to warm up: 0.72 KiB, against 0.87 KiB per two plain reloads of the member's plugin: no growth. (Earlier
+  runs counted a store reference the bench itself kept per reload, about 4.7 KiB, and optimized code landing in the
+  measured rounds after only 20 warm-up rounds.)
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
