@@ -498,8 +498,13 @@ import { type Focus, faceSuffix, type TabFace, type TabTarget, targetKey } from 
 import { PluginsTab } from "./plugins-tab.tsx";
 import { messages } from "./messages.ts";
 
-/** One tab's state: its target, its face, and the last piece of each face it showed. */
-export type TabState = { readonly target: TabTarget; readonly face: TabFace; readonly pieces: Readonly<Record<string, readonly string[]>> };
+/** One tab's state: its target, its face, the last view face it showed, and the last piece of each face. */
+export type TabState = {
+  readonly target: TabTarget;
+  readonly face: TabFace;
+  readonly lastView: TabFace | undefined;                    // what "View" means for this tab (`openTarget(t, "view")`)
+  readonly pieces: Readonly<Record<string, readonly string[]>>;
+};
 /** The grid, per person and device: the pane tree and the tabs, keyed by target only. */
 export type Grid = { readonly tree: PaneNode; readonly tabs: ReadonlyMap<string, TabState> };
 
@@ -511,17 +516,30 @@ export function AdminTabs({ grid, setGrid, route, under }: Props) {
   const focused = focus === undefined ? undefined : targetKey(focus.target);
   // The focused tab's face and piece are the address's. Storage follows the address on every push, replace, Back and
   // Forward; a target the address names that has no tab yet gets one.
+  // Runs on address changes only: `grid` is left out on purpose, the write below being what changes it.
   useEffect(() => {
     if (focus === undefined) return;
-    const tab = grid.tabs.get(targetKey(focus.target)) ?? { target: focus.target, face: focus.face, pieces: {} };
-    setGrid(withTab(grid, { ...tab, face: focus.face, pieces: { ...tab.pieces, [faceSuffix(focus.face)]: route.inner } }));
+    const stored = grid.tabs.get(targetKey(focus.target));
+    // Nothing to write when storage already matches (a host may parse the same address again on every render).
+    const same = stored !== undefined && sameFace(stored.face, focus.face);
+    if (same && samePiece(stored.pieces[faceSuffix(focus.face)], route.inner)) return;
+    const tab = stored ?? { target: focus.target, face: focus.face, lastView: undefined, pieces: {} };
+    setGrid(withTab(grid, {
+      ...tab,
+      face: focus.face,
+      lastView: focus.face.kind === "view" ? focus.face : tab.lastView,
+      pieces: { ...tab.pieces, [faceSuffix(focus.face)]: route.inner },
+    }));
   }, [focus, route.inner]);
   // Open or focus a target's tab (a click in the tree, `openTarget`). An open tab asked for no face, or for the one it
-  // shows, keeps its face and piece; another face switches as a face switch; a new tab starts unnamed (the order).
+  // shows, keeps its face and piece; another face switches as a face switch (View: the tab's last view face, with its
+  // piece); a new tab starts unnamed (the order resolves it).
   const show = (target: TabTarget, asked: "view" | "settings" | undefined) => {
     const tab = grid.tabs.get(targetKey(target));
     const keep = tab !== undefined && (asked === undefined || (asked === "settings") === (tab.face.kind === "settings"));
-    const face: TabFace = keep ? tab.face : asked === "settings" ? { kind: "settings" } : { kind: "unnamed" };
+    const face: TabFace = keep ? tab.face
+      : asked === "settings" ? { kind: "settings" }
+      : tab?.lastView ?? { kind: "unnamed" };
     route.go({ target, face }, tab?.pieces[faceSuffix(face)] ?? []);
   };
   if (Layout === undefined) return null;
@@ -555,6 +573,16 @@ export function AdminTabs({ grid, setGrid, route, under }: Props) {
     if (tab !== undefined) route.go({ target: tab.target, face: tab.face }, tab.pieces[faceSuffix(tab.face)] ?? []);
   };
   return <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused} onFocus={onFocus} />;
+}
+
+/** Whether two faces are the same, field by field. */
+function sameFace(a: TabFace, b: TabFace): boolean {
+  return a.kind === b.kind && (a.kind !== "view" || (b.kind === "view" && a.view === b.view));
+}
+
+/** Whether a stored piece is the address's, segment by segment. */
+function samePiece(stored: readonly string[] | undefined, piece: readonly string[]): boolean {
+  return stored !== undefined && stored.length === piece.length && stored.every((segment, i) => segment === piece[i]);
 }
 
 /** What a tab shows: the owner's Plugins tab, or a target's. */

@@ -2133,16 +2133,17 @@ view, takes at most two keyed reads:
 
 So an app link always names the app's own workspace, the same for every reader, and keeps working when the reader's
 presence grows (ids above aren't secret, section 8). The reader must be present somewhere on the path from the app's
-workspace down to `open`; present in none: denied. **The base checks the opened id** before the app renders, the same
-in a Super Admin tab as full page: it is valid only if its `info.app` names this app's view and this app's workspace and
+workspace down to `open`; present in none: denied. **The base checks the opened id** before the app renders, the same in
+a Super Admin tab as full page: it is valid only if its `info.app` names this app's view and this app's workspace and
 the app's registry lists its family member and every one in `between`. An invalid one is replaced, and the new address
 is admitted before anything renders: a reader present in F gets the app's start (`/w/<F>?view=V`); one who isn't gets
 O's own address, resolved by the order with its view id written (`/w/<O>?view=...`; the inherited-app step no longer
 applies, since the app doesn't show O: a session opens its transcript, else Settings); only a reader who can't read O
-either is denied. So a guest whose session the app stops showing keeps the session. The same holds for a cold link
-and in a Super Admin tab. The base keeps following the check: a registry contribution going while its workspace is
-addressed applies it again. So an app view gets only a valid `open`, or none, and never checks it itself. `useInheritedApp(workspace)` is
-the same check made public, used by the base's app route, the order's inherited-app step and the View menu.
+either is denied. So a guest whose session the app stops showing keeps the session. The same holds for a cold link and
+in a Super Admin tab. The base keeps following the check: a registry contribution going while its workspace is addressed
+applies it again. So an app view gets only a valid `open`, or none, and never checks it itself.
+`useInheritedApp(workspace)` is the same check made public, used by the base's app route, the order's inherited-app step
+and the View menu.
 
 | Shown | Address |
 |---|---|
@@ -2172,10 +2173,10 @@ address, desktop and phone alike:
 | open a sheet or dialog | a step without a new address (below) |
 
 - **Sheets** are the one exception: a modal sheet's entry has the same address and a marker in the history's state.
-  `useSheet()` is the only code that pushes, pops or reads such entries (each hook's ids its own): `open(id)` pushes one, Back or `close()` closes
-  the topmost (a second close meanwhile is ignored), `finish(navigate)` pops every sheet entry, waits for the popstate,
-  then navigates, so no sheet entry outlives its sheet; landing on a sheet entry whose sheet isn't open (Forward, a
-  reload) goes back to the base entry, so a reload never shows a stale dialog.
+  `useSheet()` is the only code that pushes, pops or reads such entries (each hook's ids its own): `open(id)` pushes
+  one, Back or `close()` closes the topmost (a second close meanwhile is ignored), `finish(navigate)` pops every sheet
+  entry, waits for the popstate, then navigates, so no sheet entry outlives its sheet; landing on a sheet entry whose
+  sheet isn't open (Forward, a reload) goes back to the base entry, so a reload never shows a stale dialog.
 - **Only the focused path is in the address.** Which tabs are open and how grids are split is the person's, per device
   (below); each unfocused tab keeps its hosted piece there. A reload on the same device restores the grids and focuses
   what the address names; another device or person gets their own grids plus the named tab.

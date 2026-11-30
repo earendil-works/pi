@@ -701,8 +701,8 @@ function NewSession({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }
 ```
 
 The form sits in a sheet's frame, a small component of the coding plugin: Elanor's `Modal` from 48rem, a full-screen
-`Drawer` below. Its close button, Escape and a click on the backdrop all call `onClose`, which closes the sheet through
-`useSheet`, so the history entry goes with it.
+`Drawer` below, each popup inside its `Viewport`, which places it above the backdrop. Its close button, Escape and a
+click on the backdrop all call `onClose`, which closes the sheet through `useSheet`, so the history entry goes with it.
 
 ```tsx
 // coding/sheet-frame.tsx: a sheet's frame: a modal from 48rem, a full-screen drawer below; every way to dismiss it
@@ -717,20 +717,26 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
     <Modal.Root open onOpenChange={onOpenChange}>
       <Modal.Portal>
         <Modal.Backdrop />
-        <Modal.Popup><Modal.Title>{title}</Modal.Title><Modal.Body>{children}</Modal.Body><Modal.Close>×</Modal.Close></Modal.Popup>
+        <Modal.Viewport>
+          <Modal.Popup><Modal.Title>{title}</Modal.Title><Modal.Body>{children}</Modal.Body><Modal.Close>×</Modal.Close></Modal.Popup>
+        </Modal.Viewport>
       </Modal.Portal>
     </Modal.Root>
   ) : (
     <Drawer.Root open onOpenChange={onOpenChange}>
       <Drawer.Portal>
         <Drawer.Backdrop />
-        <Drawer.Popup><Drawer.Title>{title}</Drawer.Title>{children}<Drawer.Close>×</Drawer.Close></Drawer.Popup>
+        <Drawer.Viewport>
+          <Drawer.Popup style={FULL_SCREEN}><Drawer.Title>{title}</Drawer.Title>{children}<Drawer.Close>×</Drawer.Close></Drawer.Popup>
+        </Drawer.Viewport>
       </Drawer.Portal>
     </Drawer.Root>
   );
 }
 
 const WIDE = "(min-width: 48rem)";
+// A drawer's popup is as tall as its content by default; on a phone the sheet takes the whole screen.
+const FULL_SCREEN = { inlineSize: "100%", blockSize: "100%" };
 
 /** Calls `changed` when the window crosses `WIDE`. */
 function subscribeWide(changed: () => void): () => void {
