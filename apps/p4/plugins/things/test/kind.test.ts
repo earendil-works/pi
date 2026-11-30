@@ -4,11 +4,12 @@
 // giving one of a narrower audience, a default grant of a tick not for its party, a missing label, a `/` or `@` in a
 // kind's or tick's name, and a declared `name`; the types keep literal `gives` (D183's refused forms reach
 // `defineThing`'s callers); `Kind.evolve` makes the next version: the contract's edits, the things data carried and
-// overridden, the next kind checked by the same policy.
+// overridden (typed by the next version's ticks, a new input its type), the next kind checked by the same policy;
+// `name` stays on every reference: no declaration or edit gives, removes, retypes or shadows it (D6).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memberNames, method, obj, str, tickMapping, ticksOf } from "@earendil-works/p4/v1";
+import { memberNames, method, num, obj, str, tickMapping, ticksOf } from "@earendil-works/p4/v1";
 import { defineThing } from "../kind.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -130,6 +131,11 @@ describe("a kind", () => {
 				// @ts-expect-error a tick without a label
 				ticks: { read: { gives: ["doRead"] } },
 			});
+			defineThing("test.typed", {
+				version: 1,
+				// @ts-expect-error a tick giving `name`, which is on every reference (D6)
+				ticks: { read: { label: label("read"), gives: ["name"] } },
+			});
 		};
 		assert.equal(typeof typed, "function");
 	});
@@ -148,6 +154,56 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		assert.deepEqual(next.info.defaultGrants, { everyone: ["read", "draw"] });
 		// A renamed tick is read under its new name at the old version.
 		assert.deepEqual(tickMapping(next.contract, 1)?.get("look"), ["view"]);
+	});
+
+	it("keeps `name` through every unrelated edit (D6)", () => {
+		const next = Board.evolve((e) => e.addState("color", str()).removeState("title").renameTick("look", "view"));
+		assert.deepEqual(memberNames(next.contract).state.toSorted(), ["color", "name"]);
+		assert.ok(ticksOf(next.contract).every(({ gives }) => !gives.includes("name")));
+	});
+
+	it("refuses an edit that removes, retypes, shadows or gives `name`, in the types and at runtime (D6)", () => {
+		const refused = /"name" is on every reference \(D6\)/;
+		// @ts-expect-error removing `name`
+		assert.throws(() => Board.evolve((e) => e.removeState("name")), refused);
+		// @ts-expect-error retyping `name`
+		assert.throws(() => Board.evolve((e) => e.state("name", num())), refused);
+		// @ts-expect-error a removed `name` added back as another type
+		assert.throws(() => Board.evolve((e) => e.removeState("name").addState("name", num())), refused);
+		// @ts-expect-error a method shadowing `name`
+		assert.throws(() => Board.evolve((e) => e.addMethod("name", obj({}), obj({}))), refused);
+		// A tick giving it: Chord refuses that a member's being given changes; a new base's declaration is refused here.
+		assert.throws(
+			// @ts-expect-error a tick giving `name`
+			() => Board.evolve((e) => e.addTick("rename", { label: label("rename"), gives: ["name"] })),
+			/"name"/,
+		);
+		assert.throws(
+			// A JavaScript caller past the types.
+			() =>
+				defineThing("test.x", { version: 1, ticks: { read: { label: label("read"), gives: ["name"] } } } as never),
+			/test.x.ticks.read: "name" is on every reference, no tick gives it/,
+		);
+	});
+
+	it("types its data by the next version: `defaultGrants` and `for` by its ticks, a new `input` as the next kind's", () => {
+		const next = Board.evolve((e) => e, { input: obj({ text: str() }) });
+		const input: NonNullable<(typeof next)["~input"]> = { text: "a" };
+		assert.deepEqual(next.info.input, obj({ text: str() }));
+		assert.deepEqual(input, { text: "a" });
+		// Type tests only: never called.
+		const typed = () => {
+			// @ts-expect-error a default grant of a tick the next version lacks
+			Board.evolve((e) => e.removeTick("look"), { defaultGrants: { everyone: ["look"] } });
+			// @ts-expect-error `for` of a tick the next version lacks
+			Board.evolve((e) => e, { for: { cook: "people" } });
+			const wrong: NonNullable<(typeof next)["~input"]> = {
+				// @ts-expect-error the next kind's input is its new schema's
+				text: 1,
+			};
+			return wrong;
+		};
+		assert.equal(typeof typed, "function");
 	});
 
 	it("is checked by the declaration policy: a default grant of a tick not for its party is refused", () => {
