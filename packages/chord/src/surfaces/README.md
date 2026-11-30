@@ -55,10 +55,10 @@ from `@earendil-works/chord`.
   index keeps), `MessagesOf`, `MessageData` and `MessageSchema` (defined in `data`, re-exported); `Language`
   (`createLanguage(locale, translations, report)`; internally the render scope `inLanguage`, `matchLocale`,
   `resolveLocale`); `formatTime`, `formatNumber` (one formatter per language and options object); the `Translations`
-  registry (a list of `{ namespace, locale, messages, override?, first? }` per contributor; one catalog per namespace
-  and locale, and each namespace's declaration, `TranslationIndex.own`) with `translationsFacet`; `LocaleChoice` with
-  `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the host's language as its
-  page state (`hostLanguage`).
+  registry (a list of `{ namespace, locale, messages, override?, declaration? }` per contributor; one catalog per
+  namespace and locale, and each namespace's declaration, `TranslationIndex.own`) with `translationsFacet`;
+  `LocaleChoice` with `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the
+  host's language as its page state (`hostLanguage`).
 - **A reference read while live** (`live.ts`; slice 15 §1.5): `liveGrant(ref)`, the reference's `granted` while it is
   live or loads again after it last settled live (the reference's own history, `WAS_LIVE`), `undefined` otherwise;
   internal, what React's `useLive` and `TuiScope.live` compare, each with its own subscription to the reference's

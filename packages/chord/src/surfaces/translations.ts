@@ -1,11 +1,11 @@
 // Languages as contributions (decision "Messages and languages in the app kit" (2), refined in the build): the
 // `Translations` registry, served on the server, pages and terminals by the kit. A contribution is a list of catalogs,
-// `{ namespace, locale, messages, override?, first? }`: a plugin contributes its own catalogs (`t.translations`) from
-// each facet that renders, a translation plugin its catalogs for other plugins. The composed index has one catalog per
-// namespace and locale: the first by plugin name wins and the other is reported, except that `override: true` wins over
-// a catalog without it. Each namespace's declaration (`defineMessages`' first entry carries it) is kept apart too, so a
-// message of any namespace renders as its plugin's `t` renders it (ERNDL-1320). Registries are per host, so catalogs
-// (they hold functions) never cross links.
+// `{ namespace, locale, messages, override?, declaration? }`: a plugin contributes its own catalogs (`t.translations`)
+// from each facet that renders, a translation plugin its catalogs for other plugins. The composed index has one catalog
+// per namespace and locale: the first by plugin name wins and the other is reported, except that `override: true` wins
+// over a catalog without it. Each namespace's declaration (`defineMessages`' first entry carries it) is kept apart too,
+// so a message of any namespace renders as its plugin's `t` renders it (ERNDL-1320). Registries are per host, so
+// catalogs (they hold functions) never cross links.
 
 import type { Principal } from "../data/index.ts";
 import { defineFacet, type Facet } from "../host/index.ts";
@@ -26,10 +26,10 @@ export type Translation = {
 	readonly messages: Catalog;
 	readonly override?: true;
 	/**
-	 * The namespace's declaration, on its first catalog's entry: `defineMessages` sets it on its own; a translation never
-	 * does.
+	 * The namespace's declaration, on its first catalog's entry: `defineMessages` sets it on its own; a translation
+	 * never does.
 	 */
-	readonly first?: MessagesSource;
+	readonly declaration?: MessagesSource;
 };
 
 /**
@@ -39,8 +39,8 @@ export type Translation = {
 export type TranslationIndex = {
 	readonly catalogs: ReadonlyMap<string, ReadonlyMap<string, TableItem<Translation>>>;
 	/**
-	 * Each namespace's declaration (its own catalogs and its first), with its plugin: what `renderMessage` renders from,
-	 * as the plugin's `t` does.
+	 * Each namespace's declaration (its own catalogs and its first), with its plugin: what `renderMessage` renders
+	 * from, as the plugin's `t` does.
 	 */
 	readonly own: ReadonlyMap<string, TableItem<MessagesSource>>;
 	/** Every locale some catalog offers, canonical (`pt-BR`), sorted. */
@@ -80,7 +80,7 @@ export function composeTranslations(
 				continue;
 			}
 			locales.add(locale);
-			if (translation.first !== undefined) keepOwn(own, translation.first, plugin, report);
+			if (translation.declaration !== undefined) keepDeclaration(own, translation.declaration, plugin, report);
 			let byLocale = catalogs.get(translation.namespace);
 			if (byLocale === undefined) {
 				byLocale = new Map();
@@ -101,7 +101,7 @@ export function composeTranslations(
 }
 
 /** Keeps `source` as its namespace's declaration unless a plugin earlier by name gave one (then reported). */
-function keepOwn(
+function keepDeclaration(
 	own: Map<string, TableItem<MessagesSource>>,
 	source: MessagesSource,
 	plugin: string,

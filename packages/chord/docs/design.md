@@ -3913,41 +3913,41 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
 - **A message of any namespace** (ERNDL-1320): a page renders other plugins' messages (a denial's, a tick's label, an
   author line) with `renderMessage(message, language)`: the bound `t.render` over the declaration the namespace's
   `defineMessages` made (its own catalogs and its first, `MessagesSource`), which its first entry in `t.translations`
-  carries (`first`) and the host's index keeps (`TranslationIndex.own`). The same function with the same object, so it
-  renders exactly as the plugin's `t.in(language).render` does (the chain, the fallbacks, own keys only, every function
-  inside the language's render scope, the reports). A namespace the host has no declaration of shows the key, reported
-  `unknown`: a plugin whose messages others show (a denial, a tick's label, data in state) contributes `t.translations`
-  from a facet on every client kind that shows them, even one that renders nothing else there. `renderMessage` takes a
-  `Language`: before its host follows one (`hostLanguage` is `undefined` until the follower starts) the caller shows the
-  key.
+  carries (`declaration`) and the host's index keeps (`TranslationIndex.own`). The same function with the same object,
+  so it renders exactly as the plugin's `t.in(language).render` does (the chain, the fallbacks, own keys only, every
+  function inside the language's render scope, the reports). A namespace the host has no declaration of shows the key,
+  reported `unknown`: a plugin whose messages others show (a denial, a tick's label, data in state) contributes
+  `t.translations` from a facet on every client kind that shows them, even one that renders nothing else there.
+  `renderMessage` takes a `Language`: before its host follows one (`hostLanguage` is `undefined` until the follower
+  starts) the caller shows the key.
 - **Translations** (refinements (1), (2)): a registry (`chord.translations`, version 1) whose contribution is a list of
-  `{ namespace, locale, messages, override?, first? }` (a contributor contributes once per registry, and one translation
-  plugin translates several namespaces). A plugin's own catalogs are its built-in contributions literally: each
-  rendering facet contributes `t.translations`, so the registry knows every locale offered (for the device default and a
-  settings list), and the first entry carries the namespace's declaration (`first`, set by `defineMessages` on the first
-  catalog's entry by position, never by a translation); `t` still renders its own catalogs if a facet forgot. The
-  composed `TranslationIndex` keeps one catalog per namespace and canonical locale: the first by plugin name wins and
-  the other is reported (`registry_conflict`), `override: true` wins over a catalog without it; an invalid locale is
-  left out, reported; `own` keeps each namespace's declaration with its plugin, as the entry carried it, in the one pass
-  over the table (the first by plugin name; a second is reported `registry_conflict`; an override, also one in the
-  plugin's own contribution, never touches it); `locales` lists every locale offered. Catalogs may be partial
+  `{ namespace, locale, messages, override?, declaration? }` (a contributor contributes once per registry, and one
+  translation plugin translates several namespaces). A plugin's own catalogs are its built-in contributions literally:
+  each rendering facet contributes `t.translations`, so the registry knows every locale offered (for the device default
+  and a settings list), and the first entry carries the namespace's declaration (`declaration`, set by `defineMessages`
+  on the first catalog's entry by position, never by a translation); `t` still renders its own catalogs if a facet
+  forgot. The composed `TranslationIndex` keeps one catalog per namespace and canonical locale: the first by plugin name
+  wins and the other is reported (`registry_conflict`), `override: true` wins over a catalog without it; an invalid
+  locale is left out, reported; `own` keeps each namespace's declaration with its plugin, as the entry carried it, in
+  the one pass over the table (the first by plugin name; a second is reported `registry_conflict`; an override, also one
+  in the plugin's own contribution, never touches it); `locales` lists every locale offered. Catalogs may be partial
   (`MessagesOf<typeof t>` is the full shape a translation fills); contributions are per host, so a translation plugin
   keeps them in a shared file and contributes them from each facet that renders. Catalogs never cross links.
 - **The locale:** `LocaleChoice` (remote on the server, params `{}`, per principal: `pick`, a language tag of at most 35
   characters or `null`, and `choose`), kept like the theme choice: both are a **preference** (`preferenceContract`,
   `preferenceFacet`: one persisted document of picks by the serving host's principal key, `host.principalKey`, the last
   10,000 choosers; ERNDL-1320: an app whose key leaves a principal's sign-in out keeps one pick per person on all their
-  devices, in one slot). A pick is stored under the key as it is when it starts with `{` (canonical JSON, the default),
-  any other with `~` in front: no stored key is an array index, which an object would list first and so evict first
-  whatever its age (`"42"`). A client's `followActiveLanguage(host, preferred, changed, report, ctx)` resolves the
-  locale: the pick when a catalog offers it (or a base or another region of its language), else the first of the
-  device's languages offered (`navigator.languages` on a page, followed on `languagechange`; the system locale in the
-  terminal: the launcher's `locales`, by default `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, then `Intl`'s, passed in
-  the bridge's start), else English (the source of truth), else the first offered. The result, a `Language` (`{ locale,
-  dir, chain, translations, report }`; `dir` from the locale's likely script), is the host's page state under
-  `chord.language`, which `useMessages` and `scope.messages` follow; it changes only when the locale or the index does,
-  nothing reloads. A page writes `lang` and `dir` on its root element. Reports go to the client's `onError` once each
-  (`{ kind: "messages", report }`).
+  devices, in one slot). A pick is stored under `~` and the key: no stored key is an array index, which an object would
+  list first and so evict first whatever its age (`"42"`). Picks stored before (under the bare canonical JSON) are never
+  read again, so every app's picks reset once with this change, and age out under the bound. A client's
+  `followActiveLanguage(host, preferred, changed, report, ctx)` resolves the locale: the pick when a catalog offers it
+  (or a base or another region of its language), else the first of the device's languages offered (`navigator.languages`
+  on a page, followed on `languagechange`; the system locale in the terminal: the launcher's `locales`, by default
+  `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, then `Intl`'s, passed in the bridge's start), else English (the source of
+  truth), else the first offered. The result, a `Language` (`{ locale, dir, chain, translations, report }`; `dir` from
+  the locale's likely script), is the host's page state under `chord.language`, which `useMessages` and `scope.messages`
+  follow; it changes only when the locale or the index does, nothing reloads. A page writes `lang` and `dir` on its root
+  element. Reports go to the client's `onError` once each (`{ kind: "messages", report }`).
 - **Messages as data:** `t.message(key, ...args)` returns `MessageData<"notes", "saved">` (`{ namespace, key, params }`;
   `Message` is the link protocol's), only for keys whose arguments are JSON scalars (`MessageParam`), so a `Date`
   argument does not compile. A contract member uses `MessageSchema` (any namespace and key). Both live in the kernel's

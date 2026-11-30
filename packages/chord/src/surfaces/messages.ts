@@ -90,7 +90,7 @@ export function defineMessages<const N extends string, M extends Catalog>(
 	// The first entry carries the declaration: the host's index keeps it, so `renderMessage` renders as this `t` does.
 	const translations = [...own].map(
 		([locale, messages], index): Translation =>
-			index === 0 ? { namespace, locale, messages, first: source } : { namespace, locale, messages },
+			index === 0 ? { namespace, locale, messages, declaration: source } : { namespace, locale, messages },
 	);
 	// The overloads `Messages` types are these functions', keyed by the catalog's shape.
 	return Object.assign(translator<N, CatalogShape<M>>(source, currentLanguage), {
@@ -126,8 +126,8 @@ export function renderMessage(message: MessageData, language: Language): string 
 }
 
 /**
- * `key` of `source` in `language`: down its chain, at each locale the host's contributed catalog, then the plugin's own;
- * else the first catalog.
+ * `key` of `source` in `language`: down its chain, at each locale the host's contributed catalog, then the plugin's
+ * own; else the first catalog.
  */
 function renderKey(
 	source: MessagesSource,

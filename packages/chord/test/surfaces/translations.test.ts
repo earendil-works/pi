@@ -66,11 +66,11 @@ describe("composing translations", () => {
 
 describe("each namespace's declaration (ERNDL-1320)", () => {
 	const notes = defineMessages("notes", { en: { newNote: "New note" }, fr: { newNote: "Nouvelle note" } });
-	const declaration = notes.translations[0]!.first!;
+	const declaration = notes.translations[0]!.declaration!;
 
 	it("rides on the first entry `defineMessages` makes and is kept whatever plugin sorts first", () => {
 		const { index, conflicts } = compose({ "@a/pack": [fr("Note")], "@b/notes": notes.translations });
-		expect(notes.translations.map(({ locale, first }) => [locale, first !== undefined])).toEqual([
+		expect(notes.translations.map(({ locale, declaration }) => [locale, declaration !== undefined])).toEqual([
 			["en", true],
 			["fr", false],
 		]);
@@ -84,9 +84,9 @@ describe("each namespace's declaration (ERNDL-1320)", () => {
 		const english = { newNote: "New note" };
 		const shared = defineMessages("notes", { en: english, "en-GB": english, de: { newNote: "Neue Notiz" } });
 		const { index, conflicts } = compose({ "@a/notes": shared.translations });
-		expect(shared.translations.filter(({ first }) => first !== undefined).map(({ locale }) => locale)).toEqual([
-			"en",
-		]);
+		expect(
+			shared.translations.filter(({ declaration }) => declaration !== undefined).map(({ locale }) => locale),
+		).toEqual(["en"]);
 		expect(index.own.get("notes")?.value.own.get("en-GB")).toBe(english);
 		expect(conflicts).toEqual([]);
 	});

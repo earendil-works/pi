@@ -4621,7 +4621,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **The bound `t` over the declaration (D281 (b), D282 Q1 and its addendum, D286 must 1):** `renderMessage(message,
   language)` calls the bound `t.render`'s own function (`renderData`) with the declaration `defineMessages` made
   (`MessagesSource`: its own catalogs by canonical locale and its first). That object rides on the first entry of
-  `t.translations` (`Translation.first`, set by position, so one catalog object under two locales is marked once) and
+  `t.translations` (`Translation.declaration`, set by position, so one catalog object under two locales is marked once) and
   the composed index keeps it per namespace (`TranslationIndex.own`, with its plugin; the first by plugin name, a
   second reported `registry_conflict`), in the one pass over the table. Same function, same object: `renderMessage`
   renders as `t` does by construction. Rejected: fixing p4's copy (a hand-made version of a Chord primitive); English
@@ -4643,7 +4643,11 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Preferences by the host's key (D280 (a), D282 Q3 (a)):** `FacetHost.principalKey(principal, context)` exposes the
   host's key function (valid for the host's life); `preferenceFacet` keys picks by it, so an app whose key leaves the
   sign-in out keeps one pick per person. Rejected: per-device choices; giving remote factories the key. **Stored keys
-  (D286 must 2):** a key starting with `{` (canonical JSON, the default) is stored as it is, any other with `~` in
-  front: an object lists array-index keys (`"42"`) first, so such a chooser counted as the earliest and was evicted at
-  once at the 10,000 bound; the encoding is one-to-one and keeps default-key stores readable. Rejected: an order list
-  beside the picks (a splice per choice).
+  (D286 must 2, D294 must 1):** every pick is stored under `~` and the host's key: an object lists array-index keys
+  (`"42"`) first, so such a chooser counted as the earliest and was evicted at once at the 10,000 bound. Round 2 kept a
+  key starting with `{` bare so default-key stores stayed readable; but a custom key that is itself JSON then met
+  another principal's old entry (an app keying profile "notes" as `{"id":"local:notes",...}` read what profile
+  "local:notes" chose before the upgrade). Old stores don't matter (Mario, D294: p4 isn't deployed; p2 and p3 lose a
+  language or theme pick once), so one rule: old picks are never read again and age out under the bound. Rejected: an
+  order list beside the picks (a splice per choice); the `{` carve-out; migrating old entries (they can't be told
+  apart from a custom JSON key).

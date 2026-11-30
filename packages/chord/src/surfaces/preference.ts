@@ -71,8 +71,11 @@ export function preferenceFacet<P extends Principal>(
 		});
 		host.serve(Choice, (_params, principal, self) => {
 			const picks = self.get(PickStore, {});
-			// A remote object's identity has the same key: the factory runs once per key, whichever principal came first.
-			const key = storedKey(host.principalKey(principal, BACKGROUND_CONTEXT));
+			// A remote object's identity has the same key: the factory runs once per key, whichever principal
+			// came first. Stored with `~` in front: never an array index, which an object lists first, before keys
+			// added earlier, so a key like `"42"` would count as the earliest chooser and be evicted at once. Picks
+			// stored before ERNDL-1320 (without it) are never read again and age out under the bound.
+			const key = `~${host.principalKey(principal, BACKGROUND_CONTEXT)}`;
 			return {
 				// A key the app's function makes: `Object.hasOwn`, no inherited member is a pick.
 				pick: self.derive([picks.picks], ([all]) => (Object.hasOwn(all, key) ? all[key]! : none)),
@@ -80,14 +83,4 @@ export function preferenceFacet<P extends Principal>(
 			};
 		});
 	});
-}
-
-/**
- * The key a principal's pick is stored under: a principal key starting with `{` as it is (the default, canonical JSON,
- * so its stores read as before), any other with `~` in front. Neither is an array index: an object lists those first,
- * before keys added earlier, so a key like `"42"` would count as the earliest chooser and be evicted at once. Two
- * principal keys never meet: the two kinds start differently, and `~` in front is one-to-one.
- */
-function storedKey(principalKey: string): string {
-	return principalKey.startsWith("{") ? principalKey : `~${principalKey}`;
 }

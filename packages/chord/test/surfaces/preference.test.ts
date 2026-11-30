@@ -133,49 +133,91 @@ describe("a preference per principal", () => {
 	});
 
 	it("keeps the last 10,000 choosers whatever their keys spell: a numeric key is no earliest chooser", async () => {
-		type Numbered = { readonly kind: "server" } | { readonly kind: "user"; readonly id: string };
-		const backend = async () => sqliteBackend(await openNodeSqliteDatabase(":memory:"));
-		const start = async (store: Awaited<ReturnType<typeof openStore>>) => {
-			const host = createHost<Numbered>({
-				address: hostKind("server")(),
-				principal: { kind: "server" },
-				principalKey: (principal) => (principal.kind === "user" ? principal.id : principal.kind),
-				store,
-				onError: () => {},
-			});
-			await host.load([{ name: "chord.locale.choice", facet: localeChoiceFacet<Numbered>() }], context);
-			return host;
-		};
-		const as = (id: string) => ({ principal: { kind: "user", id } as const });
-		const first = await openStore(await backend(), context);
-		const seeding = await start(first);
-		await seeding.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("de", ctx), context, as("seed"));
-		const archive = await exported(first);
-		await seeding.close(context);
-		await first.close(context);
+		const seeded = await seededArchive();
 		// The full window in one fixture instead of 10,000 calls: 10,000 choosers, their keys written as the store wrote
 		// the seeding chooser's (whatever it puts around a principal key).
-		let seeded = "";
-		for (const part of archive) {
-			if (part.kind !== "document.revision" || part.content.kind !== "base") continue;
-			// The test's own document: `{ picks: { <stored key>: pick } }`.
-			seeded = Object.keys((part.content.value as { picks: Record<string, string> }).picks)[0]!;
-		}
-		const stored = (id: string) => seeded.replace("seed", id);
+		const stored = (id: string) => seeded.key.replace("seed", id);
 		const picks = Object.fromEntries(Array.from({ length: 10_000 }, (_, n) => [stored(`id-${n}`), "de"]));
-		const full = archive.map((part) =>
-			part.kind === "document.revision" && part.content.kind === "base"
-				? { ...part, content: { ...part.content, value: { picks } } }
-				: part,
-		);
-		const store = await importStore(await backend(), full, context);
-		const server = await start(store);
-		const pickOf = (id: string) =>
-			server.root(async (ctx) => (await ctx.get(LocaleChoice, {})).pick.value, context, as(id));
+		const { pickOf, choose, close } = await localeServer(await withPicks(seeded.archive, picks), byId);
 		expect(await pickOf("id-0")).toBe("de");
-		await server.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("fr", ctx), context, as("42"));
+		await choose("42", "fr");
 		expect([await pickOf("42"), await pickOf("id-0"), await pickOf("id-1")]).toEqual(["fr", null, "de"]);
-		await server.close(context);
-		await store.close(context);
+		await close();
+	});
+
+	it("reads no pick stored before the host's key (ERNDL-1320): old picks reset once, never reach another principal", async () => {
+		// An app keying profiles by JSON of its own: profile "notes" is `{"id":"local:notes",...}`, which is what the
+		// old store wrote for profile "local:notes" (its canonical JSON) and for nobody of this app now.
+		const profileKey = (principal: Numbered) =>
+			principal.kind === "user" ? JSON.stringify({ id: `local:${principal.id}`, kind: "user" }) : principal.kind;
+		const seeded = await seededArchive();
+		const legacy = { '{"id":"local:notes","kind":"user"}': "fr", '{"id":"notes","kind":"user"}': "de" };
+		const custom = await localeServer(await withPicks(seeded.archive, legacy), profileKey);
+		expect([await custom.pickOf("notes"), await custom.pickOf("local:notes")]).toEqual([null, null]);
+		await custom.close();
+		const canonical = await localeServer(await withPicks(seeded.archive, legacy), undefined);
+		expect([await canonical.pickOf("notes"), await canonical.pickOf("local:notes")]).toEqual([null, null]);
+		await canonical.close();
 	});
 });
+
+type Numbered = { readonly kind: "server" } | { readonly kind: "user"; readonly id: string };
+
+/** A user's key as their id. */
+const byId = (principal: Numbered) => (principal.kind === "user" ? principal.id : principal.kind);
+
+/** A store on a new `:memory:` database. */
+async function memoryStore() {
+	return await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
+}
+
+/** A server serving the locale choice over `store` with `principalKey`: a user's pick, a choice, and its close. */
+async function localeServer(
+	store: Awaited<ReturnType<typeof openStore>>,
+	principalKey: ((principal: Numbered) => string) | undefined,
+) {
+	const host = createHost<Numbered>({
+		address: hostKind("server")(),
+		principal: { kind: "server" },
+		principalKey,
+		store,
+		onError: () => {},
+	});
+	await host.load([{ name: "chord.locale.choice", facet: localeChoiceFacet<Numbered>() }], context);
+	const as = (id: string) => ({ principal: { kind: "user", id } as const });
+	return {
+		pickOf: (id: string) => host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).pick.value, context, as(id)),
+		choose: (id: string, pick: string) =>
+			host.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose(pick, ctx), context, as(id)),
+		close: async () => {
+			await host.close(context);
+			await store.close(context);
+		},
+	};
+}
+
+/** The archive of a store where user `seed` chose German (keyed by id), and the key its pick was stored under. */
+async function seededArchive() {
+	const store = await memoryStore();
+	const seeding = await localeServer(store, byId);
+	await seeding.choose("seed", "de");
+	const archive = await exported(store);
+	await seeding.close();
+	let key = "";
+	for (const part of archive) {
+		if (part.kind !== "document.revision" || part.content.kind !== "base") continue;
+		// The archive's one document: `{ picks: { <stored key>: pick } }`.
+		key = Object.keys((part.content.value as { picks: Record<string, string> }).picks)[0]!;
+	}
+	return { archive, key };
+}
+
+/** A store imported from `archive`, its picks document holding `picks`. */
+async function withPicks(archive: Awaited<ReturnType<typeof exported>>, picks: Record<string, string>) {
+	const parts = archive.map((part) =>
+		part.kind === "document.revision" && part.content.kind === "base"
+			? { ...part, content: { ...part.content, value: { picks } } }
+			: part,
+	);
+	return await importStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), parts, context);
+}
