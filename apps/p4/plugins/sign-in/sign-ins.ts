@@ -1,6 +1,7 @@
 // The sign-ins (`SignIns`, ERNDL-1272's core; main's `sign-ins.ts` without the cookie): one row each in
 // the server's store, by id and by person, ended after 400 days unused; a request's token is checked by one keyed read
-// of its sign-in's row (nothing of the table is kept in memory). A request carries
+// of its sign-in's row, in the transaction that writes what the check makes due (its last use once a minute, or its
+// end); nothing of the table is kept in memory. A request carries
 // its token as a bearer token (HTTP), as its link's second subprotocol (`p4.token.<token>`: the server answers the
 // first, so the token is never echoed), or as a single-use URL token (a navigation that carries no header). A link
 // is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
@@ -99,10 +100,9 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			for (const id of ids) runtime.value.closeLinks(id);
 			return null;
 		};
-		/** Sign-in `id`'s row now (one keyed read), `undefined` once it ended. */
-		const rowOf = (id: string, context: Context) => self.tx((tx) => tx.get(table, { id }), context);
-		// The object's own context, set in the turn it goes live: a touch and an idle end run under it, not a
-		// request's.
+		/** Sign-in `id`'s row now (one keyed read of committed state), `undefined` once it ended. */
+		const rowOf = (id: string, context: Context) => table.get({ id }, context);
+		// The object's own context, set in the turn it goes live: the link check (a hook without one) reads under it.
 		let live: Context | undefined;
 		self.onLive(async (ctx) => {
 			live = ctx;
@@ -139,21 +139,26 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				closeLinks(ended);
 			}
 		};
-		const end = async (id: string, context: Context): Promise<null> => {
-			await self.tx(async (tx) => {
-				tx.delete(table, { id });
-				return null;
+		/**
+		 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
+		 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
+		 * (its links closed after the commit). Of concurrent requests of one sign-in, one writes; the others read its
+		 * write.
+		 */
+		const authenticate = async (token: string, context: Context): Promise<P4Principal | undefined> => {
+			const id = idOf(token);
+			// A trust boundary: `id` is the client's; the keyed read finds only a sign-in of that id.
+			if (id === undefined) return undefined;
+			const found = await self.tx(async (tx) => {
+				const now = Date.now();
+				const use = useOf(token, id, await tx.get(table, { id }), now);
+				if (use.kind === "idle") tx.delete(table, { id });
+				if (use.kind === "signed-in" && use.touch) tx.update(table, { id }, { lastUsed: now });
+				return use;
 			}, context);
-			return closeLinks([id]);
+			if (found.kind === "idle") closeLinks([id]);
+			return found.kind === "signed-in" ? found.principal : undefined;
 		};
-		const touch = (id: string, now: number, context: Context): Promise<null> =>
-			self.tx(async (tx) => {
-				tx.update(table, { id }, { lastUsed: now });
-				return null;
-			}, context);
-		// `live` is set: nothing authenticates before the object is live.
-		const authenticate = async (token: string, context: Context) =>
-			authenticated(token, (id) => rowOf(id, context), end, touch, live!);
 		const revokeOf = async (persons: readonly string[], ctx: Context): Promise<null> => {
 			const ids = await self.tx(async (tx) => {
 				const gone: string[] = [];
@@ -181,7 +186,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				return row.principal;
 			}
 			const token = requestToken(request);
-			return token === undefined ? undefined : (await authenticate(token, context))?.principal;
+			return token === undefined ? undefined : authenticate(token, context);
 		});
 		// The base recorded the link under its sign-in before this hook: a sign-in ended in between closes it. The
 		// sign-in's row is read after the record (a revoke deletes its row first, then closes its links: either this read
@@ -249,7 +254,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				}, ctx);
 				return { id, token: `${id}.${secret}` };
 			},
-			verify: async (token, ctx) => (await authenticate(token, ctx))?.principal ?? null,
+			verify: async (token, ctx) => (await authenticate(token, ctx)) ?? null,
 			revoke: async ({ person, id }, ctx) => {
 				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the
 				// row says it ended one.
@@ -277,33 +282,19 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsed: number };
 
 /**
- * The sign-in `token` authenticates with (its id and principal), or `undefined`: its row read by key (`read`). It
- * touches that sign-in (at most once a minute), or ends it when it was unused too long; neither is awaited, both run
- * under `context` (the object's).
+ * What a use of `token` (naming sign-in `id`, whose row is `row`) at `now` is: no sign-in (none of that id, or another
+ * secret), one unused too long (it ends), or its principal, with its last use written when that is a minute old.
  */
-async function authenticated(
-	token: string,
-	read: (id: string) => Promise<SignInRow | undefined>,
-	end: (id: string, context: Context) => Promise<null>,
-	touch: (id: string, now: number, context: Context) => Promise<null>,
-	context: Context,
-): Promise<{ readonly id: string; readonly principal: P4Principal } | undefined> {
-	const id = idOf(token);
-	// A trust boundary: `id` is the client's; the keyed read finds only a sign-in of that id.
-	const signIn = id === undefined ? undefined : await read(id);
-	if (id === undefined || signIn === undefined || !matchesHash(token.slice(id.length + 1), signIn.hash))
-		return undefined;
-	const now = Date.now();
-	if (now - signIn.lastUsed > SIGN_IN_IDLE_MS) {
-		void end(id, context).catch((error: unknown) => reportError(`sign-in: ${id}: ending it`, error, context));
-		return undefined;
-	}
-	if (now - signIn.lastUsed > TOUCH_MS) {
-		void touch(id, now, context).catch((error: unknown) =>
-			reportError(`sign-in: ${id}: its last use`, error, context),
-		);
-	}
-	return { id, principal: signIn.principal };
+type Use =
+	| { readonly kind: "none" }
+	| { readonly kind: "idle" }
+	| { readonly kind: "signed-in"; readonly principal: P4Principal; readonly touch: boolean };
+
+/** What a use of `token` is (see `Use`). */
+function useOf(token: string, id: string, row: SignInRow | undefined, now: number): Use {
+	if (row === undefined || !matchesHash(token.slice(id.length + 1), row.hash)) return { kind: "none" };
+	if (now - row.lastUsed > SIGN_IN_IDLE_MS) return { kind: "idle" };
+	return { kind: "signed-in", principal: row.principal, touch: now - row.lastUsed > TOUCH_MS };
 }
 
 /** The id of the sign-in a token names (`signInOf`), none without a token. */
