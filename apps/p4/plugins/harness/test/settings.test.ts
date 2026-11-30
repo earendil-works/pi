@@ -168,10 +168,15 @@ describe("a conversation's own choice", () => {
 			thinking: "low",
 			compaction,
 		});
-		// A change made in Durable stays while the entry is the same object (nothing written for it).
+		// A change made in Durable stays while the entry is the same object (nothing written for it)...
 		const owned = (await t.durable.conversation(child, context))!;
 		await owned.configure({ thinkingLevel: "high" }, context);
 		t.state.settings = settingsOf(CHOICE, new Map([[String(child), entry]]));
+		await t.settings.follow(context);
+		assert.equal((await t.agent(child)).thinking, "high");
+		// And while a new entry carries the same choices (its location moved): only what changed is written.
+		const moved = { ...entry, location: { machine: "this-device", folder: "/moved" } };
+		t.state.settings = settingsOf(CHOICE, new Map([[String(child), moved]]));
 		await t.settings.follow(context);
 		assert.equal((await t.agent(child)).thinking, "high");
 		// An entry without a model of its own, or gone, leaves the agent as it is.

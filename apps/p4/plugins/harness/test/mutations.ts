@@ -508,8 +508,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§6: an own choice is written only when it changes",
 		file: `${H}/settings.ts`,
-		find: "if (own === before) return undefined;",
-		replace: "",
+		find: "const modelChanged = model !== undefined && !sameChoice(model, before?.model ?? undefined);",
+		replace: "const modelChanged = model !== undefined;",
 		tests: SETTINGS,
 	},
 	{
