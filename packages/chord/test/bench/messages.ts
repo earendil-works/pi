@@ -4,7 +4,9 @@
 //     `formatTime` and a constant options object (notes' `written`), and a key the override lacks (its own catalog);
 //   - `renderMessage` (a message of any namespace) of the same three: the same lookup, so the same cost;
 //   - `formatTime` with a constant options object and with an inline literal, inside the language: the formatter kept
-//     per language and options object against one made per call (what every call with options cost before).
+//     per language and options object against one made per call (what every call with options cost before);
+//   - composing the index (`composeTranslations`, at every change of the registry) of 64 plugins' own catalogs in
+//     two locales and a pack overriding one of each.
 // Each case: 2,000 warm runs, then 7 bursts of 10,000; the median of the bursts' µs per run (min and max beside it).
 // On a checkout without `renderMessage` (origin/main before ERNDL-1320) its rows are skipped.
 // Run by hand from packages/chord (not in CI), through heavy.sh bench:
@@ -75,4 +77,21 @@ if (render !== undefined)
 row("formatTime, constant options, in the language", () => inLanguage(de, () => formatTime(at, WRITTEN)));
 row("formatTime, an options literal per call, in the language", () =>
 	inLanguage(de, () => formatTime(at, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })),
+);
+const plugins = Array.from({ length: 64 }, (_, n) => {
+	const own = defineMessages(`bench.plugin${n}`, {
+		en: { title: "Title", body: "Body" },
+		de: { title: "Titel", body: "Inhalt" },
+	});
+	return { plugin: `@bench/plugin${String(n).padStart(2, "0")}`, version: 1, value: own.translations };
+});
+const overrides: Translation[] = plugins.map((_, n) => ({
+	namespace: `bench.plugin${n}`,
+	locale: "de",
+	messages: { title: "Titel!" },
+	override: true,
+}));
+const composed = [{ plugin: "@bench/a-pack", version: 1, value: overrides }, ...plugins];
+row("composeTranslations: 64 plugins in 2 locales and a pack", () =>
+	composeTranslations(composed, { report: () => {} }),
 );
