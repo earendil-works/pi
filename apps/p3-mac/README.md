@@ -35,21 +35,23 @@ menu, which keeps it as the dev app's user default. The page's side of the bridg
 
 ## Known limits
 
-- The loading view stays until the page's bridge says `hello` in the app's version and the page says `ready`, so the
-  window shows no page when that never comes: a p3 without the host bridge plugin or with one of another version, a
-  server error page. The fallback screen that handles these is ERNDL-1185.
+- The cover stays until the page's bridge says `hello` in the app's version and the page says `ready`, showing the
+  window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the page), so the window
+  shows no page when that never comes: a p3 without the host bridge plugin or with one of another version, a server
+  error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
 
 ## How it is built
 
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
-  `PiWindowModel.swift`), the Pi's command channel (`CommandChannel.swift`), the app's own sign-in with the owner link
-  (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how the window's
-  frames become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's app side (`HostBridge.swift`; its
-  wire format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on
-  `MouseMonitor.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
-  `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs (`PageDialogs.swift`).
+  `PiWindowModel.swift`, its states in `WindowState.swift`), the Pi's command channel (`CommandChannel.swift`), the
+  app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
+  the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`), the host bridge's
+  app side (`HostBridge.swift`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), window dragging
+  (`TitlebarDrag.swift`, on `MouseMonitor.swift`), the full-screen bar's two modes and the Debug menu
+  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`) and dialogs
+  (`PageDialogs.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

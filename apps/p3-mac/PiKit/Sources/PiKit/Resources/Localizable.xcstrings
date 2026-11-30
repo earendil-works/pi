@@ -24,10 +24,6 @@
     "Cancel": {
       "comment": "A button of the page's confirm and prompt dialogs",
       "extractionState": "manual"
-    },
-    "Waiting for Pi to run on this Mac…": {
-      "comment": "Shown while no Pi answers on this Mac; the app keeps asking",
-      "extractionState": "manual"
     }
   },
   "version": "1.0"

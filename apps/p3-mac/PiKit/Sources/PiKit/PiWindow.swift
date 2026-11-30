@@ -4,8 +4,8 @@
 // fits in it (owner, 2026-11-28). The space lets left clicks through to the page but takes right-clicks across the
 // middle of the bar (measured in the spike). In full screen the bar shows only while the pointer is at the top
 // (`windowToolbarFullScreenVisibility(.onHover)`), as a title bar without a toolbar does: otherwise it would stay over
-// the page's top bar for good. Until the page is ready, the loading view in the page's background colour covers it. The
-// window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
+// the page's top bar for good. Until the page is ready, the cover in the page's background colour covers it, saying the
+// window's state. The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit
@@ -25,7 +25,8 @@ public struct PiWindow: View {
 					.webViewMagnificationGestures(.disabled)
 					.background(WindowAccessor(model: model))
 			}
-			if model?.pageShown != true { LoadingView(waitingForPi: model?.waitingForPi == true) }
+			let state = model?.state ?? .signingIn
+			if !state.isShown { Cover(state: state) }
 		}
 		.ignoresSafeArea()
 		.toolbar { ToolbarSpacer(.flexible) }
@@ -41,15 +42,21 @@ public struct PiWindow: View {
 	}
 }
 
-/// What the window shows before the page is ready: the page's background colour, and a line while no Pi answers.
-private struct LoadingView: View {
-	let waitingForPi: Bool
+/**
+ What the window shows while the page is not on screen: the page's background colour, so nothing flashes, with the
+ window's state as a plain debug line and a loading indicator while it is on its way to the page. What a person sees
+ when a Pi cannot be reached is the fallback's (ERNDL-1185).
+ */
+private struct Cover: View {
+	let state: WindowState
 
 	var body: some View {
 		ZStack {
 			Color(nsColor: .piPageBackground)
-			if waitingForPi {
-				Text("Waiting for Pi to run on this Mac…", bundle: .module)
+			VStack(spacing: 12) {
+				if state.isLoading { ProgressView().controlSize(.small) }
+				Text(verbatim: state.description)
+					.font(.caption.monospaced())
 					.foregroundStyle(.secondary)
 			}
 		}

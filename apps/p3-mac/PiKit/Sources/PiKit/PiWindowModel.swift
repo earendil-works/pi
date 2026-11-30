@@ -3,11 +3,12 @@
 // It signs in: it asks the Pi's command channel for an owner link (again every second while no Pi answers: the app
 // never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one) into
 // the Pi's own data store (PiDataStore.swift), and loads the Pi's root once the window's safe areas are measured, so
-// the page's first layout already has them. It shows a document only once its bridge said `hello` in the app's version
-// and the page said `ready` (its first frame with content is on screen): until then, and again for each new document (a
-// reload, a page restored from the back-forward cache), the window shows the loading view in the page's background
-// colour, so nothing flashes. When the page's process ends or the Pi goes away it signs in again: a Pi started again
-// may have another port and another sign-in key. The safe areas go to the page, the window's drag and the full-screen
+// the page's first layout already has them. What the window shows is one explicit state (WindowState.swift), which the
+// model moves with what happens and whose effects it runs: the page shows only once its bridge said `hello` in the
+// app's version and the page said `ready` (its first frame with content is on screen); until then, and again for each
+// new document (a reload, a page restored from the back-forward cache), the window shows the cover in the page's
+// background colour, so nothing flashes. When the page's process ends or the Pi goes away it signs in again: a Pi
+// started again may have another port and another sign-in key. The safe areas go to the page, the window's drag and the full-screen
 // bar's forwarder on every change; the page's controls go to the window's drag.
 import AppKit
 import Observation
@@ -16,10 +17,11 @@ import WebKit
 @MainActor
 @Observable
 final class PiWindowModel {
-	/// Whether the page is on screen: it said hello and `ready` since its document committed.
-	private(set) var pageShown = false
-	/// Whether the app found no Pi to show (it keeps asking).
-	private(set) var waitingForPi = false
+	/// What the window shows.
+	private(set) var state = WindowState.signingIn
+	/// How many runs started: only the latest changes the window. One given up (its view's task ended and another
+	/// started) may still get an answer it asked for before, which belongs to no window any more.
+	@ObservationIgnored private var runs = 0
 
 	let page: WebPage
 	@ObservationIgnored private let cookies: WKHTTPCookieStore
@@ -32,19 +34,6 @@ final class PiWindowModel {
 	@ObservationIgnored private var drag: TitlebarDrag?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
-	/// The Pi's page to load once the safe areas are measured, signed in; none once loaded.
-	@ObservationIgnored private var pending: URL?
-	/// Whether a document committed since the app signed in: until then the page's messages are the previous sign-in's
-	/// document's, which is trusted no more (also when the Pi came back on the same origin).
-	@ObservationIgnored private var committed = false
-	/// Whether the current document's bridge said `hello` in the app's version: only then may it show itself, and only
-	/// its controls count.
-	@ObservationIgnored private var greeted = false
-	/// Whether a navigation started whose document has not committed yet: a `ready` until then is the outgoing
-	/// document's.
-	@ObservationIgnored private var loading = false
-	/// Whether the outgoing document said `ready` while `loading`: shown if the navigation ends without a commit.
-	@ObservationIgnored private var readyMeanwhile = false
 
 	/// The data directory of the Pi the app shows: the user default `PiDataDirectory` (as `p3 --dir`), else the
 	/// default Pi's, `~/.pi/p3/default`.
@@ -79,8 +68,8 @@ final class PiWindowModel {
 		self.window = window
 		dialogs.window = window
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
-		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The loading view covers
-		// the window until the page is ready.
+		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
+		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window)
 		tracker.attach(window)
@@ -103,21 +92,20 @@ final class PiWindowModel {
 
 	/// Signs in to the Pi and follows the page's navigations, as long as the window is open.
 	func run() async {
-		// A root this run signed in to but did not load is loaded by no other run.
-		defer { pending = nil }
-		async let navigations: Void = followNavigations()
-		await signIn()
+		runs += 1
+		let run = runs
+		// A root this run signed in to but did not load is loaded by no other run (a measurement after it ended).
+		defer { if run == runs, case .measuring = state { apply(.signInStarted) } }
+		async let navigations: Void = followNavigations(run)
+		await signIn(run)
 		await navigations
 	}
 
 	/// Asks the command channel until a Pi answers and the web view is signed in with its owner link, then loads the
 	/// Pi's root once the safe areas are measured. The document shown until then is trusted no more.
-	private func signIn() async {
-		pageShown = false
-		readyMeanwhile = false
-		committed = false
-		greeted = false
-		drag?.controls = []
+	private func signIn(_ run: Int) async {
+		guard run == runs else { return }
+		apply(.signInStarted)
 		bridge.origin = nil
 		navigation.origin = nil
 		var refused = false
@@ -125,13 +113,11 @@ final class PiWindowModel {
 			do {
 				let found = try await channel.connect()
 				try await redeemOwnerLink(of: found, into: cookies)
-				// A window closed while the Pi answered loads nothing.
-				guard !Task.isCancelled else { return }
+				// A window closed, or a run given up, while the Pi answered loads nothing.
+				guard !Task.isCancelled, run == runs else { return }
 				bridge.origin = found.origin
 				navigation.origin = found.origin
-				waitingForPi = false
-				pending = found.origin
-				loadIfReady()
+				apply(.signedIn(root: found.origin, measured: tracker.current != nil))
 				return
 			} catch OwnerSignInError.refused where !refused {
 				// The link was used up before the app redeemed it (someone asked for another): a fresh one after a short
@@ -139,7 +125,8 @@ final class PiWindowModel {
 				refused = true
 				try? await Task.sleep(for: .milliseconds(100))
 			} catch {
-				waitingForPi = true
+				guard run == runs else { return }
+				apply(.noPi)
 				try? await Task.sleep(for: .seconds(1))
 			}
 		}
@@ -149,33 +136,33 @@ final class PiWindowModel {
 		drag?.area = areas.titlebarArea
 		forwarder?.area = areas.titlebarArea
 		bridge.update(areas)
-		loadIfReady()
+		apply(.measured)
 	}
 
-	/// Loads the Pi's page once both the sign-in and the window's first safe areas are there.
-	private func loadIfReady() {
-		guard let root = pending, tracker.current != nil else { return }
-		pending = nil
-		loading = true
-		_ = page.load(root)
+	/// Moves the window's state with `event` and runs what that transition asks for.
+	private func apply(_ event: WindowState.Event) {
+		let (next, effects) = state.after(event)
+		state = next
+		for effect in effects {
+			switch effect {
+			case .load(let root): _ = page.load(root)
+			case .clearControls: drag?.controls = []
+			}
+		}
 	}
 
 	/// Hides the page while a new document loads, until it is ready; signs in again when its process ended or the Pi
 	/// went away.
-	private func followNavigations() async {
+	private func followNavigations(_ run: Int) async {
 		while !Task.isCancelled {
 			do {
 				for try await event in page.navigations {
+					guard run == runs else { return }
 					switch event {
 					case .startedProvisionalNavigation:
-						loading = true
+						apply(.navigationStarted)
 					case .committed:
-						loading = false
-						readyMeanwhile = false
-						committed = bridge.origin != nil
-						greeted = false
-						pageShown = false
-						drag?.controls = []
+						apply(.committed(trusted: bridge.origin != nil))
 						bridge.resend()
 					case .receivedServerRedirect, .finished:
 						break
@@ -185,21 +172,15 @@ final class PiWindowModel {
 				}
 				return
 			} catch WebPage.NavigationError.webContentProcessTerminated {
-				loading = false
-				await signIn()
+				await signIn(run)
 			} catch WebPage.NavigationError.failedProvisionalNavigation(let error) where Self.unreachable(error) {
-				loading = false
-				await signIn()
+				await signIn(run)
 			} catch WebPage.NavigationError.pageClosed {
 				return
 			} catch {
-				// A load the page or the app cancelled: the document shown stays, shown if it said `ready` meanwhile, unless
-				// another navigation replaced the cancelled one (WebKit is still loading then).
-				loading = page.isLoading
-				if !loading {
-					if readyMeanwhile { pageShown = true }
-					readyMeanwhile = false
-				}
+				// A load the page or the app cancelled; another navigation replaced it if WebKit is still loading.
+				guard run == runs else { return }
+				apply(.navigationEnded(replaced: page.isLoading))
 			}
 		}
 	}
@@ -211,21 +192,10 @@ final class PiWindowModel {
 	}
 
 	private func received(_ message: PageMessage) {
-		guard committed else { return }
 		switch message {
-		case .hello(let version):
-			greeted = version == HostBridge.version
-			// A bridge of another version (an apply of the plugin brought it): its page is covered, its controls unknown.
-			if !greeted {
-				pageShown = false
-				readyMeanwhile = false
-				drag?.controls = []
-			}
-		case .ready:
-			guard greeted else { return }
-			if loading { readyMeanwhile = true } else { pageShown = true }
-		case .controls(let rects):
-			if greeted { drag?.controls = rects }
+		case .hello(let version): apply(.hello(version: version))
+		case .ready: apply(.ready)
+		case .controls(let rects): if state.takesControls { drag?.controls = rects }
 		}
 	}
 }

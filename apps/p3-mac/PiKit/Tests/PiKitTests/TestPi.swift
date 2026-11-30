@@ -16,6 +16,7 @@ final class TestPi: @unchecked Sendable {
 	private var serving = true
 	private var holding = false
 	private let links: Links
+	private let silent = Countdown()
 	private var pageRequests: [(path: String, cookies: [String: String])] = []
 	private let stopped = DispatchSemaphore(value: 0)
 
@@ -40,7 +41,10 @@ final class TestPi: @unchecked Sendable {
 		let running = #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 		let port = self.port
 		let links = self.links
+		let silent = self.silent
 		channel = try HeldSocket { request in
+			// Nil keeps the connection open, unanswered.
+			guard !silent.take() else { return nil }
 			guard request != #"{"kind":"status"}"# else { return running }
 			return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p3/owner#\#(links.next())"}"#
 		}
@@ -130,6 +134,11 @@ final class TestPi: @unchecked Sendable {
 	/// The pages requested so far, each with the sign-in cookies it came with, by name.
 	var pages: [(path: String, cookies: [String: String])] { lock.withLock { pageRequests } }
 
+	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its timeout.
+	func silenceNextChannelRequest() {
+		silent.add()
+	}
+
 	/// Uses up the next owner link right after handing it out, as another `p3` asking for one would.
 	func useUpNextLink() {
 		links.useUpNext()
@@ -208,4 +217,24 @@ private final class Links: @unchecked Sendable {
 
 	/// The tokens redeemed, in order.
 	var redeemedTokens: [String] { lock.withLock { redeemed } }
+}
+
+/// How many of the next requests to leave unanswered.
+private final class Countdown: @unchecked Sendable {
+	private let lock = NSLock()
+	private var left = 0
+
+	/// One more to leave unanswered.
+	func add() {
+		lock.withLock { left += 1 }
+	}
+
+	/// Whether to leave this one unanswered, counting it.
+	func take() -> Bool {
+		lock.withLock {
+			guard left > 0 else { return false }
+			left -= 1
+			return true
+		}
+	}
 }
