@@ -536,6 +536,9 @@ describe("one owner per name, departures before arrivals", () => {
 		assert.ok(errors.some((line) => String(line).includes("plugin test.a")));
 		parts.plugins(pluginsOf());
 		assert.equal(registry.snapshot().extension("test.a"), kinds);
+		// The kind still owns its name: the plugin's extension, given again, waits again.
+		parts.plugins(pluginsOf(defineExtension({ name: "test.a" })));
+		assert.equal(registry.snapshot().extension("test.a"), kinds);
 	});
 
 	it("never lets another source replace or uninstall the harness's own extension", () => {
