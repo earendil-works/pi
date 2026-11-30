@@ -3,6 +3,7 @@
   "outDir": "build",
   "optimize": "2",
   "extensions": ["node"],
+  "features": ["tls"],
   "moduleOverrides": {
     "jiti": "xbintsc-stubs/jiti.ts",
     "jiti/static": "xbintsc-stubs/jiti.ts"
