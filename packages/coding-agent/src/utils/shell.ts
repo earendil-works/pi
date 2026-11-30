@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { accessSync, constants } from "node:fs";
-import { delimiter, join, win32 } from "node:path";
+import { delimiter, join, resolve, win32 } from "node:path";
 import { type ChildProcess, type SpawnOptions, spawn, spawnSync } from "child_process";
 import { getBinDir, getWindowsJobHelperPath } from "../config.ts";
 
@@ -289,26 +289,8 @@ export function spawnProcessTree(command: string, args: string[], options: Spawn
 	// Checked per command: security software can quarantine pi-job.exe after the first check.
 	if (helper && shellPathExists(helper) && shellPathExists(command)) {
 		const jobName = `pi-${process.pid}-${randomUUID()}`;
-		const child = spawn(helper, ["run", jobName, command, ...args], options);
-		// A helper that exists but cannot start (blocked) fails this command; later ones run without it.
-		child.once("error", () => {
-			windowsJobHelper = null;
-		});
-		const terminateJob = () => spawnCleanup(helper, ["terminate", jobName]);
-		return {
-			kind: "job",
-			child,
-			kill: () => {
-				// taskkill /T on pi-job reaches the command while pi-job runs, also when pi-job could not put it in
-				// a job, and processes that left the job, through their parents. It runs to its end first: `terminate`
-				// would end those parents and orphan what they started. `terminate` then reaches processes left in
-				// the job after the command exited.
-				if (isRunning(child))
-					spawnCleanup(getTaskkillPath(), ["/F", "/T", "/PID", String(child.pid)], terminateJob);
-				else terminateJob();
-			},
-			terminateJob,
-		};
+		const child = spawnJobHelper(helper, ["run", jobName, command, ...args], options);
+		if (child) return jobTree(child, helper, jobName);
 	}
 	if (process.platform === "win32") {
 		const child = spawn(command, args, options);
@@ -322,6 +304,42 @@ export function spawnProcessTree(command: string, args: string[], options: Spawn
 		kill: () => {
 			if (child.pid) killProcessTree(child.pid);
 		},
+	};
+}
+
+/**
+ * Start pi-job.exe, or undefined when Windows refuses it at once, as it does for an image that security software
+ * blocked after the first check (`spawn UNKNOWN`); the command then runs without it. Like tui's native helpers, pi
+ * stops using a helper that failed: an asynchronous start error also turns it off for later commands.
+ */
+function spawnJobHelper(helper: string, args: string[], options: SpawnOptions): ChildProcess | undefined {
+	let child: ChildProcess;
+	try {
+		child = spawn(helper, args, options);
+	} catch {
+		windowsJobHelper = null;
+		return undefined;
+	}
+	child.once("error", () => {
+		windowsJobHelper = null;
+	});
+	return child;
+}
+
+function jobTree(child: ChildProcess, helper: string, jobName: string): ProcessTree {
+	const terminateJob = () => spawnCleanup(helper, ["terminate", jobName]);
+	return {
+		kind: "job",
+		child,
+		kill: () => {
+			// taskkill /T on pi-job reaches the command while pi-job runs, also when pi-job could not put it in
+			// a job, and processes that left the job, through their parents. It runs to its end first: `terminate`
+			// would end those parents and orphan what they started. `terminate` then reaches processes left in
+			// the job after the command exited.
+			if (isRunning(child)) spawnCleanup(getTaskkillPath(), ["/F", "/T", "/PID", String(child.pid)], terminateJob);
+			else terminateJob();
+		},
+		terminateJob,
 	};
 }
 
@@ -345,7 +363,8 @@ let windowsJobHelper: string | null | undefined;
  */
 function getUsableWindowsJobHelper(): string | undefined {
 	if (windowsJobHelper === undefined) {
-		const helper = getWindowsJobHelperPath();
+		// Absolute: a relative package directory would resolve against each command's working directory.
+		const helper = resolve(getWindowsJobHelperPath());
 		// `terminate` of a job that does not exist exits with 1 and changes nothing.
 		const probe = shellPathExists(helper)
 			? spawnSync(helper, ["terminate", `pi-probe-${process.pid}`], {
