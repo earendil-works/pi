@@ -584,6 +584,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/workspace-object.test.ts"],
 	},
 	{
+		rule: "useMessageText answers one function per language (rows keep their callbacks)",
+		file: "plugins/things/texts.ts",
+		find: "return useCallback((message: MessageData) => messageText(message, language), [language]);",
+		replace: "return (message: MessageData) => messageText(message, language);",
+		tests: ["plugins/notes/test/notes-view.test.ts"],
+	},
+	{
+		rule: "useErrorText answers one function per language (useAction's run stays)",
+		file: "plugins/things/texts.ts",
+		find: "\t\t[text],\n\t);",
+		replace: "\t\t[{}],\n\t);",
+		tests: ["plugins/notes/test/notes-view.test.ts"],
+	},
+	{
 		rule: "the plan check judges every read of a case on its own",
 		file: "plugins/things/test/plans.ts",
 		find: "for (const read of reads) {",

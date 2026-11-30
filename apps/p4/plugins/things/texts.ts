@@ -4,16 +4,17 @@
 
 import { hostLanguage, type Language, type MessageData, renderMessage } from "@earendil-works/p4/v1";
 import { useHost } from "@earendil-works/p4/v1/web";
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * A message of any plugin (a tick's label, a denial) as text in the page's language, rendered as its plugin renders it
- * (Chord's `renderMessage`); its key until the page follows a language.
+ * (Chord's `renderMessage`); its key until the page follows a language. One function per language, so a component
+ * that passes it (or what is built on it, `useAction`'s `run`) on keeps its children's props.
  */
 export function useMessageText(): (message: MessageData) => string {
 	const state = hostLanguage(useHost());
 	const language = useSyncExternalStore(state.subscribe, state.read, state.read);
-	return (message) => messageText(message, language);
+	return useCallback((message: MessageData) => messageText(message, language), [language]);
 }
 
 /** `message` as text in `language` (Chord's `renderMessage`), or its key while no language is followed yet. */
@@ -21,14 +22,20 @@ export function messageText(message: MessageData, language: Language | undefined
 	return language === undefined ? message.key : renderMessage(message, language);
 }
 
-/** What a failed call says to the person: the message the server sent with it, else the error's own text. */
+/**
+ * What a failed call says to the person: the message the server sent with it, else the error's own text. One function
+ * per language, as `useMessageText`'s.
+ */
 export function useErrorText(): (error: unknown) => string {
 	const text = useMessageText();
-	return (error) => {
-		const message = messageOf(error);
-		if (message !== undefined) return text(message);
-		return error instanceof Error ? error.message : String(error);
-	};
+	return useCallback(
+		(error: unknown) => {
+			const message = messageOf(error);
+			if (message !== undefined) return text(message);
+			return error instanceof Error ? error.message : String(error);
+		},
+		[text],
+	);
 }
 
 /**
