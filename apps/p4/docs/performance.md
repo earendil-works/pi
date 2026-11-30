@@ -50,16 +50,18 @@ rollouts) with the cold first apart:
 | the first apply after a start (it records the bases: the page's build and the two scans) | 1.12 to 1.14 s | 1.25 to 1.29 s (the page's build) |
 | an apply after a base edit (it answers restart needed with exactly that file) | 11.4 to 16.5 ms | 7.7 to 8.1 ms (compares nothing) |
 | an apply, nothing changed, the bases recorded | 10.8 to 11.6 ms | 7.2 to 7.3 ms (compares nothing) |
+| the server's heap after GC over 1,000 applies with base edits (no-op telemetry, bytecode never flushed) | 24,447 KiB after 1, 25,362 after 600, 25,397 after 1,000: 0.11 and 0.06 KiB per apply from 600 to 800 and 800 to 1,000 | – |
 
 The first eleven rows are `bench/skeleton.ts` and `bench/runner.ts` ([ERNDL-1295 p4 skeleton: apps/p4 from p3's
 base](https://linear.app/earendil/issue/ERNDL-1295), review rounds 1 and 2, 2026-11-29 and 2026-11-30; load 2 to 11),
-the last three `bench/apply.ts` (round 6, 2026-11-30, peak load 9.7). The rows marked "before the apply compared the
-bases" were measured before the apply recorded them; since, every apply in a checkout reads each recorded base file once
-(D172, about 21 µs a file; p4's bases are a few hundred files, its own and the Chord, Durable and pi-ai sources they
-load), which is the 11 ms of the last row, and a release records none. The server's USS is half p3's: p4's `/v1/server`
-loads no pi-ai provider and no plugin but the runner and control (below). Not measured yet: p4's release layout and the
-phone (`bench/skeleton.ts --release` runs the release; p3's release figures, 2026-11-21: launch 117 ms warm, idle worker
-14.3 MiB, server 35.1 MiB on slayer; on the phone launch 1.6 to 1.9 s, idle worker 19.6 MiB, server 44 to 46 MiB).
+the next three `bench/apply.ts` (round 6, 2026-11-30, peak load 9.7), the last its `--soak` alone (round 7, 2026-11-30,
+peak load 4.5). The rows marked "before the apply compared the bases" were measured before the apply recorded them;
+since, every apply in a checkout reads each recorded base file once (D172, about 21 µs a file; p4's bases are a few
+hundred files, its own and the Chord, Durable and pi-ai sources they load), which is the 11 ms of "an apply, nothing
+changed, the bases recorded", and a release records none. The server's USS is half p3's: p4's `/v1/server` loads no
+pi-ai provider and no plugin but the runner and control (below). Not measured yet: p4's release layout and the phone
+(`bench/skeleton.ts --release` runs the release; p3's release figures, 2026-11-21: launch 117 ms warm, idle worker 14.3
+MiB, server 35.1 MiB on slayer; on the phone launch 1.6 to 1.9 s, idle worker 19.6 MiB, server 44 to 46 MiB).
 
 The worker plugins are built by whichever comes first after a start, the first worker or the first apply (Chord's
 rollout makes the whole set of every kind it rolls out): the bench times the first worker before any apply, the build's
@@ -75,7 +77,9 @@ the harness, the coding tools and a subagent tool: never compare the two.
 - **The first apply records the bases** (decision 45 of [ERNDL-1295 p4 skeleton: apps/p4 from p3's
   base](https://linear.app/earendil/issue/ERNDL-1295)): the page's build (taken from the page surface when a page
   request built it already) and the scans of the server's and the workers' code in Chord's base child, so a server
-  nobody applies on pays nothing; the records live until the server restarts (nothing reloads a base in place).
+  nobody applies on pays nothing; the records live until the server restarts (nothing reloads a base in place) and keep
+  nothing per apply: the soak's heap grows by about 1 MiB over the first 600 applies, as V8 compiles and keeps the code
+  the applies run (bytecode never flushed there), then stays flat (0.06 KiB per apply from 800 to 1,000).
 - **p3's server holds every pi-ai provider** (measured on p3; the providers plugin's `builtinProviders`, to offer every
   sign-in). p4's `/v1/server` does not import them: [ERNDL-1260 p4: providers reimplemented (the login family,
   SessionModels, the model picker)](https://linear.app/earendil/issue/ERNDL-1260) decides how p4 offers the choices,
@@ -136,7 +140,7 @@ measured" and why; one above its target says so in bold.
 - **Where:** slayer and the phone; source and release. Name the machine, the Node, the layout, the date and n.
 - **Heap:** read settled heap only with no-op telemetry (p4's default; never the in-memory recorder, below), after GC;
   `--no-flush-bytecode` when reading small growth per holder or per operation, and enough operations that a plateau
-  shows.
+  shows (`bench/apply.ts --soak` prints KiB and the growth per apply out to 1,000 applies).
 - **A bench per package:** `apps/p4/bench/<name>.ts`, modelled on `bench/skeleton.ts` (launched processes, both
   layouts, `--release <dir>`; `bench/launched.ts` stops every launched server however the bench ends) and measuring
   through `bench/measure.ts`.
