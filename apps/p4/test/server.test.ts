@@ -31,6 +31,7 @@ import { PLUGINS, WORKER } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import {
 	type RunningServer,
+	SERVER_MODULE,
 	type ServerEnd,
 	type ServerError,
 	serverCoreFacet,
@@ -157,6 +158,7 @@ async function starting(
 				{ path: builtIn, required: true },
 				{ path: root, required: false },
 			],
+			bases: { kind: "recorded", bootstrap: SERVER_MODULE },
 			port: 0,
 			version: "test",
 			worker: WORKER,
@@ -873,6 +875,20 @@ describe("the runner the server uses", () => {
 });
 
 describe("the apply", () => {
+	// D136 amendment: an apply first waits for the bases' records (the first one starts them); its caller leaving ends
+	// that wait, and the next apply records and answers.
+	it("waits for the bases' records first, a wait its caller's context ends; the next apply answers", async (t) => {
+		const running = await testServer({}, context);
+		t.after(() => running.close(context));
+		const leaving = new AbortController();
+		leaving.abort(new Error("the caller left"));
+		await assert.rejects(running.apply(withAbortSignal(leaving.signal, context)), /the caller left/);
+		const applied = await running.apply(context);
+		assert.equal(applied.stopped, undefined);
+		assert.deepEqual(applied.comparison, { kind: "compared" });
+		assert.deepEqual(applied.restartNeeded, []);
+	});
+
 	/** A test server with the runner's `reload` held at its first call until `finish` resolves. */
 	async function heldReload(t: TestContext) {
 		const running = await testServer({}, context);
@@ -922,12 +938,12 @@ describe("the apply", () => {
 		assert.equal((await older).stopped, undefined);
 		assert.equal((await newer).stopped, undefined);
 		assert.deepEqual(running.plugins.value.dirty, []);
-		const shown = scripts.set.value.combined;
+		const shown = combinedOf(scripts.scripts.value);
 		const headers = { authorization: `Bearer ${running.token(ANN)}` };
 		const combined = await (await fetch(`http://127.0.0.1:${running.port}${shown}`, { headers })).text();
 		assert.equal(/said\s*=\s*"(\w+)"/.exec(combined)?.[1], "b");
 		await running.apply(context);
-		assert.equal(scripts.set.value.combined, shown);
+		assert.equal(combinedOf(scripts.scripts.value), shown);
 	});
 
 	// Round 2 (Astra): a queued apply whose caller left waited for the one before it, and built once its turn came.
@@ -959,3 +975,11 @@ describe("the apply", () => {
 		assert.equal((await third).stopped, undefined);
 	});
 });
+
+/** The combined file of the set a scripts object shows (read after an apply: the page surface built). */
+function combinedOf(
+	state: { readonly kind: "building" } | { readonly kind: "built"; readonly set: { readonly combined: string } },
+): string {
+	if (state.kind !== "built") throw new Error("the page surface shows no set yet");
+	return state.set.combined;
+}

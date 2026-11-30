@@ -72,13 +72,38 @@ export type ServerRuntime = {
 	/** Where the server listens, once it does. */
 	listening(): ListenAddress | undefined;
 	/**
-	 * Builds the changed plugins and rolls them out: the server, the running workers (the runner's step), then the page.
-	 * Applies run one at a time: a call waits for the previous one; one whose context aborts while it waits stops
-	 * waiting and builds nothing.
+	 * Builds the changed plugins and rolls them out: the server, the running workers (the runner's step), then the page;
+	 * answers the base files changed since the start (`restartNeeded`: nothing restarts, `p4 restart` applies them) and
+	 * whether every base was compared. It first waits for the bases' records the start began (bounded by `context` and
+	 * the server's close). Applies run one at a time: a call waits for the previous one; one whose context aborts while
+	 * it waits stops waiting and builds nothing.
 	 */
-	apply(context: Context): Promise<RolloutResult>;
+	apply(context: Context): Promise<ApplyResult>;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
+};
+
+/** p4's bases: the page's base bundle, the server's own code, the session workers' base. */
+export type ServerBase = "web" | "server" | "worker";
+
+/**
+ * Whether an apply compared every base: one whose scan failed is not compared (its edits go unseen until a scan
+ * succeeds: the next apply tries again), named with why.
+ */
+export type BaseComparison =
+	| { readonly kind: "compared" }
+	| {
+			readonly kind: "not_compared";
+			readonly failed: readonly { readonly base: ServerBase; readonly error: string }[];
+	  };
+
+/**
+ * An apply's result: the rollout, the base files changed since the start (`restartNeeded`, sorted: the page's,
+ * the workers' and the server's base; a restart applies them) and whether every base was compared.
+ */
+export type ApplyResult = RolloutResult & {
+	readonly restartNeeded: readonly string[];
+	readonly comparison: BaseComparison;
 };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
@@ -203,9 +228,16 @@ export type AppliedHost =
 
 /**
  * The control plugin's answer to the command `apply`: each step's hosts, the step that stopped the apply (`null` when
- * none did), and the lines `p4 apply` prints as they are.
+ * none did), the base files that need a restart, whether every base was compared, and the lines `p4 apply` prints as
+ * they are.
  */
-export type ApplyAnswer = { steps: { name: string; hosts: AppliedHost[] }[]; stopped: string | null; lines: string[] };
+export type ApplyAnswer = {
+	steps: { name: string; hosts: AppliedHost[] }[];
+	stopped: string | null;
+	restartNeeded: string[];
+	comparison: { kind: "compared" } | { kind: "not_compared"; failed: { base: ServerBase; error: string }[] };
+	lines: string[];
+};
 
 /** A fresh random token of `bytes` bytes, base64url. */
 export function newToken(bytes = 32): string {

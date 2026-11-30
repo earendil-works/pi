@@ -23,15 +23,22 @@ import {
 	createPlugins,
 	type PluginScript,
 	type PluginsState,
-	type RolloutResult,
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
 import { Server, Session } from "@earendil-works/p4/v1";
-import type { ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
+import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { API, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
-import { PLUGINS, WORKER } from "../../install.ts";
+import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
-import { admitRoute, IDLE_MS, SERVER_MODULES, type ServerError, serverCoreFacet, startServer } from "../../server.ts";
+import {
+	admitRoute,
+	IDLE_MS,
+	SERVER_MODULE,
+	SERVER_MODULES,
+	type ServerError,
+	serverCoreFacet,
+	startServer,
+} from "../../server.ts";
 import { WORKER_MODULES, workerCoreFacet } from "../../worker.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
@@ -253,8 +260,8 @@ export type TestServer = {
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
-	/** Builds the changed plugins and rolls them out, as `p4 apply` does. */
-	apply(context: Context): Promise<RolloutResult>;
+	/** Builds the changed plugins and rolls them out, as `p4 apply` does, and names the base files that need a restart. */
+	apply(context: Context): Promise<ApplyResult>;
 	/**
 	 * Stops the server, then starts a new one on the same data directory with the same options: the new one owns the
 	 * data directory from then on (this one's `close` leaves it).
@@ -303,10 +310,15 @@ async function startTestServer(
 				dataDir,
 				workRoot,
 				roots: [
-					{ path: options.builtIn ?? PLUGINS, required: true },
+					// A release's own plugins are installed (D210); a copy a test edits, or a checkout's, is source.
+					options.builtIn === undefined && INSTALLED
+						? { path: PLUGINS, required: true, installed: true }
+						: { path: options.builtIn ?? PLUGINS, required: true },
 					{ path: tested, required: true },
 					{ path: userRoot, required: false },
 				],
+				// This process loaded the server's code: its module is the start script whose graph is recorded.
+				bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
 				port: 0,
 				version: "test",
 				worker: WORKER,

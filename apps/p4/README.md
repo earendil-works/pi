@@ -14,7 +14,8 @@ p4 server          run the server in the foreground
 p4 status          whether it runs: its port, pid, data directory, version, start time and session workers
 p4 stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers it names)
 p4 restart         stop, then start in the background
-p4 apply           build the plugins changed since the start or the last apply, and roll them out
+p4 apply           build the plugins changed since the start or the last apply, roll them out, and name the
+                   base files changed since the start ("restart needed": `p4 restart` applies them)
 p4 list            the Pis on this machine and their state
 ```
 
@@ -56,7 +57,9 @@ A plugin imports p4's API and nothing else: `@earendil-works/p4/v1` (every host 
 own; `testServer`: the real server with the built-in plugins and the plugins under test, workers as processes, clients
 signed in as any principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a
 runner's or a wrap's tests). The package ships the API's types and source, so a plugin outside this
-repository type-checks against an installed p4 and runs its tests against it. `p4 apply` loads a changed plugin.
+repository type-checks against an installed p4 and runs its tests against it. `p4 apply` loads a changed plugin. An
+edit of the base (`src/`, the API's modules included) is never loaded live: the apply names its files as restart
+needed (a checkout's bases are recorded at the first apply; a release records none, its code changes by an upgrade).
 
 ## In the repository
 
@@ -67,8 +70,9 @@ repository type-checks against an installed p4 and runs its tests against it. `p
   API (`src/api/v1/`).
 - `plugins/`: everything else, one directory per plugin (`runner`, `control`).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
-  processes, the command, the release), their harness (`topology.ts`, `support.ts`, `until.ts`) and the tests' probe
-  plugin (`test/plugins/probe/`); a plugin's own tests sit in its `test/` folder.
+  processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
+  `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
+  `test/` folder.
 
 From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`; `node --conditions=source
 --disable-warning=ExperimentalWarning src/bin.ts server --dir <path>` runs the server from source. A local release

@@ -29,7 +29,13 @@ import {
 	type RegistryValue,
 	type Watchable,
 } from "@earendil-works/chord";
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withoutAbortSignal } from "@earendil-works/chord/context";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	withCancel,
+	withoutAbortSignal,
+} from "@earendil-works/chord/context";
 import {
 	createHttp,
 	Http,
@@ -47,6 +53,7 @@ import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
+	type ServerBase,
 	ServerCommands,
 	ServerRuntime,
 	SessionAgent,
@@ -57,6 +64,7 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -67,8 +75,16 @@ export type ServerOptions = {
 	readonly dataDir: string;
 	/** Where sessions work by default (`<workRoot>/<Pi's id>/<session id>`); `~/p4-work` unless given. */
 	readonly workRoot?: string;
-	/** The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start). */
-	readonly roots: readonly { readonly path: string; readonly required: boolean }[];
+	/**
+	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
+	 * release: listed once, never watched, D210).
+	 */
+	readonly roots: readonly { readonly path: string; readonly required: boolean; readonly installed?: true }[];
+	/**
+	 * What an apply compares of the bases (`base-code.ts`): a checkout's records, with `bootstrap` the server's start
+	 * script (`bin.ts` for `p4 server`, `SERVER_MODULE` for a server in a test's process); none in a release.
+	 */
+	readonly bases: { readonly kind: "recorded"; readonly bootstrap: string } | { readonly kind: "installed" };
 	/** Where it listens: `127.0.0.1` and this port (0: a free one). */
 	readonly port: number;
 	/** How a session's worker process starts. */
@@ -96,7 +112,9 @@ export type ServerError =
 	| { readonly kind: "http"; readonly error: HttpError }
 	| { readonly kind: "plugins"; readonly error: PluginsError }
 	/** A plugin of a root that is not required failed at the start (its build, evaluation or setup): left out. */
-	| { readonly kind: "plugin_failed"; readonly error: PluginFailure };
+	| { readonly kind: "plugin_failed"; readonly error: PluginFailure }
+	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
+	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown };
 
 /** A running server. */
 export type RunningServer = {
@@ -113,6 +131,9 @@ export type RunningServer = {
 
 /** How long a worker idles before it stops itself, by default. */
 export const IDLE_MS = 5 * 60_000;
+
+/** This module: the start script of a server in a test's process (`ServerOptions.bases`'s `bootstrap`). */
+export const SERVER_MODULE = import.meta.filename;
 
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
@@ -184,13 +205,30 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			context,
 		);
 		closers.push(() => plugins.close());
+		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
+		const own = withCancel(withoutAbortSignal(context));
+		closers.push(() => own.cancel(new Error("p4: the server closed")));
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
-		const web = webSurface(host, {
-			plugins,
-			entry: WEB_ENTRY,
-			paths: ["/", "/*"],
-			page: (request, assets) => pageHtml(request.nonce, assets),
-		});
+		const web = webSurface<P4Principal>(
+			{ plugins, entry: WEB_ENTRY, paths: ["/", "/*"], page: (request, assets) => pageHtml(request.nonce, assets) },
+			own.context,
+		);
+		// Before the plugins' close (closers run last first): a build under way stops, its child killed.
+		closers.push(() => web.close());
+		const bases: Bases =
+			options.bases.kind === "installed"
+				? INSTALLED_BASES
+				: new BaseRecords(
+						{
+							plugins,
+							page: { entry: WEB_ENTRY, build: () => web.build() },
+							bootstrap: options.bases.bootstrap,
+							worker: options.worker,
+							since: performance.timeOrigin,
+							report: (base, error) => options.onError({ kind: "base", base, error }),
+						},
+						own.context,
+					);
 		const used = usedRunner(host, context);
 		const sessions = host.route(
 			Session,
@@ -238,8 +276,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),
 			listening: () => listening,
-			// One build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
-			apply: (ctx) => plugins.apply([plugins.step("server", host), workers, web.step("web")], ctx),
+			// The bases recorded first (D136 amendment: the answer covers every base file saved before the call), then one
+			// build and rollout at a time (Chord's `Plugins.apply`): the server, the workers, then the page.
+			apply: async (ctx) => {
+				const comparison = await bases.compared(ctx);
+				const applied = await plugins.apply([plugins.step("server", host), workers, web.step("web")], ctx);
+				return { ...applied, comparison };
+			},
 			stop: () => options.onStop({ kind: "stopped" }),
 		};
 		const core = [

@@ -1,15 +1,30 @@
 // The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): each step's hosts for programs, which step
-// stopped the apply, and the lines `p4 apply` prints as they are.
+// stopped the apply, the base files that need a restart and whether every base was compared, and the lines `p4 apply`
+// prints as they are (`restart needed: <files> (p4 restart applies it)`, `base not compared: <base>: <why>`).
 
-import type { AppliedHost, ApplyAnswer, RolloutHost, RolloutResult } from "@earendil-works/p4/v1/server";
+import type { AppliedHost, ApplyAnswer, ApplyResult, RolloutHost } from "@earendil-works/p4/v1/server";
 
 /** `result` as the command `apply` answers it. */
-export function applyAnswer(result: RolloutResult): ApplyAnswer {
+export function applyAnswer(result: ApplyResult): ApplyAnswer {
+	const { comparison } = result;
 	return {
 		steps: result.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(applied) })),
 		stopped: result.stopped?.step ?? null,
-		// One line per host, `<step>  <host>  <outcome>`.
-		lines: result.steps.flatMap(({ name, hosts }) => hosts.map((host) => `${name}  ${lineOf(applied(host))}`)),
+		restartNeeded: [...result.restartNeeded],
+		comparison:
+			comparison.kind === "compared"
+				? { kind: "compared" }
+				: { kind: "not_compared", failed: comparison.failed.map(({ base, error }) => ({ base, error })) },
+		lines: [
+			// One line per host, `<step>  <host>  <outcome>`.
+			...result.steps.flatMap(({ name, hosts }) => hosts.map((host) => `${name}  ${lineOf(applied(host))}`)),
+			...(result.restartNeeded.length === 0
+				? []
+				: [`restart needed: ${result.restartNeeded.join(", ")} (p4 restart applies it)`]),
+			...(comparison.kind === "compared"
+				? []
+				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
+		],
 	};
 }
 

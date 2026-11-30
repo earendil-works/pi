@@ -10,6 +10,11 @@ import { basename, dirname, join } from "node:path";
 export type Files = {
 	/** p4's root: `apps/p4` of a checkout, or the installed package. */
 	readonly root: string;
+	/**
+	 * Whether this is a release (the built package): its plugins and base code change only by an upgrade, which
+	 * restarts, so its plugins root is marked installed and no base is recorded (D26, D210). A checkout is not.
+	 */
+	readonly installed: boolean;
 	/** The built-in plugins root: plugins are source in both layouts (the server builds them when it starts). */
 	readonly plugins: string;
 	/** How a session's worker starts: the source entry, or the built one; with the V8 flags for its memory. */
@@ -29,6 +34,7 @@ export function filesOf(file: string): Files {
 	if (file.endsWith(".ts")) {
 		return {
 			root,
+			installed: false,
 			plugins: join(root, "plugins"),
 			worker: { entry: join(root, "src", "worker.ts"), execArgv: [...SOURCE_FLAGS, ...WORKER_V8_FLAGS] },
 			web: join(root, "src", "web", "page.tsx"),
@@ -39,6 +45,7 @@ export function filesOf(file: string): Files {
 	const dist = join(root, "dist");
 	return {
 		root,
+		installed: true,
 		plugins: join(root, "plugins"),
 		worker: { entry: join(dist, "worker.js"), execArgv: [BUILT_FLAG, ...WORKER_V8_FLAGS] },
 		web: join(root, "src", "web", "page.tsx"),
@@ -74,6 +81,9 @@ const FILES = filesOf(import.meta.filename);
 
 /** The built-in plugins root. */
 export const PLUGINS = FILES.plugins;
+
+/** Whether this install is a release (`Files.installed`). */
+export const INSTALLED = FILES.installed;
 
 /** How a session's worker starts. */
 export const WORKER = FILES.worker;

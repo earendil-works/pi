@@ -24,7 +24,7 @@ import {
 	pis,
 	readConfig,
 } from "./files.ts";
-import { COMMAND, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
+import { COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
 import {
 	ASK_MS,
 	askServer,
@@ -160,9 +160,12 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 		{
 			dataDir,
 			roots: [
-				{ path: PLUGINS, required: true },
+				// A release's own plugins change only by an upgrade, which restarts (D210): installed; a checkout passes nothing.
+				INSTALLED ? { path: PLUGINS, required: true, installed: true } : { path: PLUGINS, required: true },
 				{ path: join(dataDir, "plugins"), required: false },
 			],
+			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.
+			bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: import.meta.filename },
 			port: port ?? kept.port,
 			version: version(),
 			worker: WORKER,
