@@ -229,6 +229,39 @@ describe("runPlan", () => {
 		expect(seen).toEqual(["read"]);
 	});
 
+	it("retries failed tasks when retryFailed is set", async () => {
+		const store = tempStore();
+		const plan = makePlan([makeTask("t1")]);
+		const append = (entry: Parameters<OrchestratorStore["append"]>[0]) => {
+			const result = store.append(entry);
+			if (result.kind === "rejected") throw new Error(result.reason);
+		};
+		append({ kind: "plan", plan });
+		append({ kind: "task-status", taskId: "t1", status: { kind: "ready" } });
+		append({ kind: "attempt-status", attemptId: "t1-1", taskId: "t1", status: { kind: "queued" } });
+		append({ kind: "task-status", taskId: "t1", status: { kind: "running", attemptId: "t1-1" } });
+		append({
+			kind: "attempt-status",
+			attemptId: "t1-1",
+			taskId: "t1",
+			status: { kind: "ended", outcome: { kind: "crashed", detail: "old" } },
+		});
+		append({
+			kind: "task-status",
+			taskId: "t1",
+			status: { kind: "failed", reason: { kind: "product", detail: "old failure" } },
+		});
+
+		await runPlan({
+			plan,
+			store,
+			worker: reportingWorker(readyReport(plan.tasks[0] as TaskSpec)),
+			verifier: passingVerifier,
+			retryFailed: true,
+		});
+		expect(store.snapshot().tasks.t1).toEqual({ kind: "done", commit: "commit-t1" });
+	});
+
 	it("retries an attempt a previous process left running", async () => {
 		const store = tempStore();
 		const plan = makePlan([makeTask("t1")]);

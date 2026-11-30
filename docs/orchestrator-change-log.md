@@ -181,6 +181,19 @@
 - 测试：新增进度转发用例，总计 100 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): install deps before verification and retry failed tasks
+
+- 分支：`feat/orchestrator-state`
+- 问题：Verifier 在干净的 detached worktree 里跑 `npm test`，但没有 `node_modules`，导致 `failed checks: test`；失败后也无法重试已有计划
+- 修改：
+  - Verifier 在验收前检测 `package.json`：有锁文件用 `npm ci --ignore-scripts`，否则 `npm install --ignore-scripts`，失败再回退到 `npm install`
+  - 安装失败返回 `environment` 原因，并附输出尾部
+  - 命令检查失败的原因里附上输出尾部，不再只有命令名
+  - 调度器新增 `retryFailed`；CLI 新增 `--retry-failed`，可重跑上次失败的任务
+- 测试：新增 retryFailed 和参数用例，总计 101 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：依赖安装目前只覆盖 npm；其他包管理器需要对应的安装命令
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

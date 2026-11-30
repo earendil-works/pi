@@ -6,6 +6,8 @@
  * compares the changed paths against the task's write scope.
  */
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { execCommand } from "../exec.ts";
 import { type BashOperations, createLocalBashOperations } from "../tools/bash.ts";
 import type { ArtifactStore } from "./artifacts.ts";
@@ -42,6 +44,12 @@ function pathInScope(path: string, scopes: string[]): boolean {
 interface CommandRun {
 	evidence: EvidenceId;
 	passed: boolean;
+	output: string;
+}
+
+function tail(text: string, max = 600): string {
+	const trimmed = text.trim();
+	return trimmed.length <= max ? trimmed : `...${trimmed.slice(-max)}`;
 }
 
 async function runCommandCheck(
@@ -74,7 +82,7 @@ async function runCommandCheck(
 		stdout: artifacts.put(output),
 		stderr: artifacts.put(""),
 	};
-	return { evidence: artifacts.putJson(evidence), passed: exitCode === 0 };
+	return { evidence: artifacts.putJson(evidence), passed: exitCode === 0, output };
 }
 
 /** Run a check, retrying a failing command up to `flakyReruns` times. */
@@ -86,17 +94,56 @@ async function runWithReruns(
 	shell: BashOperations,
 	artifacts: ArtifactStore,
 	evidence: EvidenceId[],
-): Promise<boolean> {
+): Promise<{ passed: boolean; output: string }> {
 	let passed = false;
+	let output = "";
 	for (let attempt = 0; attempt <= task.acceptance.flakyReruns; attempt++) {
 		const run = await runCommandCheck(check, cwd, commit, shell, artifacts);
 		evidence.push(run.evidence);
+		output = run.output;
 		if (run.passed) {
 			passed = true;
 			break;
 		}
 	}
-	return passed;
+	return { passed, output };
+}
+
+/**
+ * Install dependencies in a clean checkout when the project uses npm and the
+ * worker's node_modules are not committed. Verification must not depend on
+ * state that only existed in the worker's worktree.
+ */
+async function ensureDependencies(
+	options: VerifyAttemptOptions,
+	shell: BashOperations,
+	evidence: EvidenceId[],
+): Promise<{ failed: boolean; detail?: string }> {
+	if (!existsSync(join(options.checkoutDir, "package.json"))) return { failed: false };
+	if (existsSync(join(options.checkoutDir, "node_modules"))) return { failed: false };
+
+	const hasLockfile = existsSync(join(options.checkoutDir, "package-lock.json"));
+	const command = hasLockfile ? "npm ci --ignore-scripts" : "npm install --ignore-scripts";
+	let run = await runCommandCheck(
+		{ name: "install", command, timeoutMs: 600_000 },
+		options.checkoutDir,
+		options.commit,
+		shell,
+		options.artifacts,
+	);
+	evidence.push(run.evidence);
+	if (!run.passed && hasLockfile) {
+		run = await runCommandCheck(
+			{ name: "install", command: "npm install --ignore-scripts", timeoutMs: 600_000 },
+			options.checkoutDir,
+			options.commit,
+			shell,
+			options.artifacts,
+		);
+		evidence.push(run.evidence);
+	}
+	if (!run.passed) return { failed: true, detail: tail(run.output) };
+	return { failed: false };
 }
 
 /** Names changed between two commits, as repo-relative paths. */
@@ -147,9 +194,19 @@ export async function verifyAttempt(options: VerifyAttemptOptions): Promise<Verd
 		};
 	}
 
+	const install = await ensureDependencies(options, shell, evidence);
+	if (install.failed) {
+		return {
+			kind: "fail",
+			evidence,
+			reason: { kind: "environment", detail: `dependency install failed\n${install.detail ?? ""}` },
+		};
+	}
+
 	const failedChecks: string[] = [];
+	const failureDetails: string[] = [];
 	for (const check of options.task.acceptance.commands) {
-		const passed = await runWithReruns(
+		const result = await runWithReruns(
 			check,
 			options.checkoutDir,
 			options.commit,
@@ -158,14 +215,18 @@ export async function verifyAttempt(options: VerifyAttemptOptions): Promise<Verd
 			options.artifacts,
 			evidence,
 		);
-		if (!passed) failedChecks.push(check.name);
+		if (!result.passed) {
+			failedChecks.push(check.name);
+			if (result.output.trim() !== "") failureDetails.push(`${check.name}: ${tail(result.output)}`);
+		}
 	}
 
 	if (failedChecks.length > 0) {
+		const details = failureDetails.length > 0 ? `\n${failureDetails.join("\n")}` : "";
 		return {
 			kind: "fail",
 			evidence,
-			reason: { kind: "product", detail: `failed checks: ${failedChecks.join(", ")}` },
+			reason: { kind: "product", detail: `failed checks: ${failedChecks.join(", ")}${details}` },
 		};
 	}
 

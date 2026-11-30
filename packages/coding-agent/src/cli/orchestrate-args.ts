@@ -12,6 +12,7 @@ export type OrchestrateCommand =
 			maxRetries?: number;
 			keepWorktrees?: boolean;
 			init?: boolean;
+			retryFailed?: boolean;
 	  }
 	| { kind: "plan"; requirement: string; outPath?: string; stateDir?: string; init?: boolean }
 	| { kind: "validate"; planPath: string }
@@ -56,6 +57,7 @@ export function parseOrchestrateArgs(args: string[]): OrchestrateParseResult {
 						command.maxRetries = parseCount(requireValue(flags, ++index, flag), flag, 0);
 					else if (flag === "--keep-worktrees") command.keepWorktrees = true;
 					else if (flag === "--init") command.init = true;
+					else if (flag === "--retry-failed") command.retryFailed = true;
 					else throw new Error(`unknown option ${flag}`);
 				}
 				return command;

@@ -25,6 +25,7 @@ describe("parseOrchestrateArgs", () => {
 				"2",
 				"--keep-worktrees",
 				"--init",
+				"--retry-failed",
 				"--offline",
 			]),
 		).toEqual({
@@ -35,6 +36,7 @@ describe("parseOrchestrateArgs", () => {
 			maxRetries: 2,
 			keepWorktrees: true,
 			init: true,
+			retryFailed: true,
 		});
 	});
 

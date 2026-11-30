@@ -64,6 +64,8 @@ export interface SchedulerOptions {
 	onWorkerProgress?: (taskId: TaskId, message: string) => void;
 	/** End attempts a previous process left running. Default true. */
 	reconcile?: boolean;
+	/** Retry tasks that were left failed by an earlier run. Default false. */
+	retryFailed?: boolean;
 }
 
 type AttemptResult =
@@ -315,7 +317,12 @@ async function verifyReport(
  */
 export async function runPlan(options: SchedulerOptions): Promise<void> {
 	const { plan, store } = options;
-	const interrupted = new Set(options.reconcile === false ? [] : reconcileInterrupted(store));
+	const retryOnStart = new Set(options.reconcile === false ? [] : reconcileInterrupted(store));
+	if (options.retryFailed === true) {
+		for (const [taskId, status] of Object.entries(store.snapshot().tasks)) {
+			if (status.kind === "failed") retryOnStart.add(taskId);
+		}
+	}
 	ensurePlan(store, plan);
 
 	const maxWorkers = Math.max(1, options.maxWorkers ?? 1);
@@ -346,7 +353,7 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 	for (;;) {
 		const statuses = store.snapshot().tasks;
 		const candidates = readyTaskIds(plan, statuses);
-		for (const taskId of interrupted) {
+		for (const taskId of retryOnStart) {
 			if (statuses[taskId]?.kind === "failed" && !candidates.includes(taskId)) candidates.push(taskId);
 		}
 		for (const taskId of candidates) {
@@ -354,7 +361,7 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 			if (running.size >= maxWorkers) break;
 			const task = tasks.get(taskId);
 			if (!task) continue;
-			interrupted.delete(taskId);
+			retryOnStart.delete(taskId);
 			const promise = runTask(task).finally(() => running.delete(taskId));
 			running.set(taskId, promise);
 		}
