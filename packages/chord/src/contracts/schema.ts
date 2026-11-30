@@ -254,27 +254,41 @@ export function event<S extends Schema>(schema: S): EventDeclaration<S> {
 }
 
 /**
- * A grantable member's declaration in a `remote` contract (slice 15 §1): a state or event schema, or a method, that a
- * caller has only if its admission granted it.
+ * A followed state member's declaration (ERNDL-1242; decisions 138, 141): a state schema whose member has a value, and
+ * runs the reads behind it, only while some holder follows it (a watch, `self.on`, a hold that follows it, a derive
+ * someone follows). Made by `listOf(Row)` and `whileFollowed(schema)`; only a state member takes it.
  */
-export class Grantable<M extends Schema | Method = Schema | Method> {
-	readonly member: M;
+export class Followed<S extends Schema = Schema> {
+	readonly schema: S;
+	/** Tells it apart from the other declarations that wrap a schema (`keyed(...)`, `event(...)`) in the types. */
+	readonly followed = true;
 
-	constructor(member: M) {
-		this.member = member;
+	constructor(schema: S) {
+		this.schema = schema;
 	}
 }
 
 /**
- * Marks a member of a `remote` contract as grantable: `grantable(schema)` in `state` and `events`,
- * `grantable(method(...))` in `methods`. A caller has it only if its admission granted it (`allow({ granted })`).
+ * Marks a state member followed (decision 141): its value exists on a holder only while something follows it there,
+ * and the reads its implementation declares run only then; for members costly to keep live. `listOf(Row)` implies it.
  */
-export function grantable<M extends Schema | Method>(member: M): Grantable<M> {
-	return new Grantable(member);
+export function whileFollowed<S extends Schema>(schema: S): Followed<S> {
+	return new Followed(schema);
 }
 
-/** A member's declaration without its `grantable(...)` mark. */
-export type Ungranted<T> = T extends Grantable<infer M> ? M : T;
+/** A list member's value: the rows its holder loaded, and whether rows may follow them (design §11, "Lists"). */
+export type ListOf<T> = { rows: T[]; moreAfter: boolean };
+
+/**
+ * Declares a list member (decision 138): its value is `{ rows, moreAfter }` of `row`, and it is followed
+ * (`whileFollowed`). A `self.list` value may back only a followed member.
+ */
+export function listOf<T>(row: Schema<T>): Followed<Schema<ListOf<T>>> {
+	return new Followed(obj({ rows: arr(row), moreAfter: bool() }) as Schema<ListOf<T>>);
+}
+
+/** A state member's schema without its `listOf`/`whileFollowed` mark. */
+export type StateSchemaOf<T> = T extends Followed<infer S> ? S : T;
 
 /** Declares a method: `method()`, `method(args)`, `method(args, result)` or `method(undefined, result)`. */
 export function method(): Method<NullSchema, NullSchema>;

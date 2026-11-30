@@ -31,7 +31,7 @@ import {
 	expectCollected,
 	grantOf,
 	instancesOf,
-	NOTES_EDITOR,
+	NOTES_GRANTED,
 	PlacedNotes,
 	RawPeer,
 	rawWorkers,
@@ -286,7 +286,7 @@ describe("a denial", () => {
 		const guest = await tabOf(server, { kind: "guest", session: "S1" });
 		const owners = await tab.get(PlacedNotes, { session: "S1" }, context);
 		const guests = await guest.get(PlacedNotes, { session: "S1" }, context);
-		expect([grantOf(owners), grantOf(guests)]).toEqual([NOTES_EDITOR, []]);
+		expect([grantOf(owners), grantOf(guests)]).toEqual([NOTES_GRANTED, []]);
 		await set("no", "guest");
 		await transported();
 		expect(guests.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
@@ -497,7 +497,11 @@ function bound(held: Held, count: number): Message {
 /** A `state` of `count` for `held` on the raw worker. */
 function state(held: Held, count: number): Message {
 	const members = [{ member: EDITOR.state.count!, ops: jsonPart([["r", count]]) }];
-	return { kind: "state", origin: held.origin, holds: [{ hold: held.hold, members, failed: [], retired: [] }] };
+	return {
+		kind: "state",
+		origin: held.origin,
+		holds: [{ hold: held.hold, members, failed: [], retired: [], fresh: [] }],
+	};
 }
 
 /** The kinds of the messages `peer` received since `from`, without `hello`. */

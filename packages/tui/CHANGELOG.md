@@ -2,13 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the TUI rendering without colors under GNU screen when an inherited `COLORTERM` advertised truecolor: screen drops 24-bit color unless its `truecolor` option is on, so Pi now uses 256 colors there unless `PI_TRUE_COLOR=1` or `terminal.trueColor` opts in ([#10618](https://github.com/earendil-works/pi/issues/10618), fix by [@dsanchezt22](https://github.com/dsanchezt22) in [dsanchezt22/pi#2](https://github.com/dsanchezt22/pi/pull/2))
+- Fixed quoted lists losing the quote color after the bullet on each item's first line, and HTML and LaTeX blocks inside quotes using the message's default color instead of the quote color ([#12663](https://github.com/earendil-works/pi/issues/12663))
+- Fixed `Input.setValue()` keeping the old cursor position instead of moving the cursor after the new value, so text typed into a prefilled `Input` went before the prefill ([#12676](https://github.com/earendil-works/pi/issues/12676), [#12677](https://github.com/earendil-works/pi/pull/12677) by [@acmerfight](https://github.com/acmerfight))
+- Fixed `Input.setValue()` not being an undo step and not ending the current typing, kill, or yank, as `Editor.setText()` does: undo after a programmatic clear could skip the cleared value and restore older text, the next kill was appended to the previous kill ring entry, and yank-pop deleted characters of the new value
+
+## [1.7.0] - 2026-11-27
+
 ### Added
 
 - Added `formatProgramResume()`, `formatProgramResumeClear()`, and `takeProgramResumeToken()` for the [Program Resume Protocol (OSC 7577)](https://www.superlogical.com/rex/docs/build/program-resume), which tells the terminal how to resume a program after the terminal restarts
+- Added protected `Editor.confirmAutocomplete()` so subclasses can apply the selected autocomplete suggestion the way `tui.select.confirm` does
 
 ### Fixed
 
 - Fixed `SettingsList` hint hardcoding Enter and Esc instead of naming the configured `tui.select.confirm` and `tui.select.cancel` keys
+- Fixed Kitty images disappearing in Konsole in both regular and fullscreen mode: `allocateImageId()` now returns IDs that fit a signed 32-bit integer, which Konsole requires ([#12548](https://github.com/earendil-works/pi/issues/12548))
+- Fixed regular mode clearing the screen and scrollback whenever an appended Kitty image reached past the bottom of the screen ([#12548](https://github.com/earendil-works/pi/issues/12548))
 
 ## [1.6.1] - 2026-11-25
 

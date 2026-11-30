@@ -130,8 +130,8 @@ within each link's limits, compression at the origin, activation chains and revo
   names it was bound with until that is sent (the window may hold it). An object leaving `live` unbinds it with `failed` (its calls in flight rejected) or `loading`: then its calls in flight
   stay, each answered by the instance it runs on or by the object's gate, and calls by the names it was bound with
   still arrive and wait at the gate until its fresh `bound` (decision "Calls in flight survive a `loading` unbind"). Live,
-  it binds through the window (`boundEntry`: the granted names as indexes and each granted member's value as a part, names as indexes into the
-  bound version); its `bound` also taps its instance's event members from the host's counter value then (an older
+  it binds through the window (`boundEntry`: the granted names as indexes, an older version's read back by
+  `grantIndexes`, and each granted member's value as a part, names as indexes into the bound version); its `bound` also taps its instance's event members from the host's counter value then (an older
   version's through the instance's mapping), untapped when it unbinds. Its members' frames arrive as `Subscriber` calls
   inside the batch; at its
   end the hold's entry lists the members that changed with their ops, each encoded with that member's own Delta

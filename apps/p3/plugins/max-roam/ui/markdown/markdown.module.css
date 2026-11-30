@@ -1,0 +1,83 @@
+@layer elanor.components {
+	/* The last two words of a paragraph: on one line, so the last one is not alone on a line. */
+	.together {
+		white-space: nowrap;
+	}
+
+	/*
+	 * A task item: its checkbox is its marker. It sits in the list's marker column, centred on the first line, so
+	 * lines keep their height and a wrapped line starts under the text, not under the checkbox.
+	 */
+	.task {
+		position: relative;
+		list-style: none;
+	}
+
+	.task > .checkbox {
+		position: absolute;
+		inset-block-start: calc((1lh - var(--semantic-dimension-size-small)) / 2);
+		inset-inline-start: calc(-1 * var(--semantic-dimension-size-small) - var(--semantic-dimension-space-gap-x-small));
+		cursor: default;
+	}
+
+	/* A table cell's text (`CellText`): on one line where its column's texts are all short, else wrapping no narrower
+	   than its column's minimum (set inline). */
+	.oneLine {
+		white-space: nowrap;
+	}
+
+	.wraps {
+		display: block;
+	}
+
+	/*
+	 * A table wider than its room scrolls sideways (Elanor's container); its edge fades where there is more to scroll
+	 * to, so a column cut at the edge reads as more, not as the end. By the container's own scroll position (a
+	 * scroll-driven animation); where the browser has none, or nothing scrolls, no fade.
+	 */
+	.tableScroll {
+		--table-fade: 2rem;
+
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 var(--table-fade-start),
+			#000 calc(100% - var(--table-fade-end)),
+			transparent
+		);
+		animation: table-edges linear both;
+		animation-timeline: scroll(self inline);
+	}
+}
+
+@property --table-fade-start {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --table-fade-end {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+
+@keyframes table-edges {
+	0% {
+		--table-fade-start: 0px;
+		--table-fade-end: var(--table-fade);
+	}
+
+	10% {
+		--table-fade-start: var(--table-fade);
+	}
+
+	90% {
+		--table-fade-end: var(--table-fade);
+	}
+
+	100% {
+		--table-fade-start: var(--table-fade);
+		--table-fade-end: 0px;
+	}
+}

@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConversationView } from "@earendil-works/pi-durable";
 import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
-import { CHAT_PARTICIPANT, Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
+import { Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
 import chatTui, { ChatSurface } from "../../plugins/chat/tui.ts";
-import { type Operation, SESSIONS_OWNER, type Session, Sessions } from "../../plugins/sessions/contract.ts";
+import { type Operation, type Session, Sessions } from "../../plugins/sessions/contract.ts";
 import sessionsTui, { SessionsSurface } from "../../plugins/sessions/tui.ts";
 import type { Ctx } from "../../src/runtime/chord.ts";
 import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
@@ -85,7 +85,7 @@ function catalog(held: ReturnType<typeof gate>): Stub {
 				fork: () => SESSION,
 			};
 		},
-		SESSIONS_OWNER,
+		["owner"],
 	];
 }
 
@@ -167,7 +167,7 @@ test("chat: a sent message shows and leaves the editor at once; a refused one co
 					shell: () => ({ shellId: "x" }),
 					abortShell: () => ({ aborted: false }),
 				}),
-				CHAT_PARTICIPANT,
+				["participant"],
 			],
 		],
 		facets: [tuiCoreFacet, chatTui],
@@ -237,7 +237,7 @@ test("session selector: lifecycle operations mark their rows; a failure is annou
 						fork: () => SESSION,
 					};
 				},
-				SESSIONS_OWNER,
+				["owner"],
 			],
 		],
 		worker: [],

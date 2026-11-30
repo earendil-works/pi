@@ -155,7 +155,7 @@ const DECLARATIONS = {
 
 const EVERY_MEMBER_KIND = `
 import * as chord from "@earendil-works/chord";
-const { arr, bool, bytes, event, grantable, hostKind, int, keyed, lit, local, map, method, nul, num, obj, oneOf, opt, queries, remote, str, union, unknown } = chord;
+const { arr, bool, bytes, event, hostKind, int, keyed, listOf, lit, local, map, method, nul, num, obj, oneOf, opt, queries, remote, str, union, unknown, whileFollowed } = chord;
 
 export const Home = hostKind("home", { id: str() });
 const item = obj({ id: str(), kind: oneOf("a", "b"), size: opt(int()), tags: arr(str()), blob: bytes() });
@@ -171,6 +171,7 @@ export const Stored = local("fixture.stored", {
 		homes: keyed(item, Home),
 		changed: event(item),
 		list: queries(item, { all: nul(), some: obj({ kind: oneOf("a", "b") }) }),
+		watched: whileFollowed(int()),
 	},
 });
 export const Served = remote("fixture.served", {
@@ -178,9 +179,12 @@ export const Served = remote("fixture.served", {
 	params: { id: str() },
 	hostAddress: (params) => Home(params),
 	admission: obj({ role: oneOf("editor", "reader") }),
-	state,
-	methods: { plain: methods.plain, put: grantable(methods.put) },
-	events: { changed: grantable(item) },
-	flags: { export: "Export" },
+	state: { ...state, rows: listOf(obj({ id: str() })), shown: whileFollowed(str()) },
+	methods: { plain: methods.plain, put: methods.put },
+	events: { changed: item },
+	ticks: {
+		edit: { label: { namespace: "fixture", key: "tickEdit", params: [] }, gives: ["put", "changed", "shown", "export"] },
+		export: {},
+	},
 });
 `;

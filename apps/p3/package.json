@@ -47,6 +47,8 @@
 		"build": "node --disable-warning=ExperimentalWarning scripts/build-release.ts",
 		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit",
 		"format": "node ../../scripts/biome-check.mjs --write",
+		"build:daemon": "node --disable-warning=ExperimentalWarning scripts/build-daemon.ts",
+		"pretest": "npm run build:daemon",
 		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"plugins/*/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""
 	},
@@ -54,19 +56,22 @@
 		"node": ">=26.3.1"
 	},
 	"dependencies": {
-		"@earendil-works/chord": "1.6.1",
-		"@earendil-works/design-tokens": "0.1.0",
+		"@earendil-works/chord": "1.7.0",
+		"@earendil-works/design-tokens": "0.1.1",
 		"@earendil-works/elanor-fonts": "0.1.0",
 		"@earendil-works/elanor-icons-react": "0.1.0",
-		"@earendil-works/elanor-react": "0.1.1",
-		"@earendil-works/pi-ai": "1.6.1",
-		"@earendil-works/pi-durable": "1.6.1",
-		"@earendil-works/pi-schema": "1.6.1",
-		"@earendil-works/pi-telemetry": "1.6.1",
+		"@earendil-works/elanor-react": "0.1.2",
+		"@earendil-works/pi-ai": "1.7.0",
+		"@earendil-works/pi-durable": "1.7.0",
+		"@earendil-works/pi-env": "1.7.0",
+		"@earendil-works/pi-schema": "1.7.0",
+		"@earendil-works/pi-telemetry": "1.7.0",
 		"esbuild": "0.28.2",
+		"marked": "18.0.11",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
-		"ws": "8.21.0"
+		"ws": "8.21.0",
+		"yaml": "2.9.0"
 	},
 	"devDependencies": {
 		"@types/react": "19.2.14",

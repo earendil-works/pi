@@ -7,7 +7,7 @@ import type { Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { mapShared } from "../../src/state/index.ts";
-import { Batch, Derive, Source, type Subscriber } from "../../src/state/internal.ts";
+import { Batch, Derive, type FramedOwner, FramedSource, Source, type Subscriber } from "../../src/state/internal.ts";
 import type { Watchable, WatchCall } from "../../src/watch.ts";
 import {
 	changesOf,
@@ -623,5 +623,149 @@ describe("the retired flag", () => {
 			visits.mockRestore();
 		}
 		expect(frames.at(-1)).toMatchObject({ retired: true });
+	});
+});
+
+describe("following its sources (ERNDL-1242)", () => {
+	it("follows each source while something follows it, through chains and diamonds, once per follower edge", async () => {
+		const { source, batch } = await cell();
+		const left = new Derive([source], ([n]) => (n as number) + 1, batch);
+		const right = new Derive([source], ([n]) => (n as number) + 2, batch);
+		const top = new Derive([left, right], ([a, b]) => (a as number) + (b as number), batch);
+		for (const derive of [left, right, top])
+			derive.attach(
+				(input) => input as Source,
+				() => {},
+			);
+		expect(source.followers).toBe(0);
+		const subscriber: Subscriber = { advance: () => {}, end: () => {}, endAfterDelivery: () => {} };
+		top.subscribe(subscriber);
+		expect([top.followers, left.followers, right.followers, source.followers]).toEqual([1, 1, 1, 2]);
+		top.follow();
+		// Only the first follower is passed down.
+		expect(source.followers).toBe(2);
+		top.unfollow();
+		top.unsubscribe(subscriber);
+		expect([left.followers, right.followers, source.followers]).toEqual([0, 0, 0]);
+	});
+
+	it("follows its sources from its attachment when followed before it, and lets go of them when detached", async () => {
+		const { source, batch } = await cell();
+		const derive = new Derive([source], ([n]) => n as number, batch);
+		derive.follow();
+		expect(source.followers).toBe(0);
+		derive.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		expect(source.followers).toBe(1);
+		derive.detach(new Error("ended"));
+		expect(source.followers).toBe(0);
+	});
+
+	it("keeps its value when nothing follows it any more, and its next change still marks a derive that read it", async () => {
+		const { source, batch } = await cell();
+		const inner = new Derive([source], ([n]) => n as number, batch);
+		const outer = new Derive([inner], ([n]) => (n as number) * 10, batch);
+		inner.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		outer.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		inner.follow();
+		expect(outer.value).toBe(10);
+		inner.unfollow();
+		batch.commit(() => source.put(2), context);
+		expect(outer.value).toBe(20);
+	});
+});
+
+/** A source with no value until `put`, failing with `fail` (a reader's source before its first run, ERNDL-1242). */
+class Loading extends FramedSource {
+	put(value: JsonValue): void {
+		this.set(value);
+	}
+
+	fail(error: unknown): void {
+		this.failWith(error);
+	}
+}
+
+/** A derive over a source that has no value yet, followed by a subscriber recording its calls, and their batch. */
+function overLoading(compute: (values: readonly unknown[]) => JsonValue = ([value]) => value as JsonValue) {
+	const reports: unknown[] = [];
+	const batch = new Batch(() => {}, undefined);
+	const owner: FramedOwner = { label: "loading", report: () => {} };
+	const source = new Loading(batch, owner);
+	const derive = new Derive([source], compute, batch);
+	derive.attach(
+		(input) => input as Source,
+		(error) => reports.push(error),
+	);
+	const calls: unknown[] = [];
+	derive.subscribe({ advance: (call) => void calls.push(call), end: () => {}, endAfterDelivery: () => {} });
+	return { source, derive, batch, calls, reports };
+}
+
+describe("a derive's availability (ERNDL-1242)", () => {
+	it("over a source with no value has none: nothing reported, no failure call, its start says so", () => {
+		const { derive, calls, reports } = overLoading();
+		expect(derive.start()).toMatchObject({ kind: "none" });
+		expect(() => derive.value).toThrow("read before its first value");
+		expect([calls, reports]).toEqual([[], []]);
+	});
+
+	it("tells a first failure of its source to a subscriber waiting for its first outcome, then the value whole", () => {
+		const { source, derive, batch, calls } = overLoading();
+		void derive.start();
+		const error = new Error("first run failed");
+		batch.commit(() => source.fail(error), context);
+		expect(calls).toEqual([{ kind: "failed", error }]);
+		batch.commit(() => source.fail(new Error("again")), context);
+		expect(calls).toHaveLength(1);
+		batch.commit(() => source.put(2), context);
+		expect(calls[1]).toMatchObject({ kind: "value", value: 2, ops: [["r", 2]] });
+	});
+
+	it("tells a first failure of its own compute once its source has a value, and reports it", () => {
+		const error = new Error("compute threw");
+		const { source, derive, batch, calls, reports } = overLoading(() => {
+			throw error;
+		});
+		void derive.start();
+		batch.commit(() => source.put(1), context);
+		expect(calls).toEqual([{ kind: "failed", error }]);
+		expect(reports).toEqual([error]);
+	});
+
+	it("lets go of its last good value once nothing follows it (GC)", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const owner: FramedOwner = { label: "loading", report: () => {} };
+		const source = new Loading(batch, owner);
+		let fail = false;
+		const derive = new Derive(
+			[source],
+			([value]) => {
+				if (fail) throw new Error("compute threw");
+				return { rows: [value as JsonValue] };
+			},
+			batch,
+		);
+		derive.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		const subscriber: Subscriber = { advance: () => {}, end: () => {}, endAfterDelivery: () => {} };
+		derive.subscribe(subscriber);
+		batch.commit(() => source.put("row"), context);
+		const good = new WeakRef(derive.value as object);
+		fail = true;
+		batch.commit(() => source.put("next"), context);
+		// Failed now, it kept its last good value for a watch opened meanwhile; unfollowed, it keeps none.
+		derive.unsubscribe(subscriber);
+		await expectCollected(good);
 	});
 });

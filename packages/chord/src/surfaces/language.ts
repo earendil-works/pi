@@ -37,7 +37,10 @@ export type MessagesReport =
 			readonly plugin: string | undefined;
 			readonly error: unknown;
 	  }
-	/** `t.render` got a message of another namespace or a key the catalogs do not have: it shows the key. */
+	/**
+	 * A message of another namespace than `t.render`'s, a key its first catalog does not have (or no declaration: a
+	 * namespace `renderMessage` finds none of on the host), or params that are no list: it shows the key.
+	 */
 	| { readonly kind: "unknown"; readonly namespace: string; readonly key: string; readonly expected: string };
 
 /** The language `locale` (canonical) with the host's `translations`; `report` gets every report as it happens. */

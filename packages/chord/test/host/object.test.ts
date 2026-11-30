@@ -3,8 +3,8 @@ import { type Context, BACKGROUND_CONTEXT as context, withoutAbortSignal } from 
 import {
 	arr,
 	bool,
+	type Contract,
 	evolve,
-	grantable,
 	int,
 	local,
 	method,
@@ -72,6 +72,7 @@ import {
 	storeRestartable,
 	type TestPrincipal,
 	testCodec,
+	tickLabel,
 	transported,
 	valuesOf,
 } from "../support.ts";
@@ -611,6 +612,39 @@ describe("GC of failed objects", () => {
 		await expectCollected(...refs);
 		await vi.advanceTimersByTimeAsync(900);
 		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+// Found by the review of round 1 (Astra 3): a denied object kept its retired provider's contract (`#grantedBy`).
+describe("GC of a retired contract", () => {
+	const declarePicture = () =>
+		remote("test.picture", { version: 1, params: {}, hostAddress: () => Server(), ticks: { show: {} } });
+	const picture = (Type: Contract, allowed: boolean) => [
+		{
+			name: "@test/picture",
+			facet: defineFacet<TestPrincipal>((h) =>
+				h.serve(Type as ReturnType<typeof declarePicture>, () => ({}), {
+					admit: () => constant(allowed ? allow({ granted: ["show"] }) : deny("paused")),
+				}),
+			),
+		},
+	];
+
+	it("is collected while its successor denies the held object: no contract is kept beside its attempt", async () => {
+		const h = createHost<TestPrincipal>({ principal: { kind: "server" }, address: Server(), onError: () => {} });
+		const retired = (() => {
+			const Type = declarePicture();
+			return { Type: new WeakRef(Type), loaded: h.load(picture(Type, true), context) };
+		})();
+		await retired.loaded;
+		const ref = await h.get(declarePicture(), {}, context);
+		expect(ref.granted.has("show")).toBe(true);
+		await h.reload(picture(declarePicture(), false), context);
+		await delivered();
+		expect([ref.state.value, ref.granted.size]).toMatchObject([{ kind: "failed", cause: { kind: "denied" } }, 0]);
+		await expectCollected(retired.Type);
+		ref.release();
+		await h.close(context);
 	});
 });
 
@@ -2436,13 +2470,14 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 		members: { mode: str(), set: method(str()) },
 	});
 	const Tick = obj({ y: int() });
-	/** v1: a plain `s`, a grantable event `e0`; v2 adds `t` and changes `e0`, which v1's consumers are refused. */
+	/** v1: a plain `s`, an event `e0` its tick `ticker` gives; v2 adds `t` and changes `e0`, refused to v1's consumers. */
 	const V1 = remote("test.versioned", {
 		version: 1,
 		params: {},
 		hostAddress: () => Server(),
 		state: { s: str() },
-		events: { e0: grantable(Tick) },
+		events: { e0: Tick },
+		ticks: { ticker: { gives: ["e0"] } },
 	});
 	const V2 = evolve(V1, (e) => e.addState("t", str()).event("e0", obj({ y: str() })));
 
@@ -2461,7 +2496,7 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 	);
 	const admit: Admit<typeof V1, TestPrincipal> = (_params, _principal, self) =>
 		self.derive([self.get(Gate, {}).mode], ([mode]) =>
-			mode === "deny" ? deny("no access") : allow({ granted: mode === "e0" ? (["e0"] as const) : [] }),
+			mode === "deny" ? deny("no access") : allow({ granted: mode === "e0" ? (["ticker"] as const) : [] }),
 		);
 	/** How v2 serves v1's `e0`: refused, mapped; `slow`: its objects open a native that takes a few milliseconds. */
 	type Serving = { readonly e0: "refuse" | "map"; readonly slow: boolean };
@@ -2638,7 +2673,7 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 			version: 1,
 			params: {},
 			hostAddress: () => Server(),
-			flags: { x: "x" },
+			ticks: { x: { label: tickLabel("x") } },
 		});
 		const V2 = evolve(V1, (e) => e.addState("v", str()));
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
@@ -2662,8 +2697,9 @@ const IdentityV1 = remote("test.ticks", {
 	version: 1,
 	params: {},
 	hostAddress: Server,
-	state: { s1: grantable(str()) },
+	state: { s1: str() },
 	events: { e0: obj({ y: int() }) },
+	ticks: { reader: { gives: ["s1"] } },
 });
 const IdentityV2 = evolve(IdentityV1, (e) => e.event("e0", obj({ y: str() })));
 const IDENTITY_REFUSED = 'failed: test.ticks v1: member "e0" is refused by its provider';
@@ -2674,7 +2710,7 @@ const identityPlugins = (text: string) => [
 		name: "test",
 		facet: defineFacet<TestPrincipal>((h) =>
 			h.serve(IdentityV2, (_p, _principal, _admitted, self) => ({ s1: () => constant(text), e0: self.events() }), {
-				admit: () => constant(allow({ granted: ["s1"] })),
+				admit: () => constant(allow({ granted: ["reader"] })),
 				accepts: { 1: { events: { e0: "refuse" } } },
 			}),
 		),
@@ -2712,7 +2748,8 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 			version: 1,
 			params: {},
 			hostAddress: Server,
-			events: { e: grantable(str()) },
+			events: { e: str() },
+			ticks: { listener: { gives: ["e"] } },
 		});
 		const V2 = evolve(V1, (edit) => edit.event("e", obj({ text: str() })));
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
@@ -2723,7 +2760,7 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 						name: "test",
 						facet: defineFacet((h) => {
 							h.serve(V2, (_, _principal, _admitted, self) => ({ e: () => self.events() }), {
-								admit: () => constant(allow({ granted: ["e"] })),
+								admit: () => constant(allow({ granted: ["listener"] })),
 								accepts: { 1: { events: { e: "refuse" } } },
 							});
 						}),
@@ -2905,7 +2942,7 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 			version: 1,
 			params: {},
 			hostAddress: Server,
-			flags: { write: "Write" },
+			ticks: { write: { label: tickLabel("write") } },
 		});
 		const V2 = evolve(V1, (edit) => edit.addState("extra", str()));
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
@@ -3003,7 +3040,8 @@ describe("refusals are static per provider and version (final review, Astra and 
 			version: 1,
 			params: { id: str() },
 			hostAddress: () => Server(),
-			events: { e: grantable(str()) },
+			events: { e: str() },
+			ticks: { listener: { gives: ["e"] } },
 		}),
 		V2 = evolve(V1, (e) => e.event("e", obj({ v: str() }))),
 		V3 = evolve(V2, (e) => e.addState("n", int()));
@@ -3023,7 +3061,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			linger: 60_000,
 			admit: (params, _who, self) =>
 				self.derive([self.get(FinalGate, { id: params.id }).mode], ([v]) =>
-					allow({ granted: v === "none" ? [] : (["e"] as const) }),
+					allow({ granted: v === "none" ? [] : (["listener"] as const) }),
 				),
 		});
 	};
@@ -3229,7 +3267,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			params: { id: str() },
 			hostAddress: () => Server(),
 			events: { e: str() },
-			flags: { select: "Select" },
+			ticks: { select: { label: tickLabel("select") } },
 		});
 		const V2 = evolve(V1, (e) => e.event("e", obj({ x: str() })));
 		const V3 = evolve(V2, (e) => e.addState("title", str()));

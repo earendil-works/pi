@@ -1,0 +1,214 @@
+@layer elanor.components {
+	/*
+	 * Over Elanor's drawer, from the bottom: a sheet as a phone's. It is as wide as the screen (up to a drawer's
+	 * width on a wider one) and as tall as the screen but for a strip at the top (`--sheet-top`), with rounded upper
+	 * corners, a grabber, and a body that scrolls. Base UI moves it: `--drawer-snap-point-offset` is where it rests
+	 * (a detent), `--drawer-swipe-movement-y` how far the finger has taken it from there. How it comes up, settles
+	 * and leaves (Elanor's drawer movement, shorter the faster it was let go) is Elanor's.
+	 */
+	.viewport.viewport {
+		place-items: end center;
+		/* Nothing under the sheet scrolls with a finger that is on it. */
+		touch-action: none;
+	}
+
+	.popup.popup[data-swipe-direction="down"] {
+		/* What shows of the page above a full-height sheet, clear of the status bar. */
+		--sheet-top: max(
+			var(--semantic-dimension-size-large),
+			env(safe-area-inset-top, 0px) +
+			var(--semantic-dimension-size-x-small)
+		);
+		/* How far the sheet's ground reaches below the screen: what comes into view when it is dragged up past its
+		   height and gives. */
+		--sheet-bleed: var(--semantic-dimension-size-x-large);
+
+		/* Its upper corners: rounder than a control's or a popup's, as a phone's sheets are. */
+		--sheet-radius: calc(2 * var(--semantic-dimension-radius-large));
+		/*
+		 * Below its full height the sheet stands clear of the screen's sides (`--sheet-inset`), and at full height
+		 * it reaches them: the way down from full height (`--sheet-shift`, where the sheet is now) takes the sides
+		 * in over its first stretch, a tenth of the way travelled, so they move with the finger. The sheet is laid
+		 * out at full width all along and only cut at its sides (`clip-path`), and its content keeps clear of the
+		 * widest cut, so nothing in it is laid out anew on the way.
+		 */
+		--sheet-inset-most: var(--semantic-dimension-space-padding-medium);
+		--sheet-shift: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px));
+		--sheet-inset: clamp(0px, calc(var(--sheet-shift) * 0.1), var(--sheet-inset-most));
+
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		inline-size: min(var(--semantic-dimension-size-max-width-drawer), 100%);
+		block-size: calc(100dvh - var(--sheet-top));
+		max-block-size: none;
+		overflow: visible;
+		padding: 0 var(--sheet-inset-most);
+		/* At a lower detent the sheet's end is below the screen: its content ends at the screen's. */
+		padding-block-end: max(0px, var(--sheet-shift));
+		border: 0;
+		/* Cut at the sides by the inset, round at the upper corners, and open below, where its ground reaches on. */
+		clip-path: inset(
+			0 var(--sheet-inset) calc(-1 * var(--sheet-bleed)) var(--sheet-inset) round var(--sheet-radius)
+				var(--sheet-radius) 0 0
+		);
+		/* A surface of its own, without a border: lighter than the dark page behind it, and set off from the light
+		   one by what dims that. */
+		background: var(--semantic-color-background-surface);
+		/* The sheet is dragged, not scrolled; its body scrolls (below). */
+		touch-action: none;
+		transform: translateY(var(--sheet-shift));
+		will-change: transform, clip-path;
+		/* Its sides move in and out with it, as it settles at a height. */
+		transition:
+			transform var(--semantic-transition-movement-drawer),
+			clip-path var(--semantic-transition-movement-drawer);
+	}
+
+	/* Under a finger it is where the finger is. */
+	.popup.popup[data-swipe-direction="down"][data-swiping] {
+		transition: none;
+	}
+
+	/* Let go on its way out, it leaves the faster the faster it was moved (Elanor's drawer). */
+	.popup.popup[data-swipe-direction="down"][data-ending-style] {
+		transition:
+			transform calc(var(--drawer-swipe-strength) * var(--semantic-transition-movement-drawer-duration))
+			var(--semantic-transition-movement-drawer-timing-function),
+			clip-path calc(var(--drawer-swipe-strength) * var(--semantic-transition-movement-drawer-duration))
+			var(--semantic-transition-movement-drawer-timing-function);
+	}
+
+	/*
+	 * The page behind is dimmed, more than under Elanor's drawer, whose own border sets it off: here the dimming is
+	 * what does. More in the dark scheme, where a little is not seen. The same at every height the sheet rests at,
+	 * and less as it is dragged out (`--sheet-leave`, set by `Sheet.Popup`).
+	 */
+	.backdrop.backdrop {
+		background: oklch(from var(--semantic-color-background-backdrop) l c h / 0.2);
+		opacity: calc(var(--semantic-number-opacity-visible) - var(--sheet-leave, 0));
+	}
+
+	.backdrop.backdrop:is([data-starting-style], [data-ending-style]) {
+		opacity: var(--semantic-number-opacity-hidden);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-color-scheme]) .backdrop.backdrop {
+			background: oklch(from var(--semantic-color-background-backdrop) l c h / 0.45);
+		}
+	}
+
+	:root[data-color-scheme="dark"] .backdrop.backdrop {
+		background: oklch(from var(--semantic-color-background-backdrop) l c h / 0.45);
+	}
+
+	/*
+	 * A slight edge along its top and sides, as the composer's: a hairline one shade off a fill (owner). Drawn over the
+	 * sheet where its cut is (`--sheet-inset`, its corners), so it follows the sides in and out, and open below, as the
+	 * sheet is; above its content, letting presses through.
+	 */
+	.popup.popup[data-swipe-direction="down"]::before {
+		position: absolute;
+		z-index: 1;
+		inset-block: 0 calc(-1 * var(--sheet-bleed));
+		inset-inline: var(--sheet-inset);
+		border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-background-fill-secondary-hover);
+		border-block-end: 0;
+		border-start-start-radius: var(--sheet-radius);
+		border-start-end-radius: var(--sheet-radius);
+		content: "";
+		pointer-events: none;
+	}
+
+	.popup.popup[data-swipe-direction="down"]::after {
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: 100%;
+		block-size: var(--sheet-bleed);
+		background: inherit;
+		content: "";
+		pointer-events: none;
+	}
+
+	.popup.popup[data-swipe-direction="down"]:is([data-starting-style], [data-ending-style]) {
+		padding-block-end: 0;
+		transform: translateY(100%);
+	}
+
+	/* The header is what the sheet is held by: a finger on it moves the sheet, never the page or the text. */
+	.header {
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		touch-action: none;
+		user-select: none;
+	}
+
+	.grabber {
+		flex: none;
+		align-self: center;
+		inline-size: var(--semantic-dimension-size-medium);
+		block-size: calc(1.25 * var(--semantic-dimension-size-xxx-small));
+		margin-block: var(--semantic-dimension-space-padding-medium) 0;
+		border-radius: var(--semantic-dimension-radius-full);
+		background: var(--semantic-color-border-primary);
+		opacity: var(--semantic-number-opacity-disabled);
+	}
+
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: var(--semantic-dimension-space-gap-small);
+		min-block-size: var(--semantic-dimension-size-large);
+		padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-small);
+	}
+
+	.title.title {
+		flex: 1;
+		min-inline-size: 0;
+		overflow: hidden;
+		font: var(--semantic-typography-ui-label);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.body {
+		flex: 1 1 auto;
+		min-block-size: 0;
+		overflow-y: auto;
+		/* Its own ends are its own: the page behind does not scroll on, and the sheet takes over at its start. */
+		overscroll-behavior: contain;
+		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large)
+			calc(var(--semantic-dimension-space-padding-large) + env(safe-area-inset-bottom, 0px));
+		/* A finger on it is the sheet's code's, not the browser's: it scrolls the content, and at the content's start
+		   hands the same drag on to the sheet (touch-scroll.ts). */
+		touch-action: none;
+	}
+
+	/* What is shifted while the content is dragged past its end. */
+	.content {
+		min-block-size: 100%;
+		will-change: transform;
+	}
+
+	/*
+	 * Below its full height the sheet's content does not scroll: a drag on it moves the sheet, up to its next
+	 * height first, as a phone's sheets do. At full height (`data-expanded`) the content scrolls, and at its start a
+	 * drag down moves the sheet again.
+	 */
+	.popup.popup:not([data-expanded]) .body {
+		overflow-y: hidden;
+		touch-action: none;
+	}
+
+	@media (forced-colors: active) {
+		.popup.popup[data-swipe-direction="down"] {
+			border: var(--semantic-dimension-border-width-default) solid CanvasText;
+		}
+
+		.grabber {
+			background: CanvasText;
+		}
+	}
+}

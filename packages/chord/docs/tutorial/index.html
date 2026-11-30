@@ -187,8 +187,8 @@ and the worker&#39;s method into one trace, which <code>TelemetryStore</code> re
 <p>A <strong>host</strong> is one participant of the app, with an <strong>address</strong> if others can reach it (the server, <code>List({ id })</code>) or
 without one (a <strong>client</strong>: a page, a terminal). A <strong>link</strong> connects two hosts. A <strong>principal</strong> is who calls, typed by
 the app and stamped by links. An <strong>object</strong> is state and methods at one identity; its <strong>contract</strong> (<code>local</code> for its own
-host only, <code>remote</code> for any host) names its <strong>params</strong> (which instance) and members. A remote contract&#39;s <strong>grantable</strong>
-members are the ones a principal has only if its admission granted them. A <strong>factory</strong> declares an object&#39;s parts: <strong>documents</strong> and <strong>tables</strong>
+host only, <code>remote</code> for any host) names its <strong>params</strong> (which instance) and members. A remote contract&#39;s <strong>ticks</strong> say
+what an admission may grant: a member a tick gives is there for a principal only if its admission granted that tick. A <strong>factory</strong> declares an object&#39;s parts: <strong>documents</strong> and <strong>tables</strong>
 (stored data, changed in <strong>transactions</strong>), <strong>live queries</strong> (a table&#39;s rows Chord keeps current), <strong>derives</strong>
 (values computed from others), <strong>natives</strong> (things opened and closed, such as a file or a database cursor). A <strong>reference</strong> is what asking for an object returns. A <strong>facet</strong> is a
 plugin&#39;s code for one host kind; a <strong>registry</strong> is an extension point plugins <strong>contribute</strong> to. A <strong>message</strong> is a
@@ -232,7 +232,6 @@ stays small: a kind and an id. A user&#39;s profile, if the app had one, would b
 	defineTable,
 	eq,
 	forbidden,
-	grantable,
 	int,
 	invalid,
 	local,
@@ -412,7 +411,6 @@ the lists plugin&#39;s, in its <code>contract.ts</code>, which its facets of eve
 <pre><code><span class="tk-k">import</span> {
 	arr,
 	bool,
-	grantable,
 	int,
 	<span class="tk-t">List</span>,
 	<span class="tk-t">MessageSchema</span>,
@@ -444,8 +442,9 @@ the lists plugin&#39;s, in its <code>contract.ts</code>, which its facets of eve
 	params: { list: <span class="tk-f">str</span>() },
 	hostAddress: ({ list }) =&gt; <span class="tk-t">List</span>({ id: list }),
 	state: { items: <span class="tk-f">arr</span>(<span class="tk-t">Item</span>), notice: <span class="tk-t">Notice</span> },
-	<span class="tk-c">// `clear` is grantable: the list's admission grants it to the owner only.</span>
-	methods: { add: <span class="tk-f">method</span>(<span class="tk-f">str</span>()), tick: <span class="tk-f">method</span>(<span class="tk-f">obj</span>({ id: <span class="tk-f">int</span>(), done: <span class="tk-f">bool</span>() })), clear: <span class="tk-f">grantable</span>(<span class="tk-f">method</span>()) },
+	methods: { add: <span class="tk-f">method</span>(<span class="tk-f">str</span>()), tick: <span class="tk-f">method</span>(<span class="tk-f">obj</span>({ id: <span class="tk-f">int</span>(), done: <span class="tk-f">bool</span>() })), clear: <span class="tk-f">method</span>() },
+	<span class="tk-c">// `manage` gives `clear`: the list's admission grants it to the owner only.</span>
+	ticks: { manage: { gives: [<span class="tk-s">"clear"</span>] } },
 });</code></pre>
 <p>Its <code>notice</code> is a message as data, which chapter VIII renders in each viewer&#39;s language. <code>params</code> select the
 instance: <code>Todos { list: &quot;groceries&quot; }</code> is one object per principal. Nobody who asks names a
@@ -541,8 +540,8 @@ caller on a page or in a terminal gets <code>{ code: &quot;invalid&quot;, reason
 contract&#39;s schema. The check runs in a span of its own (<code>ctx.trace</code>), which chapter XI shows in a trace.</p>
 <h3 id="the-view-per-principal">The view per principal</h3>
 <p><code>Todos</code> is the remote face of the store, one object per principal. Its factory gets the principal the link stamped
-and returns every member; its admission (<code>admit</code>) decides which grantable members each principal has, here <code>clear</code>
-for the owner only, and Chord exposes no other:</p>
+and returns every member; its admission (<code>admit</code>) decides which ticks each principal has, here <code>manage</code> (it gives
+<code>clear</code>) for the owner only, and Chord exposes no member a tick gives to anyone else:</p>
 <!-- quote: plugins/lists/worker.ts -->
 <pre><code>	host.<span class="tk-f">serve</span>(
 		<span class="tk-t">Todos</span>,
@@ -555,13 +554,13 @@ for the owner only, and Chord exposes no other:</p>
 				notice: self.<span class="tk-f">derive</span>([store.notice], ([notice]) =&gt; notice),
 				add: (text: string, ctx: <span class="tk-t">Ctx</span>) =&gt; store.<span class="tk-f">add</span>({ text, by }, ctx),
 				tick: (tick: { id: number; done: boolean }, ctx: <span class="tk-t">Ctx</span>) =&gt; store.<span class="tk-f">tick</span>(tick, ctx),
-				<span class="tk-c">// Exposed only to a caller granted it: the owner.</span>
+				<span class="tk-c">// Exposed only to a caller granted `manage`: the owner.</span>
 				clear: (ctx: <span class="tk-t">Ctx</span>) =&gt; store.<span class="tk-f">clear</span>({ by }, ctx),
 			};
 		},
 		{
 			admit: (_params, principal) =&gt;
-				<span class="tk-f">constant</span>(principal.kind === <span class="tk-s">"owner"</span> ? <span class="tk-f">allow</span>({ granted: [<span class="tk-s">"clear"</span>] }) : <span class="tk-f">allow</span>({})),
+				<span class="tk-f">constant</span>(principal.kind === <span class="tk-s">"owner"</span> ? <span class="tk-f">allow</span>({ granted: [<span class="tk-s">"manage"</span>] }) : <span class="tk-f">allow</span>({})),
 		},
 	);</code></pre>
 <p><code>self.get(Store, {})</code> declares a dependency: the view goes live once the store is, and holds a <strong>reference</strong> to it
@@ -590,7 +589,7 @@ change what its link stamped. That is the rule for every plugin: identity from t
 	console.<span class="tk-f">log</span>(<span class="tk-s">"   as the server: granted"</span>, [...todos.granted], <span class="tk-s">"|"</span>, <span class="tk-f">show</span>(todos.items.value.<span class="tk-f">slice</span>(-<span class="tk-n">1</span>)));
 }, context);</code></pre>
 <!-- output: main -->
-<pre class="plain"><code>2. as the owner: granted [ 'clear' ] | [x] milk (owner), [ ] eggs (owner)
+<pre class="plain"><code>2. as the owner: granted [ 'clear', 'manage' ] | [x] milk (owner), [ ] eggs (owner)
    as the server: granted [] | [ ] bread (server)
    workers: list|groceries
    workers/list/list%7Cgroceries: store.sqlite, store.sqlite-shm, store.sqlite-wal</code></pre>
@@ -1014,7 +1013,7 @@ ada.<span class="tk-f">connect</span>(<span class="tk-f">webSocketLink</span>(so
 <span class="tk-k">const</span> adas = <span class="tk-k">await</span> ada.<span class="tk-f">get</span>(<span class="tk-t">Todos</span>, { list: <span class="tk-s">"groceries"</span> }, context);
 <span class="tk-k">await</span> adas.<span class="tk-f">add</span>(<span class="tk-s">"coffee"</span>, context);
 console.<span class="tk-f">log</span>(<span class="tk-s">"   ada is granted:"</span>, [...adas.granted], <span class="tk-s">"| her clear:"</span>, adas.clear);
-<span class="tk-c">// `clear` is grantable: TypeScript makes a caller check for it, and a forged call is refused `forbidden` by the worker.</span>
+<span class="tk-c">// `clear` is given by a tick: TypeScript makes a caller check for it, and a forged call is refused `forbidden` by the worker.</span>
 <span class="tk-k">const</span> unchecked = () =&gt;
 	<span class="tk-c">// @ts-expect-error `clear` may not be granted</span>
 	adas.<span class="tk-f">clear</span>(context);
@@ -1969,7 +1968,7 @@ sending it their spans), and spans said nothing of whom they were for (<code>pri
 <td>the owner&#39;s sign-in, for a browser and for local clients</td>
 </tr>
 <tr>
-<td><code>hostKind(name, params)</code>, <code>remote(name, { version, params, hostAddress, state, methods, events, flags })</code>, <code>grantable(member)</code>, <code>local(name, { version, params, members })</code></td>
+<td><code>hostKind(name, params)</code>, <code>remote(name, { version, params, hostAddress, state, methods, events, ticks })</code>, <code>local(name, { version, params, members })</code></td>
 <td>II</td>
 <td>host kinds and contracts</td>
 </tr>

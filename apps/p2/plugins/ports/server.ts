@@ -116,6 +116,6 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		{ admit: grantBy((principal) => (isOwner(principal) ? PORTS_OWNER : isWorker(principal) ? ["query"] : [])) },
+		{ admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : isWorker(principal) ? ["worker"] : [])) },
 	);
 });

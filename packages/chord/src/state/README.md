@@ -83,6 +83,10 @@ Rules:
 - `Derive`: declared with its raw sources; `attach(resolve, report)` resolves them at activation (and drops the raw
   list; `report` gets a failure of its compute, once per episode), `detach(error)` when its object ends (later reads
   throw `error` for good), `invalidate()` from its sources (a failed derive too: it recomputes on its next read).
+- `followValue(source, apply, ctx)`: applies the value a watch of `source` acquired, then each later value (a `failed`
+  call applies nothing), until `ctx` aborts; the listener is started before the first `apply`, which may stop the
+  follower; a first `apply` that throws stops the watch and rejects with its error. Used by the active language and
+  theme followers (`surfaces/`).
 - `Constant`: the class behind `constant()`. `DeriveSource` is a JSON watchable as Chord follows it (a state member):
   a `Source` or a `Constant`; `DeriveInput` is what a derive reads: those and `NativeSource`s.
 - `NativeSource`: the base of native sources, what derives and registry tables read: `dependents`, `start()`

@@ -175,6 +175,6 @@ export default defineFacet((host) => {
 					}),
 			};
 		},
-		{ linger: 30_000, admit: grantBy((principal) => (isOwner(principal) ? ["choose"] : [])) },
+		{ linger: 30_000, admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : [])) },
 	);
 });

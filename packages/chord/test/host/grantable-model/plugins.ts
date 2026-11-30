@@ -5,14 +5,12 @@ import type { BACKGROUND_CONTEXT as ctx } from "../../../src/context/index.ts";
 import {
 	type Contract,
 	evolve,
-	grantable,
 	keyed,
 	local,
 	map,
 	method,
 	obj,
 	remote,
-	type Schema,
 	str,
 	unknown,
 } from "../../../src/contracts/index.ts";
@@ -22,7 +20,7 @@ import type { PluginFacet } from "../../../src/host/staging.ts";
 import type { JsonValue } from "../../../src/json.ts";
 import { constant } from "../../../src/state/index.ts";
 import type { Watchable } from "../../../src/watch.ts";
-import { Server, type TestPrincipal } from "../../support.ts";
+import { Server, type TestPrincipal, tickLabel } from "../../support.ts";
 import {
 	type AcceptsSpec,
 	type Case,
@@ -30,7 +28,6 @@ import {
 	decode,
 	type Edit,
 	encode,
-	isGrantableName,
 	type Kind,
 	keyedMembersAt,
 	keyedNeed,
@@ -39,6 +36,8 @@ import {
 	poolOf,
 	SHAPES,
 	type Shape,
+	type TickEdit,
+	ticksAt,
 	type Who,
 } from "./case.ts";
 import type { World } from "./model.ts";
@@ -50,18 +49,18 @@ export const looseEvolve = evolve as unknown as (
 	edit: (editor: LooseEditor) => LooseEditor,
 ) => Contract;
 
-/** Every version's contract, oldest first. */
+/** Every version's contract, oldest first: v1 declared with its ticks, every later one evolved by its edits. */
 export function contractsOf(spec: Case, name: string): Contract[] {
-	const declared = (member: string, schema: unknown) =>
-		poolOf(spec, member).grantable ? grantable(schema as Schema) : schema;
 	const first = membersAt(spec, 1);
 	const section = (kind: Kind) =>
 		Object.fromEntries(
 			[...first]
 				.filter(([member]) => poolOf(spec, member).kind === kind)
-				.map(([member, shape]) => [member, declared(member, schemaOf(kind, shape))]),
+				.map(([member, shape]) => [member, schemaOf(kind, shape)]),
 		);
-	const flags = Object.fromEntries(spec.flags.map((flag) => [flag, `Flag ${flag}`]));
+	const ticks = Object.fromEntries(
+		[...ticksAt(spec, 1)].map(([tick, gives]) => [tick, { label: tickLabel(tick), gives }]),
+	);
 	const contracts = [
 		looseRemote(name, {
 			version: 1,
@@ -70,13 +69,14 @@ export function contractsOf(spec: Case, name: string): Contract[] {
 			state: section("state"),
 			events: section("event"),
 			methods: section("method"),
-			flags,
+			ticks,
 		}),
 	];
-	for (const edits of spec.versions.slice(1)) {
+	for (const [index, edits] of spec.versions.slice(1).entries()) {
 		contracts.push(
 			looseEvolve(contracts.at(-1)!, (editor) => {
 				for (const edit of edits) applyEdit(spec, editor, edit);
+				for (const edit of spec.ticks[index + 1] ?? []) applyTickEdit(editor, edit);
 				return editor;
 			}),
 		);
@@ -84,12 +84,35 @@ export function contractsOf(spec: Case, name: string): Contract[] {
 	return contracts;
 }
 
+/** Makes one tick edit on `editor` (D149). */
+export function applyTickEdit(editor: LooseEditor, edit: TickEdit): void {
+	switch (edit.op) {
+		case "add":
+			editor.addTick!(edit.tick, { label: tickLabel(edit.tick), gives: edit.gives });
+			return;
+		case "remove":
+			editor.removeTick!(edit.tick);
+			return;
+		case "rename":
+			editor.renameTick!(edit.tick, edit.to);
+			return;
+		case "change":
+			editor.changeTick!(edit.tick, { gives: edit.gives });
+			return;
+		case "split":
+			editor.splitTick!(
+				edit.tick,
+				Object.fromEntries(Object.entries(edit.into).map(([tick, gives]) => [tick, { gives }])),
+			);
+	}
+}
+
 export function schemaOf(kind: Kind, shape: Shape): unknown {
 	return kind === "method" ? method(SHAPES[shape.a]!, SHAPES[shape.r]!) : SHAPES[shape.a]!;
 }
 
 export function applyEdit(spec: Case, editor: LooseEditor, edit: Edit): void {
-	const { kind, grantable: marked } = poolOf(spec, edit.member);
+	const { kind } = poolOf(spec, edit.member);
 	const Kind = kind === "state" ? "State" : kind === "event" ? "Event" : "Method";
 	if (edit.op === "remove") {
 		editor[`remove${Kind}`]!(edit.member);
@@ -98,10 +121,8 @@ export function applyEdit(spec: Case, editor: LooseEditor, edit: Edit): void {
 	const a = SHAPES[edit.shape.a]!;
 	const r = SHAPES[edit.shape.r]!;
 	if (edit.op === "add") {
-		if (kind === "method") {
-			if (marked) editor.addMethod!(edit.member, grantable(method(a, r)));
-			else editor.addMethod!(edit.member, a, r);
-		} else editor[`add${Kind}`]!(edit.member, marked ? grantable(a) : a);
+		if (kind === "method") editor.addMethod!(edit.member, a, r);
+		else editor[`add${Kind}`]!(edit.member, a);
 		return;
 	}
 	if (kind === "state") editor.state!(edit.member, a);
@@ -246,6 +267,7 @@ export function providerPlugin(
 	shared: Shared,
 ): PluginFacet<TestPrincipal> {
 	const now = membersAt(spec, version);
+	const ticks = ticksAt(spec, version);
 	const facet = defineFacet<TestPrincipal>((h: FacetHost<TestPrincipal>) => {
 		(h.serve as unknown as LooseServe)(
 			contracts[version - 1]!,
@@ -295,7 +317,7 @@ export function providerPlugin(
 						([all]) => {
 							const decision = (all as Record<Who, Decision>)[principal.kind as Who];
 							if (decision.kind === "deny") return deny(decision.reason, decision.message);
-							const granted = decision.granted.filter((name) => isGrantableName(spec, name, now));
+							const granted = decision.granted.filter((name) => ticks.has(name));
 							return granted.length === 0 && decision.granted.length === 0 ? allow({}) : allow({ granted });
 						},
 					),

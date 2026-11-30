@@ -23,7 +23,7 @@ import {
 } from "../../src/store/expression.ts";
 import { OpenQuery, type OpenRead } from "../../src/store/open-query.ts";
 import { type Query, query } from "../../src/store/query.ts";
-import type { ReadKind, ReadRun } from "../../src/store/read.ts";
+import { BETWEEN, type ReadKind, type ReadRun } from "../../src/store/read.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -341,7 +341,8 @@ const OWNER = {};
 export async function openRead(w: World, shape: Shape, context: Context): Promise<World["reads"][number]> {
 	const { name, query: q, table, what } = shape;
 	const spec = { query: q, table: w.handles[table.name]!.sql.table, projection: {}, owner: OWNER };
-	const opened = new OpenQuery({ store: w.store, batch: w.batch }, spec, what.kind, () => {}, context);
+	const kind = what.kind === "count" ? "count" : "rows";
+	const opened = new OpenQuery({ store: w.store, batch: w.batch }, spec, kind, { rebound: () => {} }, context);
 	const entry: { latest: ReadRun | undefined } = { latest: undefined };
 	const adopt = (run: ReadRun): void => {
 		entry.latest = run;
@@ -350,7 +351,7 @@ export async function openRead(w: World, shape: Shape, context: Context): Promis
 	// The sink writes through `entry`: the listed object is that one.
 	const read = Object.assign(entry, { name, query: opened, open });
 	w.reads.push(read);
-	await open.load();
+	await open.load(context);
 	return read;
 }
 
@@ -390,13 +391,14 @@ export function commit(
 export function shown(run: ReadRun | undefined): unknown {
 	if (run === undefined) return "no run";
 	if (run.kind === "rows") return { rows: run.result.rows, more: run.result.more };
+	if (run.kind === "window") return { rows: run.rows, more: run.state.end !== undefined };
 	return run.kind === "count" ? run.count : `failed: ${String(run.error)}`;
 }
 
 /** Compares every read's adopted run with a fresh run of its statement. */
 export async function expectFresh(w: World, context: Context, step: string): Promise<void> {
 	for (const { name, open, latest } of w.reads) {
-		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context), context);
+		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context, BETWEEN), context);
 		expect(shown(latest), `${step}: ${name}`).toEqual(shown(fresh));
 	}
 }
@@ -405,7 +407,7 @@ export async function expectFresh(w: World, context: Context, step: string): Pro
 export async function staleReads(w: World, context: Context): Promise<string[]> {
 	const stale: string[] = [];
 	for (const { name, open, latest } of w.reads) {
-		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context), context);
+		const fresh = await w.store.read((executor) => open.read!.fetch(executor, context, BETWEEN), context);
 		if (!isDeepStrictEqual(shown(latest), shown(fresh))) stale.push(name);
 	}
 	return stale;

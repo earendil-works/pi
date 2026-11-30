@@ -1,25 +1,26 @@
 // Tests of a surface's build (`surface-build.ts`; owner decision "A" on startup cost): one build shared by every
-// waiter, the scripts object's empty set before it, a rollout step's wait bounded by its context while the build goes
-// on, and a failed build answering 503 and failing its step.
+// waiter, the scripts object following the build's state (building, then each set: nothing pushed; ERNDL-1294, Q-11),
+// a rollout step's wait bounded by its context while the build goes on, a failed build answering 503 and failing its
+// step, and the close killing the build's child (ERNDL-1243 round 2, must 3).
 
-import { execFileSync } from "node:child_process";
-import { closeSync, constants, openSync, writeSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { hostKind } from "../../../src/contracts/index.ts";
 import { createHost } from "../../../src/host/index.ts";
-import { WebScripts } from "../../../src/index.ts";
-import { createPlugins } from "../../../src/node/plugins/index.ts";
+import { type ScriptsState, WebScripts } from "../../../src/index.ts";
+import { createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
 import { scriptsFacet } from "../../../src/node/surfaces/current.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
 import { SurfaceBuild } from "../../../src/node/surfaces/surface-build.ts";
 import { tempDir } from "../app/support.ts";
+import { feedPipe, holdPipe, makePipe, readerHolds, untilHeld } from "../pipes.ts";
+import { writePlugin } from "../plugins/support.ts";
 
 type Principal = { readonly kind: "server" };
 
-/** A loaded server with the web surface's build of `entry` (its scripts object served), and a cleanup. */
+/** A loaded server with the web surface's build of `entry` (its scripts objects served), and a cleanup. */
 async function surface(entry: string) {
 	const root = join(await tempDir(), "plugins");
 	await mkdir(root);
@@ -32,42 +33,31 @@ async function surface(entry: string) {
 		{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 		context,
 	);
-	const building = new SurfaceBuild<Principal>(
-		"web",
+	const building = new SurfaceBuild(
 		"browser",
 		WEB_PREFIX,
 		{ kind: "web", entry, resolution: { conditions: [] }, plugins },
-		server,
+		context,
 	);
 	await server.load([{ name: "chord.web", facet: scriptsFacet<Principal>("web", building) }], context);
 	const close = async () => {
+		building.close();
 		await server.close(context);
 		plugins.close();
 	};
-	return { server, plugins, building, close };
+	return { server, plugins, building, close, root };
 }
 
-/** An entry in a new directory importing `./held.ts`, a pipe: its build waits until the pipe is written. */
-async function heldEntry(): Promise<{ entry: string; release(): void }> {
+/** A directory with `files`, its `main.ts` the entry. */
+async function project(files: Readonly<Record<string, string>>): Promise<{ dir: string; entry: string }> {
 	const dir = await tempDir();
-	execFileSync("mkfifo", [join(dir, "held.ts")]);
-	await writeFile(join(dir, "main.ts"), 'import "./held.ts";\nglobalThis.started = true;\n');
-	return {
-		entry: join(dir, "main.ts"),
-		release: () => {
-			// Written once the build reads it (an open for writing succeeds only while a reader waits).
-			const write = (): void => {
-				try {
-					const fd = openSync(join(dir, "held.ts"), constants.O_WRONLY | constants.O_NONBLOCK);
-					writeSync(fd, "export {};");
-					closeSync(fd);
-				} catch {
-					setTimeout(write, 10);
-				}
-			};
-			write();
-		},
-	};
+	for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+	return { dir, entry: join(dir, "main.ts") };
+}
+
+/** Runs the surface's step once with `context`. */
+async function step(building: SurfaceBuild, plugins: Plugins, stepContext = context) {
+	return building.step("web").reload(await plugins.build([], context), stepContext);
 }
 
 /** Whether `promise` is still pending after 300 ms. */
@@ -83,21 +73,24 @@ async function pending(promise: Promise<unknown>): Promise<boolean> {
 	return settled === later;
 }
 
-describe("one shared build", () => {
-	it("builds once for every waiter; the scripts object shows an empty set before, the first set after", async () => {
-		const dir = await tempDir();
-		await writeFile(join(dir, "main.ts"), "globalThis.started = true;\n");
-		const { server, building, close } = await surface(join(dir, "main.ts"));
+describe("one shared first build", () => {
+	it("builds once for every waiter; a scripts holder sees building, then the first set, with nothing pushed", async () => {
+		const { entry } = await project({ "main.ts": "globalThis.started = true;\n" });
+		const { server, building, close } = await surface(entry);
 		try {
 			const scripts = await server.get(WebScripts, {}, context);
-			expect(scripts.set.value).toEqual({ base: "", combined: "", plugins: [] });
+			const seen: ScriptsState[] = [scripts.scripts.value];
+			(await scripts.scripts.watch(context)).start(async (call) => {
+				if (call.kind === "value") seen.push(call.value);
+			});
 			expect(building.built).toBeUndefined();
 			const [first, second] = await Promise.all([building.build(), building.build()]);
 			expect(second).toEqual(first);
 			const base = first.kind === "built" ? first.base : "";
 			expect(base).toMatch(/^[0-9a-f]{16}$/);
 			expect(building.built).toEqual(first);
-			expect(scripts.set.value.base).toBe(base);
+			await vi.waitFor(() => expect(seen.map((state) => state.kind)).toEqual(["building", "built"]));
+			expect(seen[1]).toMatchObject({ set: { base } });
 			expect((await building.file(`${WEB_PREFIX}base.${base}.js`)).kind).not.toBe("error");
 			scripts.release();
 		} finally {
@@ -106,22 +99,23 @@ describe("one shared build", () => {
 	});
 });
 
-describe("a rollout step during the build", () => {
+describe("a rollout step during the first build", () => {
 	it.skipIf(process.platform !== "linux")(
 		"stops waiting at its context's abort, before the build ends; the build goes on for everyone else",
 		async () => {
-			const held = await heldEntry();
-			const { plugins, building, close } = await surface(held.entry);
+			const { dir, entry } = await project({ "main.ts": 'import "./held.ts";\nglobalThis.started = true;\n' });
+			makePipe(join(dir, "held.ts"));
+			const { plugins, building, close } = await surface(entry);
 			try {
 				const controller = new AbortController();
-				const built = await plugins.build([], context);
-				const step = building.step("web").reload(built, withAbortSignal(controller.signal, context));
-				expect(await pending(step)).toBe(true);
+				const running = step(building, plugins, withAbortSignal(controller.signal, context));
+				expect(await pending(running)).toBe(true);
 				controller.abort(new Error("cancel Apply"));
-				await expect(step).rejects.toThrow("cancel Apply");
+				await expect(running).rejects.toThrow("cancel Apply");
 				expect(building.built).toBeUndefined();
-				held.release();
+				const feeding = feedPipe(join(dir, "held.ts"), "export {};");
 				expect((await building.build()).kind).toBe("built");
+				await feeding.stop();
 			} finally {
 				await close();
 			}
@@ -130,19 +124,74 @@ describe("a rollout step during the build", () => {
 	);
 });
 
-describe("a failed build", () => {
-	it("answers 503 for the surface's files and fails its step's host", async () => {
-		const dir = await tempDir();
-		await writeFile(join(dir, "main.ts"), "export const broken = ;\n");
-		const { plugins, building, close } = await surface(join(dir, "main.ts"));
+describe("rollouts during the first build", () => {
+	it.skipIf(process.platform !== "linux")(
+		"each step publishes the set its rollout applied, read before it waits for the build",
+		async () => {
+			const { dir, entry } = await project({ "main.ts": 'import "./held.ts";\nglobalThis.v = 1;\n' });
+			const held = holdPipe(join(dir, "held.ts"));
+			const { plugins, building, close, root } = await surface(entry);
+			try {
+				const write = (version: number) =>
+					writePlugin(root, "p", "@test/p", { "web.ts": `export default { v: ${version} };` });
+				await write(1);
+				const first = building.build();
+				await untilHeld(join(dir, "held.ts"));
+				// The first set (made beside the held base build) is v1 before the edits: its build reads the file first.
+				await plugins.scripts("web", context);
+				await write(2);
+				const older = plugins.rollout([building.step("web")], await plugins.build(["@test/p"], context), context);
+				await write(3);
+				const newer = plugins.rollout([building.step("web")], await plugins.build(["@test/p"], context), context);
+				held.release("export {};");
+				await first;
+				const [a, b] = await Promise.all([older, newer]);
+				const changed = (result: typeof a) =>
+					result.steps[0]?.hosts[0]?.kind === "reloaded" ? result.steps[0].hosts[0].report.plugins.changed : [];
+				// The older rollout's step publishes its own build (v2), then the newer one's (v3): each a change.
+				expect([changed(a), changed(b)]).toEqual([["@test/p"], ["@test/p"]]);
+			} finally {
+				held.close();
+				await close();
+			}
+		},
+		30_000,
+	);
+});
+
+describe("a failed first build", () => {
+	it("answers 503 and fails its step's host; the scripts object shows it building (a restart builds again)", async () => {
+		const { entry } = await project({ "main.ts": "export const broken = ;\n" });
+		const { server, plugins, building, close } = await surface(entry);
 		try {
 			expect(await building.file(`${WEB_PREFIX}base.0.js`)).toEqual({ kind: "error", status: 503 });
 			const outcome = await building.build();
 			expect(outcome.kind === "failed" ? String(outcome.error) : outcome).toMatch(/Unexpected ";"/);
-			const { hosts } = await building.step("web").reload(await plugins.build([], context), context);
+			const { hosts } = await step(building, plugins);
 			expect(hosts).toMatchObject([{ host: "web", error: { message: expect.stringMatching(/Unexpected ";"/) } }]);
+			const scripts = await server.get(WebScripts, {}, context);
+			expect(scripts.scripts.value).toEqual({ kind: "building" });
+			scripts.release();
 		} finally {
 			await close();
 		}
 	});
+});
+
+describe("the close", () => {
+	it.skipIf(process.platform !== "linux")(
+		"kills the build's child under way; the build fails (ERNDL-1243 round 2, must 3)",
+		async () => {
+			const { dir, entry } = await project({ "main.ts": 'import "./held.ts";\nglobalThis.v = 1;\n' });
+			const held = holdPipe(join(dir, "held.ts"));
+			const { building, close } = await surface(entry);
+			const built = building.build();
+			await untilHeld(join(dir, "held.ts"));
+			await close();
+			await vi.waitFor(() => expect(readerHolds(join(dir, "held.ts"))).toBe(false), { timeout: 5_000 });
+			held.close();
+			expect((await built).kind).toBe("failed");
+		},
+		30_000,
+	);
 });

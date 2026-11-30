@@ -1,0 +1,37 @@
+// The Pi's origin (PiOrigin.cs): an address is on it with the same scheme, host and port, a default port
+// written or not and the host in any case, and on nothing before the app signed in; a page writes it as
+// `location.origin` does, without a default port or a user name.
+using Pi.Core;
+
+namespace Pi.Core.Tests;
+
+[TestClass]
+public sealed class PiOriginTests
+{
+	static readonly Uri Pi = new("http://127.0.0.1:8789");
+
+	[TestMethod]
+	public void AnAddressIsOnThePisOriginWithItsSchemeHostAndPort()
+	{
+		Assert.IsTrue(PiOrigin.Contains("http://127.0.0.1:8789/w/session#x", Pi));
+		Assert.IsTrue(PiOrigin.Contains("http://127.0.0.1:8789", Pi));
+		Assert.IsFalse(PiOrigin.Contains("http://127.0.0.1:8790/", Pi));
+		Assert.IsFalse(PiOrigin.Contains("http://localhost:8789/", Pi));
+		Assert.IsFalse(PiOrigin.Contains("https://127.0.0.1:8789/", Pi));
+		Assert.IsFalse(PiOrigin.Contains("about:blank", Pi));
+		Assert.IsFalse(PiOrigin.Contains("not a url", Pi));
+		Assert.IsFalse(PiOrigin.Contains("http://127.0.0.1:8789/", null));
+		var standIn = new Uri("https://pi-stand-in.example");
+		Assert.IsTrue(PiOrigin.Contains("https://pi-stand-in.example:443/index.html", standIn));
+		Assert.IsTrue(PiOrigin.Contains("https://PI-STAND-IN.example/", standIn));
+		Assert.IsFalse(PiOrigin.Contains("https://pi-stand-in.example.evil/", standIn));
+	}
+
+	[TestMethod]
+	public void APageWritesTheOriginAsLocationOriginDoes()
+	{
+		Assert.AreEqual("http://127.0.0.1:8789", PiOrigin.Text(Pi));
+		Assert.AreEqual("https://pi-stand-in.example", PiOrigin.Text(new Uri("https://pi-stand-in.example:443/index.html")));
+		Assert.AreEqual("http://127.0.0.1:8789", PiOrigin.Text(new Uri("http://user:secret@127.0.0.1:8789/")));
+	}
+}

@@ -28,6 +28,7 @@ import { createModels } from "@earendil-works/pi-ai";
 import { registerStorageConformance } from "@earendil-works/pi-durable/testing";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it } from "vitest";
+import { COUNTS_COMPILES, compileCounting } from "../../chord/test/sqlite/helpers.ts";
 import { StorageRequestError } from "../src/errors.ts";
 import { idFromNumber } from "../src/ids.ts";
 import { type CompactionResult, createRegistry, Harness, LiveDoc, type Tx } from "../src/index.ts";
@@ -382,6 +383,39 @@ describe("reads (slice 6b §1.4, §2.4)", () => {
 		expect(await storage.conversation(ROOT_CONVERSATION_ID, context)).toEqual({ id: ROOT_CONVERSATION_ID });
 		await store.close(context);
 	});
+
+	// D83: the store binds a scan's limit as `LIMIT +?` (a bare `LIMIT ?` compiled the statement at every call);
+	// `findLatestHeadMarker`'s first-row reads have `LIMIT 1` in their text.
+	it.skipIf(!COUNTS_COMPILES)(
+		"scans of another limit and first-row reads compile nothing once prepared (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { db, compiles } = compileCounting();
+			const store = await openStore(sqliteBackend(db), context);
+			const storage = await StoreStorage.open(store, "harness", context);
+			await commitWrites(storage, [{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], context);
+			const reads = (limit: number) =>
+				Promise.all([
+					storage.scanConversations({}, limit, undefined, context),
+					storage.scanEntries({ conversationId: ROOT_CONVERSATION_ID }, limit, undefined, context),
+					storage.scanEntries(
+						{ conversationId: ROOT_CONVERSATION_ID, order: "ascending" },
+						limit,
+						undefined,
+						context,
+					),
+					storage.scanTasks({ status: "pending" }, limit, undefined, context),
+					storage.scanSubmissions({}, limit, undefined, context),
+					storage.scanDocuments({ scope: { kind: "session" }, at: "current" }, limit, undefined, context),
+					storage.findLatestHeadMarker(ROOT_CONVERSATION_ID, undefined, context),
+				]);
+			await reads(1);
+			const before = compiles();
+			const results = await reads(5);
+			expect([results[0].items.length, compiles() - before]).toEqual([1, 0]);
+			await storage.close(context);
+			await store.close(context);
+		},
+	);
 });
 
 describe("commits (slice 6b §1.3, §2.5)", () => {

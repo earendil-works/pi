@@ -4952,6 +4952,13 @@ text as message when it is not empty, else the error diagnostics' messages, and
 the value, if any, as `error.structuredOutput`. Which tools declare a schema is
 recorded in the start data, so a resumed script maps results as it began.
 
+When a schema-less nested tool reports `truncated`, the `codemode` result warns
+which tool returned partial text, including its `full_output` notice if supplied.
+The warnings are `nested_output_truncated` diagnostics, not part of the string
+returned to the script. Only the first five affected calls in call order are
+named; any additional calls are counted. Structured tools do not forward these
+warnings: a cut in their model-facing output need not affect their script value.
+
 The tool's description is fixed: the script environment and its globals. The
 extension's `codemode` prompt section lists the agent's `callable` tools as
 TypeScript declarations, ungrouped tools first, then every namespace a selected
@@ -6217,6 +6224,12 @@ the error), or, for a task document, right after the retirement change of the
 commit that makes its task terminal, at that commit's publication (`ended`).
 `detach()` is idempotent, and nothing follows it, not even the rest of the
 commit underway; a detached observer is referenced by nothing of the Session.
+`detach` needs no receiver: an adapter may keep it alone (Chord's `self.follow`
+does). The Session keeps of an attached observer only what later changes need,
+never the observation's first `value`: a view's mount keeps each observer's
+latest window, from which its next is derived, and the graph and a document their
+current value, so a first value nothing else holds is collected once a later one
+replaced it.
 `context` governs only the attachment: cancelling it while attaching rejects
 the attachment and leaves nothing attached; cancelling it afterwards does
 nothing, and `detach()` ends the observation.
@@ -7046,15 +7059,27 @@ markers in one write of `main.jsonl`; reads wait while it appends.
 JSONL creation accepts an `fsync` option that defaults to `false`. Without
 `fsync`, it guarantees ordinary process-crash consistency, not survival of
 power, host, kernel, or filesystem failure. With `fsync: true`, the backend
-appends all affected sidecar records, flushes each affected sidecar, and only
-then appends the main marker. Ordinary publication does not explicitly flush
-`main.jsonl`; an acknowledged tail commit may therefore still disappear, but a
-marker that survives should not overtake its sidecar data. A main-only commit has
-no sidecars to flush. Before destructive reclamation with `fsync: true`, the
-backend flushes `main.jsonl` once so the authorizing marker cannot disappear
-while its replacement or removal survives. If that flush fails, the committed
-state remains published and reclamation is deferred. A non-empty temporary
-replacement is also flushed before rename.
+appends all affected sidecar records, flushes each affected sidecar, flushes the
+storage directory (`flushDir`) when the commit created a sidecar or appends to
+one a reclamation renamed or removed since, and only then appends the main
+marker: a sidecar's content and its name both reach the disk before the marker
+that confirms it. A lost reclamation rename alone is harmless (the old file
+still holds every confirmed record); appends after it are not, which is why the
+next commit to that sidecar flushes the directory first. A writable open with
+`fsync: true` flushes the parent of each directory it made, creates `main.jsonl`
+if missing, and flushes the directory once, after recovery: every name it lists,
+`main.jsonl` among them, is then on disk before any marker it writes, and before
+a reclamation destroys records on the strength of those markers. An open that
+stopped between creating a directory and flushing its parent leaves that name to
+the system's own write-back: the next open made nothing to flush. Ordinary
+publication does not explicitly flush `main.jsonl`; an acknowledged tail commit
+may therefore still disappear, but a marker that survives should not overtake
+its sidecar data. A main-only commit has no sidecars to flush. Before
+destructive reclamation with `fsync: true`, the backend flushes `main.jsonl`
+once so the authorizing marker cannot disappear while its replacement or removal
+survives. If that flush fails, the committed state remains published and
+reclamation is deferred. A non-empty temporary replacement is also flushed
+before rename.
 
 Recovery:
 

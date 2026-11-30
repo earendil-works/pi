@@ -10,9 +10,9 @@ import {
 	type EntryRecord,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-durable";
-import { CHAT_PARTICIPANT, Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
+import { Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
 import chatTui, { ChatSurface } from "../../plugins/chat/tui.ts";
-import { SESSIONS_OWNER, type Session, Sessions } from "../../plugins/sessions/contract.ts";
+import { type Session, Sessions } from "../../plugins/sessions/contract.ts";
 import sessionsTui from "../../plugins/sessions/tui.ts";
 import { SessionTree, type TreeNode } from "../../plugins/tree/contract.ts";
 import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
@@ -109,7 +109,7 @@ test("/tree switches branches with the chosen message in the editor; double Esca
 						fork: () => SESSION,
 					};
 				},
-				SESSIONS_OWNER,
+				["owner"],
 			],
 		],
 		worker: [
@@ -132,7 +132,7 @@ test("/tree switches branches with the chosen message in the editor; double Esca
 					shell: () => ({ shellId: "x" }),
 					abortShell: () => ({ aborted: false }),
 				}),
-				CHAT_PARTICIPANT,
+				["participant"],
 			],
 			[
 				SessionTree,
@@ -245,7 +245,7 @@ test("Alt+Enter: idle, the message goes to a new branch and is sent there; busy 
 						fork: () => SESSION,
 					};
 				},
-				SESSIONS_OWNER,
+				["owner"],
 			],
 		],
 		worker: [
@@ -280,7 +280,7 @@ test("Alt+Enter: idle, the message goes to a new branch and is sent there; busy 
 						abortShell: () => ({ aborted: false }),
 					};
 				},
-				CHAT_PARTICIPANT,
+				["participant"],
 			],
 			[
 				SessionTree,

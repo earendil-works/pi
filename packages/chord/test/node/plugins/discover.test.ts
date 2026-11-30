@@ -2,15 +2,37 @@
 // directories reported (no or an invalid package.json, an invalid name, two files of one kind), contracts-only plugins,
 // symlinks, required roots, checkouts of several plugins, packages' chord.plugins manifests, single-file plugins.
 
+import { readFileSync, type Stats } from "node:fs";
+import type * as FsPromises from "node:fs/promises";
 import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
+import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
+import { type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
 import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
+/** The calls that find no descriptor (EMFILE), as `"<call> <path>"`. */
+const unavailable = vi.hoisted(() => new Set<string>());
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const actual = await importOriginal<typeof FsPromises>();
+	const failing =
+		<A extends unknown[], T>(call: string, original: (path: string, ...rest: A) => Promise<T>) =>
+		(path: string, ...rest: A): Promise<T> =>
+			unavailable.has(`${call} ${path}`)
+				? Promise.reject(Object.assign(new Error(`EMFILE: ${path}`), { code: "EMFILE" }))
+				: original(path, ...rest);
+	return {
+		...actual,
+		readFile: failing("readFile", actual.readFile as (path: string) => Promise<Buffer>),
+		stat: failing("stat", actual.stat as (path: string) => Promise<Stats>),
+	};
+});
+
 describe("discovery", () => {
-	it("names a plugin by its package.json, lists its facet files by kind, its dependencies and externals", async () => {
+	it("names a plugin by its package.json, lists its facet files by kind, its dependencies, externals and the hash of the package.json bytes it parsed", async () => {
 		const root = await tempRoot(["contracts", "notes"]);
 		const dir = await writePlugin(
 			root,
@@ -26,8 +48,17 @@ describe("discovery", () => {
 		expect(problems).toEqual([]);
 		const real = await realpath(root);
 		const of = { root: real, required: false, layout: "directory" } as const;
+		const manifest = (dir: string) => contentHash(readFileSync(join(dir, "package.json")));
 		expect(plugins).toEqual([
-			{ name: "@test/contracts", dir: join(real, "contracts"), ...of, facets: {}, dependencies: [], external: [] },
+			{
+				name: "@test/contracts",
+				dir: join(real, "contracts"),
+				...of,
+				facets: {},
+				dependencies: [],
+				external: [],
+				manifest: manifest(join(real, "contracts")),
+			},
 			{
 				name: "@test/deps",
 				dir: await realpath(dir),
@@ -35,6 +66,7 @@ describe("discovery", () => {
 				facets: { worker: join(real, "deps-dir", "worker.ts") },
 				dependencies: ["marked"],
 				external: ["better-sqlite3"],
+				manifest: manifest(dir),
 			},
 			{
 				name: "@test/notes",
@@ -43,6 +75,7 @@ describe("discovery", () => {
 				facets: { server: join(real, "notes", "server.ts"), worker: join(real, "notes", "worker.ts") },
 				dependencies: [],
 				external: [],
+				manifest: manifest(join(real, "notes")),
 			},
 		]);
 	});
@@ -123,6 +156,32 @@ describe("discovery: roots and checkouts (slice 12)", () => {
 			["@test/notes", join(real, "repo", "notes"), real],
 			["@test/search", join(real, "repo", "search"), real],
 		]);
+	});
+});
+
+describe("discovery: overlapping roots (ERNDL-1292, D113)", () => {
+	it("keeps the earlier root's plugin when another lies inside or around its directory, single-file plugins too", async () => {
+		const a = await realpath(await tempRoot());
+		const outer = await writePlugin(a, "outer", "a-outer", { "server.ts": "" });
+		const nested = join(outer, "user-plugins");
+		const inner = await writePlugin(nested, "polls", "z-polls", { "kind.ts": "" });
+		await writeFiles(nested, { "hello.server.ts": "" });
+		const outerFirst = await discoverPlugins([a, nested], { kinds: KINDS }, context);
+		expect(outerFirst.plugins.map(({ name }) => name)).toEqual(["a-outer"]);
+		const overlaps = (name: string, other: string, at: string) =>
+			`plugin "${name}" overlaps plugin "${other}" (${at}): plugins never lie inside one another`;
+		expect(outerFirst.problems.map(({ path, error }) => [path, error])).toEqual([
+			[inner, overlaps("z-polls", "a-outer", outer)],
+			[join(nested, "hello.server.ts"), overlaps("hello", "a-outer", outer)],
+		]);
+		const innerFirst = await discoverPlugins([nested, a], { kinds: KINDS }, context);
+		expect(innerFirst.plugins.map(({ name }) => name)).toEqual(["hello", "z-polls"]);
+		expect(innerFirst.problems.map(({ error }) => error)).toEqual([overlaps("a-outer", "z-polls", inner)]);
+		// Single-file plugins of one root share it, and a directory plugin beside them is no overlap.
+		const b = await realpath(await tempRoot());
+		await writeFiles(b, { "one.server.ts": "", "two.server.ts": "" });
+		await writePlugin(b, "three", "three", { "server.ts": "" });
+		expect((await discoverPlugins([b], { kinds: KINDS }, context)).problems).toEqual([]);
 	});
 });
 
@@ -268,5 +327,52 @@ describe("discovery: single-file plugins (slice 12 §4)", () => {
 			{ path: join(real, "twice.server.js"), error: "two server facets: twice.server.js, twice.server.ts" },
 			{ path: join(real, "notes.server.ts"), error: `plugin "notes" is in ${await realpath(dir)} already` },
 		]);
+	});
+});
+
+describe("a call that finds no descriptor (D207)", () => {
+	it("rejects with Node's error: no missing entry, no invalid manifest", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "p", "@test/p", { "server.ts": "" });
+		for (const call of [`readFile ${join(dir, "package.json")}`, `stat ${dir}`]) {
+			unavailable.add(call);
+			try {
+				await expect(discoverPlugins([root], { kinds: KINDS }, context)).rejects.toMatchObject({ code: "EMFILE" });
+			} finally {
+				unavailable.delete(call);
+			}
+		}
+		expect((await discoverPlugins([root], { kinds: KINDS }, context)).plugins.map(({ name }) => name)).toEqual([
+			"@test/p",
+		]);
+	});
+});
+
+describe("samePlugin", () => {
+	it("tells a plugin that builds otherwise: another root or requiredness, directory, layout or facet files", () => {
+		const plugin: Plugin = {
+			name: "@test/p",
+			dir: "/a/p",
+			root: "/a",
+			required: false,
+			layout: "directory",
+			facets: { server: "/a/p/server.ts", web: "/a/p/web.ts" },
+			dependencies: [],
+			external: [],
+		};
+		expect(samePlugin(plugin, { ...plugin, facets: { web: "/a/p/web.ts", server: "/a/p/server.ts" } })).toBe(true);
+		expect(samePlugin(plugin, { ...plugin, manifest: "other" })).toBe(true);
+		const others: readonly Partial<Plugin>[] = [
+			{ root: "/b" },
+			{ required: true },
+			{ dir: "/b/p" },
+			{ layout: "file" as const },
+			{ facets: { server: "/a/p/server.ts" } },
+			{ facets: { server: "/a/p/server.ts", web: "/a/p/web.tsx" } },
+			{ facets: { server: "/a/p/server.ts", worker: "/a/p/web.ts" } },
+		];
+		for (const other of others) {
+			expect(samePlugin(plugin, { ...plugin, ...other })).toBe(false);
+		}
 	});
 });

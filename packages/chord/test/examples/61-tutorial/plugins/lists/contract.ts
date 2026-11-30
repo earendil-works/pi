@@ -4,7 +4,6 @@
 import {
 	arr,
 	bool,
-	grantable,
 	int,
 	List,
 	MessageSchema,
@@ -36,6 +35,7 @@ export const Todos = remote("todo.todos", {
 	params: { list: str() },
 	hostAddress: ({ list }) => List({ id: list }),
 	state: { items: arr(Item), notice: Notice },
-	// `clear` is grantable: the list's admission grants it to the owner only.
-	methods: { add: method(str()), tick: method(obj({ id: int(), done: bool() })), clear: grantable(method()) },
+	methods: { add: method(str()), tick: method(obj({ id: int(), done: bool() })), clear: method() },
+	// `manage` gives `clear`: the list's admission grants it to the owner only.
+	ticks: { manage: { gives: ["clear"] } },
 });

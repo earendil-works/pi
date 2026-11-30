@@ -14,6 +14,7 @@ import {
 	type DocumentReader,
 	type Conversation as DurableConversation,
 	Harness as DurableHarness,
+	type HarnessInspection,
 	type HarnessOptions,
 	type HarnessSettings,
 	ROOT_CONVERSATION_ID,
@@ -344,6 +345,20 @@ const seconds = (ms: number): string => `${Math.round(ms / 100) / 10} s`;
 export const WorkerProcess = defineRegistry<WorkerParts, WorkerParts | undefined>("p2.worker-process", { version: 1 });
 
 /**
+ * How much work keeps the session where it is (the relocation fence and the main agent's deferred move): its tasks, and
+ * the submissions they will place. A queued input of a conversation with no task places nothing by itself: a Stop or a
+ * failed run kept it for that conversation's next input (another agent's message to a stopped or archived subagent),
+ * so it waits there and moves with the session.
+ */
+export function pendingWork(inspection: HarnessInspection): number {
+	const working = new Set(inspection.tasks.map((task) => task.record.conversationId));
+	const placing = inspection.submissions.filter(
+		(submission) => submission.status !== "queued" || working.has(submission.conversationId),
+	);
+	return inspection.tasks.length + placing.length;
+}
+
+/**
  * Refusals of a move to `to` (from the session's current location), checked under the fence before anything moves. A
  * message refuses. Conversations with their own location never refuse: they stay where they are.
  */
@@ -474,7 +489,7 @@ export function workerCore(
 									.map((task) => task.record.conversationId),
 							),
 						].sort((a, b) => a - b);
-						const tasks = inspection.tasks.length + inspection.submissions.length;
+						const tasks = pendingWork(inspection);
 						let refusal: string | undefined;
 						// Under the fence: nothing can change what the checks read (no task runs, nothing is admitted).
 						if (frozen && tasks === 0 && input !== null)

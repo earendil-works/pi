@@ -28,6 +28,7 @@ import {
 	expectCollected,
 	metered,
 	NOTES_EDITOR,
+	NOTES_EDITS,
 	PlacedNotes,
 	RawPeer,
 	relayed,
@@ -78,7 +79,7 @@ describe("the schema", () => {
 		const { tab } = await relayed({ telemetry: { tab: telemetry, server: telemetry, worker: telemetry } });
 		await traced(telemetry, async (context) => {
 			const notes = await tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			await notes.add({ text: "a" }, context);
 		});
 		const recorded = new Set(telemetry.getMetrics().map(({ name }) => name));
@@ -107,7 +108,7 @@ describe("nothing recorded", () => {
 			send(bytes);
 		};
 		const notes = await tab.get(PlacedNotes, { session: "S1" }, BACKGROUND_CONTEXT);
-		assertGranted(notes, NOTES_EDITOR);
+		assertGranted(notes, NOTES_EDITS);
 		expect(await notes.add({ text: "a" }, BACKGROUND_CONTEXT)).toBe(1);
 		expect(sent.length).toBeGreaterThan(0);
 	});
@@ -194,7 +195,7 @@ describe("across hosts", () => {
 		await telemetry.startSpan({ name: "test" }, async (span) => {
 			const context = withTelemetry(span, BACKGROUND_CONTEXT);
 			const notes = await tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			await notes.add({ text: "a" }, context);
 		});
 		await transported();
@@ -232,7 +233,7 @@ describe("across hosts", () => {
 		await telemetry.startSpan({ name: "test" }, async (span) => {
 			const context = withTelemetry(span, BACKGROUND_CONTEXT);
 			const notes = await tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			await notes.add({ text: "a" }, context);
 		});
 		await transported();
@@ -308,7 +309,7 @@ describe("across hosts", () => {
 				(telemetry?.getMetrics().filter(({ name }) => name === "chord.link.encodes").length ?? 0);
 			const call = async (caller: Context) => {
 				const notes = await tab.get(PlacedNotes, { session: "S1" }, caller);
-				assertGranted(notes, NOTES_EDITOR);
+				assertGranted(notes, NOTES_EDITS);
 				await notes.add({ text: "warm" }, caller);
 				await transported();
 				const spans = telemetry?.getSpans().length ?? 0;
@@ -348,7 +349,7 @@ describe("across hosts", () => {
 		await tabTelemetry.startSpan({ name: "test" }, async (span) => {
 			const context = withTelemetry(span, BACKGROUND_CONTEXT);
 			const notes = await tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			await notes.add({ text: "a" }, context);
 		});
 		await transported();

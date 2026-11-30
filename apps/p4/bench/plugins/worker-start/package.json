@@ -1,0 +1,5 @@
+{
+	"name": "p4-bench-worker-start",
+	"private": true,
+	"type": "module"
+}

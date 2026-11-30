@@ -15,7 +15,8 @@ import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { TableHandle } from "../../src/store/table-handle.ts";
 import { MIGRATION_CHUNK, prepareTables } from "../../src/store/table-migration.ts";
-import { memoryStore, rejection, tableOwner } from "../support.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import { compileCountingStore, memoryStore, rejection, tableOwner } from "../support.ts";
 
 const TABLE = "app.store:edits";
 const OPEN = { admit: () => true, adopt: () => {} };
@@ -45,9 +46,9 @@ async function prepared(definition: TableDefinition): Promise<TableHandle> {
 	return new TableHandle(definition, TABLE, store, tableOwner());
 }
 
-/** A store whose edits table is at version 1 with `count` rows e000.. (file `d<i % 3>/f<i>`, at `i`). */
-async function filled(count: number): Promise<void> {
-	store = await memoryStore({ outbox: true });
+/** A store (`on`, or a new one) whose edits table is at version 1 with `count` rows e000.. (file `d<i % 3>/f<i>`, at `i`). */
+async function filled(count: number, on?: ChordStore): Promise<void> {
+	store = on ?? (await memoryStore({ outbox: true }));
 	const edits = await prepared(EditsV1);
 	const staged: StagedWrite[] = [];
 	const changes = new TableChanges(edits, staged);
@@ -119,6 +120,23 @@ describe("eager migrations", () => {
 		expect(rows).toHaveLength(250);
 		expect(rows[4]).toEqual({ id: "e004", path: "d1/f4", at: 4 });
 	});
+
+	// D83: a bound `LIMIT ?` made SQLite compile the chunk's read at every chunk.
+	it.skipIf(!COUNTS_COMPILES)(
+		"compiles as many statements for five chunks as for two: a chunk's read is prepared once (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const compilesFor = async (count: number): Promise<number> => {
+				const counting = await compileCountingStore({ outbox: true });
+				await filled(count, counting.store);
+				const before = counting.compiles();
+				await prepared(EditsV2);
+				return counting.compiles() - before;
+			};
+			const two = await compilesFor(MIGRATION_CHUNK + 50);
+			await store.close(context);
+			expect(await compilesFor(MIGRATION_CHUNK * 4 + 50)).toBe(two);
+		},
+	);
 
 	it("the data step reads the columns as they stand at its version and fills the one it adds", async () => {
 		await filled(3);

@@ -31,7 +31,9 @@ describe("the terminal surface", () => {
 			expect(base).toContain("require(");
 			expect(base).not.toMatch(/^\s*(?:import|export)\b/m);
 			const scripts = await app.host.get(TuiScripts, {}, context);
-			const [entry] = scripts.set.value.plugins;
+			const shown = scripts.scripts.value;
+			if (shown.kind !== "built") throw new Error("the terminal surface shows no set yet");
+			const [entry] = shown.set.plugins;
 			expect(entry!.url).toBe(`/_chord/tui/plugin/@test~lines.${entry!.digest}.js`);
 			const script = (await send(port, "GET", entry!.url, { headers })).body.toString();
 			expect(script.startsWith(`chordFacet("@test/lines","${entry!.digest}",`)).toBe(true);

@@ -1,12 +1,16 @@
 // Tests of the plugins component (slice 7c §4, §5, §7): per plugin at startup and reload (a failing build, evaluation,
 // setup; unchanged plugins untouched; added and removed plugins; the closure rule through builds), `rollout` (order,
-// stopping at a rejecting step, marks), installs through the component, the app's API and required roots (slice 12), GC
-// over 200 reloads, and end to end a server and a worker loading plugin directories, an edit rolled out, a broken edit
-// kept old on both hosts.
+// stopping at a rejecting step, marks), `apply` (one at a time, a queued caller leaving), installs through the
+// component, the app's API and required roots (slice 12), what keeps builds current (copied contracts, removed plugins,
+// changes and discoveries during builds, builds that overlap, replaced directories; ERNDL-1292), GC over 200 reloads,
+// and end to end a server and a worker loading plugin directories, an edit rolled out, a broken edit kept old on both
+// hosts.
 
-import { getEventListeners } from "node:events";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { EventEmitter, getEventListeners } from "node:events";
+import type * as Fs from "node:fs";
+import { mkdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import type * as FsPromises from "node:fs/promises";
+import { realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
@@ -17,11 +21,15 @@ import { memoryLinkPair } from "../../../src/link/index.ts";
 import type * as Build from "../../../src/node/plugins/build.ts";
 import {
 	createPlugins,
+	type KindDefinition,
 	type PluginError,
+	type PluginRoot,
 	type Plugins,
+	type PluginsError,
 	type RolloutHost,
 	type RolloutStep,
 } from "../../../src/node/plugins/index.ts";
+import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { constant } from "../../../src/state/index.ts";
 import {
 	changesOf,
@@ -43,6 +51,119 @@ import {
 	writePackage,
 	writePlugin,
 } from "./support.ts";
+
+/**
+ * The next read of a file held after its bytes arrived until `resume` resolves (`reached` says it got there): a save
+ * or a discovery made during a build, between its read of a file and its end (`holdRead`); `counts` counts the reads
+ * of each path, `opens` the opens (the watcher's content reads).
+ */
+const reads = vi.hoisted(() => ({
+	path: "",
+	reached: Promise.withResolvers<void>(),
+	resume: Promise.withResolvers<void>(),
+	counts: new Map<string, number>(),
+	opens: new Map<string, number>(),
+}));
+
+/**
+ * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes); an lstat, stat or
+ * open of a path in `gates` waits until the test releases it (`statGate`); `touched` lists the paths every stat, lstat,
+ * realpath, readdir, open and readFile named; a call in `unavailable` (`"<call> <path>"`, `"readFile /x/package.json"`)
+ * finds no descriptor (EMFILE).
+ */
+const io = vi.hoisted(() => ({
+	deaf: false,
+	gates: new Map<string, { readonly entered: () => void; readonly wait: Promise<void> }>(),
+	touched: [] as string[],
+	unavailable: new Set<string>(),
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof Fs>();
+	return {
+		...actual,
+		watch: (...args: Parameters<typeof Fs.watch>) =>
+			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
+	};
+});
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const original = await importOriginal<typeof FsPromises>();
+	const looked = async (path: string, call: string) => {
+		io.touched.push(path);
+		if (io.unavailable.has(`${call} ${path}`)) throw Object.assign(new Error(`EMFILE: ${path}`), { code: "EMFILE" });
+		const gate = io.gates.get(path);
+		if (gate === undefined) return;
+		gate.entered();
+		await gate.wait;
+	};
+	return {
+		...original,
+		stat: async (path: string, ...rest: [Parameters<typeof original.stat>[1]?]) => {
+			await looked(path, "stat");
+			return original.stat(path, ...rest);
+		},
+		lstat: async (path: string, ...rest: [Parameters<typeof original.lstat>[1]?]) => {
+			await looked(path, "lstat");
+			return original.lstat(path, ...rest);
+		},
+		open: async (...args: Parameters<typeof FsPromises.open>) => {
+			reads.opens.set(String(args[0]), (reads.opens.get(String(args[0])) ?? 0) + 1);
+			await looked(String(args[0]), "open");
+			return original.open(...args);
+		},
+		readdir: async (...args: Parameters<typeof FsPromises.readdir>) => {
+			await looked(String(args[0]), "readdir");
+			return original.readdir(...args);
+		},
+		realpath: async (...args: Parameters<typeof FsPromises.realpath>) => {
+			await looked(String(args[0]), "realpath");
+			return original.realpath(...args);
+		},
+		readFile: async (...args: Parameters<typeof FsPromises.readFile>) => {
+			await looked(String(args[0]), "readFile");
+			const bytes = await original.readFile(...args);
+			reads.counts.set(String(args[0]), (reads.counts.get(String(args[0])) ?? 0) + 1);
+			if (args[0] === reads.path) {
+				reads.path = "";
+				reads.reached.resolve();
+				await reads.resume.promise;
+			}
+			return bytes;
+		},
+	};
+});
+
+/** Holds the stats of `path` (a sweep's look) until `release`; `entered` resolves once one is held. */
+function statGate(path: string): { readonly entered: Promise<void>; release(): void } {
+	const entered = Promise.withResolvers<void>();
+	const released = Promise.withResolvers<void>();
+	io.gates.set(path, { entered: entered.resolve, wait: released.promise });
+	return {
+		entered: entered.promise,
+		release: () => {
+			io.gates.delete(path);
+			released.resolve();
+		},
+	};
+}
+
+/** Runs `test` with `fs.watch` delivering nothing. */
+async function deaf(test: () => Promise<void>): Promise<void> {
+	io.deaf = true;
+	try {
+		await test();
+	} finally {
+		io.deaf = false;
+	}
+}
+
+/** Holds the next read of `path` (a real path) until `reads.resume` resolves. */
+function holdRead(path: string): void {
+	reads.path = path;
+	reads.reached = Promise.withResolvers();
+	reads.resume = Promise.withResolvers();
+}
 
 /** How many facets were built in this file, by anyone; `fail` makes the next build reject (esbuild's service lost). */
 const builds = vi.hoisted(() => ({ count: 0, fail: false }));
@@ -402,6 +523,1149 @@ describe("rollout", () => {
 	});
 });
 
+describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
+	/** A step that waits for `held` once it began (`began` resolves), then reloads no host. */
+	const heldStep = (began: () => void, held: Promise<void>): RolloutStep => ({
+		name: "held",
+		kinds: ["worker"],
+		reload: async () => {
+			began();
+			await held;
+			return { hosts: [] };
+		},
+	});
+
+	it("builds and rolls out one apply at a time: a call starts its build once the previous apply ended", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins } = await component(root);
+		const began = Promise.withResolvers<void>();
+		const held = Promise.withResolvers<void>();
+		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
+		await began.promise;
+		const build = vi.spyOn(plugins, "build");
+		const second = plugins.apply([], context);
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(build).not.toHaveBeenCalled();
+		held.resolve();
+		expect((await first).stopped).toBeUndefined();
+		expect((await second).stopped).toBeUndefined();
+		expect(build).toHaveBeenCalledTimes(1);
+		plugins.close();
+	});
+
+	it("lets a queued caller stop waiting (Astra): its apply builds nothing, the next one waits for the first", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins } = await component(root);
+		const began = Promise.withResolvers<void>();
+		const held = Promise.withResolvers<void>();
+		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
+		await began.promise;
+		const build = vi.spyOn(plugins, "build");
+		const controller = new AbortController();
+		const second = plugins.apply([], withAbortSignal(controller.signal, context));
+		controller.abort(new Error("the caller left"));
+		expect(await rejection(second)).toMatchObject({ message: "the caller left" });
+		const third = plugins.apply([], context);
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(build).not.toHaveBeenCalled();
+		held.resolve();
+		await first;
+		expect((await third).stopped).toBeUndefined();
+		expect(build).toHaveBeenCalledTimes(1);
+		plugins.close();
+	});
+});
+
+describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 to 4)", () => {
+	/** A step of `worker` facets with no running hosts. */
+	const noHosts: RolloutStep = { name: "workers", kinds: ["worker"], reload: async () => ({ hosts: [] }) };
+
+	/** Whether plugin `name`'s current worker script shows `label`. */
+	const shows = (plugins: Plugins, name: string, label: string) => {
+		const built = plugins.current("worker")!.find(({ plugin }) => plugin.name === name)!.built;
+		return built.kind === "script" && built.source.includes(JSON.stringify(label));
+	};
+
+	it("builds a plugin file saved just before the apply, with no event-loop turn between (Astra, round 2, must 1)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins } = await component(root);
+		await plugins.scripts("worker", context);
+		await plugins.apply([noHosts], context);
+		writeFileSync(join(root, "a", "worker.ts"), itemSource("a", "a2"));
+		const rolled = await plugins.apply([noHosts], context);
+		expect(rolled.stopped).toBeUndefined();
+		expect(shows(plugins, "@test/a", "a2")).toBe(true);
+		plugins.close();
+	});
+
+	it("answers a base file saved just before the apply, with no event-loop turn between", async () => {
+		const root = await tempRoot();
+		const base = await realpath(await tempRoot());
+		const file = join(base, "api.ts");
+		await writeFile(file, "export const v = 1;");
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{ roots: [root], base: [base], kinds: kindsOf(HOST_PACKAGES), onError: () => {} },
+			context,
+		);
+		await settleFileEvents();
+		expect((await plugins.apply([noHosts], context)).restartNeeded).toEqual([]);
+		writeFileSync(file, "export const v = 2;");
+		expect((await plugins.apply([noHosts], context)).restartNeeded).toEqual([file]);
+		plugins.close();
+	});
+
+	it("answers once its rollout ran, also when its caller aborted during the last step (round 2, should 1)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins } = await component(root);
+		const controller = new AbortController();
+		const leaving: RolloutStep = {
+			name: "workers",
+			kinds: ["worker"],
+			reload: async () => {
+				controller.abort(new Error("the caller left"));
+				return { hosts: [] };
+			},
+		};
+		const rolled = await plugins.apply([leaving], withAbortSignal(controller.signal, context));
+		expect(rolled).toMatchObject({ stopped: undefined, restartNeeded: [] });
+		plugins.close();
+	});
+
+	/** A step of `web` facets with no running hosts. */
+	const noPages: RolloutStep = { name: "web", kinds: ["web"], reload: async () => ({ hosts: [] }) };
+
+	/** The current web script of the one plugin. */
+	const webOf = async (plugins: Plugins) => {
+		const built = (await plugins.scripts("web", context))[0]!.built;
+		return built.kind === "script" ? built.source : built.errors.join("; ");
+	};
+
+	it("ships no edit of a plugin an installed root links to (D26, D210; Astra, round 3, must 3)", async () => {
+		await deaf(async () => {
+			const dir = await tempRoot();
+			const root = join(dir, "shipped", "plugins");
+			mkdirSync(root, { recursive: true });
+			const outside = await writePlugin(dir, "dev", "@test/p", { "web.ts": 'export default "old_123";' });
+			symlinkSync(outside, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{
+					roots: [{ path: root, installed: true }],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					onError: () => {},
+				},
+				context,
+			);
+			try {
+				expect(await webOf(plugins)).toContain("old_123");
+				writeFileSync(join(outside, "web.ts"), 'export default "new_456";');
+				await plugins.apply([noPages], context);
+				expect(await webOf(plugins)).toContain("old_123");
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("rebuilds a facet whose shared input another facet already read anew (Astra, round 3, must 2)", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			const dir = await writePlugin(root, "a", "@test/a", {
+				"web.ts": 'export { v as default } from "./common.ts";',
+				"worker.ts": 'export { v as default } from "./common.ts";',
+				"common.ts": 'export const v = "old_123";',
+			});
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: {
+						web: { platform: "browser", hostPackages: [] },
+						worker: { platform: "node", hostPackages: [] },
+					},
+					onError: () => {},
+				},
+				context,
+			);
+			try {
+				expect(await webOf(plugins)).toContain("old_123");
+				writeFileSync(join(dir, "common.ts"), 'export const v = "new_456";');
+				const worker = (await plugins.scripts("worker", context))[0]!.built;
+				expect(worker.kind === "script" && worker.source).toContain("new_456");
+				await plugins.apply([{ ...noPages, kinds: ["web", "worker"] }], context);
+				expect(await webOf(plugins)).toContain("new_456");
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("rediscovers a root's plugin link renamed over by another of the same name (Astra, round 3, must 4)", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			const outside = await tempRoot();
+			const one = await writePlugin(outside, "one", "@test/a", { "web.ts": 'export default "old_123";' });
+			const two = await writePlugin(outside, "two", "@test/a", { "web.ts": 'export default "new_456";' });
+			symlinkSync(one, join(root, "plugin"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await webOf(plugins)).toContain("old_123");
+				symlinkSync(two, join(outside, "link"), "dir");
+				renameSync(join(outside, "link"), join(root, "plugin"));
+				await plugins.apply([noPages], context);
+				expect(await webOf(plugins)).toContain("new_456");
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("runs no rollout step once closed while its build ran (Astra, round 3, must 5)", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "a", "@test/a", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		await plugins.scripts("web", context);
+		await writeFile(join(dir, "web.ts"), "export default 2;");
+		let ran = 0;
+		const counting: RolloutStep = {
+			...noPages,
+			reload: async () => {
+				ran++;
+				return { hosts: [] };
+			},
+		};
+		holdRead(join(dir, "web.ts"));
+		try {
+			const applied = plugins.apply([counting], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(ran).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+
+	it("runs no rollout step once closed while its sweep looked (Astra, round 3, must 5)", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", "@test/a", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		await plugins.scripts("web", context);
+		const gate = statGate(root);
+		let ran = 0;
+		const counting: RolloutStep = {
+			...noPages,
+			reload: async () => {
+				ran++;
+				return { hosts: [] };
+			},
+		};
+		try {
+			const applied = plugins.apply([counting], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await gate.entered;
+			plugins.close();
+			expect(await Promise.race([applied, new Promise((resolve) => setTimeout(() => resolve("held"), 150))])).toBe(
+				"settled",
+			);
+			gate.release();
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(ran).toBe(0);
+		} finally {
+			gate.release();
+			plugins.close();
+		}
+	});
+
+	it("rebuilds at the next apply a file saved during a slow first build, after the build read it (Opus, Astra 3, round 4)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", {
+				"web.ts": 'export { v as default } from "./data.ts";',
+				"data.ts": 'export const v = "old_123";',
+			});
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			holdRead(join(dir, "data.ts"));
+			try {
+				const first = webOf(plugins);
+				await reads.reached.promise;
+				writeFileSync(join(dir, "data.ts"), 'export const v = "new_456";');
+				reads.resume.resolve();
+				expect(await first).toContain("old_123");
+				await plugins.apply([noPages], context);
+				expect(await webOf(plugins)).toContain("new_456");
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a plugin renamed in its package.json after another plugin came (Astra 2, round 4)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name).sort();
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				await writePlugin(root, "q", "@test/q", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p", "@test/q"]);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/q", "@test/renamed"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("takes a package.json saved while discovery read it for a change: the hash is of the bytes parsed (Astra 2, round 4)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			holdRead(join(dir, "package.json"));
+			try {
+				const first = plugins.scripts("web", context);
+				await reads.reached.promise;
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
+				reads.resume.resolve();
+				expect((await first)[0]!.plugin.name).toBe("@test/p");
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context))[0]!.plugin.name).toBe("@test/renamed");
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("starts no build once closed while its discovery ran (round 4)", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", "@test/a", { "web.ts": "export default 1;" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		await plugins.scripts("web", context);
+		const added = await writePlugin(root, "b", "@test/b", { "web.ts": "export default 2;" });
+		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
+		holdRead(join(added, "package.json"));
+		try {
+			const applied = plugins.apply([noPages], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(reads.counts.get(join(added, "web.ts")) ?? 0).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+
+	it("registers nothing from a build that ends after the close (Astra 6, round 4)", async () => {
+		const root = await realpath(await tempRoot());
+		const dir = await writePlugin(root, "p", "@test/p", {
+			"web.ts": 'export { v as default } from "./data.ts";',
+			"data.ts": "export const v = 1;",
+		});
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		// The component's marks are its watcher's.
+		const watcher = plugins.state as unknown as PluginWatcher;
+		holdRead(join(dir, "data.ts"));
+		try {
+			const applied = plugins.apply([noPages], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			expect(watcher.tracked).toBe(0);
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(watcher.tracked).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+
+	it("ships the plugin a package's chord.plugins selects after it changed to another existing folder (Astra 3, round 5)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(root, "pack");
+			await writePlugin(pack, "one", "@test/one", { "web.ts": "export default 1;" });
+			await writePlugin(pack, "two", "@test/two", { "web.ts": "export default 2;" });
+			const listing = (folder: string) => JSON.stringify({ name: "@test/pack", chord: { plugins: [folder] } });
+			writeFileSync(join(pack, "package.json"), listing("one"));
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/one"]);
+				writeFileSync(join(pack, "package.json"), listing("two"));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/two"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("discovers a plugin whose invalid package.json was repaired in place (Astra 3, round 5)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			writeFileSync(join(dir, "package.json"), "{");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await plugins.scripts("web", context)).toEqual([]);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/p", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context)).map(({ plugin }) => plugin.name)).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships the plugin a package linked into a root selects after its chord.plugins changed (Astra 4, round 6)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(await realpath(await tempRoot()), "package");
+			await writePlugin(pack, "one", "@test/one", { "web.ts": "export default 1;" });
+			await writePlugin(pack, "two", "@test/two", { "web.ts": "export default 2;" });
+			const listing = (folder: string) => JSON.stringify({ name: "@test/pack", chord: { plugins: [folder] } });
+			writeFileSync(join(pack, "package.json"), listing("one"));
+			symlinkSync(pack, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/one"]);
+				writeFileSync(join(pack, "package.json"), listing("two"));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/two"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("discovers a plugin linked into a root whose invalid package.json was repaired (Astra 4, round 6)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", {
+				"web.ts": "export default 1;",
+			});
+			symlinkSync(dir, join(root, "p"), "dir");
+			writeFileSync(join(dir, "package.json"), "{");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect(await plugins.scripts("web", context)).toEqual([]);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@test/p", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context)).map(({ plugin }) => plugin.name)).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a linked plugin again once its missing package.json is back (Astra 3, round 7)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", {
+				"web.ts": "export default 1;",
+			});
+			const manifest = join(dir, "package.json");
+			symlinkSync(dir, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(manifest);
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				writeFileSync(manifest, JSON.stringify({ name: "@test/p", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a linked plugin whose directory went and came back with its package.json (D185)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const outside = await realpath(await tempRoot());
+			const dir = await writePlugin(outside, "p", "@test/p", { "web.ts": "export default 1;" });
+			symlinkSync(dir, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(dir, { recursive: true });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				// The link leads nowhere meanwhile; its directory comes back whole.
+				await plugins.apply([noPages], context);
+				await writePlugin(outside, "p", "@test/p", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("keeps the package.json of a plugin two roots link to as the earlier root's, an installed later root's duplicate aside (Astra 4, round 7)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const root = join(dir, "myplugins");
+			const installed = join(dir, "shipped", "plugins");
+			const plugin = await writePlugin(dir, "p", "@test/p", { "web.ts": "export default 1;" });
+			for (const each of [root, installed]) {
+				mkdirSync(each, { recursive: true });
+				symlinkSync(plugin, join(each, "p"), "dir");
+			}
+			const plugins = createPlugins(
+				{
+					roots: [root, { path: installed, installed: true }],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					onError: () => {},
+				},
+				context,
+			);
+			const shipped = async () =>
+				(await plugins.scripts("web", context)).map(({ plugin }) => [plugin.name, plugin.root]);
+			try {
+				expect(await shipped()).toEqual([["@test/p", root]]);
+				writeFileSync(join(plugin, "package.json"), JSON.stringify({ name: "@test/renamed", type: "module" }));
+				await plugins.apply([noPages], context);
+				expect(await shipped()).toEqual([["@test/renamed", root]]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships the plugin a root's link names after the link was unlinked and made again to another package (Astra 2, round 8)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const outside = await realpath(await tempRoot());
+			symlinkSync(join(outside, "one"), join(root, "p"), "dir");
+			const valid = await writePlugin(outside, "valid", "@test/valid", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual([]);
+				unlinkSync(join(root, "p"));
+				symlinkSync(valid, join(root, "p"), "dir");
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/valid"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships again a plugin a linked package lists in chord.plugins once its folder is back (Astra 3, round 8)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(await realpath(await tempRoot()), "package");
+			await writePlugin(pack, "sub", "@test/p", { "web.ts": "export default 1;" });
+			writeFileSync(join(pack, "package.json"), JSON.stringify({ name: "@test/pack", chord: { plugins: ["sub"] } }));
+			symlinkSync(pack, join(root, "pack"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(join(pack, "sub"), { recursive: true });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				await writePlugin(pack, "sub", "@test/p", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships again the plugin of a linked checkout (no package.json at its top) once the checkout is back (Astra 3, round 8)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const checkout = join(await realpath(await tempRoot()), "checkout");
+			await writePlugin(checkout, "sub", "@test/p", { "web.ts": "export default 1;" });
+			symlinkSync(checkout, join(root, "checkout"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				rmSync(checkout, { recursive: true });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual([]);
+				await writePlugin(checkout, "sub", "@test/p", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("ships a plugin a linked package's chord.plugins glob gains, nothing else changed (D191)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const pack = join(await realpath(await tempRoot()), "package");
+			await writePlugin(join(pack, "plugins"), "one", "@test/one", { "web.ts": "export default 1;" });
+			writeFileSync(
+				join(pack, "package.json"),
+				JSON.stringify({ name: "@test/pack", chord: { plugins: ["plugins/*"] } }),
+			);
+			symlinkSync(pack, join(root, "pack"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+			try {
+				expect(await names()).toEqual(["@test/one"]);
+				await writePlugin(join(pack, "plugins"), "two", "@test/two", { "web.ts": "export default 2;" });
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/one", "@test/two"]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("asks for an install for a package.json edited with no event (D191)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				await plugins.scripts("web", context);
+				writeFileSync(
+					join(dir, "package.json"),
+					JSON.stringify({ name: "@test/p", type: "module", dependencies: { marked: "1.0.0" } }),
+				);
+				await plugins.apply([noPages], context);
+				expect(plugins.state.value).toMatchObject({ install: ["@test/p"] });
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("reads nothing of an installed root at an apply: it is listed once (D191, D26, D210)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const installed = join(dir, "shipped", "plugins");
+			const root = join(dir, "plugins");
+			await writePlugin(installed, "builtin", "@test/builtin", { "web.ts": "export default 1;" });
+			await writePlugin(root, "p", "@test/p", { "web.ts": "export default 2;" });
+			const plugins = createPlugins(
+				{
+					roots: [{ path: installed, installed: true }, root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					onError: () => {},
+				},
+				context,
+			);
+			try {
+				expect((await plugins.scripts("web", context)).map(({ plugin }) => plugin.name)).toEqual([
+					"@test/builtin",
+					"@test/p",
+				]);
+				io.touched.length = 0;
+				await plugins.apply([noPages], context);
+				expect(io.touched.filter((path) => path.startsWith(installed))).toEqual([]);
+				expect(io.touched.some((path) => path.startsWith(root))).toBe(true);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("reads nothing under node_modules at an apply: a root's plugin linked into node_modules (Astra 4, round 5)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const root = join(dir, "plugins");
+			const target = await writePlugin(join(dir, "node_modules"), "p", "@test/p", { "web.ts": "export default 1;" });
+			mkdirSync(root);
+			symlinkSync(target, join(root, "p"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			try {
+				expect((await plugins.scripts("web", context))[0]!.built.kind).toBe("script");
+				reads.opens.clear();
+				await plugins.apply([noPages], context);
+				expect([...reads.opens.keys()].filter((path) => path.startsWith(join(dir, "node_modules")))).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("reads a plugin file that is also a new base source once per apply (Astra 6, round 5)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					base: [root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					onError: () => {},
+				},
+				context,
+			);
+			try {
+				const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+				const file = join(dir, "web.ts");
+				await plugins.scripts("web", context);
+				reads.opens.clear();
+				expect((await plugins.apply([noPages], context)).restartNeeded).toContain(file);
+				expect(reads.opens.get(file)).toBe(1);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("holds nothing from a discovery that ends after the close: a linked plugin's tree is not watched (Astra 5, round 5)", async () => {
+		const root = await realpath(await tempRoot());
+		// Linked from outside the root: a discovery that knows it watches its directory as a tree of its own.
+		const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", {
+			"web.ts": "export default 1;",
+		});
+		symlinkSync(dir, join(root, "p"), "dir");
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		// The component's marks are its watcher's.
+		const watcher = plugins.state as unknown as PluginWatcher;
+		holdRead(join(dir, "package.json"));
+		try {
+			const applied = plugins.apply([noPages], context).then(
+				() => "settled",
+				() => "settled",
+			);
+			await reads.reached.promise;
+			plugins.close();
+			expect(watcher.tracked).toBe(0);
+			reads.resume.resolve();
+			expect(await applied).toBe("settled");
+			expect(watcher.tracked).toBe(0);
+		} finally {
+			reads.resume.resolve();
+			plugins.close();
+		}
+	});
+});
+
+describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)", () => {
+	const WEB = { web: { platform: "browser", hostPackages: [] } } as const;
+	const noPages: RolloutStep = { name: "web", kinds: ["web"], reload: async () => ({ hosts: [] }) };
+
+	/** The component over `roots` (web facets only), what it reported, and the names its web set ships. */
+	const over = (roots: readonly PluginRoot[], kinds: Readonly<Record<string, KindDefinition>> = WEB) => {
+		const reported: PluginsError[] = [];
+		const plugins = createPlugins({ roots, kinds, onError: (error) => reported.push(error) }, context);
+		const names = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin.name);
+		return { plugins, reported, names };
+	};
+
+	/** The paths of the `compare_failed` reports among `reported`. */
+	const unread = (reported: readonly PluginsError[]) =>
+		reported.flatMap((error) => (error.kind === "compare_failed" ? [error.paths] : []));
+
+	it("keeps a root's last complete listing when its discovery finds no descriptor, reporting the path once (Astra T114)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const manifest = join(
+				await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" }),
+				"package.json",
+			);
+			const gone = await writePlugin(root, "q", "@test/q", { "web.ts": "export default 2;" });
+			const { plugins, reported, names } = over([root]);
+			try {
+				expect(await names()).toEqual(["@test/p", "@test/q"]);
+				// `q` went too, but the root's listing has no answer: it keeps its last complete one, whole.
+				rmSync(gone, { recursive: true });
+				io.unavailable.add(`readFile ${manifest}`);
+				const during = await plugins.apply([noPages], context);
+				expect(during.stopped).toBeUndefined();
+				expect(await names()).toEqual(["@test/p", "@test/q"]);
+				expect(unread(reported)).toEqual([[manifest]]);
+				io.unavailable.clear();
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+				expect(unread(reported)).toEqual([[manifest]]);
+			} finally {
+				io.unavailable.clear();
+				plugins.close();
+			}
+		});
+	});
+
+	it("keeps the set mark when a root's listing found no descriptor, until a discovery reads every root (Astra, round 10)", async () => {
+		const dir = await realpath(await tempRoot());
+		const [shipped, user] = [join(dir, "shipped"), join(dir, "user")];
+		await writePlugin(shipped, "core", "core", { "web.ts": "export default 0;" });
+		mkdirSync(user);
+		const { plugins, reported, names } = over([{ path: shipped, required: true, installed: true }, user]);
+		try {
+			expect(await names()).toEqual(["core"]);
+			writeFileSync(join(user, "draft.web.ts"), "export default 1;");
+			await vi.waitFor(() => expect(plugins.state.value.set).toBe(true));
+			io.unavailable.add(`readdir ${user}`);
+			await plugins.apply([noPages], context);
+			expect(unread(reported)).toContainEqual([user]);
+			expect(await names()).toEqual(["core"]);
+			expect(plugins.state.value.set).toBe(true);
+			io.unavailable.clear();
+			await plugins.apply([noPages], context);
+			expect(await names()).toEqual(["core", "draft"]);
+			expect(plugins.state.value.set).toBe(false);
+		} finally {
+			io.unavailable.clear();
+			plugins.close();
+		}
+	});
+
+	it("takes no call that found no descriptor for a missing entry: a stat, a real path (D207)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const { plugins, reported, names } = over([root]);
+			try {
+				expect(await names()).toEqual(["@test/p"]);
+				for (const call of [`stat ${dir}`, `realpath ${root}`]) {
+					io.unavailable.add(call);
+					await plugins.apply([noPages], context);
+					io.unavailable.clear();
+					expect(await names()).toEqual(["@test/p"]);
+				}
+				expect(unread(reported)).toEqual([[dir], [root]]);
+			} finally {
+				io.unavailable.clear();
+				plugins.close();
+			}
+		});
+	});
+
+	it("fails a first discovery whose installed root found no descriptor, and lists it whole at the next use (Astra T356)", async () => {
+		await deaf(async () => {
+			const installed = join(await realpath(await tempRoot()), "shipped");
+			const manifest = join(
+				await writePlugin(installed, "p", "@test/p", { "web.ts": "export default 1;" }),
+				"package.json",
+			);
+			const { plugins, names } = over([{ path: installed, installed: true }]);
+			try {
+				io.unavailable.add(`readFile ${manifest}`);
+				await expect(names()).rejects.toMatchObject({ code: "EMFILE" });
+				io.unavailable.clear();
+				await plugins.apply([noPages], context);
+				expect(await names()).toEqual(["@test/p"]);
+			} finally {
+				io.unavailable.clear();
+				plugins.close();
+			}
+		});
+	});
+
+	for (const linkedFirst of [true, false]) {
+		it(`rebuilds a plugin another root wins, its files unchanged: ${linkedFirst ? "the first root loses it" : "the first root gains it"} (Astra T158)`, async () => {
+			await deaf(async () => {
+				const dir = await realpath(await tempRoot());
+				const [own, user] = [join(dir, "own"), join(dir, "user")];
+				const shared = await writePlugin(dir, "p", "@test/p", { "web.ts": 'export default "v1";' });
+				mkdirSync(own);
+				mkdirSync(user);
+				symlinkSync(shared, join(user, "p"), "dir");
+				if (linkedFirst) symlinkSync(shared, join(own, "p"), "dir");
+				const { plugins } = over([{ path: own, required: true }, user]);
+				const shipped = async () => (await plugins.scripts("web", context)).map(({ plugin }) => plugin);
+				try {
+					expect((await shipped())[0]).toMatchObject({ root: linkedFirst ? own : user, required: linkedFirst });
+					if (linkedFirst) unlinkSync(join(own, "p"));
+					else symlinkSync(shared, join(own, "p"), "dir");
+					const rolled = await plugins.apply([noPages], context);
+					expect(rolled.stopped).toBeUndefined();
+					expect((await shipped())[0]).toMatchObject({
+						dir: shared,
+						root: linkedFirst ? user : own,
+						required: !linkedFirst,
+					});
+					writeFileSync(join(shared, "web.ts"), 'export default "v2";');
+					await plugins.apply([noPages], context);
+					const built = (await plugins.scripts("web", context))[0]!.built;
+					expect(built.kind === "script" && built.source.includes('"v2"')).toBe(true);
+				} finally {
+					plugins.close();
+				}
+			});
+		});
+	}
+
+	it("lets go of what a plugin's facet held once an installed root wins it (D207)", async () => {
+		await deaf(async () => {
+			const dir = await realpath(await tempRoot());
+			const [user, installed] = [join(dir, "user"), join(dir, "shipped")];
+			const shipped = await writePlugin(installed, "p", "@test/p", { "web.ts": 'export default "v1";' });
+			mkdirSync(user);
+			symlinkSync(shipped, join(user, "p"), "dir");
+			const { plugins } = over([user, { path: installed, installed: true }]);
+			// The component's marks are its watcher's.
+			const watcher = plugins.state as unknown as PluginWatcher;
+			const file = join(shipped, "web.ts");
+			try {
+				await plugins.scripts("web", context);
+				unlinkSync(join(user, "p"));
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context))[0]!.plugin.root).toBe(installed);
+				const held = watcher.tracked;
+				reads.opens.clear();
+				await plugins.apply([noPages], context);
+				expect(reads.opens.get(file)).toBeUndefined();
+				expect(watcher.tracked).toBe(held);
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("drops the install mark of a directory plugin replaced by a single-file plugin of its name (Astra T99)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "p", { "web.ts": "export default 1;" });
+			const { plugins } = over([root]);
+			try {
+				await plugins.scripts("web", context);
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p", dependencies: { marked: "1.0.0" } }));
+				await plugins.apply([noPages], context);
+				expect(plugins.state.value).toMatchObject({ install: ["p"] });
+				rmSync(dir, { recursive: true });
+				writeFileSync(join(root, "p.web.ts"), 'export default "single";');
+				await plugins.apply([noPages], context);
+				expect((await plugins.scripts("web", context))[0]!.plugin.layout).toBe("file");
+				expect(plugins.state.value).toMatchObject({ install: [] });
+			} finally {
+				plugins.close();
+			}
+		});
+	});
+
+	it("takes a descriptor of the watcher's limiter for every discovery call: none while eight are held (Astra T256)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const base = await realpath(await tempRoot());
+			await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			const files = Array.from({ length: 8 }, (_, index) => join(base, `${index}.ts`));
+			for (const file of files) writeFileSync(file, "x");
+			const plugins = createPlugins({ roots: [root], base: files, kinds: WEB, onError: () => {} }, context);
+			const gates = files.map(statGate);
+			try {
+				await plugins.scripts("web", context);
+				const answer = plugins.changedBase(context);
+				await Promise.all(gates.map(({ entered }) => entered));
+				io.touched.length = 0;
+				const built = plugins.build([], context);
+				await new Promise((resolve) => setTimeout(resolve, 120));
+				expect(io.touched.filter((path) => path.startsWith(root))).toEqual([]);
+				for (const gate of gates) gate.release();
+				await Promise.all([answer, built]);
+				expect(io.touched.some((path) => path.startsWith(root))).toBe(true);
+			} finally {
+				for (const gate of gates) gate.release();
+				plugins.close();
+			}
+		});
+	});
+
+	it("settles an apply closed during its discovery, and starts no discovery call after the close (Astra T374)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			await writePlugin(root, "q", "@test/q", { "web.ts": "export default 2;" });
+			const { plugins } = over([root]);
+			try {
+				await plugins.scripts("web", context);
+				holdRead(join(dir, "package.json"));
+				const applied = plugins.apply([noPages], context).then(
+					() => "resolved",
+					() => "rejected",
+				);
+				await reads.reached.promise;
+				plugins.close();
+				expect(await applied).toBe("rejected");
+				io.touched.length = 0;
+				reads.resume.resolve();
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				expect(io.touched).toEqual([]);
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("settles a build closed during its discovery, a reload's as an apply's, and starts no discovery call after (D207)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;" });
+			await writePlugin(root, "q", "@test/q", { "web.ts": "export default 2;" });
+			const { plugins } = over([root]);
+			try {
+				await plugins.scripts("web", context);
+				holdRead(join(dir, "package.json"));
+				const built = plugins.build([], context).then(
+					() => "resolved",
+					() => "rejected",
+				);
+				await reads.reached.promise;
+				plugins.close();
+				expect(await built).toBe("rejected");
+				io.touched.length = 0;
+				reads.resume.resolve();
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				expect(io.touched).toEqual([]);
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("lists the roots once for first uses of several kinds at once (Astra T297)", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "p", "@test/p", { "web.ts": "export default 1;", "worker.ts": "" });
+			const { plugins } = over([root], {
+				web: { platform: "browser", hostPackages: [] },
+				worker: { platform: "node", hostPackages: [] },
+			});
+			try {
+				holdRead(join(dir, "package.json"));
+				io.touched.length = 0;
+				const web = plugins.scripts("web", context);
+				await reads.reached.promise;
+				const worker = plugins.scripts("worker", context);
+				reads.resume.resolve();
+				await Promise.all([web, worker]);
+				// One discovery: one listing and one real path of the root.
+				expect(io.touched.filter((path) => path === root)).toHaveLength(2);
+			} finally {
+				reads.resume.resolve();
+				plugins.close();
+			}
+		});
+	});
+
+	it("compares two discoveries by name in linear work: no scan of the earlier plugins per plugin (Astra T403)", async () => {
+		const counts: number[] = [];
+		await deaf(async () => {
+			for (const size of [16, 32]) {
+				const root = await realpath(await tempRoot());
+				for (let index = 0; index < size; index++) await writePlugin(root, `p${index}`, `@test/p${index}`, {});
+				const { plugins } = over([root]);
+				try {
+					await plugins.scripts("web", context);
+					let count = 0;
+					for (const plugin of plugins.discovery.plugins) {
+						const { name } = plugin;
+						Object.defineProperty(plugin, "name", {
+							get: () => {
+								count++;
+								return name;
+							},
+						});
+					}
+					expect((await plugins.build([], context)).facets).toEqual([]);
+					counts.push(count);
+				} finally {
+					plugins.close();
+				}
+			}
+		});
+		// One read of each earlier plugin's name per build.
+		expect(counts).toEqual([16, 32]);
+	});
+});
+
 describe("current sets (slice 10 D11)", () => {
 	it("scripts(kind): built on first use; a build changes no set; a rollout applies it right before a step of its kind", async () => {
 		const root = await tempRoot();
@@ -664,6 +1928,491 @@ describe("plugins whose files move, and removed plugins (slice 12 fix round 2, S
 		await writeFile(join(root, "contracts", "contract.ts"), "export const c = 2;");
 		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@test/contracts"), { timeout: 5_000 });
 		expect(plugins.state.value.dirty).not.toContain("@test/user");
+		plugins.close();
+	});
+});
+
+describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", () => {
+	/** The polls plugin's contract file: a contract of version `version` and data labelled `label`. */
+	const pollsContract = (version: number, label: string) =>
+		[
+			'import { int, local } from "@earendil-works/chord";',
+			`export const Tally = local("polls.tally", { version: ${version}, params: {}, members: { votes: int() } });`,
+			`export const PollsInfo = { name: "polls.poll", label: ${JSON.stringify(label)} };`,
+		].join("\n");
+	const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });
+
+	/** A facet serving `Shown`, labelled with the polls data's label and its contract's version (from its copy). */
+	const showsPolls = [
+		'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+		'import { PollsInfo, Tally } from "../polls/contract.ts";',
+		'const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });',
+		'export default defineFacet((host) => host.serve(Shown, () => ({ label: constant(PollsInfo.label + " v" + Tally.version) })));',
+	].join("\n");
+
+	it("matches a copied contract by name across two importers' copies; one apply of it rebuilds both", async () => {
+		const a = await tempRoot();
+		await writePlugin(a, "polls", "@a/polls", { "contract.ts": pollsContract(1, "first") });
+		// Each importer inlines its own copy of the contract: the server of the contract and its user share no object.
+		await writePlugin(a, "counter", "@a/counter", {
+			"worker.ts": [
+				'import { constant, defineFacet } from "@earendil-works/chord";',
+				'import { Tally } from "../polls/contract.ts";',
+				"export default defineFacet((host) => host.serve(Tally, () => ({ votes: constant(Tally.version * 10) })));",
+			].join("\n"),
+		});
+		await writePlugin(a, "shower", "@a/shower", {
+			"worker.ts": [
+				'import { defineFacet, local, str } from "@earendil-works/chord";',
+				'import { PollsInfo, Tally } from "../polls/contract.ts";',
+				'const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });',
+				"export default defineFacet((host) => host.serve(Shown, (_, self) => ({",
+				'  label: self.derive([self.get(Tally, {}).votes], ([votes]) => PollsInfo.label + " " + votes),',
+				"})));",
+			].join("\n"),
+		});
+		const { plugins } = await component(a);
+		const host = createHost({ onError: () => {} });
+		await plugins.load(host, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
+		const copies = (await plugins.scripts("worker", context)).map(({ built }) =>
+			built.kind === "script" ? built.copied.map((file) => file.slice(file.lastIndexOf("/") + 1)) : [],
+		);
+		expect(copies).toEqual([["contract.ts"], ["contract.ts"]]);
+		const shown = await host.get(Shown, {}, context);
+		expect(shown.label.value).toBe("first 10");
+		await writeFile(join(a, "polls", "contract.ts"), pollsContract(2, "second"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/counter", "@a/polls", "@a/shower"]), {
+			timeout: 5_000,
+		});
+		const rolled = await plugins.apply([plugins.step("worker", host)], context);
+		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["@a/counter", "@a/shower"]);
+		expect(failedNames(reportOf(rolled.steps[0]!.hosts))).toEqual([]);
+		// The old attempt of the reader serves until its successor's request of the new contract binds (a restart).
+		await vi.waitFor(() => expect(shown.label.value).toBe("second 20"));
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("builds again what copied a removed plugin's file, unnamed: it fails naming the file, keeps its facet, stays dirty", async () => {
+		const a = await tempRoot();
+		await writePlugin(a, "polls", "@a/polls", { "contract.ts": pollsContract(1, "first") });
+		await writePlugin(a, "near", "@a/near", { "server.ts": showsPolls });
+		const { plugins } = await component(a);
+		const server = createHost({ onError: () => {} });
+		await plugins.load(server, { kind: "server", core: [], modules: HOST_PACKAGES }, context);
+		const steps = [plugins.step("server", server)];
+		// The plugin goes by its package.json: its contract file stays, so no file the reader read changes and only the
+		// readers rule builds and marks it (it is not named, and no event of its own comes).
+		rmSync(join(a, "polls", "package.json"));
+		const built = await plugins.build(["@a/polls"], context);
+		expect(built.removed).toEqual(["@a/polls"]);
+		expect(built.facets.map((facet) => [facet.plugin, facet.kind === "failed" ? facet.errors : []])).toEqual([
+			["@a/near", ['server.ts:2:34: "../polls/contract.ts": not a file of a plugin in this root']],
+		]);
+		const rolled = await plugins.rollout(steps, built, context);
+		expect(rolled.steps.map(({ hosts }) => failedNames(reportOf(hosts)))).toEqual([["@a/near"]]);
+		expect((await server.get(Shown, {}, context)).label.value).toBe("first v1");
+		expect(plugins.state.value.dirty).toEqual(["@a/near"]);
+		// The plugin returns: the next apply builds its reader again, and its mark clears.
+		await writePlugin(a, "polls", "@a/polls", { "contract.ts": pollsContract(2, "back") });
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		const back = await plugins.apply(steps, context);
+		expect(back.steps.map(({ hosts }) => reportOf(hosts).plugins.changed)).toEqual([["@a/near"]]);
+		expect((await server.get(Shown, {}, context)).label.value).toBe("back v2");
+		expect(plugins.state.value.dirty).toEqual([]);
+		await server.close(context);
+		plugins.close();
+	});
+});
+
+/** A worker facet showing the polls plugin's copied contract file (not evaluated: the steps here have no hosts). */
+const readerOf = (dir: string) => `import { title } from "../${dir}/contract.ts";\nexport default title;`;
+const reader = readerOf("polls");
+/** A contract file whose `title` is `text`. */
+const titled = (text: string) => `export const title = ${JSON.stringify(text)};`;
+/** A step of `worker` facets with no running hosts (a workers step with no sessions). */
+const noHosts: RolloutStep = { name: "workers", kinds: ["worker"], reload: async () => ({ hosts: [] }) };
+
+/** The component over `root`, and what `@a/reader`'s current worker script shows (its value or its errors). */
+async function readerComponent(root: string) {
+	const { plugins } = await component(root);
+	const shows = () => {
+		const built = plugins.current("worker")?.find(({ plugin }) => plugin.name === "@a/reader")?.built;
+		if (built === undefined) return undefined;
+		return built.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : built.errors.join("; ");
+	};
+	return { plugins, shows };
+}
+
+/** The `VALUE_*` that plugin `@b/reader`'s current script of `kind` shows, `undefined` without a script. */
+function showsOf(plugins: Plugins, kind: string): string | undefined {
+	const built = plugins.current(kind)?.find(({ plugin }) => plugin.name === "@b/reader")?.built;
+	return built?.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : undefined;
+}
+
+/** A server and a worker step with no hosts, and the facets each was given, step after step. */
+function recordingSteps(): { readonly steps: RolloutStep[]; readonly shipped: string[][] } {
+	const shipped: string[][] = [];
+	const steps: RolloutStep[] = ["server", "worker"].map((kind) => ({
+		name: kind,
+		kinds: [kind],
+		reload: async (built) => {
+			shipped.push(built.facets.map(({ facet }) => facet));
+			return { hosts: [] };
+		},
+	}));
+	return { steps, shipped };
+}
+
+describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)", () => {
+	it("keeps a failed reader dirty where no host reported its failure (a step without running hosts)", async () => {
+		const a = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
+		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
+		const { plugins } = await readerComponent(a);
+		await plugins.scripts("worker", context);
+		rmSync(join(polls, "package.json"));
+		const built = await plugins.build(["@a/polls"], context);
+		expect(built.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["@a/reader", "failed"]]);
+		const rolled = await plugins.rollout([noHosts], built, context);
+		expect(rolled.steps).toEqual([{ name: "workers", hosts: [] }]);
+		expect(plugins.state.value.dirty).toEqual(["@a/reader"]);
+		plugins.close();
+	});
+
+	it("keeps a save of a file a build reads for the first time, made before the build ends: the next apply takes it", async () => {
+		const a = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
+		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": 'export default "no contract yet";' });
+		const { plugins, shows } = await readerComponent(a);
+		await plugins.scripts("worker", context);
+		await writeFile(join(dir, "worker.ts"), reader);
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/reader"]), { timeout: 5_000 });
+		holdRead(join(await realpath(polls), "contract.ts"));
+		try {
+			const first = plugins.apply([noHosts], context);
+			await reads.reached.promise;
+			// Saved after the build read the contract, before it said what it read.
+			await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
+			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+			const next = plugins.apply([noHosts], context);
+			reads.resume.resolve();
+			await Promise.all([first, next]);
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shows()).toBe("VALUE_SECOND");
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+});
+
+describe("builds that overlap, discoveries during builds, replaced directories (ERNDL-1292 round 2, D122)", () => {
+	it("marks a first-use build that copied a file of a plugin a discovery during it removed", async () => {
+		const a = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_OLD") });
+		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
+		const { plugins, shows } = await readerComponent(a);
+		holdRead(join(await realpath(dir), "worker.ts"));
+		try {
+			const loading = plugins.scripts("worker", context);
+			await reads.reached.promise;
+			await rm(join(polls, "package.json"));
+			await vi.waitFor(() => expect(plugins.state.value.install).toContain("@a/polls"), { timeout: 5_000 });
+			const applying = plugins.apply([noHosts], context);
+			await vi.waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("@a/polls"));
+			reads.resume.resolve();
+			await Promise.all([loading, applying]);
+		} finally {
+			reads.resume.resolve();
+		}
+		// Built against the discovery that still had polls: its copy is of a plugin the app no longer has.
+		expect(shows()).toBe("VALUE_OLD");
+		expect(plugins.state.value.dirty).toEqual(["@a/reader"]);
+		await plugins.apply([noHosts], context);
+		expect(shows()).toBe('worker.ts:1:23: "../polls/contract.ts": not a file of a plugin in this root');
+		expect(plugins.state.value.dirty).toEqual(["@a/reader"]);
+		plugins.close();
+	});
+
+	it("never lets a late first-use build replace the record of a newer build of the same facet", async () => {
+		const a = await tempRoot();
+		const old = await writePlugin(a, "old", "@a/old", { "contract.ts": titled("VALUE_OLD") });
+		const fresh = await writePlugin(a, "new", "@a/new", { "contract.ts": titled("VALUE_NEW") });
+		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": readerOf("old") });
+		const { plugins, shows } = await readerComponent(a);
+		const newContract = join(await realpath(fresh), "contract.ts");
+		const registered = Promise.withResolvers<void>();
+		const real = PluginWatcher.prototype.built;
+		const spy = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(function (
+			this: PluginWatcher,
+			built,
+			since,
+		) {
+			real.call(this, built, since);
+			if (built?.kind === "script" && built.copied.includes(newContract)) registered.resolve();
+		});
+		holdRead(join(await realpath(old), "contract.ts"));
+		try {
+			const loading = plugins.scripts("worker", context);
+			await reads.reached.promise;
+			await writeFile(join(dir, "worker.ts"), readerOf("new"));
+			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"), { timeout: 5_000 });
+			const applying = plugins.apply([noHosts], context);
+			await registered.promise;
+			reads.resume.resolve();
+			await Promise.all([applying, loading]);
+		} finally {
+			reads.resume.resolve();
+			spy.mockRestore();
+		}
+		expect(shows()).toBe("VALUE_NEW");
+		expect(plugins.state.value.dirty).toEqual([]);
+		await writeFile(join(fresh, "contract.ts"), titled("VALUE_NEWER"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/new", "@a/reader"]), { timeout: 5_000 });
+		await plugins.apply([noHosts], context);
+		expect(shows()).toBe("VALUE_NEWER");
+		plugins.close();
+	});
+
+	it("never lets a late build of a plugin discovery forgot record what it read", async () => {
+		const a = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_OLD") });
+		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
+		const { plugins } = await readerComponent(a);
+		holdRead(join(await realpath(polls), "contract.ts"));
+		try {
+			const loading = plugins.scripts("worker", context);
+			await reads.reached.promise;
+			await rm(join(dir, "package.json"));
+			await vi.waitFor(() => expect(plugins.state.value.install).toContain("@a/reader"), { timeout: 5_000 });
+			const applying = plugins.apply([noHosts], context);
+			await vi.waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("@a/reader"));
+			reads.resume.resolve();
+			await Promise.all([loading, applying]);
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(plugins.current("worker")).toEqual([]);
+		await writeFile(join(polls, "contract.ts"), titled("VALUE_NEW"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+		await plugins.apply([noHosts], context);
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("gives a new reader's failed first build a retry mark: the plugin it lacked appears, the next apply builds it", async () => {
+		const a = await tempRoot();
+		// A directory that is no plugin yet: no package.json.
+		await writeFiles(join(a, "polls"), { "contract.ts": titled("VALUE_LOOSE") });
+		const { plugins, shows } = await readerComponent(a);
+		await plugins.scripts("worker", context);
+		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await plugins.apply([noHosts], context);
+		expect(shows()).toBe('worker.ts:1:23: "../polls/contract.ts": not a file of a plugin in this root');
+		expect(plugins.state.value.dirty).toEqual(["@a/reader"]);
+		await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_PLUGIN") });
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await plugins.apply([noHosts], context);
+		expect(shows()).toBe("VALUE_PLUGIN");
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("never lets apply ship its build of a facet a worker's first use built anew meanwhile, nor leave it clean", async () => {
+		const a = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
+		const dir = await writePlugin(a, "reader", "@a/reader", { "worker.ts": 'export default "unrelated";' });
+		const { plugins, shows } = await readerComponent(a);
+		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
+		// The server started; no worker yet, so no worker facet was built.
+		await plugins.scripts("server", context);
+		await writeFile(join(dir, "worker.ts"), reader);
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"), { timeout: 5_000 });
+		holdRead(join(await realpath(polls), "contract.ts"));
+		try {
+			const applying = plugins.apply(steps, context);
+			await reads.reached.promise;
+			await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
+			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+			// The first worker: its build of the reader is newer than the apply's.
+			await plugins.scripts("worker", context);
+			expect(shows()).toBe("VALUE_SECOND");
+			reads.resume.resolve();
+			await applying;
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shows()).toBe("VALUE_SECOND");
+		expect(plugins.state.value.dirty).toContain("@a/reader");
+		await plugins.apply(steps, context);
+		expect(shows()).toBe("VALUE_SECOND");
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("ships a plugin's facet a newer build left alone and leaves out the one it replaced, keeping the plugin dirty", async () => {
+		const b = await tempRoot();
+		const dir = await writePlugin(b, "reader", "@b/reader", {
+			"server.ts": 'export default "VALUE_FIRST";',
+			"worker.ts": 'export default "VALUE_OLD";',
+		});
+		const { plugins } = await component(b);
+		const { steps, shipped } = recordingSteps();
+		await plugins.scripts("server", context);
+		await writeFile(join(dir, "server.ts"), 'export default "VALUE_NEW_SERVER";');
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@b/reader"), { timeout: 5_000 });
+		holdRead(join(await realpath(dir), "worker.ts"));
+		try {
+			const applying = plugins.apply(steps, context);
+			await reads.reached.promise;
+			await writeFile(join(dir, "worker.ts"), 'export default "VALUE_NEW_WORKER";');
+			// The first worker: its build of the reader's worker facet is newer than the apply's.
+			await plugins.scripts("worker", context);
+			reads.resume.resolve();
+			await applying;
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shipped).toEqual([["server"], ["server"]]);
+		expect([showsOf(plugins, "server"), showsOf(plugins, "worker")]).toEqual([
+			"VALUE_NEW_SERVER",
+			"VALUE_NEW_WORKER",
+		]);
+		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
+		await plugins.apply(steps, context);
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("gives a newly discovered plugin whose every facet a newer, unshipped build replaced a retry mark", async () => {
+		const a = await tempRoot();
+		const stage = await tempRoot();
+		const dir = await writePlugin(stage, "reader", "@b/reader", {
+			"server.ts": 'export default "VALUE_SERVER";',
+			"worker.ts": 'export default "VALUE_WORKER";',
+		});
+		const { plugins } = await component(a);
+		const { steps, shipped } = recordingSteps();
+		// Both sets exist: a new plugin's scripts reach them only through a rollout.
+		await plugins.scripts("server", context);
+		await plugins.scripts("worker", context);
+		await rename(dir, join(a, "reader"));
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		expect(plugins.state.value.dirty).toEqual([]);
+		holdRead(join(await realpath(a), "reader", "worker.ts"));
+		try {
+			const applying = plugins.apply(steps, context);
+			await reads.reached.promise;
+			// A newer build of both facets, never rolled out.
+			const newer = await plugins.build(["@b/reader"], context);
+			expect(newer.facets.map(({ kind }) => kind)).toEqual(["script", "script"]);
+			reads.resume.resolve();
+			await applying;
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shipped).toEqual([[], []]);
+		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
+		await plugins.apply(steps, context);
+		expect([showsOf(plugins, "server"), showsOf(plugins, "worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("gives that retry mark also when a step stops the rollout after the facets were left out", async () => {
+		const a = await tempRoot();
+		const stage = await tempRoot();
+		const dir = await writePlugin(stage, "reader", "@b/reader", {
+			"server.ts": 'export default "VALUE_SERVER";',
+			"worker.ts": 'export default "VALUE_WORKER";',
+		});
+		const { plugins } = await component(a);
+		const { steps, shipped } = recordingSteps();
+		// Both sets exist: a new plugin's scripts reach them only through a rollout.
+		await plugins.scripts("server", context);
+		await plugins.scripts("worker", context);
+		await rename(dir, join(a, "reader"));
+		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		expect(plugins.state.value.dirty).toEqual([]);
+		holdRead(join(await realpath(a), "reader", "worker.ts"));
+		try {
+			const stopping: RolloutStep = {
+				...steps[1]!,
+				reload: async (built, ctx) => {
+					await steps[1]!.reload(built, ctx);
+					throw new Error("worker step unavailable");
+				},
+			};
+			const applying = plugins.apply([steps[0]!, stopping], context);
+			await reads.reached.promise;
+			// A newer build of both facets, never rolled out.
+			const newer = await plugins.build(["@b/reader"], context);
+			expect(newer.facets.map(({ kind }) => kind)).toEqual(["script", "script"]);
+			reads.resume.resolve();
+			expect((await applying).stopped?.step).toBe("worker");
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(shipped).toEqual([[], []]);
+		expect(plugins.state.value.dirty).toEqual(["@b/reader"]);
+		await plugins.apply(steps, context);
+		expect([showsOf(plugins, "server"), showsOf(plugins, "worker")]).toEqual(["VALUE_SERVER", "VALUE_WORKER"]);
+		expect(plugins.state.value.dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("retires the records and builds of a facet whose file went, keeping its plugin's other facets'", async () => {
+		const a = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
+		const dir = await writePlugin(a, "reader", "@a/reader", {
+			"server.ts": 'export default "unrelated";',
+			"worker.ts": reader,
+		});
+		const { plugins } = await readerComponent(a);
+		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
+		holdRead(join(await realpath(polls), "contract.ts"));
+		try {
+			const loading = plugins.scripts("worker", context);
+			await reads.reached.promise;
+			await rm(join(dir, "worker.ts"));
+			await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+			const applying = plugins.apply(steps, context);
+			await vi.waitFor(() =>
+				expect(plugins.discovery.plugins.find(({ name }) => name === "@a/reader")?.facets.worker).toBeUndefined(),
+			);
+			reads.resume.resolve();
+			await Promise.all([loading, applying]);
+		} finally {
+			reads.resume.resolve();
+		}
+		expect(plugins.current("worker")).toEqual([]);
+		expect(plugins.state.value.dirty).toEqual([]);
+		// No discovered facet reads polls now: its next edit rebuilds nothing else.
+		await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+		expect(plugins.state.value.dirty).toEqual(["@a/polls"]);
+		const built = await plugins.build(plugins.state.value.dirty, context);
+		expect(built.facets.map(({ plugin, facet }) => `${plugin}/${facet}`)).toEqual([]);
+		plugins.close();
+	});
+
+	it("rebuilds the readers of a plugin directory replaced in place (moved aside, another moved in)", async () => {
+		const a = await tempRoot();
+		const stage = await tempRoot();
+		const polls = await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_FIRST") });
+		const next = await writePlugin(stage, "next", "@a/polls", { "contract.ts": titled("VALUE_SECOND") });
+		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
+		const { plugins, shows } = await readerComponent(a);
+		await plugins.scripts("worker", context);
+		expect(shows()).toBe("VALUE_FIRST");
+		await rename(polls, join(stage, "old"));
+		await rename(next, polls);
+		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"), { timeout: 5_000 });
+		await plugins.apply([noHosts], context);
+		expect(shows()).toBe("VALUE_SECOND");
+		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
 });

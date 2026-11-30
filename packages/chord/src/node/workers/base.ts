@@ -18,7 +18,8 @@ import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, parse, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { build, type Loader, type Plugin } from "esbuild";
+import type { Loader, Plugin } from "esbuild";
+import { esbuildBuild } from "../esbuild.ts";
 import { type BaseInputs, readRecorded, recordedSources } from "../plugins/base-inputs.ts";
 import { conditionsOf } from "../surfaces/bundle.ts";
 
@@ -55,7 +56,7 @@ export async function buildWorkerBase(entry: string, execArgv: readonly string[]
 	// Built as if at the file system's root: the source map's paths relative to it, made absolute by `sourceRoot`.
 	const root = parse(resolve(entry)).root;
 	const inputs = new Map<string, string>();
-	const result = await build({
+	const result = await esbuildBuild({
 		entryPoints: [{ in: entry, out: ENTRY_NAME }],
 		// One flat directory: every chunk imports the others as `./<name>`, and the source maps' paths stay relative to
 		// the root.
@@ -102,59 +103,6 @@ export async function buildWorkerBase(entry: string, execArgv: readonly string[]
 	});
 	const files = result.outputFiles.map((output) => ({ name: basename(output.path), contents: output.contents }));
 	return new BundleFiles(files, inputs, dir);
-}
-
-/**
- * The files of the static import graph of Node code started from `entry` with `conditions`, with their bytes' hashes: a
- * best-effort scan (esbuild bundles it only to record what it reads; nothing is written or run). It sees the literal
- * imports of the graph, including lazy literal `import()`s Node may never run (conservative: such a file's edit asks
- * for a restart); a computed `import(x)` and modules a loader provides are not seen, and an import that does not
- * resolve (an inactive optional import of a missing file or package, a loader's scheme) is left out. It resolves as
- * Node does: the conditions, `main`, no `tsconfig.json` `paths`; installed packages are left out (never compared).
- * Rejects with esbuild's failure for anything else (a file it cannot parse).
- */
-export async function nodeBaseInputs(entry: string, conditions: readonly string[]): Promise<BaseInputs> {
-	const inputs = new Map<string, string>();
-	await build({
-		entryPoints: [entry],
-		write: false,
-		bundle: true,
-		format: "esm",
-		platform: "node",
-		conditions: [...conditions],
-		mainFields: ["main"],
-		// Node reads no tsconfig.json: its `paths` would resolve an import elsewhere than Node does.
-		tsconfigRaw: "{}",
-		// Every file the bundle reaches is read, as Node would load it; the output is dropped.
-		ignoreAnnotations: true,
-		plugins: [staticGraph(), recordedSources(inputs)],
-		logLevel: "silent",
-	});
-	return inputs;
-}
-
-/**
- * The scan's resolution (`nodeBaseInputs`): an import resolving under a `node_modules` directory and one that does not
- * resolve at all are left out (external); the rest resolves as esbuild does.
- */
-function staticGraph(): Plugin {
-	return {
-		name: "chord-node-base-static-graph",
-		setup(builder) {
-			builder.onResolve({ filter: /.*/ }, async (args) => {
-				if (args.pluginData === RESOLVING || args.kind === "entry-point" || isBuiltin(args.path)) return undefined;
-				const resolved = await builder.resolve(args.path, {
-					kind: args.kind,
-					importer: args.importer,
-					resolveDir: args.resolveDir,
-					pluginData: RESOLVING,
-				});
-				const outside =
-					resolved.errors.length > 0 || resolved.external || resolved.path.split(sep).includes("node_modules");
-				return outside ? { path: args.path, external: true } : resolved;
-			});
-		},
-	};
 }
 
 /** Marks the resolver's own call, so the plugin does not resolve it again. */

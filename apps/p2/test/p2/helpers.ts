@@ -272,12 +272,12 @@ export type StubSelf = Self & {
  */
 export type StubFactory = (params: never, principal: P2Principal, self: StubSelf) => Record<string, unknown>;
 
-/** What a stub of a contract with grantable members grants: the names, or the names for a principal. */
+/** What a stub of a contract with ticks grants: the tick names, or the tick names for a principal. */
 export type StubGrants = readonly string[] | ((principal: P2Principal) => readonly string[]);
 
 /**
- * A stub is a contract plus its members, or a factory of them; for a contract with grantable members, also what its
- * admission grants (the stub implements those, and its plain members).
+ * A stub is a contract plus its members, or a factory of them; for a contract with ticks, also the ticks its admission
+ * grants (the stub implements the members they give, and its plain members).
  */
 export type Stub = readonly [Contract, Record<string, unknown> | StubFactory, StubGrants?];
 
@@ -351,8 +351,8 @@ function serveStub(host: FacetHost, [type, value, grants]: Stub): void {
 	else
 		serve(
 			type,
-			(params: never, principal: P2Principal, _admitted: unknown, self: Self) =>
-				members(factory(params, principal, stubSelf(self)), new Set(granted(principal))),
+			(params: never, principal: P2Principal, admitted: { readonly granted: ReadonlySet<string> }, self: Self) =>
+				members(factory(params, principal, stubSelf(self)), admitted.granted),
 			{ admit: (_params, principal) => constant(allow({ granted: [...granted(principal)] })) },
 		);
 }

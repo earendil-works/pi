@@ -220,6 +220,6 @@ export default defineFacet((host) => {
 			};
 		},
 		// Everyone who views reads it; only the owner switches it and renames the agent.
-		{ admit: grantBy((principal) => (isOwner(principal) ? ["set", "rename"] : [])) },
+		{ admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : [])) },
 	);
 });

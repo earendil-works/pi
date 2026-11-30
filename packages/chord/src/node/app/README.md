@@ -47,7 +47,7 @@ app.host; app.http; app.workers.get("project"); app.plugins.state; app.dataDir; 
 await app.basesBuilt;                                       // the bases built after the listen (failures reported)
 await app.baseWatched;                                      // base code recorded and watched (after the start)
 await app.plugins.install({ kind: "git", git: url, ref: "v1" }, ctx);   // into <dataDir>/plugins/
-await app.applyChanges(ctx);                                // build the dirty plugins, roll out: server, then workers
+const { restartNeeded } = await app.applyChanges(ctx);      // build the dirty plugins, roll out; base files changed
 await app.exportData(Project({ id }), "p.tar", ctx);
 await app.importData("p.tar", Project({ id: "copy" }), ctx);
 await app.close(ctx);                                       // http, workers, host, store, plugins, the lock
@@ -264,19 +264,23 @@ archive leaves nothing. The next hold starts the worker on the imported store an
 
 ## Plugins
 
-Roots: the app's `root` (required: a plugin of it failing stops `startServer`) and `<dataDir>/plugins/` (the user's:
-installs go there). `app.plugins.state` is the plugins component's marks for the app's "apply changes" button.
+Roots: the app's `root` (required: a plugin of it failing stops `startServer`; `{ path, installed: true }` when the app
+ships it, so it is listed once, never watched and never read at an apply, D210) and `<dataDir>/plugins/` (the user's,
+a source root: installs go there). `app.plugins.state` is the plugins component's marks for the app's "apply changes"
+button.
 
-Its `base` ("restart needed") compares base code with what runs by content, with one latched exception. By content:
-true while a recorded file's bytes differ from the bytes the running code was built from, or it is gone, or a source
-file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`, `.css`) is new in one of `base`'s
-directories, and false again once the files are back to those bytes (a formatter rewriting a file unchanged, a branch
-switched and back, an `npm run build` leave no mark). The exception, per timestamp: a scanned file of the server's own
-code whose mtime or ctime (either one) falls after the process started (`performance.timeOrigin`) and not later than
-the scan's time plus 5 s is recorded as differing whatever its bytes, and marks `base` until the next restart, even
-when its bytes are restored. Node may have loaded other bytes than the scan read, and the bytes Node loaded are
-unknown. It is conservative: an edit made after the process started but before Node read the file, a rewrite with the
-same bytes, and a change of metadata only (ctime) mark too. A timestamp outside that range is ignored (stamped in the
+Its `base` ("restart needed") names the base files that differ from what runs, compared by content, with one latched
+exception. By content: it names a recorded file whose bytes differ from the bytes the running code was built from or
+that is gone, and a source file (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`, `.css`) new in
+one of `base`'s directories (one the start's inventory lacks: a base bundle that read it does not make it known), and no
+longer once the files are back to those bytes (a formatter rewriting a file unchanged, a branch switched and back, an
+`npm run build` leave no mark). The list is kept from the comparisons, so following the marks reads nothing. The
+exception, per timestamp: a scanned file of the server's own code whose mtime or ctime (either one) falls after the
+process started (`performance.timeOrigin`) and not later than the scan's time plus 5 s is recorded as differing whatever
+its bytes, and stays named in `base` until the next restart, even when its bytes are restored. Node may have loaded
+other bytes than the scan read, and the bytes Node loaded are unknown. It is conservative: an edit made after the
+process started but before Node read the file, a rewrite with the same bytes, and a change of metadata only (ctime) mark
+too. A timestamp outside that range is ignored (stamped in the
 future: a skewed clock, an unpacked archive), which does not exempt the file when its other timestamp is in range; a
 file neither of whose timestamps is in range is compared by content alone. What remains unseen: an edit in that window
 whose timestamp does not show it, on a file system with coarse timestamps (1 s, 2 s on FAT) or a clock behind the process's
@@ -284,25 +288,35 @@ whose timestamp does not show it, on a file system with coarse timestamps (1 s, 
 that hash.
 
 What is recorded: the app's `base` files and directories, hashed at start; each base's bytes as its esbuild loader read
-them (the web's, the terminal's, each worker kind's: the entry and everything it imports), once it is built; and the
-server's own code, a best-effort static scan of its entry (`process.argv[1]`, the start script) after the bases are
-built: esbuild bundles it with the server's conditions only to record the files it reads, nothing written or run
-(about 150 ms). The scan sees the literal imports of the start script's static graph, including lazy literal
-`import()`s Node may never run (conservative: such a file's edit asks for a restart); a computed `import(x)` and modules
-a custom loader provides are not seen; an import that does not resolve (an inactive optional import of a missing file
-or package, a loader's scheme) is left out; it resolves as Node does (the conditions, `main`, no `tsconfig.json`
+them (the web's, the terminal's, each worker kind's: the entry and everything it imports), once it is built (a base
+that did not build is recorded as never built: its entry with a hash no bytes have, so `base` names it until a
+restart builds it, also once its file is fixed); and the server's own code, a best-effort static scan of its entry
+(`process.argv[1]`, the start script) after the bases are built: esbuild bundles it with the server's conditions only
+to record the files it reads, nothing written or run, in the base child (`nodeBaseInputs`; about 240 ms with the
+child's start, nothing left in the server's heap; the kit's close kills it). The scan sees the literal imports of the
+start script's static graph, including lazy literal `import()`s Node may never run (conservative: such a file's edit
+asks for a restart); a computed `import(x)` and modules a custom loader provides are not seen; a static import of a
+file that does not resolve is recorded as gone (the running code had it); a dynamic import or a package that does not
+resolve (an inactive optional import, a loader's scheme) is left out; it resolves as Node does (the conditions, `main`, no `tsconfig.json`
 `paths`). Any other failure of the scan (a file esbuild cannot parse) is reported (`server_scan`) and the server runs
 without that record. An entry under `node_modules` is installed code (an npm-installed app, a test runner) and, as every
 file under `node_modules`, never compared (an npm upgrade is a restart anyway). Each record is compared once when the
 kit starts watching it and at every change. Only the automatic records, the bases' and the scan's, are added after the
 start (the app's `base` files and directories are hashed during it): the server answers meanwhile, and until
-`app.baseWatched` settles (every record compared once) `base` is not known (`false` may mean "not compared yet"); the
-close does not wait for it.
+`app.baseWatched` settles (every record compared once) `base` is not known (an empty list may mean "not compared yet");
+the close does not wait for it.
 
 `applyChanges` builds the dirty plugins (and installed ones) and rolls out to the server, then each worker kind, then
-the clients; nothing is applied by itself. A surface whose base has not been built yet is built first by its step (an
-aborted Apply stops waiting there: the rollout stops at that step, the build goes on); one whose base failed fails its
-step.
+the clients; nothing is applied by itself. Every save completed before the call counts: the apply first reads every
+file the plugins component tracks and lists its directories (`Plugins.apply`; about 21 µs per file, about 62 ms for
+3,000; `docs/benchmarks.md`).
+It answers the rollout's result and `restartNeeded`: the base files `base` names, in order. An apply made before
+`app.baseWatched` settled waits for it (bounded by its context and the close), so the answer covers the code the
+start records; once its rollout ran it never rejects. A base change is applied by a restart (decision "A base change answers restart needed"): no base is rebuilt, no worker
+restarted and no page reloaded by an apply. A surface whose base has not been built yet is built first by its step (an
+aborted Apply stops waiting there: the rollout stops at that step, the build goes on; the kit's close ends it, its child
+killed, before HTTP drains the requests waiting for it); one whose base failed fails its step. (In the kit an apply
+reaches that step only after `baseWatched`, which waits for the first builds.)
 
 ## Startup cost
 

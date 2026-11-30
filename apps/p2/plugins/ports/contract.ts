@@ -1,15 +1,5 @@
 import { arr, bool, int, nul, obj, opt, str, union } from "@earendil-works/pi-schema";
-import {
-	defineRegistry,
-	grantable,
-	literal,
-	local,
-	method,
-	propertiesOf,
-	type RefWith,
-	remote,
-	serverHost,
-} from "@p2/app/v1";
+import { defineRegistry, literal, local, method, propertiesOf, type RefWith, remote, serverHost } from "@p2/app/v1";
 import type { Forwards } from "./store.ts";
 
 export type { Forwards } from "./store.ts";
@@ -65,6 +55,9 @@ export const ForwardsNative = defineRegistry<
 	{ readonly forwards: Forwards },
 	{ readonly forwards: Forwards } | undefined
 >("p2.forwards", { version: 1 });
+/** What the owner is granted on `Ports`. */
+export const PORTS_OWNER = ["forwards", "radiusOrigin", "add", "remove", "setPublic"] as const;
+
 /** Owner management and worker tool calls share one registry; worker identity fixes its session. */
 export const Ports = remote("p2.ports", {
 	/**
@@ -75,26 +68,22 @@ export const Ports = remote("p2.ports", {
 	params: {},
 	hostAddress: serverHost,
 	/** The owner's. */
-	state: { forwards: grantable(List), radiusOrigin: grantable(union([str(), nul()])) },
+	state: { forwards: List, radiusOrigin: union([str(), nul()]) },
 	methods: {
-		add: grantable(
-			method(
-				obj({
-					port: int({ minimum: 1, maximum: 65535 }),
-					name: opt(str({ maxLength: 40 })),
-					public: opt(bool()),
-				}),
-			),
+		add: method(
+			obj({
+				port: int({ minimum: 1, maximum: 65535 }),
+				name: opt(str({ maxLength: 40 })),
+				public: opt(bool()),
+			}),
 		),
-		remove: grantable(method(obj({ id: str() }))),
-		setPublic: grantable(method(obj({ id: str(), public: bool() }))),
+		remove: method(obj({ id: str() })),
+		setPublic: method(obj({ id: str(), public: bool() })),
 		/** A worker's. */
-		query: grantable(method(obj({ conversation: literal(1), query: QuerySchema }), ReplySchema)),
+		query: method(obj({ conversation: literal(1), query: QuerySchema }), ReplySchema),
 	},
+	ticks: { owner: { gives: PORTS_OWNER }, worker: { gives: ["query"] } },
 });
-
-/** What the owner is granted on `Ports`. */
-export const PORTS_OWNER = ["forwards", "radiusOrigin", "add", "remove", "setPublic"] as const;
 
 /** The owner's reference to the forwards. */
 export type PortsOwner = RefWith<typeof Ports, (typeof PORTS_OWNER)[number]>;

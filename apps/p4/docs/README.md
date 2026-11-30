@@ -1,0 +1,133 @@
+# p4: start here
+
+p4 is one Pi per person: a server on the person's machine, one worker process per session, and everything else as
+plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It is the target API built clean beside p3,
+in `apps/p4/` on main ([ERNDL-1140 p4: the target API built clean](https://linear.app/earendil/issue/ERNDL-1140)): today
+its base (the server, the session workers, the `p4` command, the API plugins import) with the runner and control
+plugins; the things layer, the built-in kinds, sign-in and the page's chrome come with their own items, each a Linear
+issue with its full design. This folder holds the target API, its decisions, its tutorial and the guides an agent
+needs while building. p3's history (its decisions, slice briefs and older designs) stays in `apps/p3/docs/`.
+
+## What to read
+
+- **Builders** read, in full: `target-api.md`, `things-decisions.md`, the guides below, the tutorial chapters their
+  issue names, and their issue.
+- **Reviewers** read the same and review the work against all of them.
+- **p3 as reference.** p4 has no kind plugin yet, so where a guide shows how a kind is built (`kind-pattern.md`, the
+  kind sections of `testing.md` and `performance.md`, the examples below) it points at p3's code under `apps/p3/`, its
+  names and its old API (`kind.ts`, `serveThing`, settings, `ThingParts`, `Views`). Copy the shape, never the API:
+  `target-api.md` wins wherever a guide or an example differs from it.
+
+## Read before you build, in this order, in full
+
+1. `process.md`: how an item goes from its Linear issue to done; whose the base files are.
+2. `chord-practices.md`: how p4 fits together and how a plugin is built on Chord: the shape, the rules, the mistakes
+   made and their fixes.
+3. `kind-pattern.md`: how a kind plugin is built, file by file (p3's guide, until [ERNDL-1255 p4: Guides follow the new
+   words: thing-practices.md and names.md](https://linear.app/earendil/issue/ERNDL-1255) rewrites it as
+   `thing-practices.md`): the layout, the declaration, serving, the store and its migrations, lists, the harness part
+   and its tools, the web facet, messages, refusals, routes; each with a worked example in p3's built-in plugin that
+   does it best.
+4. `testing.md`: the tiers, what every item tests, the commands.
+5. `performance.md`: the budgets, how to measure, the numbers so far, the traps.
+6. `names.md`: one name per thing; use these words in code, contracts and text.
+
+Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
+`things-decisions.md` (the decisions behind it, items 1 to 175, newest last) and `tutorial/` (the target API taught
+chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`.
+
+For depth, only when a guide sends you there: Chord's design (`packages/chord/docs/design.md`; §3 hosts and links, §6
+objects and admission, §§9-11 documents, tables, queries, lists, §17 registries, §21 reload, §23 HTTP, workers and
+surfaces) and its plugin guide (`packages/chord/docs/plugin-authoring.md`).
+
+## Where each topic is
+
+One place per topic, each with a worked example in the built-in plugin that does it best. The examples are p3's: paths
+in the last column are under `apps/p3/plugins/` until p4's plugins exist.
+
+| Topic | The place | The example |
+| --- | --- | --- |
+| a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
+| declaring a kind: members, ticks, default grants | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/kind.ts:74-102` |
+| serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:23-64` |
+| the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:95-175`; a migration: `canvas/store.ts:63-81` |
+| lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:29-49` |
+| the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:43-47` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
+| the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:33-82`; components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
+| messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:8-35` |
+| errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:178-180`; `files/places.ts` |
+| HTTP routes | `kind-pattern.md` §12 | `files/transfers.ts:54-67` (`serveTransfers`) |
+| tests, tier by tier | `testing.md`; for a kind: "A kind's tests" | p4's base: `apps/p4/test/`; a kind: `notes/test/`; a view in a browser: `canvas/test/view.test.ts` |
+| budgets and numbers | `performance.md`; for a kind: "A kind's numbers" | p4's base: `apps/p4/bench/skeleton.ts`; a kind: `apps/p3/bench/machine-kinds.ts` |
+| the entry points and what they export | `target-api.md` §2; `chord-practices.md`, "The API" | `apps/p4/src/api/v1/`, pinned by `apps/p4/test/entry-points.test.ts` |
+| an apply, a restart, restart needed | `target-api.md` §2; tutorial chapter 15, "Changing code while p4 runs" | `apps/p4/src/base-code.ts`, `apps/p4/test/apply.test.ts` |
+| names | `names.md` | – |
+| how an item goes from its issue to done | `process.md` | – |
+| what went wrong before, and its fix | `chord-practices.md`, "Mistakes we made" | – |
+
+## Reference artifacts
+
+Radius artifacts, visible to the Earendil organization. Background reading; the Markdown in this folder is the source
+and wins where they differ. The rendered target API and tutorial are v3.5, built from this folder;
+Radius still titles both with p3, their names from before the move to p4.
+
+- [Writing p4 plugins and apps: the target API (v3.5)](https://radius.earendil.com/artifact/01m8fdr05geprsqnmj00jp3azz),
+  the HTML version of `target-api.md`.
+- [p4 tutorial: building plugins and apps on the target API (v3.5)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29),
+  the rendered `tutorial/` (diagrams and mocks).
+- [p3: how to work](https://radius.earendil.com/artifact/01m8e87dp4ex0t0pdt3gptzfvh), Mario: the working process as
+  a deck (as a video: https://mariozechner.at/uploads/p3-how-to-work.mp4); the text version is `process.md`.
+- [Pi Roam: the product](https://radius.earendil.com/artifact/01m8e6wx16f3b8cw0ye8awwtgz), Max: the problem Pi Roam
+  solves and how it solves it.
+- [Pi Roam: concepts and open UI questions](https://radius.earendil.com/artifact/01m8e6x0gjexgbxtbdn1reree6), Max:
+  the product's concepts and the UI questions still open.
+- [Message component spec](https://radius.earendil.com/artifact/01m8eyjht2e1d8anth59tfaf6c), Max: design spec for
+  message bubbles (first draft).
+- [ImageGrid component spec](https://radius.earendil.com/artifact/01m8eyjrjre2fv43hv68emv65z), Max: design spec for
+  the image grid in messages (first draft).
+- [ImageViewer component spec](https://radius.earendil.com/artifact/01m8eyjz1teahsx76b5v2ag5qb), Max: design spec
+  for the image viewer (first draft).
+- [Super Admin, views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c): the UX
+  target for Super Admin, views, routes and the pane grid (interactive sketches, desktop and phone); the issues are the
+  reference: [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane
+  grid](https://linear.app/earendil/issue/ERNDL-1254), [ERNDL-1271 p4: chrome reimplemented (shell, breadcrumb,
+  switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271), [ERNDL-1274 p4: Super Admin: the tree and the
+  pane grid](https://linear.app/earendil/issue/ERNDL-1274), [ERNDL-1311 p4: the generic Settings view and the things
+  layer's page components](https://linear.app/earendil/issue/ERNDL-1311), [ERNDL-1312 p4: control.plugins: the owner's
+  live view of plugins and Apply](https://linear.app/earendil/issue/ERNDL-1312).
+
+## The code, at a glance
+
+| Path | What |
+| --- | --- |
+| `apps/p4/README.md` | the `p4` command, the session workers, plugins and the repository layout |
+| `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's recovery (`route-recovery.ts`, `closing-link.ts`) |
+| `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`) |
+| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session) and `control` (the command's `apply` and its answer) |
+| `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/probe/`, `test/plugins/bridge/`); a plugin's own tests sit in its `test/` folder |
+| `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `apply.ts`), what they measure in common (`measure.ts`) |
+| `apps/p3/` | p3, frozen except where a Chord change migrates it: its plugins are the reference for a kind's shape (below) |
+| `apps/p2/` | p2 (Pi Mobile), today's app: inspiration for what to build, never a source to copy |
+
+## The examples
+
+Until p4's plugins are built, the shape of a kind plugin is copied from p3's (`apps/p3/plugins/<name>/`), with every
+API name and rule taken from `target-api.md`. Where `kind-pattern.md` says "being changed", or the mistakes table of
+`chord-practices.md` says otherwise, follow those, not the example. "Still rough" is what the hackiness review of
+2026-11-27 found in each and its cleanup has not yet removed (checked against main that day, 12:00 UTC): do not copy
+it.
+
+| Plugin | The shape it shows | Still rough: do not copy |
+| --- | --- | --- |
+| `notes` (the reference), `checklist` | a kind with a store and a view | `useAction` and `failureText` copied into both views (use `useErrorText` of `plugins/things/contract.web.tsx`); a draft kept in `useState` is lost on an apply (`usePageState` if it must survive); neither has a browser test of its view (`canvas/test/view.test.ts` has); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (notes and checklist: a table `<plugin>.gone`); notes' page cursor is a joined text (`<order>:<cursor>`), and its authors' read with `first: Number.MAX_SAFE_INTEGER` is no model for a bounded read |
+| `tools` | a flag kind with a harness part and no view | – (cleaned up in `2798b9be8`) |
+| `prompt` | two kinds in one plugin | `server.ts` compares `by.plugin` with its own package name written out to seed the first instructions (declare a `create.input` instead) |
+| `environments`, `files` | a family of types; HTTP routes held as the person | the machine's worker part builds this device's environment itself, by the type's name; `files/transfers.ts` checks one right in several overlapping ways and races the request's body by hand; `files/test/server.test.ts` holds the routes' cases named after a review round |
+| `sessions` | a workspace kind | a joined text key built by hand (`person:<id>` in `new-session.tsx`), which also holds the old owner-only `Environments` list (no model for a machine picker); a one-time rewrite of rows in `store.ts`; `serveStore` is one function of about 180 lines |
+| every kind with a harness part | – | what a part does with nothing held: main skips empty kinds, so not every part checks (tools and terminals do; notes and canvas would still offer their list and read tools). Write `kind-pattern.md`'s section 8, "nothing held": `if (things.length === 0) return {};`, tasks kept |
+| `canvas` | flag ticks, a people-only tick, a member's behaviour by a flag (`granted.has`), live events, a view split into components (`board-view.tsx`, `toolbar.tsx`, `drawing.tsx`), a browser test of the view (`test/view.test.ts`) | its view runs its changes by hand (`run`, `failure`; the text through `useErrorText`), as each view does until the shared hook exists; the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (canvas: a bit beside each board's count); in `test/view.test.ts` one case sets up the next (`ownerName`: shared setup belongs in `before`), and some `it` names carry a reviewer and round |
+
+Rules for this folder: the guides and the target API stay current (fix one the moment it is wrong or silent, in the
+commit that shows it); a change to the target API updates the tutorial chapters that show it in the same change;
+`things-decisions.md`'s items are records and are not edited except to mark one reversed or superseded, or to correct
+a fact.

@@ -5,17 +5,21 @@ import { runInNewContext } from "node:vm";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import type { WatchCall } from "@earendil-works/chord/watch";
 import {
+	type ConversationId,
 	type ConversationView,
 	defineDoc,
 	defineExtension,
 	defineTask,
+	MemoryStorage,
 	type Observer,
 	type TaskGraph,
 	type TaskId,
 } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import type { SessionImpl } from "../src/session/session.ts";
+import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
 import { ControlledStorage, context, flush, onValue } from "./session-support.ts";
+import { openStoreStorage } from "./store-storage-support.ts";
 import { completed, deferred, eventually, openTasks, settled } from "./task-support.ts";
 
 type Step = { phase: "run" };
@@ -283,6 +287,128 @@ describe("observeConversation and observeTaskGraph", () => {
 		expect(detached.view.deref()).toBeUndefined();
 		expect(detached.graph.deref()).toBeUndefined();
 		await harness.close(context);
+	});
+
+	// ERNDL-1289 (D92): a follower such as Chord's `self.follow` keeps only an observation's `detach`, so the first
+	// value must not stay reachable through the observer Durable keeps.
+	// ERNDL-1289 (D118): nor the context each attached with, which a release closure made in `attach` kept.
+	it("keep no observer's first value once a later one replaced it, nor the context it attached with", async () => {
+		// Every commit a base, and a storage that keeps no admitted batch: only an observer could keep the first value.
+		const Notes = defineDoc<{ text: string }>({
+			checkpointWhen: () => true,
+			kind: "test.observers.first-values",
+			version: 1,
+			scope: "session",
+			initial: () => ({ text: "" }),
+		});
+		const Missing = defineTask<null, Step, null>({
+			name: "test.observers.first-values.missing",
+			version: 1,
+			initial: () => ({ phase: "run" }),
+			phases: { run: (_task, runtime, ctx) => runtime.commit(() => completed(null), ctx) },
+			abort: async () => {},
+		});
+		const { harness } = await openTasks(new MemoryStorage(), []);
+		const root = await harness.root(context);
+		await harness.commit(async (tx) => {
+			(await tx.doc(Notes)).text = "first";
+		}, context);
+		/**
+		 * Attaches the three observers, each with a context of its own, keeping of each observation only its `detach`, and
+		 * weak references to its value and its context.
+		 */
+		const attach = async () => {
+			const observer = { advance: () => {}, end: () => {} };
+			const contexts = [0, 1, 2].map(() => withAbortSignal(new AbortController().signal, context));
+			const view = await harness.observeConversation(root.id, observer, contexts[0]!);
+			const graph = await harness.observeTaskGraph(observer, contexts[1]!);
+			const doc = (await harness.observeDoc(Notes, observer, contexts[2]!))!;
+			return {
+				detach: [view.detach, graph.detach, doc.detach],
+				first: [new WeakRef(view.value), new WeakRef(graph.value), new WeakRef(doc.value)],
+				contexts: contexts.map((attached) => new WeakRef(attached)),
+			};
+		};
+		const { detach, first, contexts } = await attach();
+		// Scheduling is not resumed: the task only changes the graph.
+		await harness.commit(async (tx) => {
+			(await tx.doc(Notes)).text = "second";
+			await tx.appendEntry(root.id, { kind: "note" });
+			await tx.createTask(Missing, null, { ownership: { kind: "conversation" }, conversationId: root.id });
+		}, context);
+		await collect();
+		expect(first.map((value) => value.deref() === undefined)).toEqual([true, true, true]);
+		expect(contexts.map((attached) => attached.deref() === undefined)).toEqual([true, true, true]);
+		for (const release of detach) release();
+		await harness.close(context);
+	});
+});
+
+// ERNDL-1289 round 1 (Astra M1): a reader that reused a mount put it back after its last observer let it go, though
+// it missed the publications since; round 2: an absent conversation keeps its rejection.
+describe("a mount at an observer's attachment", () => {
+	const storages = {
+		memory: async () => new MemoryStorage(),
+		sqlite: () => openNodeSqliteStorage(":memory:"),
+		store: () => openStoreStorage(":memory:"),
+	};
+	for (const [name, open] of Object.entries(storages)) {
+		it(`is never made for an absent conversation, which rejects as before (${name})`, async () => {
+			const { harness } = await openTasks(await open(), []);
+			const rejected = await harness
+				.observeConversation(12345 as ConversationId, { advance() {}, end() {} }, context)
+				.then(
+					() => undefined,
+					(error: Error) => error,
+				);
+			// The Session stays usable.
+			await harness.root(context);
+			await harness.close(context);
+			expect([rejected?.name, rejected?.message]).toEqual(["Error", "Conversation 12345 does not exist"]);
+		});
+	}
+
+	it("is hydrated again when its last observer leaves while a new one reads its window", async () => {
+		const storage = new ControlledStorage();
+		const { harness } = await openTasks(storage, []);
+		const root = await harness.root(context);
+		await root.configure({ thinkingLevel: "low" }, context);
+		const old = await harness.observeConversation(root.id, { advance() {}, end() {} }, context);
+		// A commit admitted and still being written while the new reader reads its window.
+		const write = storage.holdCommits();
+		const committing = root.configure({ thinkingLevel: "high" }, context);
+		await write.entered;
+		const scanning = deferred();
+		const scanned = deferred();
+		const scan = storage.scanEntries.bind(storage);
+		storage.scanEntries = async (...args) => {
+			scanning.resolve();
+			await scanned.promise;
+			return scan(...args);
+		};
+		let latest: ConversationView | undefined;
+		const reading = harness.observeConversation(
+			root.id,
+			{
+				advance: (call) => {
+					if (call.kind === "value") latest = call.value;
+				},
+				end: () => {},
+			},
+			context,
+		);
+		await scanning.promise;
+		// The last observer leaves, then the commit publishes: no mount takes it.
+		old.detach();
+		write.release();
+		await committing;
+		scanned.resolve();
+		const reader = await reading;
+		await root.commit((tx) => tx.appendEntry(root.id, { kind: "note" }), context);
+		const levels = [reader.value.docs["pi.agent"]?.thinkingLevel, latest?.docs["pi.agent"]?.thinkingLevel];
+		reader.detach();
+		await harness.close(context);
+		expect(levels).toEqual(["high", "high"]);
 	});
 });
 

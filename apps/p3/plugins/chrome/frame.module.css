@@ -1,7 +1,17 @@
 /*
- * The page's frame: the bar (or the corner button) and below it the app's page filling the rest of the window. The
- * app scrolls inside its page, so the bar stays. The bar is Inkling's app header: Elanor's top navigation with a
- * border below; the connection's light green, amber while connecting, red while offline.
+ * The page's frame: the bar, and below it the navigator beside the main area (on a phone one of them at a time), or
+ * a whole-page view with the corner button. The main area scrolls inside itself, so the bar stays. The bar is
+ * Inkling's app header: Elanor's top navigation with a border below; the connection's light green, amber while
+ * connecting, red while offline.
+ *
+ * In an app (the macOS and Windows apps, through the host bridge) the bar is the app's titlebar area, which the bridge
+ * sets as `--titlebar-area-{x,y,width,height}` on the root (ERNDL-1209): the bar starts at the area's top (below an
+ * opaque full-screen bar), is the area's height but at least 44px, a touch target's height, also where the area has
+ * none (full screen with the bar away, or below an opaque bar), and keeps its content inside the area: after the macOS
+ * window buttons, before the Windows caption buttons. Both apps leave a gap between their controls and the area, so the
+ * bar adds no padding inside it, only its own at the window's edges (`max()`). A whole-page view starts at the area's
+ * top too, and the corner button keeps to the area's top and end. In a browser the properties are absent: the bar is the
+ * top navigation's own height, full width.
  */
 
 .frame {
@@ -11,20 +21,21 @@
 	background: var(--semantic-color-background-canvas);
 }
 
-.page {
-	position: relative;
-	display: flex;
-	min-block-size: 0;
-	flex: 1 1 auto;
-	flex-direction: column;
-}
-
 .masthead {
+	--masthead-padding: var(--semantic-dimension-space-padding-small);
 	position: relative;
 	z-index: var(--semantic-number-layer-sticky);
 	flex: none;
 	flex-wrap: nowrap;
-	padding-inline: var(--semantic-dimension-space-padding-small);
+	block-size: var(--titlebar-area-height, var(--semantic-dimension-size-top-navigation));
+	min-block-size: 44px;
+	margin-block-start: var(--titlebar-area-y, 0px);
+	/* Physical sides: the area is the window's, whatever the page's writing direction. */
+	padding-right: max(
+		var(--masthead-padding),
+		calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%))
+	);
+	padding-left: max(var(--masthead-padding), var(--titlebar-area-x, 0px));
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
 }
@@ -46,8 +57,80 @@
 	font: var(--semantic-typography-heading-app-6);
 }
 
-.switcher {
+.body {
+	display: flex;
+	min-block-size: 0;
+	flex: 1 1 auto;
+}
+
+.navigator {
+	min-block-size: 0;
+	flex: 1 1 auto;
+	overflow-y: auto;
+	background: var(--semantic-color-background-surface);
+}
+
+.main {
+	position: relative;
+	display: flex;
 	min-inline-size: 0;
+	min-block-size: 0;
+	flex: 1 1 auto;
+	flex-direction: column;
+	overflow-y: auto;
+}
+
+/*
+ * A whole-page view draws in a stacking context of its own (decision 64): whatever it layers inside (a fixed overlay,
+ * a high z-index) stays below the corner button, which no view can cover.
+ */
+.frame[data-area="page"] .main {
+	z-index: 0;
+	margin-block-start: var(--titlebar-area-y, 0px);
+	isolation: isolate;
+}
+
+.frame[data-screen="navigator"] .main,
+.frame[data-screen="main"] .navigator {
+	display: none;
+}
+
+.mainHead {
+	display: flex;
+	flex: none;
+	align-items: center;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.grow {
+	flex: 1 1 auto;
+}
+
+.crumbs {
+	display: flex;
+	min-inline-size: 0;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+.crumb {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.drawer {
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+}
+
+.me {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-large);
+	padding: var(--semantic-dimension-space-padding-large);
 }
 
 .person {
@@ -97,9 +180,16 @@
 
 .corner {
 	position: fixed;
+	/* Above the whole-page view's own stacking context (z-index 0). */
 	z-index: var(--semantic-number-layer-sticky);
-	inset-block-start: var(--semantic-dimension-space-padding-small);
-	inset-inline-end: var(--semantic-dimension-space-padding-small);
+	/* Physical sides, as the bar's: the area is the window's. p3's page sets no writing direction. */
+	top: calc(var(--titlebar-area-y, 0px) + var(--semantic-dimension-space-padding-small));
+	right: calc(
+		var(--semantic-dimension-space-padding-small) +
+		100% -
+		var(--titlebar-area-x, 0px) -
+		var(--titlebar-area-width, 100%)
+	);
 	background: var(--semantic-color-background-surface);
 	box-shadow: var(--semantic-shadow-sticky);
 }
@@ -132,38 +222,32 @@
 	font: var(--semantic-typography-code-secondary);
 }
 
-/* Elanor's popup has the canvas's colour, as the page has: in dark mode only its border sets it apart. */
-.dialog {
-	border-color: var(--semantic-color-border-secondary);
-}
-
-.inviteForm,
-.inviteLink {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-flow-medium);
-}
-
-.linkField {
-	flex: 1 1 auto;
-	min-inline-size: 0;
-}
-
-.error {
-	margin: 0;
-	color: var(--semantic-color-text-negative);
-	font: var(--semantic-typography-ui-secondary);
-}
-
 @keyframes pulse {
 	to {
 		opacity: var(--semantic-number-opacity-pulse);
 	}
 }
 
+@media (min-width: 48rem) {
+	.navigator {
+		flex: none;
+		inline-size: 18rem;
+		border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	}
+
+	.frame[data-screen] .main,
+	.frame[data-screen] .navigator {
+		display: flex;
+	}
+
+	.back {
+		display: none;
+	}
+}
+
 @media (min-width: 40rem) {
 	.masthead {
-		padding-inline: var(--semantic-dimension-space-padding-large);
+		--masthead-padding: var(--semantic-dimension-space-padding-large);
 	}
 
 	.statusLabel {

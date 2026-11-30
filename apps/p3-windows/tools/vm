@@ -1,0 +1,346 @@
+#!/bin/bash
+# Builds, runs and tests the Windows app (apps/p3-windows) in a Windows 11 VM on this Mac, QEMU or Parallels, over SSH.
+# You edit on the Mac; the app builds and runs in Windows (WinUI 3 builds only there).
+#
+# Target: $PI_WIN_TARGET (qemu or parallels), else the one that is running.
+#   tools/vm setup [--native-aot]  once per VM: SSH key, OpenSSH in Windows (automatic on Parallels), tools in C:\Tools;
+#                               --native-aot adds the MSVC Build Tools that `publish` needs
+#   tools/vm status             target, address, user, tools, desktop session, app
+#   tools/vm sync               copy the sources into the VM (C:\dev\p3-windows)
+#   tools/vm test               sync, then the unit tests (Pi.Core.Tests)
+#   tools/vm build              sync, stop the app, build it (Debug, for the VM's architecture)
+#   tools/vm ui-test [filter]   build, then the UI tests (Pi.UITests) in the desktop session; they take the screen
+#   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
+#   tools/vm dev                build + run
+#   tools/vm stop               stop the app
+#   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p3-windows-publish\<rid> (setup --native-aot)
+#   tools/vm measure [rid] [n]  publish, then size, start (n launches) and idle memory of the published app
+#   tools/vm shot [file.png]    screenshot of the VM's screen, default /tmp/win11.png
+#   tools/vm page-shot [file]   screenshot of the page only (CDP), default /tmp/win11-page.png
+#   tools/vm eval '<js>'        evaluate JavaScript in the page (CDP through an SSH tunnel), print the JSON result
+#   tools/vm input <cmd> ...    real Windows input in the desktop session (tools/input.ps1): hittest, click, drag, key
+#   tools/vm trace [seconds]    CPU trace of the running app (dotnet-trace), copied to /tmp/win11-trace.speedscope.json
+#   tools/vm ps '<command>'     run a PowerShell command in the VM (session 0: no desktop)
+#   tools/vm ssh                interactive shell in the VM
+#
+# Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
+# PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
+# PI_WIN_PARALLELS_VM (default: the running Parallels VM).
+#
+# The VMs: a Windows 11 VM signed in to its desktop. Under QEMU (aarch64) it is started from $PI_WIN_QEMU_DIR with the
+# name `win11`, its monitor on `monitor.sock` in that folder and its SSH port forwarded to 127.0.0.1:2222 (the
+# `run.sh` of ~/Developer/VMs/win11 does all three); under Parallels, Parallels Tools installed. On the Mac: ssh, tar,
+# node (the DevTools client), python3 and nc. Run `tools/vm setup` once per VM before anything else.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+APP=$(cd "$HERE/.." && pwd)
+STATE=${PI_WIN_STATE:-$HOME/.config/pi-windows}
+KEY=$STATE/id_ed25519
+QEMU_DIR=${PI_WIN_QEMU_DIR:-$HOME/Developer/VMs/win11}
+REMOTE='C:\dev\p3-windows'
+PUBLISH='C:\dev\p3-windows-publish'
+DEVTOOLS_PORT=9222
+
+# ——— Targets: where the VM is, how to reach it, how to see its screen ———
+
+qemu_running() { [ -S "$QEMU_DIR/monitor.sock" ] && pgrep -qf "qemu-system-aarch64 -name win11"; }
+
+# The Parallels VM to use: $PI_WIN_PARALLELS_VM, else the first running one.
+parallels_vm() {
+	command -v prlctl >/dev/null || return 0
+	prlctl list -a -f -j | python3 -c '
+import json, os, sys
+want = os.environ.get("PI_WIN_PARALLELS_VM")
+for vm in json.load(sys.stdin):
+    if (want and vm["name"] == want) or (not want and vm["status"] == "running"):
+        print(vm["name"]); break'
+}
+
+resolve_target() {
+	if [ -n "${PI_WIN_TARGET:-}" ]; then
+		TARGET=$PI_WIN_TARGET
+	else
+		local found=()
+		qemu_running && found+=(qemu)
+		[ -n "$(parallels_vm)" ] && found+=(parallels)
+		case ${#found[@]} in
+			1) TARGET=${found[0]} ;;
+			0) echo "No Windows VM is running: start $QEMU_DIR/run.sh or the Parallels VM." >&2; exit 1 ;;
+			*) echo "Both QEMU and Parallels are running: set PI_WIN_TARGET=qemu or PI_WIN_TARGET=parallels." >&2; exit 1 ;;
+		esac
+	fi
+	case $TARGET in
+		qemu)
+			HOST=127.0.0.1 PORT=2222 USER_NAME=${PI_WIN_QEMU_USER:-$USER} ;;
+		parallels)
+			PRL_VM=$(parallels_vm)
+			[ -n "$PRL_VM" ] || { echo "No Parallels VM found (PI_WIN_PARALLELS_VM=${PI_WIN_PARALLELS_VM:-})." >&2; exit 1; }
+			HOST=$(prlctl list -a -f -j | python3 -c "import json,sys; print(next(v['ip_configured'] for v in json.load(sys.stdin) if v['name'] == sys.argv[1]))" "$PRL_VM")
+			PORT=22
+			USER_NAME=$(cat "$STATE/parallels-user" 2>/dev/null || true) ;;
+		*) echo "Unknown PI_WIN_TARGET=$TARGET (qemu or parallels)." >&2; exit 1 ;;
+	esac
+	SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o UserKnownHostsFile="$STATE/known_hosts" -o StrictHostKeyChecking=accept-new
+		-o ConnectTimeout=5 -o ServerAliveInterval=15 -o LogLevel=ERROR)
+	SSH=(ssh "${SSH_OPTS[@]}" -p "$PORT" "$USER_NAME@$HOST")
+	SCP=(scp "${SSH_OPTS[@]}" -P "$PORT")
+}
+
+shot() {
+	local file=${1:-/tmp/win11.png}
+	rm -f "$file"
+	case $TARGET in
+		qemu)
+			printf 'screendump %s -f png\n' "$file" | nc -U "$QEMU_DIR/monitor.sock" -w 1 >/dev/null
+			for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$file" ] && break; sleep 0.3; done ;;
+		parallels)
+			prlctl capture "$PRL_VM" --file "$file" >/dev/null ;;
+	esac
+	echo "$file"
+}
+
+# ——— One-time setup ———
+
+setup() {
+	mkdir -p "$STATE"
+	[ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C "pi-windows $(whoami)@$(hostname -s)" -f "$KEY"
+	case $TARGET in
+		parallels) setup_parallels_ssh ;;
+		qemu) "${SSH[@]}" exit 2>/dev/null || setup_qemu_ssh ;;
+	esac
+	ps "New-Item -ItemType Directory -Force C:\\Tools | Out-Null"
+	"${SCP[@]}" "$HERE"/guest/desktop-run.ps1 "$HERE"/guest/setup-dev.ps1 "$USER_NAME@$HOST:C:/Tools/"
+	local aot=""
+	[ "${1:-}" = --native-aot ] && aot=" -NativeAot"
+	ps "& C:\\Tools\\setup-dev.ps1$aot"
+	status
+}
+
+# QEMU has no way to run commands in Windows, so the person types one short line in the VM. It fetches the script
+# from the Mac: the VM reaches the Mac's loopback at 10.0.2.2.
+setup_qemu_ssh() {
+	local dir pid port
+	dir=$(mktemp -d)
+	port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+	{ echo "\$PublicKey = '$(cat "$KEY.pub")'"; grep -v '^param(' "$HERE/guest/enable-ssh.ps1"; } >"$dir/ssh.ps1"
+	python3 -m http.server "$port" --bind 127.0.0.1 --directory "$dir" >/dev/null 2>&1 &
+	pid=$!
+	disown
+	trap "kill $pid 2>/dev/null; rm -rf '$dir'" EXIT
+	# Two steps, not iex (iwr ...): Defender blocks that download-and-run pattern (measured over SSH).
+	echo "In the VM, open PowerShell as administrator and type:"
+	echo
+	echo "    iwr http://10.0.2.2:$port/ssh.ps1 -OutFile \$env:TEMP\\ssh.ps1; powershell -ExecutionPolicy Bypass -File \$env:TEMP\\ssh.ps1"
+	echo
+	echo "Waiting for SSH ($USER_NAME@$HOST:$PORT) ..."
+	until "${SSH[@]}" exit 2>/dev/null; do sleep 3; done
+	kill "$pid" 2>/dev/null || true
+	rm -rf "$dir"
+	trap - EXIT
+}
+
+# Parallels Tools run commands in Windows without SSH (as SYSTEM), so setup turns SSH on by itself.
+setup_parallels_ssh() {
+	if ! prlctl exec "$PRL_VM" cmd /c exit 0 >/dev/null 2>&1; then
+		echo "Parallels cannot run commands in \"$PRL_VM\" yet: finish Windows setup, sign in, and let Parallels Tools install." >&2
+		exit 1
+	fi
+	local user
+	user=$(prlctl exec "$PRL_VM" powershell -NoProfile -Command "(Get-CimInstance Win32_ComputerSystem).UserName" | tr -d '\r' | tail -1)
+	[ -n "$user" ] || { echo "Nobody is signed in to Windows in \"$PRL_VM\"; sign in and rerun." >&2; exit 1; }
+	# defaultuser0 is the account Windows setup runs as before the real one exists.
+	[[ $user != *\\defaultuser0 ]] || { echo "Windows setup is still running in \"$PRL_VM\"; finish it and rerun." >&2; exit 1; }
+	USER_NAME=${user##*\\}
+	printf '%s\n' "$USER_NAME" >"$STATE/parallels-user"
+	SSH=(ssh "${SSH_OPTS[@]}" -p "$PORT" "$USER_NAME@$HOST")
+	# prlctl exec drops command lines over about 4 KB, so the script goes through stdin, one statement per line.
+	echo "Turning on SSH in \"$PRL_VM\" (installing OpenSSH from Windows Update can take 15 minutes) ..."
+	printf '%s\r\n' \
+		"[IO.File]::WriteAllBytes('C:\\Windows\\Temp\\enable-ssh.ps1', [Convert]::FromBase64String('$(base64 <"$HERE/guest/enable-ssh.ps1" | tr -d '\n')'))" \
+		"powershell -NoProfile -ExecutionPolicy Bypass -File C:\\Windows\\Temp\\enable-ssh.ps1 -PublicKey '$(cat "$KEY.pub")'" |
+		prlctl exec "$PRL_VM" powershell -NoProfile -Command -
+	"${SSH[@]}" exit
+}
+
+status() {
+	echo "target: $TARGET${PRL_VM:+ ($PRL_VM)}, $USER_NAME@$HOST:$PORT"
+	# query.exe is missing on Windows Home; Win32_ComputerSystem names the user signed in at the console.
+	ps "\$u = (Get-CimInstance Win32_ComputerSystem).UserName
+'windows: ' + (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version + ' ' + \$env:PROCESSOR_ARCHITECTURE
+'desktop session: ' + \$(if (\$u) { \$u } else { 'none: sign in to Windows' })
+'dotnet: ' + \$(if (Test-Path C:\\Tools\\dotnet\\dotnet.exe) { (& C:\\Tools\\dotnet\\dotnet.exe --version) } else { 'missing: tools/vm setup' })
+'desktop-run: ' + (Test-Path C:\\Tools\\desktop-run.ps1)
+'app: ' + \$(if (Get-Process Pi -ErrorAction SilentlyContinue) { 'running' } else { 'not running' })"
+}
+
+# ——— The loop ———
+
+encode() { printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64; }
+
+# Runs a PowerShell script in the VM: stdout, stderr and the exit code come back as from a local command.
+# A script file run with -File does that; -Command and -EncodedCommand turn Write-Host and errors into CLIXML on stderr.
+# So a short -EncodedCommand writes the script to a temporary file and runs it with -File, on the same SSH handles.
+ps() {
+	local script b64 bootstrap
+	script="\$ErrorActionPreference='Stop'; \$ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding = \$OutputEncoding = New-Object Text.UTF8Encoding \$false
+$1"
+	b64=$(printf '%s' "$script" | base64)
+	bootstrap="\$ProgressPreference = 'SilentlyContinue'
+\$f = Join-Path \$env:TEMP ('vm-' + [guid]::NewGuid().ToString('n') + '.ps1')
+[IO.File]::WriteAllBytes(\$f, [byte[]](0xEF, 0xBB, 0xBF) + [Convert]::FromBase64String('$b64'))
+try {
+  \$p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', \$f -NoNewWindow -PassThru
+  \$null = \$p.Handle  # without it, ExitCode stays empty
+  \$p.WaitForExit(); \$code = \$p.ExitCode
+} finally { Remove-Item \$f }
+exit \$code"
+	# The SSH shell is PowerShell too (enable-ssh.ps1), which reports a native command's failure only as 1.
+	"${SSH[@]}" "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(encode "$bootstrap"); exit \$LASTEXITCODE"
+}
+
+# The app's folder, without build output; what is no longer on the Mac goes in the VM too (the build compiles every file
+# it finds), the build output stays.
+sync() {
+	ps "New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
+Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
+	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
+		"${SSH[@]}" "tar -xzf - -C ${REMOTE//\\//}"
+}
+
+stop() {
+	ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300"
+}
+
+DOTNET='C:\Tools\dotnet\dotnet.exe'
+
+# The VM's architecture as MSBuild and the runtime name it.
+ARCH='$platform = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "ARM64" } else { "x64" }; $rid = "win-" + $platform.ToLower()'
+
+build() {
+	sync
+	stop
+	ps "Set-Location '$REMOTE'; $ARCH
+& '$DOTNET' build Pi\\Pi.csproj -c Debug -r \$rid -p:Platform=\$platform -v:minimal -nologo
+if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+}
+
+# The Debug build's Pi.exe for the VM's architecture (after $ARCH), as `build` makes it.
+EXE="'$REMOTE\\Pi\\bin\\' + \$platform + '\\Debug\\net10.0-windows10.0.26100.0\\' + \$rid + '\\Pi.exe'"
+
+run() {
+	stop
+	ps "$ARCH; \$exe = $EXE
+if (-not (Test-Path \$exe)) { throw 'not built: tools/vm build' }
+C:\\Tools\\desktop-run.ps1 -Exe \$exe -Env 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=$DEVTOOLS_PORT'
+Start-Sleep 2; Get-Process Pi | Select-Object Id, SessionId | Format-Table -AutoSize | Out-String"
+}
+
+# The UI tests launch the app themselves (PI_APP), in the desktop session, where windows and input exist.
+ui_test() {
+	build
+	ps "Set-Location '$REMOTE'; $ARCH
+& '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
+if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
+\$exe = $EXE
+\$filter = '${1:-}'
+\$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal'
+if (\$filter) { \$arguments += ' --filter ' + \$filter }
+C:\\Tools\\desktop-run.ps1 -Exe '$DOTNET' -Arguments \$arguments -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
+exit \$LASTEXITCODE"
+}
+
+# The runtimes the app is built for: anything else is refused before anything happens (a runtime is part of a path).
+check_rid() {
+	case ${1:-} in
+		""|win-x64|win-arm64) ;;
+		*) echo "unknown runtime: $1 (win-x64 or win-arm64)" >&2; exit 2 ;;
+	esac
+}
+
+publish() {
+	check_rid "${1:-}"
+	sync
+	stop
+	ps "Set-Location '$REMOTE'; $ARCH
+if ('${1:-}') { \$rid = '${1:-}' }
+\$target = if (\$rid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
+Remove-Item -Recurse -Force ('$PUBLISH\\' + \$rid) -ErrorAction SilentlyContinue
+& '$DOTNET' publish Pi\\Pi.csproj -c Release -r \$rid -p:Platform=\$target -o ('$PUBLISH\\' + \$rid) -v:minimal -nologo
+if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+}
+
+# Launch to the page's first paint: the process's start time against the page's performance.timeOrigin (one clock),
+# plus the page's first-contentful-paint; the first launch apart. Memory 20 s after the last launch, one idle window.
+measure() {
+	local rid=${1:-} launches=${2:-6} dir paint start
+	check_rid "$rid"
+	[ -n "$rid" ] || rid=$(ps "$ARCH; \$rid" | tr -d '\r')
+	publish "$rid"
+	dir="$PUBLISH\\$rid"
+	echo "== size: $dir"
+	ps "& '$REMOTE\\tools\\measure.ps1' size '$dir'"
+	echo "== launch to first paint ($launches launches)"
+	for i in $(seq 1 "$launches"); do
+		ps "Get-Process Pi -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+C:\\Tools\\desktop-run.ps1 -Exe '$dir\\Pi.exe' -Env 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=$DEVTOOLS_PORT'" >/dev/null
+		tunnel
+		paint=null
+		for _ in $(seq 1 8); do
+			paint=$(node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint') ? JSON.stringify({ origin: performance.timeOrigin, fcp: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint').startTime }) : null" 2>/dev/null || echo null)
+			[ "$paint" != null ] && break
+			sleep 0.5
+		done
+		[ "$paint" != null ] || { echo "launch $i: no first paint"; continue; }
+		start=$(ps "& '$REMOTE\\tools\\measure.ps1' start Pi.exe" | tr -d '\r')
+		node -e '
+			const p = JSON.parse(JSON.parse(process.argv[1])), start = Number(process.argv[2]), i = process.argv[3];
+			const toNav = p.origin - start, total = toNav + p.fcp;
+			console.log(`launch ${i}${i === "1" ? " (first)" : ""}: launch to navigation ${Math.round(toNav)} ms, navigation to first paint ${Math.round(p.fcp)} ms, total ${Math.round(total)} ms`);
+		' "$paint" "$start" "$i"
+	done
+	echo "== idle memory (20 s after the last launch)"
+	sleep 20
+	ps "& '$REMOTE\\tools\\measure.ps1' memory Pi.exe"
+}
+
+# DevTools listens on the VM's loopback; an SSH forward reaches it on every target. Mac port = VM port, so a tunnel to
+# the other target is replaced.
+tunnel() {
+	if ! pgrep -qf "ssh -i $KEY .* -p $PORT $USER_NAME@$HOST .*-L $DEVTOOLS_PORT:127.0.0.1:$DEVTOOLS_PORT"; then
+		# Only this script's tunnels (they use its key), to the other target.
+		pkill -f "ssh -i $KEY .*-L $DEVTOOLS_PORT:" || true
+		"${SSH[@]}" -f -N -o ExitOnForwardFailure=yes -L "$DEVTOOLS_PORT:127.0.0.1:$DEVTOOLS_PORT"
+	fi
+}
+
+cmd=${1:-}
+shift || true
+case "$cmd" in
+	""|help|-h|--help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+resolve_target
+case "$cmd" in
+	setup) setup "${1:-}" ;;
+	status) status ;;
+	sync) sync ;;
+	test) sync; ps "Set-Location '$REMOTE'; & '$DOTNET' test Pi.Core.Tests -v:minimal -nologo; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }" ;;
+	build) build ;;
+	ui-test) ui_test "${1:-}" ;;
+	run) run ;;
+	dev) build; run ;;
+	stop) stop ;;
+	publish) publish "${1:-}" ;;
+	measure) measure "${1:-}" "${2:-}" ;;
+	shot) shot "${1:-}" ;;
+	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" screenshot "${1:-/tmp/win11-page.png}" ;;
+	eval) [ -n "${1:-}" ] || { echo "usage: tools/vm eval '<js>'" >&2; exit 2; }; tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_PORT" eval "$1" ;;
+	input) sync; ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\input.ps1 $*' -Wait -TimeoutSec 60; exit \$LASTEXITCODE" ;;
+	trace)
+		ps "New-Item -ItemType Directory -Force C:\\dev\\diag | Out-Null; & \"\$env:USERPROFILE\\.dotnet\\tools\\dotnet-trace.exe\" collect -p (Get-Process Pi).Id --duration ([TimeSpan]::FromSeconds(${1:-10}).ToString('dd\\:hh\\:mm\\:ss')) --format Speedscope -o 'C:\\dev\\diag\\trace.nettrace' | Select-Object -Last 1"
+		"${SCP[@]}" "$USER_NAME@$HOST:C:/dev/diag/trace.speedscope.json" /tmp/win11-trace.speedscope.json
+		echo "/tmp/win11-trace.speedscope.json (open in https://www.speedscope.app)" ;;
+	ps) ps "$1" ;;
+	ssh) exec "${SSH[@]}" ;;
+	*) echo "unknown command: $cmd (tools/vm help)" >&2; exit 2 ;;
+esac

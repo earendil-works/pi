@@ -1,0 +1,201 @@
+// The window's model: the Pi it shows and the page showing it.
+//
+// It signs in: it asks the Pi's command channel for an owner link (again every second while no Pi answers: the app
+// never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one) into
+// the Pi's own data store (PiDataStore.swift), and loads the Pi's root once the window's safe areas are measured, so
+// the page's first layout already has them. What the window shows is one explicit state (WindowState.swift), which the
+// model moves with what happens and whose effects it runs: the page shows only once its bridge said `hello` in the
+// app's version and the page said `ready` (its first frame with content is on screen); until then, and again for each
+// new document (a reload, a page restored from the back-forward cache), the window shows the cover in the page's
+// background colour, so nothing flashes. When the page's process ends or the Pi goes away it signs in again: a Pi
+// started again may have another port and another sign-in key. The safe areas go to the page, the window's drag and the full-screen
+// bar's forwarder on every change; the page's controls go to the window's drag.
+import AppKit
+import Observation
+import WebKit
+
+@MainActor
+@Observable
+final class PiWindowModel {
+	/// What the window shows.
+	private(set) var state = WindowState.signingIn
+	/// How many runs started: only the latest changes the window. One given up (its view's task ended and another
+	/// started) may still get an answer it asked for before, which belongs to no window any more.
+	@ObservationIgnored private var runs = 0
+
+	let page: WebPage
+	@ObservationIgnored private let cookies: WKHTTPCookieStore
+	@ObservationIgnored private let channel: CommandChannel
+	@ObservationIgnored private let bridge: HostBridge
+	@ObservationIgnored private let navigation = PageNavigation()
+	@ObservationIgnored private let dialogs = PageDialogs()
+	@ObservationIgnored private let tracker = ChromeTracker()
+	@ObservationIgnored private var forwarder: FullScreenClickForwarder?
+	@ObservationIgnored private var drag: TitlebarDrag?
+	@ObservationIgnored private weak var window: NSWindow?
+	@ObservationIgnored private var closing: NSObjectProtocol?
+
+	/// The data directory of the Pi the app shows: the user default `PiDataDirectory` (as `p3 --dir`), else the
+	/// default Pi's, `~/.pi/p3/default`.
+	static var dataDirectory: URL {
+		if let path = UserDefaults.standard.string(forKey: "PiDataDirectory") {
+			return URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+		}
+		return URL.homeDirectory.appending(path: ".pi/p3/default", directoryHint: .isDirectory)
+	}
+
+	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default).
+	init(dataDirectory: URL = PiWindowModel.dataDirectory) {
+		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.
+		let directory = piDataDirectory(dataDirectory)
+		channel = CommandChannel(dataDirectory: directory)
+		var configuration = WebPage.Configuration()
+		configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: piDataStoreID(for: directory))
+		cookies = configuration.websiteDataStore.httpCookieStore
+		bridge = HostBridge(configuration: &configuration)
+		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
+		page.isInspectable = true
+		bridge.page = page
+		bridge.onMessage = { [weak self] message in self?.received(message) }
+		tracker.onChange = { [weak self] areas in self?.measured(areas) }
+	}
+
+	/// The window is there: measure it, drag it, pass the full-screen bar's clicks on, until it closes.
+	func attach(to window: NSWindow) {
+		// The view that hands the window over may be moved into it again (SwiftUI re-hosting it): attached once.
+		guard self.window !== window else { return }
+		if self.window != nil { detach() }
+		self.window = window
+		dialogs.window = window
+		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
+		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
+		// window until the page is ready.
+		forwarder = FullScreenClickForwarder(window: window)
+		drag = TitlebarDrag(window: window)
+		tracker.attach(window)
+		// The tracker reports changes only; a window of the same size as the one before is none.
+		drag?.area = tracker.current?.titlebarArea ?? .zero
+		forwarder?.area = tracker.current?.titlebarArea ?? .zero
+		closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
+			[weak self] _ in MainActor.assumeIsolated { self?.detach() }
+		}
+	}
+
+	private func detach() {
+		forwarder?.stop()
+		drag?.stop()
+		tracker.detach()
+		if let closing { NotificationCenter.default.removeObserver(closing) }
+		closing = nil
+		window = nil
+	}
+
+	/// Signs in to the Pi and follows the page's navigations, as long as the window is open.
+	func run() async {
+		runs += 1
+		let run = runs
+		// A root this run signed in to but did not load is loaded by no other run (a measurement after it ended).
+		defer { if run == runs, case .measuring = state { apply(.signInStarted) } }
+		async let navigations: Void = followNavigations(run)
+		await signIn(run)
+		await navigations
+	}
+
+	/// Asks the command channel until a Pi answers and the web view is signed in with its owner link, then loads the
+	/// Pi's root once the safe areas are measured. The document shown until then is trusted no more.
+	private func signIn(_ run: Int) async {
+		guard run == runs else { return }
+		apply(.signInStarted)
+		bridge.origin = nil
+		navigation.origin = nil
+		var refused = false
+		while !Task.isCancelled {
+			do {
+				let found = try await channel.connect()
+				try await redeemOwnerLink(of: found, into: cookies)
+				// A window closed, or a run given up, while the Pi answered loads nothing.
+				guard !Task.isCancelled, run == runs else { return }
+				bridge.origin = found.origin
+				navigation.origin = found.origin
+				apply(.signedIn(root: found.origin, measured: tracker.current != nil))
+				return
+			} catch OwnerSignInError.refused where !refused {
+				// The link was used up before the app redeemed it (someone asked for another): a fresh one after a short
+				// pause. A p3 that refuses again is asked every second, as one that does not answer.
+				refused = true
+				try? await Task.sleep(for: .milliseconds(100))
+			} catch {
+				guard run == runs else { return }
+				apply(.noPi)
+				try? await Task.sleep(for: .seconds(1))
+			}
+		}
+	}
+
+	private func measured(_ areas: SafeAreas) {
+		drag?.area = areas.titlebarArea
+		forwarder?.area = areas.titlebarArea
+		bridge.update(areas)
+		apply(.measured)
+	}
+
+	/// Moves the window's state with `event` and runs what that transition asks for.
+	private func apply(_ event: WindowState.Event) {
+		let (next, effects) = state.after(event)
+		state = next
+		for effect in effects {
+			switch effect {
+			case .load(let root): _ = page.load(root)
+			case .clearControls: drag?.controls = []
+			}
+		}
+	}
+
+	/// Hides the page while a new document loads, until it is ready; signs in again when its process ended or the Pi
+	/// went away.
+	private func followNavigations(_ run: Int) async {
+		while !Task.isCancelled {
+			do {
+				for try await event in page.navigations {
+					guard run == runs else { return }
+					switch event {
+					case .startedProvisionalNavigation:
+						apply(.navigationStarted)
+					case .committed:
+						apply(.committed(trusted: bridge.origin != nil))
+						bridge.resend()
+					case .receivedServerRedirect, .finished:
+						break
+					@unknown default:
+						break
+					}
+				}
+				return
+			} catch WebPage.NavigationError.webContentProcessTerminated {
+				await signIn(run)
+			} catch WebPage.NavigationError.failedProvisionalNavigation(let error) where Self.unreachable(error) {
+				await signIn(run)
+			} catch WebPage.NavigationError.pageClosed {
+				return
+			} catch {
+				// A load the page or the app cancelled; another navigation replaced it if WebKit is still loading.
+				guard run == runs else { return }
+				apply(.navigationEnded(replaced: page.isLoading))
+			}
+		}
+	}
+
+	/// Whether a failed load means the Pi is gone (not a load the page or the app cancelled).
+	private static func unreachable(_ error: any Error) -> Bool {
+		let error = error as NSError
+		return error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
+	}
+
+	private func received(_ message: PageMessage) {
+		switch message {
+		case .hello(let version): apply(.hello(version: version))
+		case .ready: apply(.ready)
+		case .controls(let rects): if state.takesControls { drag?.controls = rects }
+		}
+	}
+}

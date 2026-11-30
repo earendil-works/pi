@@ -2,19 +2,20 @@
 // forever, rebuilt at each start), plugin scripts as registered scripts and one combined file, `WebScripts` updated by
 // a rollout, the page through the app's template with the baseline's CSP, signed in unless public.
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { hostKind } from "../../../src/contracts/index.ts";
-import { createHost } from "../../../src/host/index.ts";
-import { WebScripts } from "../../../src/index.ts";
+import { createHost, type Reference } from "../../../src/host/index.ts";
+import { type ScriptSet, WebScripts } from "../../../src/index.ts";
 import { SignIns } from "../../../src/node/app/index.ts";
 import { createHttp } from "../../../src/node/http/index.ts";
-import { createPlugins } from "../../../src/node/plugins/index.ts";
+import { createPlugins, type RolloutResult } from "../../../src/node/plugins/index.ts";
 import { pageBootstrap, pageScripts, webSurface } from "../../../src/node/surfaces/index.ts";
 import { tempDir, testApp } from "../app/support.ts";
 import { send } from "../http/support.ts";
+import { writePlugin } from "../plugins/support.ts";
 
 /** A web entry in a new directory: its path. */
 async function entry(text = "globalThis.started = true;\n"): Promise<string> {
@@ -144,7 +145,7 @@ describe("plugin scripts", () => {
 		const { app, port } = await webApp({ plugins: { notes: WEB_PLUGIN } });
 		const headers = await owner(app);
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const set = scripts.set.value;
+		const set = setOf(scripts);
 		expect(set.base).toBe(app.web!.base);
 		expect(set.plugins).toEqual([
 			{
@@ -180,7 +181,7 @@ describe("plugin scripts", () => {
 		};
 		const { app, port, root } = await webApp({ plugins: { pictured, notes: WEB_PLUGIN } });
 		const headers = await owner(app);
-		const asset = (await app.host.get(WebScripts, {}, context)).set.value;
+		const asset = setOf(await app.host.get(WebScripts, {}, context));
 		const script = (
 			await send(port, "GET", asset.plugins.find(({ name }) => name === "@test/pictured")!.url, { headers })
 		).body.toString();
@@ -200,7 +201,7 @@ describe("plugin scripts", () => {
 		const { app, port, root } = await webApp({ plugins: { notes: WEB_PLUGIN } });
 		const headers = await owner(app);
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const before = scripts.set.value;
+		const before = setOf(scripts);
 		await writeFile(join(root, "notes", "notes.css"), ".notes { color: var(--fg); }");
 		while (!app.plugins.state.value.dirty.includes("@test/notes"))
 			await new Promise((resolve) => setTimeout(resolve, 10));
@@ -213,12 +214,155 @@ describe("plugin scripts", () => {
 				report: { plugins: { added: [], changed: ["@test/notes"], removed: [] }, failed: [], objects: [] },
 			},
 		]);
-		const after = scripts.set.value;
+		const after = setOf(scripts);
 		expect(after.plugins[0]!.digest).not.toBe(before.plugins[0]!.digest);
 		expect(app.plugins.state.value.dirty).toEqual([]);
 		for (const url of [before.plugins[0]!.url, before.combined, after.plugins[0]!.url, after.combined]) {
 			expect((await send(port, "GET", url, { headers })).status).toBe(200);
 		}
+		scripts.release();
+		await app.close(context);
+	});
+});
+
+describe("a rollout publishes only what changed (ERNDL-1064)", () => {
+	/** A web plugin whose script says `text`, with a stylesheet. */
+	const plugin = (text: string, css = ".notes { color: red; }") => ({
+		"web.ts": `import { defineFacet } from "@test/app/v1";\nimport "./notes.css";\nexport default defineFacet(() => { globalThis.said = "${text}"; });`,
+		"notes.css": css,
+	});
+
+	/** Writes `files` into plugin directory `dir` of `root` and waits until the plugin is dirty. */
+	async function edit(
+		app: Awaited<ReturnType<typeof webApp>>["app"],
+		root: string,
+		files: Record<string, string>,
+		dir = "notes",
+	) {
+		for (const [file, text] of Object.entries(files)) await writeFile(join(root, dir, file), text);
+		while (!app.plugins.state.value.dirty.includes(`@test/${dir}`))
+			await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+
+	/** Waits until the plugin set changed. */
+	async function setChanged(app: Awaited<ReturnType<typeof webApp>>["app"]): Promise<void> {
+		while (!app.plugins.state.value.set) await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+
+	/** The web step's report of `result`. */
+	const webReport = (result: RolloutResult) => {
+		const [host] = result.steps.find(({ name }) => name === "web")!.hosts;
+		if (host?.kind !== "reloaded") throw new Error(`the web step did not reload: ${JSON.stringify(host)}`);
+		return host.report;
+	};
+
+	/** A watch of `scripts`' set: the calls it heard. */
+	async function heard(
+		scripts: Reference<typeof WebScripts>,
+	): Promise<{ calls: unknown[]; stop: () => Promise<void> }> {
+		const calls: unknown[] = [];
+		const watch = await scripts.scripts.watch(context);
+		watch.start(async (call) => {
+			calls.push(call);
+		});
+		return {
+			calls,
+			stop: async () => {
+				await watch.stop();
+			},
+		};
+	}
+
+	it("an apply that changes nothing publishes nothing: the same set, its watchers hear nothing", async () => {
+		const { app, root } = await webApp({ plugins: { notes: plugin("a") } });
+		const scripts = await app.host.get(WebScripts, {}, context);
+		const before = setOf(scripts);
+		const watch = await heard(scripts);
+		// Nothing pushed: the surface's current-scripts object is never fetched (Opus).
+		const gets = vi.spyOn(app.host, "get");
+		for (let round = 0; round < 5; round++) {
+			await edit(app, root, plugin("a"));
+			expect(webReport(await app.applyChanges(context))).toEqual({
+				plugins: { added: [], changed: [], removed: [] },
+				failed: [],
+				objects: [],
+			});
+		}
+		expect(setOf(scripts)).toBe(before);
+		expect(gets.mock.calls.filter(([type]) => type.name === "chord.web.current")).toEqual([]);
+		gets.mockRestore();
+		expect(watch.calls).toEqual([]);
+		await watch.stop();
+		scripts.release();
+		await app.close(context);
+	});
+
+	it("publishes a change of one byte, in the script or in its stylesheet, and reports the plugin changed", async () => {
+		const { app, root } = await webApp({ plugins: { notes: plugin("a") } });
+		const scripts = await app.host.get(WebScripts, {}, context);
+		const first = setOf(scripts);
+		await edit(app, root, plugin("b"));
+		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
+		const second = setOf(scripts);
+		expect(second.plugins[0]!.digest).not.toBe(first.plugins[0]!.digest);
+		await edit(app, root, plugin("b", ".notes { color: rad; }"));
+		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
+		const third = setOf(scripts);
+		expect(third.plugins[0]!.css).not.toBe(second.plugins[0]!.css);
+		scripts.release();
+		await app.close(context);
+	});
+
+	// The script's digest stays here, only the stylesheet changes (the asset's name in it): the report compared digests
+	// only (Opus), the no-op rule once was mutated to compare digests only (Astra).
+	it("publishes an edit of only an asset its stylesheet names, and reports the plugin changed (Astra)", async () => {
+		const pictured = { ...plugin("a", ".notes { background: url(./icon.svg); }"), "icon.svg": "<svg>one</svg>" };
+		const { app, root, port } = await webApp({ plugins: { notes: pictured }, public: true });
+		const scripts = await app.host.get(WebScripts, {}, context);
+		const icon = async () => {
+			const style = (await send(port, "GET", setOf(scripts).plugins[0]!.css!)).body.toString();
+			return (await send(port, "GET", /\/_chord\/web\/assets\/icon-[A-Z0-9]+\.svg/.exec(style)![0])).body.toString();
+		};
+		expect(await icon()).toBe("<svg>one</svg>");
+		await edit(app, root, { "icon.svg": "<svg>two</svg>" });
+		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
+		expect(await icon()).toBe("<svg>two</svg>");
+		scripts.release();
+		await app.close(context);
+	});
+
+	it("an apply while a plugin's build fails reports it and publishes nothing (Opus)", async () => {
+		const { app, root } = await webApp({ plugins: { notes: plugin("a"), other: plugin("o") } });
+		const scripts = await app.host.get(WebScripts, {}, context);
+		const before = setOf(scripts);
+		const watch = await heard(scripts);
+		await edit(app, root, { "web.ts": "export default {" }, "other");
+		const gets = vi.spyOn(app.host, "get");
+		for (let round = 0; round < 2; round++) {
+			const report = webReport(await app.applyChanges(context));
+			expect(report.plugins).toEqual({ added: [], changed: [], removed: [] });
+			expect(report.failed.map(({ plugin }) => plugin)).toEqual(["@test/other"]);
+		}
+		expect(setOf(scripts)).toBe(before);
+		expect(gets.mock.calls.filter(([type]) => type.name === "chord.web.current")).toEqual([]);
+		gets.mockRestore();
+		expect(watch.calls).toEqual([]);
+		await watch.stop();
+		scripts.release();
+		await app.close(context);
+	});
+
+	it("publishes a plugin added and a plugin removed (Opus)", async () => {
+		const { app, root } = await webApp({ plugins: { notes: plugin("a") } });
+		const scripts = await app.host.get(WebScripts, {}, context);
+		await writePlugin(root, "other", "@test/other", plugin("o"));
+		await setChanged(app);
+		expect(webReport(await app.applyChanges(context)).plugins.added).toEqual(["@test/other"]);
+		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["@test/notes", "@test/other"]);
+		await rm(join(root, "notes"), { recursive: true });
+		await setChanged(app);
+		expect(webReport(await app.applyChanges(context)).plugins.removed).toEqual(["@test/notes"]);
+		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["@test/other"]);
 		scripts.release();
 		await app.close(context);
 	});
@@ -239,7 +383,7 @@ describe("an app serving the surface itself (routes: false)", () => {
 			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 			context,
 		);
-		const web = webSurface(server, { plugins, entry: await entry(), routes: false });
+		const web = webSurface<{ readonly kind: "server" }>({ plugins, entry: await entry(), routes: false }, context);
 		const http = createHttp(server, { onError: () => {} }, context);
 		try {
 			await server.load(
@@ -264,7 +408,7 @@ describe("an app serving the surface itself (routes: false)", () => {
 			expect(base).toMatch(/^[0-9a-f]{16}$/);
 			const assets = await web.pageAssets();
 			const scripts = await server.get(WebScripts, {}, context);
-			const set = scripts.set.value;
+			const set = setOf(scripts);
 			expect(set.plugins.map(({ name }) => name)).toEqual(["notes"]);
 			expect(assets).toEqual({
 				bootstrap: pageBootstrap(base!, set),
@@ -279,7 +423,15 @@ describe("an app serving the surface itself (routes: false)", () => {
 		} finally {
 			await http.close(context);
 			await server.close(context);
+			web.close();
 			plugins.close();
 		}
 	});
 });
+
+/** The set `scripts` shows, once the surface built (a test reads it after the build). */
+function setOf(scripts: Reference<typeof WebScripts>): ScriptSet {
+	const state = scripts.scripts.value;
+	if (state.kind !== "built") throw new Error("the web surface shows no set yet");
+	return state.set;
+}

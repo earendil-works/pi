@@ -7,6 +7,7 @@ import { chmod, mkdir, open, readdir, readFile, realpath, rename, rm, stat } fro
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
 import { type ChordStore, openStore, type StoreOptions, sqliteBackend } from "@earendil-works/chord";
+import { flushDir } from "@earendil-works/chord/app/files";
 import type { Context } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { checkSocketPaths } from "./local-socket.ts";
@@ -166,7 +167,10 @@ export async function openPrivateStore(path: string, context: Context, options?:
 	return openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context, options);
 }
 
-/** Writes `text` to `path` with mode 0600 in one step: a temporary file of the same directory, synced, renamed. */
+/**
+ * Writes `text` to `path` with mode 0600 in one step: a temporary file of the same directory, synced, renamed, and the
+ * directory synced, so the new name survives a power loss too (#12683).
+ */
 export async function writePrivate(path: string, text: string): Promise<void> {
 	const temporary = join(dirname(path), `.${randomBytes(9).toString("base64url")}.tmp`);
 	const handle = await open(temporary, "wx", 0o600);
@@ -180,4 +184,5 @@ export async function writePrivate(path: string, text: string): Promise<void> {
 		await rm(temporary, { force: true });
 		throw error;
 	});
+	await flushDir(dirname(path));
 }

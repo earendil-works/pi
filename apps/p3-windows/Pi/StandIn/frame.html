@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  A frame inside the stand-in page (index.html), on the same origin: what an app's document-created script and the
+  bridge's channel do to frames. It shows whether it got `window.piHost` (the app gives it to the top-level document
+  only), and posts, eight times over its first two seconds, what would take the window's caption from the page's controls
+  and uncover a page that is not ready (hello, no controls, ready), which the app must not take from a frame. The
+  app's UI tests read both.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+	:root { background: #f8f8f8; color: #1d1d1d; font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+	@media (prefers-color-scheme: dark) { :root { background: #161616; color: #ededed; } }
+	body { margin: 8px; }
+</style>
+</head>
+<body>
+<span>In the frame, window.piHost:</span> <span id="frame-pihost"></span>; <span>posted:</span> <span id="frame-posts"></span>
+<script>
+"use strict";
+(() => {
+	const shown = window.piHost === undefined ? "none" : "given";
+	/** Shows `text` in the element `id`, also as its accessible name (what UI Automation reads). */
+	const show = (id, text) => {
+		const element = document.getElementById(id);
+		element.textContent = text;
+		element.setAttribute("aria-label", text);
+	};
+	show("frame-pihost", shown);
+	let posts = 0;
+	const post = () => {
+		window.chrome?.webview?.postMessage({ kind: "hello", version: 1 });
+		window.chrome?.webview?.postMessage({ kind: "controls", controls: [] });
+		window.chrome?.webview?.postMessage({ kind: "ready" });
+		posts++;
+		show("frame-posts", window.chrome?.webview === undefined ? "nothing: no channel here" : String(posts));
+		if (posts < 8) setTimeout(post, 250);
+	};
+	post();
+})();
+</script>
+</body>
+</html>

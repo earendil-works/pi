@@ -23,7 +23,6 @@ export {
 	defineTable,
 	eq,
 	forbidden,
-	grantable,
 	int,
 	invalid,
 	local,

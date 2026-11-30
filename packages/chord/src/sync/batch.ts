@@ -15,7 +15,7 @@ const CHUNK = 64 * 1024;
 
 /** A batch body: `commits` as gzip-compressed JSON lines, read from `commits` only as the body is read. */
 export function encodeBatch(commits: Iterable<OutboxCommit> | AsyncIterable<OutboxCommit>): SyncBody {
-	return encodeLines(
+	return encodeLogLines(
 		(async function* () {
 			for await (const commit of commits) yield encodeLogLine(commit);
 		})(),
@@ -50,8 +50,8 @@ export function decodeSnapshot(body: SyncBody): AsyncIterable<unknown> {
 	return decodeJsonl(gunzip(body));
 }
 
-/** Text lines, already newline-terminated, gzip-compressed in chunks of whole lines. */
-function encodeLines(lines: AsyncIterable<string>): SyncBody {
+/** A batch body of log lines already encoded (`encodeLogLine`), gzip-compressed in chunks of whole lines. */
+export function encodeLogLines(lines: Iterable<string> | AsyncIterable<string>): SyncBody {
 	return gzip(
 		(async function* () {
 			const encoder = new TextEncoder();

@@ -5,7 +5,7 @@
 // First: a Node too old for p3 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -66,6 +66,12 @@ const STOP_MS = 10_000;
 
 /** How long an apply may take: it builds every changed plugin and reloads every running worker. */
 const APPLY_MS = 5 * 60_000;
+
+/**
+ * Where the providers' types request their model catalogs: pi.dev, unless `P3_CATALOG_URL` names another place, or
+ * is empty or `off` (no catalog request leaves the server: the shipped models only).
+ */
+const CATALOG_URL = "https://pi.dev";
 
 /** No holder of a socket (also for a data directory that does not exist). */
 const NONE = { kind: "none" } as const;
@@ -156,12 +162,14 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 		{
 			dataDir,
 			roots: [
-				{ path: PLUGINS, required: true },
+				// Installed by npm, the release's own plugins change only by an upgrade, which restarts (D26, D210).
+				{ path: PLUGINS, required: true, installed: PLUGINS.split(sep).includes("node_modules") },
 				{ path: join(dataDir, "plugins"), required: false },
 			],
 			port: port ?? kept.port,
 			version: version(),
 			worker: WORKER,
+			catalogBaseUrl: catalogUrlOf(process.env.P3_CATALOG_URL),
 			onStop: (why) => end(why.kind === "stopped" ? 0 : 1),
 			onError: (error) => reportError(`p3: ${error.kind}`, error.error, context),
 		},
@@ -176,6 +184,12 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 	const link = supervised ? "" : `. Open ${await ownerLink(dataDir)}`;
 	console.log(`p3 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
+}
+
+/** The catalog address `P3_CATALOG_URL` names (`value`): pi.dev when unset, none when empty or `off`. */
+function catalogUrlOf(value: string | undefined): string | undefined {
+	if (value === undefined) return CATALOG_URL;
+	return value === "" || value === "off" ? undefined : value;
 }
 
 /** Starts the server in the background under its supervisor unless it runs, and prints its port and an owner link. */

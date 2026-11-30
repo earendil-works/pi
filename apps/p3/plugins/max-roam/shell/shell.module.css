@@ -1,0 +1,358 @@
+/*
+ * The page stays within the screen's safe area: clear of the camera cutout and the status bar at the top, and of a
+ * landscape phone's rounded sides. Only where the page reaches under them (p2's iOS app, whose web view covers the
+ * whole screen, or a page with `viewport-fit=cover` there); in a browser's own frame the insets are none. The foot
+ * (the home indicator) is the composer's dock's own (its padding). `--safe-top` is what the screens below take off
+ * their height.
+ */
+.root {
+	--safe-top: env(safe-area-inset-top, 0px);
+
+	box-sizing: border-box;
+	/* PORT: the shell lives inside p3's page area, not the whole viewport: it fills its container, not 100dvh
+	   (p3: `min-block-size: calc(100dvh - var(--keyboard-inset, 0px))`). */
+	inline-size: 100%;
+	block-size: 100%;
+	padding-block-start: var(--safe-top);
+	padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+/* PORT: the body fills the root (in p2 Elanor the page grew with the viewport). */
+.body {
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+/*
+ * Where the page reaches under the status bar (the iOS app), the strip above the screen is in the tone of what is at
+ * the screen's top: the page's, or, under a screen with the phone's header (chat's `data-header`, in the tabs' band
+ * tone), the band's, so header and status bar are one. On a phone it goes from the one to the other as that screen
+ * goes to wait beside the list and back (`--park`), with the finger as the screen does.
+ */
+.body::before {
+	content: "";
+	position: fixed;
+	z-index: 4;
+	inset-block-start: 0;
+	inset-inline: 0;
+	block-size: var(--safe-top);
+	background-color: var(--semantic-color-background-canvas);
+	pointer-events: none;
+}
+
+.body:has(> main [data-header])::before {
+	background-color: color-mix(
+		in oklch,
+		color-mix(in oklch, var(--semantic-color-background-canvas), var(--semantic-color-text-primary) 5%),
+		var(--semantic-color-background-canvas) calc(var(--park, 0) * 100%)
+	);
+}
+
+/*
+ * The sidebar's lines (its edge, the lines in it) are hairlines, 1px. At its foot, Settings has as much room below it
+ * as between it and the line above it (the footer's gap), clear of a phone's home indicator.
+ */
+.sidebar {
+	padding-block-end: calc(var(--semantic-dimension-space-gap-small) + env(safe-area-inset-bottom, 0px));
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.sidebar [role="separator"][data-orientation="horizontal"] {
+	block-size: var(--semantic-dimension-border-width-small);
+}
+
+/*
+ * The sidebar's top: Pi's symbol at its start and the button that closes the sidebar at its end, centred on each
+ * other. In the rail (a desktop's sidebar closed) the two stand one above the other, in its middle.
+ */
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	/* As tall as the symbol: the button's larger target on a touch screen hangs over it, and does not push the list
+	   down when the button comes. */
+	block-size: var(--semantic-dimension-size-small);
+	/* A little more room below it than between the sidebar's other parts: the name of the app, then what is in it. */
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* The button that closes the sidebar is quiet, in the secondary colour, until the pointer is on it. */
+.toggle {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* In the rail, below the symbol and centred on it; the symbol stays where it is in the open sidebar. */
+.sidebar[data-collapsed] .toggle {
+	margin-inline-start: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) +
+		var(--semantic-dimension-size-small) /
+		2
+	);
+	translate: -50% 0;
+}
+
+@media (hover: hover) {
+	.toggle:hover {
+		color: var(--semantic-color-icon-primary);
+	}
+}
+
+/* The rail keeps the open sidebar's padding: the symbol stays where it was, the rail as wide as that leaves it. */
+.sidebar[data-collapsed] {
+	inline-size: calc(
+		2 *
+		(var(--semantic-dimension-space-padding-medium) + var(--semantic-dimension-space-control-padding-inline-small)) +
+		var(--semantic-dimension-size-small) +
+		var(--semantic-dimension-border-width-small)
+	);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+.sidebar[data-collapsed] .header {
+	flex-direction: column;
+	align-items: flex-start;
+	/* The button as far below the symbol as "New" is in the open sidebar: the room below the top, and the sidebar's
+	   gap between its parts. */
+	gap: calc(var(--semantic-dimension-space-gap-small) + var(--semantic-dimension-space-gap-medium));
+	block-size: auto;
+}
+
+/*
+ * Pi's symbol names the app at the sidebar's top: a control's height, its start where the list's text starts (the
+ * links' padding), so the two line up.
+ */
+.logo {
+	display: block;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	margin-inline-start: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
+/*
+ * On a desktop the sidebar is as wide as the reader left it (`--sidebar-width`, kept in this browser; Elanor's own
+ * width until then). Its end is a line that can be dragged (`SidebarSash`): it shows only under the pointer, darker,
+ * over the sidebar's border, with a wider target than it looks.
+ */
+.sidebar {
+	position: relative;
+	inline-size: var(--sidebar-width, var(--semantic-dimension-size-sidebar));
+}
+
+/* Closed, the list is not shown (it stays drawn, inert: `SidebarRegions`). Opening and closing are not animated. */
+.sidebar[data-collapsed] .list {
+	display: none;
+}
+
+.sash {
+	--sash-hit: var(--semantic-dimension-space-gap-small);
+
+	position: absolute;
+	z-index: 1;
+	inset-block: 0;
+	inset-inline-end: calc(-1 * var(--semantic-dimension-border-width-small));
+	inline-size: var(--semantic-dimension-border-width-small);
+	outline: none;
+	cursor: col-resize;
+	touch-action: none;
+	transition: background-color var(--semantic-transition-feedback);
+}
+
+.sash::before {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc((var(--sash-hit) - var(--semantic-dimension-border-width-small)) / -2);
+	content: "";
+}
+
+@media (hover: hover) {
+	.sash:hover {
+		background: var(--semantic-color-border-primary);
+		transition-delay: 150ms;
+	}
+}
+
+.sash[data-moving] {
+	background: var(--semantic-color-border-primary);
+	transition-delay: 0ms;
+}
+
+.sash:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}
+
+/* While the sidebar is resized, the page's text is not selected along the way. */
+.body:has(.sash[data-moving]) {
+	user-select: none;
+	cursor: col-resize;
+}
+
+.main {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/*
+ * The main area is a column as tall as the window, to its edges, and ends above the on-screen keyboard
+ * (`--keyboard-inset`, src/web/keyboard.ts): what is at its foot (the composer) stands on the keyboard, and the page
+ * has nothing below to scroll to. (In the iOS app, what moves with the keyboard while it moves is moved by
+ * transforms: chat.module.css.) A screen that scrolls a part of itself (the chat's transcript) fills what is left
+ * below the back button, so the page itself stays still; a longer screen (Settings) runs past it and the page
+ * scrolls.
+ */
+.screen {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	inline-size: 100%;
+	/* PORT: the container's height, not the viewport's (p2 Elanor: `calc(100dvh - var(--safe-top) - var(--keyboard-inset))`). */
+	block-size: 100%;
+}
+
+@media (min-width: 64rem) {
+	.sidebar {
+		/* PORT: 100% of the container, not 100dvh. */
+		block-size: 100%;
+	}
+}
+
+/* Narrow, the sidebar is a screen of its own: the whole width, not a sidebar's. */
+@media (max-width: 63.999rem) {
+	.sidebar {
+		inline-size: 100%;
+		/* PORT: 100% of the container, not 100dvh (p2 Elanor covered the whole screen for the swipe). */
+		block-size: 100%;
+		max-block-size: 100%;
+		border-inline-end: 0;
+	}
+}
+
+/* How far the screen is towards waiting beside the list (narrow): a number, so it moves smoothly (`.main`). */
+@property --park {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 0;
+}
+
+/*
+ * Narrow, a screen that replaced the sidebar (a session, Settings) lies over it, which stays beneath unseen: swiped
+ * back, that screen goes aside with the finger (`data-back-peek`, set by the view grid's swipe) and the list is there
+ * under it, as it will be, with a soft shadow along the edge of the screen that goes.
+ */
+@media (max-width: 63.999rem) {
+	.body {
+		position: relative;
+	}
+
+	.sidebar[data-beneath] {
+		position: absolute;
+		inset: 0;
+		visibility: hidden;
+	}
+
+	.body:has(> .main[data-back-peek]) > .sidebar[data-beneath] {
+		visibility: visible;
+	}
+
+	.main {
+		position: relative;
+		z-index: 1;
+		background: var(--semantic-color-background-canvas);
+	}
+
+	.main[data-back-peek],
+	.main[data-forward-peek] {
+		box-shadow: -0.25rem 0 1.5rem rgb(0 0 0 / 0.12);
+	}
+
+	/*
+	 * At home (the list), the conversation last open waits beside it, its start in view (`--back-rest`), drawn and
+	 * inert (`data-parked`): pressed there or swiped towards the start, it comes back over the list; the swipe back
+	 * from it leaves it there again. A session pressed in the list comes in the same way (the transition), its
+	 * conversation fading in over the one that was there (`.leaving`). The list is as wide as the room beside it.
+	 */
+	.body {
+		--back-rest: 4rem;
+
+		overflow-x: clip;
+	}
+
+	.body:has(> .main) > .sidebar {
+		inline-size: calc(100% - var(--back-rest));
+	}
+
+	/*
+	 * How far the screen is towards waiting beside the list (`--park`: 0 in place, 1 parked), which its look follows
+	 * all the way, not by state: its start corners round, a hairline comes around it (the desktop's sidebar edge)
+	 * and it dims, a card laid beside the list (owner). Set by the route (`data-parked`) and, while a finger or a
+	 * press moves it, by the swipes (src/ui/views/swipe.ts, web-shell's `useSwipeForward` and `useSwipeBack`), which
+	 * move it in the same time and on the same curve. A registered property, so it moves between the two as the
+	 * transform does.
+	 */
+	.body {
+		--park: 0;
+
+		transition: --park var(--semantic-transition-movement-navigation);
+	}
+
+	.body:has(> .main[data-parked]) {
+		--park: 1;
+	}
+
+	.main {
+		overflow: clip;
+		border-start-start-radius: calc(var(--park) * var(--parked-radius));
+		border-end-start-radius: calc(var(--park) * var(--parked-radius));
+		transition: transform var(--semantic-transition-movement-navigation);
+	}
+
+	.main[data-parked] {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline: 0;
+		transform: translateX(calc(100% - var(--back-rest)));
+		box-shadow: -0.25rem 0 1.5rem rgb(0 0 0 / 0.12);
+	}
+
+	.body {
+		--parked-radius: 1.5rem;
+	}
+
+	.main::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		border: var(--semantic-dimension-border-width-small) solid
+			color-mix(in srgb, var(--semantic-color-border-secondary) calc(var(--park) * 100%), transparent);
+		border-radius: inherit;
+		background: rgb(0 0 0 / calc(var(--park) * 0.2));
+		pointer-events: none;
+	}
+
+	.peek {
+		position: absolute;
+		z-index: 2;
+		inset-block: 0;
+		inset-inline-end: 0;
+		inline-size: var(--back-rest);
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+
+	.leaving {
+		position: absolute;
+		z-index: 1;
+		inset: 0;
+		background: var(--semantic-color-background-canvas);
+		pointer-events: none;
+	}
+}
+
+@media (max-width: 63.999rem) and (prefers-reduced-motion: reduce) {
+	.main {
+		transition: none;
+	}
+}

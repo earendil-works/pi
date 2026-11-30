@@ -74,8 +74,8 @@ that step says so and the rest runs.
 A **host** is one participant of the app, with an **address** if others can reach it (the server, `List({ id })`) or
 without one (a **client**: a page, a terminal). A **link** connects two hosts. A **principal** is who calls, typed by
 the app and stamped by links. An **object** is state and methods at one identity; its **contract** (`local` for its own
-host only, `remote` for any host) names its **params** (which instance) and members. A remote contract's **grantable**
-members are the ones a principal has only if its admission granted them. A **factory** declares an object's parts: **documents** and **tables**
+host only, `remote` for any host) names its **params** (which instance) and members. A remote contract's **ticks** say
+what an admission may grant: a member a tick gives is there for a principal only if its admission granted that tick. A **factory** declares an object's parts: **documents** and **tables**
 (stored data, changed in **transactions**), **live queries** (a table's rows Chord keeps current), **derives**
 (values computed from others), **natives** (things opened and closed, such as a file or a database cursor). A **reference** is what asking for an object returns. A **facet** is a
 plugin's code for one host kind; a **registry** is an extension point plugins **contribute** to. A **message** is a
@@ -129,7 +129,6 @@ export {
 	defineTable,
 	eq,
 	forbidden,
-	grantable,
 	int,
 	invalid,
 	local,
@@ -351,7 +350,6 @@ the lists plugin's, in its `contract.ts`, which its facets of every kind import,
 import {
 	arr,
 	bool,
-	grantable,
 	int,
 	List,
 	MessageSchema,
@@ -383,8 +381,9 @@ export const Todos = remote("todo.todos", {
 	params: { list: str() },
 	hostAddress: ({ list }) => List({ id: list }),
 	state: { items: arr(Item), notice: Notice },
-	// `clear` is grantable: the list's admission grants it to the owner only.
-	methods: { add: method(str()), tick: method(obj({ id: int(), done: bool() })), clear: grantable(method()) },
+	methods: { add: method(str()), tick: method(obj({ id: int(), done: bool() })), clear: method() },
+	// `manage` gives `clear`: the list's admission grants it to the owner only.
+	ticks: { manage: { gives: ["clear"] } },
 });
 ```
 
@@ -508,8 +507,8 @@ contract's schema. The check runs in a span of its own (`ctx.trace`), which chap
 ## The view per principal
 
 `Todos` is the remote face of the store, one object per principal. Its factory gets the principal the link stamped
-and returns every member; its admission (`admit`) decides which grantable members each principal has, here `clear`
-for the owner only, and Chord exposes no other:
+and returns every member; its admission (`admit`) decides which ticks each principal has, here `manage` (it gives
+`clear`) for the owner only, and Chord exposes no member a tick gives to anyone else:
 
 <!-- quote: plugins/lists/worker.ts -->
 ```ts
@@ -524,13 +523,13 @@ for the owner only, and Chord exposes no other:
 				notice: self.derive([store.notice], ([notice]) => notice),
 				add: (text: string, ctx: Ctx) => store.add({ text, by }, ctx),
 				tick: (tick: { id: number; done: boolean }, ctx: Ctx) => store.tick(tick, ctx),
-				// Exposed only to a caller granted it: the owner.
+				// Exposed only to a caller granted `manage`: the owner.
 				clear: (ctx: Ctx) => store.clear({ by }, ctx),
 			};
 		},
 		{
 			admit: (_params, principal) =>
-				constant(principal.kind === "owner" ? allow({ granted: ["clear"] }) : allow({})),
+				constant(principal.kind === "owner" ? allow({ granted: ["manage"] }) : allow({})),
 		},
 	);
 ```
@@ -568,7 +567,7 @@ await app.host.root(async (ctx) => {
 
 <!-- output: main -->
 ```text
-2. as the owner: granted [ 'clear' ] | [x] milk (owner), [ ] eggs (owner)
+2. as the owner: granted [ 'clear', 'manage' ] | [x] milk (owner), [ ] eggs (owner)
    as the server: granted [] | [ ] bread (server)
    workers: list|groceries
    workers/list/list%7Cgroceries: store.sqlite, store.sqlite-shm, store.sqlite-wal
@@ -1029,7 +1028,11 @@ await until(() => app.plugins.state.value.set);
 const added = await app.applyChanges(context);
 console.log("6. harbor added, rolled out to:", added.steps.map(({ name }) => name).join(", "));
 const scripts = await app.host.get(WebScripts, {}, context);
-console.log("   the page's plugins:", scripts.set.value.plugins.map(({ name }) => name).join(", "));
+const shown = scripts.scripts.value;
+console.log(
+	"   the page's plugins:",
+	shown.kind === "built" ? shown.set.plugins.map(({ name }) => name).join(", ") : "(building)",
+);
 scripts.release();
 ```
 
@@ -1099,7 +1102,7 @@ ada.connect(webSocketLink(socket as unknown as WebSocketLike), { principal: { ki
 const adas = await ada.get(Todos, { list: "groceries" }, context);
 await adas.add("coffee", context);
 console.log("   ada is granted:", [...adas.granted], "| her clear:", adas.clear);
-// `clear` is grantable: TypeScript makes a caller check for it, and a forged call is refused `forbidden` by the worker.
+// `clear` is given by a tick: TypeScript makes a caller check for it, and a forged call is refused `forbidden` by the worker.
 const unchecked = () =>
 	// @ts-expect-error `clear` may not be granted
 	adas.clear(context);
@@ -2158,7 +2161,7 @@ sending it their spans), and spans said nothing of whom they were for (`principa
 | `startServer<P>({ name, dataDir, root, listen, api, kinds, principal, workers, web, tui, onError }, ctx)` | I | the app's server, with the kit |
 | `startWorker({ api, kinds, principalAttributes, onError })` | I, XI | a worker's entry |
 | `app.ownerLink()`, `app.ownerTokenFile` | I, III | the owner's sign-in, for a browser and for local clients |
-| `hostKind(name, params)`, `remote(name, { version, params, hostAddress, state, methods, events, flags })`, `grantable(member)`, `local(name, { version, params, members })` | II | host kinds and contracts |
+| `hostKind(name, params)`, `remote(name, { version, params, hostAddress, state, methods, events, ticks })`, `local(name, { version, params, members })` | II | host kinds and contracts |
 | `host.serve(Type, factory)`; factory `self`: `table`, `query`, `derive`, `tx`, `get`, `contribute` | II | an object's parts |
 | `host.root(fn, ctx, { principal })`, `ctx.get(Type, params)` | II | code outside objects, as a principal |
 | `invalid(reason, message, details?)`, `forbidden(message, details?)` | II, IX | Chord's errors, thrown by a plugin |

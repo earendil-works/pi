@@ -187,6 +187,7 @@ export class HostLink implements ChannelHandler {
 				this.#hold(message);
 				break;
 			case "release":
+			case "follow":
 			case "call":
 			case "abort":
 			case "retry":

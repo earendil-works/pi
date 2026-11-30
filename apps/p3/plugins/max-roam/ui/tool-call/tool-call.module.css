@@ -1,0 +1,109 @@
+@layer elanor.components {
+	.root {
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+		border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+		border-radius: var(--semantic-dimension-radius-medium);
+	}
+
+	.trigger {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		gap: var(--semantic-dimension-space-control-gap-medium);
+		inline-size: 100%;
+		margin: 0;
+		padding: var(--semantic-dimension-space-control-padding-block-small)
+			var(--semantic-dimension-space-control-padding-inline-small);
+		border: 0;
+		border-radius: inherit;
+		background: transparent;
+		color: var(--semantic-color-text-primary);
+		font: var(--semantic-typography-ui-secondary);
+		text-align: start;
+		cursor: pointer;
+		transition: background-color var(--semantic-transition-feedback);
+	}
+
+	.trigger:hover {
+		background: var(--semantic-color-background-fill-ghost-hover);
+	}
+
+	.trigger:active {
+		background: var(--semantic-color-background-fill-ghost-active);
+	}
+
+	.trigger:focus-visible {
+		outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+		outline-offset: var(--semantic-dimension-border-width-medium);
+	}
+
+	.mark {
+		flex: none;
+		inline-size: var(--semantic-dimension-size-xxx-small);
+		block-size: var(--semantic-dimension-size-xxx-small);
+		border-radius: var(--semantic-dimension-radius-full);
+		background: var(--semantic-color-text-secondary);
+	}
+
+	.root[data-status="running"] .mark,
+	.root[data-status="pending"] .mark {
+		background: var(--semantic-color-text-information);
+	}
+
+	.root[data-status="done"] .mark {
+		background: var(--semantic-color-text-positive);
+	}
+
+	.root[data-status="error"] .mark {
+		background: var(--semantic-color-text-negative);
+	}
+
+	.root[data-status="interrupted"] .mark {
+		background: var(--semantic-color-text-warning);
+	}
+
+	.name {
+		flex: none;
+		font-family: var(--semantic-font-family-code);
+	}
+
+	.summary {
+		min-inline-size: 0;
+		overflow: hidden;
+		color: var(--semantic-color-text-secondary);
+		font-family: var(--semantic-font-family-code);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.panel {
+		display: flex;
+		flex-direction: column;
+		gap: var(--semantic-dimension-space-gap-x-small);
+		padding: 0 var(--semantic-dimension-space-control-padding-inline-small)
+			var(--semantic-dimension-space-control-padding-block-small);
+	}
+
+	.output {
+		box-sizing: border-box;
+		max-block-size: 40dvh;
+		margin: 0;
+		padding: var(--semantic-dimension-space-padding-x-small);
+		overflow: auto;
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--semantic-color-background-fill-secondary);
+		color: var(--semantic-color-text-primary);
+		font: var(--semantic-typography-code-secondary);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	@media (forced-colors: active) {
+		.mark {
+			background: CanvasText;
+		}
+	}
+}

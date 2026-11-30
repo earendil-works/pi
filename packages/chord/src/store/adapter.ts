@@ -104,9 +104,9 @@ export class OwnerTable {
 		return this.sql.select(where, order, undefined, 0, columns).sql;
 	}
 
-	/** `prepare` for the first row only: the limit is a literal `1` (a bound one costs SQLite a plan step per call). */
+	/** `prepare` for the first row only: the caller binds no limit (`LIMIT 1` is in the text). */
 	prepareFirst(columns: readonly string[], where: WhereNode | undefined, order: Order): string {
-		return this.sql.select(where, order, undefined, 1, columns).sql.replace(/LIMIT \?$/, "LIMIT 1");
+		return this.sql.first(where, order, columns).sql;
 	}
 
 	/**

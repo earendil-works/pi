@@ -1,0 +1,330 @@
+// The app under test, driven as a person would: launched from `PI_APP`, read through UI Automation (FlaUI: the cover's
+// `loading`, and the stand-in page's values by their element ids, which WebView2 gives UI Automation), and moved with
+// real input (SendInput through FlaUI) and Windows' own hit test (WM_NCHITTEST). Points are the client area's DIPs; the
+// test process is per-monitor DPI aware, so what it gets from Windows is physical pixels.
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.Management;
+using System.Runtime.InteropServices;
+using FlaUI.Core;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
+using FlaUI.UIA3;
+using Pi.Core;
+
+namespace Pi.UITests;
+
+/// <summary>One launched app with its window.</summary>
+sealed partial class PiApp : IDisposable
+{
+	/// <summary>How long the app may take to show its page: WebView2 renders on the CPU in a VM without a GPU.</summary>
+	public static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+	readonly Application app;
+	readonly UIA3Automation automation = new();
+
+	/// <summary>The app's window.</summary>
+	public Window Window { get; }
+
+	/// <summary>The window's handle.</summary>
+	public nint Handle { get; }
+
+	PiApp(Application app)
+	{
+		this.app = app;
+		Window = app.GetMainWindow(automation, Patience) ?? throw new InvalidOperationException("the app showed no window");
+		Handle = Window.Properties.NativeWindowHandle.Value;
+	}
+
+	/// <summary>The app at <c>PI_APP</c>, launched; its window found.</summary>
+	public static PiApp Launch() => new(Application.Launch(Executable));
+
+	/// <summary>The app at <c>PI_APP</c>, launched with WebView2's user data in <paramref name="folder"/> (WebView2's own
+	/// variable, which overrides the app's folder); its window found.</summary>
+	public static PiApp LaunchWithWebViewData(string folder)
+	{
+		var start = new ProcessStartInfo(Executable) { UseShellExecute = false };
+		start.Environment["WEBVIEW2_USER_DATA_FOLDER"] = folder;
+		return new(Application.Launch(start));
+	}
+
+	/// <summary>The app running as <paramref name="process"/>, once it has a window.</summary>
+	public static PiApp Attach(Process process) => new(Application.Attach(process));
+
+	/// <summary>The app's executable: <c>PI_APP</c> (a trust boundary: the environment `tools/vm ui-test` sets).</summary>
+	public static string Executable =>
+		Environment.GetEnvironmentVariable("PI_APP") ?? throw new InvalidOperationException("PI_APP names no app: run tools/vm ui-test");
+
+	/// <summary>Waits until the cover went and the page shows its values, both in one look.</summary>
+	public void WaitForPage() => Until(() => "the page shown", () => Shown);
+
+	/// <summary>Whether the cover is down and the page shows its values (not yet, while UI Automation times out).</summary>
+	public bool Shown
+	{
+		get
+		{
+			try
+			{
+				return Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is null &&
+					Window.FindFirstDescendant(cf => cf.ByAutomationId("titlebar-area")) is not null;
+			}
+			catch (COMException)
+			{
+				// UI Automation gives up on a busy app (a cold start in a VM without a GPU): ask again later.
+				return false;
+			}
+		}
+	}
+
+	/// <summary>What the stand-in page shows in the element <paramref name="id"/>, once it is there.</summary>
+	public string Value(string id)
+	{
+		string? value = null;
+		Until(() => $"the page's {id}", () => (value = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))?.Name) is { Length: > 0 });
+		return value!;
+	}
+
+	/// <summary>Waits until the page shows in <paramref name="id"/> what <paramref name="done"/> accepts; returns it.</summary>
+	public string ValueUntil(string id, Func<string, bool> done)
+	{
+		string value = "";
+		Until(() => $"the page's {id} as expected (last: {value})", () => done(value = Value(id)));
+		return value;
+	}
+
+	/// <summary>The page's element <paramref name="id"/>, in client DIPs.</summary>
+	public Rect Element(string id)
+	{
+		AutomationElement? element = null;
+		Until(() => $"the page's element {id}", () => (element = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))) is not null);
+		var box = element!.BoundingRectangle;
+		var origin = ToScreen(0, 0);
+		return new Rect((box.X - origin.X) / Scale, (box.Y - origin.Y) / Scale, box.Width / Scale, box.Height / Scale);
+	}
+
+	/// <summary>The middle of <paramref name="rect"/>.</summary>
+	public static (double X, double Y) Center(Rect rect) => (rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+
+	/// <summary>The window's scale: its monitor's DPI over 96.</summary>
+	public double Scale => GetDpiForWindow(Handle) / 96.0;
+
+	/// <summary>The client point (<paramref name="x"/>, <paramref name="y"/>) in DIPs, on the screen in physical pixels.</summary>
+	public Point ToScreen(double x, double y)
+	{
+		var point = new Win32Point { X = (int)Math.Round(x * Scale), Y = (int)Math.Round(y * Scale) };
+		ClientToScreen(Handle, ref point);
+		return new Point(point.X, point.Y);
+	}
+
+	/// <summary>The client area's width in DIPs.</summary>
+	public double ClientWidth
+	{
+		get
+		{
+			GetClientRect(Handle, out var rect);
+			return (rect.Right - rect.Left) / Scale;
+		}
+	}
+
+	/// <summary>The window's rectangle on the screen, in physical pixels.</summary>
+	public Rectangle Bounds
+	{
+		get
+		{
+			GetWindowRect(Handle, out var rect);
+			return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+		}
+	}
+
+	/// <summary>What Windows' hit test answers at the client point (the name of its HT code: caption, client, maximize...).</summary>
+	public string HitTest(double x, double y)
+	{
+		var point = ToScreen(x, y);
+		int code = (int)SendMessage(Handle, WM_NCHITTEST, 0, (point.Y << 16) | (point.X & 0xFFFF));
+		return code switch
+		{
+			1 => "client",
+			2 => "caption",
+			8 => "minimize",
+			9 => "maximize",
+			12 => "top",
+			20 => "close",
+			_ => code.ToString(CultureInfo.InvariantCulture),
+		};
+	}
+
+	/// <summary>What Windows' hit test answers at the middle of <paramref name="rect"/>.</summary>
+	public string HitTest(Rect rect)
+	{
+		var (x, y) = Center(rect);
+		return HitTest(x, y);
+	}
+
+	/// <summary>
+	/// The caption buttons' left edge in client DIPs: scanning the bar's row from the trailing edge (where the window's
+	/// resize border answers first), the last point where Windows answers one of them.
+	/// </summary>
+	public double CaptionButtonsLeft(double y = 24)
+	{
+		bool inside = false;
+		for (double x = ClientWidth - 1; x > 0; x -= 1)
+		{
+			bool button = HitTest(x, y) is "minimize" or "maximize" or "close";
+			if (inside && !button) return x + 1;
+			inside |= button;
+		}
+		throw new AssertFailedException("no caption buttons in the bar's row");
+	}
+
+	/// <summary>A left click in the middle of <paramref name="rect"/>, the window in front.</summary>
+	public void Click(Rect rect)
+	{
+		var (x, y) = Center(rect);
+		Window.SetForeground();
+		Mouse.Click(ToScreen(x, y));
+	}
+
+	/// <summary>Presses at the client point, moves by (<paramref name="dx"/>, <paramref name="dy"/>) DIPs, releases.</summary>
+	public void Drag(double x, double y, double dx, double dy)
+	{
+		Window.SetForeground();
+		var from = ToScreen(x, y);
+		Mouse.MoveTo(from);
+		Mouse.Down(MouseButton.Left);
+		try
+		{
+			for (int step = 1; step <= 10; step++)
+			{
+				Thread.Sleep(20);
+				Mouse.MoveTo(new Point(from.X + (int)(dx * Scale * step / 10), from.Y + (int)(dy * Scale * step / 10)));
+			}
+		}
+		finally
+		{
+			Mouse.Up(MouseButton.Left);
+		}
+	}
+
+	/// <summary>Presses <paramref name="key"/> with the window in front.</summary>
+	public void Press(VirtualKeyShort key)
+	{
+		Window.SetForeground();
+		Keyboard.Press(key);
+		Keyboard.Release(key);
+	}
+
+	/// <summary>Resizes the window to <paramref name="width"/> x <paramref name="height"/> physical pixels.</summary>
+	public void Resize(int width, int height)
+	{
+		var bounds = Bounds;
+		SetWindowPos(Handle, 0, bounds.X, bounds.Y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+	}
+
+	/// <summary>Maximizes the window.</summary>
+	public void Maximize() => ShowWindow(Handle, SW_MAXIMIZE);
+
+	/// <summary>Minimizes the window.</summary>
+	public void Minimize() => ShowWindow(Handle, SW_MINIMIZE);
+
+	/// <summary>Restores the window from maximized or minimized.</summary>
+	public void Restore() => ShowWindow(Handle, SW_RESTORE);
+
+	/// <summary>Whether the window is maximized.</summary>
+	public bool Maximized => IsZoomed(Handle);
+
+	/// <summary>Whether the window is minimized.</summary>
+	public bool Minimized => IsIconic(Handle);
+
+	/// <summary>The app's WebView2 processes: its browser (a child of the app) and the browser's children, each with its
+	/// kind (<c>browser</c>, or its <c>--type</c>: renderer, gpu-process, utility...).</summary>
+	public List<(int Id, string Kind)> WebViewProcesses()
+	{
+		using var query = new ManagementObjectSearcher(
+			"SELECT ProcessId, ParentProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedgewebview2.exe'");
+		var all = query.Get().Cast<ManagementObject>()
+			.Select(process => (
+				Id: Convert.ToInt32(process["ProcessId"], CultureInfo.InvariantCulture),
+				Parent: Convert.ToInt32(process["ParentProcessId"], CultureInfo.InvariantCulture),
+				Line: process["CommandLine"] as string ?? ""))
+			.ToList();
+		var browsers = all.Where(process => process.Parent == app.ProcessId).Select(process => process.Id).ToHashSet();
+		return [.. all.Where(process => browsers.Contains(process.Id) || browsers.Contains(process.Parent)).Select(process =>
+		{
+			var type = process.Line.Split(' ').FirstOrDefault(part => part.StartsWith("--type=", StringComparison.Ordinal));
+			return (process.Id, type?["--type=".Length..] ?? "browser");
+		})];
+	}
+
+	/// <summary>Closes the app (killed if it does not close).</summary>
+	public void Dispose()
+	{
+		app.Close();
+		if (!app.HasExited) app.Kill();
+		app.Dispose();
+		automation.Dispose();
+	}
+
+	/// <summary>Polls <paramref name="done"/> until it holds, failing after <see cref="Patience"/> with <paramref name="what"/>.</summary>
+	public static void Until(Func<string> what, Func<bool> done)
+	{
+		var clock = Stopwatch.StartNew();
+		while (!done())
+		{
+			if (clock.Elapsed > Patience) throw new AssertFailedException($"not within {Patience.TotalSeconds} s: {what()}");
+			Thread.Sleep(50);
+		}
+	}
+
+	const uint WM_NCHITTEST = 0x84, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+	const int SW_MAXIMIZE = 3, SW_MINIMIZE = 6, SW_RESTORE = 9;
+
+	/// <summary>A point as Windows has it.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct Win32Point
+	{
+		public int X, Y;
+	}
+
+	/// <summary>A rectangle as Windows has it.</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	internal struct Win32Rect
+	{
+		public int Left, Top, Right, Bottom;
+	}
+
+	[LibraryImport("user32.dll")]
+	private static partial uint GetDpiForWindow(nint hwnd);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	internal static partial bool ClientToScreen(nint hwnd, ref Win32Point point);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	internal static partial bool GetClientRect(nint hwnd, out Win32Rect rect);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool GetWindowRect(nint hwnd, out Win32Rect rect);
+
+	[LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+	private static partial nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool ShowWindow(nint hwnd, int command);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool IsZoomed(nint hwnd);
+
+	[LibraryImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static partial bool IsIconic(nint hwnd);
+}

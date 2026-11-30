@@ -3,9 +3,9 @@ import type { ChangesAfter, CurrentStep, Increment, OlderVersions, StepAt } from
 
 type Empty = { readonly state: Record<never, never>; readonly methods: Record<never, never> };
 type History = [
-	{ version: "9"; members: Empty; changes: never },
-	{ version: "10"; members: Empty; changes: ["x", "state"] },
-	{ version: "11"; members: Empty; changes: ["m", "args"] },
+	{ version: "9"; members: Empty; ticks: Record<never, never>; changes: never },
+	{ version: "10"; members: Empty; ticks: Record<never, never>; changes: ["x", "state"] },
+	{ version: "11"; members: Empty; ticks: { read: { gives: readonly ["x"] } }; changes: ["m", "args"] },
 ];
 
 describe("type-level history", () => {
@@ -21,6 +21,7 @@ describe("type-level history", () => {
 		expectTypeOf<CurrentStep<History>["version"]>().toEqualTypeOf<"11">();
 		expectTypeOf<OlderVersions<History>>().toEqualTypeOf<"9" | "10">();
 		expectTypeOf<StepAt<History, "10">["changes"]>().toEqualTypeOf<["x", "state"]>();
+		expectTypeOf<CurrentStep<History>["ticks"]>().toEqualTypeOf<{ read: { gives: readonly ["x"] } }>();
 	});
 
 	it("collects every change after a version", () => {
