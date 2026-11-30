@@ -205,3 +205,86 @@ describe("a group view", () => {
 		assert.ok(await collected(refs));
 	});
 });
+
+describe("what a group view costs", () => {
+	it("reads, for a commit at a leaf, in proportion to that change, not to the tree a person in Pi is present in (Opus)", async () => {
+		// Pi > Org > 4 teams > 10 projects each. G is put into Org; Pia, put into Pi, is hidden at Org, so she is counted
+		// present nowhere G is: her view looks at Org's 45 workspaces and answers `none`.
+		const org = await plain(pi, "Org");
+		const projects: string[] = [];
+		for (let t = 0; t < 4; t++) {
+			const team = await plain(org, `team ${t}`);
+			for (let p = 0; p < 10; p++) projects.push(await plain(team, `project ${t}.${p}`));
+		}
+		const pia = await person("Pia", pi);
+		const bob = await person("Bob");
+		const g = await store.makeGroup({ name: "G", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: org, party: groupParty(g), source: BY }, context);
+		const piaParty = { kind: "person", person: pia.id } as const;
+		await store.setSwitch({ workspace: org, item: { kind: "party", party: piaParty }, shown: false }, context);
+		const attached = Promise.withResolvers<void>();
+		const kept = Promise.withResolvers<void>();
+		const holds = w.host.root(
+			async (ctx) => {
+				const view = (await ctx.get(GroupAccess, { group: g, caller: `person:${pia.id}` })).access;
+				(await view.watch(ctx)).start(async () => {});
+				await until(view, (value) => value === "none", within("the group view", ctx));
+				attached.resolve();
+				await kept.promise;
+			},
+			context,
+			{ principal: { kind: "server" } },
+		);
+		await attached.promise;
+		const rows = w.count("things.access.rows");
+		// A commit at one project: Bob put in there.
+		await store.putParty(
+			{ workspace: projects[17]!, party: { kind: "person", person: bob.id }, source: BY },
+			context,
+		);
+		const perCommit = w.count("things.access.rows") - rows;
+		kept.resolve();
+		await holds;
+		// The project read again (its entries), its line and what is below it: none of Org's other 44.
+		assert.ok(perCommit <= 10, `a commit at one project read ${perCommit} rows`);
+	});
+
+	it("follows a group shown or hidden from above at one workspace, looking only there (Opus)", async () => {
+		// Org > 6 projects; G is put into Org; Pia only into project 3, which shows no people from above at first.
+		const org = await plain(pi, "Org");
+		const projects: string[] = [];
+		for (let p = 0; p < 6; p++) projects.push(await plain(org, `project ${p}`));
+		const at = projects[3]!;
+		const pia = await person("Pia", at);
+		const g = await store.makeGroup({ name: "G", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: org, party: groupParty(g), source: BY }, context);
+		await store.setDefaults({ workspace: at, showsPeople: false }, context);
+		const caller = `person:${pia.id}`;
+		const attached = Promise.withResolvers<void>();
+		const kept = Promise.withResolvers<void>();
+		const holds = w.host.root(
+			async (ctx) => {
+				const view = (await ctx.get(GroupAccess, { group: g, caller })).access;
+				(await view.watch(ctx)).start(async () => {});
+				await until(view, (value) => value === "none", within("not shown", ctx));
+				attached.resolve();
+				await kept.promise;
+			},
+			context,
+			{ principal: { kind: "server" } },
+		);
+		await attached.promise;
+		const now = async (value: string, what: string) =>
+			until(
+				(await w.host.get(GroupAccess, { group: g, caller }, context)).access,
+				(seen) => seen === value,
+				within(what, context),
+			);
+		await store.setDefaults({ workspace: at, showsPeople: true }, context);
+		await now("see", "shown from above");
+		await store.setDefaults({ workspace: at, showsPeople: false }, context);
+		await now("none", "not shown again");
+		kept.resolve();
+		await holds;
+	});
+});

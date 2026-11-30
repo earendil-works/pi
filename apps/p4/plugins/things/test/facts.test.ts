@@ -194,6 +194,7 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 				return factsOf(thing);
 			},
 			whereFrom: async () => new Set(),
+			subtree: async () => new Set(),
 			group: async () => undefined,
 		};
 		const kinds: KindsLookup = {

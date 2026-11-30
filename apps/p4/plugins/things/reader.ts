@@ -72,6 +72,8 @@ export type Reader = {
 	 * workspace below (presence comes down unless a switch hides it); the index keeps those where they count.
 	 */
 	whereFrom(keys: readonly string[], context: Context): Promise<ReadonlySet<string>>;
+	/** Workspace `workspace` and every workspace below it (none once it is gone): its line, then one prefix read. */
+	subtree(workspace: string, context: Context): Promise<ReadonlySet<string>>;
 	/** Who manages group `group` (`undefined`: no such group): one keyed read. */
 	group(group: string, context: Context): Promise<ManagedBy | undefined>;
 };
@@ -132,6 +134,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			};
 		},
 		whereFrom: (keys, ctx) => whereFrom(q, keys, ctx),
+		subtree: (workspace, ctx) => subtreeOf(q, workspace, ctx),
 		group: async (group, ctx) => (await readAll(q.groups.one, { group }, ctx))[0]?.managedBy,
 		facts: async (thing, ctx) => {
 			const [row] = await readAll(q.things.one, { thing }, ctx);
@@ -157,26 +160,41 @@ export async function whereFrom(
 	for (const key of keys) {
 		for (const { workspace } of await readAll(q.workspaceMembers.where, { partyKey: key }, context)) {
 			if (candidates.has(workspace)) continue;
-			const [line] = await readAll(q.workspaces.one, { workspace }, context);
-			if (line === undefined) continue;
-			for (const below of await readAll(q.workspaces.under, { pathPrefix: line.pathText }, context)) {
-				candidates.add(below.workspace);
-			}
+			for (const below of await subtreeOf(q, workspace, context)) candidates.add(below);
 		}
 	}
 	return candidates;
 }
 
+/** Workspace `workspace` and every one below it, read by its line's path (none once it is gone). */
+export async function subtreeOf(
+	q: Pick<Read, "workspaces">,
+	workspace: string,
+	context: Context,
+): Promise<ReadonlySet<string>> {
+	const [line] = await readAll(q.workspaces.one, { workspace }, context);
+	if (line === undefined) return NO_WORKSPACES;
+	return new Set(
+		(await readAll(q.workspaces.under, { pathPrefix: line.pathText }, context)).map((below) => below.workspace),
+	);
+}
+
+const NO_WORKSPACES: ReadonlySet<string> = new Set();
+
 /** How many rows one read of an access set takes; a set is read whole, page after page. */
 const PAGE = 1000;
 
-/** Every item of `named` for `args`, page after page (a set that decides access is read whole), each page counted. */
+/**
+ * Every item of `named` for `args`, page after page (a set that decides access is read whole), each page counted
+ * (`things.access.reads`) and its rows (`things.access.rows`).
+ */
 export async function readAll<T, A>(named: NamedQuery<T, A>, args: A, context: Context): Promise<T[]> {
 	const items: T[] = [];
 	let after: string | undefined;
 	do {
 		const page = await named.page(args, PAGE, context, after === undefined ? {} : { after });
 		context.telemetry.metrics?.counter("things.access.reads").add(1);
+		context.telemetry.metrics?.counter("things.access.rows").add(page.items.length);
 		items.push(...page.items);
 		after = page.next;
 	} while (after !== undefined);

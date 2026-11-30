@@ -119,8 +119,20 @@ type GroupView = {
 	readonly group: string;
 	readonly caller: Caller;
 	readonly observer: FollowObserver<unknown>;
-	/** The workspaces it looked at last (indexed in `#groupViewsAt` while attached). */
+	/**
+	 * The workspaces whose change can change its answer, from its last look (indexed in `#groupViewsAt` while attached):
+	 * the managing workspace it asked; for a presence it found, where it found it; for none found, every workspace where
+	 * both the caller and the group may be present.
+	 */
 	loaded: ReadonlySet<string>;
+	/**
+	 * Where the caller may be present and the group too (it is present only at and below where it is put in), when its
+	 * last answer came from looking for the group's presence there; kept so a commit at some of them is followed there
+	 * only; `undefined` otherwise.
+	 */
+	presence: Set<string> | undefined;
+	/** The workspace whose Manage people makes the caller the group's manager (a workspace-managed group's). */
+	managing: string | undefined;
 	/**
 	 * What a commit must touch to change its answer, besides those workspaces: the group's party key, the caller's, its
 	 * person's id and their groups' keys at the last look (indexed in `#groupViewsOf` while attached).
@@ -347,7 +359,16 @@ export class AccessIndex {
 		return this.#run(async () => {
 			if (!this.open) return undefined;
 			this.#sweep();
-			const view: GroupView = { group, caller, observer, loaded: NO_WORKSPACES, keys: NO_KEYS, last: "none" };
+			const view: GroupView = {
+				group,
+				caller,
+				observer,
+				loaded: NO_WORKSPACES,
+				presence: undefined,
+				managing: undefined,
+				keys: NO_KEYS,
+				last: "none",
+			};
 			await this.#groupAccess(view, context);
 			if (this.#closed) return undefined;
 			this.#groupViews.add(view);
@@ -453,21 +474,30 @@ export class AccessIndex {
 	 * changed one.
 	 */
 	async #askGroups(touched: Touched): Promise<void> {
-		const asked = new Set<GroupView>();
+		// A view whose keys the commit touched is looked at anew; one only some of whose workspaces it touched, where
+		// those are.
+		const byKeys = new Set<GroupView>();
 		for (const key of [...touched.persons, ...touched.parties]) {
-			for (const view of this.#groupViewsOf.get(key) ?? []) asked.add(view);
+			for (const view of this.#groupViewsOf.get(key) ?? []) byKeys.add(view);
 		}
+		const byWorkspaces = new Map<GroupView, string[]>();
 		if (touched.workspaces.size > 0) {
 			for (const [at, views] of this.#groupViewsAt) {
-				if (this.#isAtOrBelow(at, touched.workspaces)) for (const view of views) asked.add(view);
+				if (!this.#isAtOrBelow(at, touched.workspaces)) continue;
+				for (const view of views) byWorkspaces.set(view, [...(byWorkspaces.get(view) ?? []), at]);
 			}
 		}
-		for (const view of asked) {
+		for (const view of new Set([...byKeys, ...byWorkspaces.keys()])) {
 			if (!this.#groupViews.has(view)) continue;
 			const before = view.last;
 			this.#unindexGroupView(view);
 			try {
-				await this.#groupAccess(view, this.#context);
+				const at = byWorkspaces.get(view);
+				// The managing workspace touched: the manager check comes first, so everything is looked at anew.
+				const managing = view.managing !== undefined && this.#isAtOrBelow(view.managing, touched.workspaces);
+				if (!byKeys.has(view) && !managing && view.presence !== undefined && at !== undefined) {
+					await this.#presenceWithin(view, at, touched.workspaces, this.#context);
+				} else await this.#groupAccess(view, this.#context);
 			} catch (error) {
 				this.#recover(error);
 				return;
@@ -500,6 +530,8 @@ export class AccessIndex {
 		const target = partyKey({ kind: "group", group });
 		const keys = new Set([target]);
 		view.loaded = looked;
+		view.presence = undefined;
+		view.managing = undefined;
 		view.keys = keys;
 		view.last = "none";
 		const managedBy = await this.#reader.group(group, context);
@@ -508,6 +540,7 @@ export class AccessIndex {
 		const entries = caller.kind === "person" ? await this.#person(caller.person, context) : undefined;
 		if (caller.kind === "person") keys.add(caller.person);
 		for (const { party } of entries?.groups ?? []) keys.add(party);
+		if (managedBy.kind === "workspace") view.managing = managedBy.workspace;
 		const manager =
 			managedBy.kind === "workspace"
 				? await this.#managesPeopleAt(managedBy.workspace, caller, looked, context)
@@ -521,16 +554,74 @@ export class AccessIndex {
 			view.last = "see";
 			return;
 		}
+		// Where the caller may be present and the group may be: the group is present only at and below where it is put in.
 		const parties = [partyKey(caller), ...entries.groups.map(({ party }) => party)];
-		for (const at of await this.#reader.whereFrom(parties, context)) {
-			looked.add(at);
+		const theirs = await this.#reader.whereFrom(parties, context);
+		const candidates = new Set<string>();
+		for (const at of await this.#reader.whereFrom([target], context)) if (theirs.has(at)) candidates.add(at);
+		view.presence = candidates;
+		await this.#presentAmong(view, candidates, looked, context);
+	}
+
+	/**
+	 * Looks for the group's presence for `view`'s caller among `candidates` (workspaces they may be present in): `see`
+	 * at the first that counts them present with the group present, indexed under that one only (a change there or
+	 * above is what can end it); else `none`, indexed under every workspace the caller may be present in.
+	 */
+	async #presentAmong(
+		view: GroupView,
+		candidates: Iterable<string>,
+		looked: Set<string>,
+		context: Context,
+	): Promise<void> {
+		const target = partyKey({ kind: "group", group: view.group });
+		for (const at of candidates) {
 			await this.#ensure(at, context);
 			const access = this.#accessOf(at, context);
-			if (access.present.has(target) && this.#counted(access, caller) !== NOBODY) {
+			if (access.present.has(target) && this.#counted(access, view.caller) !== NOBODY) {
+				looked.add(at);
 				view.last = "see";
 				return;
 			}
 		}
+		for (const at of view.presence ?? []) looked.add(at);
+		view.last = "none";
+	}
+
+	/**
+	 * `view` asked again by a commit that touched only workspaces, its last answer from looking for the group's presence:
+	 * where it may be present is read again only at the touched workspaces among those it looked at (`at`), and the
+	 * presence is looked for in what is at or below the touched ones; a change of the caller's or the group's keys
+	 * looks anew (`#groupAccess`).
+	 */
+	async #presenceWithin(
+		view: GroupView,
+		at: readonly string[],
+		touched: ReadonlySet<string>,
+		context: Context,
+	): Promise<void> {
+		const presence = view.presence!;
+		const changed = new Set<string>();
+		for (const workspace of at) {
+			if (!touched.has(workspace) || !presence.has(workspace)) continue;
+			const below = await this.#reader.subtree(workspace, context);
+			// Gone from below it (a removal): out; new below it (a workspace made): in.
+			const here = new Set([workspace]);
+			for (const old of [...presence]) {
+				if (old !== workspace && !below.has(old) && this.#isAtOrBelow(old, here)) presence.delete(old);
+			}
+			if (below.size === 0) presence.delete(workspace);
+			for (const each of below) presence.add(each);
+		}
+		for (const workspace of presence) if (this.#isAtOrBelow(workspace, touched)) changed.add(workspace);
+		const looked = new Set<string>();
+		view.loaded = looked;
+		if (view.last === "see") {
+			// Found at a touched workspace (or below one): looked for again everywhere.
+			await this.#presentAmong(view, presence, looked, context);
+			return;
+		}
+		await this.#presentAmong(view, changed, looked, context);
 	}
 
 	/** Whether `caller` holds Manage people at `workspace` itself (its own answer there), noting what it looked at. */

@@ -547,6 +547,7 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 		person: async () => ({ owner: false, groups: [] }),
 		facts: async (thing) => ({ name: thing, familyMember: "board", linkCount: 1 }),
 		whereFrom: async () => new Set(),
+		subtree: async () => new Set(),
 		group: async () => undefined,
 	};
 }
@@ -675,6 +676,7 @@ describe("the index's own mechanics", () => {
 				return { name: names.get(thing)!, familyMember: "board", linkCount: 1 };
 			},
 			whereFrom: async () => new Set(),
+			subtree: async () => new Set(),
 			group: async () => undefined,
 		};
 		const index = new AccessIndex(reader, () => kinds, context);
@@ -947,6 +949,7 @@ describe("the index under races, failures and load", () => {
 		const reader: Reader = {
 			...readerOver(() => undefined),
 			whereFrom: async () => new Set(),
+			subtree: async () => new Set(),
 			person: async () => ({ owner: true, groups: [] }),
 			group: async () => {
 				if (!refreshing) return { kind: "people" };
@@ -990,6 +993,7 @@ describe("the index under races, failures and load", () => {
 				return over.workspace(id, ctx);
 			},
 			whereFrom: async () => new Set(),
+			subtree: async () => new Set(),
 			person: async () => ({ owner: false, groups: [] }),
 			group: async () => ({ kind: "workspace", workspace: managing }),
 		};
@@ -1014,6 +1018,7 @@ describe("the index under races, failures and load", () => {
 		const reader: Reader = {
 			...readerOver(() => undefined),
 			whereFrom: async () => new Set(),
+			subtree: async () => new Set(),
 			person: async () => ({ owner: true, groups: [] }),
 			group: async () => ({ kind: "people" }),
 		};
