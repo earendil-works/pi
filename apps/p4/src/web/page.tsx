@@ -2,10 +2,11 @@
 // p4's web modules (the icons p4 offers among them), React and Elanor as the host packages web facets import, and the
 // base's page facet, which serves the registries every page has (`PageRoot`, `PageConnection`, `Components`). It
 // renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light and
-// dark follow the system through Elanor's tokens, so Chord's own themes are off. Signing in: the page
-// connects with the token a sign-in provider's route left in `localStorage`, as its link's second subprotocol (the
-// server answers the first, so the token is never echoed); no cookie. Without a token, or once the server refuses it
-// (asked before each reconnect), it forgets the token and shows itself signed out.
+// dark follow the system through Elanor's tokens, so Chord's own themes are off. Signing in: the page connects with
+// the token a sign-in provider's route left in `localStorage`, as its link's second subprotocol (the server answers the
+// first, so the token is never echoed); no cookie. Without a token, or once the server refuses it (asked before each
+// reconnect), it shows itself signed out, in its one React root; it forgets the refused token only while it is still
+// the one kept (another tab may have kept a new one).
 
 import "./page.css";
 import { startPage } from "@earendil-works/chord/web";
@@ -62,10 +63,18 @@ function SignedOut() {
 	);
 }
 
-/** Forgets the token and shows the page signed out (the connection, if any, stops retrying). */
-function signOut(): void {
-	localStorage.removeItem(SIGN_IN_STORAGE);
-	createRoot(document.getElementById("root")!).render(<SignedOut />);
+/** The page's one React root (the entry's page template has the element): the page, or the signed-out view. */
+const root = createRoot(document.getElementById("root")!);
+
+/**
+ * Shows the page signed out (the connection, if any, stops retrying), forgetting `refused`, the token the server refused,
+ * if it is still the one kept: another tab may have kept a new one meanwhile (storage is the origin's), which stays.
+ */
+function signOut(refused?: string): void {
+	if (refused !== undefined && localStorage.getItem(SIGN_IN_STORAGE) === refused) {
+		localStorage.removeItem(SIGN_IN_STORAGE);
+	}
+	root.render(<SignedOut />);
 }
 
 /**
@@ -77,7 +86,7 @@ async function stillSignedIn(token: string): Promise<boolean> {
 		() => undefined,
 	);
 	if (response?.status !== 401) return true;
-	signOut();
+	signOut(token);
 	return false;
 }
 
@@ -111,8 +120,7 @@ function start(token: string): void {
 			setConnection?.(state);
 		},
 		render: (host) => {
-			// The entry's page template has the root element.
-			createRoot(document.getElementById("root")!).render(
+			root.render(
 				<HostProvider host={host}>
 					<Root />
 				</HostProvider>,
