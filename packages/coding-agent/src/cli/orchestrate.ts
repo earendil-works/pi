@@ -120,6 +120,7 @@ async function runCommand(command: Extract<OrchestrateCommand, { kind: "run" }>)
 		maxWorkers: command.maxWorkers,
 		maxRetries: command.maxRetries,
 		retryFailed: command.retryFailed,
+		retryTasks: command.retryTasks,
 		onTaskStatus: (taskId, status) => console.error(`[${taskId}] ${status.kind}`),
 		onWorkerProgress: (taskId, message) => console.error(`[${taskId}] ${message}`),
 	});
@@ -181,7 +182,7 @@ export function printOrchestrateHelp(): void {
 	console.log(`Usage:
   pi orchestrate plan --requirement "<text>" [--out plan.json] [--init]
   pi orchestrate validate <plan.json>
-  pi orchestrate run [--plan plan.json] [--state <dir>] [--workers N] [--retries N] [--retry-failed] [--keep-worktrees] [--init]
+  pi orchestrate run [--plan plan.json] [--state <dir>] [--workers N] [--retries N] [--retry-failed] [--retry-task <id>] [--keep-worktrees] [--init]
   pi orchestrate status [--state <dir>]
 
 --init initializes a git repository and an empty first commit when needed.`);

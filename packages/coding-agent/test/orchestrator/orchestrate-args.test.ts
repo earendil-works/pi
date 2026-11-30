@@ -64,6 +64,13 @@ describe("parseOrchestrateArgs", () => {
 		expect(parseOrchestrateArgs(["status"])).toEqual({ kind: "status" });
 	});
 
+	it("collects retry task ids", () => {
+		expect(parseOrchestrateArgs(["run", "--retry-task", "a", "--retry-task", "b"])).toEqual({
+			kind: "run",
+			retryTasks: ["a", "b"],
+		});
+	});
+
 	it("rejects unknown options", () => {
 		const result = parseOrchestrateArgs(["run", "--nope"]);
 		expect(result).toEqual({ kind: "error", message: "unknown option --nope" });

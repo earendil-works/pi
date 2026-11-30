@@ -13,6 +13,7 @@ export type OrchestrateCommand =
 			keepWorktrees?: boolean;
 			init?: boolean;
 			retryFailed?: boolean;
+			retryTasks?: string[];
 	  }
 	| { kind: "plan"; requirement: string; outPath?: string; stateDir?: string; init?: boolean }
 	| { kind: "validate"; planPath: string }
@@ -58,7 +59,10 @@ export function parseOrchestrateArgs(args: string[]): OrchestrateParseResult {
 					else if (flag === "--keep-worktrees") command.keepWorktrees = true;
 					else if (flag === "--init") command.init = true;
 					else if (flag === "--retry-failed") command.retryFailed = true;
-					else throw new Error(`unknown option ${flag}`);
+					else if (flag === "--retry-task") {
+						command.retryTasks = command.retryTasks ?? [];
+						command.retryTasks.push(requireValue(flags, ++index, flag));
+					} else throw new Error(`unknown option ${flag}`);
 				}
 				return command;
 			}

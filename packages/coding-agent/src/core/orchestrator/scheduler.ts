@@ -79,6 +79,8 @@ export interface SchedulerOptions {
 	reconcile?: boolean;
 	/** Retry tasks that were left failed by an earlier run. Default false. */
 	retryFailed?: boolean;
+	/** Retry these tasks even when they wait for a person. */
+	retryTasks?: TaskId[];
 }
 
 type AttemptResult =
@@ -359,6 +361,10 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 			if (status.kind === "failed") retryOnStart.add(taskId);
 		}
 	}
+	for (const taskId of options.retryTasks ?? []) {
+		const status = store.snapshot().tasks[taskId];
+		if (status?.kind === "failed" || status?.kind === "needs-person") retryOnStart.add(taskId);
+	}
 	ensurePlan(store, plan);
 
 	const maxWorkers = Math.max(1, options.maxWorkers ?? 1);
@@ -391,7 +397,10 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 		const statuses = store.snapshot().tasks;
 		const candidates = readyTaskIds(plan, statuses);
 		for (const taskId of retryOnStart) {
-			if (statuses[taskId]?.kind === "failed" && !candidates.includes(taskId)) candidates.push(taskId);
+			const status = statuses[taskId];
+			if ((status?.kind === "failed" || status?.kind === "needs-person") && !candidates.includes(taskId)) {
+				candidates.push(taskId);
+			}
 		}
 		for (const taskId of candidates) {
 			if (running.has(taskId)) continue;
