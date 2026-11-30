@@ -241,6 +241,16 @@
 - 验证：`npm run check` 通过（EXIT=0）
 - 已知限制：多个依赖合并冲突会直接失败，尚无自动解决
 
+## 2026-11-30 — feat(coding-agent): allow retrying a specific task
+
+- 分支：`feat/orchestrator-state`
+- 问题：`needs-person` 的任务（例如 worker 询问是否重试）无法用 `--retry-failed` 重跑
+- 修改：
+  - 调度器新增 `retryTasks`；对 `failed` 和 `needs-person` 状态的任务生效
+  - CLI 新增 `--retry-task <id>`，可重复使用
+- 测试：新增参数与 needs-person 重试用例，总计 109 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`
