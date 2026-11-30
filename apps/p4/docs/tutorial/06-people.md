@@ -61,7 +61,7 @@ in Birthday.*
 **Problem.** Kim has no account. Anna must bring her in without a shared password, and decide at that moment how much
 Kim gets: as much as anyone in the session, or only what the session gives visitors.
 
-**Example.** On Weekly shop, Anna makes an invite link for "Kim" as a **guest** and sends it. Kim opens it; p3 makes
+**Example.** On Weekly shop, Anna makes an invite link for "Kim" as a **guest** and sends it. Kim opens it; p4 makes
 her a person, signs her in, and puts her into the guest group of Weekly shop's **share**. She counts as that group
 only. The share gives its guest group Read: on every thing available in the session, each kind's `guests` ticks. So Kim
 reads Picnic, Hardware store and Groceries (from above too), because notebooks now declare `guests: ["read"]`, and the
@@ -157,7 +157,7 @@ here, and the members of the groups among them. Manage people here gives the swi
 The parties are one type, shared with the ticks of chapter 7:
 
 ```ts
-// excerpt: @earendil-works/p3/v1
+// excerpt: @earendil-works/p4/v1
 type Party =
   | { kind: "everyone" }                    // everyone here (people only)
   | { kind: "agents" }                      // the agents of every session here and below
@@ -200,7 +200,7 @@ Who may) before it searches, sorts or sends anything:
 
 Who is here and the invite dialog are built in: `<WhoIsHere workspace />` lists people here and from above with their
 switches and an Invite button, `<Invite workspace onClose />` is the dialog. Use them wherever they fit. Below: the
-notes kind's one-line grant for guests, then two places in p3 that need narrower forms, with the same calls.
+notes kind's one-line grant for guests, then two places in p4 that need narrower forms, with the same calls.
 
 ### `contract.ts`: a grant for guests
 
@@ -224,15 +224,15 @@ Until now notebooks gave guests nothing under a Read share. One line in the note
 
 A session's header offers one button instead of the full dialog: a guest link, nothing to choose. The file belongs to
 the plugin that draws the header it sits in (shown here as the things plugin's, beside its Who is here). A plugin
-imports only p3's entry points, never another plugin's files, so an app drawing its own header (the coding app, chapter
+imports only p4's entry points, never another plugin's files, so an app drawing its own header (the coding app, chapter
 11) keeps its own copy of the button, or reaches this one through a registry the owning plugin declares
 (`defineRegistry`).
 
 ```tsx
 // things/invite-guest.tsx
 import { useState } from "react";
-import { withGranted } from "@earendil-works/p3/v1";
-import { useAction, useMessages, useWorkspace } from "@earendil-works/p3/v1/web";
+import { withGranted } from "@earendil-works/p4/v1";
+import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** Invites someone to follow a session as a guest: Read on what the session gives its guests, nothing else. */
@@ -269,17 +269,17 @@ The texts it adds to the plugin's `messages.ts`:
 
 - **`withGranted(ws, "invite")`** is the Manage people check on the page: without it there is no button. The server
   checks again when the link is made and when it is used.
-- **The link is shown once.** p3 keeps only a hash of its secret; Anna sends it herself.
+- **The link is shown once.** p4 keeps only a hash of its secret; Anna sends it herself.
 
 ### `group-members.tsx`: a group's members
 
-The group view (in Super Admin, p3's admin view of chapter 13, and a group's own page) lists the members and lets the
+The group view (in Super Admin, p4's admin view of chapter 13, and a group's own page) lists the members and lets the
 group's manager change them:
 
 ```tsx
 // things/group-members.tsx
-import { withGranted } from "@earendil-works/p3/v1";
-import { useAction, useGroup, useMessages, useWatch } from "@earendil-works/p3/v1/web";
+import { withGranted } from "@earendil-works/p4/v1";
+import { useAction, useGroup, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A group's members, for whoever may see them; Remove for whoever passes the group's manager check. */

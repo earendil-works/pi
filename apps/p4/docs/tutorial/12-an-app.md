@@ -249,7 +249,7 @@ new-session form and session pane (chapter 11).
 // coding/contract.ts: the coding app's two workspace family members: Coding (shared things, projects below) and a
 // project (a folder, optionally a machine and a model, that the sessions below start with; only in Coding).
 
-import { makeTick, ModelChoice, NotesKind, obj, opt, SessionWorkspace, str, WorkspaceKind } from "@earendil-works/p3/v1";
+import { makeTick, ModelChoice, NotesKind, obj, opt, SessionWorkspace, str, WorkspaceKind } from "@earendil-works/p4/v1";
 
 export const Project = WorkspaceKind.familyMember("coding.project", {
   version: 1,
@@ -317,8 +317,8 @@ coordinator agent read them.
 // coding/server.ts: what Coding and a project make after their commit. Seeds by key, so a retried `made` makes nothing
 // twice and a removed seed stays removed.
 
-import { defineFacet, InstructionsKind, MachineKind, SessionDefaultsKind, SkillsKind, SubagentsKind, CodingToolsKind, until, WorkspaceKind } from "@earendil-works/p3/v1";
-import { makeThing, OneThing, Things } from "@earendil-works/p3/v1/server";
+import { defineFacet, InstructionsKind, MachineKind, SessionDefaultsKind, SkillsKind, SubagentsKind, CodingToolsKind, until, WorkspaceKind } from "@earendil-works/p4/v1";
+import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { askForFirstLogin } from "./first-login.ts";
 import { Coding, Project } from "./contract.ts";
 
@@ -368,8 +368,8 @@ export default defineFacet((_host, self) => {
 ```tsx
 // coding/web.tsx: the coding app's page side: Coding's app view, the project's look and make step.
 
-import { defineFacet, Translations, WorkspaceKind } from "@earendil-works/p3/v1";
-import { CodeIcon, FolderIcon, pluginTitle } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations, WorkspaceKind } from "@earendil-works/p4/v1";
+import { CodeIcon, FolderIcon, pluginTitle } from "@earendil-works/p4/v1/web";
 import { CodingView } from "./coding-view.tsx";
 import { Coding, Project } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -389,8 +389,8 @@ export default defineFacet((_host, self) => {
 ```tsx
 // coding/project-make.tsx: the project's make step: where its sessions start (a machine and a folder).
 import { useState } from "react";
-import type { Location } from "@earendil-works/p3/v1";
-import { type MakeProps, useMessages } from "@earendil-works/p3/v1/web";
+import type { Location } from "@earendil-works/p4/v1";
+import { type MakeProps, useMessages } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
@@ -467,11 +467,11 @@ it, Deploy fix itself, never a name above it.
 // beside what `open` names: Coding's screen, a project's screen, or a session.
 
 import { useState } from "react";
-import { mayMake, SessionWorkspace, WorkspaceKind } from "@earendil-works/p3/v1";
+import { mayMake, SessionWorkspace, WorkspaceKind } from "@earendil-works/p4/v1";
 import {
   type FamilyMemberViewProps, SessionMark, Settings, useAction, useChildren, useMessages, useOpenWorkspace, useSessionRows, useWatch,
   useWorkspace,
-} from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1/web";
 import { Coding, Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NewSessionForm } from "./new-session.tsx";
@@ -587,10 +587,10 @@ function OpenPane({ open }: { open: string }) {
 // Each control reads the nearest thing and writes the one at its level.
 
 import { useState } from "react";
-import { LoginKind, mayMake, SessionDefaultsKind, withGranted } from "@earendil-works/p3/v1";
+import { LoginKind, mayMake, SessionDefaultsKind, withGranted } from "@earendil-works/p4/v1";
 import {
   AddThing, FromLabel, ModelPicker, useAction, useHere, useMakeIn, useMessages, useNearest, useNewSessionModels, useWatch, useWorkspace,
-} from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1/web";
 import { AskForLogin } from "./ask-for-login.tsx";
 import { messages } from "./messages.ts";
 
@@ -730,7 +730,7 @@ const shared = above.kind === "ready" ? above.rows.find((row) => row.thing === s
 
 **Problem.** The coding app's rail is one arrangement of the sessions; others want another. A plugin author wants one
 list of every session that is working, waiting for approval or failed, across all of Anna's projects, with nothing else
-in it. **Example.** A plugin `@acme/p3-active` adds a view "Active sessions" to every workspace. Opened on Coding it
+in it. **Example.** A plugin `@acme/p4-active` adds a view "Active sessions" to every workspace. Opened on Coding it
 lists Deploy fix (working) and Hello world (failed) from both projects; clicking one shows its transcript beside the
 list. **Rule.** Everything the rail reads is public API: `useSessionRows` (the sessions plugin's `SessionRows`),
 `useChildren`, `useManagedThings`, `SessionMark`, `Transcript`. A plugin builds its own sidebar from them, with the same
@@ -759,8 +759,8 @@ opens" above; chapter 13 builds Super Admin the same way.
 
 ```tsx
 // acme-active/web.tsx: registers "Active sessions" as a view on every workspace.
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { workspaceView } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { workspaceView } from "@earendil-works/p4/v1/web";
 import { ActiveSessions } from "./active-sessions.tsx";
 import { messages } from "./messages.ts";
 
@@ -774,10 +774,10 @@ export default defineFacet((_host, self) => {
 // acme-active/active-sessions.tsx: the sessions below a workspace that are working, waiting or failed, beside the
 // transcript of the one selected.
 import { useState } from "react";
-import { MAIN_CONVERSATION } from "@earendil-works/p3/v1";
+import { MAIN_CONVERSATION } from "@earendil-works/p4/v1";
 import {
   type FamilyMemberViewProps, FromLabel, SessionMark, Transcript, useAction, useMessages, useSessionRows,
-} from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** The view; `workspace` is where it is opened. */
@@ -830,7 +830,7 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 
 ## What happens when ...
 
-**Anna makes the coding app and p3.**
+**Anna makes the coding app and p4.**
 1. In Pi's launcher, "New" lists the workspace family members `makes` offers Anna: Coding (no `madeIn`), not Project
    (`madeIn: ["coding.coding"]`). She makes Coding; its commit puts her in with every workspace tick.
 2. Coding's `made` seeds Defaults, Base instructions, Coding tools, Subagents and Skills, each by key, then asks for the

@@ -48,7 +48,7 @@ shows as his own, and the counts move as others vote.*
 
 ### State for what is, events for what happened
 
-**Problem.** Caren's sketch says "tally updates live via events". In p3 every state member is already followed live:
+**Problem.** Caren's sketch says "tally updates live via events". In p4 every state member is already followed live:
 a page that watches `tally` re-renders when the counts change, with no event at all. But some things aren't state: the
 moment someone votes, which the card shows as a short "+1" beside the choice. Storing such moments would be wasted
 work, and a page that missed one loses nothing. **Example:** Gran votes Saturday; Leo's card shows Saturday's count go
@@ -138,7 +138,7 @@ plugins/polls/
 ```jsonc
 // polls/package.json
 {
-  "name": "@earendil-works/p3-polls",
+  "name": "@earendil-works/p4-polls",
   "private": true,
   "type": "module"
 }
@@ -146,7 +146,7 @@ plugins/polls/
 
 ```ts
 // polls/messages.ts
-import { defineMessages } from "@earendil-works/p3/v1";
+import { defineMessages } from "@earendil-works/p4/v1";
 
 /** The polls plugin's texts, by key. */
 export const messages = defineMessages("polls", {
@@ -183,7 +183,7 @@ export const messages = defineMessages("polls", {
 
 ```ts
 // polls/contract.ts
-import { arr, bool, defineThing, int, lit, method, nul, obj, opt, type Static, str, union } from "@earendil-works/p3/v1";
+import { arr, bool, defineThing, int, lit, method, nul, obj, opt, type Static, str, union } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** A poll's question and one choice's text. */
@@ -257,7 +257,7 @@ export const PollsKind = defineThing("polls.poll", {
 
 ```ts
 // polls/store.ts
-import { and, arr, bool, Caller, defineTable, eq, type FacetHost, forbidden, int, invalid, json, local, method, obj, type P3Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p3/v1";
+import { and, arr, bool, Caller, defineTable, eq, type FacetHost, forbidden, int, invalid, json, local, method, obj, type P4Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p4/v1";
 import { Choice, Choices, Question } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -308,7 +308,7 @@ const Votes = defineTable("polls.votes", {
 });
 
 /** Serves `PollsStore` on `host`. */
-export function serveStore(host: FacetHost<P3Principal>): void {
+export function serveStore(host: FacetHost<P4Principal>): void {
   host.serve(PollsStore, (_params, self) => {
     const polls = self.table(Polls);
     const counts = self.table(Counts);
@@ -391,7 +391,7 @@ Every caller holds their own object of the poll, but an event must reach all of 
 
 ```ts
 // polls/voted.ts
-import { event, type FacetHost, local, method, type P3Principal, str } from "@earendil-works/p3/v1";
+import { event, type FacetHost, local, method, type P4Principal, str } from "@earendil-works/p4/v1";
 import { Voted } from "./contract.ts";
 
 /** One poll's `voted` events, and `announce`, which each caller's object calls after a vote. Nothing is stored. */
@@ -402,7 +402,7 @@ export const PollVoted = local("polls.voted", {
 });
 
 /** Serves `PollVoted` on `host`. */
-export function serveVoted(host: FacetHost<P3Principal>): void {
+export function serveVoted(host: FacetHost<P4Principal>): void {
   host.serve(PollVoted, (_params, self) => {
     const voted = self.events<Voted>();
     return {
@@ -420,8 +420,8 @@ export function serveVoted(host: FacetHost<P3Principal>): void {
 
 ```ts
 // polls/server.ts
-import { type Ctx, defineFacet, type JsonValue, type Reference, type Self, type Watchable } from "@earendil-works/p3/v1";
-import { People, thingServer } from "@earendil-works/p3/v1/server";
+import { type Ctx, defineFacet, type JsonValue, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
+import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
 import { PollsStore, serveStore, type StoredPoll, type StoredVote, voterKeyOf } from "./store.ts";
 import { PollVoted, serveVoted } from "./voted.ts";
@@ -514,8 +514,8 @@ The poll body is shared by the full view and the tool card. Plain HTML, so the e
 
 ```tsx
 // polls/poll-view.tsx
-import { type JsonValue, withGranted } from "@earendil-works/p3/v1";
-import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p3/v1/web";
+import { type JsonValue, withGranted } from "@earendil-works/p4/v1";
+import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -671,8 +671,8 @@ export function PollMake({ onReady }: MakeProps<{ question: string; choices: str
 
 ```tsx
 // polls/web.tsx
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { HowToVoteIcon, pluginTitle, thingPage, toolCard } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { HowToVoteIcon, pluginTitle, thingPage, toolCard } from "@earendil-works/p4/v1/web";
 import { PollsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { PollCard, PollMake, PollModeration, PollView } from "./poll-view.tsx";
@@ -705,8 +705,8 @@ export default defineFacet((_host, self) => {
 
 ```ts
 // polls/worker.ts
-import { arr, bool, defineFacet, invalid, mayMake, obj, opt, str, int } from "@earendil-works/p3/v1";
-import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
+import { arr, bool, defineFacet, invalid, mayMake, obj, opt, str, int } from "@earendil-works/p4/v1";
+import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { Choices, PollsKind, Question } from "./contract.ts";
 
 /** A poll the agent holds. */

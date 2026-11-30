@@ -98,7 +98,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
   not read, a drop box where someone adds notes they can't see. Neither is Leo's case, but the view below handles all
   four combinations.
 - **A setting is state plus a method behind a tick.** The order is plain state behind Read: seeing it is part of
-  reading. Changing it changes what every reader sees, so `setOrder` sits under Write with the other changes. p3 has no
+  reading. Changing it changes what every reader sees, so `setOrder` sits under Write with the other changes. p4 has no
   separate "settings" concept.
 
 ### Default grants and how ticks add up
@@ -182,7 +182,7 @@ The files are shown whole.
 
 ```ts
 // notes/messages.ts
-import { defineMessages } from "@earendil-works/p3/v1";
+import { defineMessages } from "@earendil-works/p4/v1";
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -218,7 +218,7 @@ export const messages = defineMessages("notes", {
 
 ```ts
 // notes/contract.ts
-import { arr, defineThing, int, listOf, lit, method, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p3/v1";
+import { arr, defineThing, int, listOf, lit, method, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** A note's text: 1 to 10,000 characters. */
@@ -284,7 +284,7 @@ The store gets a table for each notebook's order, the order as an argument of th
 
 ```ts
 // notes/store.ts
-import { Caller, defineTable, eq, type FacetHost, int, invalid, json, local, method, obj, type P3Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p3/v1";
+import { Caller, defineTable, eq, type FacetHost, int, invalid, json, local, method, obj, type P4Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p4/v1";
 import { NotesOrder, NoteText } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -324,7 +324,7 @@ const Orders = defineTable("notes.orders", {
 });
 
 /** Serves `NotesStore` on `host`. */
-export function serveStore(host: FacetHost<P3Principal>): void {
+export function serveStore(host: FacetHost<P4Principal>): void {
   host.serve(NotesStore, (_params, self) => {
     const rows = self.table(Rows);
     const orders = self.table(Orders);
@@ -395,8 +395,8 @@ function noNote(notebook: string, id: string) {
 
 ```ts
 // notes/server.ts
-import { type Ctx, defineFacet, invalid, type Reference, type Self, type Watchable } from "@earendil-works/p3/v1";
-import { People, thingServer } from "@earendil-works/p3/v1/server";
+import { type Ctx, defineFacet, invalid, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
+import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { type Note, NotesKind, type NotesOrder, type NotesPage } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
@@ -495,7 +495,7 @@ function named(notes: readonly StoredNote[], persons: readonly { person: string;
 ```
 
 - **Members a tick gives are built only for granted callers.** `order: () => ...` and `list: () => ...` are builders:
-  Chord (the layer under p3 that runs every object and its live reads) runs one only for a caller granted that member,
+  Chord (the layer under p4 that runs every object and its live reads) runs one only for a caller granted that member,
   so its reads are declared only then. A write-only caller declares no read at all; a reader has no `add` to call.
   `implement` itself never checks a tick.
 - **`order` stays live** for a caller with Read even while the list sleeps (the Settings part watches only `order`).
@@ -509,8 +509,8 @@ Add the Settings part to `thingPage`:
 
 ```tsx
 // notes/web.tsx
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { DescriptionIcon, thingPage } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { DescriptionIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings, NotesView } from "./notes-view.tsx";
@@ -530,8 +530,8 @@ export default defineFacet((_host, self) => {
 
 ```tsx
 // notes/notes-view.tsx
-import { withGranted } from "@earendil-works/p3/v1";
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p3/v1/web";
+import { withGranted } from "@earendil-works/p4/v1";
+import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { type Author, type Note, NotesKind, type NotesOrder } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -661,8 +661,8 @@ change (add, edit, remove, order). Replace the file:
 
 ```ts
 // notes/worker.ts
-import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withGranted } from "@earendil-works/p3/v1";
-import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
+import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withGranted } from "@earendil-works/p4/v1";
+import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 /** A notebook the agent holds. */
@@ -784,7 +784,7 @@ him: it leaves Family's list on his phone, and his open view shows "denied".
 | `defaultGrants: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
 | `withGranted(ref, ...members)` | those members if all are granted, else `undefined`; on the page and in tools |
 | `thingPage(..., { Settings })` | the kind's part in a thing's Settings view |
-| state + method behind a tick (`order`, `setOrder`) | what a "setting" is in p3 |
+| state + method behind a tick (`order`, `setOrder`) | what a "setting" is in p4 |
 | `invalid("args", text, { message })` | a refusal with a text for logs and agents and a message for people |
 | `HeldThing.granted.has(tick)` | which tools to offer: `granted` holds the ticks granted and the members they give |
 

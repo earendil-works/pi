@@ -1,15 +1,15 @@
-# The p3 tutorial
+# The p4 tutorial
 
-Building plugins and apps on p3's target API ([`../target-api.md`](../target-api.md), decisions 1 to 174 in
+Building plugins and apps on p4's target API ([`../target-api.md`](../target-api.md), decisions 1 to 174 in
 [`../things-decisions.md`](../things-decisions.md)), one running story: Anna's family Pi and her coding app. It
 teaches the API the rework builds; it is not released yet. Each chapter builds on the ones before it.
 
 Rendered with diagrams and mocks:
-[p3 tutorial (Radius artifact)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29), visible to the
+[p4 tutorial (Radius artifact)](https://radius.earendil.com/artifact/01m8hzdr7cesjs1perjwhaeq29), visible to the
 Earendil organization.
 
 The tutorial must stay true to what is built: a change to the target API updates the chapters that show it in the same
-change (`apps/p3/docs/README.md`, "The rework to the target API").
+change (`apps/p4/docs/README.md`, "The rework to the target API").
 
 Code blocks start with what they are: `// <path>` is that whole file as of the chapter, `// excerpt: <path>` part of
 one; an excerpt that belongs to no single file names its place (`page code`, `worker code`, a code-mode script, an
@@ -32,4 +32,4 @@ entry point).
 14. [Approvals, preferences, export](14-approvals-and-more.md)
 15. [Under the hood: the things store](15-under-the-hood.md)
 16. [Reference](16-reference.md)
-17. [Appendix: p3 for systems people](17-nt-analogy.md)
+17. [Appendix: p4 for systems people](17-nt-analogy.md)

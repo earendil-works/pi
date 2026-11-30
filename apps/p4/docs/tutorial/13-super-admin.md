@@ -174,8 +174,8 @@ its own would do the same:
 ```tsx
 // excerpt: things/web.tsx
 // the part that registers Super Admin
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { workspaceView } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { workspaceView } from "@earendil-works/p4/v1/web";
 import { AdminView } from "./admin-view.tsx";
 import { messages } from "./messages.ts";
 
@@ -193,11 +193,11 @@ it is opened on.
 
 ```tsx
 // things/admin-view.tsx
-import { withGranted } from "@earendil-works/p3/v1";
+import { withGranted } from "@earendil-works/p4/v1";
 import {
   type FamilyMemberViewProps, ShareAndTicks, Settings, ThingPart, useAction, useChildren, useManagedThings, useMessages, useRoots,
   useThings, useWatch, useWorkspace,
-} from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 

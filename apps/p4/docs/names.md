@@ -7,7 +7,7 @@ meaning from `packages/chord/docs/design.md` §2.
 
 | Name | Means | Not |
 | --- | --- | --- |
-| Pi | one installation of p3, with one owner | instance |
+| Pi | one installation of p4, with one owner | instance |
 | owner | the person who owns the Pi and installs its plugins: a person with the owner flag | admin |
 | person | anyone who signs in, the owner among them (an invite link makes the others) | user, guest |
 | group | persons put together (a family, a team), managed by its own tick | role, team |
@@ -50,7 +50,7 @@ One plugin, one name, carried by everything it owns. The worked example is notes
 
 | What | Its name | Example |
 | --- | --- | --- |
-| the folder and the package | `plugins/<plugin>/`, `@earendil-works/p3-<plugin>` | `plugins/notes/package.json` |
+| the folder and the package | `plugins/<plugin>/`, `@earendil-works/p4-<plugin>` | `plugins/notes/package.json` |
 | the kind | `<plugin>.<kind>`, lower case; with one kind the two may be the same word | `plugins/notes/kind.ts:61` (`notes.notes`); `canvas.board`, `prompt.instructions` |
 | the kind's constant and its contract | `<Thing>Kind`, `<Thing>` | `plugins/notes/kind.ts:92` |
 | a tick | a verb, lower case, never a member's name; its label's key is `tick<Name>` | `plugins/notes/kind.ts:84` |

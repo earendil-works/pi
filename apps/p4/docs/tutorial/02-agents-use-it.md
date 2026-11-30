@@ -122,7 +122,7 @@ return page.rows.map((n) => n.text);
 **Rule.**
 - **Kind tools are behind code mode:** the harness marks them deferred and callable from scripts only, so the model
   doesn't see them in its tool list. It finds them with `searchTools`, `describeTool` and `describeNamespace`, and
-  calls them from a script. p3's harness installs code mode itself; the plugin only names its **namespace**
+  calls them from a script. p4's harness installs code mode itself; the plugin only names its **namespace**
   (`{ name, description }`).
 - **Values for scripts:** each tool declares a `structuredOutputSchema` and returns `structuredOutput`. That is why
   `books` above is an array and `groceries.id` a string, not JSON text to parse. `output` stays the model's text.
@@ -255,8 +255,8 @@ The worker facet: one harness part with three tools.
 
 ```ts
 // notes/worker.ts
-import { arr, bool, defineFacet, forbidden, invalid, obj, opt, str } from "@earendil-works/p3/v1";
-import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
+import { arr, bool, defineFacet, forbidden, invalid, obj, opt, str } from "@earendil-works/p4/v1";
+import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesPage, NoteText } from "./contract.ts";
 
 /** A notebook the agent holds. */

@@ -5,8 +5,8 @@
 You know the chapters and need one item fast: its host, its shape, and the chapter that teaches it. This chapter has the
 whole API in one place, by host, each item with the chapter that introduces it. Nothing here is new. Items marked \* no
 chapter teaches; they are listed so the tables are complete, and the target API describes them. The source of truth is
-the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p3/docs/target-api.md) in the pi repository (`apps/p3/docs/`), with its decisions 1 to 174 in
-[`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p3/docs/things-decisions.md); section numbers below (§) are `target-api.md`'s. After the tables: what changes from
+the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi repository (`apps/p4/docs/`), with its decisions 1 to 174 in
+[`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section numbers below (§) are `target-api.md`'s. After the tables: what changes from
 main, the open points, the order the rework is built in, and a glossary.
 
 ## What you'll learn
@@ -182,11 +182,11 @@ Registries a facet contributes to (one value per registry, an array for several 
 
 What the tables leave out, with the target API's section:
 - **An apply rebuilds the plugins whose files changed; a base change needs a restart** (§2, decision 139, its rebuild
-  reversed by Mario, decision 174): every plugin, built-in or not, imports p3 only through `/v1`, `/v1/server`,
+  reversed by Mario, decision 174): every plugin, built-in or not, imports p4 only through `/v1`, `/v1/server`,
   `/v1/web` and `/v1/worker`, never relatively into another plugin. What they load is each host's base, and it includes
   the built-in plugins' promised declarations they re-export (every built-in kind's `contract.ts`, the things',
   sessions' and providers' contracts). A changed input of any base (the page's, the session workers', the server's) is
-  never applied live: the apply answers `restart needed` with the files (`p3 apply` prints them), and the server's
+  never applied live: the apply answers `restart needed` with the files (`p4 apply` prints them), and the server's
   restart applies it (session workers resume where Durable left them, chapter 15; open pages reload on a new page base).
   A built-in declaration that shared `/v1` re-exports is an input of all three bases; a host-only API input
   (re-exported only by `/v1/web`, `/v1/worker` or `/v1/server`) is an input of the bases that read it; a tick-label
@@ -221,7 +221,7 @@ What the tables leave out, with the target API's section:
 | Configure, Manage access | Rename, Manage ticks; the owner's Manage ticks can't be withheld; agents holding management ticks use them directly |
 | cell click: given or withheld, then reset; ✕ on Agents removes one route | the cycle none → given → withheld; `toggle`; ✕ on Agents vetoes every agent route |
 | `serveThing`, `ThingParts`, `Views`, `PluginTitles`, `MeSections`, `thingHarnessPart` | `thingServer`, `thingPage`, family member page parts, `pluginTitle`, `preferenceView`, `thingHarness` |
-| no code mode in p3's harness | code mode, kind tools deferred, `structuredOutputSchema` |
+| no code mode in p4's harness | code mode, kind tools deferred, `structuredOutputSchema` |
 | the session kind with Read, Send, Stop, Manage | the session family member and the agent thing `harness.agent`, served on the server |
 | model and location written on the worker | the agent thing's `setModel` and `moveLocation` behind `steer`, also at spawn |
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { familyMember?, name, input, without? })` (the wire method `Workspace.makeThing`), `makes: { kind, familyMembers }[]`, `making`'s `input`, `requires`, `without` |
@@ -302,7 +302,7 @@ place.
 ## Recap
 
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
-decisions the target API cites ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p3/docs/things-decisions.md), decisions 1 to 174).
+decisions the target API cites ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1 to 174).
 
 ## Glossary
 
@@ -311,7 +311,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | Word | Means | Ch. |
 |---|---|---|
 | access index | the things store's in-memory answer to "who gets what", computed top down and re-read after each commit | [15](15-under-the-hood.md) |
-| add dialog | p3's dialog (`AddThing`) that makes a thing in a workspace or links one from elsewhere | [4](04-making-things.md) |
+| add dialog | p4's dialog (`AddThing`) that makes a thing in a workspace or links one from elsewhere | [4](04-making-things.md) |
 | admission | the server's check that lets a caller in on a thing and fixes what their reference has | [5](05-workspaces.md), [15](15-under-the-hood.md) |
 | agent thing | the one thing in each session (`harness.agent`) that holds its agents; its ticks are the rights over them | [11](11-sessions.md) |
 | agents (the party), Agents row | the agents of every session here and below; a ✕ on its row vetoes every agent route | [2](02-agents-use-it.md), [7](07-who-may.md) |
@@ -319,12 +319,12 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | approval gate | a harness part's rule that parks a tool call until a person says yes or no | [14](14-approvals-and-more.md) |
 | bare row | a row of the management listing for a thing the reader isn't let in on: name and place, no members | [12](12-an-app.md) |
 | cell | one party's one tick on one thing in one workspace: none, given or withheld | [7](07-who-may.md) |
-| Chord | the layer under p3 that runs every object, its calls and its live reads, on every host | [3](03-read-and-write.md) |
+| Chord | the layer under p4 that runs every object, its calls and its live reads, on every host | [3](03-read-and-write.md) |
 | code mode | the model calls kind tools from scripts instead of seeing each in its tool list | [2](02-agents-use-it.md) |
 | contribution | a tick that hands the party something (prompt text, a tool) instead of guarding something | [8](08-contributions.md) |
 | conversation | one agent's thread of messages; a session has a main one and one per subagent | [9](09-families-machines.md), [11](11-sessions.md) |
 | default grant | `everyone` and `agents`: the ticks written for those parties on each new link; `guests`: the ticks a Read share's guest group gets on things of the kind, live | [1](01-hello-thing.md), [6](06-people.md) |
-| Durable | the agent runtime p3's harness is built on: conversations, tool calls, replay after a restart | [8](08-contributions.md) |
+| Durable | the agent runtime p4's harness is built on: conversations, tool calls, replay after a restart | [8](08-contributions.md) |
 | event | a member that announces what happened to whoever watches; never stored | [13b](13b-polls.md) |
 | Everyone here | the party of every person present in a workspace, guests excluded | [3](03-read-and-write.md) |
 | facet | a plugin's file for one host: `server.ts`, `web.tsx`, `worker.ts` | [1](01-hello-thing.md) |
@@ -354,7 +354,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | owner | the person who owns a Pi: every people tick on everything; their Manage ticks can't be withheld | [4](04-making-things.md), [7](07-who-may.md) |
 | party | whoever ticks are given to: a person, a group, Everyone here, the agents, one session's agents | [1](01-hello-thing.md), [6](06-people.md) |
 | permission | a tick that guards something (may see, may change) | [3](03-read-and-write.md), [8](08-contributions.md) |
-| Pi | a p3 installation, and its top workspace | [1](01-hello-thing.md) |
+| Pi | a p4 installation, and its top workspace | [1](01-hello-thing.md) |
 | preference | one value per person and key, shown in `/me`; no ticks | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | presence | being in a workspace (put in, from above, or through a group); it lets you in with zero ticks | [5](05-workspaces.md), [6](06-people.md) |
 | private session | a session that hides people from above and gives Everyone here nothing on its agent thing | [11](11-sessions.md) |
@@ -370,7 +370,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | source | who caused a change: a person, an agent, a thing, a sign-in provider or a plugin | [4](04-making-things.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
-| Super Admin | p3's admin view of every workspace the reader is present in | [13](13-super-admin.md) |
+| Super Admin | p4's admin view of every workspace the reader is present in | [13](13-super-admin.md) |
 | thing | anything people and agents use: a notebook, a login, a machine, a workspace | [1](01-hello-thing.md) |
 | tick | one thing a kind gives a party in a workspace: members and other ticks, or no member at all (a yes the kind checks with `granted.has`); a permission or a contribution | [1](01-hello-thing.md), [3](03-read-and-write.md) |
 | tool card | how a tool call shows in the transcript (`toolCard`) | [11](11-sessions.md) |
@@ -382,4 +382,4 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | workspace | a place that holds things and people; workspaces form a tree under Pi | [1](01-hello-thing.md), [5](05-workspaces.md) |
 | workspace ticks | Make, Link, Hide, Rename, Manage people, Manage ticks: they manage a workspace and never come down | [5](05-workspaces.md) |
 
-Next: [17 · Appendix: p3 for systems people](17-nt-analogy.md).
+Next: [17 · Appendix: p4 for systems people](17-nt-analogy.md).

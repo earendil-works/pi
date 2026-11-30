@@ -240,7 +240,7 @@ per row.
 ```tsx
 // excerpt: sessions/context-list.tsx
 import { useState } from "react";
-import { ManageDialog } from "@earendil-works/p3/v1/web";
+import { ManageDialog } from "@earendil-works/p4/v1/web";
 
 // in ContextList (chapter 5), beside its other hooks: which thing's Share modal is open, if any
 const [share, setShare] = useState<string | undefined>(undefined);
@@ -270,8 +270,8 @@ Kim on must give her row Send. **Rule.** A switch is one tick for one kind of pa
 
 ```tsx
 // sessions/send-switches.tsx
-import { partyKey } from "@earendil-works/p3/v1";
-import { useAction, useMessages, useWhoMay } from "@earendil-works/p3/v1/web";
+import { partyKey } from "@earendil-works/p4/v1";
+import { useAction, useMessages, useWhoMay } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** One switch per person: may they write to this session's agents (Send on its agent thing, `agent`). */
@@ -318,8 +318,8 @@ clicks. Each click is one `setTick` on the workspace itself:
 
 ```ts
 // excerpt: page code
-import { makeTick } from "@earendil-works/p3/v1";
-import { NotesKind } from "@earendil-works/p3/v1";
+import { makeTick } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1";
 
 // what Anna's four clicks write: Leo may make notebooks, link, hide and rename in Kids' corner
 // (ws: Kids' corner's Workspace, from useWorkspace, narrowed with withGranted(ws, "setTick"): Anna's Manage ticks)

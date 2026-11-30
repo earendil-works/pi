@@ -1,6 +1,6 @@
 # Doing a package
 
-A package is one part of p3 with one owner (a person) and one Linear issue. The owner's agent builds it. This guide is
+A package is one part of p4 with one owner (a person) and one Linear issue. The owner's agent builds it. This guide is
 the path from the issue to the nightly.
 
 ## Where the work is planned: Linear
@@ -42,8 +42,8 @@ closed as Done; the `Review` label stays as the record.
 They belong to Mario, or to another package's owner:
 
 - Chord and Durable: `packages/chord/`, `packages/durable/`;
-- p3's base code: `apps/p3/src/` (the API `apps/p3/src/api/` included);
-- p3's test harness: `apps/p3/test/support.ts`, `apps/p3/test/topology.ts`, `apps/p3/test/until.ts`;
+- p4's base code: `apps/p4/src/` (the API `apps/p4/src/api/` included);
+- p4's test harness: `apps/p4/test/support.ts`, `apps/p4/test/topology.ts`, `apps/p4/test/until.ts`;
 - another package's plugin: agree with its owner; its owner changes it.
 
 When your package needs a change there, write it up:
@@ -55,7 +55,7 @@ When your package needs a change there, write it up:
 - **Chord and Durable:** never changed in a package's worktree. The write-up becomes a Linear issue for Mario (a
   missing primitive: a follow, a changing set, a lease), and the work that depends on it waits. Never build the
   primitive by hand inside your plugin.
-- **p3's base files** (`apps/p3/src/`, the API, the test harness): the smallest change your package needs may be made
+- **p4's base files** (`apps/p4/src/`, the API, the test harness): the smallest change your package needs may be made
   in your worktree. Every base file you changed is listed for Mario, with the three points above, in your report and
   on the item issue, before the push; the reviewers read them first.
 
@@ -81,7 +81,7 @@ the owner then sets `Implementation`.
 1. **The issue.** Read the package's item issue and its area's parent issue. Everything below is written into the item
    issue or one of its sub-issues.
 2. **Look at p2 first, on a phone.** What exists in this area (p2's plugins in `apps/p2/plugins/`, the functionality
-   map `apps/p2/docs/p3-functions/`, the old brief in `slices/` for this area), and what sucks about it. Then: what
+   map `apps/p2/docs/p3-functions/`, the old brief in `apps/p3/docs/slices/` for this area), and what sucks about it. Then: what
    should the polished final version be, and where can third-party plugins extend or replace it (a registry, a
    contract others read, a slot in a view)? **p2 is inspiration only: no p2 code, structure or file layout is
    carried over.**
@@ -91,7 +91,7 @@ the owner then sets `Implementation`.
    - the extension points;
    - how it works: what runs on the server, in a session's worker, in the page, one request traced through;
    - the files to create or change;
-   - the contracts and objects, as real Chord and p3 APIs (with their file) or marked PROPOSED;
+   - the contracts and objects, as real Chord and p4 APIs (with their file) or marked PROPOSED;
    - the tests, case by case (`testing.md`), and the numbers to meet (`performance.md`);
    - the open decisions, each as problem, example, options, recommendation.
 
@@ -99,21 +99,21 @@ the owner then sets `Implementation`.
 
 Label `Implementation`. The stage ends with the push to main; whoever pushed then sets `Review`.
 
-4. **Build** it as plugins in `apps/p3/plugins/<name>/`, in a git worktree of your own (Git, below), following
+4. **Build** it as plugins in `apps/p4/plugins/<name>/`, in a git worktree of your own (Git, below), following
    `chord-practices.md` and `kind-pattern.md`. **Stored data survives updates:** a change of a table's or a document's
    shape is a new version with a migration, tested; the migrations are collapsed once before the first release
    ([ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)). **Base files:** a change your package makes in
-   `apps/p3/src/` or the test harness is listed for Mario, each with its problem, example and smallest change, in your
+   `apps/p4/src/` or the test harness is listed for Mario, each with its problem, example and smallest change, in your
    report and on the issue; a change it needs in Chord or Durable becomes an issue for Mario ("Base files and other
    packages' plugins").
 5. **Test and measure** as `testing.md` and `performance.md` say, before you report.
 6. **Review, always by three models:** Opus, Astra and Fable, each a fresh agent. Prime each one: it first reads
    `README.md` and the guides it lists, in full, then the plan on the item issue, then the code. Give each a focus:
-   fit with Chord, p3 and the kind pattern, and a full read (Opus); adversarial: races, failures, cost (Astra);
+   fit with Chord, p4 and the kind pattern, and a full read (Opus); adversarial: races, failures, cost (Astra);
    simplicity (Fable). A security review goes to Opus or Fable, scoped as a defensive review of your own protocol. Wait for all three, combine their findings into one list (musts and shoulds), fix what matters,
    then a second round by the same three. Every reproduction a reviewer writes becomes a test, named after the rule
    it pins.
-7. **Gates:** the repository root's `npm run check` and `cd apps/p3 && npm run check` clean; `npm test` in `apps/p3`
+7. **Gates:** the repository root's `npm run check` and `cd apps/p4 && npm run check` clean; `npm test` in `apps/p4`
    passes, serially and with four runs at once; for UI work the browser tests (`testing.md`, "UI tests"); the numbers
    of `performance.md`, reported in the issue. If the rebase before the push moved your commits onto new ones of
    main, run the gates again on that HEAD.
@@ -149,18 +149,18 @@ The two alternate until a Review comes back clean: the reviewers find nothing le
 
 ## Git
 
-You build in a git worktree of your own, made from `origin/main` (`git worktree add --detach ../p3-<package>
+You build in a git worktree of your own, made from `origin/main` (`git worktree add --detach ../p4-<package>
 origin/main`), never in the shared checkout; other sessions push to main beside you:
 
 - Rebase onto `origin/main` before the gates and again before you push (`git fetch origin && git rebase origin/main`);
   push with `git push origin HEAD:main`; never force.
 
 - Stage explicit paths only, and commit with `--`, so nothing you did not mean to commit goes in:
-  `git commit -m "feat(p3): ..." -- <path> <path>`.
+  `git commit -m "feat(p4): ..." -- <path> <path>`.
 - Never `git add -A`, `git add .`, `git stash`, `git reset --hard`, `git checkout .`, `git clean -fd`,
   `git commit --no-verify`.
 - A conflict in a file you did not change: stop and ask.
-- Messages: `feat(p3): ...`, `fix(p3): ...`, `docs(p3): ...`; plain, no emojis. Never name competing products in the
+- Messages: `feat(p4): ...`, `fix(p4): ...`, `docs(p4): ...`; plain, no emojis. Never name competing products in the
   repository, its docs or commit messages.
 
 ### Commits on the Linear issue
@@ -168,7 +168,7 @@ origin/main`), never in the shared checkout; other sessions push to main beside 
 Linear's GitHub integration links every pushed commit that names an issue key to that issue: the issue shows the
 commit, and the commit is the record of what was built for it.
 
-- Every commit names the issue it is for, at the end of its first line: `feat(p3): the runner refuses starts once it
+- Every commit names the issue it is for, at the end of its first line: `feat(p4): the runner refuses starts once it
   closed (ERNDL-1061)`. Name the most specific issue: the sub-issue of the part you changed, not the package's parent.
   A commit for several parts names each: `(ERNDL-1060, ERNDL-1061)`.
 - Never use Linear's closing words with a key (`fixes`, `closes`, `resolves` and their forms): the integration would
@@ -186,7 +186,7 @@ commit, and the commit is the record of what was built for it.
 - [ ] Every decision asked one at a time and recorded in the issue.
 - [ ] Only your plugins changed, apart from the base-file changes listed for Mario; every other needed change written
       up and taken to its owner.
-- [ ] `cd apps/p3 && npm run check` clean; `npm test` passes, serially and with four runs at once.
+- [ ] `cd apps/p4 && npm run check` clean; `npm test` passes, serially and with four runs at once.
 - [ ] The tests and numbers of `testing.md` and `performance.md`, reported in the issue.
 - [ ] Two review rounds by Opus, Astra and Fable, each primed with the guides, their findings combined; reproductions
       are tests.

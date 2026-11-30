@@ -1,6 +1,6 @@
-# Writing p3 plugins and apps: the target API (v3.4)
+# Writing p4 plugins and apps: the target API (v3.4)
 
-For plugin and app authors: the API p3 is reworked to. Everything here is to be built or changed; section 27 gives the
+For plugin and app authors: the API p4 is built to. Everything here is to be built or changed; section 27 gives the
 order, section 26 maps main's names to the new ones. **OPEN** marks a point still to decide, with whom. Code mode
 follows [ERNDL-724 Code mode and tools](https://linear.app/earendil/issue/ERNDL-724).
 
@@ -91,7 +91,7 @@ decides who is in a workspace, ticks on a thing what a party may do with it, wor
 
 ```
 plugins/notes/
-  package.json        name "@earendil-works/p3-notes", the facets it has
+  package.json        name "@earendil-works/p4-notes", the facets it has
   contract.ts         the kind: data only (its Chord contract with its ticks, and the things layer's data), imported by
                       every facet of the plugin; other plugins get it through /v1
   store.ts            the plugin's store object: tables, named queries, writes (server only)
@@ -103,16 +103,21 @@ plugins/notes/
   test/               one test file per source file
 ```
 
-Every facet is `export default defineFacet((host, self) => { ... })`. A plugin imports p3 only through four entry
+Every facet is `export default defineFacet((host, self) => { ... })`. A plugin imports p4 only through four entry
 points, never relatively into another plugin. In this table and those of sections 4, 6, 8, 14, 18 and 19, *(reference)*
 marks an item no tutorial chapter teaches: it is part of the API, described here only.
 
 | Entry point | Holds |
 |---|---|
-| `@earendil-works/p3/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime` *(reference)*, `until`, `partyKey`, `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf` |
-| `/v1/server` | server only: `thingServer`, `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)* |
-| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own |
-| `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ConversationId`) |
+| `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime` *(reference)*, `until`, `partyKey`, `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`. Re-exported: Chord's plugin surface whole (the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`) and `JsonValue`, and pi-ai's provider types (`Api`, `Model`, `Provider`) |
+| `/v1/server` | server only: `thingServer`, `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)*; the base's `SessionAgent` (section 9: declared by the base, served by the harness plugin), `callerKey`, `ServerRuntime` (with `apply`'s `ApplyResult`: the rollout, `restartNeeded`, `comparison`), `ServerCommands` and `ApplyAnswer`, `LinkOpened`, `WorkerRunners` and `WorkerRunnerWraps` (with `StartedWorker`, `WorkerState`, the worker's control messages `ToWorker`, `FromWorker`, `workerMessage`, `workerControl`), `newToken`, `hashToken`, `matchesHash`. Re-exported: Chord's HTTP surface (`Http`, `Authenticators`, ...), its sync layer, its process locks (`processLock`, `clearStaleLock`), its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, `startSetOf`, `sameStart`, `runsAll`) |
+| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`; the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`) and the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`). Re-exported: Chord's React bindings |
+| `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`); `HarnessPlugins` *(reference)* (section 19); the base's `WorkerRuntime` and `WorkerBusy` |
+| `/v1/testing` | a plugin's tests: `testPlugin` (one facet built as production builds it, beside the base's facet), `testServer` (the real server in the test's process, test clients signed in as any principal), `workerScripts` (a root's worker scripts, for a runner's or a wrap's tests), `TestedPlugin`, `ServerError` |
+
+Each entry point lists p4's own names here exhaustively and names what it re-exports; what each exports today is
+pinned by `apps/p4/test/entry-points.test.ts`: the base exports only what exists, and the item that builds a name adds
+it there.
 
 Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with a default export from `defineFacet`;
 `package.json` only names the package. Not entry points, because only the base and the things plugin use them:
@@ -128,8 +133,8 @@ to a worker, sections 12 and 13).
   `contract.ts` needs a restart (next point); a consumer still on the old copy binds through `accepts` or waits
   `contract_mismatch` until the restart, never reads wrong data.
 - **A third-party kind** is a dependency of its importer, pinned to a version (npm or git, as Chord's contracts are
-  shared): `"@acme/p3-polls": "1.2.0"` in the importer's `package.json`, then
-  `import { PollsKind } from "@acme/p3-polls/contract"` (data, no server or page code), bundled into the importer from
+  shared): `"@acme/p4-polls": "1.2.0"` in the importer's `package.json`, then
+  `import { PollsKind } from "@acme/p4-polls/contract"` (data, no server or page code), bundled into the importer from
   its own `node_modules`. Its holds carry the pinned contract version; the polls plugin serves older versions through
   its contract's history (`evolve`, `accepts`). The things layer reads a kind's things data (`for`, default grants,
   makers, input) only from the kind its own plugin registered with `thingServer`, never from an importer's copy, so a
@@ -491,7 +496,7 @@ sandbox opens on first use.
 - **Replay:** `_list` and `_read` set `replay: "safe"`; writes keep Durable's default `"unsafe"`.
 - **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
   main-only tool.
-- `defineTool` from `/v1/worker` is Durable's, typed with p3's `direct?` and `scope?`.
+- `defineTool` from `/v1/worker` is Durable's, typed with p4's `direct?` and `scope?`.
 
 ---
 
@@ -1570,7 +1575,7 @@ to main's.
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
 | server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals | kept, fed by the machine family members' `connect` |
 | server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host | kept, private to environments and terminals |
-| server | `p3.server-commands`, `p3.link-opened`, `p3.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps | kept |
+| server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps | kept |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, Settings, Make), `personView` *(reference)*, `groupView` *(reference)* | a kind's views and parts; views of persons and groups | replace `ThingParts`, `Views` |
 | page | `Family.familyMembers.page` | family members' page parts: title, icon, Make, views (new) | |
@@ -1585,8 +1590,8 @@ to main's.
 | worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
 | any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has) | |
 
-Base-internal, not for plugins: `things.access`, `p3.server-runtime`, `p3.page-root`, `p3.page-connection`,
-`p3.worker-runtime` (parts hold session-scoped objects through `session.hold` instead), `p3.worker-busy`, `HeldThings`.
+Base-internal, not for plugins: `things.access`, `p4.server-runtime`, `p4.page-root`, `p4.page-connection`,
+`p4.worker-runtime` (parts hold session-scoped objects through `session.hold` instead), `p4.worker-busy`, `HeldThings`.
 
 ---
 
@@ -2131,7 +2136,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); members a tick gives as builders |
 | `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `Family.familyMembers.page`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
 | `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace`, `gates` |
-| no code mode in p3's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
+| no code mode in p4's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` |
 | `@open`, the Access column, `noAccessForAll` | gone: at least one tick lets in; workspaces let in by presence; each kind gives people the tick that means something (machines Use, logins Manage) |
 | Configure, Manage access | Rename, Manage ticks (`setTick`); the owner's Manage ticks can't be withheld; agents holding Manage people or Manage ticks use them directly |

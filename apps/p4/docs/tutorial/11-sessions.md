@@ -313,10 +313,10 @@ explains reading the nearest thing of a kind). The location picker is chapter 9'
 // input, so the server fills them from the nearest session defaults.
 
 import { type ReactNode, useState } from "react";
-import { type Location, type ModelChoice, SessionDefaultsKind, SessionWorkspace, WorkspaceKind, withGranted } from "@earendil-works/p3/v1";
+import { type Location, type ModelChoice, SessionDefaultsKind, SessionWorkspace, WorkspaceKind, withGranted } from "@earendil-works/p4/v1";
 import {
   ModelPicker, useAction, useMakeIn, useMessages, useNearest, useNewSessionModels, useOpenWorkspace, useWatch,
-} from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
@@ -399,10 +399,10 @@ not what last ran. Each control appears only with its tick.
 // The model and location chips show what was chosen for the main conversation, else the session's default.
 
 import { useState } from "react";
-import { AgentKind, type Location, MAIN_CONVERSATION, withGranted } from "@earendil-works/p3/v1";
+import { AgentKind, type Location, MAIN_CONVERSATION, withGranted } from "@earendil-works/p4/v1";
 import {
   ModelPicker, SettingsButton, Transcript, useAction, useHere, useMessages, useSessionModels, useWatch,
-} from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
@@ -481,8 +481,8 @@ The agent moves itself the same way, through A. Add this tool to the machine par
 ```ts
 // excerpt: environments/worker.ts
 // merge these names into its imports
-import { AgentKind, conversationKey, forbidden, invalid, obj, str, withGranted } from "@earendil-works/p3/v1";
-import { defineTool } from "@earendil-works/p3/v1/worker";
+import { AgentKind, conversationKey, forbidden, invalid, obj, str, withGranted } from "@earendil-works/p4/v1";
+import { defineTool } from "@earendil-works/p4/v1/worker";
 
 // in the part's answer:
 //   namespace: { name: "location", description: "Where this conversation works: move it to another folder." },

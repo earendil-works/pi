@@ -207,7 +207,7 @@ Import `callerOf` from `/v1/server` and add the hook beside `deleted`:
 
 ```ts
 // excerpt: notes/server.ts
-import { callerOf, People, thingServer } from "@earendil-works/p3/v1/server";
+import { callerOf, People, thingServer } from "@earendil-works/p4/v1/server";
 
     /** A new notebook: its first note, if the make gave one, before the commit that makes the thing. */
     making: async ({ thing, input, by }, ctx) => {
@@ -235,8 +235,8 @@ and register it in `web.tsx`:
 
 ```tsx
 // notes/web.tsx
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { DescriptionIcon, pluginTitle, thingPage } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { DescriptionIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings, NotesView } from "./notes-view.tsx";
@@ -253,7 +253,7 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-- **The dialog is p3's own** (`AddThing`): it lists what the workspace's `makes` offers the person, under each plugin's
+- **The dialog is p4's own** (`AddThing`): it lists what the workspace's `makes` offers the person, under each plugin's
   heading, with each kind's title and icon from `thingPage`, and calls the workspace's `makeThing` with the name typed.
 - **No `Make` step:** a kind whose input needs a form gives `thingPage` a `Make` component (a sign-in, chapter 10).
   A notebook's only input field is optional, so the dialog asks only for the name and makes it with an empty input.
@@ -265,8 +265,8 @@ The part now uses its second argument, `session`. Change the imports and the par
 ```ts
 // excerpt: notes/worker.ts
 // the imports, the part and the new tool; notesList, notesRead, Change, notesWrite and find stay as in chapter 3
-import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withGranted } from "@earendil-works/p3/v1";
-import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p3/v1/worker";
+import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withGranted } from "@earendil-works/p4/v1";
+import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 export default defineFacet((_host, self) => {

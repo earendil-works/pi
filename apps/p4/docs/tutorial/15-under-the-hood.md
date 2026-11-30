@@ -18,8 +18,8 @@ everything keeps running. You write none of this; knowing it explains the rules 
   once.
 - **Deletion (option R)** and **data and migrations** (`evolveTable`, a kind's next version with `Kind.evolve`, grant
   rows read through `tickMapping`).
-- **Changing code while p3 runs:** a plugin change reloads in place; a base change asks for a restart, after which
-  pages reload and Durable resumes the workers; why p3's code is one shared copy.
+- **Changing code while p4 runs:** a plugin change reloads in place; a base change asks for a restart, after which
+  pages reload and Durable resumes the workers; why p4's code is one shared copy.
 
 ## What Leo sees
 
@@ -49,7 +49,7 @@ from Everyone here.*
 ## The store and its tables
 
 The things store is one Chord object on the server: a `local` with empty params, so there is exactly one. It owns
-p3's model tables; its members are named queries over them, and the writes. It is trusted server code and checks no
+p4's model tables; its members are named queries over them, and the writes. It is trusted server code and checks no
 caller: a person's change goes through `Workspace`, which their ticks admit, and that object calls the store with the
 person as the source. Kinds keep their content in their own stores (chapter 1): the things store knows that Groceries
 exists, its name and where it is linked; the notes store holds its notes, keyed by Groceries' id. The two never write
@@ -330,9 +330,9 @@ What `evolve` can't do is change whether a member is given by a tick: a member n
 the reverse) starts a new history (a new `defineThing` with its own version), and grant rows written before it count
 for nothing. Decide what each tick gives in version 1.
 
-## Changing code while p3 runs
+## Changing code while p4 runs
 
-**Problem.** p3 is changed while people use it: the owner edits the notes plugin while Leo has Groceries open and Weekly
+**Problem.** p4 is changed while people use it: the owner edits the notes plugin while Leo has Groceries open and Weekly
 shop's agent is halfway through a script. A restart for every edit would drop Leo's page and stop the agent.
 **Example.** Anna fixes a typo in the notes view and changes how `add` trims its text, then applies the change. Leo's
 list stays on screen and redraws with the new view; the agent's running `notes_write` finishes on the old code, its next
@@ -342,10 +342,10 @@ one runs on the new. Nothing restarted.
 
 | Changed | What happens |
 |---|---|
-| a plugin's files | **Live reload, nothing restarts.** The server, every worker and every page load the plugin's new code in place. Its objects switch over: calls already running finish on the old code (old work, at most 5 s), new calls wait and run on the new; tables and stored data stay. A view remounts in place, with its loading state for a moment; no page reloads. A plugin whose new code fails keeps its old code, and the others apply. Each apply also looks at the plugin folders again: a plugin added or removed there since is loaded or dropped by that apply. A built-in kind's `contract.ts` is not a plugin file here: `/v1` re-exports it, so it belongs to the base (next row). A third-party kind an importer pinned changes for that importer only when that importer bumps its pinned dependency. The plugins a release ships are installed: never watched or read again by an apply, they change only with an upgrade, which restarts p3. |
-| the base: p3's shared code (`/v1`, `/v1/web`, `/v1/worker`, the things layer, and the built-in plugins' promised declarations they re-export: every built-in kind's `contract.ts`, the things', sessions' and providers' contracts) | **Restart needed.** The apply changes nothing of the base and answers "restart needed" with the changed files (`p3 apply` prints them). The server's restart applies it: every session's worker starts again and Durable resumes each session from what it stored (conversations go on, a tool call that was running runs again if it is `replay: "safe"`, chapter 2, and otherwise shows as interrupted, a parked approval stays parked, chapter 14); open pages reconnect and reload when the page base changed. |
+| a plugin's files | **Live reload, nothing restarts.** The server, every worker and every page load the plugin's new code in place. Its objects switch over: calls already running finish on the old code (old work, at most 5 s), new calls wait and run on the new; tables and stored data stay. A view remounts in place, with its loading state for a moment; no page reloads. A plugin whose new code fails keeps its old code, and the others apply. Each apply also looks at the plugin folders again: a plugin added or removed there since is loaded or dropped by that apply. A built-in kind's `contract.ts` is not a plugin file here: `/v1` re-exports it, so it belongs to the base (next row). A third-party kind an importer pinned changes for that importer only when that importer bumps its pinned dependency. The plugins a release ships are installed: never watched or read again by an apply, they change only with an upgrade, which restarts p4. |
+| the base: p4's shared code (`/v1`, `/v1/web`, `/v1/worker`, the things layer, and the built-in plugins' promised declarations they re-export: every built-in kind's `contract.ts`, the things', sessions' and providers' contracts) | **Restart needed.** The apply changes nothing of the base and answers "restart needed" with the changed files (`p4 apply` prints them). The server's restart applies it: every session's worker starts again and Durable resumes each session from what it stored (conversations go on, a tool call that was running runs again if it is `replay: "safe"`, chapter 2, and otherwise shows as interrupted, a parked approval stays parked, chapter 14); open pages reconnect and reload when the page base changed. |
 
-**Why one shared copy.** Every facet imports p3 only through the four entry points (chapter 1), and each host process
+**Why one shared copy.** Every facet imports p4 only through the four entry points (chapter 1), and each host process
 holds one copy of that code, not one bundled into each plugin. There are two reasons:
 - **One things layer:** kinds, contracts and references are the same objects for every plugin, so a `Workspace` or a
   `NotesKind` reference means the same in the coding app as in the notes plugin, and no plugin runs against an older
@@ -363,7 +363,7 @@ asks for a restart, and after it Durable picks the session up where it was.*
 ```mermaid
 sequenceDiagram
   participant A as Anna's page (owner)
-  participant S as Server: p3 base
+  participant S as Server: p4 base
   participant W as Worker (Weekly shop)
   participant L as Leo's page
   A->>S: apply: the notes plugin changed

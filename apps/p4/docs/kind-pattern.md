@@ -33,7 +33,7 @@ things](https://linear.app/earendil/issue/ERNDL-1148); decisions are cited by nu
 
 - **Imports of the things layer.** On main the built-in kinds import the things plugin's files by path
   (`../things/kind.ts`, `../things/serve.ts`, `../things/contract.worker.ts`, `../things/contract.web.tsx`), as notes
-  does. The API already exports most of it (`defineThing` from `@earendil-works/p3/v1`, `serveThing` and the things
+  does. The API already exports most of it (`defineThing` from `@earendil-works/p4/v1`, `serveThing` and the things
   store's contracts from `/v1/server`, the web registries and hooks from `/v1/web`), not yet the worker's
   (`thingHarnessPart`, `ThingHarnessParts`): a plugin of another root cannot write a harness part today. Decision 139:
   every built-in facet will import through the API, as a third party does, and the "never through `/v1/web`" comments
@@ -51,7 +51,7 @@ things](https://linear.app/earendil/issue/ERNDL-1148); decisions are cited by nu
 ## Starting a kind
 
 1. **The folder.** A plugin is a folder in `apps/p3/plugins/` with a `package.json` (`{ "name":
-   "@earendil-works/p3-<plugin>", "private": true, "type": "module" }`). The server builds every folder of that root
+   "@earendil-works/p4-<plugin>", "private": true, "type": "module" }`). The server builds every folder of that root
    when it starts: nothing registers a plugin. Copy `notes/` and rename it by `names.md`, "Names inside a plugin".
 2. **The order of work,** each file with its test before the next: `kind.ts` and `messages.ts` (sections 3 and 10;
    `test/messages.test.ts`), `store.ts` (section 5; `test/store.test.ts`), `server.ts` (sections 4, 6, 7;
@@ -66,7 +66,7 @@ things](https://linear.app/earendil/issue/ERNDL-1148); decisions are cited by nu
 
 ```text
 plugins/<plugin>/
-  package.json            { "name": "@earendil-works/p3-<plugin>", "private": true, "type": "module" }
+  package.json            { "name": "@earendil-works/p4-<plugin>", "private": true, "type": "module" }
   kind.ts                 the kind: its schemas, defineThing, `export const <Thing> = <Thing>Kind.contract`
   messages.ts             defineMessages("<plugin>", …): tick labels, view texts, refusals
   store.ts                the kind's server store: its local contract, tables, named queries, writes, serveStore

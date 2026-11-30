@@ -222,7 +222,7 @@ rule (`useNames().agent`, chapter 1): a session's name only for people present i
 decides per reader and sends an `Origin`:
 
 ```ts
-// excerpt: @earendil-works/p3/v1
+// excerpt: @earendil-works/p4/v1
 type Origin =
   | { kind: "here" }
   | { kind: "above"; workspace: string; name: string }   // the reader is present there
@@ -242,8 +242,8 @@ generic parts of every session's settings screen, so the code is the same for We
 
 ```tsx
 // sessions/context-list.tsx
-import { withGranted } from "@earendil-works/p3/v1";
-import { FromLabel, useAction, useMessages, useThings, useWorkspace } from "@earendil-works/p3/v1/web";
+import { withGranted } from "@earendil-works/p4/v1";
+import { FromLabel, useAction, useMessages, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A workspace's Context list: the things that come down from above, each with its Hide switch. */
@@ -295,8 +295,8 @@ The add dialog makes (what `makes` offers, chapter 4) and links (what the person
 
 ```tsx
 // excerpt: page code
-import { AddThing } from "@earendil-works/p3/v1/web";
-import { NotesKind } from "@earendil-works/p3/v1";            // p3 promises every built-in kind
+import { AddThing } from "@earendil-works/p4/v1/web";
+import { NotesKind } from "@earendil-works/p4/v1";            // p4 promises every built-in kind
 
 // Birthday's "Add a notebook" button: make a new one, or link one from elsewhere (Leo's Wish list)
 {adding && <AddThing workspace={birthday} kinds={[NotesKind]} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}

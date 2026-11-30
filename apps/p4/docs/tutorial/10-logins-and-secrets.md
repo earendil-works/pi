@@ -103,7 +103,7 @@ request needs auth, `authorize` reads the credential with `Secrets.get` on the s
 memory, to the session's worker.
 
 **Rule.** A secret belongs to one thing, its owner, and goes with it. The vault is chosen once, on `put`: the nearest at
-or above the workspace the owner is made in. Vaults are themselves a family, `secrets.vault`; p3 builds one family
+or above the workspace the owner is made in. Vaults are themselves a family, `secrets.vault`; p4 builds one family
 member, `secrets.file` (sealed on disk), made in Pi as the family's `one` thing. A worker can't reach `Secrets` at all.
 
 *Where Anna's OpenAI credential lives: the vault holds the value, the login's store the token, the worker only the auth
@@ -122,7 +122,7 @@ flowchart TB
     V[("secrets.file vault<br/><small>sealed credentials</small>")]
     LS[("LoginStore<br/><small>thing → token</small>")]
   end
-  API[("OpenAI<br/><small>the provider, outside p3</small>")]
+  API[("OpenAI<br/><small>the provider, outside p4</small>")]
   SI -- "make(LoginKind, { familyMember: OpenAI, input: { attempt } })" --> LK
   LK == "Secrets.put / get" ==> V
   LK -- "token" --> LS
@@ -205,8 +205,8 @@ import {
   type Static,
   str,
   union,
-} from "@earendil-works/p3/v1";
-import type { MakeProps } from "@earendil-works/p3/v1/web";
+} from "@earendil-works/p4/v1";
+import type { MakeProps } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 // ModelInfo, RequestAuth and SignInMethod, the schemas the facets share, stand above in this file (not shown).
@@ -282,8 +282,8 @@ the family's object replaces it when a manager signs in again.
 // closes over its provider: the credential goes from the maker's finished sign-in attempt into the vault, and the
 // login's store keeps only the token.
 
-import { type Ctx, defineFacet, forbidden, invalid, type Source, Translations } from "@earendil-works/p3/v1";
-import { callerOf, Secrets, thingServer } from "@earendil-works/p3/v1/server";
+import { type Ctx, defineFacet, forbidden, invalid, type Source, Translations } from "@earendil-works/p4/v1";
+import { callerOf, Secrets, thingServer } from "@earendil-works/p4/v1/server";
 import { catalogOf } from "./catalog.ts";
 import { LoginAttempts, LoginStore } from "./contract.server.ts";
 import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
@@ -416,8 +416,8 @@ import {
   SessionModels,
   until,
   withAbortSignal,
-} from "@earendil-works/p3/v1";
-import { type HarnessSession, type HeldThing, lazyStream, thingHarness } from "@earendil-works/p3/v1/worker";
+} from "@earendil-works/p4/v1";
+import { type HarnessSession, type HeldThing, lazyStream, thingHarness } from "@earendil-works/p4/v1/worker";
 import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { requestCodeOf } from "./request-code.ts";
 
@@ -536,8 +536,8 @@ function loginProvider({ thing, ref, familyMember }: Login, catalog: Catalog): P
 // providers/web.tsx: the login family's page side: its title and Settings part (sign in again, for its managers), and
 // each provider's look and sign-in form as its make step.
 
-import { defineFacet, Translations, withGranted } from "@earendil-works/p3/v1";
-import { KeyIcon, type MakeProps, pluginTitle, thingPage, type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations, withGranted } from "@earendil-works/p4/v1";
+import { KeyIcon, type MakeProps, pluginTitle, thingPage, type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SignInFlow } from "./sign-in.tsx";
@@ -618,7 +618,7 @@ return { request, status: "waiting for a person" };
 The inbox is built in. It completes and declines with the workspace's methods, as the person:
 
 ```ts
-// excerpt: @earendil-works/p3/v1
+// excerpt: @earendil-works/p4/v1
 // the Workspace contract
 Workspace.completeRequest({ request, familyMember?, name, input }, ctx)   // → { thing }
 Workspace.declineRequest({ request, why? }, ctx)
@@ -643,8 +643,8 @@ may not make logins asks someone who can:
 
 ```tsx
 // coding/ask-for-login.tsx: "Ask for a login", shown when the session has no model to offer.
-import { LoginKind, withGranted } from "@earendil-works/p3/v1";
-import { useAction, useMessages, useWorkspace } from "@earendil-works/p3/v1/web";
+import { LoginKind, withGranted } from "@earendil-works/p4/v1";
+import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 export function AskForLogin({ workspace }: { workspace: string }) {
@@ -669,8 +669,8 @@ calls this from Coding's `made`):
 
 ```ts
 // coding/first-login.ts
-import { type Ctx, LoginKind, type Source } from "@earendil-works/p3/v1";
-import { requestThing, Things } from "@earendil-works/p3/v1/server";
+import { type Ctx, LoginKind, type Source } from "@earendil-works/p4/v1";
+import { requestThing, Things } from "@earendil-works/p4/v1/server";
 
 /** Asks the people who may make a login in `coding` for one: a fresh install shows "Sign in to start". */
 export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Promise<void> {

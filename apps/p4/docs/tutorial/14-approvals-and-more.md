@@ -104,8 +104,8 @@ the API's example; which calls the coding tools gate is the plugin's choice, ope
 
 ```ts
 // tools/worker.ts: the coding tools' part, plus `gates`
-import { defineFacet } from "@earendil-works/p3/v1";
-import { createCodingTools, thingHarness } from "@earendil-works/p3/v1/worker";
+import { defineFacet } from "@earendil-works/p4/v1";
+import { createCodingTools, thingHarness } from "@earendil-works/p4/v1/worker";
 import { CodingToolsKind } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
@@ -221,7 +221,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```ts
 // excerpt: chrome/preferences.ts
 // the theme's part (the chrome plugin also has the language and Start in)
-import { definePreference, oneOf } from "@earendil-works/p3/v1";
+import { definePreference, oneOf } from "@earendil-works/p4/v1";
 
 /** The page's colours: the system's, or always light or dark. */
 export const Theme = definePreference("chrome.theme", {
@@ -234,8 +234,8 @@ export const Theme = definePreference("chrome.theme", {
 ```ts
 // excerpt: chrome/server.ts
 // the theme's part (the chrome plugin also has the language and Start in)
-import { defineFacet } from "@earendil-works/p3/v1";
-import { Preferences } from "@earendil-works/p3/v1/server";
+import { defineFacet } from "@earendil-works/p4/v1";
+import { Preferences } from "@earendil-works/p4/v1/server";
 import { Theme } from "./preferences.ts";
 
 export default defineFacet((_host, self) => {
@@ -246,8 +246,8 @@ export default defineFacet((_host, self) => {
 ```tsx
 // excerpt: chrome/web.tsx
 // the theme's part (the chrome plugin also has the language and Start in)
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { preferenceView, useAction, useMessages, usePreference } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { preferenceView, useAction, useMessages, usePreference } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { Theme } from "./preferences.ts";
 
@@ -302,7 +302,7 @@ export const Theme = definePreference("chrome.theme", {
 });
 ```
 
-### The preferences p3 has
+### The preferences p4 has
 
 | Preference | Plugin | What it holds |
 |---|---|---|
@@ -327,7 +327,7 @@ session defaults and notes, to another Pi. Settled is the boundary: two `thingSe
 TypeScript union refuses one alone), and transfer over HTTP.
 
 ```ts
-// excerpt: @earendil-works/p3/v1/server
+// excerpt: @earendil-works/p4/v1/server
 // thingServer's export and import hooks
 exported(thing: string, out: ArchiveOut, ctx: Ctx): Promise<void>;                      // JSON parts and streamed entries
 imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promise<void>;

@@ -2,8 +2,8 @@
 
 ## The use case
 
-Anna wants the family's grocery list in Pi (her p3 installation, whose top workspace is also called Pi): one list that
-everyone in the workspace Family sees, where anyone adds "Milk" and the others see it appear without reloading. In p3
+Anna wants the family's grocery list in Pi (her p4 installation, whose top workspace is also called Pi): one list that
+everyone in the workspace Family sees, where anyone adds "Milk" and the others see it appear without reloading. In p4
 that list is a **notebook** named Groceries. This chapter builds the first version of the notes plugin: a notebook is
 one list of short notes with an add box. Leo and Gran, who are in Family too, see the same list and add to it the same
 way.
@@ -11,7 +11,7 @@ way.
 In one breath, what the chapter builds: Anna types "Milk" and presses Add; her page calls `add({ text: "Milk" })` on her
 reference to Groceries; the server writes one row; Leo's open list shows "Milk · Anna" without a reload.
 
-**Before you start.** This tutorial teaches p3's target API (`apps/p3/docs/target-api.md` and its decisions), the API
+**Before you start.** This tutorial teaches p4's target API (`apps/p4/docs/target-api.md` and its decisions), the API
 the rework builds; it isn't released yet, so the code is for reading, not for running against a published package. Every
 code block says what it is on its first line: `// notes/contract.ts` (a path, perhaps followed by what the file is for)
 is that whole file as of the chapter; `// excerpt: notes/server.ts` is part of one. An excerpt that belongs to no single
@@ -47,7 +47,7 @@ flowchart TB
   end
   subgraph SERVER["Server"]
     F["thingServer<br/><small>new in this chapter (orange)</small>"]:::focus
-    T["things store<br/><small>p3's things layer (blue)</small>"]:::things
+    T["things store<br/><small>p4's things layer (blue)</small>"]:::things
     S[("NotesStore<br/><small>storage (grey cylinder)</small>")]:::store
   end
   V -- "a call: add({ text })" --> F
@@ -62,7 +62,7 @@ classDef store fill:#f1f3f6,stroke:#9aa3ad,color:#1d2126;
 classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
-- **Boxes:** orange is new in this chapter (at most two); white is plugin code you write; blue is p3's things layer;
+- **Boxes:** orange is new in this chapter (at most two); white is plugin code you write; blue is p4's things layer;
   a grey cylinder is storage or an outside system; dashed is optional or comes in a later chapter. Each box shows the
   real name, then in small type what it holds or does.
 - **Arrows** carry the real call or data. A solid arrow is a call, a dotted one a reply or a live update, a thick one
@@ -152,7 +152,7 @@ that session's worker and acts as the agent. The notes store runs on the server 
 reference shape for Groceries; only the server decides what each caller's reference has.
 
 **Rule.** A plugin has up to three facet files, one per host, each with one default export
-`defineFacet((host, self) => { ... })`. p3 finds them by file name:
+`defineFacet((host, self) => { ... })`. p4 finds them by file name:
 
 | Host | Facet file | Acts as | In this chapter |
 |---|---|---|---|
@@ -187,7 +187,7 @@ classDef store fill:#f1f3f6,stroke:#9aa3ad,color:#1d2126;
 classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
-A plugin imports p3 only through four entry points: `@earendil-works/p3/v1` (shared: schema builders, `defineThing`,
+A plugin imports p4 only through four entry points: `@earendil-works/p4/v1` (shared: schema builders, `defineThing`,
 `defineFacet`, `local`, `defineTable`), `/v1/server` (`thingServer`, `People`), `/v1/web` (`thingPage`, hooks, icons)
 and `/v1/worker` (chapter 2). It never imports another plugin's files directly.
 
@@ -220,14 +220,14 @@ plugins/notes/
 
 ### `package.json`
 
-The package only names the plugin; p3 finds the facets by file name. Other plugins never import its files: p3 promises
-every built-in kind through `@earendil-works/p3/v1`, so another plugin imports `NotesKind` from there (a third party's
+The package only names the plugin; p4 finds the facets by file name. Other plugins never import its files: p4 promises
+every built-in kind through `@earendil-works/p4/v1`, so another plugin imports `NotesKind` from there (a third party's
 kind comes as a pinned dependency instead: the target API, section 2).
 
 ```jsonc
 // notes/package.json
 {
-  "name": "@earendil-works/p3-notes",
+  "name": "@earendil-works/p4-notes",
   "private": true,
   "type": "module"
 }
@@ -237,7 +237,7 @@ kind comes as a pinned dependency instead: the target API, section 2).
 
 ```ts
 // notes/messages.ts
-import { defineMessages } from "@earendil-works/p3/v1";
+import { defineMessages } from "@earendil-works/p4/v1";
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -265,7 +265,7 @@ no server, page or worker code.
 
 ```ts
 // notes/contract.ts
-import { defineThing, int, listOf, lit, method, obj, type Static, str, union } from "@earendil-works/p3/v1";
+import { defineThing, int, listOf, lit, method, obj, type Static, str, union } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** A note's text: 1 to 10,000 characters. */
@@ -308,7 +308,7 @@ export const NotesKind = defineThing("notes.notes", {
   workspace) for now; chapter 2 gives the agents Write too.
 - **`name`** is on every reference without being declared; the things layer keeps it (Groceries' name).
 - **One Chord contract.** `defineThing` hands the members and the tick (its label and what it gives) to Chord, the
-  layer under p3 that runs every object: `NotesKind.contract` is that contract, with one `version` for members and
+  layer under p4 that runs every object: `NotesKind.contract` is that contract, with one `version` for members and
   ticks together. `defaultGrants` and the rest are the things layer's own data beside it.
 
 ### `store.ts`
@@ -321,7 +321,7 @@ write in its own transaction. It checks no caller: only the plugin's server code
 
 ```ts
 // notes/store.ts
-import { Caller, defineTable, eq, type FacetHost, int, json, local, method, obj, type P3Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p3/v1";
+import { Caller, defineTable, eq, type FacetHost, int, json, local, method, obj, type P4Principal, queries, query, type Static, str, type Tx } from "@earendil-works/p4/v1";
 import { NoteText } from "./contract.ts";
 
 /** A note as stored: the author as their admission said (a person's id, not their name). */
@@ -349,7 +349,7 @@ const Rows = defineTable("notes.rows", {
 });
 
 /** Serves `NotesStore` on `host`. */
-export function serveStore(host: FacetHost<P3Principal>): void {
+export function serveStore(host: FacetHost<P4Principal>): void {
   host.serve(NotesStore, (_params, self) => {
     const rows = self.table(Rows);
 
@@ -400,8 +400,8 @@ members do; the things layer decides who gets them.
 
 ```ts
 // notes/server.ts
-import { type Ctx, defineFacet, type Reference, type Self, type Watchable } from "@earendil-works/p3/v1";
-import { People, thingServer } from "@earendil-works/p3/v1/server";
+import { type Ctx, defineFacet, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
+import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { type Note, NotesKind } from "./contract.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
 
@@ -485,8 +485,8 @@ plugin's texts.
 
 ```tsx
 // notes/web.tsx
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { DescriptionIcon, thingPage } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { DescriptionIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesView } from "./notes-view.tsx";
@@ -512,7 +512,7 @@ Plain HTML, so the example shows only the API; a real plugin uses the design sys
 
 ```tsx
 // notes/notes-view.tsx
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p3/v1/web";
+import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { type Author, type Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";

@@ -2,7 +2,7 @@
 
 ## The use case
 
-Every session so far ran its commands on **This device**, the machine p3's server runs on. Anna also has a build box at
+Every session so far ran its commands on **This device**, the machine p4's server runs on. Anna also has a build box at
 home, `build-box`, that she reaches over SSH, and she wants it in Pi next to This device, so that it reaches both Family
 (the session Weekly shop) and Coding (Deploy fix): Leo may use it for his sessions' files and terminals, the agents
 may work there, and only Anna may change its address. The harness, Files, Terminals and the Who may table should treat
@@ -133,7 +133,7 @@ Four rules come with families:
 - **Config belongs to the thing.** Each family member has its own config schema (This device: nothing; an SSH host: its
   address). The things layer stores a thing's config with it, under its family member's name and version. The family
   shows it under its people tick for it (a machine's Edit). No secret ever goes into config, state or input: SSH keys
-  stay the server's, logins use the vault (p3's sealed store for secrets, [chapter 10](10-logins-and-secrets.md)).
+  stay the server's, logins use the vault (p4's sealed store for secrets, [chapter 10](10-logins-and-secrets.md)).
 - **A removed family member's things stay,** shown unavailable, with their rows and config. Nothing runs for them and
   no Make offers the family member. Reinstalling the plugin restores them.
 - **A family member that needs ticks of its own is its own kind.** Family members differ in code and config, never in
@@ -157,7 +157,7 @@ The environments plugin gains a family; a new plugin, ssh, adds a family member.
 ### `environments/contract.ts`: the family and This device
 
 The family lives in the plugin's `contract.ts`: data only, imported by every facet of the plugin; plugins that
-contribute family members get it through `/v1`, where p3 promises every built-in kind. Next to it, one type per host
+contribute family members get it through `/v1`, where p4 promises every built-in kind. Next to it, one type per host
 says what a family member supplies there.
 
 ```ts
@@ -177,9 +177,9 @@ import {
   obj,
   oneOf,
   unknown,
-} from "@earendil-works/p3/v1";
-import type { MakeProps } from "@earendil-works/p3/v1/web";
-import type { ExecutionEnv } from "@earendil-works/p3/v1/worker";
+} from "@earendil-works/p4/v1";
+import type { MakeProps } from "@earendil-works/p4/v1/web";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { MachineHost } from "./host.ts";
 import { messages } from "./messages.ts";
 
@@ -237,8 +237,8 @@ What is new over `defineThing`:
 ```ts
 // environments/server.ts: the machine family's object for one caller, and This device's server part.
 
-import { constant, defineFacet, Translations } from "@earendil-works/p3/v1";
-import { thingServer } from "@earendil-works/p3/v1/server";
+import { constant, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
 import { MachineKind, ThisDevice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { localHost } from "./this-device.ts";
@@ -262,7 +262,7 @@ export default defineFacet((host, self) => {
 
 - **`server(part)` gets the stored config as first argument.** The family calls `connect(thing, ctx)`; the helper reads
   the thing's config, typed by the family member's schema, and hands it on. This device's config is `{}`.
-- **`localHost`** is the plugin's own code (Node here, Pi's data folder hidden), not p3 API. The `MachineHosts`
+- **`localHost`** is the plugin's own code (Node here, Pi's data folder hidden), not p4 API. The `MachineHosts`
   registry, through which Files and Terminals reach a machine, is fed by the family members' `connect`.
 - **A facet contributes once per registry:** an array of every family member it brings.
 
@@ -278,14 +278,14 @@ machine's family member.
 // machine the agent holds with Work (from that machine's family member), and a prompt section saying where tools run.
 // This device's worker part: Node, in the folder.
 
-import { defineFacet } from "@earendil-works/p3/v1";
+import { defineFacet } from "@earendil-works/p4/v1";
 import {
   type HarnessSession,
   type HeldThing,
   NodeExecutionEnv,
   type PromptSection,
   thingHarness,
-} from "@earendil-works/p3/v1/worker";
+} from "@earendil-works/p4/v1/worker";
 import { MachineKind, ThisDevice } from "./contract.ts";
 
 /** A machine the agent holds. */
@@ -340,8 +340,8 @@ function whereSection(session: HarnessSession, working: (machine: string) => Mac
 // environments/web.tsx: the machine family's page side: its title, icon and view once, This device's look, and the
 // plugin's heading in the add dialog.
 
-import { defineFacet, Translations } from "@earendil-works/p3/v1";
-import { BuildIcon, ComputerIcon, pluginTitle, thingPage } from "@earendil-works/p3/v1/web";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { BuildIcon, ComputerIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { MachineKind, ThisDevice } from "./contract.ts";
 import { MachineView } from "./machine-view.tsx";
 import { messages } from "./messages.ts";
@@ -369,7 +369,7 @@ connects with the server's own SSH keys, so it stores no secret.
 // ssh/contract.ts: the SSH host, a family member of the machine family. People make one with its address; it connects
 // with the server's own SSH keys, so no secret is stored.
 
-import { int, MachineKind, obj, opt, str } from "@earendil-works/p3/v1";
+import { int, MachineKind, obj, opt, str } from "@earendil-works/p4/v1";
 
 /** An SSH host's address: the readable config, and what the make step asks for. */
 export const SshAddress = obj({
@@ -390,7 +390,7 @@ export const SshHost = MachineKind.familyMember("ssh.host", {
 // ssh/server.ts: the SSH host's server part: connect with the stored address; refuse a host that can't be reached
 // when someone makes one.
 
-import { defineFacet, invalid, MachineKind, Translations } from "@earendil-works/p3/v1";
+import { defineFacet, invalid, MachineKind, Translations } from "@earendil-works/p4/v1";
 import { probe, sshHost } from "./connection.ts";
 import { SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -416,14 +416,14 @@ export default defineFacet((_host, self) => {
 
 - **A family member's server part takes `thingServer`'s hooks too** (`making`, `made`, `deleted`, ...). The family's
   hook runs first, then the family member's.
-- **`probe` and `sshHost`** (`ssh/connection.ts`) are the plugin's SSH transport, not p3 API.
+- **`probe` and `sshHost`** (`ssh/connection.ts`) are the plugin's SSH transport, not p4 API.
 
 ```tsx
 // ssh/web.tsx: the SSH host's page part: its look and its make step, a form for the address.
 
 import { useState } from "react";
-import { defineFacet, MachineKind, type Static, Translations } from "@earendil-works/p3/v1";
-import { CloudIcon, type MakeProps, useMessages } from "@earendil-works/p3/v1/web";
+import { defineFacet, MachineKind, type Static, Translations } from "@earendil-works/p4/v1";
+import { CloudIcon, type MakeProps, useMessages } from "@earendil-works/p4/v1/web";
 import { SshAddress, SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -476,8 +476,8 @@ a session starts: a person needs Use, an agent Work, server code always may.
 // on it. `null`: no folder chosen (a session then gets a folder of its own, chapter 11).
 
 import { useState } from "react";
-import type { Location } from "@earendil-works/p3/v1";
-import { useMachines, useMessages } from "@earendil-works/p3/v1/web";
+import type { Location } from "@earendil-works/p4/v1";
+import { useMachines, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A half-typed location (a machine and the folder text) and the value it last handed up. */

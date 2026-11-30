@@ -6,21 +6,21 @@ its cause is known.
 
 ## Setup and commands
 
-p3 needs Node 26.3.1 or newer, tests included. On slayer the default `node` is 24:
-`export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`. This device's terminals run in pi-env's daemon, which a
-checkout builds with Rust (`cargo`, on the `PATH` or in rustup's `~/.cargo/bin`; https://rustup.rs): `npm run
+p4 needs Node 26.3.1 or newer, tests included. On slayer the default `node` is 24:
+`export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`. p4's base has no terminals yet: they come with the
+environments and terminals items ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261),
+[ERNDL-1263 p4: terminals reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with pi-env's daemon, which a checkout builds with Rust (`cargo`, on the `PATH` or in rustup's `~/.cargo/bin`; https://rustup.rs): `npm run
 build:daemon`; `npm test` runs it first, a single test file run by hand needs it built once (and again after a change
 of `packages/env/daemon`). On slayer `cc` is a zig shim, whose linker warning ("ignoring deprecated linker optimization
 setting") each build prints: harmless. The daemon's own Rust tests (`cargo test` in `packages/env/daemon`) need a
 temporary directory outside a git repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXXXXX)`.
 
-| Command (in `apps/p3`) | What |
+| Command (in `apps/p4`) | What |
 | --- | --- |
-| `npm run check` | Biome and TypeScript over p3 (the root check skips `apps/`); clean before every report |
-| `npm run build:daemon` | builds pi-env's daemon from `packages/env/daemon` (`cargo build --release --locked`, about 1 s when nothing changed): this device's terminals in a checkout |
-| `npm test` | builds the daemon (`pretest`), then every `test/*.test.ts` and `plugins/*/test/*.test.ts`, from source |
+| `npm run check` | Biome and TypeScript over p4 (the root check skips `apps/`); clean before every report |
+| `npm test` | every `test/*.test.ts` and `plugins/*/test/*.test.ts`, from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test <file>` | one test file |
-| `npm run release:p3:local -- --out /tmp/p3-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` against it. The memory test is not ported yet: the old base's is in git at `753bc0bb2` (`apps/p3/old/test/release/`), ported with the harness core (ERNDL-855) |
+| `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` against it. The memory test is not ported yet: the old base's is in git at `753bc0bb2` (`apps/p3/old/test/release/`), ported with the harness core (ERNDL-855) |
 
 Run the release command when your package changes what the release ships (its files, its dependencies) or what a
 worker loads.
@@ -30,9 +30,11 @@ worker loads.
 A plugin's own tests live in its `test/` folder (`plugins/<name>/test/<file>.test.ts`): no build reads that folder and
 no release ships it. Both of its tiers are there: the plugin tier (`testPlugin`, one file per source file) and its end
 to end cases (`testServer`: HTTP, `/chord` links, workers, an apply, a restart; the sign-in plugin's and the runner's).
-They import the API only, as a third party's do, both helpers from `@earendil-works/p3/v1/testing`, never p3's
-`src/`; one exception, `WORKER` (`src/install.ts`) where the runner's own tests fork a real worker. `test/` holds the
-tests of the base and of the whole (the topology, the command, the release, the query plans).
+They import the API only, as a third party's do, the helpers from `@earendil-works/p4/v1/testing`, never p4's
+`src/`; two exceptions, both the runner's: `WORKER` (`src/install.ts`) where its tests fork a real worker, and
+`src/api/v1/control.ts` by path for its stand-in worker (it speaks the control messages; `/v1/server` costs 350 to
+500 ms per start, and the suite forks dozens). `test/` holds the tests of the base and of the whole (the topology, the
+command, the release, the bases, an apply after a base edit).
 
 **1. Plugin** (milliseconds): one facet built as production builds it, on an in-memory host with its kind's
 principal, address and API modules, beside the base's facet as the real host has it: on the server `ServerRuntime`
@@ -41,16 +43,18 @@ principal, address and API modules, beside the base's facet as the real host has
 and `WorkerBusy`. Each test gets a temporary directory of its own (the runtime's `dataDir` or `dir`), removed at its
 close. Chord's HTTP component is not there: its registries (`Http`, `Authenticators`) are collected for the test
 (`t.contributions`). The installed release runs a third-party plugin's own test this way. Model:
-`plugins/sessions/test/session.test.ts`.
+`plugins/runner/test/worker.test.ts`. For a runner's or a wrap's unit tests, `workerScripts(root, context)` builds a
+root's worker scripts as a Pi does (`plugins/runner/test/runner.test.ts`, with its typed fixtures in
+`plugins/runner/test/workers/`).
 
 ```ts
-import { testPlugin } from "@earendil-works/p3/v1/testing";
+import { testPlugin } from "@earendil-works/p4/v1/testing";
 const t = await testPlugin(fileURLToPath(new URL("../", import.meta.url)), {
 	kind: "server",                            // or { kind: "worker", session: "s1" }
 	stubs: [],                                 // small facets serving the contracts t.unserved() lists
 }, context);
 try {
-	// The owner is a person: the one the things store's `persons.owners` reads (made at the first start).
+	// A principal is identity only: what a person may do is data the plugins read.
 	const person = { kind: "person", id: "p1", name: "Ann" } as const;
 	await t.root(async (ctx) => { /* ctx.get(...), calls, asserts */ }, context, { principal: person });
 	assert.deepEqual(t.unserved(), []);
@@ -61,34 +65,38 @@ try {
 
 **2. Topology** (fast, most cases of a plugin): the server and session workers as hosts in one process, linked in
 memory, each with its own SQLite store, the plugins imported as modules; the base's own pieces are the real ones
-(the base facets and the route's admission exported by `src/server.ts` and `src/worker.ts`), and the server loads every built-in plugin. `test/topology.ts` gives
+(the base facets and the route's admission exported by `src/server.ts` and `src/worker.ts`), and the server loads the
+built-in plugins and the probe. `test/topology.ts` gives
 `topology(context, idleMs?)` with `client(principal)` (any principal), `reload(plugin, session?)` (a plugin's objects
 restart, as after an edit, on the server or on a worker), `count(metric)` (the server's counted work), `workers`,
-`errors`, `closed`. Model: `test/topology.test.ts` (reloads while in use, access, counted work). Where it stops: workers
+`errors`, `closed`. Model: `test/topology.test.ts` (the route's admission, reloads while in use, counted work). Where it stops: workers
 are hosts, not processes (no fork, no IPC, no exit), the route does not ask the runner, and a reload renews a facet
 object instead of building edited source: the runner's processes, an apply and edited scripts are tier 3.
 
-**3. End to end** (`testServer` of `/v1/testing`): p3's real server in the test's process on a temporary data
+**3. End to end** (`testServer` of `/v1/testing`): p4's real server in the test's process on a temporary data
 directory, its session workers as real processes forked from the install's worker entry, its plugins built as a Pi's
 are: the built-in ones, the plugins under test (`plugins`: their directories, from a root of their own) and the data
-directory's user root (`userRoot`), where a test writes plugins of its own and applies them. It gives `client(ctx)`
-(signed in as the owner over WebSocket, as a page is), `cookie(ctx)` (a browser's sign-in cookie), `host` (the
-server's host: `root`, the base's registries), `plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps included),
-`apply(ctx)`, `restart(ctx)`, `stop(ctx)` (the data directory kept) and `close(ctx)`; workers idle 300 ms by default
-(`idleMs`). `ownerClient` and `ownerCookie` sign in to any running p3 server (a launched one too). The tests' own
-`test/support.ts` adds the probe (`PROBE`: a plugin under test that drives a session's worker, and whose server route
-`GET /_probe/principal` answers who a request signed in as), `workerReports(client, session, context)` (what a
-session's worker reported, through the probe: `t.errors` has the server's only), `constantPlugin(name, value)` (a single-file worker
-plugin serving one value), `alive`, and for launched processes `launch` (a foreground `p3 server`) and `childrenOf`.
-Models: `test/skeleton.test.ts`, `plugins/sign-in/test/sign-ins.test.ts`.
+directory's user root (`userRoot`), where a test writes plugins of its own and applies them. It gives
+`client(principal, ctx)` (signed in as any principal over WebSocket, as a page is), `token(principal)` (a bearer token
+for an HTTP route's request; the test sign-ins end when the server stops), `host` (the server's host: `root`, the
+base's registries), `plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps
+included), `apply(ctx)` (with its `restartNeeded` and `comparison`), `restart(ctx)`, `stop(ctx)` (the data directory
+kept) and `close(ctx)`; workers idle 300 ms by default (`idleMs`). p4's base has no sign-in of its own: the owner link
+and its client come with the sign-in plugin ([ERNDL-1272 p4: sign-in reimplemented](https://linear.app/earendil/issue/ERNDL-1272)). The tests'
+own `test/support.ts` adds the probe (`PROBE`: a plugin under test that drives a session's worker, serves the route's
+`SessionAgent` as a test sets it with `letIn` and `shut`, has the commands `probe.start` and `probe.commit` for a
+launched server, and whose route `GET /_probe/principal` answers who a request signed in as), the person `ANN`,
+`constantPlugin(name, value)` (a single-file worker plugin serving one value), `alive`, and for launched processes
+`launch` (a foreground `p4 server`) and `childrenOf`. Models: `test/skeleton.test.ts`,
+`plugins/runner/test/runner-e2e.test.ts`.
 
 ```ts
-import { testServer } from "@earendil-works/p3/v1/testing";
-const t = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);
+import { testServer } from "@earendil-works/p4/v1/testing";
+const t = await testServer({ plugins: [PROBE, fileURLToPath(new URL("../", import.meta.url))] }, context);
 try {
-	const client = await t.client(context);
-	const session = await newSession(client, "one", context);           // `test/support.ts`: `Workspace.make` in Pi
-	const held = await client.get(MyWorkerContract, { session }, context);      // the session's worker starts
+	await letIn(t.host, "s1", ANN, context);                              // `test/support.ts`: the probe's SessionAgent
+	const client = await t.client(ANN, context);
+	const held = await client.get(MyWorkerContract, { session: "s1" }, context);   // the session's worker starts
 } finally {
 	await t.close(context);
 }
@@ -98,35 +106,41 @@ After an apply that reloads the runner plugin, the next runner is contributed af
 predecessor closes first): wait for it with `until` on the `WorkerRunners` registry before the next hold, never on
 the apply's answer (`chord-practices.md`, Reload).
 
-**4. The command** (a few cases): `p3` launched as processes of its own on a temporary home, including what a crash
+**4. The command** (a few cases): `p4` launched as processes of its own on a temporary home, including what a crash
 leaves behind (sockets of killed processes, a supervisor's restart) and a server that does not stop. The command's
-channel is a Unix socket: these cases, like p3's guarantee, are POSIX only (Windows: ERNDL-1059). Model:
+channel is a Unix socket: these cases, like p4's guarantee, are POSIX only (Windows: ERNDL-1059). Model:
 `test/command.test.ts`.
 
-**5. The release** (`test/release/release.test.ts`, run by `npm run release:p3:local` against the install it makes
-outside the repository): what the package holds, the command, a worker forked from the release's own bundle, and a
+**5. The release** (`test/release/release.test.ts`, run by `npm run release:p4:local` against the install it makes
+outside the repository): what the package holds, the command, a worker forked from the release's own bundle, the
+page's base built in the install (an apply's web step reloaded, `GET /_chord/web/base` answers its hash), and a
 third-party plugin written against the installed API alone (type-checked; its own tests run on the installed
 `/v1/testing`, the plugin tier and end to end, the installed server forking its workers from the release's bundle;
-loaded from the Pi's user root, called by a client of the compiled API). Run the bench against the install with
-`--release` (or the script's `--bench`).
+loaded from the Pi's user root, asked over the data directory's socket: a launched server has no sign-in to connect
+a client with). Run the bench against the install with `--release` (or the script's `--bench`).
+
+**6. An edit of the base** (`test/apply.test.ts`): a copy of p4 (`test/copied.ts`, rule 9's layout) launched as
+`p4 server`, its base files edited as an owner editing p4 does, then applied: the apply names them as restart needed
+and restarts nothing. Never edit the checkout's own base files in a test.
 
 ## What every package tests
 
 1. **Each case of the plan,** in its tier, named after the rule it pins.
-2. **Effects the test caused:** `until(member, done, ctx)` (`@earendil-works/p3/v1`, the one the base and the
+2. **Effects the test caused:** `until(member, done, ctx)` (`@earendil-works/p4/v1`, the one the base and the
    plugins use) for changes made elsewhere; after a call on the same reference the value is already there;
    `eventually(probe, done)` (`test/until.ts`) only for what no watchable shows (a process's exit, a file). No sleeps
-   for synchronization. `test/until.ts` imports nothing of p3: a built-in plugin's own tests use it too.
+   for synchronization. `test/until.ts` imports nothing of p4: a built-in plugin's own tests use it too.
 3. **Access:** every object refuses the principals it does not serve (`forbidden`); a person sees only what their
    admission allows.
 4. **Reload:** every facet you touch, reloaded while used (a list open, a worker held): nothing lost, no error. Model:
    `test/topology.test.ts`, "reloads while in use".
 5. **Query plans:** for every named query, `EXPLAIN QUERY PLAN` of the SQL Chord runs (first page and after a
-   bookmark) searches the named index with no temporary B-tree. Model: `test/plans.test.ts`.
+   bookmark) searches the named index with no temporary B-tree. Model: p3's `apps/p3/test/plans.test.ts` (p4's comes
+   with its first named query).
 6. **Counted work:** Chord counts its work as metrics (`chord.query.runs`, `chord.query.probes`, `chord.link.*`);
-   assert them per common action through the in-memory telemetry adapter (the topology's `count`). Models
-   (`test/topology.test.ts`): "a rename runs only the reads that show the renamed session", the same for a worker's
-   report, and what a hold of a session's worker costs.
+   assert them per common action through the in-memory telemetry adapter (the topology's `count`). Model
+   (`test/topology.test.ts`): what a hold of a session's worker costs; p3's `apps/p3/test/topology.test.ts` has more
+   ("a rename runs only the reads that show the renamed session").
 7. **GC:** every cache is a `WeakMap`, and nothing holds what it was keyed by; drop its owner, collect, assert the
    entry is gone (`collected` of `test/until.ts`):
 
@@ -137,24 +151,27 @@ loaded from the Pi's user root, called by a client of the compiled API). Run the
 
 8. **Reviewers' reproductions** become regression tests.
 9. **Mutation check** before reporting: undo each rule and fix one at a time in a copy under `/tmp`; a test must fail
-   for each. The copy needs its own package links: copy `apps/p3` to `/tmp/x/apps/p3` and make
-   `/tmp/x/node_modules/@earendil-works/` a directory of links, `p3` to the copy and every other entry to the
-   repository's (linking the whole scope makes p3 resolve to the checkout, and mutations do nothing).
+   for each. The copy needs its own package links: copy `apps/p4` to `/tmp/x/apps/p4` and make
+   `/tmp/x/node_modules/@earendil-works/` a directory of links, `p4` to the copy and every other entry to the
+   repository's (linking the whole scope makes p4 resolve to the checkout, and mutations do nothing);
+   `test/copied.ts` makes this layout for a test.
 10. **Serial and loaded:** the suite passes with `--test-concurrency=1` and with four `npm test` at once.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
 
 ## A kind's tests
 
-What a kind plugin tests and with which helper, tier by tier. The helpers are in `plugins/things/test/`; the worked
-example is the notes plugin's `test/` folder, one file per source file (the sample below is
-`plugins/notes/test/server.test.ts:143-159`, shortened).
+What a kind plugin tests and with which helper, tier by tier, as p3 has it: the paths in this section are under
+`apps/p3/`, the reference until the things layer's items ([ERNDL-1244 p4: Kinds, facets and registries: defineThing, thingServer, thingPage, thingHarness](https://linear.app/earendil/issue/ERNDL-1244)
+on) bring p4's helpers to the target API (`defineThing`, `thingServer`, ticks in the contract). The helpers are in
+`plugins/things/test/`; the worked example is the notes plugin's `test/` folder, one file per source file (the sample
+below is `plugins/notes/test/server.test.ts:143-159`, shortened).
 
 | Helper | What it is | Where |
 | --- | --- | --- |
 | `kindServer(plugin, Kind, context, beside?)` | the plugin tier for a kind: the kind's server facet beside the things plugin's on a counted host. It gives `person(name, workspace?)`, `workspace(session)` (a workspace with that session's agent put in), `thingIn(where, name?)`, `tick(where, thing, party, tick, gives)`, `holding(principal, where, thing, fn)`, `granted(principal, where, thing)`, `holders(principals, where, thing)`, `count(metric)`, `reload()`, `giving(at, things, fn)`, `worker(session)`, `close()` | `plugins/things/test/kind-server.ts:49-95` (each method with its doc comment) |
 | `giving` | the kind's harness part, taken from its built worker facet, given real references held as the session's worker: `fn` gets the part's extension. `runTool(extension, name, args, context)` runs a tool as the agent would; `toolNames(extension)` lists them | `plugins/notes/test/worker.test.ts:38-41` |
 | `refused(promise, code, key?)` | asserts a refusal's code and the key of its message | `plugins/things/test/kind-server.ts:240-248` |
-| `kindE2E(context)` | tier 3 for a kind: p3's real server on a copy of the built-in plugins, with `person`, `thingIn`, `ticks`, `client(principal)` (over `/chord`, as a page) and `reload(folder, plugin)`, a real edit of the facet and an apply | `plugins/things/test/kind-e2e.ts:45-88` |
+| `kindE2E(context)` | tier 3 for a kind: the real server on a copy of the built-in plugins, with `person`, `thingIn`, `ticks`, `client(principal)` (over `/chord`, as a page) and `reload(folder, plugin)`, a real edit of the facet and an apply | `plugins/things/test/kind-e2e.ts:45-88` |
 | `checkCatalog(messages)` | every key of the catalog has a text, and a second catalog renders in its place | `plugins/things/test/catalog.ts:8-28` |
 | `Browser`, `PHONE`, `DESKTOP`, `BROWSER_SKIP` | the browser driver for a view's test (below, "UI tests") | `plugins/chrome/test/browser.ts` |
 
@@ -162,7 +179,7 @@ example is the notes plugin's `test/` folder, one file per source file (the samp
 // plugins/notes/test/server.test.ts: every case gets its own server
 let n: KindServer<typeof Notes>;
 beforeEach(async () => {
-	n = await kindServer({ name: "@earendil-works/p3-notes", root: ROOT, server: notesServer }, NotesKind, context);
+	n = await kindServer({ name: "@earendil-works/p4-notes", root: ROOT, server: notesServer }, NotesKind, context);
 });
 afterEach(() => n.close());
 
@@ -199,7 +216,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:43-181`; a flag kind: `plugins/tools/test/worker.test.ts:46-69` |
 | a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
 | routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a browser's cookie | `plugins/files/test/server.test.ts:355-356` (and the cases below it); `plugins/files/test/transfers.test.ts:84-145` |
-| the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P3_BROWSER_TESTS=1` | `plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
+| the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P4_BROWSER_TESTS=1` | `plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
 | the worker's memory (8.11), frozen values (8.12) | not available yet: the memory test is not ported (ERNDL-855), and no helper freezes what a kind hands to Chord | – |
 
 Rules of form: the test file's header lists what it pins, in the words of the `it` names; one `describe` per
@@ -212,7 +229,8 @@ one.
 ## UI tests
 
 The page (the base's `src/web/` and the plugins' web facets) is tested in a real browser; the terminal client does
-not exist yet.
+not exist yet. The driver and its model are p3's (`apps/p3/plugins/chrome/test/`) until p4's chrome
+([ERNDL-1271 p4: chrome reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271)) brings them.
 
 - **Automated:** headless Chromium driven over the DevTools protocol by `plugins/chrome/test/browser.ts` (open a URL,
   size the viewport, wait for an expression, click and type with real input events, take screenshots, keep the page's
@@ -225,15 +243,15 @@ not exist yet.
   viewport (390x844, touch emulated) and the desktop's (1280x900), light and dark (`colorScheme`). Wait for what the
   page shows (`wait`), never sleep; before a screenshot of a dialog or a popup, `settled` waits until its animations
   ended and checks it is on top. The last case asserts that the server reported nothing and the page logged no error.
-  Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory) for a person to look at.
+  Screenshots go to `/tmp/p3-base/shots/` (`P4_SHOTS` names another directory) for a person to look at.
 - **A quiet machine:** the page's waits give up after 20 s; at a load near 100 (others' suites on slayer) a real shell's
   case can miss one. Rerun it before reading a failure as a bug.
-- **Run only when asked,** never in a plain `npm test`: `P3_BROWSER_TESTS=1` and `CHROMIUM_BIN` (on slayer
+- **Run only when asked,** never in a plain `npm test`: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (on slayer
   `CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker`, the Playwright image's Chromium), else the suite is
   skipped:
 
   ```sh
-  P3_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker \
+  P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker \
     node --conditions=source --disable-warning=ExperimentalWarning --test plugins/chrome/test/page.test.ts
   ```
 
@@ -244,7 +262,7 @@ not exist yet.
 
 ## Android (the phone)
 
-p3 runs on Android under Termux (Node 26.3.1). Known differences:
+p4 runs on Android under Termux (Node 26.3.1), as p3 does. Known differences:
 
 - no hard links (write a temporary file and rename it);
 - no `/proc/<pid>/task/<pid>/children` (scan `/proc/*/stat` for the parent; `childrenOf` in `test/support.ts`);

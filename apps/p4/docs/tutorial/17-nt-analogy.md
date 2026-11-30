@@ -1,8 +1,8 @@
-# 17 · Appendix: p3 for systems people
+# 17 · Appendix: p4 for systems people
 
 ## The use case
 
-You know how an operating system guards its objects, and you want p3's model in those terms before you read the
+You know how an operating system guards its objects, and you want p4's model in those terms before you read the
 details. Petr wrote this mapping of p3 onto Windows NT ([p3 as Windows NT: things, workspaces, sessions,
 agents](https://radius.earendil.com/artifact/01m8fss6r1es7avg9ffnmx2997)); his version predates the target API. This
 appendix keeps his mapping, updates it (session ticks now live on the agent thing, settings and Configure are gone,
@@ -13,7 +13,7 @@ Manage ticks, families, presence lets in) and redraws his diagrams. All credit f
 - **The one-line map:** the server is the kernel's Object Manager and Security Reference Monitor; workspaces are
   directory objects, things named objects of a type, ticks access rights, grants ACEs; sessions are processes, the
   agent a process's restricted token, held references handles, conversations threads, machines devices.
-- **Where the analogy breaks,** which is where p3's rules differ from what an NT person would assume.
+- **Where the analogy breaks,** which is where p4's rules differ from what an NT person would assume.
 
 ## The Who may table is the Security tab
 
@@ -101,7 +101,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 ## The mapping
 
-| p3 (target API) | Windows NT | Note |
+| p4 (target API) | Windows NT | Note |
 |---|---|---|
 | server | kernel: Object Manager + Security Reference Monitor | owns every named object; the single hub |
 | plugin | a kernel-mode driver (server facet) plus a user-mode DLL in every process (worker facet) | trusted, unconfined; loaded and unloaded at runtime |
@@ -169,9 +169,9 @@ sequenceDiagram
 ## Where the analogy breaks
 
 - **Rights depend on the name you open through.** In NT the DACL sits on the object; every name gives the same check.
-  In p3 grants are per link: Groceries can be writable through Family and read-only through another workspace it is
+  In p4 grants are per link: Groceries can be writable through Family and read-only through another workspace it is
   linked in.
-- **Handles are rechecked live.** NT keeps a handle's granted access until it is closed. p3 re-admits on every change:
+- **Handles are rechecked live.** NT keeps a handle's granted access until it is closed. p4 re-admits on every change:
   a withheld tick removes the member at once, and a call under way is rejected (chapter 15).
 - **A deny on a group isn't a deny for its members.** ✕ on Everyone or on a group takes away only that route; another
   route still gives the tick. Only ✕ on a person's own row or on the Agents row beats every route.
@@ -186,7 +186,7 @@ sequenceDiagram
 
 ## Recap
 
-| p3 | NT | Chapter |
+| p4 | NT | Chapter |
 |---|---|---|
 | things layer | Object Manager + SRM | [15](15-under-the-hood.md) |
 | ticks, grants, ✕ | access rights, ACEs, deny ACEs | [3](03-read-and-write.md), [7](07-who-may.md) |

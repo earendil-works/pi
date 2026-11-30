@@ -13,7 +13,7 @@ whenever someone adds a folder on disk.
 
 - **Ticks as contributions:** a tick can hand the agent something instead of guarding something. Instructions' Use
   puts their text into the prompt; skills' Use gives a tool to read them. Same cells, same Who may.
-- **Prompt sections:** a harness part's `prompt`, Durable's `{ key, render }` (Durable: the agent runtime p3's harness
+- **Prompt sections:** a harness part's `prompt`, Durable's `{ key, render }` (Durable: the agent runtime p4's harness
   is built on), read at every request.
 - **Skills:** a set's list in a prompt section and `skills_read`; the nearer set wins a name.
 - **`again` and `againWhen`:** a part that follows state that isn't a grant (a skills folder that changes).
@@ -75,7 +75,7 @@ sets ✕ on Use in the Agents row there, exactly as she withheld Write in chapte
 text in its prompt, a tool in its hands, defaults that apply). Both are ordinary ticks: given, withheld and added up
 the same way, shown in the same Who may table. The difference is only in what the kind's harness part does with them.
 
-Both built-in kinds are declared by the prompt plugin and exported from `@earendil-works/p3/v1`, so an app can seed them
+Both built-in kinds are declared by the prompt plugin and exported from `@earendil-works/p4/v1`, so an app can seed them
 (make them when a workspace is made, chapter 12):
 
 ```ts
@@ -230,8 +230,8 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
 // prompt/worker.ts: instructions give one prompt section per thing the agents may use, nearest last; skills give a
 // section listing every skill of the sets they may read (the nearer set's for a name) and the tool skills_read.
 
-import { defineFacet, forbidden, invalid, obj, str } from "@earendil-works/p3/v1";
-import { againWhen, defineTool, type HeldThing, type PromptSection, thingHarness } from "@earendil-works/p3/v1/worker";
+import { defineFacet, forbidden, invalid, obj, str } from "@earendil-works/p4/v1";
+import { againWhen, defineTool, type HeldThing, type PromptSection, thingHarness } from "@earendil-works/p4/v1/worker";
 import { InstructionsKind, type Language, SkillsKind, SkillText } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
@@ -329,8 +329,8 @@ People change the text through the same reference, with Edit:
 
 ```tsx
 // prompt/instructions-settings.tsx
-import { withGranted } from "@earendil-works/p3/v1";
-import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p3/v1/web";
+import { withGranted } from "@earendil-works/p4/v1";
+import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { InstructionsKind, type Language } from "./contract.ts";
 import { messages } from "./messages.ts";

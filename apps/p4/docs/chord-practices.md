@@ -1,9 +1,9 @@
-# Building p3 on Chord
+# Building p4 on Chord
 
-How p3 fits together, what a p3 plugin looks like, the rules, and the mistakes we made with their fixes. Add to the
+How p4 fits together, what a p4 plugin looks like, the rules, and the mistakes we made with their fixes. Add to the
 mistakes table whenever a package teaches something.
 
-## How p3 fits together
+## How p4 fits together
 
 ```text
 pages, terminal clients   not addressable; reach everything through the server (WebSocket /chord, a sign-in)
@@ -16,35 +16,39 @@ session workers           one process per session: host at Session({ id }), its 
 - **A host** is one participant; **a link** joins two. A plugin never sees processes: it serves objects on a host
   kind and asks for objects by contract (`ctx.get`, `self.get`); Chord routes and relays.
 - **A plugin** is a folder in a plugins root with one file per facet kind: `server.ts`, `worker.ts`, `web.tsx`
-  (p3's kinds today; `terminal` comes with the terminal client). The server builds its server facets with esbuild at
+  (p4's kinds today; `terminal` comes with the terminal client). The server builds its server facets with esbuild at
   each start, and the
   worker facets when they are first needed (the first worker's start or the first apply, whichever comes first; a
   later apply builds what changed), then ships them to the workers: a broken worker facet shows its error there, in
   the first worker's start and the server's log, not at the server's start. A built-in plugin failing fails the start;
-  a plugin of the user's root that fails is reported in the server's log and left out. A plugin imports only `@earendil-works/p3/v1` (and `/v1/server`, `/v1/worker` in those
-  facets), its own files, other plugins' contract files by relative path, and its npm dependencies (inlined).
-  Never Chord directly; never `import()` (plugins load whole, at start).
+  a plugin of the user's root that fails is reported in the server's log and left out. A plugin imports only
+  `@earendil-works/p4/v1` (and `/v1/server`, `/v1/worker`, `/v1/web` in those facets), its own files relatively, and
+  its npm dependencies (inlined; a third party's kind is one, pinned). Another built-in plugin's kind or contract comes
+  only through `/v1*`, never by a path into that plugin. Never Chord directly; never `import()` (plugins load whole,
+  at start).
 - **The store:** the server and every worker have one SQLite store, synchronous (a query blocks the event loop).
   What is needed while no worker runs lives on the server; the session's own data in the worker's store; never one
   fact in both.
 - **Admission:** before an object of a remote type is built, its `admit` reads data about the caller and allows (with
-  a value for the factory) or denies. The route to session workers has one too: no worker starts for a session that
-  does not exist, and no worker reaches another session's worker (`apps/p3/src/server.ts`).
+  a value for the factory) or denies. The route to session workers has one too: a caller reaches a session's worker
+  only while the session's agent thing lets it in (`SessionAgent`, target-api.md §9), no worker starts for one it
+  does not, and no worker reaches another session's worker (`apps/p4/src/server.ts`).
 - **Reload:** applying a plugin's new code restarts its live objects on that code; documents and tables stay; running
   calls finish on the old code. Server first, then workers, then clients. Base code (`src/`, the API, Chord) changes
-  only with a restart: an apply answers "restart needed" with the changed files. Everything a plugin keeps across a reload is in its store.
-- **The base** (`apps/p3/src/`) is only what must exist before plugins load: per host kind a bootstrap (`server.ts`:
+  only with a restart: an apply answers "restart needed" with the changed files (`apps/p4/src/base-code.ts`).
+  Everything a plugin keeps across a reload is in its store.
+- **The base** (`apps/p4/src/`) is only what must exist before plugins load: per host kind a bootstrap (`server.ts`:
   the data directory's socket, `server.sock`, which is the lock and the command's channel (`local-socket.ts`); the
   store, the host, Chord's HTTP and plugins components, the route to session workers; `worker.ts`: the session's
   lock, store and host, connected to the server), and the registries of process values it serves (`ServerRuntime`,
-  `WorkerRuntime`). Everything else is a plugin: how a session's worker runs (`runner`), who someone is (`sign-in`:
-  the sign-ins, the owner link's page and post), the owner's `stop` and `apply` (`control`, as commands over the
-  socket; there are no control routes over HTTP), the sessions (`sessions`).
+  `WorkerRuntime`). Everything else is a plugin: how a session's worker runs (`runner`), the owner's `stop` and
+  `apply` (`control`, as commands over the socket; there are no control routes over HTTP), and, with their items, who
+  someone is (`sign-in`: the sign-ins, the owner link's page and post) and the sessions (`sessions`).
 - **The data directory's sockets** (`local-socket.ts`): `server.sock` (the server) and `supervisor.sock` (the
   background server's supervisor) are each a lock and the command's channel: one JSON request and answer. The trust
   boundary is the OS user: the directory is 0700, so only the owner's user can make or reach a socket there, and every
   process of that user may ask (the owner's programs, plugins, an agent's tools); no token travels. The start checks
-  the data directory and its immediate parent only (`files.ts`), no ancestor above it (ERNDL-1059). POSIX only: p3
+  the data directory and its immediate parent only (`files.ts`), no ancestor above it (ERNDL-1059). POSIX only: p4
   refuses to start on Windows, where a named pipe is reachable by every local user (ERNDL-1059). A socket file a
   killed holder left is cleared and taken under a kernel-owned guard (Chord's `processLock`,
   `@earendil-works/chord/workers/child`), so two starters after a crash cannot both win; the guard is held for
@@ -56,7 +60,7 @@ session workers           one process per session: host at Session({ id }), its 
   and the supervisor starts it again.
 - **Session workers:** the route's `resolve` asks the runner the base uses: the one runner of `WorkerRunners` (the
   `runner` plugin's) with the wraps of `WorkerRunnerWraps` composed over it in plugin order; the status's pids (what
-  `p3 stop` kills), the apply's workers step and `testServer`'s `workers` ask the same. To change how workers run
+  `p4 stop` kills), the apply's workers step and `testServer`'s `workers` ask the same. To change how workers run
   (run some sessions elsewhere, count or delay starts), contribute a wrap, never a second runner: a second contribution
   to `WorkerRunners` is a misconfiguration, reported as a conflict naming both plugins and not used (the first by plugin
   name is). A wrap that runs sessions elsewhere answers `pids()` for its own workers plus `inner.pids()`, and keeps
@@ -70,39 +74,44 @@ session workers           one process per session: host at Session({ id }), its 
   first.
   A crashed worker fails its session until `retry` or an apply. After a server restart the sessions plugin's waker
   starts the workers of every `working` session. One worker per session store: a worker takes its session's lock
-  (Chord's `processLock`, named `p3-session:<data directory>/workers/<id>` by the runner; the kernel owns it, so a
+  (Chord's `processLock`, named `p4-session:<data directory>/workers/<id>` by the runner; the kernel owns it, so a
   killed worker leaves nothing behind) before it opens the store, so a successor (after a server's crash, or a reload
   of the runner) waits until the previous worker exited.
 
-## The API (`@earendil-works/p3/v1`)
+## The API (`@earendil-works/p4/v1`)
+
+What each entry point holds is target-api.md §2; what each exports today is pinned by
+`apps/p4/test/entry-points.test.ts` (the base exports only what exists; each item adds its names). The base's own:
 
 | Module | What you get |
 | --- | --- |
-| `/v1` | everything of Chord's root (`remote`, `local`, `method`, the schema helpers, `defineTable`, `query`, `queries`, `defineState`, `defineRegistry`, `allow`, `deny`, `forbidden`, `invalid`, ...), `BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`, `JsonValue`, `defineFacet` typed with p3's principals, the host kinds `Server()` and `Session({ id })`, the helpers `forward`, `contribute`, `until(watchable, done, context)` (the first value for which `done` holds; the base, the plugins and the tests wait with it) and `reportError` (a failure nobody awaits: stderr now, telemetry with the telemetry package), `P3Principal`, and the contracts p3 promises to third-party plugins (the things plugin's: `defineThing`, `defineWorkspace`, `Workspace`, `Roots`, `WorkspaceChildren`, `MyAnswer`, ...; the sessions plugin's: `SessionKind`, `SessionObject`, `SessionDefaultsKind`, `SessionFacts`, `SessionWorker`, `SessionStart`, `SessionRow`, `SessionState`, `followSession`) |
-| `/v1/server` | the things store (`ThingsStore`, `Gives`) and `serveThing` (a kind's server side), the sessions store (`SessionsStore`), Chord's HTTP surface (`Http`, `Authenticators`, cookies), `ServerRuntime` (the data directory, the machine's OS user and host name, the host, the store, the route to workers, apply, stop), `WorkerRunners` (the one runner) and `WorkerRunnerWraps` (how a plugin changes how session workers run), `LinkOpened` (hooks on accepted links and plugin sockets: a sign-in that ends closes them), `ServerCommands` (what `p3` runs over the data directory's socket, for the owner's OS user: `stop`, `apply`, `owner-link`), `SessionRoute`, the worker control messages, the rollout types, Chord's `processLock` and `clearStaleLock` (a session's lock), pi-env's daemon for a machine type's terminals (`terminalDaemon`, `DaemonConnection`, `openTerminal`, `RemoteError`) |
-| `/v1/worker` | `WorkerRuntime` (the session, the host, the store, the directory, the idle time, `close`), `WorkerBusy` (counts that keep the worker alive) |
-| `/v1/testing` | for a plugin's `test/` folder only. `testPlugin(root, { kind: "server" } or { kind: "worker", session }, context)`: Chord's plugin tier with p3's API, kinds, modules and principals, and the base's own facet as the real host has it (`ServerRuntime` of a server that does not listen, starts no worker and applies nothing; or `WorkerRuntime` and `WorkerBusy`), each test with a temporary directory of its own, removed at `close`. `testServer({ plugins }, context)`: p3's real server on a temporary data directory with the built-in plugins and the plugins under test, workers as real processes, `client(ctx)` signed in as the owner (`testing.md`, tier 3); `ownerClient`, `ownerCookie` |
+| `/v1` | everything of Chord's root (`remote`, `local`, `method`, the schema helpers, `defineTable`, `query`, `queries`, `defineRegistry`, `allow`, `deny`, `forbidden`, `invalid`, `ticksOf`, `TellingLink`, ...), `BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`, `JsonValue`, `defineFacet` typed with p4's principals, the host kinds `Server()` and `Session({ id })`, the helpers `contribute`, `withGranted`, `until(watchable, done, context)` (the first value for which `done` holds; the base, the plugins and the tests wait with it) and `reportError` (a failure nobody awaits: stderr now, telemetry with the telemetry package), `P4Principal`; pi-ai's provider types |
+| `/v1/server` | Chord's HTTP surface (`Http`, `Authenticators`, ...), `ServerRuntime` (the data directory, the machine's OS user and host name, the host, the store, the route to workers, `apply` with its `ApplyResult`, stop), `WorkerRunners` (the one runner) and `WorkerRunnerWraps` (how a plugin changes how session workers run), `SessionAgent` (what the route holds), `LinkOpened` (hooks on accepted links and plugin sockets: a sign-in that ends closes them), `ServerCommands` (what `p4` runs over the data directory's socket, for the owner's OS user: `stop`, `apply`, a sign-in plugin's `owner-link`) and `ApplyAnswer`, the worker control messages with Chord's report crossing and run comparisons, the rollout types, Chord's `processLock` and `clearStaleLock` (a session's lock), the token helpers, Chord's sync layer |
+| `/v1/worker` | `WorkerRuntime` (the session, the host, the store, the directory, the idle time, `close`), `WorkerBusy` (counts that keep the worker alive), Durable's and pi-ai's worker surface |
+| `/v1/web` | Chord's React bindings, `PageRoot`, `PageConnection`, the components' tokens, the route, the icons |
+| `/v1/testing` | for a plugin's `test/` folder only. `testPlugin(root, { kind: "server" } or { kind: "worker", session }, context)`: Chord's plugin tier with p4's API, kinds, modules and principals, and the base's own facet as the real host has it (`ServerRuntime` of a server that does not listen, starts no worker and applies nothing; or `WorkerRuntime` and `WorkerBusy`), each test with a temporary directory of its own, removed at `close`. `testServer({ plugins }, context)`: p4's real server on a temporary data directory with the built-in plugins and the plugins under test, workers as real processes, `client(principal, ctx)` and `token(principal)` signed in as any principal (`testing.md`, tier 3); `workerScripts(root, context)`: a root's worker scripts as a Pi builds them |
 
 Principals are identity only: `{ kind: "person", id, name }`, `{ kind: "worker", session }`, `{ kind: "server" }`.
 The owner is a person too, the one whose row says so (decision "The owner is a person"). What a person may do, being
 the owner among it, is data, read by admissions (the things plugin's one admission of every kind, `followSession` for a session's
-objects on its worker, `admitOwner`), never stored in the principal.
+objects on its worker, `SessionAgent` at the route), never stored in the principal.
 
-A plugin of another root (a third party's, in `<data directory>/plugins`) reaches the built-in plugins' contracts only
-through the API (Chord decision "The app kit, point 5"): a relative path out of its root is a build error. The sessions
-plugin's `contract.ts` is part of `/v1` through that re-export (v1 stays changeable until p3 is done).
+Every plugin, built-in or of another root (a third party's, in `<data directory>/plugins`), reaches another built-in
+plugin's kinds and contracts only through the API (target-api.md §2; Chord decision "The app kit, point 5"): a relative
+path out of its own folder is a build error. A built-in kind re-exported by `/v1` is base: editing it answers
+"restart needed" (v1 stays changeable until p4 is done).
 
 Missing today (ask Mario, `process.md`): `withoutAbortSignal` and `pluginFile` are not exported; there is no
 `terminal` facet kind yet.
 
-## The shape of a p3 plugin (the sessions plugin, `apps/p3/plugins/sessions/`)
+## The shape of a plugin (p3's sessions plugin, `apps/p3/plugins/sessions/`, until p4's sessions item)
 
 A feature people or the agent use is a kind of thing: it follows `kind-pattern.md`, file by file, with notes as the
 example to copy. This section shows the Chord side every plugin with a store has (contracts per audience, the store,
 views that forward, lists) on the sessions plugin, a workspace kind with objects of its own.
 
 ```text
-package.json         { "name": "@earendil-works/p3-sessions", "private": true, "type": "module" }
+package.json         { "name": "@earendil-works/p4-sessions", "private": true, "type": "module" }
 contract.ts          contracts every facet imports (one per audience): the kinds, the worker's objects
 contract.server.ts   the store's contract, for server facets only
 server.ts            the server facet: the store, the kinds (`session.ts`, `defaults.ts`), the waker, the facts
@@ -189,10 +198,10 @@ host.serve(SessionFacts, (_params, principal, self) => {
 });
 ```
 
-**Helpers in p3's API:** `forward(store, Remote, own?)` fills a view's members from a store by the remote
-contract's names (never derive a public contract from a store: it would publish whatever internal member is added
-next); `contribute(host, name, register)` makes an object that only contributes, when a contribution needs a
-reference or a native.
+**Helpers in the API:** `contribute(host, name, register)` makes an object that only contributes, when a contribution
+needs a reference or a native. p3's `forward(store, Remote, own?)` (a view's members filled from a store by the remote
+contract's names) is not in p4's API: `thingServer` replaces that pattern; never derive a public contract from a store
+(it would publish whatever internal member is added next).
 
 ## Rules
 
@@ -274,11 +283,13 @@ reference or a native.
   compiles WebAssembly needs `Http`'s `csp: { "script-src": ["'wasm-unsafe-eval'"] }` from the plugin that brings it.
 - Plugins have no `import()`: a web facet's JavaScript is in every page's bundle; only an asset waits for its use.
 
-**Releases** (p3 runs from the checkout and as an installed release; both must work)
+**Releases** (p4 runs from the checkout and as an installed release; both must work)
 - Plugins ship as source and are built at start; their tests live in their `test/` folder (the release leaves it
   out).
-- Node flags go into the worker's `execArgv` (`apps/p3/src/install.ts`), never only into `npm test`.
-- A package that changes what the release ships runs `npm run release:p3:local` (`testing.md`).
+- Node flags go into the worker's `execArgv` (`apps/p4/src/install.ts`), never only into `npm test`.
+- A package that changes what the release ships runs `npm run release:p4:local` (`testing.md`).
+- A release marks its own plugins root installed (Chord's `installed`: listed once, never watched or read at an apply)
+  and records no base; a checkout passes nothing (`install.ts`'s `installed`).
 
 **Values handed to Chord**
 - Never change a value after you handed it to Chord (a state value, an admission's value, params, a method's
@@ -334,7 +345,7 @@ reference or a native.
 | A count behind a hot column | count only what a key or an index bounds |
 | A whole store exposed as a remote contract | an explicit contract and `forward` |
 | Seven plugins checking a worker's generation by hand | the runner counts a worker's exit once the commits its calls queued settled |
-| A test plugin re-declared another plugin's contract (a second root cannot import it): Chord refused the different schema | the API re-exports the contracts p3 promises; a plugin of another root imports them from there |
+| A test plugin re-declared another plugin's contract (a second root cannot import it): Chord refused the different schema | the API re-exports the contracts p4 promises; a plugin of another root imports them from there |
 | `"report" in entry` to tell apart the members of an untagged union | tagged unions (`kind`), a `switch` on the tag; `in` only at a trust boundary on an `unknown` value |
 | The worker's bundle imported the server's API module, and with it Chord's HTTP stack (`ws`, `node:http`) | the API modules per process (`SERVER_MODULES` in `server.ts`, `WORKER_MODULES` in `worker.ts`); the release's lean check catches it |
 | One index for two lists: the archived list's tie-break was not in its index, so SQLite sorted every page | one index per list's order, and a plan test |
@@ -354,7 +365,7 @@ reference or a native.
 | The base's composed `LinkOpened` made each link's disposer inside the function that had the request: V8 keeps one context per scope, so every open link kept its request (headers, cookie) | a closure that outlives its call is made in a function of its own, given only what it needs; a GC test through the composed registry |
 | A failed store (`storage_failed`) was only logged: the server answered `running` with a closed host | the server closes and exits non-zero; the supervisor starts it again |
 | A second runner contributed to change how workers run (it sorted first, so the route used it): the first runner still ran a held worker, and the status, which named only the second's, hid it from `p3 stop` | one runner; a plugin contributes a wrap (`WorkerRunnerWraps`) over it, and a second runner is reported as a conflict |
-| A built-in plugin's page part took a new component token through `/v1/web`: on a running server that is the page's base bundle, built at start, so after an apply the token was `undefined` and the page part threw | built-in plugins import each other's contract files by path; what comes through `/v1` is the base, which changes only with a restart (decision 139: every facet imports through `/v1/*`; its rebuild of the page base on apply was reversed by Mario, D129: an apply answers "restart needed" with the changed files) |
+| A built-in plugin's page part took a new component token through `/v1/web`: on a running server that is the page's base bundle, built at start, so after an apply the token was `undefined` and the page part threw | everything through `/v1*` (decision 139: every facet, built-in or not, imports another plugin's kinds and contracts through `/v1*`, never by path); what comes through `/v1` is the base, which changes only with a restart, and the apply says so: it answers "restart needed" with the changed files (decision 139's live rebuild of the page base reversed by Mario, decision 174) |
 | The login kind's create hook took its maker from `ctx.principal`: the hook runs inside the things store's `create`, whose caller is the server code holding the store, so every login looked made by the server | the things plugin hands the hook its maker (`by`); never read a caller from a `ctx` that passed through another plugin's store |
 | A test waited for a worker's state by reading Linux's `/proc/<pid>/stat` (stopped by `SIGSTOP`): on a POSIX system without `/proc` it never saw it | the process says it over IPC (a socket the test listens on) or writes a marker file; the test answers to let it go on |
 | A workspace's removal read a table again (`tx.get`) after a `deleteWhere` on it in the same transaction: Chord refuses that | read everything a transaction needs first, then write; the deletes come last |
@@ -368,5 +379,5 @@ reference or a native.
 | One closure of a store's factory holding every table, queue and helper: hundreds of lines nobody can test or read alone | the factory wires; tables, named queries and writes are files or classes of their own, given only what they need |
 | Tests named after review rounds ("round 3", "Astra's repro") | name the case after the rule it pins; the reviewer and round go in a comment beside it |
 | A helper copied into the next plugin instead of shared (`useAction` and `failureText` word for word in two views; `person`, `holding`, `refused` in each kind's tests) | move it where both can import it in the change that needs the second copy: `plugins/things/test/kind-server.ts` for tests, `useErrorText` of `plugins/things/contract.web.tsx` for a failure's text |
-| A plugin's or a kind's name written out as a string where it is compared (`by.plugin === "@earendil-works/p3-prompt"`, `"sessions.session"` written out in two other plugins beside its owner's `SESSION_KIND`) | import the owner's contract constant (`MACHINE_KIND`), or pass the data instead of asking who called (a `create.input`, a registry entry's `plugin`) |
+| A plugin's or a kind's name written out as a string where it is compared (`by.plugin === "@earendil-works/p4-prompt"`, `"sessions.session"` written out in two other plugins beside its owner's `SESSION_KIND`) | import the owner's contract constant (`MACHINE_KIND`), or pass the data instead of asking who called (a `create.input`, a registry entry's `plugin`) |
 | A table's definition changed in place (a column added to a version that was already on main): Chord refused to open the stores written by the build before, and a running Pi's update broke | never in place: `evolveTable` to a new version with a migration and its test, in the same commit; a contract whose members change bumps its `version` (decision 125) |
