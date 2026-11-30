@@ -3,8 +3,9 @@
 // versions do not have what p4 uses yet), packs them and installs p4's tarball, the others as overrides, into a
 // directory outside the repository, as a user installing from npm would (no lifecycle script of a dependency runs), so
 // nothing there resolves a workspace source. Its other dependencies (React, Elanor, esbuild, ws) come from the registry
-// as p4 pins them. Then the release test runs against the install, and with `--bench` the bench. Run from the
-// repository root: npm run release:p4:local -- --out /tmp/p4-release [--force] [--skip-test] [--bench]
+// as p4 pins them. Then the release test runs against the install, and with `--bench` the skeleton's and the harness's
+// benches (the latter fails when a worker passed its 55 MiB budget). Run from the repository root:
+//   npm run release:p4:local -- --out /tmp/p4-release [--force] [--skip-test] [--bench]
 
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -18,7 +19,8 @@ const USAGE = `Usage: npm run release:p4:local -- --out <dir> [--force] [--skip-
                 p4's tarball) and p4 (a link to the installed command)
   --force       Replace the release a previous run left in <dir>
   --skip-test   Do not run the release test against the install
-  --bench       Run bench/skeleton.ts against the install afterwards`;
+  --bench       Run bench/skeleton.ts and bench/harness.ts (the worker's 55 MiB memory test) against the install
+                afterwards`;
 
 /** The file that marks a directory as a release this script made: only such a directory is ever emptied. */
 const MARKER = ".p4-release";
@@ -161,7 +163,8 @@ if (import.meta.main) {
 	if (!values["skip-test"]) run(["npm", "run", "test:release"], install);
 	if (values.bench) {
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
-		run([process.execPath, ...flags, "bench/skeleton.ts", "--release", out], install);
+		for (const bench of ["bench/skeleton.ts", "bench/harness.ts"])
+			run([process.execPath, ...flags, bench, "--release", out], install);
 	}
 	console.log(
 		`\nLocal release of ${p4.name}: ${out}\n  the command: ${join(out, "p4")}\n  the tarball: ${p4.tarball}`,

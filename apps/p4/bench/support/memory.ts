@@ -14,6 +14,14 @@ import type { Threshold } from "./result.ts";
 /** `performance.md`'s budget: no session worker's USS above 55 MiB, in any phase. */
 export const WORKER_BUDGET_MIB = 55;
 
+/**
+ * What a session worker's memory row declares: the 55 MiB budget in a run of the release `release` names; none from
+ * source (`undefined`), where a worker transpiles and loads unbundled sources and reads near twice a release's.
+ */
+export function workerBudget(release: string | undefined): { readonly budget?: number } {
+	return release === undefined ? {} : { budget: WORKER_BUDGET_MIB };
+}
+
 /** How often `settled` samples a process's USS. */
 export const SAMPLE_MS = 250;
 

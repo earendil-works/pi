@@ -2,17 +2,19 @@
 // its unit's default threshold; a declared threshold, budget and cold run are kept; memory read in bytes is recorded in
 // MiB; `allocated` records the median-ready readings of `allocatedPerCall` in bytes per operation; `runs` gives the
 // quick count when `P4_BENCH_QUICK=1`; `write` puts every metric with the run's facts into `P4_BENCH_JSON`, and nothing
-// when it is not set; each metric prints its table line at once; a metric with no values, a value or option that is
-// not a finite number, and a name and unit recorded twice are refused; `readResult` checks a written file the same way
-// (JSON writes `NaN` as `null`) and refuses what is not the format (a root that is not an object, load averages that
-// are not three numbers at each end).
+// when it is not set; each metric prints its table line at once; `overBudget` names the metrics whose highest value
+// passed their budget (a worker's 55 MiB in a release run, `workerBudget`; none declared from source); a metric with no
+// values, a value or option that is not a finite number, and a name and unit recorded twice are refused; `readResult`
+// checks a written file the same way (JSON writes `NaN` as `null`) and refuses what is not the format (a root that is
+// not an object, load averages that are not three numbers at each end).
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { type BenchResult, benchResults, readResult, summary } from "../support/result.ts";
+import { workerBudget } from "../support/memory.ts";
+import { type BenchResult, benchResults, failOverBudget, readResult, summary } from "../support/result.ts";
 
 /** The environment the recorder reads, kept around each case. */
 const saved = { json: process.env.P4_BENCH_JSON, quick: process.env.P4_BENCH_QUICK };
@@ -93,6 +95,33 @@ describe("metrics", () => {
 		const timed = await written((results) => results.time("a time", [5], { cold: 9 }));
 		assert.equal(timed.metrics[0]!.cold, 9);
 		assert.equal(result.metrics[0]!.cold, undefined);
+	});
+
+	it("name those whose highest value passed their budget: a worker's in a release run, none from source", (t) => {
+		// The harness bench's release run fails on them (review of the rebase: a 56 MiB worker passed).
+		printed(t);
+		const mib = (amount: number) => amount * 1024 * 1024;
+		const release = benchResults("planted");
+		release.memory("worker over", [mib(30), mib(56)], workerBudget("/tmp/p4-release"));
+		release.memory("worker at the budget", [mib(55)], workerBudget("/tmp/p4-release"));
+		release.memory("an image, no budget", [mib(200)]);
+		assert.deepEqual(release.overBudget(), ["worker over: 56 MiB, budget 55 MiB"]);
+		const source = benchResults("planted");
+		source.memory("worker over", [mib(56)], workerBudget(undefined));
+		assert.deepEqual(source.overBudget(), []);
+		// The gate fails the release run's process, naming the row; the source run's passes.
+		const errors: string[] = [];
+		t.mock.method(console, "error", (line: string) => errors.push(line));
+		const before = process.exitCode;
+		try {
+			failOverBudget(source);
+			assert.equal(process.exitCode, before);
+			failOverBudget(release);
+			assert.equal(process.exitCode, 1);
+			assert.deepEqual(errors, ["bench: over budget: worker over: 56 MiB, budget 55 MiB"]);
+		} finally {
+			process.exitCode = before;
+		}
 	});
 
 	it("record what a call allocates in bytes per operation", async (t) => {

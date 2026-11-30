@@ -29,8 +29,9 @@ describe("USS", () => {
 		assert.ok(Math.abs(bytes - (kib("Private_Clean") + kib("Private_Dirty")) * 1024) < 1024 * 1024);
 	});
 
-	it("is read settled once it stops moving, for each process at once", async () => {
-		const idle = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "ignore" });
+	it("is read settled once it stops moving, for each process at once", { timeout: 120_000 }, async () => {
+		// Alive until the case kills it: each reading may take its 40 s cap (two in turn, so a 60 s child could end first).
+		const idle = spawn(process.execPath, ["-e", "setInterval(() => {}, 60_000)"], { stdio: "ignore" });
 		try {
 			const [one, two] = await settledAll([idle.pid!, idle.pid!]);
 			assert.ok(one! > 1024 * 1024 && two! > 1024 * 1024);

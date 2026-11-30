@@ -15,8 +15,9 @@
 //   processor (Photon's thread alive, then gone). Each worker's USS is sampled every 250 ms once its fleet's workers
 //   all started, until its run ends, and read settled by p3's memory test's rule (`support/memory.ts`): the memory
 //   test of performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle,
-//   answer and burst rows carry the 55 MiB budget in a release run (`--release`; the image's rows carry none): a
-//   source run's workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS.
+//   answer and burst rows carry the 55 MiB budget in a release run (`--release`; the image's rows carry none), and
+//   such a run exits non-zero when a worker passed it (`npm run release:p4:local -- --bench` runs it so). A source
+//   run's workers, as `bench:compare` runs them, transpile and load unbundled sources, about twice the USS: no budget.
 //   The coding tools and a subagent tool join it with ERNDL-1268 and ERNDL-1266.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
@@ -48,8 +49,8 @@ import { askServer } from "../src/local-socket.ts";
 import { childrenOf, type Launched, PROBE } from "../test/support.ts";
 import { p3Side } from "./support/harness-p3-side.ts";
 import { launchTracked } from "./support/launched.ts";
-import { isSettled, SAMPLE_MS, type Sample, settled, uss, ussByMapping, WORKER_BUDGET_MIB } from "./support/memory.ts";
-import { benchResults } from "./support/result.ts";
+import { isSettled, SAMPLE_MS, type Sample, settled, uss, ussByMapping, workerBudget } from "./support/memory.ts";
+import { benchResults, failOverBudget } from "./support/result.ts";
 import { startStub } from "./support/stub.ts";
 
 /** One side of the apply rows: a holding applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the rest unchanged. */
@@ -70,12 +71,8 @@ const results = benchResults("harness");
 const APPLIES = results.runs(1000, 100);
 const WORKERS = results.runs(10, 3);
 
-/**
- * The worker rows' budget (performance.md): no session worker's USS above 55 MiB in the memory test's phases, a
- * release's. Declared for a release run only: from source (as `bench:compare` runs it) a worker transpiles and loads
- * unbundled sources and reads near twice a release's, which the budget doesn't bound.
- */
-const BUDGET = release === undefined ? {} : { budget: WORKER_BUDGET_MIB };
+/** The memory test's rows' budget: 55 MiB in a release run, none from source (`workerBudget`). */
+const BUDGET = workerBudget(release);
 
 // The heap rows read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");
@@ -239,13 +236,13 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	const answering = Date.now();
 	results.memory("worker, peak while idle", fleet.peaks(0, answering), BUDGET);
 	await command(fleet.dataDir, "hbench.answer");
-	results.time(`a streamed answer, ${WORKERS} workers at once (the stub's about 15 s)`, [Date.now() - answering]);
+	results.time("a streamed answer, every worker at once (the stub's about 15 s)", [Date.now() - answering]);
 	const answered = await fleet.settled();
 	const bursting = Date.now();
 	results.memory("worker, peak in the answer and until settled after it", fleet.peaks(answering, bursting), BUDGET);
 	results.memory("worker, after the answer", answered, BUDGET);
 	await command(fleet.dataDir, "hbench.burst");
-	results.time(`a burst of 20 turns, ${WORKERS} workers at once`, [Date.now() - bursting]);
+	results.time("a burst of 20 turns, every worker at once", [Date.now() - bursting]);
 	const bursted = await fleet.settled();
 	results.memory("worker, peak in the burst and until settled after it", fleet.peaks(bursting), BUDGET);
 	results.memory("worker, after the burst", bursted, BUDGET);
@@ -486,3 +483,5 @@ async function command(dataDir: string, name: string): Promise<void> {
 // Last: the worker rows use the class and constants above, initialized once the module ran to here.
 await workers();
 await results.write();
+// A release run fails when a worker passed its budget, its JSON written for a look; a source run declares none.
+failOverBudget(results);

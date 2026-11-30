@@ -92,6 +92,11 @@ export type BenchResults = {
 	count(name: string, samples: readonly number[], options?: MetricOptions): void;
 	/** Writes every metric recorded to the file `P4_BENCH_JSON` names; nothing when it is not set. */
 	write(): Promise<void>;
+	/**
+	 * The metrics recorded so far whose highest value passed their budget, each as `<name>: <max> <unit>, budget
+	 * <budget> <unit>`; none when every budget held (a value equal to its budget holds it).
+	 */
+	overBudget(): readonly string[];
 };
 
 /**
@@ -156,6 +161,13 @@ export function benchResults(bench: string): BenchResults {
 			record(name, "bytes/op", "lower", values, options);
 		},
 		count: (name, samples, options = {}) => record(name, "count", "lower", samples, options),
+		overBudget: () =>
+			metrics
+				.filter((metric) => metric.budget !== undefined && metric.max > metric.budget)
+				.map(({ name, unit, better, max, threshold, budget }) => {
+					const highest: Metric = { name, unit, better, median: max, min: max, max, n: 1, threshold, budget };
+					return `${name}: ${formatMetric(highest)}`;
+				}),
 		write: async () => {
 			const path = process.env.P4_BENCH_JSON;
 			if (path === undefined) return;
@@ -173,6 +185,17 @@ export function benchResults(bench: string): BenchResults {
 			await writeFile(path, `${JSON.stringify(result, null, "\t")}\n`);
 		},
 	};
+}
+
+/**
+ * Fails the process (exit code 1) when a metric of `results` passed its budget, naming each on stderr: a bench's
+ * gate, called after `write`, so the JSON stays for a look. A release run of the harness bench calls it.
+ */
+export function failOverBudget(results: BenchResults): void {
+	const over = results.overBudget();
+	if (over.length === 0) return;
+	console.error(`bench: over budget: ${over.join("; ")}`);
+	process.exitCode = 1;
 }
 
 /** What reading a bench's result file found: the result, or why it is not one. */
