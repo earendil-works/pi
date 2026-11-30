@@ -4,7 +4,7 @@
 // transaction, run one at a time with the index's loads, and followed by the index before the write answers, so a
 // caller's next admission sees it; the index and the writes see the kinds as one snapshot, installed in the index's
 // queue. Effects come after the commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the
-// persons it removed (`SignOuts`), a kind's one thing made again. Pi and the machine owner's person are made at the
+// persons it removed (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the
 // first start. The writes themselves are the tree's (`tree.ts`), the grants' (`grants.ts`), the people's
 // (`people.ts`), the cleanup's (`cleanup.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
 
@@ -19,7 +19,6 @@ import {
 	type P4Principal,
 	prefix,
 	query,
-	reportError,
 	type StoreSelf,
 	type TableItem,
 	type Tx,
@@ -29,7 +28,7 @@ import { AccessIndex, type Asks, type Touched } from "./access.ts";
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
-import { type Caller, type Source, sourceKey } from "./contract.ts";
+import { type Caller, sourceKey } from "./contract.ts";
 import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
 import { GrantWrites } from "./grants.ts";
 import type { ServerHooks } from "./hooks.ts";
@@ -37,18 +36,12 @@ import type { KindInfo } from "./kind.ts";
 import { type HookPart, Lifecycle, Pending } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
-import {
-	GroupColumns,
-	GroupMembers,
-	Groups,
-	openPeopleTables,
-	PeopleWrites,
-	Persons,
-	SignOuts as SignOutRows,
-} from "./people.ts";
+import { OneSeeding } from "./one.ts";
+import { GroupColumns, GroupMembers, Groups, openPeopleTables, PeopleWrites, Persons } from "./people.ts";
 import { type Kinds, lookupOf, readAll, readerOf } from "./reader.ts";
 import { Gone, Removal, Removing } from "./removal.ts";
 import { WORKSPACE_KIND } from "./rules.ts";
+import { SignOutRuns } from "./sign-outs.ts";
 import {
 	type Changes,
 	Grants,
@@ -86,7 +79,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const kinds = self.registry(ThingKinds);
 		const hooks = self.registry(ThingHooks);
 		const members = self.registry(FamilyMemberRegistries.server);
-		const signOuts = self.registry(SignOuts);
+		const signOutsRegistry = self.registry(SignOuts);
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		const q = namedQueries(self, t);
@@ -176,12 +169,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				checked === undefined
 					? await index!.commit(transaction)
 					: await index!.commitIf(checked.allowed, transaction, checked.refused);
-			if (signedOut.length > 0 && live !== undefined) void signOut(signedOut, live);
+			if (signedOut.length > 0 && live !== undefined) void signOuts.end(signedOut, live);
 			for (const row of retired) {
 				lifecycle.retire(row);
 				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds it).
 				if (kindTable().get(row.kind)?.value.one !== undefined && live !== undefined)
-					seedKind(row.kind, live).catch(() => {});
+					seeding.thing(row.kind, live).catch(() => {});
 			}
 			return result;
 		};
@@ -219,95 +212,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			tree,
 			undo: (row, ctx) => lifecycle.undo(row, ctx),
 		};
-		/** The one things being made, by kind: one at a time per kind, a second ask waits for the first. */
-		const seeding = new Map<string, Promise<string>>();
-		/** The kinds' data (one per generation) whose one thing failed and was reported: each is reported once. */
-		const failedSeeds = new WeakSet<KindInfo>();
-		/**
-		 * Kind `kind`'s one thing (target §3's `one`): the one its plugin made, else one made in Pi through the make
-		 * path, with the input of the generation registered now; `invalid` for a kind that asks for none.
-		 */
-		const seedKind = (kind: string, ctx: Ctx<P4Principal>): Promise<string> => {
-			const running = seeding.get(kind);
-			if (running !== undefined) return running;
-			const seeded = (async () => {
-				for (;;) {
-					const entry = kinds.value.get(kind);
-					const one = entry?.value.one;
-					if (entry === undefined || one === undefined) throw invalid("args", `things: ${kind} has no one thing`);
-					try {
-						const by: Source = { kind: "plugin", plugin: entry.plugin };
-						const found = await self.tx((tx) => tree.one(tx, kind, by), ctx);
-						if (found !== undefined) return found;
-						const workspace = (await self.tx((tx) => tree.root(tx), ctx))!;
-						// Its plugin reloaded during the reads: asked again of the new generation, so the maker, the input and
-						// the schema `make` reads (at once, before its first wait) are one generation's.
-						if (kinds.value.get(kind)?.value !== entry.value) continue;
-						return await make(
-							makeStore,
-							{ kind, familyMember: one.familyMember, workspace, name: one.name, input: one.input, by },
-							ctx,
-							(tx, changes, made) => tree.makeOne(tx, changes, made),
-						);
-					} catch (error) {
-						// Reported here only, once per generation of the kind whose attempt failed; every waiter (a seeding
-						// pass, the re-seed after a delete, `ensure`) gets the rejection.
-						if (!failedSeeds.has(entry.value)) {
-							failedSeeds.add(entry.value);
-							reportError(`things: the one thing of ${kind}`, error, ctx);
-						}
-						throw error;
-					}
-				}
-			})();
-			seeding.set(kind, seeded);
-			void seeded.then(
-				() => seeding.delete(kind),
-				() => seeding.delete(kind),
-			);
-			return seeded;
-		};
-		/**
-		 * Every kind that asks for a one thing has it, once its kind is registered: at the start, and when the registries
-		 * change. A failure is reported once per generation of the kind; the next start, or a change, tries again.
-		 */
-		const seed = async (ctx: Ctx<P4Principal>): Promise<void> => {
-			for (const [kind, { value }] of kinds.value) {
-				if (value.one === undefined) continue;
-				await seedKind(kind, ctx).catch(() => {});
-			}
-		};
-		/**
-		 * Ends the sign-ins of the removed persons `persons` (their rows in `things.sign-outs`, written in the commit that
-		 * removed them) through the sign-in plugin's `SignOuts`, then drops the rows; without it, or on a failure, the
-		 * rows stay for the next start (and the next contribution of `SignOuts`).
-		 */
-		const signOut = async (persons: readonly string[], ctx: Ctx<P4Principal>): Promise<void> => {
-			const end = signOuts.value;
-			if (end === undefined) return;
-			try {
-				await end(persons, ctx);
-				await self.tx(async (tx) => {
-					for (const person of persons) tx.delete(t.signOuts, { person });
-					return null;
-				}, ctx);
-			} catch (error) {
-				reportError("things: the sign-ins of removed persons; tried again at the next start", error, ctx);
-			}
-		};
-		/** The sign-outs still to end, at the start and when the sign-in plugin's `SignOuts` arrives: one read of the table. */
-		const signOutsLeft = async (ctx: Ctx<P4Principal>): Promise<void> => {
-			// The whole table: removed persons whose sign-ins are still to end are few.
-			const left = await self.tx(async (tx) => {
-				const persons: string[] = [];
-				for await (const { person } of tx.rows(t.signOuts, query(SignOutRows))) persons.push(person);
-				return persons;
-			}, ctx);
-			if (left.length > 0) await signOut(left, ctx);
-		};
+		const seeding = new OneSeeding({
+			kinds: () => kinds.value,
+			read: (fn, ctx) => self.tx(fn, ctx),
+			make: makeStore,
+		});
+		const signOuts = new SignOutRuns({
+			signOut: () => signOutsRegistry.value,
+			rows: t.signOuts,
+			tx: (fn, ctx) => self.tx(fn, ctx),
+		});
 		self.onLive(async (ctx) => {
 			live = ctx;
-			await Promise.all([lifecycle.serve(ctx), removal.serve(ctx), seed(ctx), signOutsLeft(ctx)]);
+			await Promise.all([lifecycle.serve(ctx), removal.serve(ctx), seeding.all(ctx), signOuts.left(ctx)]);
 		});
 		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew, every
 		// loaded workspace read again; a kind's one thing made, its waiting deletes run.
@@ -319,7 +236,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			};
 			if (index === undefined) install();
 			else await index.kindsChanged(install);
-			if (live !== undefined) await seed(live);
+			if (live !== undefined) await seeding.all(live);
 		});
 		const resume = async (_value: unknown, ctx: Ctx<P4Principal>) => {
 			await lifecycle.resume(ctx);
@@ -327,13 +244,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		self.on(hooks, resume);
 		self.on(members, resume);
-		self.on(signOuts, async (_value, ctx) => {
-			if (live !== undefined) await signOutsLeft(ctx);
+		self.on(signOutsRegistry, async (_value, ctx) => {
+			if (live !== undefined) await signOuts.left(ctx);
 		});
 		return {
 			...q,
 			make: (args, ctx) => make(makeStore, args, ctx),
-			ensure: ({ kind }, ctx) => seedKind(kind, ctx),
+			ensure: ({ kind }, ctx) => seeding.thing(kind, ctx),
 			link: ({ caller, ...args }, ctx) =>
 				write(
 					(tx, touched) => tree.link(tx, touched, args),
