@@ -150,6 +150,16 @@ const NO_QUERIES: ReadonlyMap<string, QueriesImplementation> = new Map();
 /** No ordered members: shared, never written. */
 const NO_ORDERED: ReadonlyMap<string, OrderedSource> = new Map();
 
+/** The refusal of an ordered member implemented by a reference's ordered member (a facade, D232 6a). */
+export function reexposedOrdered(member: string): Error {
+	return new Error(`${member}: an ordered member is what self.ordered returned, not a reference's ordered member`);
+}
+
+/** The refusal of an ordered member implemented by anything but this factory's own `self.ordered` source. */
+export function notOwnOrdered(member: string): Error {
+	return new Error(`${member}: an ordered member is what this factory's self.ordered returned`);
+}
+
 /**
  * Checks the ordered members (ERNDL-1317; declaration policy, D232 6a): each is what this attempt's `self.ordered`
  * returned; a reference's ordered member re-exposed (a facade) is refused, as anything else.
@@ -162,14 +172,8 @@ function checkOrdered(
 	const checked = new Map<string, OrderedSource>();
 	for (const member of ordered.keys()) {
 		const value = own(member);
-		if (value instanceof ReferenceOrdered) {
-			throw new Error(
-				`${member}: an ordered member is what self.ordered returned, not a reference's ordered member`,
-			);
-		}
-		if (!(value instanceof OrderedSource) || !sources.includes(value)) {
-			throw new Error(`${member}: an ordered member is what this factory's self.ordered returned`);
-		}
+		if (value instanceof ReferenceOrdered) throw reexposedOrdered(member);
+		if (!(value instanceof OrderedSource) || !sources.includes(value)) throw notOwnOrdered(member);
 		checked.set(member, value);
 	}
 	return checked;

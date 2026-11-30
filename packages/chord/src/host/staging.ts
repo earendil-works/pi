@@ -29,7 +29,7 @@ import type { StoreSelf } from "./attempt.ts";
 import { type Facet, type FacetContribution, type ServedEntry, setUp } from "./facet.ts";
 import { followedOver } from "./follow-over.ts";
 import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
-import { grantedImplementation } from "./members.ts";
+import { grantedImplementation, notOwnOrdered, reexposedOrdered } from "./members.ts";
 import type { ChordObject, LocalContract, RemoteContract, Served, ServedAdmission } from "./object.ts";
 import type { Presence } from "./presence.ts";
 import {
@@ -246,10 +246,10 @@ export function recordFactory(object: ChordObject, served: Served, context: Cont
 	const self = recording as unknown as StoreSelf;
 	try {
 		if (served.kind === "local") {
-			recording.checkListRule(served.factory(object.params, self));
+			recording.checkReturned(served.factory(object.params, self));
 		} else if (served.admission === undefined) {
 			// A remote object's identity has its principal.
-			recording.checkListRule(served.factory(object.params, object.principal!, self));
+			recording.checkReturned(served.factory(object.params, object.principal!, self));
 		} else {
 			const { admit, fingerprint } = served.admission;
 			admit(object.params, object.principal!, recording.admitSelf());
@@ -258,7 +258,7 @@ export function recordFactory(object: ChordObject, served: Served, context: Cont
 				const { value, granted } = admitted.allowed;
 				// An object's decision reads its value against its contract's grants: an `AdmittedValue`.
 				const implementation = served.factory(object.params, object.principal!, value as AdmittedValue, self);
-				recording.checkListRule(grantedImplementation(served.contract, implementation, granted));
+				recording.checkReturned(grantedImplementation(served.contract, implementation, granted));
 			}
 		}
 	} catch (error) {
@@ -342,15 +342,22 @@ class RecordingSelf {
 	}
 
 	/**
-	 * The list rule over what the factory returned (`implementation`, a remote one's as its grants exposed it): a plain
-	 * state member that reaches a recorded list or a reference's followed member throws, as at activation.
+	 * What staging checks of what the factory returned (`implementation`, a remote one's as its grants exposed it), as the
+	 * activation's member check would: the list rule (a plain state member that reaches a recorded list or a reference's
+	 * followed member throws), and an ordered member that is not this factory's own `self.ordered` (a reference's
+	 * re-exposed: D232 6a).
 	 */
-	checkListRule(implementation: unknown): void {
+	checkReturned(implementation: unknown): void {
 		const { members, followed } = currentVersion(this.#served.contract);
 		// Plugin code: the attempt's member check establishes the shape; a missing member is that check's to refuse.
 		const fields = implementation as { readonly [member: string]: unknown };
 		const state = [...members.state.keys()].map((member) => [member, fields?.[member]] as const);
 		checkListRule(state, followed, (node) => this.#graph.get(node));
+		for (const member of members.ordered.keys()) {
+			const value = fields?.[member];
+			if (value === INERT_ORDERED) throw reexposedOrdered(member);
+			if (value !== INERT_OWN_ORDERED) throw notOwnOrdered(member);
+		}
 	}
 
 	get recorded(): Recorded {

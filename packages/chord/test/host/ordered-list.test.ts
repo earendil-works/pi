@@ -415,6 +415,32 @@ describe("refusals", () => {
 		await host.close(context);
 	});
 
+	it("refuses a facade re-exposing an ordered member in a reload's staging, keeping the old code", async () => {
+		const Facade = local("app.facade", { version: 1, params: { group: str() }, members: { rows: Rows } });
+		const runtime = new Runtime(rowsOf("ab"));
+		const w = await orderedWorld(new Map([["g", runtime]]), 2);
+		const ownSource = defineFacet((h) =>
+			h.serve(Facade, (_params, self) => ({ rows: self.ordered<Row>(runtime.attach) })),
+		);
+		await w.host.reload([w.plugins.source, w.plugins.screen, { name: "@test/facade", facet: ownSource }], context);
+		const held = await w.host.get(Facade, { group: "g" }, context);
+		const reexposing = defineFacet((h) =>
+			h.serve(Facade, ({ group }, self) => ({ rows: self.get(Source, { group }).rows })),
+		);
+		const report = await w.host.reload(
+			[w.plugins.source, w.plugins.screen, { name: "@test/facade", facet: reexposing }],
+			context,
+		);
+		await flushed();
+		expect(report.failed.map(({ error }) => (error as Error).message)).toEqual([
+			expect.stringContaining(
+				"rows: an ordered member is what self.ordered returned, not a reference's ordered member",
+			),
+		]);
+		expect(held.state.value.kind).toBe("live");
+		await w.host.close(context);
+	});
+
 	it("refuses a list over its own source in a reload's staging, keeping the old code", async () => {
 		const w = await world("ab", 2);
 		await w.screen("v");
