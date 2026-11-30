@@ -78,6 +78,9 @@ Radius still titles both with p3, their names from before the move to p4.
   the rendered `tutorial/` (diagrams and mocks).
 - [The p4 plugin API](https://radius.earendil.com/artifact/01m8p8pa15f5cb0nc335jb0c0y), a short tutorial for
   newcomers: notes built host by host (server, page, worker), families, apps; start here, then the full tutorial.
+- [Harness work in p4](https://radius.earendil.com/artifact/01m8q44s9dekvb9htjaqbwwxwe), the companion for harness
+  work: where the harness runs, a kind's part, tools and code mode, environments, models and settings, always-installed
+  extensions, and how to test a part's tools in a real worker.
 - [p3: how to work](https://radius.earendil.com/artifact/01m8e87dp4ex0t0pdt3gptzfvh), Mario: the working process as
   a deck (as a video: https://mariozechner.at/uploads/p3-how-to-work.mp4); the text version is `process.md`.
 - [Pi Roam: the product](https://radius.earendil.com/artifact/01m8e6wx16f3b8cw0ye8awwtgz), Max: the problem Pi Roam
