@@ -579,6 +579,53 @@ describe("syncing a session between devices", () => {
 		expect(await reads(local)).toEqual(await reads(await laptop.store()));
 	});
 
+	it("counts nothing as the remote's after a pull that failed while reading a body", async () => {
+		const store = await remote();
+		const laptop = device("laptop", store);
+		await laptop.commit(seedBatches().slice(0, 3));
+		await laptop.upload();
+		await laptop.commit(seedBatches().slice(3));
+		await laptop.upload();
+
+		// The viewer applied the first batch; the second body failed once it was being read.
+		const viewer = device("viewer", store);
+		const failing: SessionSyncMaintenance = overriding(store, {
+			getBatch: async (sessionId: string, after: Seq, ctx: Context) => {
+				if (after === 0) return store.getBatch(sessionId, after, ctx);
+				return {
+					[Symbol.asyncIterator]: () => ({
+						next: () => Promise.reject(new Error("connection lost")),
+					}),
+				};
+			},
+		});
+		const local = tracked(await openStore(await backend(), context, { outbox: true }));
+		await expect(
+			pullSession({
+				sessionId: SESSION,
+				store: failing,
+				local: { kind: "store", store: local },
+				state: viewer.state,
+				context,
+			}),
+		).rejects.toThrow("connection lost");
+		const pulled = local.lastSeq;
+		expect(await viewer.state.get(SESSION, context)).toEqual({ syncedHead: pulled });
+		// Reviewers' reproduction (Astra, Fable, 2026-11-27): a commit of the viewer's own counted as the remote's, the
+		// upload answered idle, and the next pull trimmed it without uploading it.
+		await commitAll(local, seedBatches().slice(0, 1));
+		expect(
+			await uploadSession({
+				sessionId: SESSION,
+				device: "viewer",
+				source: local,
+				store,
+				state: viewer.state,
+				context,
+			}),
+		).toEqual({ type: "diverged", at: pulled });
+	});
+
 	it("folds the history into a snapshot that restores the session, and keeps its slots taken", async () => {
 		const store = await remote();
 		const laptop = device("laptop", store);

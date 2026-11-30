@@ -73,6 +73,7 @@
 - A static import of a file that no longer exists is recorded as gone by a scan of a Node entry (it was left out, so the removal went unseen); dynamic imports and packages that do not resolve stay out ([ERNDL-1294 Chord: a base change answers restart needed with the files](https://linear.app/earendil/issue/ERNDL-1294)).
 - A base build or scan whose child process exits right after answering no longer fails with "ended without an answer" when the server is busy at that moment ([ERNDL-1294 Chord: a base change answers restart needed with the files](https://linear.app/earendil/issue/ERNDL-1294)).
 - A comparison of a base file reads without blocking, so a pipe put in its place never holds it (it differs) and every comparison ends, and a wait for comparisons ends at the plugins component's close; an apply whose rollout ran no longer rejects at its caller's abort ([ERNDL-1294 Chord: a base change answers restart needed with the files](https://linear.app/earendil/issue/ERNDL-1294)).
+- `pullSession` that fails after it began applying a body clears `pulling` from the sync state: a commit the copy made afterwards counted as the remote's, so the upload answered `idle` and the next pull trimmed it without uploading it.
 
 ## [1.7.0] - 2026-11-27
 
