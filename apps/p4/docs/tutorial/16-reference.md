@@ -188,12 +188,14 @@ What the tables leave out, with the target API's section:
   sessions' and providers' contracts). A changed input of any base (the page's, the session workers', the server's) is
   never applied live: the apply answers `restart needed` with the files (`p4 apply` prints them), and the server's
   restart applies it (session workers resume where Durable left them, chapter 15; open pages reload on a new page base).
-  A built-in declaration that shared `/v1` re-exports is an input of all three bases; a host-only API input
-  (re-exported only by `/v1/web`, `/v1/worker` or `/v1/server`) is an input of the bases that read it; a tick-label
-  messages file such a declaration imports counts as a base input too. A plugin file outside the bases reloads only its
-  plugin. Each apply looks at the plugin roots again (a plugin added or removed since is loaded or dropped), except a
-  root the app marks installed (a release's shipped plugins), which is never watched or read by an apply and changes
-  with an upgrade. A third-party kind is part of its importer's build at the version it pinned (§2).
+  An apply that could not compare a base (its files would not resolve: a syntax error in a server file) answers `base
+  not compared` with why, never a silent success, and compares again at the next apply. A built-in declaration that
+  shared `/v1` re-exports is an input of all three bases; a host-only API input (re-exported only by `/v1/web`,
+  `/v1/worker` or `/v1/server`) is an input of the bases that read it; a tick-label messages file such a declaration
+  imports counts as a base input too. A plugin file outside the bases reloads only its plugin. Each apply looks at the
+  plugin roots again (a plugin added or removed since is loaded or dropped), except a root the app marks installed (a
+  release's shipped plugins), which is never watched or read by an apply and changes with an upgrade. A third-party kind
+  is part of its importer's build at the version it pinned (§2).
 - **`without`** only subtracts default grants for one link, in its commit: `{ agents: ["write"] }` leaves out the
   agents' Write, `{ everyone: "all" }` every default for Everyone here. No wire caller passes positive grants, `by`,
   `seed` or `fixed` (§8).

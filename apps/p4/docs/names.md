@@ -46,7 +46,11 @@ meaning from `packages/chord/docs/design.md` §2.
 
 ## Names inside a plugin
 
-One plugin, one name, carried by everything it owns. The worked example is notes (`apps/p3/plugins/notes/`).
+One plugin, one name, carried by everything it owns. The names are p4's; the worked example is p3's notes plugin
+(`apps/p3/plugins/notes/`, package `@earendil-works/p3-notes`, its kind still in `kind.ts`) until p4's notes item builds
+its own, and the paths in the last column are under `apps/p3/`. [ERNDL-1255 p4: Guides follow the new words:
+thing-practices.md and names.md](https://linear.app/earendil/issue/ERNDL-1255) brings this guide to the target API's
+words.
 
 | What | Its name | Example |
 | --- | --- | --- |
@@ -75,10 +79,10 @@ Recorded exceptions (decision 120): the kinds `files.browser` and `terminals.pan
 keep Durable's tool names `read`, `write`, `edit`, `bash`; a kind with many actions has one tool with a tagged action
 (`terminal`).
 
-Changed on the branch `skeleton` (2026-11-22, `base.md`): lock, layer and sheet are gone with locks; person, group,
-member, thing, options, view and chrome as above.
-On 2026-11-23 (`base.md`, "Things"): party, content, everywhere, follows and keep are new; thing and options changed
-(a thing is a record with one id and an owner, no longer "added with options").
+Changed on the branch `skeleton` (2026-11-22, `apps/p3/docs/base.md`): lock, layer and sheet are gone with locks;
+person, group, member, thing, options, view and chrome as above.
+On 2026-11-23 (`apps/p3/docs/base.md`, "Things"): party, content, everywhere, follows and keep are new; thing and
+options changed (a thing is a record with one id and an owner, no longer "added with options").
 
 Names still to choose (docs audit, 2026-11-14): a word for a provider's login (here "sign-in" means a signed-in
 device); a word for the loader refusing a plugin (here "admission" is Chord's pre-factory decision); Durable's

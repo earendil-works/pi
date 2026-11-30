@@ -8,12 +8,14 @@ its cause is known.
 
 p4 needs Node 26.3.1 or newer, tests included. On slayer the default `node` is 24:
 `export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`. p4's base has no terminals yet: they come with the
-environments and terminals items ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261),
-[ERNDL-1263 p4: terminals reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with pi-env's daemon, which a checkout builds with Rust (`cargo`, on the `PATH` or in rustup's `~/.cargo/bin`; https://rustup.rs): `npm run
-build:daemon`; `npm test` runs it first, a single test file run by hand needs it built once (and again after a change
-of `packages/env/daemon`). On slayer `cc` is a zig shim, whose linker warning ("ignoring deprecated linker optimization
-setting") each build prints: harmless. The daemon's own Rust tests (`cargo test` in `packages/env/daemon`) need a
-temporary directory outside a git repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXXXXX)`.
+environments and terminals items ([ERNDL-1261 p4: environments
+reimplemented](https://linear.app/earendil/issue/ERNDL-1261), [ERNDL-1263 p4: terminals
+reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with pi-env's daemon, which a checkout builds with Rust
+(`cargo`, on the `PATH` or in rustup's `~/.cargo/bin`; https://rustup.rs): `npm run build:daemon`; `npm test` runs it
+first, a single test file run by hand needs it built once (and again after a change of `packages/env/daemon`). On slayer
+`cc` is a zig shim, whose linker warning ("ignoring deprecated linker optimization setting") each build prints:
+harmless. The daemon's own Rust tests (`cargo test` in `packages/env/daemon`) need a temporary directory outside a git
+repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXXXXX)`.
 
 | Command (in `apps/p4`) | What |
 | --- | --- |
@@ -64,31 +66,31 @@ try {
 ```
 
 **2. Topology** (fast, most cases of a plugin): the server and session workers as hosts in one process, linked in
-memory, each with its own SQLite store, the plugins imported as modules; the base's own pieces are the real ones
-(the base facets and the route's admission exported by `src/server.ts` and `src/worker.ts`), and the server loads the
-built-in plugins and the probe. `test/topology.ts` gives
-`topology(context, idleMs?)` with `client(principal)` (any principal), `reload(plugin, session?)` (a plugin's objects
-restart, as after an edit, on the server or on a worker), `count(metric)` (the server's counted work), `workers`,
-`errors`, `closed`. Model: `test/topology.test.ts` (the route's admission, reloads while in use, counted work). Where it stops: workers
-are hosts, not processes (no fork, no IPC, no exit), the route does not ask the runner, and a reload renews a facet
-object instead of building edited source: the runner's processes, an apply and edited scripts are tier 3.
+memory, each with its own SQLite store, the plugins imported as modules; the base's own pieces are the real ones (the
+base facets and the route's admission exported by `src/server.ts` and `src/worker.ts`), and the server loads the
+built-in plugins and the probe. `test/topology.ts` gives `topology(context, idleMs?)` with `client(principal)` (any
+principal), `reload(plugin, session?)` (a plugin's objects restart, as after an edit, on the server or on a worker),
+`count(metric)` (the server's counted work), `workers`, `errors`, `closed`. Model: `test/topology.test.ts` (the route's
+admission, reloads while in use, counted work). Where it stops: workers are hosts, not processes (no fork, no IPC, no
+exit), the route does not ask the runner, and a reload renews a facet object instead of building edited source: the
+runner's processes, an apply and edited scripts are tier 3.
 
-**3. End to end** (`testServer` of `/v1/testing`): p4's real server in the test's process on a temporary data
-directory, its session workers as real processes forked from the install's worker entry, its plugins built as a Pi's
-are: the built-in ones, the plugins under test (`plugins`: their directories, from a root of their own) and the data
-directory's user root (`userRoot`), where a test writes plugins of its own and applies them. It gives
-`client(principal, ctx)` (signed in as any principal over WebSocket, as a page is), `token(principal)` (a bearer token
-for an HTTP route's request; the test sign-ins end when the server stops), `host` (the server's host: `root`, the
-base's registries), `plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps
-included), `apply(ctx)` (with its `restartNeeded` and `comparison`), `restart(ctx)`, `stop(ctx)` (the data directory
-kept) and `close(ctx)`; workers idle 300 ms by default (`idleMs`). p4's base has no sign-in of its own: the owner link
-and its client come with the sign-in plugin ([ERNDL-1272 p4: sign-in reimplemented](https://linear.app/earendil/issue/ERNDL-1272)). The tests'
-own `test/support.ts` adds the probe (`PROBE`: a plugin under test that drives a session's worker, serves the route's
-`SessionAgent` as a test sets it with `letIn` and `shut`, has the commands `probe.start` and `probe.commit` for a
-launched server, and whose route `GET /_probe/principal` answers who a request signed in as), the person `ANN`,
-`constantPlugin(name, value)` (a single-file worker plugin serving one value), `alive`, and for launched processes
-`launch` (a foreground `p4 server`) and `childrenOf`. Models: `test/skeleton.test.ts`,
-`plugins/runner/test/runner-e2e.test.ts`.
+**3. End to end** (`testServer` of `/v1/testing`): p4's real server in the test's process on a temporary data directory,
+its session workers as real processes forked from the install's worker entry, its plugins built as a Pi's are: the
+built-in ones, the plugins under test (`plugins`: their directories, from a root of their own) and the data directory's
+user root (`userRoot`), where a test writes plugins of its own and applies them. It gives `client(principal, ctx)`
+(signed in as any principal over WebSocket, as a page is), `token(principal)` (a bearer token for an HTTP route's
+request; the test sign-ins end when the server stops), `host` (the server's host: `root`, the base's registries),
+`plugins` (the watcher's marks), `workers(ctx)` (the state of the runner the base uses, its wraps included),
+`apply(ctx)` (with its `restartNeeded` and `comparison`), `restart(ctx)`, `stop(ctx)` (the data directory kept) and
+`close(ctx)`; workers idle 300 ms by default (`idleMs`). p4's base has no sign-in of its own: the owner link and its
+client come with the sign-in plugin ([ERNDL-1272 p4: sign-in
+reimplemented](https://linear.app/earendil/issue/ERNDL-1272)). The tests' own `test/support.ts` adds the probe (`PROBE`:
+a plugin under test that drives a session's worker, serves the route's `SessionAgent` as a test sets it with `letIn` and
+`shut`, has the commands `probe.start` and `probe.commit` for a launched server, and whose route `GET /_probe/principal`
+answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file worker plugin
+serving one value), `alive`, and for launched processes `launch` (a foreground `p4 server`) and `childrenOf`. Models:
+`test/skeleton.test.ts`, `plugins/runner/test/runner-e2e.test.ts`.
 
 ```ts
 import { testServer } from "@earendil-works/p4/v1/testing";
@@ -161,10 +163,11 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 ## A kind's tests
 
 What a kind plugin tests and with which helper, tier by tier, as p3 has it: the paths in this section are under
-`apps/p3/`, the reference until the things layer's items ([ERNDL-1244 p4: Kinds, facets and registries: defineThing, thingServer, thingPage, thingHarness](https://linear.app/earendil/issue/ERNDL-1244)
-on) bring p4's helpers to the target API (`defineThing`, `thingServer`, ticks in the contract). The helpers are in
-`plugins/things/test/`; the worked example is the notes plugin's `test/` folder, one file per source file (the sample
-below is `plugins/notes/test/server.test.ts:143-159`, shortened).
+`apps/p3/`, the reference until the things layer's items ([ERNDL-1244 p4: Kinds, facets and registries: defineThing,
+thingServer, thingPage, thingHarness](https://linear.app/earendil/issue/ERNDL-1244) on) bring p4's helpers to the target
+API (`defineThing`, `thingServer`, ticks in the contract). The helpers are in `plugins/things/test/`; the worked example
+is the notes plugin's `test/` folder, one file per source file (the sample below is
+`plugins/notes/test/server.test.ts:143-159`, shortened).
 
 | Helper | What it is | Where |
 | --- | --- | --- |
@@ -228,9 +231,9 @@ one.
 
 ## UI tests
 
-The page (the base's `src/web/` and the plugins' web facets) is tested in a real browser; the terminal client does
-not exist yet. The driver and its model are p3's (`apps/p3/plugins/chrome/test/`) until p4's chrome
-([ERNDL-1271 p4: chrome reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271)) brings them.
+The page (the base's `src/web/` and the plugins' web facets) is tested in a real browser; the terminal client does not
+exist yet. The driver and its model are p3's (`apps/p3/plugins/chrome/test/`) until p4's chrome ([ERNDL-1271 p4: chrome
+reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271)) brings them.
 
 - **Automated:** headless Chromium driven over the DevTools protocol by `plugins/chrome/test/browser.ts` (open a URL,
   size the viewport, wait for an expression, click and type with real input events, take screenshots, keep the page's

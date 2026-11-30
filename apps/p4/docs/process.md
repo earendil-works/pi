@@ -63,7 +63,8 @@ When your package needs a change there, write it up:
 
 - Inside the package (a table's columns, a contract's shape, dropping a p2 feature): the package owner.
 - Across packages: the owners of both.
-- Base code, the API, names (`names.md`), Chord, Durable, anything in `decisions.md`: Mario.
+- Base code, the API, names (`names.md`), Chord, Durable, anything in `things-decisions.md` (and p3's
+  `apps/p3/docs/decisions.md`): Mario.
 - **The agent never decides.** It asks its user, one decision at a time: the problem, a concrete example, the
   options, a recommendation. Work that depends on the answer waits. The answer goes into the Linear issue at once.
 
@@ -80,11 +81,11 @@ the owner then sets `Implementation`.
 
 1. **The issue.** Read the package's item issue and its area's parent issue. Everything below is written into the item
    issue or one of its sub-issues.
-2. **Look at p2 first, on a phone.** What exists in this area (p2's plugins in `apps/p2/plugins/`, the functionality
-   map `apps/p2/docs/p3-functions/`, the old brief in `apps/p3/docs/slices/` for this area), and what sucks about it. Then: what
-   should the polished final version be, and where can third-party plugins extend or replace it (a registry, a
-   contract others read, a slot in a view)? **p2 is inspiration only: no p2 code, structure or file layout is
-   carried over.**
+2. **Look at p2 first, on a phone.** What exists in this area (p2's plugins in `apps/p2/plugins/`, the functionality map
+   `apps/p2/docs/p3-functions/`, the old brief in `apps/p3/docs/slices/` for this area), and what sucks about it. Then:
+   what should the polished final version be, and where can third-party plugins extend or replace it (a registry, a
+   contract others read, a slot in a view)? **p2 is inspiration only: no p2 code, structure or file layout is carried
+   over.**
 3. **The plan, as a comment on the item issue,** before building (a sub-issue per part where the package is large):
    - p2's features in the area, each: built now, carried to another package, or proposed to drop (the owner decides
      drops);
