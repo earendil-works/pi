@@ -83,6 +83,7 @@
 - `uploadSession` answers `behind` also when a copy lost uploaded commits and then committed again past its bookmark: it compared heads only, so the new commits went up on top of the remote's history at the bookmark, which the copy no longer had. `SyncState` keeps `syncedHash`, the SHA-256 of the commit at `syncedHead` as uploaded, and an upload whose outbox holds that sequence again compares the two.
 - `FlushScheduler` keeps backing off while commits keep coming: a commit during a backoff armed its own, earlier flush, so a busy session retried a down remote at every urgent delay (300 attempts a minute) instead of after 1, 2, 4 … 60 seconds. No flush is armed before the retry until one succeeds.
 - An `Outbox` the store switched off (and on) since it was handed out trims nothing: its floor overwrote the current outbox's, which after a reopen claimed commits it never recorded, and the next sync batch skipped them. `setOutbox` replaces the outbox in memory inside its transaction, so a trim sees the switch whole or not at all.
+- `setOutbox` whose context was aborted before its turn in the commit queue does not switch, and the caller waits for that turn's outcome: it rejected at once while the switch still ran, so an aborted `setOutbox(false)` dropped the outbox's commits.
 
 ## [1.7.0] - 2026-11-27
 

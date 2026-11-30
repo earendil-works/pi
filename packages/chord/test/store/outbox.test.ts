@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../src/context/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
 import { changeDocument, createDocument } from "../../src/store/engine.ts";
@@ -131,6 +131,26 @@ describe("the outbox", () => {
 		const recorded = await store.outbox!.read(1, 10, context);
 		expect(recorded.map((commit) => commit.seq)).toEqual([2]);
 		expect(recorded[0]!.writes[0]).toMatchObject({ kind: "document.create", record: { key: "after" } });
+	});
+
+	it("does not switch for a caller that gave up before its turn, and answers what happened", async () => {
+		const store = await memoryStore({ outbox: true });
+		await created(store, "a");
+		// Reviewer's reproduction (Astra, 2026-11-27): an already aborted switch off rejected, and the outbox was off.
+		const aborted = withAbortSignal(AbortSignal.abort(), context);
+		await expect(store.setOutbox(false, aborted)).rejects.toThrow();
+		expect(store.outbox).toBeDefined();
+		expect((await store.outbox!.read(0, 10, context)).map((commit) => commit.seq)).toEqual([1]);
+		// One that gives up after asking, before its turn came: no switch either.
+		const controller = new AbortController();
+		const switching = store.setOutbox(false, withAbortSignal(controller.signal, context));
+		controller.abort();
+		await expect(switching).rejects.toThrow();
+		expect(store.outbox).toBeDefined();
+		// And without giving up, the switch happens.
+		await store.setOutbox(false, context);
+		expect(store.outbox).toBeUndefined();
+		await store.close(context);
 	});
 
 	it("refuses a switch on a closed store", async () => {
