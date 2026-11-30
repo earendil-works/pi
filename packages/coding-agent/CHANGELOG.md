@@ -12,6 +12,8 @@
 - Fixed HTML export dropping the `$` from the session cost and altering the embedded highlight.js, because `$$` and `$&` in inserted files were expanded as replacement patterns ([#12608](https://github.com/earendil-works/pi/issues/12608), [#12609](https://github.com/earendil-works/pi/pull/12609) by [@acmerfight](https://github.com/acmerfight))
 - Fixed codemode `models.classify()` and `models.generateImages()` not passing the current session ID
 - Fixed prefilled fields (the `/model <term>` and `/login <provider>` search, session rename, `/tree` labels, and extension input dialogs with an initial value) opening with the cursor before the text, so `/model son` followed by typing `net` searched `netson` ([#12676](https://github.com/earendil-works/pi/issues/12676), [#12677](https://github.com/earendil-works/pi/pull/12677) by [@acmerfight](https://github.com/acmerfight))
+- Fixed `/tree` branch summaries leaving out the selected user or custom message, which leaves the context and goes back to the editor, so the summary never said what the abandoned branch was asked to do. `session_before_tree` handlers now get that message in `preparation.entriesToSummarize`, and `preparation.commonAncestorId` is its parent ([#12576](https://github.com/earendil-works/pi/issues/12576), [#12577](https://github.com/earendil-works/pi/pull/12577) by [@acmerfight](https://github.com/acmerfight))
+- Fixed selecting a user or custom message that is the current leaf in `/tree` doing nothing; it now moves to the message's parent and puts its text in the editor, like any other user message
 
 ## [1.7.0] - 2026-11-27
 

@@ -386,6 +386,28 @@ function estimateMessagesTokens(messages: AgentMessage[]): number {
 	return tokens;
 }
 
+/** Where the leaf moves when the tree is navigated to an entry. */
+export interface TreeNavigationTarget {
+	/** New leaf, or null for the root */
+	newLeafId: string | null;
+	/** Text of a selected user or custom message, put back in the editor */
+	editorText?: string;
+}
+
+/**
+ * Resolve where the leaf moves when navigating the tree to an entry. A user or custom message
+ * moves the leaf to its parent and returns its text for the editor; any other entry becomes the leaf.
+ */
+export function resolveTreeNavigationTarget(entry: SessionEntry): TreeNavigationTarget {
+	if (entry.type === "message" && entry.message.role === "user") {
+		return { newLeafId: entry.parentId, editorText: contentText(entry.message.content, "") };
+	}
+	if (entry.type === "custom_message") {
+		return { newLeafId: entry.parentId, editorText: contentText(entry.content, "") };
+	}
+	return { newLeafId: entry.id };
+}
+
 // ============================================================================
 // AgentSession Class
 // ============================================================================
@@ -4150,9 +4172,15 @@ export class AgentSession {
 		}
 
 		const oldLeafId = this.sessionManager.getLeafId();
+		const targetEntry = this.sessionManager.getEntry(targetId);
+		if (!targetEntry) {
+			throw new Error(`Entry ${targetId} not found`);
+		}
+		const { newLeafId, editorText } = resolveTreeNavigationTarget(targetEntry);
 
-		// No-op if already at target
-		if (targetId === oldLeafId) {
+		// No-op only when the selected entry is the leaf and stays the leaf. A user or custom message at the
+		// leaf moves it to the parent; one whose parent is the leaf still returns its text for the editor.
+		if (targetId === oldLeafId && newLeafId === targetId) {
 			return { cancelled: false };
 		}
 
@@ -4161,16 +4189,12 @@ export class AgentSession {
 			throw new Error("No model available for summarization");
 		}
 
-		const targetEntry = this.sessionManager.getEntry(targetId);
-		if (!targetEntry) {
-			throw new Error(`Entry ${targetId} not found`);
-		}
-
-		// Collect entries to summarize (from old leaf to common ancestor)
+		// Collect entries to summarize (from old leaf to the common ancestor with the new leaf). A selected
+		// user or custom message leaves the context too, so it is summarized with the rest of the branch.
 		const { entries: entriesToSummarize, commonAncestorId } = collectEntriesForBranchSummary(
 			this.sessionManager,
 			oldLeafId,
-			targetId,
+			newLeafId,
 		);
 
 		// Prepare event data - mutable so extensions can override
@@ -4259,23 +4283,6 @@ export class AgentSession {
 				summaryText = extensionSummary.summary;
 				summaryDetails = extensionSummary.details;
 				summaryUsage = extensionSummary.usage;
-			}
-
-			// Determine the new leaf position based on target type
-			let newLeafId: string | null;
-			let editorText: string | undefined;
-
-			if (targetEntry.type === "message" && targetEntry.message.role === "user") {
-				// User message: leaf = parent (null if root), text goes to editor
-				newLeafId = targetEntry.parentId;
-				editorText = contentText(targetEntry.message.content, "");
-			} else if (targetEntry.type === "custom_message") {
-				// Custom message: leaf = parent (null if root), text goes to editor
-				newLeafId = targetEntry.parentId;
-				editorText = contentText(targetEntry.content, "");
-			} else {
-				// Non-user message: leaf = selected node
-				newLeafId = targetId;
 			}
 
 			// Switch leaf (with or without summary)
