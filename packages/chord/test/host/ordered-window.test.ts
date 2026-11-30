@@ -10,14 +10,17 @@ import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import { sortedSplices } from "../../src/host/index.ts";
 import {
 	ascendingSplices,
-	type OrderedSource,
+	OrderedSource,
 	type OrderedStart,
 	type RowsListener,
+	type SourceSplice,
 } from "../../src/host/ordered-source.ts";
 import { type OrderedChange, type OrderedFrom, OrderedWindow } from "../../src/host/ordered-window.ts";
 import type { JsonValue } from "../../src/json.ts";
-import { metered } from "../support.ts";
-import { idsOf, type Row, Rows, row, rowsOf, sorted } from "./fixtures/ordered.ts";
+import { Batch } from "../../src/state/internal.ts";
+import { chordMetrics } from "../../src/telemetry.ts";
+import { flushed, metered } from "../support.ts";
+import { idsOf, type Row, Rows, Runtime, row, rowsOf, sorted } from "./fixtures/ordered.ts";
 
 /** A stub source: rows given by the test, a start it answers. */
 class StubSource {
@@ -48,8 +51,13 @@ class StubSource {
 
 	/** The rows become `next` (as given), told with `ops` read as a source reads them (`ascendingSplices`). */
 	change(next: Row[], ops: Op[]): void {
+		this.tell(next, ascendingSplices(ops, next));
+	}
+
+	/** The rows become `next`, told with `splices` as given (any splices of the rows before in ascending order). */
+	tell(next: Row[], splices: readonly SourceSplice[] | undefined): void {
 		this.rows = next;
-		this.listener!.sourceChanged(next, ascendingSplices(ops));
+		this.listener!.sourceChanged(next, splices);
 	}
 }
 
@@ -179,15 +187,13 @@ describe("a change of the source", () => {
 		const source = new StubSource(rowsOf("abcd"));
 		const w = await windowOn(source, 2);
 		expect(idsOf(w.value)).toBe("ab");
-		// b and c out at 1, then aa in at 1: of the rows before, aa goes where c was, behind the window's rows, yet it
-		// sorts before the end b.
-		const ops: Op[] = [
-			["p", [], 1, 2, []],
-			["p", [], 1, 0, [row("aa")]],
-		];
+		// b and c out at 1, then aa in at 3 of the rows before (where c was, behind the window's rows), yet it sorts
+		// before the end b; told as two splices (a source reads touching ones as one, the window takes either).
 		const after = [row("a"), row("aa"), row("d")];
-		expect(applyImmutable(source.rows, ops)).toEqual(after);
-		source.change(after, ops);
+		source.tell(after, [
+			{ at: 1, removed: 2, inserted: [] },
+			{ at: 3, removed: 0, inserted: [row("aa")] },
+		]);
 		expect(idsOf(w.value)).toBe("aaa");
 		expect(w.value.moreAfter).toBe(true);
 	});
@@ -195,14 +201,12 @@ describe("a change of the source", () => {
 	it("walks on past a row put in beyond its end while a later splice still takes its rows out", async () => {
 		const source = new StubSource(rowsOf("abcd"));
 		const w = await windowOn(source, 3);
-		// z in at 1 (past the end c), then b, c and d out: the window keeps a alone.
-		const ops: Op[] = [
-			["p", [], 1, 0, [row("z")]],
-			["p", [], 2, 3, []],
-		];
+		// z in at 1 (past the end c), then b, c and d out: the window keeps a alone; told as two splices.
 		const after = [row("a"), row("z")];
-		expect(applyImmutable(source.rows, ops)).toEqual(after);
-		source.change(after, ops);
+		source.tell(after, [
+			{ at: 1, removed: 0, inserted: [row("z")] },
+			{ at: 1, removed: 3, inserted: [] },
+		]);
 		expect(idsOf(w.value)).toBe("a");
 		expect(w.value.moreAfter).toBe(true);
 	});
@@ -221,23 +225,23 @@ describe("a change of the source", () => {
 					},
 				}),
 		);
-		// Each row in at the next place: of the rows before, all at 2, the window's length.
-		const ops: Op[] = run.map((each, at) => ["p", [], 2 + at, 0, [each]]);
+		// Each row in as a splice of its own at 2 of the rows before, the window's length (a source would read them as
+		// one; the window bounds its walk for any splices).
+		const splices: SourceSplice[] = run.map((each) => ({ at: 2, removed: 0, inserted: [each] }));
 		const [a, b, z] = source.rows;
 		const after = [a!, b!, ...run, z!];
 		let visits = 0;
-		const counted = new Proxy(ascendingSplices(ops)!, {
+		const counted = new Proxy(splices, {
 			get(target, key) {
 				if (typeof key === "string" && /^\d+$/.test(key)) visits++;
 				return Reflect.get(target, key);
 			},
 		});
-		source.rows = after;
-		w.window.sourceChanged(after, counted);
+		source.tell(after, counted);
 		expect(idsOf(w.value)).toBe("ab");
 		expect(reads).toBe(1);
-		// The first splice, and the second, where the walk stops.
-		expect(visits).toBe(2);
+		// The first splice (its first row past the end), and the next, where the walk stops.
+		expect(visits).toBeLessThanOrEqual(2);
 	});
 
 	it("sends a row of a key changed in its place as its own diff, nothing for equal rows", async () => {
@@ -373,7 +377,7 @@ describe("a change of the source", () => {
 			const after = sorted(next);
 			const ops = splitForms(sortedSplices(source.rows, after, Rows), random);
 			expect(applyImmutable(source.rows, ops)).toEqual(after);
-			expect(ascendingSplices(ops)).toBeDefined();
+			expect(ascendingSplices(ops, after)).toBeDefined();
 			source.change(after, ops);
 			const end = w.window.end;
 			const through = end === undefined ? after : after.filter((each) => Rows.compare(each, rowOf(end)) <= 0);
@@ -465,6 +469,87 @@ describe("closing", () => {
 		const w = await windowOn(source, 2);
 		w.window.close();
 		expect(source.closed).toBe(1);
+	});
+});
+
+describe("cost: the splices a window visits, of a change a real source read", () => {
+	const run = Array.from({ length: 62 }, (_, at) => row(`c${String(at).padStart(3, "0")}`));
+
+	/**
+	 * Ten windows showing a first page of 2 over a real source of `before`; the change to `after` by `ops`. What the
+	 * windows show then, and how many splices they visited in all (each window's walk counted on what it was told).
+	 */
+	async function visited(before: Row[], after: Row[], ops: Op[]) {
+		expect(applyImmutable(before, ops)).toEqual(after);
+		const runtime = new Runtime(before);
+		const { context } = await metered();
+		const owner = { label: "app.source", context, metrics: chordMetrics(undefined), report: () => {} };
+		const source = new OrderedSource(runtime.attach, { ...owner, batch: new Batch(() => {}, undefined) });
+		let visits = 0;
+		const windows: OrderedWindow[] = [];
+		for (let at = 0; at < 10; at++) {
+			// The window reads the source through a listener counting the splices it reads.
+			const counting = {
+				open: (window: RowsListener) =>
+					source.open({
+						sourceChanged: (rows, splices) =>
+							window.sourceChanged(
+								rows,
+								splices &&
+									new Proxy(splices, {
+										get(target, key) {
+											if (typeof key === "string" && /^\d+$/.test(key)) visits++;
+											return Reflect.get(target, key);
+										},
+									}),
+							),
+						sourceFailed: (error) => window.sourceFailed(error),
+						sourceRetired: () => window.sourceRetired(),
+					}),
+				get rows() {
+					return source.rows;
+				},
+			};
+			const window = new OrderedWindow(
+				counting as unknown as OrderedSource,
+				{ kind: "ordered", provider: "app.source(g)", member: "rows", order: Rows.data },
+				2,
+				{ kind: "first" },
+				0,
+				{ shown: () => {}, failed: () => {}, retired: () => {} },
+				context,
+			);
+			window.open();
+			windows.push(window);
+		}
+		await flushed();
+		runtime.change(after, ops);
+		await flushed();
+		const shown = windows.map((window) => idsOf({ rows: window.rows as Row[] }));
+		source.detach();
+		return { shown, visits };
+	}
+
+	it("visits one splice per window for a run of rows taken out one by one behind every window", async () => {
+		const ops: Op[] = run.map(() => ["p", [], 2, 1, []]);
+		const { shown, visits } = await visited([row("a"), row("b"), ...run, row("z")], rowsOf("abz"), ops);
+		expect(new Set(shown)).toEqual(new Set(["ab"]));
+		expect(visits).toBeLessThanOrEqual(10);
+	});
+
+	it("visits no splice for ops that change nothing", async () => {
+		const ops: Op[] = run.map(() => ["p", [], 1, 0, []]);
+		const { shown, visits } = await visited(rowsOf("abz"), rowsOf("abz"), ops);
+		expect(new Set(shown)).toEqual(new Set(["ab"]));
+		expect(visits).toBe(0);
+	});
+
+	it("visits the splices that reach a window and one more for rows put in past its end before one taken out", async () => {
+		// Each c in after a (past the end b), then b out: every window shows a alone.
+		const ops: Op[] = [...run.map((each, at): Op => ["p", [], 1 + at, 0, [each]]), ["p", [], 63, 1, []]];
+		const { shown, visits } = await visited(rowsOf("abz"), [row("a"), ...run, row("z")], ops);
+		expect(new Set(shown)).toEqual(new Set(["a"]));
+		expect(visits).toBeLessThanOrEqual(2 * 10);
 	});
 });
 

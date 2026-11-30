@@ -1,11 +1,13 @@
 // Ordered sources (`self.ordered`, `ordered-source.ts`; ERNDL-1317, D232 4): attached while a window reads them and a
 // microtask after the last one went no more; calls applied inside a running batch or in one of their own; a failure
 // told to the windows (reported once per episode) and healed by the next value; an attachment that fails attached
-// again after follow-over's backoff; a runtime's end; the attempt's end.
+// again after follow-over's backoff; a runtime's end; the attempt's end; a change's ops read once as splices; neither a
+// pending settlement nor a kept observer holds a source let go of.
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import type { FollowAttach, FollowObserver } from "../../src/host/index.ts";
+import { applyImmutable, type Op } from "../../src/delta/index.ts";
+import type { FollowAttach, FollowAttachment, FollowObserver } from "../../src/host/index.ts";
 import {
 	ascendingSplices,
 	type OrderedOwner,
@@ -17,7 +19,7 @@ import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { expectCollected, fakeTimers, flushed, metered } from "../support.ts";
-import { idsOf, Runtime, rowsOf } from "./fixtures/ordered.ts";
+import { idsOf, Runtime, row, rowsOf } from "./fixtures/ordered.ts";
 
 /** What a window was told, in order. */
 type Told =
@@ -69,6 +71,56 @@ async function sourceOver(runtime: Runtime) {
 function quietOwner(batch: Batch): OrderedOwner {
 	return { label: "app.early", context, metrics: chordMetrics(undefined), batch, report: () => {} };
 }
+
+describe("a change's ops read as splices (ascendingSplices)", () => {
+	const run = Array.from({ length: 62 }, (_, at) => row(`c${String(at).padStart(3, "0")}`));
+
+	it("reads splices that touch as one: a run of single-row removals is one splice", () => {
+		const before = [row("a"), row("b"), ...run, row("z")];
+		const ops: Op[] = run.map(() => ["p", [], 2, 1, []]);
+		expect(applyImmutable(before, ops)).toEqual(rowsOf("abz"));
+		expect(ascendingSplices(ops, rowsOf("abz"))).toEqual([{ at: 2, removed: 62, inserted: [] }]);
+	});
+
+	it("drops splices that change nothing", () => {
+		const ops: Op[] = run.map(() => ["p", [], 1, 0, []]);
+		expect(ascendingSplices(ops, rowsOf("abz"))).toEqual([]);
+	});
+
+	it("takes the rows of a run several ops put in as one slice of the new rows, an op's own array when one did", () => {
+		// Each c in after a, then b out: one splice of the rows before, at 1.
+		const after = [row("a"), ...run, row("z")];
+		const ops: Op[] = [...run.map((each, at): Op => ["p", [], 1 + at, 0, [each]]), ["p", [], 63, 1, []]];
+		expect(applyImmutable(rowsOf("abz"), ops)).toEqual(after);
+		const [splice, ...others] = ascendingSplices(ops, after)!;
+		expect(others).toEqual([]);
+		expect(splice).toEqual({ at: 1, removed: 1, inserted: run });
+		const inserted = [row("aa")];
+		const [one] = ascendingSplices([["p", [], 1, 1, inserted]], [row("a"), row("aa"), row("z")])!;
+		expect(one!.inserted).toBe(inserted);
+	});
+
+	it("keeps splices with an unchanged row between them apart, and reads anything else as no splices", () => {
+		const ops: Op[] = [
+			["p", [], 1, 1, []],
+			["p", [], 2, 0, [row("y")]],
+		];
+		expect(ascendingSplices(ops, rowsOf("acyz"))).toEqual([
+			{ at: 1, removed: 1, inserted: [] },
+			{ at: 3, removed: 0, inserted: [row("y")] },
+		]);
+		expect(
+			ascendingSplices(
+				[
+					["p", [], 2, 0, []],
+					["p", [], 1, 0, [row("b")]],
+				],
+				rowsOf("abz"),
+			),
+		).toBeUndefined();
+		expect(ascendingSplices([["s", [0, "name"], "A"]], rowsOf("abz"))).toBeUndefined();
+	});
+});
 
 describe("demand", () => {
 	it("attaches for its first window, shares it with the next, and its rows reach each window whole", async () => {
@@ -166,7 +218,7 @@ describe("calls", () => {
 		const ops = runtime.set(rowsOf("abcd"));
 		expect(one.told).toHaveLength(1);
 		await flushed();
-		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", splices: ascendingSplices(ops) });
+		expect(one.told.at(-1)).toEqual({ kind: "rows", ids: "abcd", splices: ascendingSplices(ops, runtime.rows) });
 		batch.commit(() => runtime.set(rowsOf("abcde")), context);
 		expect(one.told.at(-1)).toMatchObject({ kind: "rows", ids: "abcde" });
 		expect(one.outside).toBe(0);
@@ -432,5 +484,106 @@ describe("its attempt's end", () => {
 		// A window opening on it now attaches nothing.
 		await flushed();
 		expect(runtime.attaches).toBe(1);
+	});
+});
+
+describe("memory", () => {
+	it("lets go of the source while an attachment it let go of is still pending: the late one is detached once", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+		let source: OrderedSource | undefined = new OrderedSource(() => gate.promise, quietOwner(batch));
+		const one = listener(batch);
+		source.open(one);
+		await flushed();
+		source.detach();
+		const ref = new WeakRef(source);
+		source = undefined;
+		// Its settlement holds the attachment's token, never the source.
+		await expectCollected(ref);
+		let detaches = 0;
+		gate.resolve({ value: [], detach: () => void detaches++ });
+		await flushed();
+		expect(detaches).toBe(1);
+	});
+
+	it("lets go of the source while its runtime keeps an observer of an attachment it let go of", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let kept: FollowObserver<JsonValue[]> | undefined;
+		const attach: FollowAttach<JsonValue[]> = async (observer) => {
+			kept = observer;
+			return { value: rowsOf("ab"), detach: () => {} };
+		};
+		let source: OrderedSource | undefined = new OrderedSource(attach, quietOwner(batch));
+		source.open(listener(batch));
+		await flushed();
+		source.detach();
+		const ref = new WeakRef(source);
+		source = undefined;
+		await expectCollected(ref);
+		// A call on it now reaches nothing.
+		kept!.advance({ kind: "value", value: rowsOf("x"), ops: [], retired: false }, context);
+	});
+
+	it("detaches only its own late attachments, settled in reverse order, and reports none of their calls", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const attempts: {
+			observer: FollowObserver<JsonValue[]>;
+			pending: PromiseWithResolvers<FollowAttachment<JsonValue[]>>;
+		}[] = [];
+		const reports: unknown[] = [];
+		const closed: number[] = [];
+		const source = new OrderedSource(
+			(observer) => {
+				const pending = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+				attempts.push({ observer, pending });
+				return pending.promise;
+			},
+			{ ...quietOwner(batch), report: (error) => void reports.push(error) },
+		);
+		const one = listener(batch);
+		// Six attachments let go of while pending, then a seventh that resolves.
+		for (let at = 0; at < 6; at++) {
+			source.open(one);
+			await flushed();
+			source.close(one);
+			await flushed();
+		}
+		source.open(one);
+		await flushed();
+		const live = rowsOf("xy");
+		attempts[6]!.pending.resolve({ value: live, detach: () => void closed.push(6) });
+		await flushed();
+		for (let at = 5; at >= 0; at--) {
+			const { observer, pending } = attempts[at]!;
+			observer.advance({ kind: "value", value: rowsOf("z"), ops: [], retired: false }, context);
+			observer.end({ kind: "failed", error: "old" });
+			if (at % 2 === 1) pending.reject("old reject");
+			else pending.resolve({ value: [], detach: () => void closed.push(at) });
+		}
+		await flushed();
+		expect([attempts.length, closed, reports, source.rows]).toEqual([7, [4, 2, 0], [], live]);
+		source.detach();
+		expect(closed).toEqual([4, 2, 0, 6]);
+	});
+
+	it("lets go of a pending attachment's early rows at its attempt's end; the late attachment is still detached", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+		let early: WeakRef<object> | undefined;
+		const source = new OrderedSource((observer) => {
+			const rows = rowsOf("abc");
+			early = new WeakRef(rows);
+			observer.advance({ kind: "value", value: rows, ops: [], retired: false }, context);
+			return gate.promise;
+		}, quietOwner(batch));
+		source.open(listener(batch));
+		await flushed();
+		source.detach();
+		expect(source.open(listener(batch)).kind).toBe("retired");
+		await expectCollected(early!);
+		let detaches = 0;
+		gate.resolve({ value: [], detach: () => void detaches++ });
+		await flushed();
+		expect(detaches).toBe(1);
 	});
 });

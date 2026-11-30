@@ -238,7 +238,9 @@ export class OrderedWindow implements RowsListener {
 	 * in at its length: every row between went out). The new rows are sorted, so the walk stops at the first row past
 	 * the end that stays: an unchanged row behind the window's rows and every splice taken out before it, or a row put
 	 * in past the end once no splice can take a window row out any more. Each splice reaching it costs a comparison per
-	 * row it puts in, and one for the first past the end.
+	 * row it puts in, and one for the first past the end. Correct for any splices in ascending order; bounded by the
+	 * splices that reach it and one more because the source reads touching splices as one (`ascendingSplices`): an
+	 * unchanged row stands between two splices, so the walk stops at the first behind the window's rows.
 	 */
 	#clipped(before: readonly JsonValue[], splices: readonly SourceSplice[]): WindowSplice[] {
 		const length = before.length;
