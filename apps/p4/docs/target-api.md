@@ -439,8 +439,9 @@ export default defineFacet((_host, self) => {
   `session.makes` changes, and also with none (the part checks for itself). A `HeldThing` is
   `{ thing, workspace, depth, familyMember, familyMemberPart, ref, granted }`; `familyMember` names the thing's family
   member, and `familyMemberPart` is that family member's worker part (`undefined` for a `defineThing` kind and while the
-  member's plugin isn't installed on the worker or is there another declaration than the server's, or the server
-  counts the thing as not installed: its config one the installed member can't read, section 7), resolved by the holding from the worker's registry (decision 171).
+  member's plugin isn't installed on the worker, or the worker's is another declaration than the server's, or the
+  server counts the thing as not installed: its config one the installed member can't read, section 7), resolved by
+  the holding from the worker's registry (decision 171).
 - **The agent thing is held like any kind:** the agent has `steer` on its own agent thing by default (section 9), so
   `session.things(AgentKind)` has it.
 - **No tick, not held:** ✕ on every tick in the Agents row removes a thing from the list.
