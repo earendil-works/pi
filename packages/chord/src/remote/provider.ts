@@ -26,6 +26,7 @@ import {
 	errorFromWire,
 	jsonPart,
 	type Message,
+	NO_FOLLOW_SET,
 	type OriginMessage,
 	oversized,
 	type ProviderMessage,
@@ -149,6 +150,9 @@ export class ProviderSide implements EventSender {
 				break;
 			case "retry":
 				this.#entries.get(message.hold)?.retry(message);
+				break;
+			case "follow":
+				this.#entries.get(message.hold)?.follow(message.members, message.n);
 				break;
 			case "ack":
 				if (message.events === undefined) this.#ack();
@@ -526,7 +530,7 @@ export class ProviderSide implements EventSender {
 			...(limit === Infinity ? {} : { limit }),
 		};
 		const limits = limit === link.limits.decoded ? link.limits : { part: link.limits.part, decoded: limit };
-		const hold = new Hold(id, this, this.#caller(message), limits);
+		const hold = new Hold(id, this, this.#caller(message), limits, message.follows ?? NO_FOLLOW_SET);
 		this.#entries.set(id, hold);
 		hold.start(request);
 	}
@@ -819,15 +823,21 @@ export class ProviderSide implements EventSender {
 	}
 
 	/**
-	 * The waiting state as one `state` message, taking a slot: a freed one, or one past the window before an answer.
-	 * Waiting bindings take the next slot.
+	 * The waiting state as one `state` message, taking a slot: a freed one, or one past the window before an answer;
+	 * none when nothing is left of it. Waiting bindings take the next slot.
 	 */
 	#sendWaiting(context: Context): void {
 		const holds = [...this.#waiting];
 		this.#waiting.clear();
 		this.#waited();
 		this.#bindingTurn = this.#binding.size > 0;
-		this.#sendOwn({ kind: "state", holds: holds.map((hold) => hold.pendingEntry(context)) });
+		const entries: StateEntry[] = [];
+		for (const hold of holds) {
+			const entry = hold.pendingEntry(context);
+			// Nothing left for it (ERNDL-1242: an unfollow dropped the only ops it waited with): no entry, no slot.
+			if (entry.members.length > 0 || entry.failed.length > 0 || entry.retired.length > 0) entries.push(entry);
+		}
+		if (entries.length > 0) this.#sendOwn({ kind: "state", holds: entries });
 	}
 
 	/**

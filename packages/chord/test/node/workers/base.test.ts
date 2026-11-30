@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { buildWorkerBase, nodeBaseInputs, type WorkerBase } from "../../../src/node/workers/base.ts";
+import { buildWorkerBase, type WorkerBase } from "../../../src/node/workers/base.ts";
 
 const made: string[] = [];
 const bases: WorkerBase[] = [];
@@ -235,56 +235,6 @@ describe("module locations and stack traces", () => {
 		expect(lazy).toContain(`${join(dir, "fail.ts")}:4:`);
 		expect(lazy).toContain(`${join(dir, "lazy.ts")}:4:`);
 		expect(lazy).toContain(`${join(dir, "lazy-entry.ts")}:2:`);
-	});
-});
-
-describe("a Node entry's inputs (nodeBaseInputs)", () => {
-	it("records the entry and what it imports with the given conditions, installed packages left out, nothing written", async () => {
-		const dir = await project({
-			"entry.ts":
-				'import { from } from "conditional";\nimport { where } from "installed";\nimport "./sub/more.ts";\nconsole.log(from, where);\n',
-			"sub/more.ts": "export {};\n",
-			"workspace/conditional/package.json": JSON.stringify({
-				name: "conditional",
-				type: "module",
-				exports: { ".": { source: "./source.js", default: "./index.js" } },
-			}),
-			"workspace/conditional/source.js": 'export const from = "source";\n',
-			"workspace/conditional/index.js": 'export const from = "default";\n',
-			"node_modules/installed/package.json": '{ "name": "installed", "type": "module", "exports": "./index.js" }',
-			"node_modules/installed/index.js": 'export const where = "installed";\n',
-		});
-		await symlink(join(dir, "workspace", "conditional"), join(dir, "node_modules", "conditional"), "dir");
-		const before = readdirSync(dir).sort();
-		const inputs = await nodeBaseInputs(join(dir, "entry.ts"), ["source"]);
-		expect([...inputs.keys()].sort()).toEqual(
-			[
-				join(dir, "entry.ts"),
-				join(dir, "sub", "more.ts"),
-				join(dir, "workspace", "conditional", "source.js"),
-			].sort(),
-		);
-		expect(inputs.get(join(dir, "entry.ts"))).toBe(contentHash(await readFile(join(dir, "entry.ts"))));
-		expect(readdirSync(dir).sort()).toEqual(before);
-	});
-	it("scans the static graph best effort: an import that does not resolve is left out; no tsconfig paths, as Node", async () => {
-		const dir = await project({
-			"entry.ts": [
-				'import { where } from "pkg";',
-				'if (process.env.NEVER === "yes") await import("./missing.mjs");',
-				'if (process.env.NEVER === "yes") await import("virtual:loader-module");',
-				'if (process.env.NEVER === "yes") await import("./lazy.ts");',
-				"console.log(where);",
-			].join("\n"),
-			"lazy.ts": "export {};\n",
-			"alias.ts": 'export const where = "alias";\n',
-			"tsconfig.json": JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { pkg: ["./alias.ts"] } } }),
-			"node_modules/pkg/package.json": '{ "name": "pkg", "type": "module", "exports": "./index.js" }',
-			"node_modules/pkg/index.js": 'export const where = "installed";\n',
-		});
-		const inputs = await nodeBaseInputs(join(dir, "entry.ts"), []);
-		// The lazy literal import is seen (conservative); the installed package Node runs is never compared.
-		expect([...inputs.keys()].sort()).toEqual([join(dir, "entry.ts"), join(dir, "lazy.ts")]);
 	});
 });
 

@@ -1,7 +1,7 @@
 // Tests of `self.follow` (slice 6b §3, D9, R4): a source over another runtime's synchronous observer, attached during
-// activation, its calls marked in the running batch or grouped into one batch outside it, its ends; and of
-// `self.follow(over, attach)` (ERNDL-1191), attached again to each runtime a registry gives, with the races p3's
-// plugin-side follower met in review (Opus, Astra, Fable).
+// activation, its calls marked in the running batch or grouped into one batch outside it, its ends, what it keeps of
+// an attachment (only `detach`, called on its own); and of `self.follow(over, attach)` (ERNDL-1191), attached again to
+// each runtime a registry gives, with the races p3's plugin-side follower met in review (Opus, Astra, Fable).
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,7 @@ import {
 	defineFacet,
 	type FacetHost,
 	type FollowAttach,
+	type FollowAttachment,
 	type FollowObserver,
 	type HostError,
 } from "../../src/host/index.ts";
@@ -167,6 +168,11 @@ describe("calls", () => {
 });
 
 describe("types", () => {
+	// ERNDL-1289 (D27): Chord keeps only `detach` and calls it on its own, so a runtime's detach needs no receiver.
+	it("types an attachment's detach as called on its own", () => {
+		expectTypeOf<FollowAttachment<Count>["detach"]>().toEqualTypeOf<(this: void) => void>();
+	});
+
 	it("infers the value type from the attachment, without a type argument", async () => {
 		const runtime = new Runtime();
 		// A runtime's own observe, as Durable's `observeConversation` is: typed by its value, not by Chord's observer.
@@ -1405,6 +1411,84 @@ describe("GC", () => {
 		await host.close(context);
 		expect(a.observers.size).toBe(0);
 		await expectCollected(...followed.splice(0));
+	});
+
+	// ERNDL-1289 (D27): the source kept a closure over the whole attachment, and with it the first value.
+	it("a live source keeps no first value once a call replaced it", async () => {
+		const a = new Runtime();
+		const first = new WeakRef(a.value);
+		const { host } = await loaded((h) =>
+			h.serve(View, (_, self) => ({ a: self.follow(a.attach), sum: constant(0) })),
+		);
+		const view = await host.get(View, {}, context);
+		a.set(1);
+		await delivered();
+		expect(view.a.value).toEqual({ n: 1 });
+		await expectCollected(first);
+		await host.close(context);
+	});
+
+	// ERNDL-1289 (D27): a follow over a changing source kept its current attachment whole, and with it its first value.
+	it("a source over a changing source keeps no first value of its attachments once a call replaced it", async () => {
+		const a = new Runtime();
+		const firstOfA = new WeakRef(a.value);
+		const { host, give, hold } = await overRuntimes(a);
+		const ref = hold();
+		await waitLive(ref);
+		a.set(1);
+		await delivered();
+		await expectCollected(firstOfA);
+		const b = new Runtime(10);
+		const firstOfB = new WeakRef(b.value);
+		give(b);
+		await delivered();
+		b.set(11);
+		await delivered();
+		expect(ref.a.value).toEqual({ n: 11 });
+		await expectCollected(firstOfB);
+		await host.close(context);
+	});
+});
+
+describe("a runtime's detach", () => {
+	/** A runtime whose detach records the receiver it is called with. */
+	class Receiving extends Runtime {
+		readonly receivers: unknown[] = [];
+
+		override readonly attach: FollowAttach<Count> = async () => {
+			const receivers = this.receivers;
+			return {
+				value: this.value,
+				detach: function (this: unknown) {
+					receivers.push(this);
+				},
+			};
+		};
+	}
+
+	// ERNDL-1289 (D27): at the attempt's end a plain follow called it as a method of its state.
+	it("is called on its own at a plain follow's end", async () => {
+		const a = new Receiving();
+		const { host } = await loaded((h) =>
+			h.serve(View, (_, self) => ({ a: self.follow(a.attach), sum: constant(0) })),
+		);
+		await host.get(View, {}, context);
+		await host.close(context);
+		expect(a.receivers).toEqual([undefined]);
+	});
+
+	it("is called on its own over a changing source, for an attachment let go of and at the end", async () => {
+		const a = new Receiving();
+		const b = new Receiving(10);
+		const { host, give, hold } = await overRuntimes(a);
+		const ref = hold();
+		await waitLive(ref);
+		give(b);
+		await delivered();
+		expect(a.receivers).toEqual([undefined]);
+		await ref.release();
+		await host.close(context);
+		expect(b.receivers).toEqual([undefined]);
 	});
 });
 

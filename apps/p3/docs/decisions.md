@@ -506,3 +506,13 @@ older entries that say `docs/<file>` or `apps/p3/docs/<file>` now are `apps/p3/d
   agent with a shell on a machine can do whatever that machine's user can, the Pi's data and the command socket
   included: that is how it writes plugins. Confining an agent means no shell, or a location without the owner's files
   (a sandbox). Documented in `base.md`, "What admission confines".
+- **A kind keeps its own store object; no generated store (Mario, 2026-11-27: "this doesn't look like it is saving
+  us anything"):** the target API (the API rework, decisions 144-155 of the main session) does not generate a kind's
+  store from `thingServer` (tables, named queries and writes declared there), and adds no things-layer storage for a
+  kind's values (`persisted(schema)`) or rows (`persistedList(Row)`). Why: of the 15 kinds on main, 6 store nothing of
+  their own, 4 store a few small values, 2 a value plus a secret or a catalog, 3 a collection; a generated store would
+  save notes about 50 of its 315 lines (the `local` contract, `serveStore`, `clear`, the gone table, `present()`),
+  while the rest is the kind's own logic (unique `at`, the order cursor, authors' names, the queries). The repeated
+  part, the gone mark against a write landing after the thing's `delete` hook (notes, checklist, canvas), goes with a
+  things-level fence instead: the hook runs only after every call admitted on the thing settled. Until that fence
+  exists, the gone tables stay.

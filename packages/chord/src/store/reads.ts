@@ -10,7 +10,7 @@ import type { Query } from "./query.ts";
 import type { Read, ReadRun } from "./read.ts";
 import { ReadIndex } from "./read-index.ts";
 import type { Bindings, Bound } from "./read-plan.ts";
-import { type Change, type KeyedChange, skips } from "./skip.ts";
+import type { Change, KeyedChange } from "./skip.ts";
 import type { StagedWrite, Step } from "./step.ts";
 import type { StoreWrite } from "./writes.ts";
 
@@ -264,18 +264,20 @@ export class ReadRefresh {
 
 	async #refresh(step: Step): Promise<readonly StoreWrite[]> {
 		// A grouped commit that rolled back applies again alone (store.ts): only the last application's runs count.
-		this.#runs.length = 0;
+		this.#release();
 		if (this.#tables.every((table) => this.#reads.on(table) === undefined)) return NO_WRITES;
 		const chosen = await this.#reads.candidates(this.#tables, this.#changes(), step);
 		const metrics = chordMetrics(this.#context.telemetry.metrics);
 		for (const [read, changes] of chosen) {
 			// Held: a table it reads is being created or migrated; it runs once when the table is ready.
 			if (read.plan.uses.some((use) => this.#reads.isHeld(use.table))) continue;
-			if (await skips(read, changes, step, this.#context)) {
+			// Skip-tested, or a window's follow of the written rows (`window.ts`); a window that changed nothing counts too.
+			const refreshed = await read.refresh(changes, step, this.#context);
+			if (refreshed.kind === "unchanged") {
 				metrics.counter("chord.query.skips").add(1);
 				continue;
 			}
-			const run = await read.run(step, this.#context);
+			const run = refreshed.kind === "run" ? await read.run(step, this.#context) : refreshed;
 			read.ran(step.executor, run);
 			this.#runs.push({ read, run });
 		}
@@ -289,5 +291,14 @@ export class ReadRefresh {
 
 	committed(): void {}
 
-	discarded(): void {}
+	/** The transaction rolled back or was refused: its runs go, and with them the keys the index filed by them. */
+	discarded(): void {
+		this.#release();
+	}
+
+	/** Lets go of the runs of the last application (rolled back), each unless a later step's replaced it. */
+	#release(): void {
+		for (const { read, run } of this.#runs) read.discard(run);
+		this.#runs.length = 0;
+	}
 }

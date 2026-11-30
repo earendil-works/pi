@@ -20,7 +20,6 @@ import {
 	defineState,
 	type FacetSelf,
 	forbidden,
-	type GrantableName,
 	type HostError,
 	hostKind,
 	int,
@@ -33,6 +32,7 @@ import {
 	type Schema,
 	type StateDefinition,
 	str,
+	type TickName,
 	type Watchable,
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
@@ -83,22 +83,22 @@ export { forbidden, invalid } from "@earendil-works/chord";
  * `grants` names for the principal and params, for the object's whole life.
  */
 export function grantBy<C extends Contract>(
-	grants: (principal: P2Principal, params: ParamsOf<C>) => readonly GrantableName<C>[],
+	grants: (principal: P2Principal, params: ParamsOf<C>) => readonly TickName<C>[],
 ): Admit<C, P2Principal> {
-	// p2's contracts declare no admission data: `AllowedOf<C>` is `{ granted?: GrantableName<C>[] }`, which TypeScript
+	// p2's contracts declare no admission data: `AllowedOf<C>` is `{ granted?: TickName<C>[] }`, which TypeScript
 	// cannot resolve for a generic `C`.
 	return (params, principal) => constant(allow({ granted: [...grants(principal, params)] as string[] })) as never;
 }
 
 /**
- * A grantable member's implementation for a principal whose admission never grants it: never called (Chord builds a
- * grantable state or event member, and exposes a grantable method, only when granted).
+ * The implementation of a member a tick gives, for a principal whose admission never grants it: never called (Chord
+ * builds such a state or event member, and exposes such a method, only when granted).
  */
 export const notGranted = (): never => {
 	throw forbidden("not granted");
 };
 
-/** `notGranted` for each of `members`: what a factory returns for the grantable members its principal never gets. */
+/** `notGranted` for each of `members`: what a factory returns for the given members its principal never gets. */
 export function ungranted<const M extends string>(members: readonly M[]): { readonly [K in M]: () => never } {
 	// `Object.fromEntries` types its result as a string record: it holds exactly `members`.
 	return Object.fromEntries(members.map((member) => [member, notGranted])) as { readonly [K in M]: () => never };

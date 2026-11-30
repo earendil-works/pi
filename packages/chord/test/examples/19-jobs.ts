@@ -6,18 +6,7 @@
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/19-jobs.ts
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
-import {
-	arr,
-	grantable,
-	hostKind,
-	int,
-	local,
-	method,
-	obj,
-	remote,
-	type Static,
-	str,
-} from "../../src/contracts/index.ts";
+import { arr, hostKind, int, local, method, obj, remote, type Static, str } from "../../src/contracts/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, sleep } from "../../src/host/index.ts";
 import { defineJob } from "../../src/jobs/index.ts";
@@ -70,16 +59,17 @@ const ChatStore = local("example.chat-store", {
 // The server's host kind: a remote contract's `hostAddress` names the host serving its objects.
 const Server = hostKind("server");
 
-/** Per-principal views: everyone sees which shells run; the owner is granted their output and running them. */
+/** Per-principal views: everyone sees which shells run; the owner is granted `operate`: their output, running them. */
 const Chat = remote("example.chat", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { entries: arr(str()), shells: arr(GuestShell), outputs: grantable(arr(Shell)) },
+	state: { entries: arr(str()), shells: arr(GuestShell), outputs: arr(Shell) },
 	methods: {
-		runShell: grantable(method(obj({ command: str(), lines: int(), requestId: str() }), str())),
-		abortShell: grantable(method(obj({ id: str() }))),
+		runShell: method(obj({ command: str(), lines: int(), requestId: str() }), str()),
+		abortShell: method(obj({ id: str() })),
 	},
+	ticks: { operate: { gives: ["outputs", "runShell", "abortShell"] } },
 });
 
 /** A fake process: one line every 30 ms; `sleep` rejects when the run is aborted. */
@@ -173,9 +163,7 @@ const facet = defineFacet<P>((host) => {
 		},
 		{
 			admit: (_params, principal) =>
-				constant(
-					principal.kind === "owner" ? allow({ granted: ["outputs", "runShell", "abortShell"] }) : allow({}),
-				),
+				constant(principal.kind === "owner" ? allow({ granted: ["operate"] }) : allow({})),
 		},
 	);
 });

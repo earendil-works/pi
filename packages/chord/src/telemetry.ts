@@ -257,7 +257,14 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				kind: { type: "string", required: true, description: "The host kind." },
 				address: { type: "string", required: true, description: "The address key.", cardinality: "high" },
 			},
-			endAttributes: { outcome: outcome(["linked", "failed"]) },
+			endAttributes: {
+				outcome: outcome(["linked", "failed", "refused"]),
+				error: {
+					type: "string",
+					description:
+						"A rejection its route refused (it ran under a suspension, still in force or lifted since): its message, at most 500 characters.",
+				},
+			},
 			status: { default: "ok", errorWhen: ERRORS },
 		},
 		"chord.revoke": {
@@ -424,6 +431,25 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				},
 			},
 		},
+		"chord.ordered.attaches": {
+			kind: "counter",
+			description:
+				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), or again after a failure (`retry`).",
+			attributes: {
+				reason: {
+					type: "string",
+					required: true,
+					values: ["demand", "retry"],
+					description: "Why it attached.",
+				},
+			},
+		},
+		"chord.ordered.rows_copied": {
+			kind: "counter",
+			description:
+				"Rows lists over ordered sources copied into new row arrays (D70's one flat copy per changed list): what a change of a window, a `more` or a first value made.",
+			attributes: {},
+		},
 		"chord.events.emitted": {
 			kind: "counter",
 			description: "Event values this host's sources emitted.",
@@ -553,10 +579,15 @@ export function hostAttribute(address: Address | undefined): string {
 /** The longest message a span's error or event carries (decision "Errors in telemetry"). */
 export const MAX_MESSAGE = 500;
 
-/** Marks `span` failed with `category` and `error`'s message (at most `MAX_MESSAGE` characters). */
+/** Marks `span` failed with `category` and `error`'s message (`spanMessage`). */
 export function spanFailed(span: TelemetrySpan, category: string, error: unknown): void {
+	span.setStatus({ status: "error", error: { name: category, message: spanMessage(error) } });
+}
+
+/** `error`'s message as a span keeps it: at most `MAX_MESSAGE` characters. */
+export function spanMessage(error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error);
-	span.setStatus({ status: "error", error: { name: category, message: message.slice(0, MAX_MESSAGE) } });
+	return message.slice(0, MAX_MESSAGE);
 }
 
 /**

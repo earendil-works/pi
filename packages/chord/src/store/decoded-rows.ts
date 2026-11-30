@@ -5,12 +5,12 @@
 import type { Context } from "../context/index.ts";
 import type { JsonValue } from "../json.ts";
 import type { SqliteValue } from "../sqlite/index.ts";
-import { identity } from "./read.ts";
-import type { StoredRead } from "./read-plan.ts";
+import { identity, type StoredRead } from "./read-plan.ts";
 import type { LiveTarget } from "./shared-read.ts";
+import type { WindowSplice } from "./window-rows.ts";
 
-/** No rows decoded yet: the shared empty map. */
-const NO_ROWS: ReadonlyMap<unknown, Entry> = new Map();
+/** No rows decoded yet: the shared empty map, never changed. */
+const NO_ROWS: Map<unknown, Entry> = new Map();
 
 /**
  * The decoded rows of a live source's last value, by key: a row whose stored columns are all the same in the next
@@ -21,11 +21,11 @@ const NO_ROWS: ReadonlyMap<unknown, Entry> = new Map();
 export class DecodedRows {
 	/**
 	 * What it keeps of a stored row to compare the next run's with: its values (a live query: nobody else keeps the
-	 * row, a dictionary-mode object of node:sqlite's), or the row itself (a list: its pages keep their rows).
+	 * row, a dictionary-mode object of node:sqlite's), or the row itself (a list: its window keeps its rows).
 	 */
 	readonly #keeps: "values" | "rows";
 	/** By key (`identity`); the one entry itself after a run of one row (a map of one costs 184 B), its key `#oneId`. */
-	#byKey: ReadonlyMap<unknown, Entry> | Entry = NO_ROWS;
+	#byKey: Map<unknown, Entry> | Entry = NO_ROWS;
 	#oneId: unknown;
 	/** The columns of the rows decoded since the last reset: their entries share the list. */
 	#columns: readonly string[] | undefined;
@@ -62,6 +62,28 @@ export class DecodedRows {
 		return rows;
 	}
 
+	/**
+	 * The rows `splices` put in, decoded per splice (a row of a key a splice took out, with the same stored columns, is
+	 * reused), and its rows by key changed to match: only the splices' rows are visited (a list's window changed by a
+	 * commit's splices, D61). A row the code cannot read throws, changing nothing.
+	 */
+	spliced(splices: readonly WindowSplice[], target: LiveTarget, context: Context): JsonValue[][] {
+		const key = target.spec.query.table.key;
+		const ids = splices.map(({ inserted, ids }) => ids ?? inserted.map((stored) => identity(key, stored)));
+		const entries = splices.map(({ inserted }, at) =>
+			inserted.map((stored, index) => this.#reused(ids[at]![index], stored, target, context)),
+		);
+		const byKey = this.#changeable();
+		for (const { removed } of splices) for (const stored of removed) byKey.delete(identity(key, stored));
+		for (let at = 0; at < entries.length; at++) {
+			const keys = ids[at]!;
+			entries[at]!.forEach((entry, index) => {
+				byKey.set(keys[index], entry);
+			});
+		}
+		return entries.map((each) => each.map((entry) => entry.row));
+	}
+
 	/** Forgets the last value's rows: another target decodes its own way, nothing of the previous one is reused. */
 	reset(): void {
 		this.#byKey = NO_ROWS;
@@ -77,7 +99,7 @@ export class DecodedRows {
 		const before = this.#byKey;
 		const entry = before instanceof Map ? before.get(id) : this.#oneId === id ? (before as Entry) : undefined;
 		if (entry instanceof KeptRow) {
-			// The same stored row (a list's page that did not run again hands its rows again): unchanged, a row being
+			// The same stored row (a list's window that did not read it again hands it again): unchanged, a row being
 			// plain data the backend does not change (`sqliteBackend`); no comparison of its columns (1,000 loaded rows
 			// per frame of a list).
 			if (entry.stored === stored) return entry;
@@ -86,6 +108,20 @@ export class DecodedRows {
 		if (entry !== undefined && sameStored(entry, stored)) return entry;
 		if (this.#keeps === "rows") return new KeptRow(stored, target.decode(stored, context));
 		return this.#decoded(stored, target, context);
+	}
+
+	/** Its rows by key as a map of its own it may change (a run of one row keeps its entry alone, `decode`). */
+	#changeable(): Map<unknown, Entry> {
+		const before = this.#byKey;
+		const byKey =
+			before === NO_ROWS
+				? new Map<unknown, Entry>()
+				: before instanceof Map
+					? before
+					: new Map([[this.#oneId, before]]);
+		this.#byKey = byKey;
+		this.#oneId = undefined;
+		return byKey;
 	}
 
 	#decoded(stored: StoredRead, target: LiveTarget, context: Context): Decoded {
@@ -127,7 +163,7 @@ class Decoded {
 
 /**
  * A row as a run decoded it, with the stored row it came from: what decoded rows keep where the stored row is kept by
- * someone else anyway (a list's pages keep theirs), so it costs nothing more than the entry.
+ * someone else anyway (a list's window keeps its rows), so it costs nothing more than the entry.
  */
 class KeptRow {
 	readonly stored: StoredRead;

@@ -4,7 +4,7 @@
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/12-routes.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
-import { arr, grantable, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { isChordError } from "../../src/data/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, type Host } from "../../src/host/index.ts";
@@ -29,7 +29,8 @@ const Notes = remote("example.notes", {
 	params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
 	state: { notes: arr(str()) },
-	methods: { add: grantable(method(obj({ text: str() }), int())), whoami: method(undefined, str()) },
+	methods: { add: method(obj({ text: str() }), int()), whoami: method(undefined, str()) },
+	ticks: { adder: { gives: ["add"] } },
 });
 
 // The lobby lives on the server: its handler gets notes for whoever calls it.
@@ -68,8 +69,11 @@ const workerFacet = defineFacet<P>((host) => {
 			const whoami = async (ctx: { readonly principal: P | undefined }) => JSON.stringify(ctx.principal);
 			return { notes: store.list, add: (args, ctx) => store.add(args, ctx), whoami };
 		},
-		// The owner is granted `add`, anyone else nothing.
-		{ admit: (_params, principal) => constant(principal.kind === "owner" ? allow({ granted: ["add"] }) : allow({})) },
+		// The owner is granted `adder` (it gives `add`), anyone else nothing.
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "owner" ? allow({ granted: ["adder"] }) : allow({})),
+		},
 	);
 });
 

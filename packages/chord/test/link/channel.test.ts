@@ -91,12 +91,12 @@ forEachCodec(() =>
 		});
 
 		for (const trusted of [false, true]) {
-			it(`refuses a peer of protocol 1, before grantable members, at its hello (${trusted ? "trusted" : "untrusted"} link)`, async () => {
+			it(`refuses a peer of protocol 3, before ticks, at its hello (${trusted ? "trusted" : "untrusted"} link)`, async () => {
 				const { peer, errors } = await rawLinked(() => {}, { hello: false, trusted });
-				peer.send({ kind: "hello", protocol: 1, incarnation: RAW_PEER, ...(trusted ? {} : { calls: 256 }) });
+				peer.send({ kind: "hello", protocol: 3, incarnation: RAW_PEER, ...(trusted ? {} : { calls: 256 }) });
 				await transported();
 				expect(peer.closed).toBe(true);
-				expect(problems(errors)).toEqual(["handshake: protocol 1, this host speaks 2"]);
+				expect(problems(errors)).toEqual([`handshake: protocol 3, this host speaks ${PROTOCOL_VERSION}`]);
 			});
 		}
 

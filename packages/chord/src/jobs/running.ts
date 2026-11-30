@@ -4,7 +4,7 @@
 
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
-import type { NonEmptyPath, Op, Path } from "../delta/index.ts";
+import { type Op, opAt } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { type Batch, Source } from "../state/internal.ts";
 import type { BlockedReason } from "./run.ts";
@@ -65,7 +65,7 @@ export class Running extends Source {
 	/** Replaces a run's entry `before` by `after`, whose state document changed by `ops`. */
 	stateChanged(before: JsonValue, after: JsonValue, ops: readonly Op[]): void {
 		const index = this.#replaced(before, after);
-		if (this.#mark()) for (const op of ops) this.#ops.push(under([index, "state"], op));
+		if (this.#mark()) for (const op of ops) this.#ops.push(opAt([index, "state"], op));
 	}
 
 	/** Removes a run's entry. */
@@ -119,26 +119,5 @@ export class Running extends Source {
 			this.changed();
 		}
 		return true;
-	}
-}
-
-/** `op` of a value at `prefix` inside a larger one: a replacement becomes a set there. */
-function under(prefix: readonly [number, string], op: Op): Op {
-	const at = (path: Path): NonEmptyPath => [prefix[0], prefix[1], ...path];
-	switch (op[0]) {
-		case "r":
-			return ["s", prefix, op[1]];
-		case "s":
-			return ["s", at(op[1]), op[2]];
-		case "d":
-			return ["d", at(op[1])];
-		case "a":
-			return ["a", at(op[1]), op[2]];
-		case "t":
-			return ["t", at(op[1]), op[2]];
-		case "p":
-			return ["p", at(op[1]), op[2], op[3], op[4]];
-		case "m":
-			return ["m", at(op[1]), op[2]];
 	}
 }

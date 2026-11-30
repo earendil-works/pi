@@ -1,0 +1,363 @@
+// The window's model (PiWindowModel.swift) with its real WebPage against a stand-in Pi (TestPi.swift): the app signs
+// the web view in itself and opens the Pi's root with that sign-in's cookie, never the link's page; an owner link used
+// up before the app redeemed it is replaced by a fresh one at once; each Pi has a data store of its own, persistent: a
+// cookie one Pi on 127.0.0.1 set is never sent to another Pi on another port, either way; the page stays covered after
+// its document committed and finished loading, until its bridge said `hello` in the app's version and the page said
+// `ready`, and again for each new document (a reload, a page restored from the back-forward cache, which gets the
+// current values again); a `hello` in another version covers a shown page; a document that is being navigated away from
+// cannot show itself, but is shown once that navigation is cancelled if it said `ready` meanwhile, not while another
+// navigation replaced it, and once that one ends without a commit too; a run given up changes nothing in the next run's
+// window; a Pi that went away is asked for again, and the document it showed is trusted no more, also once the app
+// signed in again on the same origin: its `ready` does not show it.
+import AppKit
+import Foundation
+import Testing
+import WebKit
+@testable import PiKit
+
+@Suite(.serialized) @MainActor struct PiWindowModelTests {
+	/// A model showing `pi` in a window of its own (`body` gets both), running until `body` returns; then the Pi's data
+	/// store, persistent and made for this test (each TestPi has a new directory), is removed.
+	private func running(_ pi: TestPi, _ body: (PiWindowModel, NSWindow) async throws -> Void) async throws {
+		_ = NSApplication.shared
+		var failure: (any Error)?
+		// The model, its run and its window end with this block: nothing holds the page and its store after it.
+		do {
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory)
+			let window = testWindow()
+			model.attach(to: window)
+			let task = Task { await model.run() }
+			do { try await body(model, window) } catch { failure = error }
+			task.cancel()
+			await task.value
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+		}
+		let id = piDataStoreID(for: pi.dataDirectory)
+		#expect(await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id), "the model used the Pi's own persistent store")
+		try await removeStore(id)
+		if let failure { throw failure }
+	}
+
+	/// A window for a model, as the app's: titled, its content under the title bar.
+	private func testWindow() -> NSWindow {
+		NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered, defer: false)
+	}
+
+	/// Removes the data store `id`, waiting while WebKit still holds it ("in use", also "by network process").
+	private func removeStore(_ id: UUID) async throws {
+		let deadline = ContinuousClock.now + .seconds(5)
+		while true {
+			do {
+				return try await WKWebsiteDataStore.remove(forIdentifier: id)
+			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
+				try await Task.sleep(for: .milliseconds(50))
+			}
+		}
+	}
+
+	/**
+	 A model for `pi` whose first run asked the command channel a question left unanswered and was given up (a view's task
+	 ended), and whose second run started; `window` is attached first, if any. `body` gets the model and the first run,
+	 which ends once its question timed out. Both runs end with `body`, then the Pi's data store is removed.
+	 */
+	private func runGivenUp(
+		_ pi: TestPi, window: NSWindow?, _ body: (PiWindowModel, Task<Void, Never>) async throws -> Void
+	) async throws {
+		_ = NSApplication.shared
+		var failure: (any Error)?
+		do {
+			pi.silenceNextChannelRequest()
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory)
+			if let window { model.attach(to: window) }
+			let first = Task { await model.run() }
+			try await until("the first run asked") { pi.channel.requests.count == 1 }
+			first.cancel()
+			let second = Task { await model.run() }
+			do { try await body(model, first) } catch { failure = error }
+			second.cancel()
+			await second.value
+			await first.value
+			if let window { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
+		}
+		try await removeStore(piDataStoreID(for: pi.dataDirectory))
+		if let failure { throw failure }
+	}
+
+	/// Waits up to 10 s until `done` holds.
+	private func until(_ what: Comment, _ done: () -> Bool) async throws {
+		try await untilAsync(what) { done() }
+	}
+
+	/// Waits up to 10 s until `done` holds, asked again every 10 ms.
+	private func untilAsync(_ what: Comment, _ done: () async throws -> Bool) async throws {
+		let deadline = ContinuousClock.now + .seconds(10)
+		while try await !done() {
+			guard ContinuousClock.now < deadline else {
+				Issue.record("not within 10 s: \(what)")
+				return
+			}
+			try await Task.sleep(for: .milliseconds(10))
+		}
+	}
+
+	/// The width of the titlebar area in the safe areas the current page has.
+	private func titlebarWidth(_ model: PiWindowModel) async throws -> Double? {
+		try await model.page.callJavaScript("return window.piHost.safeAreas.titlebarArea.width") as? Double
+	}
+
+	/// What p3's page does: its bridge says hello in `version`, then the page says `ready`.
+	private func ready(_ model: PiWindowModel, version: Int = 1) async throws {
+		try await post(model, "{ kind: 'hello', version: \(version) }", "{ kind: 'ready' }")
+	}
+
+	/// Posts `messages` (JavaScript objects) from the page to the app, in order.
+	private func post(_ model: PiWindowModel, _ messages: String...) async throws {
+		_ = try await model.page.callJavaScript(
+			messages.map { "window.webkit.messageHandlers.piHost.postMessage(\($0));" }.joined())
+	}
+
+	/// Waits until the Pi's page loaded.
+	private func loaded(_ model: PiWindowModel, _ pi: TestPi) async throws {
+		try await until("the Pi's page loaded") { !model.page.isLoading && model.page.url?.port == pi.port }
+	}
+
+	@Test func theAppSignsInItselfAndOpensThePisRootSignedIn() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			#expect(pi.redeemed.count == 1)
+			let token = try #require(pi.redeemed.first)
+			#expect(pi.pages.map(\.path) == ["/"])
+			#expect(pi.pages.map(\.cookies) == [[pi.cookieName: token]], "the page was asked for with this sign-in's cookie")
+		}
+	}
+
+	@Test func eachPiHasADataStoreOfItsOwnAndGetsOnlyItsOwnCookie() async throws {
+		let first = try TestPi()
+		defer { first.close() }
+		let second = try TestPi()
+		defer { second.close() }
+		// Both on 127.0.0.1: one store would send each Pi the other's cookie (cookies are per host, not per port).
+		try await running(first) { one, _ in
+			try await loaded(one, first)
+			try await running(second) { other, _ in
+				try await loaded(other, second)
+				let firstToken = try #require(first.redeemed.first)
+				let secondToken = try #require(second.redeemed.first)
+				#expect(second.pages.map(\.cookies) == [[second.cookieName: secondToken]], "not the first Pi's cookie")
+				for try await _ in one.page.reload() {}
+				#expect(first.pages.map(\.cookies) == [[first.cookieName: firstToken], [first.cookieName: firstToken]], "not the second Pi's")
+			}
+		}
+	}
+
+	@Test func anOwnerLinkUsedUpBeforeTheAppRedeemedItIsReplacedByAFreshOne() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.useUpNextLink()
+		try await running(pi) { model, _ in
+			var waited = false
+			try await until("the Pi's page loaded") {
+				waited = waited || model.state == .waitingForPi
+				return !model.page.isLoading && model.page.url?.port == pi.port
+			}
+			#expect(!waited, "a fresh link at once, not after the wait for a Pi")
+			#expect(pi.counts.signIns == 1)
+			#expect(pi.counts.links == 3, "the app's first link, the one that used it up, and the app's second")
+		}
+	}
+
+	@Test func aDocumentIsShownOnlyAfterItsBridgeSaidHelloInTheBridgesVersion() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			_ = try await model.page.callJavaScript("window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready' })")
+			#expect(!model.state.isShown, "no hello: not p3's page with a bridge")
+			try await ready(model, version: 2)
+			#expect(!model.state.isShown, "a bridge of another version")
+			try await ready(model)
+			#expect(model.state.isShown)
+			try await ready(model, version: 2)
+			#expect(!model.state.isShown, "an apply of the plugin brought a bridge of another version")
+		}
+	}
+
+	@Test func thePageStaysCoveredUntilItsDocumentSaysItIsReadyAndAgainAfterAReload() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			#expect(!model.state.isShown, "a loaded document that has not said ready stays covered")
+			try await post(model, "{ kind: 'hello', version: 1 }")
+			#expect(!model.state.isShown, "hello alone does not uncover the page")
+			try await post(model, "{ kind: 'ready' }")
+			#expect(model.state.isShown)
+			for try await _ in model.page.reload() {}
+			try await until("the reload committed") { !model.state.isShown }
+			try await post(model, "{ kind: 'ready' }")
+			#expect(!model.state.isShown, "the new document's bridge has not said hello")
+			try await ready(model)
+			#expect(model.state.isShown)
+		}
+	}
+
+	@Test func aDocumentBeingNavigatedAwayFromCannotShowItself() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			// The page goes elsewhere on the Pi; the answer is held, so the navigation stays provisional.
+			pi.hold(true)
+			let next = Task { for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {} }
+			try await until("the navigation started") { model.page.isLoading }
+			try await ready(model)
+			#expect(!model.state.isShown, "the outgoing document's ready shows nothing")
+			pi.hold(false)
+			try await next.value
+			try await ready(model)
+			#expect(model.state.isShown)
+		}
+	}
+
+	@Test func aDocumentThatWasReadyWhileANavigationAwayFromItWasCancelledIsShown() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			pi.hold(true)
+			let next = Task { for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {} }
+			try await until("the navigation reached the Pi") { pi.pages.contains { $0.path == "/w/next" } }
+			try await ready(model)
+			#expect(!model.state.isShown)
+			model.page.stopLoading()
+			_ = try? await next.value
+			try await until("the document that stayed is shown") { model.state.isShown }
+			#expect(model.page.url?.path() == "/")
+		}
+	}
+
+	@Test func aDocumentStaysCoveredWhileANavigationReplacesACancelledOneAndIsShownOnceThatEndsToo() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			pi.hold(true)
+			let one = Task { for try await _ in model.page.load(pi.origin.appending(path: "one")) {} }
+			try await until("the first navigation reached the Pi") { pi.pages.contains { $0.path == "/one" } }
+			try await ready(model)
+			let two = Task { for try await _ in model.page.load(pi.origin.appending(path: "two")) {} }
+			_ = try? await one.value
+			try await until("the second navigation reached the Pi") { pi.pages.contains { $0.path == "/two" } }
+			#expect(!model.state.isShown, "the first navigation was cancelled, but the second is under way")
+			// The second navigation is cancelled too: the document that said ready stays, and is shown (it says it once).
+			model.page.stopLoading()
+			_ = try? await two.value
+			try await until("the document that stayed is shown") { model.state.isShown }
+		}
+	}
+
+	@Test func aPageRestoredFromTheBackForwardCacheGetsTheCurrentValuesAgainAndIsShownOnceItSaidHelloAndReady() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			try await loaded(model, pi)
+			// What p3's bridge does in a restored page: hello and ready once the app's current values came, which the app
+			// sends again when the restored page commits. The page keeps what it got.
+			_ = try await model.page.callJavaScript("""
+				addEventListener('pageshow', (event) => { window.restored = event.persisted });
+				addEventListener('pi-host', (event) => {
+					if (!window.restored) return;
+					window.received = event.detail.safeAreas.titlebarArea.width;
+					window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1 });
+					window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready' });
+				});
+				""")
+			try await ready(model)
+			let first = try #require(model.page.backForwardList.currentItem)
+			for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
+			try await ready(model)
+			// While the first page is in the cache, the window changes: its values change with it.
+			let before = try #require(try await titlebarWidth(model))
+			window.setContentSize(NSSize(width: 800, height: 400))
+			var current = before
+			try await untilAsync("the next page got the new values") {
+				current = try await titlebarWidth(model) ?? before
+				return current != before
+			}
+			for try await _ in model.page.load(first) {}
+			#expect(try await model.page.callJavaScript("return window.restored") as? Bool == true, "from the cache")
+			try await until("the restored page is shown") { model.state.isShown }
+			#expect(try await model.page.callJavaScript("return window.received") as? Double == current, "the current values")
+		}
+	}
+
+	@Test func aPiThatWentAwayIsAskedForAgainAndItsDocumentIsTrustedNoMore() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			#expect(model.state.isShown)
+			pi.stop()
+			// The reload fails: nobody answers at the Pi's port.
+			await #expect(throws: WebPage.NavigationError.self) { for try await _ in model.page.reload() {} }
+			try await until("asking for the Pi again") { model.state == .waitingForPi }
+			#expect(!model.state.isShown)
+			try await ready(model)
+			#expect(!model.state.isShown, "the document of a Pi that went away is not shown")
+		}
+	}
+
+	@Test func aRunGivenUpCannotCoverThePageTheNextRunShowed() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await runGivenUp(pi, window: testWindow()) { model, first in
+			try await loaded(model, pi)
+			try await ready(model)
+			#expect(model.state.isShown)
+			// The first run's question times out: what it found ("no Pi") is no window's any more.
+			await first.value
+			#expect(model.state.isShown, "the run given up does not cover the page")
+		}
+	}
+
+	@Test func aRunGivenUpLeavesTheRootTheNextRunSignedInTo() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		// No window yet: the second run signs in and waits for the window's first safe areas.
+		try await runGivenUp(pi, window: nil) { model, first in
+			try await until("the second run signed in") { model.state == .measuring(root: pi.origin) }
+			await first.value
+			#expect(model.state == .measuring(root: pi.origin), "the run given up drops no root of the next run's")
+			let window = testWindow()
+			model.attach(to: window)
+			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window) }
+			try await loaded(model, pi)
+		}
+	}
+
+	@Test func theDocumentOfTheSignInBeforeIsNotShownOnceTheAppSignedInAgainOnTheSameOrigin() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			// A load that times out: the Pi counts as gone, and the app signs in again on the same origin, whose root
+			// is held.
+			pi.hold(true)
+			var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
+			timedOut.timeoutInterval = 0.25
+			do { for try await _ in model.page.load(timedOut) {} } catch {}
+			try await until("signed in again, the root asked for") { pi.pages.filter { $0.path == "/" }.count == 2 }
+			try await ready(model)
+			model.page.stopLoading()
+			try await until("the root's load stopped") { !model.page.isLoading }
+			try await ready(model)
+			#expect(!model.state.isShown, "the document before the new sign-in is trusted no more")
+		}
+	}
+}

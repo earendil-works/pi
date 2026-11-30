@@ -9,7 +9,6 @@ import {
 	type EventSource,
 	event,
 	evolve,
-	grantable,
 	int,
 	keyed,
 	local,
@@ -1648,12 +1647,13 @@ describe('events of an older consumer (decision "Events: fire-and-forget members
 const clearedNodes = instancesOf(EventNode, "clear");
 
 describe("a removed member's mapping (review round 2, Sol 2)", () => {
-	it("gets the state its caller was granted: a grantable member is optional in its type and absent when not granted", async () => {
+	it("gets the state its caller was granted: a given member is optional in its type and absent when not granted", async () => {
 		const V1 = remote("test.mapping", {
 			version: 1,
 			params: {},
 			hostAddress: () => Server(),
-			state: { plain: str(), legacy: str(), privateText: grantable(str()) },
+			state: { plain: str(), legacy: str(), privateText: str() },
+			ticks: { secret: { gives: ["privateText"] } },
 		});
 		const V2 = evolve(V1, (e) => e.removeState("legacy"));
 		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
@@ -1682,17 +1682,18 @@ describe("a removed member's mapping (review round 2, Sol 2)", () => {
 	});
 });
 
-describe("an older consumer of grantable members not granted (review round 1, Astra 3)", () => {
+describe("an older consumer of given members not granted (review round 1, Astra 3)", () => {
 	/**
-	 * v1: a plain title, grantable `history`, `notes`, `add` and `clear`; v2 changes `history` and `add` and removes
-	 * `notes` and `clear` (round 2: a removal drops the mark from the current version, not from v1).
+	 * v1: a plain title, and `history`, `notes`, `add` and `clear` given by the tick `edit`; v2 changes `history` and
+	 * `add` and removes `notes` and `clear` (round 2: a removal drops them from the current version's ticks, not v1's).
 	 */
 	const BoardV1 = remote("app.board", {
 		version: 1,
 		params: {},
 		hostAddress: () => Server(),
-		state: { title: str(), history: grantable(arr(str())), notes: grantable(arr(str())) },
-		methods: { add: grantable(method(str(), int())), clear: grantable(method()) },
+		state: { title: str(), history: arr(str()), notes: arr(str()) },
+		methods: { add: method(str(), int()), clear: method() },
+		ticks: { edit: { gives: ["history", "notes", "add", "clear"] } },
 	});
 	const BoardV2 = evolve(BoardV1, (e) =>
 		e

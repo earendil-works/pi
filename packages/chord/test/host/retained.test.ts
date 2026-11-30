@@ -1,17 +1,17 @@
 // What a host retains after work came and went: a server host on a SQLite `:memory:` store and a client over an
 // in-memory link stay open, their contracts and plugins alive, while rounds of objects, grants, holds over the link,
 // live queries, counts and lists are made and released, with ids and grants that differ from round to round. After
-// each round the heap returns to where it was after the warm-up, and what a round made is collected.
+// the warm-up no kind of object grows round after round, and what a round made is collected.
 
-import { getHeapSpaceStatistics } from "node:v8";
+import { getHeapSnapshot } from "node:v8";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import {
 	arr,
 	bool,
 	type Contract,
-	grantable,
 	int,
+	listOf,
 	local,
 	method,
 	obj,
@@ -35,14 +35,16 @@ import type { ChordStore } from "../../src/store/store.ts";
 import {
 	assertGranted,
 	expectCollected,
-	flagLabel,
 	flushed,
+	following,
+	grantedOf,
 	instancesOf,
 	memoryStore,
 	rejection,
 	Server,
 	settledHeap,
 	type TestPrincipal,
+	tickLabel,
 	transported,
 } from "../support.ts";
 
@@ -95,26 +97,40 @@ const Bare = remote("ret.bare", {
 	methods: { use: method(str(), str()), fail: method() },
 });
 
-/** Eight grantable members (four state members, four methods) and two flags: 255 combinations of members. */
+/**
+ * Eight given members (four state members, four methods), each given by a tick of its own, and two ticks of their own:
+ * 255 combinations of members.
+ */
 const wide = {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),
 	state: {
 		name: str(),
-		s0: grantable(str()),
-		s1: grantable(str()),
-		s2: grantable(str()),
-		s3: grantable(str()),
+		s0: str(),
+		s1: str(),
+		s2: str(),
+		s3: str(),
 	},
 	methods: {
 		use: method(str(), str()),
-		m0: grantable(method(str(), str())),
-		m1: grantable(method(str(), str())),
-		m2: grantable(method(str(), str())),
-		m3: grantable(method(str(), str())),
+		m0: method(str(), str()),
+		m1: method(str(), str()),
+		m2: method(str(), str()),
+		m3: method(str(), str()),
 	},
-	flags: { f0: flagLabel("f0"), f1: flagLabel("f1") },
+	ticks: {
+		read0: { gives: ["s0"] },
+		read1: { gives: ["s1"] },
+		read2: { gives: ["s2"] },
+		read3: { gives: ["s3"] },
+		call0: { gives: ["m0"] },
+		call1: { gives: ["m1"] },
+		call2: { gives: ["m2"] },
+		call3: { gives: ["m3"] },
+		f0: { label: tickLabel("f0") },
+		f1: { label: tickLabel("f1") },
+	},
 } as const;
 /** Granted one constant set of names. */
 const Granted = remote("ret.granted", wide);
@@ -123,10 +139,10 @@ const Combined = remote("ret.combined", wide);
 /** Granted what its round's `Roles` lists (its id `round-i`): an admission deriving from a reference. */
 const Admitted = remote("ret.admitted", wide);
 
-type WideName = "s0" | "s1" | "s2" | "s3" | "m0" | "m1" | "m2" | "m3" | "f0" | "f1";
-const MEMBERS: readonly WideName[] = ["s0", "s1", "s2", "s3", "m0", "m1", "m2", "m3"];
+type WideName = "read0" | "read1" | "read2" | "read3" | "call0" | "call1" | "call2" | "call3" | "f0" | "f1";
+const MEMBERS: readonly WideName[] = ["read0", "read1", "read2", "read3", "call0", "call1", "call2", "call3"];
 
-/** The members of combination `n` (1 to 255, one bit per member) and a flag or none, as `n` says. */
+/** The ticks of combination `n` (1 to 255, one bit per member's tick) and a tick of its own or none, as `n` says. */
 function namesOf(n: number): WideName[] {
 	const names = MEMBERS.filter((_, index) => (n & (1 << index)) !== 0);
 	return n % 3 === 0 ? names : [...names, n % 3 === 1 ? "f0" : "f1"];
@@ -161,7 +177,7 @@ const Board = remote("ret.board", {
 	version: 1,
 	params: { view: str(), group: str() },
 	hostAddress: () => Server(),
-	state: { list: obj({ rows: arr(Item), moreAfter: bool() }) },
+	state: { list: listOf(Item) },
 	methods: { more: method() },
 });
 
@@ -233,7 +249,7 @@ const facet = defineFacet<TestPrincipal>((h) => {
 			m3: echo,
 		};
 	};
-	h.serve(Granted, ({ id }) => wideOf(id), { admit: () => constant(allow({ granted: ["s0", "m0", "f0"] })) });
+	h.serve(Granted, ({ id }) => wideOf(id), { admit: () => constant(allow({ granted: ["read0", "call0", "f0"] })) });
 	h.serve(Combined, ({ id }) => wideOf(id), {
 		admit: ({ id }) => constant(allow({ granted: namesOf(Number(id.split("-")[1])) })),
 	});
@@ -263,21 +279,21 @@ const COMBINED = 32;
 const ROWS = 30;
 
 /**
- * Rounds before the heap is taken as the base (compiled code and its feedback, tables that reach their size: the
- * heap still rises until about the 18th), all granting the same combinations; then rounds that each grant
+ * Rounds before the objects are counted the first time (compiled code and its feedback, tables that reach their size:
+ * the heap still rises until about the 18th), all granting the same combinations; then rounds that each grant
  * combinations no earlier round granted: the warm-up's slice and 6 more of 32 stay below the 255.
  */
 const WARM_UP = 20;
 const MEASURED = 6;
 
 /**
- * What the heap may grow by over the measured rounds. Measured on 1cbc0e094 (Node 26.11): a round holds 11.5-13 MiB
- * at its peak. When the measured rounds grant the warm-up's combinations too, the heap after them is 20-29 KiB above
- * the base (heap snapshots: compiled code's dependency lists, no JS object). With fresh grants it is 254-255 KiB
- * above it, ~42 KiB a round: `grantedMembers` keeps ~1 KiB per combination of granted members (the members and their
- * `memberOrder`), 34 new ones a round. The bound is above one round's leak and far below one round's work.
+ * How many objects of one kind the measured rounds may add: fewer than one a round. Counted, not weighed: the heap's
+ * size wanders by ~150 KiB a reading with no leak (compiled code's dependency lists, the optimizer's notes, pages not
+ * compacted), as much as the leak of 2026-11-26 added in 6 rounds, so a bound on bytes failed on noise. Counts do not
+ * wander: without a leak no kind grew by more than 2 (the snapshot's own stream objects); with that leak back, `Map`
+ * grew by 1,020, `Object` by 614 and arrays by 409.
  */
-const TOLERANCE = 128 * 1024;
+const GROWTH = MEASURED;
 
 type Hosts = {
 	readonly store: ChordStore;
@@ -337,27 +353,16 @@ describe("what a host retains after work came and went", () => {
 
 	// Found by this test (2026-11-26): `grantedMembers` kept one entry per combination of granted members ever seen
 	// for its contract version's life (fixed: its table holds its members weakly).
-	it("returns to the heap it had after the warm-up, round after round", async () => {
-		const heaps: number[] = [];
-		let peak = 0;
-		const last = WARM_UP + MEASURED - 1;
-		for (let index = 0; index <= last; index++) {
-			// The heap while a round's work is all held, once: each reading collects garbage five times.
-			const held = async () => {
-				peak = await settledHeap();
-			};
-			await round(next++, hosts, index === last ? held : undefined);
-			heaps.push(await dataHeap());
-		}
-		const base = heaps[WARM_UP - 1]!;
-		const kib = (bytes: number) => Math.round(bytes / 1024);
-		console.log(
-			`heap after warm-up ${kib(base)} KiB; after each round, from it: ${heaps.map((heap) => kib(heap - base)).join(" ")} KiB; a round's work at its peak: ${kib(peak - base)} KiB`,
-		);
+	it("grows no kind of object after the warm-up, round after round", async () => {
+		for (let index = 0; index < WARM_UP; index++) await round(next++, hosts);
+		const before = await objectCounts();
+		for (let index = 0; index < MEASURED; index++) await round(next++, hosts);
 		expect([hosts.errors.server, hosts.errors.client]).toEqual([[], []]);
-		// The smallest of the last three rounds: a single reading wanders by 150 KiB or so (+132, +179, +180 seen in
-		// middle rounds of a run ending at +33), a leak of a round's 42 KiB lifts all three (168 KiB and more).
-		expect(Math.min(...heaps.slice(-3)) - base).toBeLessThan(TOLERANCE);
+		// A leak stays; what waits on a `FinalizationRegistry` callback (`grantedMembers`' entries of collected
+		// members, ~34 a round) goes in a task after the collection, sometimes a few collections later.
+		let grown = grownKinds(before, await objectCounts());
+		for (let again = 0; again < 5 && grown.length > 0; again++) grown = grownKinds(before, await objectCounts());
+		expect(grown).toEqual([]);
 	}, 60_000);
 
 	it("collects a round's server objects (with their attempts), decisions, served holds and lists", async () => {
@@ -383,10 +388,10 @@ describe("what a host retains after work came and went", () => {
 });
 
 /**
- * Round `k`: makes every shape with ids and grants of its own, uses it, runs `held` while it is all held, and releases
- * it all until the server holds nothing of it; returns weak references to what it made.
+ * Round `k`: makes every shape with ids and grants of its own, uses it, and releases it all until the server holds
+ * nothing of it; returns weak references to what it made.
  */
-async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promise<RoundRefs> {
+async function round(k: number, hosts: Hosts): Promise<RoundRefs> {
 	const { server, client, rows } = hosts;
 	const roles = await server.get(Roles, { round: k }, context);
 	const locals: { release(): void }[] = [];
@@ -410,11 +415,15 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 	for (const n of combinations) combined.push(await client.get(Combined, { id: `${k}-${n}` }, context));
 	const group = `g${k}`;
 	const feed = await client.get(Feed, { group }, context);
-	const board = await client.get(Board, { view: `v${k}`, group }, context);
 
-	// Rows inserted while the live query, the count and the list are open; the list paged once.
+	// Rows inserted while the live query and the count are open; the list opened on them (a first page) and paged
+	// once (a list opened on no rows shows every row that arrives: decision "A list is its query's rows through one
+	// end").
 	await rows.write({ group, from: k * 1_000, count: ROWS }, context);
-	await settles(() => feed.total.value === ROWS && board.list.value.rows.length === 5);
+	await settles(() => feed.total.value === ROWS);
+	// Followed over the link (ERNDL-1242: a `listOf` member runs while something follows it).
+	const board = await following(await client.get(Board, { view: `v${k}`, group }, context), "list");
+	await settles(() => board.list.value.rows.length === 5);
 	await board.more(context);
 	await settles(() => board.list.value.rows.length === 10 && feed.rows.value.rows.length === 10);
 
@@ -428,7 +437,7 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 
 	// A combination's members, their order lists and their maps (the keys of the member positions, `memberIndexes`).
 	const members = (Type: Contract, n: number) => {
-		const data = grantedMembers(currentVersion(Type), new Set(namesOf(n)));
+		const data = grantedMembers(currentVersion(Type), grantedOf(Type, namesOf(n)));
 		return [data, memberOrder(data), data.state, data.methods, data.events].map((value) => new WeakRef(value));
 	};
 	const memberRefs = [...combinations.flatMap((n) => members(Combined, n)), ...members(Admitted, rolesBefore(k))];
@@ -436,9 +445,9 @@ async function round(k: number, hosts: Hosts, held?: () => Promise<void>): Promi
 	// The grant changes while the admitted objects are held: each is rebuilt.
 	const after = namesOf(rolesAfter(k));
 	await roles.set(after, context);
-	await settles(() => admitted.every((ref) => ref.granted.size === after.length && ref.state.value.kind === "live"));
+	const size = grantedOf(Admitted, after).size;
+	await settles(() => admitted.every((ref) => ref.granted.size === size && ref.state.value.kind === "live"));
 	memberRefs.push(...members(Admitted, rolesAfter(k)));
-	await held?.();
 
 	// Rows deleted while the reads are open.
 	await rows.clear(group, context);
@@ -478,11 +487,46 @@ function replicasOf(object: RemoteObject): object[] {
 	return [...members.state.keys()].filter((name) => !grantable.has(name)).map((name) => object.member(name));
 }
 
-/** `settledHeap()` without V8's code spaces: compiled code keeps growing over the rounds and is no host's memory. */
-async function dataHeap(): Promise<number> {
-	const heap = await settledHeap();
-	const code = getHeapSpaceStatistics().filter(({ space_name }) => space_name.startsWith("code_"));
-	return code.reduce((rest, space) => rest - space.space_used_size, heap);
+/** The kinds of object `after` holds `GROWTH` or more of beyond `before`, with their growth. */
+function grownKinds(before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>): string[] {
+	return [...after]
+		.map(([kind, count]) => [kind, count - (before.get(kind) ?? 0)] as const)
+		.filter(([, growth]) => growth >= GROWTH)
+		.map(([kind, growth]) => `${kind} +${growth}`);
+}
+
+/**
+ * How many JS objects, arrays and closures of each kind (`type:constructor`) the heap holds once garbage was collected,
+ * from a heap snapshot: counted, so compiled code, the optimizer's notes and pages not compacted do not count.
+ */
+async function objectCounts(): Promise<Map<string, number>> {
+	await settledHeap();
+	let text = "";
+	for await (const chunk of getHeapSnapshot()) text += chunk;
+	// V8's snapshot format: `nodes` is flat, `node_fields` wide per node; a node's type indexes `node_types[0]`, its
+	// name `strings`.
+	const snapshot = JSON.parse(text) as {
+		readonly snapshot: { readonly meta: { readonly node_fields: string[]; readonly node_types: [string[]] } };
+		readonly nodes: number[];
+		readonly strings: string[];
+	};
+	const {
+		node_fields: fields,
+		node_types: [types],
+	} = snapshot.snapshot.meta;
+	const typeAt = fields.indexOf("type");
+	const nameAt = fields.indexOf("name");
+	const counts = new Map<string, number>();
+	for (let node = 0; node < snapshot.nodes.length; node += fields.length) {
+		const type = types[snapshot.nodes[node + typeAt]!]!;
+		const name = snapshot.strings[snapshot.nodes[node + nameAt]!]!;
+		// Names in parentheses are V8's own stores (an object's elements and properties), counted through their owners;
+		// each snapshot leaves a few behind.
+		if ((type !== "object" && type !== "array" && type !== "closure") || name.startsWith("(")) continue;
+		const kind = `${type}:${name}`;
+		counts.set(kind, (counts.get(kind) ?? 0) + 1);
+	}
+	return counts;
 }
 
 /** Clears what `tracked` recorded: its weak references are no round's memory. */

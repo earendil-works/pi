@@ -1,5 +1,5 @@
-// The grantable model's spec: what each consumer's reference shows after a step, written from slice 15 §1 and design
-// §6, §7, §27, kept short and readable.
+// The grantable model's spec: what each consumer's reference shows after a step, written from slice 15 §1, D149, D153
+// and design §6, §7, §27, kept short and readable.
 
 import type { MessageData } from "../../../src/data/index.ts";
 import type { JsonValue } from "../../../src/json.ts";
@@ -8,7 +8,8 @@ import {
 	type Case,
 	type Decision,
 	encode,
-	isGrantableName,
+	grantedAtOf,
+	grantedSetOf,
 	KEYS,
 	keyedMembersAt,
 	keyedNeed,
@@ -85,9 +86,10 @@ export function bindingOf(spec: Case, world: World, consumer: Consumer): Binding
 	if (decision.kind === "deny") return { kind: "denied", reason: decision.reason, message: decision.message ?? null };
 	const now = membersAt(spec, provider.version);
 	const old = membersAt(spec, consumer.version);
-	// The provider's admission grants what its version has (it filters); the consumer's version knows its own names.
-	const objectGranted = new Set(decision.granted.filter((name) => isGrantableName(spec, name, now)));
-	const granted = new Set([...objectGranted].filter((name) => isGrantableName(spec, name, old)));
+	// The provider's admission grants the ticks its version has (it filters), with what they give; the consumer's
+	// version has its own ticks mapped back and its members by name (D153 Q1).
+	const objectGranted = grantedSetOf(spec, provider.version, decision.granted);
+	const granted = grantedAtOf(spec, provider.version, consumer.version, objectGranted);
 	const visible = (member: string) => !poolOf(spec, member).grantable || granted.has(member);
 	// Its object failed live: its holders show the failure with their last values (§6, §7).
 	if (world.broken.has(whoOf(consumer))) return { kind: "broken" };
@@ -263,17 +265,16 @@ export function baseOf(world: World, member: string): string {
 }
 
 /**
- * Whether two decisions are one to the provider: the same value once its admission filtered the names to its version's
- * and Chord sorted and deduped them (slice 15 §1.2: an equal value does nothing).
+ * Whether two decisions are one to the provider: the same closure once its admission filtered the names to its
+ * version's ticks (slice 15 §1.2, D153 Q8: an equal value does nothing).
  */
 export function sameDecision(spec: Case, world: World, a: Decision, b: Decision): boolean {
-	const now = world.provider === undefined ? undefined : membersAt(spec, world.provider.version);
-	const value = (decision: Decision) =>
-		decision.kind === "deny"
-			? JSON.stringify(decision)
-			: [...new Set(decision.granted)]
-					.filter((name) => now === undefined || isGrantableName(spec, name, now))
-					.sort()
-					.join();
+	const provider = world.provider;
+	const value = (decision: Decision) => {
+		if (decision.kind === "deny") return JSON.stringify(decision);
+		const names =
+			provider === undefined ? new Set(decision.granted) : grantedSetOf(spec, provider.version, decision.granted);
+		return [...names].sort().join();
+	};
 	return value(a) === value(b);
 }

@@ -25,7 +25,7 @@ import { Extensions, harnessOf, workerOf } from "@p2/app/v1/worker";
 import { Conversation, SendRouters } from "../chat/contract.ts";
 import { Attachments, MAX_ATTACHMENTS } from "../files/contract.ts";
 import { WorkerModels } from "../models/contract.ts";
-import { liveViews, type MessageContext, MessageContexts, VIEW_INPUT, VIEWS_EDITING, Views } from "./contract.ts";
+import { liveViews, type MessageContext, MessageContexts, VIEW_INPUT, Views } from "./contract.ts";
 import {
 	addAnnotation,
 	freeViewId,
@@ -196,7 +196,7 @@ export default defineFacet((host) => {
 		{
 			// Everyone who may view reads; people who may send there edit.
 			admit: grantBy((principal, { session }) =>
-				canSend(principal, session) && (isOwner(principal) || isGuest(principal)) ? VIEWS_EDITING : [],
+				canSend(principal, session) && (isOwner(principal) || isGuest(principal)) ? ["editor"] : [],
 			),
 		},
 	);

@@ -1,6 +1,6 @@
-// The generated case of the grantable model (`grantable-model.test.ts`): a contract history, a keyed contract's
-// history and steps, as plain data (a failure is shrunk and pasted back), and what the model and the plugins derive
-// from it.
+// The generated case of the grantable model (`grantable-model.test.ts`): a contract history (members and ticks), a
+// keyed contract's history and steps, as plain data (a failure is shrunk and pasted back), and what the model and the
+// plugins derive from it.
 
 import { arr, obj, type Schema, str } from "../../../src/contracts/index.ts";
 import type { MessageData } from "../../../src/data/index.ts";
@@ -8,7 +8,7 @@ import type { JsonValue } from "../../../src/json.ts";
 
 export type Kind = "state" | "event" | "method";
 
-/** A member of the history: its kind and whether it is grantable never change (slice 15 §1.1). */
+/** A member of the history: its kind and whether a tick gives it never change (slice 15 §1.1, D153 Q2). */
 export type PoolMember = { readonly name: string; readonly kind: Kind; readonly grantable: boolean };
 
 /** A member's schemas: `a` the state's or event's (a method's arguments), `r` a method's result. Indexes of SHAPES. */
@@ -20,6 +20,18 @@ export type Edit =
 	| { readonly op: "remove"; readonly member: string }
 	| { readonly op: "change"; readonly member: string; readonly shape: Shape; readonly sides: readonly ("a" | "r")[] };
 
+/**
+ * One tick edit of a version (D149), applied after its member edits, as `evolve`'s tick edits: `add` and `change` set
+ * what a tick gives (members and ticks), `split` replaces a tick by new ones.
+ */
+export type TickEdit =
+	| { readonly op: "add"; readonly tick: string; readonly gives: readonly string[] }
+	| { readonly op: "remove"; readonly tick: string }
+	| { readonly op: "rename"; readonly tick: string; readonly to: string }
+	| { readonly op: "change"; readonly tick: string; readonly gives: readonly string[] }
+	| { readonly op: "split"; readonly tick: string; readonly into: Readonly<Record<string, readonly string[]>> };
+
+/** An admission's decision: `granted` names ticks (a provider's admission keeps those its version has). */
 export type Decision =
 	| { readonly kind: "allow"; readonly granted: readonly string[] }
 	| { readonly kind: "deny"; readonly reason: string; readonly message?: MessageData };
@@ -65,9 +77,10 @@ export type Step =
 
 export type Case = {
 	readonly pool: readonly PoolMember[];
-	readonly flags: readonly string[];
 	/** Per version, from v1 (its edits are all `add`), the edits that made it. */
 	readonly versions: readonly (readonly Edit[])[];
+	/** Per version, aligned with `versions`, the tick edits that made its ticks (v1's are all `add`). */
+	readonly ticks: readonly (readonly TickEdit[])[];
 	readonly keyed: KeyedCase;
 	readonly steps: readonly Step[];
 };
@@ -95,9 +108,119 @@ export function poolOf(spec: Case, member: string): PoolMember {
 	return spec.pool.find(({ name }) => name === member)!;
 }
 
-/** A name a version's admission may grant: a grantable member it has, or a flag. */
-export function isGrantableName(spec: Case, name: string, members: ReadonlyMap<string, Shape>): boolean {
-	return spec.flags.includes(name) || (members.has(name) && poolOf(spec, name).grantable);
+/** The ticks of version `version` (from 1), each with what it gives, as `evolve` makes them (D149, D153 Q7). */
+export function ticksAt(spec: Case, version: number): ReadonlyMap<string, readonly string[]> {
+	const ticks = new Map<string, readonly string[]>();
+	for (let at = 0; at < version; at++) {
+		for (const edit of spec.versions[at]!) {
+			if (edit.op === "remove") replaceGiven(ticks, edit.member, []);
+		}
+		for (const edit of spec.ticks[at] ?? []) applyTickEdit(ticks, new Map(), edit);
+	}
+	return ticks;
+}
+
+/** Each tick of version `from` mapped to the ticks of version `to` it became (`tickMapping`'s images). */
+export function imagesOf(spec: Case, from: number, to: number): ReadonlyMap<string, readonly string[]> {
+	const images = new Map([...ticksAt(spec, from).keys()].map((tick): [string, readonly string[]] => [tick, [tick]]));
+	const ticks = new Map(ticksAt(spec, from));
+	for (let at = from; at < to; at++) {
+		for (const edit of spec.versions[at]!) if (edit.op === "remove") replaceGiven(ticks, edit.member, []);
+		for (const edit of spec.ticks[at] ?? []) applyTickEdit(ticks, images, edit);
+	}
+	return images;
+}
+
+/** Applies one tick edit to `ticks` and to `images` (older ticks mapped to these). */
+function applyTickEdit(
+	ticks: Map<string, readonly string[]>,
+	images: Map<string, readonly string[]>,
+	edit: TickEdit,
+): void {
+	switch (edit.op) {
+		case "add":
+		case "change":
+			ticks.set(edit.tick, [...edit.gives].sort());
+			return;
+		case "remove":
+			ticks.delete(edit.tick);
+			replaceGiven(ticks, edit.tick, []);
+			replaceImage(images, edit.tick, []);
+			return;
+		case "rename": {
+			const gives = ticks.get(edit.tick)!;
+			ticks.delete(edit.tick);
+			ticks.set(edit.to, gives);
+			replaceGiven(ticks, edit.tick, [edit.to]);
+			replaceImage(images, edit.tick, [edit.to]);
+			return;
+		}
+		case "split": {
+			ticks.delete(edit.tick);
+			for (const [tick, gives] of Object.entries(edit.into)) ticks.set(tick, [...gives].sort());
+			const targets = Object.keys(edit.into);
+			replaceGiven(ticks, edit.tick, targets);
+			replaceImage(images, edit.tick, targets);
+		}
+	}
+}
+
+/** `name` in every tick's gives replaced by `now` (none: removed). */
+function replaceGiven(ticks: Map<string, readonly string[]>, name: string, now: readonly string[]): void {
+	for (const [tick, gives] of ticks) {
+		if (gives.includes(name)) ticks.set(tick, [...gives.filter((given) => given !== name), ...now].sort());
+	}
+}
+
+/** `name` in every image replaced by `now`. */
+function replaceImage(images: Map<string, readonly string[]>, name: string, now: readonly string[]): void {
+	for (const [tick, image] of images) {
+		if (image.includes(name))
+			images.set(
+				tick,
+				image.flatMap((each) => (each === name ? now : [each])),
+			);
+	}
+}
+
+/**
+ * What an admission of version `version` granting `names` hands its object (D149): the ticks of that version among
+ * them, the ticks they give, and the members those give.
+ */
+export function grantedSetOf(spec: Case, version: number, names: readonly string[]): ReadonlySet<string> {
+	const ticks = ticksAt(spec, version);
+	const granted = new Set<string>();
+	const visit = (tick: string): void => {
+		if (granted.has(tick)) return;
+		granted.add(tick);
+		for (const given of ticks.get(tick)!) {
+			if (ticks.has(given)) visit(given);
+			else granted.add(given);
+		}
+	};
+	for (const name of names) if (ticks.has(name)) visit(name);
+	return granted;
+}
+
+/**
+ * What a binding of version `version` has of `granted`, its provider at `provider` (D153 Q1): a tick of its version
+ * when every tick it became is granted (none when removed), its grantable members by name.
+ */
+export function grantedAtOf(
+	spec: Case,
+	provider: number,
+	version: number,
+	granted: ReadonlySet<string>,
+): ReadonlySet<string> {
+	if (version === provider) return granted;
+	const names = new Set<string>();
+	for (const [tick, now] of imagesOf(spec, version, provider)) {
+		if (now.length > 0 && now.every((name) => granted.has(name))) names.add(tick);
+	}
+	for (const [member] of membersAt(spec, version)) {
+		if (poolOf(spec, member).grantable && granted.has(member)) names.add(member);
+	}
+	return names;
 }
 
 /** The members of version `version` (from 1) and their shapes, in pool order. */

@@ -3,7 +3,19 @@
 // parent included), and a config people edit. `HOME` is this file's own: the test runner gives every file a process.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	type FileHandle,
+	mkdir,
+	mkdtemp,
+	open,
+	readFile,
+	realpath,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -182,5 +194,28 @@ describe("a store and a private file", () => {
 		await writeFile(path, "old", { mode: 0o644 });
 		await writePrivate(path, "new");
 		assert.deepEqual([await readFile(path, "utf8"), await modeOf(path)], ["new", 0o600]);
+	});
+
+	it("syncs the file, then its directory, so the new name survives a power loss (#12683)", async () => {
+		const dir = await openDataDir(join(home, "synced"));
+		const probe = await open(dir, "r");
+		const prototype = Object.getPrototypeOf(probe) as FileHandle;
+		await probe.close();
+		const original = prototype.sync;
+		const path = join(dir, "secret");
+		await writeFile(path, "old");
+		const kinds: string[] = [];
+		prototype.sync = async function (this: FileHandle) {
+			const directory = (await this.stat()).isDirectory();
+			// The directory is synced once the rename put the new content in place.
+			kinds.push(directory ? `directory: ${await readFile(path, "utf8")}` : "file");
+			return Reflect.apply(original, this, []);
+		};
+		try {
+			await writePrivate(path, "new");
+		} finally {
+			prototype.sync = original;
+		}
+		assert.deepEqual(kinds, ["file", "directory: new"]);
 	});
 });

@@ -12,19 +12,7 @@
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/hold-heap.ts
 import { fork, spawnSync } from "node:child_process";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import {
-	arr,
-	bool,
-	grantable,
-	hostKind,
-	int,
-	local,
-	method,
-	obj,
-	queries,
-	remote,
-	str,
-} from "../../src/contracts/index.ts";
+import { arr, bool, hostKind, int, local, method, obj, queries, remote, str } from "../../src/contracts/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { ipcLink } from "../../src/link/index.ts";
@@ -48,16 +36,16 @@ const Store = local("bench.store", {
 const Roles = local("bench.roles", { version: 1, params: {}, members: { names: arr(str()) } });
 const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
-/** The flag's label: a message as data, declared here (the test support would load Vitest into the benchmark). */
+/** A tick's label: a message as data, declared here (the test support would load Vitest into the benchmark). */
 const EXPORT = { namespace: "bench", key: "export", params: [] };
 
 const thing = {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),
-	state: { name: str(), history: grantable(arr(str())) },
-	methods: { use: method(str(), str()), add: grantable(method(str(), str())) },
-	flags: { export: EXPORT },
+	state: { name: str(), history: arr(str()) },
+	methods: { use: method(str(), str()), add: method(str(), str()) },
+	ticks: { adder: { gives: ["add"] }, historian: { gives: ["history"] }, export: { label: EXPORT } },
 } as const;
 const Bare = remote("bench.bare", {
 	version: 1,
@@ -157,7 +145,7 @@ async function server(number: number): Promise<void> {
 		});
 		h.serve(Roles, () => ({ names: constant(NAMES) }));
 		h.serve(Bare, ({ id }) => ({ name: constant(id), use: async (text) => text }));
-		h.serve(Granted, ({ id }) => made(id), { admit: () => constant(allow({ granted: ["add", "export"] })) });
+		h.serve(Granted, ({ id }) => made(id), { admit: () => constant(allow({ granted: ["adder", "export"] })) });
 		h.serve(Followed, (_params, _principal, self) => {
 			const count = self.state(Count);
 			return {
@@ -169,7 +157,7 @@ async function server(number: number): Promise<void> {
 		});
 		h.serve(Admitted, ({ id }) => made(id), {
 			admit: (_params, _principal, self) =>
-				self.derive([self.get(Roles, {}).names], () => allow({ granted: ["add", "export"] })),
+				self.derive([self.get(Roles, {}).names], () => allow({ granted: ["adder", "export"] })),
 		});
 		h.serve(Plain, ({ id }) => ({ v: constant(id) }));
 		h.serve(Derived, ({ id }, self) => ({ v: self.derive([constant(id)], ([value]) => `${value}!`) }));

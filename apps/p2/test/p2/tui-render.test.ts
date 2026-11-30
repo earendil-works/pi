@@ -12,7 +12,7 @@ import {
 import { stripTerminalSequences, Text, TuiAltScreen, visibleWidth } from "@earendil-works/pi-tui";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { VirtualTerminal } from "../../../../packages/tui/test/virtual-terminal.ts";
-import { CHAT_PARTICIPANT, Chat, type EntriesPage } from "../../plugins/chat/contract.ts";
+import { Chat, type EntriesPage } from "../../plugins/chat/contract.ts";
 import chatTui, { ChatSurface } from "../../plugins/chat/tui.ts";
 import { Devices } from "../../plugins/devices/contract.ts";
 import { Drafts } from "../../plugins/drafts/contract.ts";
@@ -364,7 +364,7 @@ async function chatRuntime(
 				configure: () => {},
 			};
 		},
-		CHAT_PARTICIPANT,
+		["participant"],
 	];
 	const drafts: Stub = [
 		Drafts,

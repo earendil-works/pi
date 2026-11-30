@@ -10,6 +10,7 @@ import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { SignIns } from "../../../src/node/app/index.ts";
 import { requireSandboxNode, terminalFile } from "../../../src/node/tui/index.ts";
 import { send } from "../http/support.ts";
+import { HoldingProxy } from "./proxy.ts";
 import { Launched, linesPlugin, TUI_NODE, tuiApp } from "./support.ts";
 
 /** The terminal's modes back to the shell's, the scroll region and autowrap included (Opus E11). */
@@ -158,22 +159,29 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 		}
 	}, 60_000);
 
-	it("answers eight requests at once, refuses more, and ignores SIGUSR1 (Opus E10, E8)", async () => {
+	it("answers eight requests at once, refuses more, and ignores SIGUSR1 (Opus E10, E8; ERNDL-1319)", async () => {
 		const { app, port } = await tuiApp();
-		const launched = new Launched([`http://127.0.0.1:${port}`, "token", app.ownerTokenFile]);
+		// The launcher's base requests wait at the proxy while the test holds them: none is answered before the launcher
+		// has taken all twelve, whatever the load (ERNDL-1319: under load one could come back before the next arrived).
+		const proxy = await HoldingProxy.start(port, "/_chord/tui/base");
+		const launched = new Launched([proxy.url, "token", app.ownerTokenFile]);
 		try {
 			await launched.waitFor(/lines: \[/);
-			// Twelve sent at once: the first eight answered, the rest refused (one answered before the next arrives counts
-			// as answered).
+			// Twelve sent at once: the first eight wait at the proxy, the rest are refused at once. The launcher takes them
+			// in order, so the last one's refusal means it took all twelve; the GETs reach the proxy on their own
+			// connections, maybe later, so the eight held are awaited too (same 20 s bound as `waitFor`).
 			const flood = async (): Promise<void> => {
 				const mark = launched.output.length;
+				proxy.hold();
 				launched.type("f");
-				const [line] = await launched.waitFor(/requests: [^\r]*\r\n/, mark);
-				const [, answered, refused] = /^requests: (\d+) answered, (\d+) terminal: too many requests at once/.exec(
-					line,
-				)!;
-				expect(Number(answered)).toBeGreaterThanOrEqual(8);
-				expect(Number(answered) + Number(refused)).toBe(12);
+				await launched.waitFor(/request 1011: [^\r]*\r\n/, mark);
+				await expect.poll(() => proxy.held, { timeout: 20_000, interval: 50 }).toBe(8);
+				const outcomes = launched.output.slice(mark).matchAll(/request (\d+): ([^\r]*)\r\n/g);
+				expect([...outcomes].map(([, id, said]) => `${id} ${said}`)).toEqual(
+					[1008, 1009, 1010, 1011].map((id) => `${id} terminal: too many requests at once`),
+				);
+				proxy.release();
+				await launched.waitFor(/requests: 8 answered, 4 terminal: too many requests at once\r\n/, mark);
 			};
 			await flood();
 			// A signal the sandbox may send its launcher opens no inspector.
@@ -185,6 +193,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			expect(await launched.exited).toBe(3);
 		} finally {
 			launched.kill();
+			await proxy.close();
 			await app.close(context);
 		}
 	}, 60_000);

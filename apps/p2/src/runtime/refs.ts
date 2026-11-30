@@ -16,7 +16,7 @@ import type { NativeWatchable, Watchable } from "@earendil-works/chord/watch";
 /** What every held reference has: its state (loading, live, failed, ended) and its release. */
 export type HeldRef = { readonly state: NativeWatchable<RefState>; release(): void };
 
-/** A held reference to a remote object: also the names its binding granted (grantable members and flags). */
+/** A held reference to a remote object: also the names its binding granted (ticks and the members they give). */
 export type GrantedRef = HeldRef & { readonly granted: ReadonlySet<string> };
 
 /**
@@ -91,7 +91,7 @@ export function followRegistry<C, V>(host: RegistryHost, registry: Registry<C, V
 	};
 }
 
-/** `R` with its grantable members `M` there: what `liveWith`, `keptWith` and `withGranted` hand on. */
+/** `R` with its given members `M` there: what `liveWith`, `keptWith` and `withGranted` hand on. */
 export type With<R, M extends keyof R> = R & { readonly [K in M]-?: NonNullable<R[K]> };
 
 /** A reference to `C` whose binding granted the members `M`. */

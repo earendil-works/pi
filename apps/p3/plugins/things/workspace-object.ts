@@ -14,10 +14,10 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type GrantableName,
 	invalid,
 	type P3Principal,
 	type Reference,
+	type TickName,
 	type Watchable,
 } from "@earendil-works/p3/v1";
 import { INVITE_PATH } from "../sign-in/contract.ts";
@@ -31,16 +31,16 @@ import type { Answer } from "./rules.ts";
 import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 import { THINGS_PLUGIN } from "./workspaces.ts";
 
-/** What a holder of `Workspace` is admitted with: the members granted, and the kinds they may make here. */
-type WorkspaceAdmitted = { readonly granted: GrantableName<typeof Workspace>[]; readonly makes: string[] };
+/** What a holder of `Workspace` is admitted with: the ticks granted, and the kinds they may make here. */
+type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; readonly makes: string[] };
 
-/** The members of `Workspace` each workspace tick gives (decision 80). */
-const GIVES: Readonly<Record<WorkspaceTick, readonly GrantableName<typeof Workspace>[]>> = {
-	link: ["link", "unlink"],
-	hide: ["hide", "setShowsThings"],
-	configure: ["configure"],
-	managePeople: ["picker", "inviteLink", "putParty", "removeParty", "makeGroup", "hideParty", "setShowsPeople"],
-	manageAccess: ["setTick"],
+/** The Chord tick of `Workspace` each workspace tick grants (decision 80); `making` goes with a non-empty `makes`. */
+const TICKS: Readonly<Record<WorkspaceTick, TickName<typeof Workspace>>> = {
+	link: "linking",
+	hide: "hiding",
+	configure: "configuring",
+	managePeople: "managePeople",
+	manageAccess: "manageAccess",
 };
 
 /** Serves `Workspace` on `host`. */
@@ -168,10 +168,10 @@ function admitWorkspace() {
 			let decision = decisions.get(mine);
 			if (decision === undefined) {
 				const makes = mine.makes ?? [];
-				const granted = WORKSPACE_TICKS.filter(({ name }) => mine.ticks.includes(name)).flatMap(
-					({ name }) => GIVES[name],
+				const granted = WORKSPACE_TICKS.filter(({ name }) => mine.ticks.includes(name)).map(
+					({ name }) => TICKS[name],
 				);
-				decision = allow({ granted: makes.length === 0 ? granted : [...granted, "makes", "make"], makes });
+				decision = allow({ granted: makes.length === 0 ? granted : [...granted, "making"], makes });
 				decisions.set(mine, decision);
 			}
 			return decision;

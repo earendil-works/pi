@@ -15,6 +15,7 @@ import {
 	realpath,
 	rename,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { homedir, constants as osConstants, tmpdir } from "node:os";
@@ -1099,6 +1100,38 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			return err(toFileError(error, resolved));
 		} finally {
 			await file?.close().catch(() => undefined);
+		}
+	}
+
+	async flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
+		const resolved = resolvePath(this.cwd, path);
+		const signal = context.abortSignal;
+		const aborted = abortResult<void>(signal, resolved);
+		if (aborted) return aborted;
+		let directory: Awaited<ReturnType<typeof openFile>> | undefined;
+		try {
+			if (process.platform === "win32") {
+				// Windows flushes a handle only with write access, and opens a file that way too: check the kind first.
+				if (!(await stat(resolved)).isDirectory()) {
+					return err(new FileError("not_directory", "Not a directory", resolved));
+				}
+				directory = await openFile(resolved, "r+");
+				// Again on the handle: the path may have changed since.
+				if (!(await directory.stat()).isDirectory()) {
+					return err(new FileError("not_directory", "Not a directory", resolved));
+				}
+			} else {
+				// POSIX opens a directory read-only only. O_DIRECTORY refuses anything else at the open itself: without it
+				// a FIFO would block the open until a writer came.
+				directory = await openFile(resolved, constants.O_RDONLY | constants.O_DIRECTORY);
+			}
+			await directory.sync();
+			const afterSyncAbort = abortResult<void>(signal, resolved);
+			return afterSyncAbort ?? ok(undefined);
+		} catch (error) {
+			return err(toFileError(error, resolved));
+		} finally {
+			await directory?.close().catch(() => undefined);
 		}
 	}
 

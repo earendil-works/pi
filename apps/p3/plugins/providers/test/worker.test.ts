@@ -128,7 +128,7 @@ const sessionModels = defineFacet((host) =>
 			};
 		},
 		{
-			admit: () => constant(allow({ granted: ["catalog" as const] })),
+			admit: () => constant(allow({ granted: ["worker" as const] })),
 		},
 	),
 );

@@ -71,6 +71,16 @@ export class LoadedFacets {
 	}
 
 	/**
+	 * What the host runs: each loaded plugin's name and the digest of the script its loaded facet came from (a plugin
+	 * whose new code failed keeps its loaded digest; one never loaded has none), as a new map.
+	 */
+	digests(): Map<string, string> {
+		const digests = new Map<string, string>();
+		for (const [name, { digest }] of this.#loaded) digests.set(name, digest);
+		return digests;
+	}
+
+	/**
 	 * Reloads `host` with `entries`, the complete set now, after its earlier reloads: core facets and unchanged plugins as
 	 * the same objects, new scripts prepared, a plugin whose script failed passed as its loaded facet (an added one left
 	 * out; both named to the host's closure rule), plugins not in `entries` left out. What the host committed becomes

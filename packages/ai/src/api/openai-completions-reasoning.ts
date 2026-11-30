@@ -110,8 +110,8 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether a wire or stored value is a well-formed `reasoning_details` entry. */
-export function isOpenAIReasoningDetail(detail: unknown): detail is OpenAIReasoningDetail {
+/** Whether a stored value is a well-formed `reasoning_details` entry. */
+function isOpenAIReasoningDetail(detail: unknown): detail is OpenAIReasoningDetail {
 	if (!isJsonObject(detail) || !hasValidCommonReasoningDetailFields(detail)) {
 		return false;
 	}
@@ -130,6 +130,22 @@ export function isOpenAIReasoningDetail(detail: unknown): detail is OpenAIReason
 	}
 }
 
+/** Validates a streamed `reasoning_details` delta, normalizing signature-only `reasoning.text` deltas to `text: ""`. */
+export function parseOpenAIReasoningDetail(detail: unknown): OpenAIReasoningDetail | undefined {
+	if (isOpenAIReasoningDetail(detail)) return detail;
+	if (
+		isJsonObject(detail) &&
+		hasValidCommonReasoningDetailFields(detail) &&
+		detail.type === "reasoning.text" &&
+		(detail.text === undefined || detail.text === null) &&
+		typeof detail.signature === "string" &&
+		detail.signature.length > 0
+	) {
+		return { ...detail, text: "" } as OpenAIReasoningTextDetail;
+	}
+	return undefined;
+}
+
 function hasValidCommonReasoningDetailFields(candidate: Record<string, unknown>): boolean {
 	return (
 		(candidate.id === undefined || candidate.id === null || typeof candidate.id === "string") &&
@@ -140,17 +156,21 @@ function hasValidCommonReasoningDetailFields(candidate: Record<string, unknown>)
 
 /**
  * Appends a streamed `reasoning_details` delta. OpenRouter streams them as deltas: consecutive text and summary
- * deltas merge into one logical entry, while encrypted entries stay opaque and discrete.
+ * deltas for the same entry merge into one logical entry, while entries with a different `index` and encrypted
+ * entries stay discrete.
  */
 export function appendOpenAIReasoningDetail(details: OpenAIReasoningDetail[], detail: OpenAIReasoningDetail): void {
 	const lastDetail = details[details.length - 1];
-	if (detail.type === "reasoning.text" && lastDetail?.type === "reasoning.text") {
+	const sameIndex =
+		lastDetail !== undefined &&
+		(detail.index === undefined || lastDetail.index === undefined || detail.index === lastDetail.index);
+	if (sameIndex && detail.type === "reasoning.text" && lastDetail.type === "reasoning.text") {
 		lastDetail.text += detail.text;
-		lastDetail.signature ||= detail.signature;
+		if (detail.signature) lastDetail.signature ||= detail.signature;
 		fillMissingCommonReasoningDetailFields(lastDetail, detail);
 		return;
 	}
-	if (detail.type === "reasoning.summary" && lastDetail?.type === "reasoning.summary") {
+	if (sameIndex && detail.type === "reasoning.summary" && lastDetail.type === "reasoning.summary") {
 		lastDetail.summary += detail.summary;
 		fillMissingCommonReasoningDetailFields(lastDetail, detail);
 		return;

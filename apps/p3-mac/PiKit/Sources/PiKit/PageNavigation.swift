@@ -1,0 +1,29 @@
+// Where the page may go: the Pi's own pages stay in the window, a link to another site opens in the person's browser,
+// as a browser would open it in another tab. Frames inside the page are the page's business (its own content security
+// policy decides), never a reason to open the browser.
+import AppKit
+import WebKit
+
+@MainActor
+final class PageNavigation: WebPage.NavigationDeciding {
+	/// The Pi's page; none before the app connected.
+	var origin: URL?
+
+	func decidePolicy(for action: WebPage.NavigationAction, preferences: inout WebPage.NavigationPreferences) async
+		-> WKNavigationActionPolicy
+	{
+		guard let url = action.request.url else { return .cancel }
+		// A frame inside the page: the page's own business.
+		if let target = action.target, !target.isMainFrame { return .allow }
+		// A link for a new window (`target="_blank"`) has no target frame; the skeleton has one window.
+		if action.target != nil, Self.sameOrigin(url, origin) || url.scheme == "about" { return .allow }
+		if ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+		return .cancel
+	}
+
+	/// Whether `url` is on `origin`; a URL naming no port has http's, 80 (the Pi's origin is http).
+	nonisolated static func sameOrigin(_ url: URL, _ origin: URL?) -> Bool {
+		guard let origin, url.scheme == origin.scheme, url.host() == origin.host() else { return false }
+		return (url.port ?? 80) == (origin.port ?? 80)
+	}
+}

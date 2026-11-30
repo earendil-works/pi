@@ -1,0 +1,276 @@
+// The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
+// `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
+// It checks what the package holds, the command, a session's worker forked from the release's own bundle, the page's
+// base bundle built in the install by an apply (a launched server has no sign-in to fetch the page with) that compares
+// no base (a shipped file broken after the start is not scanned, D210), and a third-party plugin written against
+// nothing but the installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and
+// end to end: the installed server with its workers forked from the release's bundle), loaded from the Pi's user root,
+// and asked over the data directory's socket.
+
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { askServer } from "../../src/local-socket.ts";
+import { childrenOf, launch, PROBE } from "../support.ts";
+import { eventually } from "../until.ts";
+
+const run = promisify(execFile);
+
+const { P4_RELEASE } = process.env;
+if (P4_RELEASE === undefined) throw new Error("release.test.ts: set P4_RELEASE to the install directory");
+
+/** The install's node_modules and the installed package. */
+const MODULES = join(P4_RELEASE, "node_modules");
+const PACKAGE = join(MODULES, "@earendil-works", "p4");
+
+/** Node's arguments that run the installed command. */
+const P4 = [join(PACKAGE, "dist", "p4.js")];
+
+/** The repository's TypeScript: a plugin author's own would do the same. */
+const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
+
+/** A temporary directory of the run's, removed afterwards. */
+const root = await mkdtemp(join(tmpdir(), "p4-release-test-"));
+after(() => rm(root, { recursive: true, force: true }));
+
+describe("the installed release", () => {
+	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
+		const dist = await readdir(join(PACKAGE, "dist"));
+		for (const file of ["p4.js", "main.js", "worker.js", "supervisor.js", "minimum-node.js"]) {
+			assert.ok(dist.includes(file), file);
+		}
+		for (const module of ["index", "server", "worker", "testing"]) {
+			await readFile(join(PACKAGE, "dist", "src", "api", "v1", `${module}.d.ts`));
+		}
+		const plugins = await readdir(join(PACKAGE, "plugins"), { recursive: true });
+		assert.deepEqual(
+			plugins.filter((path) => /\.(test\.ts|js|d\.ts|map)$/.test(path) || /(^|[/\\])test([/\\]|$)/.test(path)),
+			[],
+			"plugins ship as source only, no tests",
+		);
+		for (const plugin of ["control", "runner"]) assert.ok(plugins.includes(plugin), plugin);
+	});
+
+	it("starts in the background, says it runs, and stops", async () => {
+		const home = join(root, "home");
+		await mkdir(home);
+		const p4 = (...args: string[]) =>
+			run(process.execPath, [...P4, ...args], { env: { ...process.env, HOME: home } });
+		const started = await p4("--port", "0");
+		assert.match(started.stdout, /^p4 on .*, port \d+$/m);
+		assert.match((await p4("status")).stdout, /running/);
+		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+	});
+
+	it("forks a session's worker from the release's own worker bundle", async () => {
+		const dataDir = join(root, "workers");
+		// The probe from the Pi's user root: its command starts a session's worker as the server.
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch(P4, dataDir);
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			// Besides the worker, the server has esbuild's service as a child (it builds the plugins).
+			const children = await eventually(
+				() => childrenOf(server.pid),
+				(found) => found.some(({ args }) => args.some((arg) => arg.includes("worker"))),
+			);
+			const workers = children.filter(({ args }) => args.some((arg) => arg.includes("worker")));
+			assert.equal(workers.length, 1, JSON.stringify(children));
+			assert.ok(workers[0]!.args.includes(join(PACKAGE, "dist", "worker.js")), workers[0]!.args.join(" "));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
+	it("builds the page's base bundle from the installed src/web and the compiled web API", async () => {
+		const dataDir = join(root, "page");
+		const server = await launch(P4, dataDir);
+		// A shipped base file edited after the start, to one that does not parse: a release compares no base (D210; Opus,
+		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
+		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker before
+		// the file is restored.
+		const shipped = join(PACKAGE, "dist", "worker.js");
+		const before = await readFile(shipped, "utf8");
+		try {
+			await writeFile(shipped, `${before}\nconst = ;\n`);
+			// An apply builds the page's base if no page asked for it yet: its web step fails when the build does.
+			const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 120_000);
+			assert.ok(applied.kind === "answered" && applied.answer.kind === "answer", JSON.stringify(applied));
+			// The control plugin's answer to `apply`, from the installed server.
+			const answer = applied.answer.value as ApplyAnswer;
+			assert.equal(answer.stopped, null, answer.lines.join("\n"));
+			assert.deepEqual(
+				answer.steps.find(({ name }) => name === "web")?.hosts,
+				[{ kind: "reloaded", host: "web", failed: [] }],
+				answer.lines.join("\n"),
+			);
+			assert.deepEqual(answer.restartNeeded, []);
+			assert.deepEqual(answer.comparison, { kind: "compared" });
+			// The page's base hash, public even without a sign-in: 503 when its build failed.
+			const base = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`);
+			assert.equal(base.status, 200);
+			const hash: unknown = await base.json();
+			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
+		} finally {
+			await server.stop();
+			await writeFile(shipped, before);
+		}
+	});
+
+	it("loads a third-party plugin written against the installed API alone, type-checked, tested and called", async () => {
+		const dataDir = join(root, "third-party");
+		const plugin = join(dataDir, "plugins", "hello");
+		await mkdir(join(plugin, "test"), { recursive: true });
+		for (const [name, text] of Object.entries(HELLO)) await writeFile(join(plugin, name), text);
+		// The author's project resolves `@earendil-works/p4` from the install, as an npm dependency would.
+		await symlink(MODULES, join(plugin, "node_modules"));
+		const checked = await run(process.execPath, [TSC, "-p", plugin]).catch((error: { stdout: string }) => error);
+		assert.equal(checked.stdout, "", "the plugin type-checks against the installed API");
+		// The plugin's own tests, on the installed `/v1/testing`; a run of its own (`node --test` inside a test reports to
+		// its parent's runner when it finds the parent's context).
+		const env = { ...process.env, NODE_TEST_CONTEXT: undefined };
+		const tests = ["hello.test.ts", "e2e.test.ts"].map((name) => join(plugin, "test", name));
+		const tested = await run(process.execPath, ["--test", "--test-reporter=tap", ...tests], {
+			cwd: plugin,
+			env,
+		}).catch((error: { stdout: string; stderr: string }) => assert.fail(`${error.stdout}\n${error.stderr}`));
+		assert.match(tested.stdout, /# pass 2\n/);
+		const server = await launch(P4, dataDir);
+		try {
+			const said = await askServer(dataDir, { kind: "command", name: "hello.greet" }, 30_000);
+			assert.deepEqual(said, { kind: "answered", answer: { kind: "answer", value: "HELLO, P4" } });
+		} finally {
+			await server.stop();
+		}
+	});
+});
+
+/** A third-party plugin as its author writes it, with nothing but the installed release to resolve. */
+const HELLO = {
+	"package.json": JSON.stringify({ name: "@someone/hello", private: true, type: "module" }),
+	"tsconfig.json": JSON.stringify({
+		compilerOptions: {
+			strict: true,
+			target: "ES2024",
+			module: "NodeNext",
+			moduleResolution: "NodeNext",
+			allowImportingTsExtensions: true,
+			noEmit: true,
+			skipLibCheck: true,
+			types: [],
+		},
+		include: ["contract.ts", "server.ts", "worker.ts"],
+	}),
+	"contract.ts": [
+		'import { method, obj, oneOf, remote, Server, Session, str } from "@earendil-works/p4/v1";',
+		"",
+		"/** A greeting the server has for a signed-in person, plain or loud. */",
+		'export const Hello = remote("hello.greeting", {',
+		"	version: 1,",
+		'	params: { tone: oneOf("plain", "loud") },',
+		"	hostAddress: () => Server(),",
+		"	state: { text: str() },",
+		"	methods: { greet: method(obj({ name: str() }), str()) },",
+		"});",
+		"",
+		"/** The session whose worker serves it, as that worker's runtime says. */",
+		'export const Where = remote("hello.where", {',
+		"	version: 1,",
+		"	params: { session: str() },",
+		"	hostAddress: ({ session }) => Session({ id: session }),",
+		"	state: { session: str() },",
+		"});",
+	].join("\n"),
+	"server.ts": [
+		'import { constant, contribute, defineFacet, forbidden } from "@earendil-works/p4/v1";',
+		'import { ServerCommands, SessionAgent } from "@earendil-works/p4/v1/server";',
+		'import { Hello } from "./contract.ts";',
+		"",
+		"/** What the greeting says in `tone`. */",
+		'const said = (tone: string, text: string): string => (tone === "loud" ? text.toUpperCase() : text);',
+		"",
+		"export default defineFacet((host) => {",
+		"	host.serve(Hello, ({ tone }, principal) => {",
+		'		if (principal.kind !== "person") throw forbidden("hello: people only");',
+		'		return { text: constant(said(tone, "hello")), greet: async ({ name }) => said(tone, "hello, " + name) };',
+		"	});",
+		"	// Every person is let in on every session's agent thing: the route lets them reach its worker.",
+		"	host.serve(SessionAgent, ({ session, caller }) => ({",
+		'		answer: constant(caller.startsWith("person:") ? { agent: session, ticks: [] } : null),',
+		"	}));",
+		'	contribute(host, "hello.command", (self) =>',
+		'		self.contribute(ServerCommands, { name: "hello.greet", run: async () => said("loud", "hello, p4") }),',
+		"	);",
+		"});",
+	].join("\n"),
+	"worker.ts": [
+		'import { constant, defineFacet } from "@earendil-works/p4/v1";',
+		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { Where } from "./contract.ts";',
+		"",
+		"export default defineFacet((host) => {",
+		"	host.serve(Where, (_params, _principal, self) => ({ session: constant(self.registry(WorkerRuntime).value.session) }));",
+		"});",
+	].join("\n"),
+	// The plugin's own tests, as its author writes them (the release ships no tests of its own to copy): the plugin
+	// tier, and end to end.
+	"test/hello.test.ts": [
+		'import assert from "node:assert/strict";',
+		'import { it } from "node:test";',
+		'import { fileURLToPath } from "node:url";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
+		'import { testPlugin } from "@earendil-works/p4/v1/testing";',
+		'import { Hello } from "../contract.ts";',
+		"",
+		'it("greets a person, loud; the server itself is refused", async () => {',
+		'	const t = await testPlugin(fileURLToPath(new URL("../", import.meta.url)), { kind: "server" }, context);',
+		"	try {",
+		'		const olga = { kind: "person", id: "o", name: "Olga" } as const;',
+		"		const said = await t.root(",
+		"			async (ctx) => {",
+		'				const hello = await ctx.get(Hello, { tone: "loud" });',
+		'				return [hello.text.value, await hello.greet({ name: "p4" }, ctx)];',
+		"			},",
+		"			context,",
+		"			{ principal: olga },",
+		"		);",
+		'		assert.deepEqual(said, ["HELLO", "HELLO, P4"]);',
+		'		await assert.rejects(t.root(async (ctx) => ctx.get(Hello, { tone: "plain" }, { readyTimeout: 500 }), context));',
+		"	} finally {",
+		"		await t.close(context);",
+		"	}",
+		"});",
+	].join("\n"),
+	"test/e2e.test.ts": [
+		'import assert from "node:assert/strict";',
+		'import { it } from "node:test";',
+		'import { fileURLToPath } from "node:url";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
+		'import { testServer } from "@earendil-works/p4/v1/testing";',
+		'import { Hello, Where } from "../contract.ts";',
+		"",
+		'it("greets a person over /chord, and runs on a session\'s worker of its own", async () => {',
+		'	const t = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);',
+		"	try {",
+		'		const client = await t.client({ kind: "person", id: "o", name: "Olga" }, context);',
+		'		const hello = await client.get(Hello, { tone: "plain" }, context);',
+		'		assert.equal(await hello.greet({ name: "p4" }, context), "hello, p4");',
+		'		const where = await client.get(Where, { session: "s1" }, context);',
+		'		assert.equal(where.session.value, "s1");',
+		'		assert.equal((await t.workers(context)).s1?.status, "running");',
+		"		assert.deepEqual(t.errors, []);",
+		"	} finally {",
+		"		await t.close(context);",
+		"	}",
+		"});",
+	].join("\n"),
+};

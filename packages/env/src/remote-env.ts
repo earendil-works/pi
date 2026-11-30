@@ -662,6 +662,26 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 		);
 	}
 
+	/** Through the daemon; `not_supported` with a daemon released before `flushDir`. */
+	flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
+		return this.#fileOp(
+			path,
+			context,
+			async (resolved) => {
+				// Inside `#fileOp`: an abort or a failed connection while asking is a `FileError` too.
+				if (!(await this.connection.info(context.abortSignal)).features?.includes("fsyncdir")) {
+					throw new FileError(
+						"not_supported",
+						"The pi-env daemon does not flush directories; update it",
+						resolved,
+					);
+				}
+				await this.connection.request("fsyncdir", { path: resolved });
+			},
+			"both",
+		);
+	}
+
 	async renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>> {
 		let source: string;
 		let destination: string;

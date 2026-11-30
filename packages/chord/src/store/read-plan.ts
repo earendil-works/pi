@@ -5,7 +5,7 @@
 
 import { ChordError } from "../data/index.ts";
 import { invalid } from "../data/internal.ts";
-import type { SqliteValue } from "../sqlite/index.ts";
+import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import { indexPath, sameColumn } from "./column-set.ts";
 import type { Column } from "./columns.ts";
 import {
@@ -60,8 +60,33 @@ export type Position = readonly SqliteValue[];
 /** The rows a statement asks for: after `after`, through `through` (inclusive), at most `limit`. */
 export type Range = { readonly after?: Position; readonly through?: Position; readonly limit: number };
 
+/** Where the rows of a range lie, without their number: after `after`, through `through` (inclusive). */
+export type Bounds = Pick<Range, "after" | "through">;
+
+/**
+ * How many rows `paired` returns at most: one more than a list's window takes from one written row (`store/window.ts`)
+ * before it runs instead. A constant of the statement, so in its text (as the probe's `LIMIT 1`).
+ */
+export const PAIRED_ROWS = 9;
+
 /** A stored row as the backend returns it: own columns by name, the partner's as `<set>:<column>`. */
 export type StoredRead = { readonly [column: string]: SqliteValue };
+
+/**
+ * The identity of `row` in `columns`, for a set or a map of rows of one read: the value itself for one column (most
+ * keys: no text is built per row), `identityOf` the values for several.
+ */
+export function identity(
+	columns: readonly string[],
+	row: { readonly [column: string]: SqliteValue | undefined },
+): unknown {
+	return columns.length === 1 ? row[columns[0]!] : JSON.stringify(columns.map((name) => row[name]));
+}
+
+/** The identity of `values`, as `identity` gives it for a row holding them. */
+export function identityOf(values: readonly SqliteValue[]): unknown {
+	return values.length === 1 ? values[0] : JSON.stringify(values);
+}
 
 const OWN = "t";
 const PARTNER = "p";
@@ -89,8 +114,8 @@ export class ReadPlan {
 	 * The own columns its condition fixes in its top-level `and` terms, in their order, each with the values a row of
 	 * its result may have there: an `eq`'s value, an `inArray`'s list (the first term of a column counts). As stored:
 	 * a boolean as 0 or 1, an address as its key. The commit index files the read under them (slice 15 §3) at every
-	 * registration (a list's pages register again as they split and merge), so they are made once, with the plan: a
-	 * list of entries of exactly their number (a map of one costs 240 B, this 120 B).
+	 * registration, so they are made once, with the plan: a list of entries of exactly their number (a map of one
+	 * costs 240 B, this 120 B).
 	 */
 	readonly equalities: readonly (readonly [string, readonly SqliteValue[]])[];
 	readonly #shape: PlanShape;
@@ -161,13 +186,13 @@ export class ReadPlan {
 		return this.#shape.uses;
 	}
 
-	/** The rows of `range` in the plan's order. */
+	/** The rows of `range` in the plan's order; the limit is bound (`BOUND_LIMIT`): one text for every limit. */
 	select(range: Range): Statement {
 		const shape = this.#shape;
 		const sql = shape.text("select", range, NO_COLUMNS, (filter) => {
 			const direction = shape.order.direction === "asc" ? "ASC" : "DESC";
 			const sorting = shape.order.columns.map((name) => `${shape.sides.sql(name)} ${direction}`).join(", ");
-			return `SELECT ${shape.select} FROM ${shape.from}${filter} ORDER BY ${sorting} LIMIT ?`;
+			return `SELECT ${shape.select} FROM ${shape.from}${filter} ORDER BY ${sorting} ${BOUND_LIMIT}`;
 		});
 		return { sql, params: [...this.#bound(range), range.limit] };
 	}
@@ -191,8 +216,23 @@ export class ReadPlan {
 		return { sql, params: [...this.#bound(range), ...values] };
 	}
 
+	/**
+	 * At most `PAIRED_ROWS` rows within `bounds` that have `values` in the own columns `columns`, in no order: what a
+	 * written row pairs with after its write (a list's window follows its writes by them and places them itself; the
+	 * probe asks only whether one exists).
+	 */
+	paired(bounds: Bounds, columns: readonly string[], values: readonly SqliteValue[]): Statement {
+		const shape = this.#shape;
+		const sql = shape.text("paired", bounds, columns, (filter) => {
+			const limited = columns.map((name) => `${OWN}.${quote(name)} = ?`).join(" AND ");
+			const where = `${filter}${filter === "" ? " WHERE " : " AND "}${limited}`;
+			return `SELECT ${shape.select} FROM ${shape.from}${where} LIMIT ${PAIRED_ROWS}`;
+		});
+		return { sql, params: [...this.#bound(bounds), ...values] };
+	}
+
 	/** The parameters of a statement's filter, in the order `filter` renders them: the condition's, then the bounds'. */
-	#bound(range: Range): SqliteValue[] {
+	#bound(range: Bounds): SqliteValue[] {
 		return [...this.#params, ...(range.after ?? NO_COLUMNS), ...(range.through ?? NO_COLUMNS)];
 	}
 }
@@ -269,7 +309,7 @@ class PlanShape {
 	 * The text of one of its statements, rendered once per shape (which bounds the range has and how long, which
 	 * columns a probe is limited by): a probe runs per written key and read, so only its parameters are built per call.
 	 */
-	text(kind: string, range: Range, columns: readonly string[], render: (filter: string) => string): string {
+	text(kind: string, range: Bounds, columns: readonly string[], render: (filter: string) => string): string {
 		// Found field by field among the first few, not by a text key built per call (a probe runs per written key and
 		// read); past them by a text key in a map: a plan of hundreds of probe shapes would scan them all per probe.
 		const after = range.after?.length ?? -1;
@@ -295,7 +335,7 @@ class PlanShape {
 	}
 
 	/** ` WHERE …` of the condition and the range's bounds (row-value comparisons over the leading order columns). */
-	#filter(range: Range): string {
+	#filter(range: Bounds): string {
 		const conditions: string[] = this.where === undefined ? [] : [this.where];
 		const asc = this.order.direction === "asc";
 		const bound = (position: Position, operator: string): void => {

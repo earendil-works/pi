@@ -30,13 +30,10 @@ import { carrierOf } from "../telemetry.ts";
 import { CallWindow, type QueuedCall } from "./calls.ts";
 import { actingFor } from "./hold.ts";
 import type { HostLink } from "./host-link.ts";
-import type { RemoteObject } from "./remote-object.ts";
+import { type FreshIndex, freshIndex, type RemoteObject } from "./remote-object.ts";
 
-/** The part a `bound` entry's member carries: its value. */
-const boundPart = (member: BoundEntry["members"][number]): Part => member.value;
-
-/** The part a `state` entry's member carries: its ops. */
-const statePart = (member: StateEntry["members"][number]): Part => member.ops;
+/** No more fields: what a hold that follows nothing spreads into its message (no object per hold). */
+const NO_FIELDS = {};
 
 /** A reply to a call. */
 type Reply = Extract<Message, { readonly kind: "result" | "error" }>;
@@ -166,6 +163,7 @@ export class ConsumerSide {
 		const id = this.#nextHold++;
 		this.#entries.set(id, holder);
 		const acting = actingFor(this.#link, holder.caller);
+		const follows = holder.holdFollows();
 		this.#link.send({
 			kind: "hold",
 			hold: id,
@@ -173,8 +171,15 @@ export class ConsumerSide {
 			...acting,
 			...(chain === undefined ? {} : { chain }),
 			...(trace === undefined ? {} : { trace }),
+			...(follows === undefined ? NO_FIELDS : { follows }),
 		});
 		return id;
+	}
+
+	/** Tells the provider of hold `hold` the followed members its consumer follows now, set number `n` (ERNDL-1242). */
+	follow(hold: number, members: readonly number[], n: number): void {
+		// A message's lists are typed mutable; this one is never written.
+		this.#link.send({ kind: "follow", hold, members: members as number[], n });
 	}
 
 	/**
@@ -296,9 +301,7 @@ export class ConsumerSide {
 			case "bound":
 			case "state": {
 				const deflated =
-					message.kind === "bound"
-						? this.#deflated(message.holds, boundPart)
-						: this.#deflated(message.holds, statePart);
+					message.kind === "bound" ? this.#deflatedBound(message.holds) : this.#deflatedState(message.holds);
 				if (deflated !== undefined) return this.#link.inflate(deflated, () => this.message(message));
 				if (message.kind === "bound") this.#bound(message.holds);
 				else this.#state(message.holds);
@@ -366,23 +369,52 @@ export class ConsumerSide {
 	}
 
 	/**
-	 * The deflated parts of this side's own holds in `entries` that wait for an asynchronous inflate, each with the
+	 * The deflated values of this side's own holds' `bound` entries waiting for an asynchronous inflate, each with the
 	 * link's decoded limit; `undefined` when none does (nothing allocated). Entries of holds this side gave up are not
-	 * inflated (Q1).
+	 * inflated (Q1), nor a followed member's snapshot made for a follow set it does not follow under (ERNDL-1242: its
+	 * prepare drops it unopened).
 	 */
-	#deflated<E extends BoundEntry | StateEntry>(
-		entries: readonly E[],
-		partOf: (member: E["members"][number]) => Part,
-	): [DeflatedPart, number][] | undefined {
+	#deflatedBound(entries: readonly BoundEntry[]): [DeflatedPart, number][] | undefined {
 		const { limits } = this.#link;
 		let deflated: [DeflatedPart, number][] | undefined;
 		for (const entry of entries) {
-			if (!this.#entries.has(entry.hold)) continue;
-			for (const member of entry.members) {
-				const part = partOf(member);
-				if (!this.#link.inflates(part, limits)) continue;
+			const holder = this.#entries.get(entry.hold);
+			if (holder === undefined) continue;
+			let names: readonly string[] | undefined;
+			for (const { member, value } of entry.members) {
+				if (!this.#link.inflates(value, limits)) continue;
+				names ??= holder.boundNames(entry);
+				if (!holder.takesSnapshot(names[member], entry.follows ?? 0)) continue;
 				deflated ??= [];
-				deflated.push([part, limits.decoded]);
+				deflated.push([value, limits.decoded]);
+			}
+		}
+		return deflated;
+	}
+
+	/**
+	 * The deflated ops of this side's own holds' `state` entries waiting for an asynchronous inflate, as for `bound`:
+	 * only parts a live binding takes (ERNDL-1242: not a followed member it does not follow, or whose fresh start it
+	 * waits for).
+	 */
+	#deflatedState(entries: readonly StateEntry[]): [DeflatedPart, number][] | undefined {
+		const { limits } = this.#link;
+		let deflated: [DeflatedPart, number][] | undefined;
+		for (const entry of entries) {
+			const holder = this.#entries.get(entry.hold);
+			if (holder === undefined) continue;
+			let fresh: FreshIndex;
+			let indexed = false;
+			for (const { member, ops } of entry.members) {
+				if (!this.#link.inflates(ops, limits)) continue;
+				// Indexed once per entry, and only for one with a deflated part.
+				if (!indexed) {
+					fresh = freshIndex(entry);
+					indexed = true;
+				}
+				if (!holder.takesPart(entry, member, fresh)) continue;
+				deflated ??= [];
+				deflated.push([ops, limits.decoded]);
 			}
 		}
 		return deflated;

@@ -24,8 +24,13 @@ export type FollowObserver<T> = {
 	end(end: WatchEnd): void;
 };
 
-/** What attaching gives: the value every later call starts from, and how to detach (Durable's `Observation`). */
-export type FollowAttachment<T> = { readonly value: T; detach(): void };
+/**
+ * What attaching gives: the value every later call starts from, and how to detach (Durable's `Observation`). Chord
+ * keeps only `detach`, called on its own (`this` is `undefined`), so the first value goes once a later one replaced it.
+ * TypeScript checks that for functions and object literals; a class's `detach` method that reads `this` still
+ * type-checks, so a runtime binds it.
+ */
+export type FollowAttachment<T> = { readonly value: T; readonly detach: (this: void) => void };
 
 /**
  * What `self.follow` takes: attaches `observer`, resolving with the attachment, `undefined` for an absent address.
@@ -54,8 +59,8 @@ export type FollowOwner = {
  */
 type FollowState =
 	| { readonly kind: "attaching"; readonly end: WatchEnd | undefined }
-	| { readonly kind: "attached"; readonly detach: () => void }
-	| { readonly kind: "ended"; readonly detach: () => void }
+	| { readonly kind: "attached"; readonly detach: FollowAttachment<JsonValue>["detach"] }
+	| { readonly kind: "ended"; readonly detach: FollowAttachment<JsonValue>["detach"] }
 	| { readonly kind: "detached" };
 
 const NO_OPS: readonly Op[] = [];
@@ -103,11 +108,14 @@ export class FollowSource extends Source {
 		return this.#value;
 	}
 
-	/** Its value, or while it is a failed member its failure and last value. */
+	/**
+	 * Its value, or while it is a failed member its failure and last value; before it attached, its `not_ready` with
+	 * nothing to start at (`Source.start`).
+	 */
 	override start(): WatchStart {
 		const failed = this.#failed;
 		if (failed !== undefined) return { kind: "failed", error: failed.error, last: this.#value };
-		return { kind: "value", value: this.value };
+		return super.start();
 	}
 
 	/**
@@ -125,13 +133,14 @@ export class FollowSource extends Source {
 		if (attached === undefined) {
 			throw new ChordError({ code: "unavailable", message: `${this.#owner.label}: the followed address is absent` });
 		}
+		// Taken apart: the state keeps `detach` alone, never the attachment and with it the first value.
+		const { value, detach } = attached;
 		const state = this.#state;
-		const detach = () => attached.detach();
 		if (state.kind !== "attaching") {
 			detach();
 			return;
 		}
-		this.#value = attached.value;
+		this.#value = value;
 		// Nothing watches it yet (members are checked after this): the last call before it resolved decides (`#advance`
 		// keeps only that one). Failed: the activation's failure (R4: transient, retried), never a member failed from
 		// the start.
@@ -157,7 +166,10 @@ export class FollowSource extends Source {
 		const state = this.#state;
 		this.#state = { kind: "detached" };
 		this.#queued = [];
-		if (state.kind === "attached" || state.kind === "ended") state.detach();
+		if (state.kind === "attached" || state.kind === "ended") {
+			const { detach } = state;
+			detach();
+		}
 		this.endWatches();
 	}
 

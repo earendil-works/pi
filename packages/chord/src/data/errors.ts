@@ -5,9 +5,11 @@ import type { JsonValue } from "../json.ts";
 
 /**
  * The link protocol's version, announced in `hello`: a peer of another version is refused at its hello. Changing a
- * message, a wire format or the error table below (adding or moving a code or reason) bumps it.
+ * message, a wire format, what an index means or the error table below (adding or moving a code or reason) bumps it.
+ * 4 since D149 (D181: a `bound`'s `granted` indexes a version's ticks and the members they give), 3 since ERNDL-1242
+ * (the `follow` message, `hold.follows`, `state` entries' `fresh`).
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 4;
 
 /** Every code with the reasons it may carry. `invalid` requires a reason; every other code may omit it. */
 export const CHORD_ERROR_REASONS = {

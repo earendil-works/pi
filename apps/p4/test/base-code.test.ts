@@ -1,0 +1,252 @@
+// The records of p4's bases (`src/base-code.ts`), on Chord's real plugins component and base child, over files of the
+// test's own: nothing is recorded before the first apply; then the page's base (its build's inputs), the server's
+// code (its start script's graph) and the workers' (their entry's), so an edit of any names the file; a file edited
+// after the code was loaded and before the scan counts; a scan that fails is not compared, reported, and tried again
+// at the next apply, once however many applies ask; a page base that did not build is recorded as never built; the wait
+// ends at its caller's abort and at the server's close; a caller already gone starts nothing, one leaving later ends only
+// its wait; the server's close during the recording reports nothing; a release records nothing.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
+import { createPlugins, type Plugins } from "@earendil-works/chord/plugins";
+import { nodeBaseInputs, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
+import type { ServerBase } from "@earendil-works/p4/v1/server";
+import { BaseRecords, type BaseRecordsOptions, INSTALLED_BASES } from "../src/base-code.ts";
+
+/** What a test made: closed after it. */
+const made: (() => Promise<void> | void)[] = [];
+
+afterEach(async () => {
+	for (const close of made.splice(0).reverse()) await close();
+});
+
+/** Three bases of the test's own in a new directory: each an entry importing a file of its own. */
+async function bases() {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-base-code-")));
+	made.push(() => rm(dir, { recursive: true, force: true }));
+	for (const name of ["server", "worker", "page"]) {
+		await mkdir(join(dir, name));
+		await writeFile(join(dir, name, "entry.ts"), 'import { part } from "./part.ts";\nexport const value = part;\n');
+		await writeFile(join(dir, name, "part.ts"), "export const part = 1;\n");
+	}
+	await mkdir(join(dir, "plugins"));
+	const plugins = createPlugins(
+		{ roots: [{ path: join(dir, "plugins"), required: false }], kinds: {}, onError: () => {} },
+		context,
+	);
+	made.push(() => plugins.close());
+	return { dir, plugins };
+}
+
+/** Records over `dir`'s bases: the page "built" from its entry's graph (as a build records its inputs), unless `page`. */
+function records(
+	dir: string,
+	plugins: BaseRecordsOptions["plugins"],
+	own: Context,
+	more: { readonly page?: () => Promise<SurfaceBuilt>; readonly since?: number } = {},
+) {
+	const reported: { base: ServerBase; error: unknown }[] = [];
+	let builds = 0;
+	const options: BaseRecordsOptions = {
+		plugins,
+		page: {
+			entry: join(dir, "page", "entry.ts"),
+			build:
+				more.page ??
+				(async () => {
+					builds++;
+					return {
+						kind: "built",
+						base: "hash",
+						inputs: await nodeBaseInputs(join(dir, "page", "entry.ts"), [], context),
+					};
+				}),
+		},
+		bootstrap: join(dir, "server", "entry.ts"),
+		worker: { entry: join(dir, "worker", "entry.ts"), execArgv: [] },
+		// Loaded once its files were written: only the edits a case makes after count as made since.
+		since: more.since ?? Date.now(),
+		report: (base, error) => void reported.push({ base, error }),
+	};
+	return { records: new BaseRecords(options, own), reported, builds: () => builds };
+}
+
+/** What the records add to `plugins` (its `watchBase`), counted: one call per base recorded. */
+function counting(plugins: Plugins): {
+	readonly plugins: BaseRecordsOptions["plugins"];
+	readonly recorded: () => number;
+} {
+	let recorded = 0;
+	return {
+		plugins: {
+			watchBase: (inputs) => {
+				recorded++;
+				return plugins.watchBase(inputs);
+			},
+		},
+		recorded: () => recorded,
+	};
+}
+
+/** A context of the server's own: cancelled after the test (its close). */
+function server(): ReturnType<typeof withCancel> {
+	const own = withCancel(context);
+	made.push(() => own.cancel(new Error("closed")));
+	return own;
+}
+
+describe("the bases' records", () => {
+	it("records nothing before the first apply; then each base, so an edit of any names its file", async () => {
+		const { dir, plugins } = await bases();
+		const { records: based, builds } = records(dir, plugins, server().context);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.equal(builds(), 0, "nothing built or scanned before the first apply");
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		assert.deepEqual(await plugins.changedBase(context), []);
+		for (const name of ["server", "worker", "page"])
+			await writeFile(join(dir, name, "part.ts"), "export const part = 2;\n");
+		assert.deepEqual(
+			await plugins.changedBase(context),
+			["page", "server", "worker"].map((name) => join(dir, name, "part.ts")),
+		);
+	});
+
+	it("counts a file edited after the code was loaded, before the scan", async () => {
+		const { dir, plugins } = await bases();
+		const since = Date.now();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		await writeFile(join(dir, "worker", "part.ts"), "export const part = 2;\n");
+		const { records: based } = records(dir, plugins, server().context, { since });
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		assert.deepEqual(await plugins.changedBase(context), [join(dir, "worker", "part.ts")]);
+	});
+
+	it("does not compare a base whose scan failed, reports it, and scans it again at the next apply", async () => {
+		const { dir, plugins } = await bases();
+		await writeFile(join(dir, "server", "part.ts"), "export const part = ;\n");
+		const { records: based, reported } = records(dir, plugins, server().context);
+		const first = await based.compared(context);
+		assert.equal(first.kind, "not_compared");
+		assert.deepEqual(first.kind === "not_compared" ? first.failed.map(({ base }) => base) : [], ["server"]);
+		assert.deepEqual(
+			reported.map(({ base }) => base),
+			["server"],
+		);
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 3;\n");
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 4;\n");
+		assert.deepEqual(await plugins.changedBase(context), [join(dir, "server", "part.ts")]);
+	});
+
+	it("records a page base that did not build as never built: restart needed names its entry", async () => {
+		const { dir, plugins } = await bases();
+		const failed = async (): Promise<SurfaceBuilt> => ({ kind: "failed", error: new Error("no page") });
+		const { records: based, reported } = records(dir, plugins, server().context, { page: failed });
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		assert.deepEqual(await plugins.changedBase(context), [join(dir, "page", "entry.ts")]);
+		assert.deepEqual(
+			reported.map(({ base }) => base),
+			["web"],
+		);
+	});
+
+	it("ends an apply's wait at its context's abort, and every wait at the server's close", async () => {
+		const { dir, plugins } = await bases();
+		const never = (): Promise<SurfaceBuilt> => new Promise(() => {});
+		const own = server();
+		const { records: based } = records(dir, plugins, own.context, { page: never });
+		const caller = withCancel(context);
+		const waiting = based.compared(caller.context);
+		caller.cancel(new Error("the caller left"));
+		await assert.rejects(waiting, /the caller left/);
+		const second = based.compared(context);
+		own.cancel(new Error("the server closed"));
+		await assert.rejects(second, /the server closed/);
+	});
+
+	it("scans a failed base once however many applies ask again", async () => {
+		const { dir, plugins } = await bases();
+		const counted = counting(plugins);
+		await writeFile(join(dir, "server", "part.ts"), "export const part = ;\n");
+		const { records: based } = records(dir, counted.plugins, server().context);
+		assert.equal((await based.compared(context)).kind, "not_compared");
+		assert.equal(counted.recorded(), 2, "the page and the workers recorded, the server not");
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 3;\n");
+		// The first apply to resume marks the failed scan under way before the second resumes: one scan for both.
+		const both = await Promise.all([based.compared(context), based.compared(context)]);
+		assert.deepEqual(both, [{ kind: "compared" }, { kind: "compared" }]);
+		assert.equal(counted.recorded(), 3, "the server's base recorded once");
+	});
+
+	// Astra, review round 6 (must): a first apply whose caller was already gone started the page's build, which a file
+	// broken at that moment failed for good.
+	it("starts nothing for a caller already gone; the next apply records every base", async () => {
+		const { dir, plugins } = await bases();
+		const counted = counting(plugins);
+		const { records: based, builds } = records(dir, counted.plugins, server().context);
+		const gone = withCancel(context);
+		gone.cancel(new Error("the caller left"));
+		await assert.rejects(based.compared(gone.context), /the caller left/);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.equal(builds(), 0, "no page built");
+		assert.equal(counted.recorded(), 0, "no base scanned");
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		assert.equal(builds(), 1);
+		assert.equal(counted.recorded(), 3);
+	});
+
+	it("ends only its own wait when a caller leaves during a scan: the next apply compares, the base recorded", async () => {
+		const { dir, plugins } = await bases();
+		const caller = withCancel(context);
+		const { records: based } = records(dir, plugins, server().context, {
+			// The caller leaves once the page is recorded, while the Node bases' scans run in the base child.
+			page: async () => {
+				const inputs = await nodeBaseInputs(join(dir, "page", "entry.ts"), [], context);
+				setImmediate(() => caller.cancel(new Error("left during the scan")));
+				return { kind: "built", base: "hash", inputs };
+			},
+		});
+		await assert.rejects(based.compared(caller.context), /left during the scan/);
+		assert.deepEqual(await based.compared(context), { kind: "compared" });
+		await writeFile(join(dir, "server", "part.ts"), "export const part = 2;\n");
+		assert.deepEqual(await plugins.changedBase(context), [join(dir, "server", "part.ts")]);
+	});
+
+	// Astra, review round 6 (should): closing a healthy server during the page's build reported a broken page base.
+	it("reports nothing when the server closes during the page's build or the scans", async () => {
+		for (const during of ["page", "scans"] as const) {
+			const { dir, plugins } = await bases();
+			const own = server();
+			const building = Promise.withResolvers<void>();
+			const closed = Promise.withResolvers<SurfaceBuilt>();
+			const page =
+				during === "page"
+					? () => {
+							building.resolve();
+							// The surface's build ends as the server closes it.
+							return closed.promise;
+						}
+					: async (): Promise<SurfaceBuilt> => {
+							const inputs = await nodeBaseInputs(join(dir, "page", "entry.ts"), [], context);
+							setImmediate(() => building.resolve());
+							return { kind: "built", base: "hash", inputs };
+						};
+			const { records: based, reported } = records(dir, plugins, own.context, { page });
+			const waiting = based.compared(context);
+			await building.promise;
+			own.cancel(new Error("the server closed"));
+			closed.resolve({ kind: "failed", error: new Error("chord: the surface closed") });
+			await assert.rejects(waiting, /the server closed/);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.deepEqual(reported, [], `nothing reported for a close during the ${during}`);
+		}
+	});
+
+	it("records nothing in a release", async () => {
+		assert.deepEqual(await INSTALLED_BASES.compared(context), { kind: "compared" });
+	});
+});

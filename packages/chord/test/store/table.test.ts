@@ -1,7 +1,7 @@
 // `defineTable` (slice 6a §5): what a declaration materializes, the checks it makes, and its fingerprint.
 
 import { describe, expect, it } from "vitest";
-import { hostKind, int, obj, opt, str } from "../../src/contracts/index.ts";
+import { bool, hostKind, int, obj, opt, str } from "../../src/contracts/index.ts";
 import { host } from "../../src/store/host-column.ts";
 import { json } from "../../src/store/json-column.ts";
 import { defineTable, type KeyOf } from "../../src/store/table.ts";
@@ -42,6 +42,23 @@ describe("defineTable", () => {
 		expect(() =>
 			defineTable("edits", { version: 1, columns, key: ["id"], indexes: { by: ["note" as "path"] } }),
 		).toThrow("non-opt");
+	});
+
+	it("takes non-opt bool() columns in indexes, never in the key (ERNDL-1317)", () => {
+		const flagged = { ...columns, shown: bool(), maybe: opt(bool()) };
+		const Edits = defineTable("edits", {
+			version: 1,
+			columns: flagged,
+			key: ["id"],
+			indexes: { by: ["shown", "at"] },
+		});
+		expect([...Edits.indexes]).toEqual([["by", ["shown", "at"]]]);
+		expect(() =>
+			defineTable("edits", { version: 1, columns: flagged, key: ["id"], indexes: { by: ["maybe" as "shown"] } }),
+		).toThrow('column "maybe" is not a non-opt str(), int() or bool() column');
+		expect(() => defineTable("edits", { version: 1, columns: flagged, key: ["shown" as "id"] })).toThrow(
+			'column "shown" is not a non-opt str() or int() column',
+		);
 	});
 
 	it("fingerprints columns, key and indexes, not their declaration order", () => {

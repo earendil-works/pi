@@ -35,6 +35,10 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   link's listener is set are queued, so a child makes its link before awaiting its start message. `send` returning
   `false` is backpressure, not a failure; a thrown `send`, an error in its callback or `disconnect` closes the link once
   and removes its listeners.
+- `TellingLink(inner, { linkLost, linkClosed })`: `inner` that tells once who closed it first: this side (`close`,
+  `linkLost`) or the peer's (the inner link's close, `linkClosed`); `end()` closes it without telling (something else
+  tells why it ended, as a child process's exit). Its user's one close listener runs either way; once closed it keeps
+  neither the events nor the listener. The workers component's processes use it, and so does an app's own runner.
 - `webSocketLink(socket)`: over a WebSocket, the browser's or `ws`'s (`WebSocketLike`, typed structurally): binary
   frames, `binaryType = "arraybuffer"`; messages sent while it connects wait for `open`; a socket closing or closed
   already gives a closed link; `close`, `error` and a text frame close the link once. The transport's `maxPayload`
@@ -85,8 +89,8 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   trusted link; `limit?`: the decoded limit per part of the link a relay admitted it on, read only on a parent link), `release`, `call { call, hold, method, args?, segments?, old? }` (`old: true`: old work of a reload on the
   caller's host, honoured only from a trusted link and dropped by a relay from one that is not; binary: `0x20` in the
   call's kind byte, text: the seventh element, after the trace carrier), `abort`, `bound { holds: [{ hold,
-  granted, members: [{ member, value }], failed }] }` (`granted`: indexes into the version's sorted grantable members
-  and flags, slice 15) (one message may bind several holds: first bindings, re-holds),
+  granted, members: [{ member, value }], failed }] }` (`granted`: indexes into the version's sorted ticks and given
+  members, D149) (one message may bind several holds: first bindings, re-holds),
   `state { holds: [{ hold, members: [{ member, ops }], failed }] }`, `ack { events? }` (without `events`, one per
   applied `bound` or `state` of its origin; with `events`, at least 1, the `event` messages of its origin consumed
   since the last such ack, never both), `event { events: [{ hold, member, at, value }] }` (decision "Events:
@@ -104,8 +108,9 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   binding's members of each kind sorted (`memberOrder` in contracts), the version's grants sorted. Every kind but `hello`, `revoke`, `ping` and `pong` may carry
   `origin` (an integer from 1; absent: the sender's own work): a relay's number for one of its downstream origins,
   keying holds, calls, windows and acks with the ids (`OriginMessage`; decision "Relay flow control per origin").
-  `PROTOCOL_VERSION` is 2 (since slice 15: `bound` carries `granted` in place of a variant; a peer of protocol 1 is
-  refused at its `hello`).
+  `PROTOCOL_VERSION` is 4 (since D149, D181: `bound`'s `granted` indexes a version's ticks and given members; 3 since
+  ERNDL-1242's follow sets; 2 since slice 15, when it replaced a variant; a peer of another protocol is refused at its
+  `hello`).
 - `Part = string | Uint8Array | DeflatedPart` (`params`, `args`, `value`, `bound` member values, `state` member ops,
   `part.ts`): a value's JSON text at its origin (and after a text decode), its UTF-8 bytes once a binary codec
   received it, or those bytes deflated by an origin that compresses. A part is opaque on the way and opened and parsed

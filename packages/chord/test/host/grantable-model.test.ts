@@ -1,8 +1,9 @@
-// Model-based randomized test of grantable members (slice 15 §1) across contract versions (design §27) and lifecycles
-// (design §6, §7, §21). A seed generates a contract history (members added, changed, removed; plain and grantable;
-// flags) and a local keyed contract's history, providers of any of their versions with generated `accepts`, consumers
+// Model-based randomized test of ticks and the members they give (slice 15 §1, D149, D153) across contract versions
+// (design §27) and lifecycles (design §6, §7, §21). A seed generates a contract history (members added, changed,
+// removed; plain and given by ticks; ticks added, renamed, split, changed and removed, ticks giving ticks, ticks of
+// their own) and a local keyed contract's history, providers of any of their versions with generated `accepts`, consumers
 // of any version on the provider's host and over a link, and a walk of steps: holds, releases, admissions (allow with
-// granted subsets, deny with and without a message, equal decisions), reloads to another version (slow to open, or
+// subsets of ticks granted, deny with and without a message, equal decisions), reloads to another version (slow to open, or
 // with a call running on the old provider and calls made meanwhile), the provider removed and back, objects failing
 // live and retried, link drops, value changes, key writes, emits and calls. After every step each reference is
 // compared with the model (`grantable-model/model.ts`), and the runner checks the invariants: one state object while
@@ -15,7 +16,17 @@
 // GRANTABLE_SEEDS=2000 GRANTABLE_STEPS=80 GRANTABLE_MAX_VERSIONS=7 GRANTABLE_MAX_MEMBERS=9 GRANTABLE_MAX_HOLDS=8.
 
 import { describe, expect, it } from "vitest";
-import type { Case, Decision, Edit, PoolMember, Shape, Step, Who } from "./grantable-model/case.ts";
+import {
+	type Case,
+	type Decision,
+	type Edit,
+	membersAt,
+	type PoolMember,
+	type Shape,
+	type Step,
+	type TickEdit,
+	type Who,
+} from "./grantable-model/case.ts";
 import { describeCase, generate, type Limits, shrink } from "./grantable-model/generate.ts";
 import { run } from "./grantable-model/runner.ts";
 
@@ -38,7 +49,7 @@ const LIMITS: Limits = {
 const OPEN: Readonly<Record<string, string>> = {};
 const OPEN_SEEDS: Readonly<Record<number, string>> = {};
 
-describe("grantable members across versions and lifecycles, against the model", () => {
+describe("ticks and given members across versions and lifecycles, against the model", () => {
 	it(
 		`hold for seeds ${FIRST} to ${FIRST + SEEDS - 1} (${STEPS} steps each)`,
 		async () => {
@@ -71,7 +82,10 @@ function withKeyed(spec: Case, versions: Edit[][]): Case {
 	return { ...spec, keyed: { members: [...new Set(versions.flat().map(({ member }) => member))], versions } };
 }
 
-/** A case by hand: a history from `versions` (members named by kind letter, `g` suffix: grantable), and steps. */
+/**
+ * A case by hand: a history from `versions` (members named by kind letter, `g` suffix: given), and steps. Each given
+ * member `m` has a tick `m.t` giving it from the version it is added in, and the tick `f0` gives nothing.
+ */
 function scenario(pool: string, versions: readonly (readonly Edit[])[], steps: readonly Step[]): Case {
 	const members = pool
 		.split(" ")
@@ -83,7 +97,23 @@ function scenario(pool: string, versions: readonly (readonly Edit[])[], steps: r
 				grantable: name.endsWith("g"),
 			}),
 		);
-	return { pool: members, flags: ["f0"], versions, keyed: { members: [], versions: [[]] }, steps };
+	const draft: Case = { pool: members, versions, ticks: [], keyed: { members: [], versions: [[]] }, steps };
+	const given = members.filter(({ grantable }) => grantable).map(({ name }) => name);
+	const ticks = versions.map((_, index): TickEdit[] => {
+		const present = membersAt(draft, index + 1);
+		if (index === 0)
+			return [
+				{ op: "add", tick: "f0", gives: [] },
+				...given.map(
+					(name): TickEdit => ({ op: "add", tick: `${name}.t`, gives: present.has(name) ? [name] : [] }),
+				),
+			];
+		const before = membersAt(draft, index);
+		return given
+			.filter((name) => present.has(name) && !before.has(name))
+			.map((name): TickEdit => ({ op: "change", tick: `${name}.t`, gives: [name] }));
+	});
+	return { ...draft, ticks };
 }
 
 const S0: Shape = { a: 0, r: 0 };
@@ -119,7 +149,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 	"a same-host older binding is granted only its version's names": scenario(
 		"m0g",
 		[[], [add("m0")]],
-		[decide("server", allowing("m0")), serve(2, [1]), hold(1, 1, "local")],
+		[decide("server", allowing("m0.t")), serve(2, [1]), hold(1, 1, "local")],
 	),
 	// Sol 3: a reference keeps its last grant while a replacement provider loads.
 	"a reference keeps its grant while a replacement loads": scenario(
@@ -127,7 +157,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 		[[add("s0")]],
 		[
 			serve(1),
-			decide("server", allowing("s0")),
+			decide("server", allowing("s0.t")),
 			hold(1, 1, "local"),
 			{ kind: "remove" },
 			decide("server", allowing()),
@@ -149,20 +179,25 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 	"a reference joining a hold while its link is down has no grant": scenario(
 		"s0g",
 		[[add("s0")]],
-		[serve(1), decide("owner", allowing("s0")), hold(1, 1, "link"), { kind: "drop" }, hold(2, 1, "link")],
+		[serve(1), decide("owner", allowing("s0.t")), hold(1, 1, "link"), { kind: "drop" }, hold(2, 1, "link")],
 	),
 	// A reference that never bound has no grant: not the object's when its version is refused a member.
 	"a reference refused a member has no grant (same host)": scenario(
 		"e0 s1g",
 		[[add("e0"), add("s1")], [change("e0")]],
-		[decide("server", allowing("s1")), serve(2, [1], { "1:e0": "refuse" }), hold(2, 2, "local"), hold(1, 1, "local")],
+		[
+			decide("server", allowing("s1.t")),
+			serve(2, [1], { "1:e0": "refuse" }),
+			hold(2, 2, "local"),
+			hold(1, 1, "local"),
+		],
 	),
 	// A refused member refuses the version whatever the grant: the reference waits for a publication.
 	"a reference refused a granted member waits whatever the grant (same host)": scenario(
 		"e0g",
 		[[add("e0")], [change("e0")]],
 		[
-			decide("server", allowing("e0")),
+			decide("server", allowing("e0.t")),
 			serve(2, [1], { "1:e0": "refuse" }),
 			hold(1, 1, "local"),
 			decide("server", allowing()),
@@ -172,7 +207,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 		"e0g",
 		[[add("e0")], [change("e0")]],
 		[
-			decide("owner", allowing("e0")),
+			decide("owner", allowing("e0.t")),
 			serve(2, [1], { "1:e0": "refuse" }),
 			hold(1, 1, "link"),
 			decide("owner", allowing()),
@@ -216,7 +251,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 		[[add("e0")], [change("e0")]],
 		[
 			hold(1, 1, "local"),
-			decide("server", allowing("e0", "f0")),
+			decide("server", allowing("e0.t", "f0")),
 			serve(2, [1], { "1:e0": "refuse" }),
 			serve(2, [1], { "1:e0": "refuse" }),
 		],
@@ -226,7 +261,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 		[[add("e0")], [change("e0")]],
 		[
 			hold(1, 1, "link"),
-			decide("owner", allowing("e0", "f0")),
+			decide("owner", allowing("e0.t", "f0")),
 			serve(2, [1], { "1:e0": "refuse" }),
 			serve(2, [1], { "1:e0": "refuse" }),
 		],
@@ -288,7 +323,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 	"a call its binding does not grant is refused while the provider reloads": scenario(
 		"m0 m1g",
 		[[add("m0"), add("m1")], [remove("m1")]],
-		[decide("owner", allowing("m1")), serve(2), hold(1, 1, "link"), serve(1, [], {}, false, true)],
+		[decide("owner", allowing("m1.t")), serve(2), hold(1, 1, "link"), serve(1, [], {}, false, true)],
 	),
 	// ... and a decision the admission filters to the same value does not retry a failed object.
 	"a decision equal after the admission's filter leaves a failed object failed": scenario(
@@ -299,7 +334,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 			hold(1, 1, "local"),
 			decide("server", allowing("f0")),
 			{ kind: "break", who: "server" },
-			decide("server", allowing("m0", "f0")),
+			decide("server", allowing("m0.t", "f0")),
 		],
 	),
 	// Round 2 of the reviews (on 864a0e253), as the model finds them.
@@ -351,8 +386,8 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 		"e0 s1g",
 		[[add("e0"), add("s1")], [change("e0")]],
 		[
-			decide("server", allowing("s1")),
-			decide("owner", allowing("s1")),
+			decide("server", allowing("s1.t")),
+			decide("owner", allowing("s1.t")),
 			serve(2, [1], { "1:e0": "refuse" }),
 			hold(1, 1, "local"),
 			hold(2, 1, "link"),
@@ -366,7 +401,7 @@ const REGRESSIONS: Readonly<Record<string, Case>> = {
 	),
 };
 
-describe("grantable members: minimal cases the model found", () => {
+describe("ticks and given members: minimal cases the model found", () => {
 	for (const [name, spec] of Object.entries(REGRESSIONS)) {
 		(OPEN[name] === undefined ? it : it.fails)(name, async () => {
 			const failure = await run(spec);

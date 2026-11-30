@@ -60,13 +60,17 @@ export function followOver(
 
 /**
  * One attachment of the runtime's observer: the value of `over` it is for, what its calls gave while it attached
- * (folded: only the newest state is kept), and the runtime's observation once it resolved (its calls held until then).
+ * (folded: only the newest state is kept), and the detach of the runtime's observation once it resolved (its calls held
+ * until then). Only the detach: the observation's value is handed on once and never kept.
  */
 type Attachment = {
 	readonly for: unknown;
 	held: Held;
-	observation: FollowAttachment<JsonValue> | undefined;
+	detach: Detach | undefined;
 };
+
+/** A runtime observation's detach, called on its own. */
+type Detach = FollowAttachment<JsonValue>["detach"];
 
 /**
  * What an attachment's calls gave before it resolved, folded: nothing, a value, or a failure with the last value
@@ -109,8 +113,8 @@ class FollowOver implements Dependent {
 	#idle: unknown;
 	/** Whether `#checkIdle` is listed for the end of the current batch. */
 	#checking = false;
-	/** Observations let go of, to detach outside the batch, and before anything attaches again. */
-	#leaving: FollowAttachment<JsonValue>[] = [];
+	/** The detaches of observations let go of, to call outside the batch, and before anything attaches again. */
+	#leaving: Detach[] = [];
 	/** From a failure while live to the next attachment taken: the episode is reported once. */
 	#failing = false;
 	/** Its attempt ended, or its activation failed. */
@@ -215,7 +219,7 @@ class FollowOver implements Dependent {
 		if (this.#first !== undefined)
 			this.#owner.waiting(value === undefined ? `a value of ${this.#named()}` : undefined);
 		if (value === undefined) return;
-		const attachment: Attachment = { for: value, held: NOTHING_HELD, observation: undefined };
+		const attachment: Attachment = { for: value, held: NOTHING_HELD, detach: undefined };
 		this.#current = attachment;
 		void this.#run(attachment, reason);
 	}
@@ -257,7 +261,7 @@ class FollowOver implements Dependent {
 		}
 		if (!this.#counts(attachment) || this.#sealed) {
 			if (this.#current === attachment) this.#current = undefined;
-			if (attached !== undefined) this.#cleanUp(attached);
+			if (attached !== undefined) this.#cleanUp(attached.detach);
 			return;
 		}
 		if (attached === undefined) {
@@ -268,7 +272,7 @@ class FollowOver implements Dependent {
 		}
 		const held = attachment.held;
 		attachment.held = NOTHING_HELD;
-		attachment.observation = attached;
+		attachment.detach = attached.detach;
 		const value =
 			held.kind === "value"
 				? held.value
@@ -284,7 +288,7 @@ class FollowOver implements Dependent {
 			this.#first = undefined;
 			this.#current = undefined;
 			this.#detach();
-			this.#cleanUp(attached);
+			this.#cleanUp(attached.detach);
 			first.reject(held.error);
 			return;
 		}
@@ -306,7 +310,7 @@ class FollowOver implements Dependent {
 		return {
 			advance: (call, context) => {
 				if (!this.#counts(attachment)) return;
-				if (attachment.observation === undefined) attachment.held = folded(attachment.held, call);
+				if (attachment.detach === undefined) attachment.held = folded(attachment.held, call);
 				// Settled while the object activates: a failure is the activation's now (R4), never one the followed
 				// source still folds with later calls until its own attachment resolves.
 				else if (call.kind === "failed" && this.#activating) this.#fail(call.error);
@@ -389,9 +393,9 @@ class FollowOver implements Dependent {
 		if (current === undefined) return;
 		this.#current = undefined;
 		current.held = NOTHING_HELD;
-		const observation = current.observation;
-		if (observation === undefined) return;
-		this.#leaving.push(observation);
+		const detach = current.detach;
+		if (detach === undefined) return;
+		this.#leaving.push(detach);
 		if (this.#leaving.length === 1) queueMicrotask(() => this.#left());
 	}
 
@@ -400,13 +404,13 @@ class FollowOver implements Dependent {
 		const leaving = this.#leaving;
 		if (leaving.length === 0) return;
 		this.#leaving = [];
-		for (const observation of leaving) this.#cleanUp(observation);
+		for (const detach of leaving) this.#cleanUp(detach);
 	}
 
-	/** Detaches `observation`; a detach that throws is reported (`follow_failed`), never thrown out of a microtask. */
-	#cleanUp(observation: FollowAttachment<JsonValue>): void {
+	/** Detaches an observation; a detach that throws is reported (`follow_failed`), never thrown out of a microtask. */
+	#cleanUp(detach: Detach): void {
 		try {
-			observation.detach();
+			detach();
 		} catch (error) {
 			this.#owner.report(handedOut(error));
 		}
@@ -429,7 +433,7 @@ class FollowOver implements Dependent {
 		this.#current = undefined;
 		// As a plain follow's at its attempt's end.
 		this.#left();
-		if (current?.observation !== undefined) this.#cleanUp(current.observation);
+		if (current?.detach !== undefined) this.#cleanUp(current.detach);
 	}
 }
 

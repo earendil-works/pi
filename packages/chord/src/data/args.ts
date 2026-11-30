@@ -4,7 +4,7 @@ import type { Validator } from "@earendil-works/pi-schema";
 import type { Context } from "../context/index.ts";
 import { type AcceptedVersion, type AcceptsTable, checkAccepts } from "../contracts/accepts.ts";
 import { type Contract, type CurrentMembers, contractData, type VersionData } from "../contracts/contract.ts";
-import type { Static, Ungranted } from "../contracts/schema.ts";
+import type { Static } from "../contracts/schema.ts";
 import type { Snapshot } from "../contracts/snapshot.ts";
 import { ChordError, invalid } from "./errors.ts";
 import { check, validatorFor } from "./validator.ts";
@@ -31,7 +31,7 @@ export type CheckedArgs<C extends Contract, M extends string> =
 	| { readonly kind: "call"; readonly args: Value; readonly call: (args: Value, context: Context) => Promise<Value> };
 
 type ArgsOf<C extends Contract, M extends string> = M extends keyof CurrentMembers<C>["methods"]
-	? Static<Ungranted<CurrentMembers<C>["methods"][M]>["args"]>
+	? Static<CurrentMembers<C>["methods"][M]["args"]>
 	: Value;
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
-import { type EventSource, int, local, method, remote, str } from "../../src/contracts/index.ts";
+import { type EventSource, int, local, method, remote, str, whileFollowed } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, untilAborted } from "../../src/host/index.ts";
 import { type Compression, type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { binaryCodec, jsonPart, type Message, textCodec } from "../../src/link/internal.ts";
@@ -19,7 +19,8 @@ import {
 	instancesOf,
 	Match,
 	type MatchProbe,
-	NOTES_EDITOR,
+	NOTES_EDITS,
+	NOTES_GRANTED,
 	Notes,
 	PlacedNotes,
 	partValue,
@@ -158,6 +159,7 @@ function countState(holds: readonly Held[], count: number): Extract<Message, { k
 			members: [{ member: EDITOR.state.count!, ops }],
 			failed: [],
 			retired: [],
+			fresh: [],
 		})),
 	};
 }
@@ -633,7 +635,7 @@ forEachCodec(() => {
 			const held = await first.next("hold");
 			bindPlaced(first, held, 1);
 			const notes = await got;
-			expect(grantOf(notes)).toEqual(NOTES_EDITOR);
+			expect(grantOf(notes)).toEqual(NOTES_GRANTED);
 			const call = notes.wait(context);
 			await first.next("call");
 			first.close();
@@ -881,7 +883,7 @@ describe("mixed codecs", () => {
 		await addNote(workers.get("session|S1")!, "S1", "é");
 		await transported();
 		expect(notes.notes.value).toEqual([{ text: "é" }]);
-		assertGranted(notes, NOTES_EDITOR);
+		assertGranted(notes, NOTES_EDITS);
 		expect(await notes.add({ text: "b" }, context)).toBe(2);
 		const { context: cancellable, cancel } = withCancel(context);
 		const waiting = notes.wait(cancellable);
@@ -985,7 +987,7 @@ forEachCodec(() => {
 		it("enforce the stamped limit where the part is decoded: the worker refuses the tab's large argument", async () => {
 			const relay = await relayed({ trusted: true, limits: { decoded: 1000 } });
 			const notes = await relay.tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			// Within the tab link's wire limit, past its decoded limit, which the trusted worker link does not have.
 			expect(await rejection(notes.add({ text: "x".repeat(2000) }, context))).toMatchObject({
 				code: "too_large",
@@ -998,7 +1000,7 @@ forEachCodec(() => {
 			const [server, tab] = [countingInflates(), countingInflates()];
 			const relay = await relayed({ compression: { server, worker: nodeCompression, tab } });
 			const notes = await relay.tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			const text = "lorem ipsum ".repeat(3000);
 			await notes.add({ text }, context);
 			await transported();
@@ -1013,7 +1015,7 @@ forEachCodec(() => {
 				const tab = countingInflates();
 				const relay = await relayed({ compression: { worker: nodeCompression, tab } });
 				const notes = await relay.tab.get(PlacedNotes, { session: "S1" }, context);
-				assertGranted(notes, NOTES_EDITOR);
+				assertGranted(notes, NOTES_EDITS);
 				await notes.add({ text: "lorem ipsum ".repeat(3000) }, context);
 				await transported();
 				expect(tab.inflates).toBe(1);
@@ -1031,13 +1033,15 @@ forEachCodec(() => {
 			const held = await worker.next("hold");
 			bindPlaced(worker, held);
 			const notes = await getting;
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			// A state part and a result past the route link's wire limit reach the tab, whose link has none that small.
 			const ops = jsonPart([["r", 1234567890], ...Array(10).fill(["r", 7])]);
 			worker.send({
 				kind: "state",
 				...originOf(held),
-				holds: [{ hold: held.hold, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [] }],
+				holds: [
+					{ hold: held.hold, members: [{ member: EDITOR.state.count!, ops }], failed: [], retired: [], fresh: [] },
+				],
 			});
 			const added = notes.add({ text: "x" }, context);
 			const call = await worker.next("call");
@@ -1083,7 +1087,7 @@ forEachCodec(() => {
 		it("let a tab without a compressor inflate the worker's deflated parts asynchronously, in order", async () => {
 			const relay = await relayed({ compression: { worker: nodeCompression, server: nodeCompression } });
 			const notes = await relay.tab.get(PlacedNotes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			const text = "lorem ipsum ".repeat(3000);
 			for (let i = 0; i < 3; i++) await notes.add({ text }, context);
 			for (let i = 0; i < 100 && notes.count.value < 3; i++) await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1399,4 +1403,114 @@ describe("relayed calls in a real worker's finite window", () => {
 		expect(b.state.value).toEqual({ kind: "live" });
 		second.cancel();
 	});
+});
+
+describe("follows at a relay (ERNDL-1242)", () => {
+	fakeTimers();
+
+	it("forwards a hold's follows and each `follow` under the origin, unparsed, and holds again upstream with the latest: the consumer's own number", async () => {
+		const { raw, workers } = await rawRelay();
+		raw.send({
+			kind: "hold",
+			hold: 0,
+			type: PlacedNotes.name,
+			version: PlacedNotes.version,
+			fingerprint: PlacedNotes.fingerprint,
+			params: jsonPart({ session: "S1" }),
+			address: { kind: "session", params: { id: "S1" } },
+			follows: { members: [0], n: 1 },
+		});
+		const first = await workerAt(workers);
+		const held = await first.next("hold");
+		expect(held.follows).toEqual({ members: [0], n: 1 });
+		// The relay checks no index: the provider does (here a raw worker).
+		raw.send({ kind: "follow", hold: 0, members: [1, 2], n: 2 });
+		const follow = await first.next("follow");
+		expect(follow).toEqual({ kind: "follow", origin: held.origin, hold: held.hold, members: [1, 2], n: 2 });
+		first.close();
+		await transported();
+		const second = await workerAt(workers, 1);
+		// Its fresh starts and bound echo this number: they still name the consumer's follows.
+		expect((await second.next("hold")).follows).toEqual({ members: [1, 2], n: 2 });
+	});
+});
+
+describe("the fence across a relay's re-hold (ERNDL-1242, Astra round 2)", () => {
+	forEachCodec(() =>
+		it("a start for the relay's later set opens an unchanged member's watch on the new upstream; an old one does not", async () => {
+			const Pair = remote("app.pair", {
+				version: 1,
+				params: {},
+				hostAddress: () => Session({ id: "S1" }),
+				state: { a: whileFollowed(int()), b: whileFollowed(int()) },
+			});
+			const workers: RawPeer[] = [];
+			const { tab, server } = await relayed({ resolve: rawWorkers(workers) });
+			const getting = tab.get(Pair, {}, context);
+			await transported();
+			const one = workers[0]!;
+			const first = await one.next("hold");
+			type Held = typeof first;
+			const bind = (peer: RawPeer, held: Held, follows?: number) =>
+				peer.send({
+					kind: "bound",
+					origin: held.origin,
+					holds: [
+						{
+							hold: held.hold,
+							granted: [],
+							members: [],
+							failed: [],
+							...(follows === undefined ? {} : { follows }),
+						},
+					],
+				});
+			const start = (peer: RawPeer, held: Held, n: number, member: number, value: number) =>
+				peer.send({
+					kind: "state",
+					origin: held.origin,
+					holds: [
+						{
+							hold: held.hold,
+							members: [{ member, ops: jsonPart([["r", value]]) }],
+							failed: [],
+							retired: [],
+							fresh: [{ member, n }],
+						},
+					],
+				});
+			bind(one, first);
+			const pair = await getting;
+			// a followed (#1), unfollowed (#2), followed again (#3); then b too (#4).
+			const cancelled = withCancel(context);
+			const abandoned = pair.a.watch(cancelled.context).catch(() => undefined);
+			expect((await one.next("follow")).n).toBe(1);
+			cancelled.cancel();
+			await abandoned;
+			expect((await one.next("follow")).n).toBe(2);
+			const a = pair.a.watch(context);
+			expect((await one.next("follow")).n).toBe(3);
+			const b = pair.b.watch(context);
+			expect((await one.next("follow")).n).toBe(4);
+			// The first follow's late start: not a's (it started with #3).
+			start(one, first, 1, 0, 10);
+			await transported();
+			expect(() => pair.a.value).toThrow("a followed member has a value only while something follows it");
+			one.close();
+			await transported();
+			const two = workers[1]!;
+			const second = await two.next("hold");
+			// The relay holds again with the consumer's latest set: its starts echo #4, later than a's #3.
+			expect(second.follows).toEqual({ members: [0, 1], n: 4 });
+			bind(two, second, 4);
+			start(two, second, 4, 0, 30);
+			start(two, second, 4, 1, 40);
+			try {
+				expect([(await a).value, (await b).value]).toEqual([30, 40]);
+			} finally {
+				await tab.close(context);
+				await server.close(context);
+			}
+		}),
+	);
 });

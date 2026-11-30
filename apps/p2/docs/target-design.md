@@ -1,8 +1,8 @@
 # Chord and p2: target design (superseded)
 
 **Predates Chord slice 15:** its contract variants (`variants`, `{ variant, members }`, `ref.variant`, `expectVariant`)
-are gone; a remote contract now has one shape with `grantable(...)` members granted per caller by its `admit`
-(`packages/chord/docs/slice-15.md`; p2: `grantBy`, `liveWith` in `docs/p2-notes.md`).
+are gone; a remote contract now has one shape whose ticks give members, granted per caller by its `admit`
+(`packages/chord/docs/slice-15.md`, ticks since D149; p2: `grantBy`, `liveWith` in `docs/p2-notes.md`).
 
 **Superseded by `packages/chord/docs/design.md` (target design v2).** Kept for its history and reasoning.
 

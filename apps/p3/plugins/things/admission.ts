@@ -19,11 +19,11 @@ import {
 import type { Answers } from "./access.ts";
 import { AccessHandles, Gives } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
-import { expand, type ThingKind } from "./kind.ts";
+import { ownTicks, type ThingKind } from "./kind.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
 
-/** What a thing's object is admitted with: who calls, and the names of its kind's members and flags granted. */
+/** What a thing's object is admitted with: who calls, and its kind's ticks granted (Chord adds what they give). */
 export type ThingAdmitted = { readonly granted: string[]; readonly caller: Caller };
 
 /** One decision of the admission: `allow` of an admitted value, or a denial. */
@@ -55,7 +55,7 @@ export function admitThing(Kind: ThingKind) {
 			if (mine.ticksVersion !== Kind.info.ticksVersion) return CATCHING_UP;
 			let decision = decisions.get(mine);
 			if (decision === undefined) {
-				decision = allow({ granted: expand(Kind, mine.ticks) as string[], caller });
+				decision = allow({ granted: ownTicks(Kind, mine.ticks) as string[], caller });
 				decisions.set(mine, decision);
 			}
 			return decision;

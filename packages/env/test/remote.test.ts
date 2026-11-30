@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,6 +90,37 @@ describe("RemoteExecutionEnv", () => {
 		const old = new RemoteExecutionEnv({ connection, id: "pi-env:old", cwd: env.cwd });
 		const listed = await old.listFiles(".", undefined, context);
 		expect(listed.ok ? "ok" : listed.error.code).toBe("not_supported");
+	});
+
+	it("reports flushDir as not supported by daemons released before it, and flushes a directory with a newer one", async () => {
+		const { env } = environment();
+		expect((await env.connection.info()).features).toContain("fsyncdir");
+		expect(await env.flushDir(".", context)).toEqual({ ok: true, value: undefined });
+		const connection = new Connection({ command: [process.execPath, join(import.meta.dirname, "old-daemon.ts")] });
+		connections.push(connection);
+		const old = new RemoteExecutionEnv({ connection, id: "pi-env:old", cwd: env.cwd });
+		const flushed = await old.flushDir(".", context);
+		expect(flushed.ok ? "ok" : flushed.error.code).toBe("not_supported");
+	});
+
+	it("answers flushDir with a FileError, never a rejection, when aborted or when the daemon cannot start", async () => {
+		const { env } = environment();
+		// The feature check runs inside the error handling, so a failure while asking is a FileError too.
+		const aborted = await env.flushDir(".", withAbortSignal(AbortSignal.abort(), context));
+		expect(aborted.ok ? "ok" : aborted.error.code).toBe("aborted");
+		const connection = new Connection({ command: [join(tmpdir(), "no-such-pi-env-daemon")] });
+		connections.push(connection);
+		const missing = new RemoteExecutionEnv({ connection, id: "pi-env:missing", cwd: env.cwd });
+		const failed = await missing.flushDir(".", context);
+		expect(failed.ok).toBe(false);
+	});
+
+	it.skipIf(process.platform === "win32")("refuses a FIFO in flushDir at once instead of blocking on it", async () => {
+		const { env } = environment();
+		execFileSync("mkfifo", [join(env.cwd, "pipe")]);
+		// Opening the path before checking its kind would block on a FIFO.
+		const flushed = await env.flushDir("pipe", context);
+		expect(flushed.ok ? "ok" : flushed.error.code).toBe("not_directory");
 	});
 
 	it("cancels a listing in the daemon", async () => {

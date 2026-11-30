@@ -10,7 +10,10 @@ import {
 	CAUSE_KINDS,
 	type Codec,
 	type FailedMember,
+	type FollowSet,
+	type FreshMember,
 	type Message,
+	NO_FRESH,
 	NO_RETIRED,
 	type StateEntry,
 } from "./message.ts";
@@ -40,6 +43,7 @@ const KINDS = [
 	"pong",
 	"revoke",
 	"event",
+	"follow",
 ] as const;
 
 const KIND_BYTES = new Map<string, number>(KINDS.map((kind, byte) => [kind, byte]));
@@ -69,6 +73,9 @@ const INCARNATION = 2;
 const CHAIN = 4;
 
 const LIMIT = 8;
+
+/** A hold's flag: its follow set follows (ERNDL-1242: the followed members its consumer follows, and the set's number). */
+const FOLLOWS = 16;
 
 /** A part's length prefix is its length doubled, plus one when the part is deflated. */
 const DEFLATED = 1;
@@ -134,14 +141,15 @@ function encodeFields(message: Message, writer: Writer): void {
 			writer.varint(message.version);
 			writer.hex(message.fingerprint, 8);
 			writer.part(message.params);
-			const { address, principal, incarnation, chain, limit } = message;
+			const { address, principal, incarnation, chain, limit, follows } = message;
 			writer.string(address.kind);
 			writer.json(address.params);
 			writer.byte(
 				(principal === undefined ? 0 : PRINCIPAL) |
 					(incarnation === undefined ? 0 : INCARNATION) |
 					(chain === undefined ? 0 : CHAIN) |
-					(limit === undefined ? 0 : LIMIT),
+					(limit === undefined ? 0 : LIMIT) |
+					(follows === undefined ? 0 : FOLLOWS),
 			);
 			if (principal !== undefined) writer.json(principal);
 			if (incarnation !== undefined) writer.uuid(incarnation);
@@ -150,8 +158,17 @@ function encodeFields(message: Message, writer: Writer): void {
 				for (const instance of chain) writer.uuid(instance);
 			}
 			if (limit !== undefined) writer.varint(limit);
+			if (follows !== undefined) {
+				writer.indexes(follows.members);
+				writer.varint(follows.n);
+			}
 			return;
 		}
+		case "follow":
+			writer.varint(message.hold);
+			writer.indexes(message.members);
+			writer.varint(message.n);
+			return;
 		case "release":
 		case "loading":
 			writer.varint(message.hold);
@@ -171,7 +188,7 @@ function encodeFields(message: Message, writer: Writer): void {
 			return;
 		case "bound":
 			writer.varint(message.holds.length);
-			for (const { hold, granted, members, failed } of message.holds) {
+			for (const { hold, granted, members, failed, follows } of message.holds) {
 				writer.varint(hold);
 				writer.varint(granted.length);
 				for (const name of granted) writer.varint(name);
@@ -180,19 +197,19 @@ function encodeFields(message: Message, writer: Writer): void {
 					writer.varint(member);
 					writer.part(value);
 				}
-				writer.failed(failed);
+				writer.failedAndFollows(failed, follows);
 			}
 			return;
 		case "state":
 			writer.varint(message.holds.length);
-			for (const { hold, members, failed, retired } of message.holds) {
+			for (const { hold, members, failed, retired, fresh } of message.holds) {
 				writer.varint(hold);
 				writer.varint(members.length);
 				for (const { member, ops } of members) {
 					writer.varint(member);
 					writer.part(ops);
 				}
-				writer.failedAndRetired(failed, retired);
+				writer.failedRetiredAndFresh(failed, retired, fresh);
 			}
 			return;
 		case "failed":
@@ -255,7 +272,7 @@ function decodeFields(kind: (typeof KINDS)[number], reader: Reader): Message {
 			const params = reader.part();
 			const address = { kind: reader.string(), params: reader.json() };
 			const flags = reader.byte();
-			if (flags > (PRINCIPAL | INCARNATION | CHAIN | LIMIT)) throw new Error("binary: unknown hold flags");
+			if (flags > (PRINCIPAL | INCARNATION | CHAIN | LIMIT | FOLLOWS)) throw new Error("binary: unknown hold flags");
 			// The optional fields set in place, in their order: no object per absent field to spread.
 			const message: Writable<Extract<Message, { kind: "hold" }>> = {
 				kind,
@@ -270,8 +287,11 @@ function decodeFields(kind: (typeof KINDS)[number], reader: Reader): Message {
 			if (flags & INCARNATION) message.incarnation = reader.uuid();
 			if (flags & CHAIN) message.chain = reader.list(readUuid);
 			if (flags & LIMIT) message.limit = reader.varint();
+			if (flags & FOLLOWS) message.follows = { members: reader.list(readVarint), n: reader.varint() };
 			return message;
 		}
+		case "follow":
+			return { kind, hold: reader.varint(), members: reader.list(readVarint), n: reader.varint() };
 		case "release":
 		case "loading":
 			return { kind, hold: reader.varint() };
@@ -357,7 +377,11 @@ function readBoundEntry(reader: Reader): BoundEntry {
 	const hold = reader.varint();
 	const granted = reader.list(readVarint);
 	const members = reader.list(readBoundMember);
-	return { hold, granted, members, failed: reader.failed() };
+	// The failure count times two, plus one when a follow set's number follows (ERNDL-1242).
+	const flags = reader.varint();
+	const failed = reader.failedEntries(Math.floor(flags / 2));
+	if ((flags & 1) === 0) return { hold, granted, members, failed };
+	return { hold, granted, members, failed, follows: reader.varint() };
 }
 
 function readBoundMember(reader: Reader): BoundEntry["members"][number] {
@@ -367,11 +391,16 @@ function readBoundMember(reader: Reader): BoundEntry["members"][number] {
 function readStateEntry(reader: Reader): StateEntry {
 	const hold = reader.varint();
 	const members = reader.list(readStateMember);
-	// The failure count times two, plus one when retirements follow.
+	// The failure count times four, plus one when retirements follow, plus two when fresh members follow.
 	const flags = reader.varint();
-	const failed = reader.failedEntries(Math.floor(flags / 2));
-	const retired = flags % 2 === 0 ? NO_RETIRED : reader.list(readVarint);
-	return { hold, members, failed, retired };
+	const failed = reader.failedEntries(Math.floor(flags / 4));
+	const retired = (flags & 1) === 0 ? NO_RETIRED : reader.list(readVarint);
+	const fresh = (flags & 2) === 0 ? NO_FRESH : reader.list(readFreshMember);
+	return { hold, members, failed, retired, fresh };
+}
+
+function readFreshMember(reader: Reader): FreshMember {
+	return { member: reader.varint(), n: reader.varint() };
 }
 
 function readStateMember(reader: Reader): StateEntry["members"][number] {
@@ -606,15 +635,40 @@ class Writer {
 	}
 
 	/**
-	 * A state entry's failures and retirements: the failure count times two, plus one when retirements follow, so an
-	 * entry without retirements costs no byte more than its failures.
+	 * A bound entry's failures and the number of the follow set its snapshot was made after (ERNDL-1242): the failure
+	 * count times two, plus one when that number follows, so an entry made after no set costs no byte more.
 	 */
-	failedAndRetired(failed: readonly FailedMember[], retired: readonly number[]): void {
-		this.varint(failed.length * 2 + (retired.length > 0 ? 1 : 0));
+	failedAndFollows(failed: readonly FailedMember[], follows: number | undefined): void {
+		this.varint(failed.length * 2 + (follows === undefined ? 0 : 1));
 		this.#failedEntries(failed);
-		if (retired.length === 0) return;
-		this.varint(retired.length);
-		for (const member of retired) this.varint(member);
+		if (follows !== undefined) this.varint(follows);
+	}
+
+	/**
+	 * A state entry's failures, retirements and fresh members (each its index and the number of the follow set that
+	 * started it): the failure count times four, plus one when retirements follow, plus two when fresh members follow,
+	 * so an entry with neither costs no byte more than its failures.
+	 */
+	failedRetiredAndFresh(
+		failed: readonly FailedMember[],
+		retired: readonly number[],
+		fresh: readonly FreshMember[],
+	): void {
+		this.varint(failed.length * 4 + (retired.length > 0 ? 1 : 0) + (fresh.length > 0 ? 2 : 0));
+		this.#failedEntries(failed);
+		if (retired.length > 0) this.indexes(retired);
+		if (fresh.length === 0) return;
+		this.varint(fresh.length);
+		for (const { member, n } of fresh) {
+			this.varint(member);
+			this.varint(n);
+		}
+	}
+
+	/** A list of indexes: its length, then each. */
+	indexes(indexes: readonly number[]): void {
+		this.varint(indexes.length);
+		for (const index of indexes) this.varint(index);
 	}
 
 	#failedEntries(failed: readonly FailedMember[]): void {
@@ -714,16 +768,18 @@ function partsLength(message: Message, count: (text: string) => number): number 
 	let bytes = 64;
 	switch (message.kind) {
 		case "bound":
-			for (const { hold, granted, members, failed } of message.holds) {
+			for (const { hold, granted, members, failed, follows } of message.holds) {
 				bytes += varintBytes(hold) + varintBytes(granted.length) + varintBytes(members.length) + failures(failed);
+				if (follows !== undefined) bytes += varintBytes(follows);
 				for (const index of granted) bytes += varintBytes(index);
 				for (const { member, value } of members) bytes += varintBytes(member) + partLength(value, count);
 			}
 			return bytes;
 		case "state":
-			for (const { hold, members, failed, retired } of message.holds) {
-				bytes += varintBytes(hold) + varintBytes(members.length) + failures(failed) + varintBytes(retired.length);
-				for (const index of retired) bytes += varintBytes(index);
+			for (const { hold, members, failed, retired, fresh } of message.holds) {
+				bytes += varintBytes(hold) + varintBytes(members.length) + failures(failed);
+				bytes += indexesLength(retired) + varintBytes(fresh.length);
+				for (const { member, n } of fresh) bytes += varintBytes(member) + varintBytes(n);
 				for (const { member, ops } of members) bytes += varintBytes(member) + partLength(ops, count);
 			}
 			return bytes;
@@ -732,7 +788,9 @@ function partsLength(message: Message, count: (text: string) => number): number 
 			for (const { value } of message.events) bytes += 24 + partLength(value, count);
 			return bytes;
 		case "hold":
-			return bytes + message.type.length * 3 + partLength(message.params, count);
+			return bytes + message.type.length * 3 + partLength(message.params, count) + followsLength(message.follows);
+		case "follow":
+			return bytes + indexesLength(message.members) + varintBytes(message.n);
 		case "call":
 			return bytes + partLength(message.args, count) + segmentsLength(message.segments);
 		case "result":
@@ -740,6 +798,18 @@ function partsLength(message: Message, count: (text: string) => number): number 
 		default:
 			return bytes;
 	}
+}
+
+/** What a list of indexes takes: its length and each index, as varints. */
+function indexesLength(indexes: readonly number[]): number {
+	let bytes = varintBytes(indexes.length);
+	for (const index of indexes) bytes += varintBytes(index);
+	return bytes;
+}
+
+/** What a hold's follow set takes: its indexes and its number; nothing without one. */
+function followsLength(follows: FollowSet | undefined): number {
+	return follows === undefined ? 0 : indexesLength(follows.members) + varintBytes(follows.n);
 }
 
 /**

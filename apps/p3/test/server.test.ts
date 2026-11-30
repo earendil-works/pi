@@ -3,7 +3,7 @@
 // of its close (the data directory's socket, its lock, last, after the store), its answers on that socket (the control
 // plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the user's root reported, the
 // runner it uses (the one runner, a second reported and not used, the wraps composed over it once) and the route's
-// start of a worker while no runner is contributed.
+// start of a worker (while no runner is contributed; a refused start told on the runner's own object).
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, mock, type TestContext } from "node:test";
 import { setImmediate as tick } from "node:timers/promises";
-import { createHost, type HostError } from "@earendil-works/chord";
+import { createHost, type HostError, type Link } from "@earendil-works/chord";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
 import {
 	contribute,
@@ -28,6 +28,7 @@ import {
 	type LinkOpenedHook,
 	ServerCommands,
 	type ServerRuntime,
+	type StartedWorker,
 	ThingsStore,
 	type WorkerRunner,
 	WorkerRunners,
@@ -46,7 +47,7 @@ import {
 	usedRunner,
 } from "../src/server.ts";
 import { makeSession, TMP } from "./support.ts";
-import { eventually } from "./until.ts";
+import { eventually, within } from "./until.ts";
 
 /** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
 async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnType<typeof defineFacet>>>) {
@@ -350,6 +351,63 @@ describe("the route's start of a worker", () => {
 		during.abort(new Error("the hold ended"));
 		await assert.rejects(waiting, /the hold ended/);
 	});
+
+	// ERNDL-1293 (clean-runner round 6, Astra Must 3): the base took `refused` off the runner's `StartedWorker`, so a
+	// runner whose `refused` is a method using `this` did not stop its worker, and the clean stop counted as a crash.
+	it("tells a refused start on the runner's own `StartedWorker`: a method using `this` stops its worker cleanly", async (t) => {
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const refused: string[] = [];
+		class Started implements StartedWorker {
+			readonly link: Link;
+			readonly #inner: StartedWorker;
+			readonly #id: string;
+
+			constructor(inner: StartedWorker, id: string) {
+				this.link = inner.link;
+				this.#inner = inner;
+				this.#id = id;
+			}
+
+			refused(): void {
+				refused.push(this.#id);
+				this.#inner.refused();
+			}
+		}
+		const gating = defineFacet((_host, self) =>
+			self.contribute(WorkerRunnerWraps, (inner) => ({
+				...passing(inner, []),
+				start: async (address, ctx) => {
+					entered.resolve();
+					await gate.promise;
+					return new Started(await inner.start(address, ctx), address.params.id);
+				},
+			})),
+		);
+		const { running } = await server(t, [{ name: "test.gating", facet: gating }]);
+		const { host } = running.runtime;
+		const id = await host.root((ctx) => makeSession(ctx, "one", TMP), context);
+		const worker = host.hold(SessionWorker, { session: id }, context);
+		await entered.promise;
+		const runner = await running.runner.now(context);
+		// The session is stopped while its worker starts: still suspended when the start returns, the route refuses it.
+		await runner?.stop(id);
+		gate.resolve();
+		await eventually(
+			() => refused,
+			(told) => told.length === 1,
+		);
+		assert.deepEqual(refused, [id]);
+		await eventually(
+			() => runner?.state() ?? {},
+			(state) => state[id] === undefined,
+		);
+		assert.equal(worker.state.value.kind, "failed");
+		// Stopped, not failed: a retry starts it, and the holder binds the new worker.
+		runner?.retry(id);
+		await until(worker.state, (state) => state.kind === "live", within("the new worker", context, 10_000));
+		worker.release();
+	});
 });
 
 describe("the runner the server uses", () => {
@@ -446,12 +504,12 @@ describe("the apply", () => {
 		assert.equal((await older).stopped, undefined);
 		assert.equal((await newer).stopped, undefined);
 		assert.deepEqual(running.plugins.value.dirty, []);
-		const shown = scripts.set.value.combined;
+		const shown = combinedOf(scripts.scripts.value);
 		const headers = { cookie: await running.cookie(context) };
 		const combined = await (await fetch(`http://127.0.0.1:${running.port}${shown}`, { headers })).text();
 		assert.equal(/said\s*=\s*"(\w+)"/.exec(combined)?.[1], "b");
 		await running.apply(context);
-		assert.equal(scripts.set.value.combined, shown);
+		assert.equal(combinedOf(scripts.scripts.value), shown);
 	});
 
 	// Round 2 (Astra): a queued apply whose caller left waited for the one before it, and built once its turn came.
@@ -483,3 +541,11 @@ describe("the apply", () => {
 		assert.equal((await third).stopped, undefined);
 	});
 });
+
+/** The combined file of the set a scripts object shows (read after an apply: the page surface built). */
+function combinedOf(
+	state: { readonly kind: "building" } | { readonly kind: "built"; readonly set: { readonly combined: string } },
+): string {
+	if (state.kind !== "built") throw new Error("the page surface shows no set yet");
+	return state.set.combined;
+}

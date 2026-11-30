@@ -16,7 +16,8 @@ import {
 	framesOf,
 	grantOf,
 	incarnationOf,
-	NOTES_EDITOR,
+	NOTES_EDITS,
+	NOTES_GRANTED,
 	Notes,
 	PlacedNotes,
 	partValue,
@@ -132,7 +133,7 @@ forEachCodec(() => {
 			for (const { hold, origin } of [first, second]) {
 				const from = origin === undefined ? {} : { origin };
 				const members = [{ member: EDITOR.state.count!, ops }];
-				worker!.send({ kind: "state", ...from, holds: [{ hold, members, failed: [], retired: [] }] });
+				worker!.send({ kind: "state", ...from, holds: [{ hold, members, failed: [], retired: [], fresh: [] }] });
 			}
 			await transported();
 			expect(serverNotes.count.value).toBe(5);
@@ -302,7 +303,7 @@ forEachCodec(() => {
 	describe("trusted links", () => {
 		it("work as untrusted ones do", async () => {
 			const { tab } = await relayed({ trusted: true });
-			expect(grantOf(await tab.get(PlacedNotes, { session: "S1" }, context))).toEqual(NOTES_EDITOR);
+			expect(grantOf(await tab.get(PlacedNotes, { session: "S1" }, context))).toEqual(NOTES_GRANTED);
 		});
 	});
 
@@ -426,7 +427,7 @@ forEachCodec(() => {
 			const hosts = await compressing({ server, client });
 			await addNote(hosts.server, "S1", LARGE);
 			const notes = await hosts.client.get(Notes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			expect(notes.notes.value).toEqual([{ text: LARGE }]);
 			expect([server.deflates, client.inflates]).toEqual([1, 1]);
 			// A large argument goes up the client's parent link uncompressed: child links refuse compressed parts.
@@ -485,7 +486,7 @@ forEachCodec(() => {
 			const server = counting();
 			const hosts = await compressing({ server });
 			const notes = await hosts.client.get(Notes, { session: "S1" }, context);
-			assertGranted(notes, NOTES_EDITOR);
+			assertGranted(notes, NOTES_EDITS);
 			await notes.add({ text: LARGE }, context);
 			expect(server.inflates).toBe(0);
 		});

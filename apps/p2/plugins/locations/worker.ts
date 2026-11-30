@@ -1,5 +1,6 @@
 // The location tools (tool.ts) and the main agent's deferred move: `location_move` in the main conversation records the
-// destination (`LocationMoveDoc`); once the session's worker has nothing running (the turn ended, no subagent work), it
+// destination (`LocationMoveDoc`); once the session's worker has nothing running (the turn ended, no subagent work; a
+// stopped or archived subagent's kept messages do not count, `pendingWork`), it
 // asks the server to move the session (`SessionMoves`, the same as the owner's Relocate). A refusal because work started
 // meanwhile is retried after the next commit; a destination that became invalid is recorded as the move's failure.
 // The record is Durable: a worker that stops first applies it after its next start.
@@ -7,7 +8,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { type Ctx, contribute, defineFacet, sameLocation, signalOf } from "@p2/app/v1";
 import { durableContext } from "@p2/app/v1/node";
-import { CommitSignal, Extensions, HarnessNative, harnessOf, locateConversation, workerOf } from "@p2/app/v1/worker";
+import {
+	CommitSignal,
+	Extensions,
+	HarnessNative,
+	harnessOf,
+	locateConversation,
+	pendingWork,
+	workerOf,
+} from "@p2/app/v1/worker";
 import { AgentLocations } from "./contract.ts";
 import { LocationMoveDoc } from "./contract.worker.ts";
 import { createLocationExtension } from "./tool.ts";
@@ -61,7 +70,8 @@ export default defineFacet((host) => {
 						await signal.next(seen, signalOf(ctx));
 						continue;
 					}
-					if (inspection.tasks.length + inspection.submissions.length > 0) {
+					// A stopped or archived subagent's kept messages wait for its next input, not for this move (`pendingWork`).
+					if (pendingWork(inspection) > 0) {
 						// Bounded too: a commit ending the run may have come before `waiting` was set.
 						await Promise.race([
 							signal.next(seen, signalOf(ctx)),

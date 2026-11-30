@@ -34,6 +34,10 @@ env conformance suite and `test/differential.test.ts` check each rule below.
 - `readBinaryFile`, `readTextFile` and `openTextLineReader` open any file like `open(path, "r")`: `/dev/null` reads
   empty, a FIFO blocks until it has a writer, and a directory fails when read (a line reader at `readLine`). A regular
   file is read up to its size at open; other files to their end.
+- `flushDir`: POSIX opens the directory read-only with `O_DIRECTORY`, so a file or a FIFO fails with `not_directory`
+  at the open (a FIFO never blocks it). Windows flushes a handle only with write access and opens a file that way too:
+  the path's kind is checked before the open (a read-only file answers `not_directory`, not `permission_denied`) and
+  again on the opened handle. A daemon released before it answers `not_supported`.
 - `listFiles` has no `NodeExecutionEnv` counterpart: the daemon implements it for remote and local environments
   alike (`LocalExecutionEnv` runs a daemon on the same machine), so both list with the same code. Unlike `fd`,
   symbolic links are not followed; unlike `git ls-files`, a tracked file that matches an ignore rule is left out.

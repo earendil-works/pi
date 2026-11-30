@@ -1,26 +1,15 @@
 // Admission (slice 14 §2): a factory is synchronous, so it cannot read data about its caller before it builds the
 // caller's object. A remote type's `admit` does: it runs first in every attempt, declares what it reads (references,
 // registries, derives, live queries) and returns a watchable of `allow(value)` or `deny(reason)`. The factory is
-// handed the value, whose `granted` names the grantable members the caller gets (slice 15). The attempt follows the decision: an equal value
-// changes nothing, another one rebuilds the object, a denial seals it (`failed { denied }`, running calls rejected
+// handed the value, whose `granted` names the ticks the caller gets with the members they give (D149). The attempt
+// follows the decision: an equal value changes nothing, another one rebuilds the object, a denial seals it (`failed { denied }`, running calls rejected
 // `forbidden/revoked`, no value kept). A route asks the same way before it starts anything: no worker starts for a
 // person who will be denied. The principal is identity only; what a person may do is data.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/69-admission.ts
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT, withTelemetry } from "../../src/context/index.ts";
-import {
-	grantable,
-	hostKind,
-	int,
-	local,
-	method,
-	obj,
-	oneOf,
-	queries,
-	remote,
-	str,
-} from "../../src/contracts/index.ts";
+import { hostKind, int, local, method, obj, oneOf, queries, remote, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
 import { allow, createHost, defineFacet, deny } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -73,7 +62,8 @@ const Transcript = remote("example.transcript", {
 	hostAddress: () => Server(),
 	admission: obj({ mode: oneOf("read", "write") }),
 	state: { title: str() },
-	methods: { say: grantable(method(str(), str())) },
+	methods: { say: method(str(), str()) },
+	ticks: { speak: { gives: ["say"] } },
 });
 
 // A type on the session's worker: the route decides who reaches a worker at all.
@@ -152,7 +142,7 @@ const sessionsFacet = defineFacet<Principal>((h) => {
 				const answer = self.get(Answer, { session, person: principal.id });
 				return self.derive([answer.mode], ([mode]) => {
 					if (mode === "none") return deny("no access");
-					return mode === "write" ? allow({ mode, granted: ["say"] }) : allow({ mode });
+					return mode === "write" ? allow({ mode, granted: ["speak"] }) : allow({ mode });
 				});
 			},
 		},
@@ -234,7 +224,7 @@ await sessions.share({ person: "max", session: "s1", mode: "read" }, context);
 await settled();
 console.log("2. shared to read:", shown(transcript));
 
-// 3. Another value rebuilds the object, now granted `say`; an equal one changes nothing.
+// 3. Another value rebuilds the object, now granted `speak` (it gives `say`); an equal one changes nothing.
 await sessions.share({ person: "max", session: "s1", mode: "write" }, context);
 await settled();
 console.log("3. changed to write:", shown(transcript));

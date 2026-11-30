@@ -1,0 +1,30 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Debug": {
+      "comment": "The menu with the app's development switches",
+      "extractionState": "manual"
+    },
+    "Full-Screen Bar": {
+      "comment": "Debug menu: how the bar with the window buttons behaves over a full-screen window",
+      "extractionState": "manual"
+    },
+    "Transparent, Page Bar in Its Row": {
+      "comment": "Debug › Full-Screen Bar: the bar is see-through and the page keeps its top bar in the bar's row",
+      "extractionState": "manual"
+    },
+    "Opaque, Page Bar Below": {
+      "comment": "Debug › Full-Screen Bar: macOS's own opaque bar; the page lays out its top bar below it",
+      "extractionState": "manual"
+    },
+    "OK": {
+      "comment": "A button of the page's alert, confirm and prompt dialogs",
+      "extractionState": "manual"
+    },
+    "Cancel": {
+      "comment": "A button of the page's confirm and prompt dialogs",
+      "extractionState": "manual"
+    }
+  },
+  "version": "1.0"
+}

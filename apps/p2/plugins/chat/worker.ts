@@ -567,7 +567,7 @@ export default defineFacet((host) => {
 		return { costs: (ctx) => chat.costs(ctx) };
 	});
 	host.serve(Chat, chatFactory, {
-		admit: grantBy((principal, { session }) => (canSend(principal, session) ? CHAT_PARTICIPANT : [])),
+		admit: grantBy((principal, { session }) => (canSend(principal, session) ? ["participant"] : [])),
 	});
 	host.serve(RunControl, ({ session, conversation }, principal, self) => {
 		if (!canSend(principal, session)) throw forbidden("participants only");

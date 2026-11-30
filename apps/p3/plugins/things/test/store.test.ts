@@ -229,16 +229,16 @@ describe("a plugin's one thing", () => {
 	const label = { namespace: "test", key: "use", params: [] };
 	const Machine = defineThing("test.machine", {
 		version: 1,
-		methods: { use: method() },
+		methods: { doUse: method() },
 		state: { folder: str() },
-		ticks: { use: { label, gives: ["use"] } },
+		ticks: { use: { label, gives: ["doUse"] } },
 		settings: ["folder"],
 	});
 	/** A world with the machine kind's plugin, its hooks recorded in `calls`; `create` runs before each create hook. */
 	const machineWorld = async (calls: string[], one?: { name: string }, create?: () => Promise<void>) => {
 		const facet = defineFacet((host) =>
 			serveThing(host, Machine, {
-				implement: () => ({ folder: constant("/"), use: async () => null }),
+				implement: () => ({ folder: constant("/"), doUse: async () => null }),
 				create: async ({ thing }) => {
 					calls.push(`create ${thing}`);
 					await create?.();
@@ -678,14 +678,14 @@ describe("grant rows (item 112)", () => {
 		const label = { namespace: "test", key: "use", params: [] };
 		const Quiet = defineThing("test.quiet", {
 			version: 1,
-			methods: { use: method() },
-			ticks: { use: { label, gives: ["use"] } },
+			methods: { doUse: method() },
+			ticks: { use: { label, gives: ["doUse"] } },
 			defaultGrants: { everyone: [], guests: ["use"] },
 		});
 		const at = await world(context, [
 			{
 				name: "quiet",
-				facet: defineFacet((host) => serveThing(host, Quiet, { implement: () => ({ use: async () => null }) })),
+				facet: defineFacet((host) => serveThing(host, Quiet, { implement: () => ({ doUse: async () => null }) })),
 			},
 		]);
 		t.after(() => at.close(context));

@@ -319,7 +319,8 @@
 								}
 							}
 						},
-						"grantable": []
+						"grantable": [],
+						"ticks": []
 					}
 				]
 			},
@@ -335,7 +336,7 @@
 				],
 				"versions": [
 					{
-						"fingerprint": "0c76b97c4b9de989",
+						"fingerprint": "fdf0bea9b51d1ba0",
 						"members": {
 							"state": {
 								"balance": {
@@ -366,6 +367,14 @@
 						},
 						"grantable": [
 							"pay"
+						],
+						"ticks": [
+							{
+								"name": "payer",
+								"gives": [
+									"pay"
+								]
+							}
 						]
 					}
 				]
@@ -605,7 +614,8 @@
 								}
 							}
 						},
-						"grantable": []
+						"grantable": [],
+						"ticks": []
 					}
 				]
 			}

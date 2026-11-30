@@ -48,6 +48,7 @@ export function isNotFound(result: FileResult<unknown>): boolean {
 	return !result.ok && (result.error as { readonly code?: unknown }).code === "not_found";
 }
 
+/** The value of `result`; its error thrown when it failed. */
 export function unwrap<T>(result: FileResult<T>): T {
 	if (!result.ok) throw result.error;
 	return result.value;

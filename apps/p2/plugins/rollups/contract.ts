@@ -2,7 +2,7 @@
 // groups of sessions, or only a link to its list), refreshed automatically, on an interval or by hand. The sidebar
 // applies the rollup's window to what the script returned, as it does for the built-in rollups.
 import { arr, bool, int, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
-import { grantable, literal, local, method, remote, serverHost } from "@p2/app/v1";
+import { literal, local, method, remote, serverHost } from "@p2/app/v1";
 
 /**
  * A session a rollup collected: its ID, or its ID with `at`, the time its window compares and its list sorts by
@@ -149,7 +149,8 @@ export const SidebarRollups = remote("p2.sidebar-rollups", {
 	params: {},
 	hostAddress: serverHost,
 	/** The owner's. */
-	state: { rollups: grantable(arr(RollupEntrySchema)) },
+	state: { rollups: arr(RollupEntrySchema) },
 	/** The Familiar's: `list`. */
-	methods: { list: grantable(method(undefined, arr(RollupEntrySchema))), ...ROLLUP_METHODS },
+	methods: { list: method(undefined, arr(RollupEntrySchema)), ...ROLLUP_METHODS },
+	ticks: { owner: { gives: ["rollups"] }, worker: { gives: ["list"] } },
 });

@@ -1,3 +1,5 @@
+// A remote store in a directory (`FileSystemSyncRemote`): a backup's folder target, and the remote of the sync tests.
+
 import type { Context } from "../context/index.ts";
 import type { SyncBody } from "./batch.ts";
 import { isNotFound, type SyncFileReader, type SyncFileSystem, unwrap } from "./files.ts";
@@ -35,9 +37,10 @@ export function checkSessionId(sessionId: string): string {
  * the batch ends and which device created it, and snapshots named by their end. As the real remote, it creates a slot
  * only where the history ends.
  *
- * One process writes a directory, through one instance: creating a slot is a check, then a write, queued per session
- * in this instance, so two uploads of a session cannot both create a slot. Across processes nothing guards it (the
- * file operations have no exclusive create): an app with several processes routes their uploads through one.
+ * One process writes a directory, through one instance, and the instance writes a session's files one write at a time:
+ * creating a slot is a check, then a write, so two uploads of a session cannot both create it, and two writes of one
+ * file (two `putMeta` at once) cannot share its temporary file. Across processes nothing guards it (the file
+ * operations have no exclusive create): an app with several processes routes their writes through one.
  *
  * Every file is flushed to disk before it is renamed into place, so a slot that exists survives a power loss with its
  * body. The head of a session's history is kept in a file, written after each slot, so creating one reads a few files,
@@ -54,8 +57,8 @@ export function checkSessionId(sessionId: string): string {
 export class FileSystemSyncRemote implements SessionSyncMaintenance {
 	readonly #fs: SyncFileSystem;
 	readonly #root: string;
-	/** Each session's slot creation under way, so the next waits for it: the last one queued, by session. */
-	readonly #creating = new Map<string, Promise<unknown>>();
+	/** Each session's write under way, so the next waits for it: the last one queued, by session. */
+	readonly #writing = new Map<string, Promise<unknown>>();
 
 	constructor(fs: SyncFileSystem, root: string) {
 		this.#fs = fs;
@@ -71,17 +74,22 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 		context: Context,
 		options: { readonly archive?: boolean } = {},
 	): Promise<PutBatchResult> {
-		const previous = this.#creating.get(sessionId) ?? Promise.resolve();
-		const run = previous.then(() => this.#create(sessionId, after, to, device, body, context, options));
+		return this.#queued(sessionId, () => this.#create(sessionId, after, to, device, body, context, options));
+	}
+
+	/** Runs `write` once the session's writes queued before it are done. */
+	#queued<T>(sessionId: string, write: () => Promise<T>): Promise<T> {
+		const previous = this.#writing.get(sessionId) ?? Promise.resolve();
+		const run = previous.then(write);
 		const settled = run.catch(() => {});
-		this.#creating.set(sessionId, settled);
+		this.#writing.set(sessionId, settled);
 		void settled.then(() => {
-			if (this.#creating.get(sessionId) === settled) this.#creating.delete(sessionId);
+			if (this.#writing.get(sessionId) === settled) this.#writing.delete(sessionId);
 		});
 		return run;
 	}
 
-	/** `putBatch` once no other slot of the session is being created. */
+	/** `putBatch` once no other write of the session is under way. */
 	async #create(
 		sessionId: string,
 		after: Seq,
@@ -139,11 +147,16 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 		return this.#stream(context, sessionId, "snapshots", `${pad(to)}.batch`);
 	}
 
-	async putSnapshot(sessionId: string, to: Seq, body: SyncBody, context: Context): Promise<void> {
-		await this.#write(sessionId, ["snapshots"], `${pad(to)}.batch`, body, context);
+	putSnapshot(sessionId: string, to: Seq, body: SyncBody, context: Context): Promise<void> {
+		return this.#queued(sessionId, () => this.#write(sessionId, ["snapshots"], `${pad(to)}.batch`, body, context));
 	}
 
-	async foldBatches(sessionId: string, afters: readonly Seq[], context: Context): Promise<void> {
+	foldBatches(sessionId: string, afters: readonly Seq[], context: Context): Promise<void> {
+		return this.#queued(sessionId, () => this.#fold(sessionId, afters, context));
+	}
+
+	/** `foldBatches` once no other write of the session is under way. */
+	async #fold(sessionId: string, afters: readonly Seq[], context: Context): Promise<void> {
 		for (const after of afters) {
 			const slot = await this.#slot(sessionId, after, context);
 			if (slot === undefined || slot.folded) continue;
@@ -160,11 +173,13 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 		}
 	}
 
-	async deleteSnapshots(sessionId: string, snapshots: readonly Seq[], context: Context): Promise<void> {
-		for (const to of snapshots) {
-			const path = await this.#path(context, sessionId, "snapshots", `${pad(to)}.batch`);
-			unwrap(await this.#fs.remove(path, { force: true }, context));
-		}
+	deleteSnapshots(sessionId: string, snapshots: readonly Seq[], context: Context): Promise<void> {
+		return this.#queued(sessionId, async () => {
+			for (const to of snapshots) {
+				const path = await this.#path(context, sessionId, "snapshots", `${pad(to)}.batch`);
+				unwrap(await this.#fs.remove(path, { force: true }, context));
+			}
+		});
 	}
 
 	async list(sessionId: string, context: Context): Promise<RemoteListing> {
@@ -203,8 +218,9 @@ export class FileSystemSyncRemote implements SessionSyncMaintenance {
 		return { sessions, cursor: "", more: false };
 	}
 
-	async putMeta(sessionId: string, meta: JsonObject, context: Context): Promise<void> {
-		await this.#write(sessionId, [], "meta.json", once(new TextEncoder().encode(JSON.stringify(meta))), context);
+	putMeta(sessionId: string, meta: JsonObject, context: Context): Promise<void> {
+		const body = once(new TextEncoder().encode(JSON.stringify(meta)));
+		return this.#queued(sessionId, () => this.#write(sessionId, [], "meta.json", body, context));
 	}
 
 	async getMeta(sessionId: string, context: Context): Promise<JsonObject | undefined> {

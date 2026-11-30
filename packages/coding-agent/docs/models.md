@@ -6,7 +6,7 @@ For a built-in provider, start with `/login`, then choose a model with `/model`.
 
 | What you have | Recommended setup |
 |---|---|
-| A supported subscription | Sign in through `/login` |
+| A supported [subscription](subscriptions.md) | Sign in through `/login` |
 | A provider API key | Store it through `/login` or set its environment variable |
 | A local GGUF model | Connect Pi to the llama.cpp router |
 | An OpenAI-, Anthropic-, or Google-compatible endpoint | Add it to `models.json` |

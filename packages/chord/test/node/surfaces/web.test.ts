@@ -5,10 +5,10 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { BACKGROUND_CONTEXT as context, withCancel } from "../../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { hostKind } from "../../../src/contracts/index.ts";
 import { createHost, type Reference } from "../../../src/host/index.ts";
-import { WebScripts } from "../../../src/index.ts";
+import { type ScriptSet, WebScripts } from "../../../src/index.ts";
 import { SignIns } from "../../../src/node/app/index.ts";
 import { createHttp } from "../../../src/node/http/index.ts";
 import { createPlugins, type RolloutResult } from "../../../src/node/plugins/index.ts";
@@ -145,7 +145,7 @@ describe("plugin scripts", () => {
 		const { app, port } = await webApp({ plugins: { notes: WEB_PLUGIN } });
 		const headers = await owner(app);
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const set = scripts.set.value;
+		const set = setOf(scripts);
 		expect(set.base).toBe(app.web!.base);
 		expect(set.plugins).toEqual([
 			{
@@ -181,7 +181,7 @@ describe("plugin scripts", () => {
 		};
 		const { app, port, root } = await webApp({ plugins: { pictured, notes: WEB_PLUGIN } });
 		const headers = await owner(app);
-		const asset = (await app.host.get(WebScripts, {}, context)).set.value;
+		const asset = setOf(await app.host.get(WebScripts, {}, context));
 		const script = (
 			await send(port, "GET", asset.plugins.find(({ name }) => name === "@test/pictured")!.url, { headers })
 		).body.toString();
@@ -201,7 +201,7 @@ describe("plugin scripts", () => {
 		const { app, port, root } = await webApp({ plugins: { notes: WEB_PLUGIN } });
 		const headers = await owner(app);
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const before = scripts.set.value;
+		const before = setOf(scripts);
 		await writeFile(join(root, "notes", "notes.css"), ".notes { color: var(--fg); }");
 		while (!app.plugins.state.value.dirty.includes("@test/notes"))
 			await new Promise((resolve) => setTimeout(resolve, 10));
@@ -214,7 +214,7 @@ describe("plugin scripts", () => {
 				report: { plugins: { added: [], changed: ["@test/notes"], removed: [] }, failed: [], objects: [] },
 			},
 		]);
-		const after = scripts.set.value;
+		const after = setOf(scripts);
 		expect(after.plugins[0]!.digest).not.toBe(before.plugins[0]!.digest);
 		expect(app.plugins.state.value.dirty).toEqual([]);
 		for (const url of [before.plugins[0]!.url, before.combined, after.plugins[0]!.url, after.combined]) {
@@ -261,7 +261,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		scripts: Reference<typeof WebScripts>,
 	): Promise<{ calls: unknown[]; stop: () => Promise<void> }> {
 		const calls: unknown[] = [];
-		const watch = await scripts.set.watch(context);
+		const watch = await scripts.scripts.watch(context);
 		watch.start(async (call) => {
 			calls.push(call);
 		});
@@ -276,7 +276,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 	it("an apply that changes nothing publishes nothing: the same set, its watchers hear nothing", async () => {
 		const { app, root } = await webApp({ plugins: { notes: plugin("a") } });
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const before = scripts.set.value;
+		const before = setOf(scripts);
 		const watch = await heard(scripts);
 		// Nothing pushed: the surface's current-scripts object is never fetched (Opus).
 		const gets = vi.spyOn(app.host, "get");
@@ -288,7 +288,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 				objects: [],
 			});
 		}
-		expect(scripts.set.value).toBe(before);
+		expect(setOf(scripts)).toBe(before);
 		expect(gets.mock.calls.filter(([type]) => type.name === "chord.web.current")).toEqual([]);
 		gets.mockRestore();
 		expect(watch.calls).toEqual([]);
@@ -300,14 +300,14 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 	it("publishes a change of one byte, in the script or in its stylesheet, and reports the plugin changed", async () => {
 		const { app, root } = await webApp({ plugins: { notes: plugin("a") } });
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const first = scripts.set.value;
+		const first = setOf(scripts);
 		await edit(app, root, plugin("b"));
 		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
-		const second = scripts.set.value;
+		const second = setOf(scripts);
 		expect(second.plugins[0]!.digest).not.toBe(first.plugins[0]!.digest);
 		await edit(app, root, plugin("b", ".notes { color: rad; }"));
 		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
-		const third = scripts.set.value;
+		const third = setOf(scripts);
 		expect(third.plugins[0]!.css).not.toBe(second.plugins[0]!.css);
 		scripts.release();
 		await app.close(context);
@@ -320,7 +320,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		const { app, root, port } = await webApp({ plugins: { notes: pictured }, public: true });
 		const scripts = await app.host.get(WebScripts, {}, context);
 		const icon = async () => {
-			const style = (await send(port, "GET", scripts.set.value.plugins[0]!.css!)).body.toString();
+			const style = (await send(port, "GET", setOf(scripts).plugins[0]!.css!)).body.toString();
 			return (await send(port, "GET", /\/_chord\/web\/assets\/icon-[A-Z0-9]+\.svg/.exec(style)![0])).body.toString();
 		};
 		expect(await icon()).toBe("<svg>one</svg>");
@@ -334,7 +334,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 	it("an apply while a plugin's build fails reports it and publishes nothing (Opus)", async () => {
 		const { app, root } = await webApp({ plugins: { notes: plugin("a"), other: plugin("o") } });
 		const scripts = await app.host.get(WebScripts, {}, context);
-		const before = scripts.set.value;
+		const before = setOf(scripts);
 		const watch = await heard(scripts);
 		await edit(app, root, { "web.ts": "export default {" }, "other");
 		const gets = vi.spyOn(app.host, "get");
@@ -343,7 +343,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 			expect(report.plugins).toEqual({ added: [], changed: [], removed: [] });
 			expect(report.failed.map(({ plugin }) => plugin)).toEqual(["@test/other"]);
 		}
-		expect(scripts.set.value).toBe(before);
+		expect(setOf(scripts)).toBe(before);
 		expect(gets.mock.calls.filter(([type]) => type.name === "chord.web.current")).toEqual([]);
 		gets.mockRestore();
 		expect(watch.calls).toEqual([]);
@@ -358,39 +358,11 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		await writePlugin(root, "other", "@test/other", plugin("o"));
 		await setChanged(app);
 		expect(webReport(await app.applyChanges(context)).plugins.added).toEqual(["@test/other"]);
-		expect(scripts.set.value.plugins.map(({ name }) => name)).toEqual(["@test/notes", "@test/other"]);
+		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["@test/notes", "@test/other"]);
 		await rm(join(root, "notes"), { recursive: true });
 		await setChanged(app);
 		expect(webReport(await app.applyChanges(context)).plugins.removed).toEqual(["@test/notes"]);
-		expect(scripts.set.value.plugins.map(({ name }) => name)).toEqual(["@test/other"]);
-		scripts.release();
-		await app.close(context);
-	});
-
-	it("pushes a set again whose push failed: an apply cancelled during the push, then one changing nothing (Astra, Opus)", async () => {
-		const { app, root, port } = await webApp({ plugins: { notes: plugin("a") }, public: true });
-		const scripts = await app.host.get(WebScripts, {}, context);
-		const old = scripts.set.value;
-		await edit(app, root, plugin("b"));
-		const cancelled = withCancel(context);
-		const get = app.host.get.bind(app.host);
-		// Cancels the apply at the push, right before the surface's current-scripts object is fetched.
-		const spy = vi.spyOn(app.host, "get").mockImplementation((type, params, ctx) => {
-			if (type.name === "chord.web.current") cancelled.cancel(new Error("caller disconnected"));
-			return get(type, params, ctx);
-		});
-		const first = await app.applyChanges(cancelled.context);
-		spy.mockRestore();
-		expect(first.stopped?.step).toBe("web");
-		expect(scripts.set.value).toBe(old);
-		// The plugin stays dirty: the next apply builds the same script, so its set is no new one, and pushes it; its
-		// report is against the set pages last got (Opus).
-		const retry = await app.applyChanges(context);
-		expect(retry.stopped).toBeUndefined();
-		expect(webReport(retry).plugins.changed).toEqual(["@test/notes"]);
-		expect(scripts.set.value).not.toBe(old);
-		expect(scripts.set.value.plugins[0]!.digest).not.toBe(old.plugins[0]!.digest);
-		expect((await send(port, "GET", "/")).body.toString()).not.toContain(old.combined);
+		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["@test/other"]);
 		scripts.release();
 		await app.close(context);
 	});
@@ -411,7 +383,7 @@ describe("an app serving the surface itself (routes: false)", () => {
 			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 			context,
 		);
-		const web = webSurface(server, { plugins, entry: await entry(), routes: false });
+		const web = webSurface<{ readonly kind: "server" }>({ plugins, entry: await entry(), routes: false }, context);
 		const http = createHttp(server, { onError: () => {} }, context);
 		try {
 			await server.load(
@@ -436,7 +408,7 @@ describe("an app serving the surface itself (routes: false)", () => {
 			expect(base).toMatch(/^[0-9a-f]{16}$/);
 			const assets = await web.pageAssets();
 			const scripts = await server.get(WebScripts, {}, context);
-			const set = scripts.set.value;
+			const set = setOf(scripts);
 			expect(set.plugins.map(({ name }) => name)).toEqual(["notes"]);
 			expect(assets).toEqual({
 				bootstrap: pageBootstrap(base!, set),
@@ -451,7 +423,15 @@ describe("an app serving the surface itself (routes: false)", () => {
 		} finally {
 			await http.close(context);
 			await server.close(context);
+			web.close();
 			plugins.close();
 		}
 	});
 });
+
+/** The set `scripts` shows, once the surface built (a test reads it after the build). */
+function setOf(scripts: Reference<typeof WebScripts>): ScriptSet {
+	const state = scripts.scripts.value;
+	if (state.kind !== "built") throw new Error("the web surface shows no set yet");
+	return state.set;
+}

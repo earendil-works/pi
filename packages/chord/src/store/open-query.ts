@@ -1,17 +1,17 @@
 // Open queries (slice 14 §3.2, §5): a query kept compiled against the store's bindings for as long as someone reads
-// it, and the reads of it, one per range (a live query has one, a list one per page). The query compiles once into a
-// plan; when a column set it names is bound, moved, dropped or its table becomes ready after a migration, it compiles
-// again, its reads are registered for the new plan and its owner is told, which reads again (one read alone; a list
-// every page as one new tiling: rows and order may be others everywhere). A query that cannot be compiled (a set nobody serves, a column that is not what it
-// was written for) is a failed run of each read, not a throw.
+// it, and the reads of it (a live query's, a list's window). The query compiles once into a plan; when a column set
+// it names is bound, moved, dropped or its table becomes ready after a migration, it compiles again, its reads are
+// registered for the new plan and its owner is told, which reads again (rows and order may be others everywhere). A
+// query that cannot be compiled (a set nobody serves, a column that is not what it was written for) is a failed run
+// of each read, not a throw.
 
 import type { Context } from "../context/index.ts";
 import type { Batch } from "../state/internal.ts";
 import type { Query } from "./query.ts";
-import { Read, type ReadKind, type ReadRun, type ReadSink, type RunSink } from "./read.ts";
-import { type Projection, type Range, ReadPlan, type ShapeSlot, type StoredRead } from "./read-plan.ts";
+import { BETWEEN, Read, type ReadKind, type ReadRun, type ReadSink, type RunAt, type RunSink } from "./read.ts";
+import { type Projection, ReadPlan, type ShapeSlot } from "./read-plan.ts";
 import { setsOf } from "./reads.ts";
-import type { ChordStore } from "./store.ts";
+import type { ChordStore, QueuedWork } from "./store.ts";
 
 /** What an open query reads: a query of the table named `table`, and the columns its mapping gets. */
 export type QuerySpec = {
@@ -41,9 +41,8 @@ type Compiled =
 	| { readonly kind: "failed"; readonly error: unknown };
 
 const NO_WATCHES: (() => void)[] = [];
-const NO_READS: readonly OpenRead[] = [];
 
-/** A query compiled for the bindings as they are, with its open reads. */
+/** A query compiled for the bindings as they are, with its open read. */
 export class OpenQuery {
 	readonly spec: QuerySpec;
 	readonly site: ReadSite;
@@ -51,12 +50,8 @@ export class OpenQuery {
 	readonly context: Context;
 	readonly #shape: "rows" | "count";
 	readonly #owner: QueryOwner;
-	/**
-	 * Its open reads: without a set while there is at most one (a live query's one read; a set of one costs 152 B),
-	 * in a set from the second on (a list's pages), kept once made.
-	 */
+	/** Its open read: a query has one (a live query's range, a count, a list's window). */
 	#read: OpenRead | undefined;
-	#reads: Set<OpenRead> | undefined;
 	/** The releases of its binding watches; `undefined` once closed. */
 	#watches: (() => void)[] | undefined;
 	#compiled: Compiled;
@@ -87,36 +82,19 @@ export class OpenQuery {
 	}
 
 	/**
-	 * A read of `what`, registered now (a commit in between runs it); `load` runs it the first time. A read of a
-	 * closed query is closed: it is never registered and never runs (a list whose provider retired cuts and loads
-	 * pages of runs still in flight; no statement of the old plan may enter the index again).
+	 * Its read, of `what`, registered now (a commit in between runs it); `load` runs it the first time. The read of a
+	 * closed query is closed: it is never registered and never runs (no statement of the old plan may enter the index
+	 * again).
 	 */
 	read(what: ReadKind, sink: ReadSink): OpenRead {
 		const read = new OpenRead(this, what, sink);
-		if (this.closed) return read;
-		if (this.#reads !== undefined) this.#reads.add(read);
-		else if (this.#read === undefined) this.#read = read;
-		else {
-			this.#reads = new Set([this.#read, read]);
-			this.#read = undefined;
-		}
-		return read;
-	}
-
-	/**
-	 * A read of `range` whose rows are known already: every row of the range, as another read of this query returned
-	 * them (a list's page cut from, or merged of, other pages). Nothing is read and its sink is not told.
-	 */
-	readKnown(range: Range, rows: readonly StoredRead[], sink: ReadSink): OpenRead {
-		const read = this.read({ kind: "rows", range }, sink);
-		read.know(rows);
+		if (!this.closed) this.#read = read;
 		return read;
 	}
 
 	/** `read` was closed: the query keeps nothing of it. */
 	forget(read: OpenRead): void {
-		if (this.#reads !== undefined) this.#reads.delete(read);
-		else if (this.#read === read) this.#read = undefined;
+		if (this.#read === read) this.#read = undefined;
 	}
 
 	/** Its reads leave the index and it stops following bindings: no commit runs them again. */
@@ -125,14 +103,8 @@ export class OpenQuery {
 		for (const release of this.#watches) release();
 		this.#watches = undefined;
 		this.site.store.reads.closed(this);
-		for (const read of this.#opened()) read.close();
+		this.#read?.close();
 		this.#owner.closed?.();
-	}
-
-	/** Its open reads now, in the order they were opened: a copy, which what is done with them may change. */
-	#opened(): readonly OpenRead[] {
-		if (this.#reads !== undefined) return [...this.#reads];
-		return this.#read === undefined ? NO_READS : [this.#read];
 	}
 
 	#compile(): Compiled {
@@ -149,7 +121,7 @@ export class OpenQuery {
 	#recompile(): void {
 		if (this.#watches === undefined) return;
 		this.#compiled = this.#compile();
-		for (const read of this.#opened()) read.register();
+		this.#read?.register();
 		this.#owner.rebound();
 	}
 }
@@ -160,6 +132,16 @@ export class OpenRead implements RunSink {
 	readonly #query: OpenQuery;
 	readonly #sink: ReadSink;
 	#read: Read | undefined;
+	/** The last registered read while its plan does not compile: the next one takes over its window's progress. */
+	#last: Read | undefined;
+	/** Its window's loads waiting for or in their turn, oldest first, until each settled or was released. */
+	readonly #turns = new Set<LoadTurn>();
+	/** The load it queued last while that one has not settled: its `upTo` is the furthest a queued load takes. */
+	#newest: LoadTurn | undefined;
+	/** Set by a failure while loads were queued; the next good value clears it and their marks (`resumeLoads`). */
+	#suspended = false;
+	/** The load it queued last and its place in the queue, while later requests may join it: its turn has not come. */
+	#joinable: { readonly turn: LoadTurn; readonly queued: QueuedWork<void> } | undefined;
 	#closed: boolean;
 	/** Counts its adoptions and registrations: a first run that either overtook is dropped. */
 	#generation = 0;
@@ -189,14 +171,20 @@ export class OpenRead implements RunSink {
 	 */
 	register(): void {
 		const reads = this.#query.site.store.reads;
+		const previous = this.#read ?? this.#last;
 		if (this.#read !== undefined) reads.delete(this.#read);
 		this.#read = undefined;
 		this.#generation++;
 		const compiled = this.#query.compiled;
 		if (this.#closed) return;
 		const registration = ++this.#registration;
-		if (compiled.kind === "failed") return;
-		this.#read = new Read(compiled.plan, this.what, this, registration);
+		if (compiled.kind === "failed") {
+			// A window's requests and end wait for the plan that compiles again.
+			this.#last = previous;
+			return;
+		}
+		this.#last = undefined;
+		this.#read = new Read(compiled.plan, this.what, this, registration, previous);
 		reads.add(this.#read);
 	}
 
@@ -208,23 +196,64 @@ export class OpenRead implements RunSink {
 	}
 
 	/**
-	 * Takes `rows` as its adopted result without running: every row of its range, known to its owner (a page whose
-	 * rows a run of another range of the query just changed). Its sink is not told.
+	 * A window's `more`: one page more behind its end, taken by a load in the commit queue at the point it is asked
+	 * (design §11). The load queued last takes it while nothing was queued after that load and its turn has not come;
+	 * else a load of its own is queued now. A request with a queued load is that load's: a commit's step takes only the
+	 * requests no queued load takes (`Window.loadQueuedFrom`).
 	 */
-	know(rows: readonly StoredRead[]): void {
-		this.#read?.know(rows);
-	}
-
-	/** Its result is unknown from now on: the next commit over its tables runs it, whatever it writes. */
-	forget(): void {
-		this.#read?.forget();
+	more(context: Context): void {
+		const window = this.#read?.window;
+		if (window === undefined) return;
+		window.more();
+		this.#queue(window.requested, window.requested, context);
 	}
 
 	/**
-	 * Runs it once, outside the commit queue, and adopts the run in a batch; resolves with that run, `undefined` when
-	 * a commit's run overtook it, a table it reads is held (it runs when the table is ready), or it was closed. Nothing
-	 * throws: a query that does not compile and a run that fails are failed runs. It runs under `context` (its query's,
-	 * or with a signal of the load's own: a shared read's).
+	 * Loads the requests its window was asked and no run or queued load takes: asked while its first load read (that
+	 * run took the requests asked before it read).
+	 */
+	loadAsked(context: Context): void {
+		const window = this.#read?.window;
+		if (window === undefined || !window.asked || (this.#newest?.upTo ?? 0) >= window.requested) return;
+		this.#queue(window.took + 1, window.requested, context);
+	}
+
+	/**
+	 * Its list published a failure (the calls waiting reject, their requests stay): the loads queued for them take
+	 * nothing at their turn while the list stays failed, and still cover their requests; a request asked while they are
+	 * suspended gets a load of its own (design §11).
+	 */
+	suspendLoads(): void {
+		for (const turn of this.#turns) turn.suspended = true;
+		this.#suspended = this.#turns.size > 0;
+	}
+
+	/** Its list shows a good value again (a commit's run healed it): the loads it suspended read at their place. */
+	resumeLoads(): void {
+		if (!this.#suspended) return;
+		for (const turn of this.#turns) turn.suspended = false;
+		this.#suspended = false;
+	}
+
+	/** How many `more` requests its window's good adopted runs took (across its registrations). */
+	get took(): number {
+		return (this.#read ?? this.#last)?.window?.took ?? 0;
+	}
+
+	/** Whether a table it reads is being created or migrated: it runs once the table is ready. */
+	get held(): boolean {
+		const read = this.#read;
+		const { reads } = this.#query.site.store;
+		return read?.plan.uses.some((use) => reads.isHeld(use.table)) === true;
+	}
+
+	/**
+	 * Runs it once, outside a commit, and adopts the run in a batch; resolves with that run, `undefined` when a
+	 * registration or adoption overtook it, a table it reads is held (it runs when the table is ready), or it was
+	 * closed. Outside the commit queue, also a window's first load: it extends no rows, and until it has a result every
+	 * commit over its tables runs the read, whose adoption drops a load that read before it (`extend` is in the queue).
+	 * Nothing throws: a query that does not compile and a run that fails are failed runs. It runs under `context` (its
+	 * query's, or with a signal of the load's own: a shared read's, a window's).
 	 */
 	async load(context: Context): Promise<ReadRun | undefined> {
 		const { site, compiled } = this.#query;
@@ -234,11 +263,78 @@ export class OpenRead implements RunSink {
 			site.batch.within(() => this.#sink.adopt(failed), context);
 			return failed;
 		}
-		const read = this.#read!;
-		if (read.plan.uses.some((use) => site.store.reads.isHeld(use.table))) return undefined;
+		if (this.held) return undefined;
+		return this.#run(BETWEEN, context);
+	}
+
+	/**
+	 * Queues a load of its window's requests `from` through `upTo`, or lets the load it queued last take them while it
+	 * may. Nothing when it is closed or a table it reads is held (its rebound successor's runs take the requests).
+	 */
+	#queue(from: number, upTo: number, context: Context): void {
+		const joinable = this.#joinable;
+		// A suspended load takes no request asked after the failure; resumed by a heal, it takes the next one again.
+		if (joinable?.queued.last === true && !joinable.turn.suspended) {
+			joinable.turn.upTo = upTo;
+			return;
+		}
+		if (this.#closed || this.held) return;
+		// The queued work holds its read only through the turn, which `close` empties: a closed window's load still
+		// waiting behind an export keeps neither the window nor its rows, nor its context.
+		const turn: LoadTurn = { read: this, context, from, upTo, suspended: false };
+		this.#turns.add(turn);
+		this.#newest = turn;
+		if (this.#turns.size === 1) this.#told();
+		const queued = this.#query.site.store.inLine(async () => {
+			const { read, context: under } = turn;
+			if (read !== undefined) await read.#load(turn, under!);
+		});
+		this.#joinable = { turn, queued };
+	}
+
+	/**
+	 * `turn`'s load, at its turn, between commits: it reads only the rows behind the end, so the rows it extends are the
+	 * database's and no commit's adoption comes between its read and its own. Nothing when the commits before it took
+	 * its requests, its window has no good run yet (its first run takes them, or the load after it, `loadAsked`), or its
+	 * list failed after they were asked and has not healed (`suspendLoads`): the requests are then the next commit's
+	 * run's, or the load of a request asked after the failure. One overtaken by a registration is dropped: its list reads
+	 * the target again (`rebound`), whose window takes them.
+	 */
+	async #load(turn: LoadTurn, context: Context): Promise<void> {
+		if (this.#joinable?.turn === turn) this.#joinable = undefined;
+		if (!turn.suspended && this.#read?.window?.askedUpTo(turn.upTo) === true)
+			await this.#run({ kind: "load", upTo: turn.upTo }, context);
+		if (!this.#turns.delete(turn)) return;
+		if (this.#newest === turn) this.#newest = undefined;
+		this.#told();
+	}
+
+	/** Tells its window the first request its oldest queued load takes (none queued: `undefined`). */
+	#told(): void {
+		const oldest: LoadTurn | undefined = this.#turns.values().next().value;
+		(this.#read ?? this.#last)?.window?.loadQueuedFrom(oldest?.from);
+	}
+
+	/** Its queued loads do nothing when their turn comes, and keep neither this read nor their context. */
+	#release(): void {
+		for (const turn of this.#turns) {
+			turn.read = undefined;
+			turn.context = undefined;
+		}
+		this.#turns.clear();
+		this.#joinable = undefined;
+		this.#newest = undefined;
+		this.#suspended = false;
+	}
+
+	/** One run of its read and its adoption, unless it was closed, re-registered or held meanwhile, or overtaken. */
+	async #run(at: RunAt, context: Context): Promise<ReadRun | undefined> {
+		const read = this.#read;
+		if (read === undefined || this.held) return undefined;
+		const { site } = this.#query;
 		const generation = this.#generation;
 		const run = await site.store
-			.read((executor) => read.fetch(executor, context), context)
+			.read((executor) => read.fetch(executor, context, at), context)
 			.catch((error: unknown): ReadRun => ({ kind: "failed", error }));
 		if (this.#generation !== generation) return undefined;
 		site.batch.within(() => read.adopt(run), context);
@@ -252,6 +348,21 @@ export class OpenRead implements RunSink {
 		this.#generation++;
 		if (this.#read !== undefined) this.#query.site.store.reads.delete(this.#read);
 		this.#read = undefined;
+		this.#last = undefined;
 		this.#query.forget(this);
+		this.#release();
 	}
 }
+
+/**
+ * A window's load waiting for or in its turn in the commit queue (`OpenRead.more`): its read and context until it ran or
+ * its read closed (`undefined` then: the turn does nothing), the requests it takes (its window's `from` through `upTo`,
+ * raised while later requests join it), and whether a failure of its list suspended it.
+ */
+type LoadTurn = {
+	read: OpenRead | undefined;
+	context: Context | undefined;
+	readonly from: number;
+	upTo: number;
+	suspended: boolean;
+};

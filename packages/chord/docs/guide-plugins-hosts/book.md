@@ -257,13 +257,14 @@ export const Notes = remote("notes", {
 	params: { project: str() },
 	hostAddress: ({ project }) => Project({ id: project }),   // where an object of these params lives
 	state: { list: NoteList },
-	methods: { add: grantable(method(obj({ text: str() }))) },   // only for callers whose admission grants it
+	methods: { add: method(obj({ text: str() })) },
+	ticks: { edit: { gives: ["add"] } },   // `add` only for callers whose admission grants `edit`
 });
 ```
 
-Two things are new. A `remote` type can be used from any host, and some of its members can be **grantable**: a
-caller has them only if the type's admission granted them (`add` for the project's editors; a guest reads the list
-without it). And `hostAddress` says where its objects live; it is the whole routing story.
+Two things are new. A `remote` type can be used from any host, and it declares **ticks**, what its admission may
+grant: a member a tick gives is there for a caller only if the admission granted that tick (`edit`, which gives `add`,
+for the project's editors; a guest reads the list without it). And `hostAddress` says where its objects live; it is the whole routing story.
 
 A tab asks for `Notes { project: "p1" }`. Its host computes the address,
 `Project(p1)`, and sends the request to its parent, the server. The server has a **route** for `Project`: it starts (or
@@ -492,7 +493,7 @@ export default defineFacet((host) => {
 			const doc = self.state(NotesDoc);
 			return { list: doc, add: async ({ text }, ctx) => /* … */ };   // `add` reaches only callers granted it
 		},
-		{ admit: (_params, principal) => constant(principal.kind === "guest" ? allow({}) : allow({ granted: ["add"] })) },
+		{ admit: (_params, principal) => constant(principal.kind === "guest" ? allow({}) : allow({ granted: ["edit"] })) },
 	);
 });
 ```
@@ -950,8 +951,8 @@ which opens it read-only and offers only the read interface (`findTraces`, `getT
 | `createHost<P>({ address?, principal?, store?, onError })` | a host: addressable with an address, else a client |
 | `host.load([{ name, facet }], ctx)` / `host.reload(...)` | publish facets / apply a new plugin set |
 | `host.get(Type, params, ctx)` / `host.hold(...)` | a live reference / a reference at once that follows its object |
-| `local(name, { version, params, members })` / `remote(name, { version, params, hostAddress, state, methods, events, flags })` | contracts |
-| `grantable(member)`, `flags: { name: label }`; `host.serve(Type, factory, { admit })` with `allow({ granted })` / `deny(reason, message?)` | what each caller may use |
+| `local(name, { version, params, members })` / `remote(name, { version, params, hostAddress, state, methods, events, ticks })` | contracts |
+| `ticks: { name: { label?, gives? } }`, `evolve`'s tick edits, `tickMapping`; `host.serve(Type, factory, { admit })` with `allow({ granted })` / `deny(reason, message?)` | what each caller may use |
 | `defineFacet((host, self) => …)`, `host.serve(Type, factory)`, `self.contribute(R, value)` | a facet |
 | factory `self`: `state`, `derive`, `get`, `registry`, `open`, `on`, `onLive`, `job`, `tx` | an object's parts |
 | `createPlugins({ roots, api, kinds, onError }, ctx)` | the plugins component |

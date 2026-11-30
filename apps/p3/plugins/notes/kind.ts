@@ -3,7 +3,20 @@
 // Write adds, edits and removes notes. Its one setting is the order. A new link starts with Write for everyone there
 // and the agents; a Read share's guests read.
 
-import { arr, bool, int, lit, method, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p3/v1";
+import {
+	arr,
+	int,
+	type ListOf,
+	listOf,
+	lit,
+	method,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p3/v1";
 import { defineThing } from "../things/kind.ts";
 import { messages } from "./messages.ts";
 
@@ -33,10 +46,10 @@ export const Note = obj({ id: str(), text: str(), at: int(), author: Author });
 export type Note = Static<typeof Note>;
 
 /** Notes in the order of a notebook, the last written first, and whether older ones follow. */
-export const NotesPage = obj({ rows: arr(Note), moreAfter: bool() });
+export const NotesPage = listOf(Note);
 
 /** Notes in the order of a notebook (see `NotesPage`). */
-export type NotesPage = Static<typeof NotesPage>;
+export type NotesPage = ListOf<Note>;
 
 /**
  * The order a notebook shows its notes in: the last written first (`newest`, the default), or the least recently

@@ -78,10 +78,10 @@ import {
 	decodeLegacyToolCallReasoningDetail,
 	decodeThinkingSignature,
 	encodeThinkingSignature,
-	isOpenAIReasoningDetail,
 	OPENAI_COMPLETIONS_REASONING_FIELDS,
 	type OpenAICompletionsReasoningField,
 	type OpenAIReasoningDetail,
+	parseOpenAIReasoningDetail,
 } from "./openai-completions-reasoning.ts";
 import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
 import {
@@ -543,8 +543,9 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 
 					const reasoningDetails = (choice.delta as { reasoning_details?: unknown }).reasoning_details;
 					if (Array.isArray(reasoningDetails)) {
-						for (const detail of reasoningDetails) {
-							if (!isOpenAIReasoningDetail(detail)) continue;
+						for (const rawDetail of reasoningDetails) {
+							const detail = parseOpenAIReasoningDetail(rawDetail);
+							if (!detail) continue;
 							ensureThinkingBlock("");
 							streamedReasoningDetails ??= [];
 							appendOpenAIReasoningDetail(streamedReasoningDetails, detail);

@@ -216,14 +216,18 @@ export type HostError =
 	/**
 	 * A live read's run failed after its object went live (a row its code cannot read, a set nobody serves), once per
 	 * failure episode (a good run ends it): the member is failed until then. `query` is the table's name for
-	 * `self.query`, the named query's label for `self.liveQuery`, `self.count` and `self.list`.
+	 * `self.query`, the named query's label for `self.liveQuery`, `self.count` and `self.list`. A list over an ordered
+	 * member reports here only a failure of its path (its provider failed or ended), `query` the member's label
+	 * (`app.source(g): ordered "rows"`); its source's own failures are `follow_failed`, once per source.
 	 */
 	| { readonly kind: "query_failed"; readonly object: string; readonly query: string; readonly error: unknown }
 	/**
 	 * A source followed over a changing source (`self.follow(over, attach)`) failed while live: the attach to the
 	 * value given rejected, or its runtime failed its observer. Once per failure episode (its next attachment ends
-	 * it): the member is failed until then, the object stays live. Also a runtime's detach of an observation that
-	 * threw (each time).
+	 * it): the member is failed until then, the object stays live. Also an ordered source (`self.ordered`, ERNDL-1317)
+	 * that failed: its runtime's failure, or an attachment that rejected, was absent or was ended `failed`; once per
+	 * episode for the source (its next value ends it), its lists failing quietly. Also a runtime's detach of an
+	 * observation that threw (each time).
 	 */
 	| { readonly kind: "follow_failed"; readonly object: string; readonly error: unknown }
 	/** A routine's call threw, or its source failed for good; `routine` is its kind and position. */
@@ -1086,11 +1090,16 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return attempt.checked;
 	}
 
-	/** This host as staging sees it: whom it acts as, its address and its presence lists. */
+	/** This host as staging sees it: whom it acts as, its address, its presence lists and its principal keys. */
 	#stagingHost(): StagingHost {
 		// Setups get presence lists of this host's `P`; staging passes them on as they are.
 		const references = (Type: Contract) => this.references(Type);
-		return { principal: this.principal, address: this.address, references: references as StagingHost["references"] };
+		return {
+			principal: this.principal,
+			address: this.address,
+			references: references as StagingHost["references"],
+			principalKey: (principal, context) => this.principalKeyOf(principal, context),
+		};
 	}
 
 	async get<C extends Contract>(
@@ -1142,6 +1151,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		this.#routes.set(Kind.kind, route);
 		return {
 			retry: (address) => route.retry(address.key),
+			recover: (address) => route.recover(address.key),
 			suspend: (address) => route.suspend(address.key),
 		};
 	}
@@ -1638,7 +1648,10 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return invalid("cycle", `dependency cycle: ${[...cycle, ...closing].join(" → ")}`);
 	}
 
-	/** The principal key of `principal` (`HostOptions.principalKey`): a route's admission keeps one decision per key. */
+	/**
+	 * The principal key of `principal` (`HostOptions.principalKey`): a route's admission keeps one decision per key, a
+	 * facet keeps data per principal by it (`FacetHost.principalKey`).
+	 */
 	principalKeyOf(principal: Principal, context: Context): string {
 		// Principals on this host are `P`s: its own, and the ones its links stamp.
 		return principalKey(principal as P, context, this.#principalKey);

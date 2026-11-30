@@ -141,6 +141,6 @@ export default defineFacet((host) => {
 			if (!isOwner(principal)) throw forbidden("owners and guests only");
 			return { statuses: () => store.statuses, report: notGranted };
 		},
-		{ admit: grantBy((principal) => (isWorker(principal) ? ["report"] : ["statuses"])) },
+		{ admit: grantBy((principal) => (isWorker(principal) ? ["worker"] : ["viewer"])) },
 	);
 });

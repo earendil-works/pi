@@ -35,6 +35,7 @@ export function fingerprints(): JsonValue {
 					),
 				},
 				grantable: [...version.grantable].sort(),
+				ticks: version.ticks.map(({ name, gives }) => ({ name, gives: [...gives] })),
 			})),
 		};
 	};

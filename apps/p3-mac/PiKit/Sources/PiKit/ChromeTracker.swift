@@ -1,0 +1,126 @@
+// Measures what the window's native controls cover and turns it into the page's safe areas (SafeAreas.swift).
+//
+// The controls are the system's own: the window buttons in the title bar, which the page fills (a full-size content
+// view with a transparent title bar). The system lays them out and animates them (full screen, the menu bar sliding in
+// over a full-screen window), so the tracker never computes positions: it reads the frames AppKit ended up with, in
+// screen coordinates, because in full screen the title bar lives in a window of its own that slides down with the
+// menu bar.
+//
+// Timing: a resize (also of the content's layout) and full-screen transitions arrive as notifications, the Debug
+// menu's mode as a defaults change. Nothing announces the menu bar sliding in over a full-screen window, so while in
+// full screen (or on the way) a display link reads the frames on every frame and the page follows the system's own
+// animation. A change is reported once.
+import AppKit
+import QuartzCore
+
+@MainActor
+final class ChromeTracker: NSObject {
+	private weak var window: NSWindow?
+	private var observers: [NSObjectProtocol] = []
+	private var layoutObservation: NSKeyValueObservation?
+	private var displayLink: CADisplayLink?
+	private var transitioning = false
+	private let background = FullScreenBackground()
+	/// The safe areas reported last.
+	private(set) var current: SafeAreas?
+
+	/// Gets every change of the safe areas, once per change.
+	var onChange: ((SafeAreas) -> Void)?
+
+	/// Follows `window` until `detach`.
+	func attach(_ window: NSWindow) {
+		self.window = window
+		observe(NSWindow.didResizeNotification, object: window) { $0.update() }
+		for name in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification] {
+			observe(name, object: window) { $0.transition(started: true) }
+		}
+		for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+			observe(name, object: window) { $0.transition(started: false) }
+		}
+		// The Debug menu's full-screen bar.
+		observe(UserDefaults.didChangeNotification, object: nil) { $0.update() }
+		// The title bar's height changes without a resize (a toolbar added, full screen).
+		layoutObservation = window.observe(\.contentLayoutRect) { [weak self] _, _ in
+			MainActor.assumeIsolated { self?.update() }
+		}
+		update()
+	}
+
+	/// Stops following: the window closed.
+	func detach() {
+		observers.forEach(NotificationCenter.default.removeObserver)
+		observers = []
+		layoutObservation = nil
+		followFrames(false)
+	}
+
+	private func observe(_ name: Notification.Name, object: AnyObject?, _ action: @escaping @MainActor (ChromeTracker) -> Void) {
+		observers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+			MainActor.assumeIsolated { if let self { action(self) } }
+		})
+	}
+
+	private func transition(started: Bool) {
+		transitioning = started
+		update()
+	}
+
+	@objc private func tick(_ link: CADisplayLink) { update() }
+
+	/// Runs the display link while `needed` (in full screen or on the way there or back).
+	private func followFrames(_ needed: Bool) {
+		if needed, displayLink == nil, let view = window?.contentView {
+			let link = view.displayLink(target: self, selector: #selector(tick))
+			link.add(to: .main, forMode: .common)
+			displayLink = link
+		} else if !needed {
+			// The display link keeps its target until it is invalidated.
+			displayLink?.invalidate()
+			displayLink = nil
+		}
+	}
+
+	/// Measures the window and reports the safe areas when they changed.
+	func update() {
+		guard let window, let content = window.contentView else { return }
+		let fullScreen = window.styleMask.contains(.fullScreen)
+		followFrames(transitioning || fullScreen)
+		let mode = FullScreenBar.current
+		// In full screen the window buttons live in the bar's own window.
+		if fullScreen, let bar = window.standardWindowButton(.closeButton)?.window, bar !== window {
+			background.follow(mode, bar: bar)
+		}
+		let buttonViews = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+		let buttons = buttonViews.compactMap { local($0, in: window, content: content) }.reduce(CGRect.null) { $0.union($1) }
+		// The bar the buttons sit in: their container, the title bar view.
+		let bar = local(buttonViews.first?.superview, in: window, content: content)
+		let measured = SafeAreas.measured(viewport: content.bounds.size, bar: bar, buttons: buttons.isNull ? nil : buttons)
+		let areas = fullScreen && mode == .opaque ? measured.underOpaqueBar(width: content.bounds.width) : measured
+		guard areas != current else { return }
+		current = areas
+		onChange?(areas)
+	}
+
+	/// `view`'s frame in the content view's top-left coordinates, while it is on screen and inside the window.
+	private func local(_ view: NSView?, in window: NSWindow, content: NSView) -> CGRect? {
+		guard let view, let host = view.window, host.isVisible, !view.isHiddenOrHasHiddenAncestor, alpha(of: view) > 0.01
+		else { return nil }
+		let screen = host.convertToScreen(view.convert(view.bounds, to: nil))
+		var rect = content.convert(window.convertFromScreen(screen), from: nil)
+		let size = content.bounds.size
+		if !content.isFlipped { rect.origin.y = size.height - rect.maxY }
+		let visible = rect.intersection(CGRect(origin: .zero, size: size))
+		return visible.width >= 1 && visible.height >= 1 ? rect : nil
+	}
+
+	/// How opaque `view` is drawn: its window's and every ancestor's alpha (the full-screen bar fades in and out).
+	private func alpha(of view: NSView) -> CGFloat {
+		var alpha = view.window?.alphaValue ?? 1
+		var node: NSView? = view
+		while let current = node {
+			alpha *= current.alphaValue
+			node = current.superview
+		}
+		return alpha
+	}
+}

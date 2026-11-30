@@ -1,7 +1,18 @@
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel, withTelemetry } from "../../src/context/index.ts";
-import { arr, grantable, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import {
+	arr,
+	evolve,
+	hostKind,
+	int,
+	local,
+	method,
+	obj,
+	remote,
+	str,
+	whileFollowed,
+} from "../../src/contracts/index.ts";
 import { currentVersion } from "../../src/contracts/internal.ts";
 import { ChordError, PluginError } from "../../src/data/index.ts";
 import { defineState } from "../../src/documents/index.ts";
@@ -16,7 +27,8 @@ import {
 } from "../../src/host/index.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
-import { jsonPart, wireError } from "../../src/link/internal.ts";
+import { DeflatedPart, jsonPart, wireError } from "../../src/link/internal.ts";
+import { nodeCompression } from "../../src/node/compression.ts";
 import { Path } from "../../src/remote/path.ts";
 import { RemoteObject } from "../../src/remote/remote-object.ts";
 import { constant } from "../../src/state/index.ts";
@@ -30,7 +42,6 @@ import {
 	expectCollected,
 	failures,
 	fakeTimers,
-	flagLabel,
 	forEachCodec,
 	framesOf,
 	grantOf,
@@ -38,7 +49,8 @@ import {
 	linked,
 	MATCH_PLAYER,
 	Match,
-	NOTES_EDITOR,
+	metered,
+	NOTES_GRANTED,
 	Notes,
 	PlacedNotes,
 	partValue,
@@ -53,6 +65,7 @@ import {
 	statesOf,
 	type TestPrincipal,
 	testCodec,
+	tickLabel,
 	transported,
 	valuesOf,
 	waitLive,
@@ -120,14 +133,14 @@ forEachCodec(() => {
 			const list = framesOf(await notes.notes.watch(context));
 			const failed = [{ member: EDITOR.state.count!, error: wireError(new PluginError("derive", "count threw")) }];
 			const members = [{ member: EDITOR.state.notes!, ops: jsonPart([["p", [], 0, 0, [{ text: "a" }]]]) }];
-			peer.send({ kind: "state", holds: [{ hold, members, failed, retired: [] }] });
+			peer.send({ kind: "state", holds: [{ hold, members, failed, retired: [], fresh: [] }] });
 			await delivered();
 			expect(count).toEqual([{ kind: "failed", error: expect.objectContaining({ code: "derive" }) }]);
 			expect(list).toEqual([[[{ text: "a" }], [["p", [], 0, 0, [{ text: "a" }]]]]]);
 			expect(() => notes.count.value).toThrow("count threw");
 			// The provider's derive healed: its next value is a root replacement, in the same hold.
 			const healed = [{ member: EDITOR.state.count!, ops: jsonPart([["r", 1]]) }];
-			peer.send({ kind: "state", holds: [{ hold, members: healed, failed: [], retired: [] }] });
+			peer.send({ kind: "state", holds: [{ hold, members: healed, failed: [], retired: [], fresh: [] }] });
 			await delivered();
 			expect(notes.count.value).toBe(1);
 			expect(count.at(-1)).toEqual({ kind: "value", value: 1, ops: [["r", 1]], retired: false });
@@ -144,7 +157,7 @@ forEachCodec(() => {
 			const count = changesOf(await notes.count.watch(context));
 			const members = [{ member: EDITOR.state.notes!, ops: jsonPart([["r", []]]) }];
 			const retired = [EDITOR.state.notes!, EDITOR.state.count!];
-			peer.send({ kind: "state", holds: [{ hold, members, failed: [], retired }] });
+			peer.send({ kind: "state", holds: [{ hold, members, failed: [], retired, fresh: [] }] });
 			await delivered();
 			expect(list).toEqual([{ kind: "value", value: [], ops: [["r", []]], retired: true }]);
 			expect(count).toEqual([{ kind: "value", value: 1, ops: [], retired: true }]);
@@ -158,12 +171,12 @@ forEachCodec(() => {
 			const count = changesOf(await notes.count.watch(context));
 			const member = EDITOR.state.count!;
 			const failed = [{ member, error: wireError(new PluginError("derive", "count threw")) }];
-			peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [] }] });
+			peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [], fresh: [] }] });
 			// A retirement alone (no ops) of the failed member, then its healed value.
-			peer.send({ kind: "state", holds: [{ hold, members: [], failed: [], retired: [member] }] });
+			peer.send({ kind: "state", holds: [{ hold, members: [], failed: [], retired: [member], fresh: [] }] });
 			await delivered();
 			const value = [{ member, ops: jsonPart([["r", 5]]) }];
-			peer.send({ kind: "state", holds: [{ hold, members: value, failed: [], retired: [] }] });
+			peer.send({ kind: "state", holds: [{ hold, members: value, failed: [], retired: [], fresh: [] }] });
 			await transported();
 			expect([peer.closed, notes.state.value, errors]).toEqual([false, { kind: "live" }, []]);
 			expect(count).toEqual([
@@ -180,7 +193,7 @@ forEachCodec(() => {
 			const got = client.get(Notes, { session: "S1" }, context);
 			const hold = await bindNext(peer);
 			await got;
-			peer.send({ kind: "state", holds: [{ hold, members: [], failed: [], retired }] });
+			peer.send({ kind: "state", holds: [{ hold, members: [], failed: [], retired, fresh: [] }] });
 			await transported();
 			expect(peer.closed).toBe(true);
 			expect(errors.map(({ kind }) => kind)).toEqual(["protocol_error"]);
@@ -212,6 +225,7 @@ forEachCodec(() => {
 								hold,
 								members: names.map((_, member) => ({ member, ops: jsonPart([["r", n]]) })),
 								retired: [],
+								fresh: [],
 								failed: [],
 							},
 						],
@@ -242,21 +256,18 @@ forEachCodec(() => {
 			const b = client.hold(Notes, { session: "S2" }, context);
 			await bindNext(peer);
 			await transported();
-			expect(grantOf(a)).toEqual([...NOTES_EDITOR].sort());
+			expect(grantOf(a)).toEqual(NOTES_GRANTED);
 			expect(b.granted).toBe(a.granted);
 			// Another grant has its own set; the first one's is found again while `b` keeps it.
 			const c = client.hold(Notes, { session: "S3" }, context);
 			const { hold } = await peer.next("hold");
 			const members = [
-				{ member: wireNames(Notes, [NOTES_EDITOR[0]!]).state.notes!, value: jsonPart([]) },
-				{ member: wireNames(Notes, [NOTES_EDITOR[0]!]).state.count!, value: jsonPart(0) },
+				{ member: wireNames(Notes).state.notes!, value: jsonPart([]) },
+				{ member: wireNames(Notes).state.count!, value: jsonPart(0) },
 			];
-			peer.send({
-				kind: "bound",
-				holds: [{ hold, granted: wireNames(Notes, [NOTES_EDITOR[0]!]).granted, members, failed: [] }],
-			});
+			peer.send({ kind: "bound", holds: [{ hold, granted: wireNames(Notes).granted, members, failed: [] }] });
 			await transported();
-			expect(grantOf(c)).toEqual([NOTES_EDITOR[0]]);
+			expect(grantOf(c)).toEqual([]);
 			expect(c.granted).not.toBe(a.granted);
 			a.release();
 			const d = client.hold(Notes, { session: "S4" }, context);
@@ -272,17 +283,18 @@ forEachCodec(() => {
 				params: { id: str() },
 				hostAddress: () => Server(),
 				state: { n: int() },
-				methods: { go: grantable(method()) },
+				methods: { go: method() },
+				ticks: { goer: { gives: ["go"] } },
 			});
 			const { client, peer } = await rawProvider();
 			const set = await (async () => {
 				const ref = client.hold(Granted, { id: "a" }, context);
 				const { hold } = await peer.next("hold");
-				const names = wireNames(Granted, ["go"]);
+				const names = wireNames(Granted, ["goer"]);
 				const members = [{ member: names.state.n!, value: jsonPart(1) }];
 				peer.send({ kind: "bound", holds: [{ hold, granted: names.granted, members, failed: [] }] });
 				await transported();
-				expect(grantOf(ref)).toEqual(["go"]);
+				expect(grantOf(ref)).toEqual(["go", "goer"]);
 				const set = new WeakRef(ref.granted);
 				ref.release();
 				await transported();
@@ -308,7 +320,7 @@ forEachCodec(() => {
 						params: {},
 						hostAddress: () => Server(),
 						state: { n: int() },
-						flags: { home: flagLabel("home") },
+						ticks: { home: { label: tickLabel("home") } },
 					});
 					const version = new WeakRef(currentVersion(Homed));
 					const { client, peer } = await rawProvider();
@@ -359,12 +371,12 @@ forEachCodec(() => {
 						params: {},
 						hostAddress: () => Server(),
 						state: { n: int() },
-						flags: {
-							kept0: flagLabel("kept0"),
-							kept1: flagLabel("kept1"),
-							kept2: flagLabel("kept2"),
-							kept3: flagLabel("kept3"),
-							kept4: flagLabel("kept4"),
+						ticks: {
+							kept0: { label: tickLabel("kept0") },
+							kept1: { label: tickLabel("kept1") },
+							kept2: { label: tickLabel("kept2") },
+							kept3: { label: tickLabel("kept3") },
+							kept4: { label: tickLabel("kept4") },
 						},
 					});
 					const { client, peer } = await rawProvider();
@@ -402,12 +414,12 @@ forEachCodec(() => {
 				params: { id: str() },
 				hostAddress: () => Server(),
 				state: { n: int() },
-				flags: {
-					f0: flagLabel("f0"),
-					f1: flagLabel("f1"),
-					f2: flagLabel("f2"),
-					f3: flagLabel("f3"),
-					f4: flagLabel("f4"),
+				ticks: {
+					f0: { label: tickLabel("f0") },
+					f1: { label: tickLabel("f1") },
+					f2: { label: tickLabel("f2") },
+					f3: { label: tickLabel("f3") },
+					f4: { label: tickLabel("f4") },
 				},
 			});
 			const { client, peer } = await rawProvider();
@@ -685,13 +697,14 @@ forEachCodec(() => {
 	});
 });
 
-/** A remote type with `y` for everyone; `x` and a method one grant (`A`), `z` another (`B`). */
+/** A remote type with `y` for everyone; `x` and a method one tick gives (`A`), `z` another (`B`). */
 const Shifting = remote("app.shifting", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { x: grantable(int()), y: int(), z: grantable(int()) },
-	methods: { m: grantable(method()) },
+	state: { x: int(), y: int(), z: int() },
+	methods: { m: method() },
+	ticks: { a: { gives: ["x", "m"] }, b: { gives: ["z"] } },
 });
 
 /** A client whose `View` derives `x`+`y` of a `Shifting` reference, connected to a raw provider; `View` is bound. */
@@ -715,7 +728,7 @@ async function shifting() {
 		}),
 	);
 	const loading = client.load([{ name: "@test/view", facet }], context);
-	const A = wireNames(Shifting, ["x", "m"]);
+	const A = wireNames(Shifting, ["a"]);
 	const { hold } = await peer.next("hold");
 	const members = [
 		{ member: A.state.x!, value: "1" },
@@ -763,7 +776,15 @@ forEachCodec(() => {
 			// The fresh decoder: the provider's new encoder starts over, interning paths anew.
 			next.send({
 				kind: "state",
-				holds: [{ hold, members: [{ member: EDITOR.state.count!, ops: '[["r",3]]' }], failed: [], retired: [] }],
+				holds: [
+					{
+						hold,
+						members: [{ member: EDITOR.state.count!, ops: '[["r",3]]' }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
+				],
 			});
 			await delivered();
 			expect(counts.at(-1)).toEqual([3, [["r", 3]]]);
@@ -776,7 +797,7 @@ forEachCodec(() => {
 			await transported();
 			const next = await rawParent(client);
 			const { hold } = await next.next("hold");
-			const A = wireNames(Shifting, ["x", "m"]);
+			const A = wireNames(Shifting, ["a"]);
 			const members = [
 				{ member: A.state.x!, value: "10" },
 				{ member: A.state.y!, value: "20" },
@@ -800,21 +821,21 @@ forEachCodec(() => {
 			const parked = rejection(a.m(context));
 			const next = await rawParent(client);
 			const { hold } = await next.next("hold");
-			const B = wireNames(Shifting, ["z"]);
+			const B = wireNames(Shifting, ["b"]);
 			const members = [
 				{ member: B.state.y!, value: "20" },
 				{ member: B.state.z!, value: "30" },
 			];
 			next.send({ kind: "bound", holds: [{ hold, granted: B.granted, members, failed: [] }] });
 			await transported();
-			expect([...ref.granted]).toEqual(["z"]);
+			expect([...ref.granted]).toEqual(["b", "z"]);
 			expect([ref.x, ref.m]).toEqual([undefined, undefined]);
 			const vanished = { kind: "failed", error: expect.objectContaining({ code: "forbidden" }) };
 			expect(x).toEqual([vanished]);
 			expect(sum).toEqual([vanished]);
 			expect(y).toEqual([[20, [["r", 20]]]]);
 			// The grant changed in the same batch: the derive recomputed with the new one.
-			expect(labels.map(([label]) => label)).toEqual(["z:20"]);
+			expect(labels.map(([label]) => label)).toEqual(["b,z:20"]);
 			expect(ref.z?.value).toBe(30);
 			expect(() => a.x.value).toThrow('app.shifting has not granted "x"');
 			expect(await parked).toEqual({ code: "forbidden", message: 'app.shifting has not granted "m"' });
@@ -823,7 +844,7 @@ forEachCodec(() => {
 			await transported();
 			const third = await rawParent(client);
 			const again = (await third.next("hold")).hold;
-			const A = wireNames(Shifting, ["x", "m"]);
+			const A = wireNames(Shifting, ["a"]);
 			const back = [
 				{ member: A.state.x!, value: "5" },
 				{ member: A.state.y!, value: "6" },
@@ -1191,16 +1212,17 @@ function taken(peer: RawPeer, kind: "hold" | "release" | "call" | "abort" | "ret
 	return count;
 }
 
-/** A remote panel: `x` for everyone; `y` and `poke` granted to a wide panel, not to a narrow one. */
+/** A remote panel: `x` for everyone; `y` and `poke` given by the tick `wide`, granted to a wide panel only. */
 const Panel = remote("app.panel", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	state: { x: int(), y: grantable(int()) },
-	methods: { poke: grantable(method(str(), int())) },
+	state: { x: int(), y: int() },
+	methods: { poke: method(str(), int()) },
+	ticks: { wide: { gives: ["y", "poke"] } },
 });
 
-const WIDE = wireNames(Panel, ["y", "poke"]);
+const WIDE = wireNames(Panel, ["wide"]);
 
 const NARROW = wireNames(Panel);
 
@@ -1228,12 +1250,12 @@ function setX(peer: RawPeer, hold: number, x: number | undefined, grant: "wide" 
 	const member = (grant === "wide" ? WIDE : NARROW).state.x!;
 	if (x === undefined) {
 		const failed = [{ member, error: wireError(new PluginError("derive", "x threw")) }];
-		peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [] }] });
+		peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [], fresh: [] }] });
 		return;
 	}
 	peer.send({
 		kind: "state",
-		holds: [{ hold, members: [{ member, ops: jsonPart([["r", x]]) }], failed: [], retired: [] }],
+		holds: [{ hold, members: [{ member, ops: jsonPart([["r", x]]) }], failed: [], retired: [], fresh: [] }],
 	});
 }
 
@@ -1264,7 +1286,13 @@ describe('references sharing one wire hold (decision "References share one wire 
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold, members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 2]]) }], failed: [], retired: [] },
+					{
+						hold,
+						members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 2]]) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			await delivered();
@@ -1315,7 +1343,13 @@ describe('references sharing one wire hold (decision "References share one wire 
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold, members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 5]]) }], failed: [], retired: [] },
+					{
+						hold,
+						members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 5]]) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			await delivered();
@@ -1549,6 +1583,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 						members: [{ member: PLACED.state.text!, ops: jsonPart([["r", "x".repeat(100)]]) }],
 						failed: [],
 						retired: [],
+						fresh: [],
 					},
 				],
 			});
@@ -1704,7 +1739,13 @@ describe('references sharing one wire hold (decision "References share one wire 
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold, members: [{ member: y, ops: jsonPart([["r", "y".repeat(100)]]) }], failed: [], retired: [] },
+					{
+						hold,
+						members: [{ member: y, ops: jsonPart([["r", "y".repeat(100)]]) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			await delivered();
@@ -1748,7 +1789,13 @@ describe('references sharing one wire hold (decision "References share one wire 
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold, members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 2]]) }], failed: [], retired: [] },
+					{
+						hold,
+						members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 2]]) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			const b = client.hold(Notes, { session: "S1" }, context);
@@ -1766,7 +1813,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 				const ops = jsonPart([["p", [], n, 0, [{ text: "0123456789" }]]]);
 				peer.send({
 					kind: "state",
-					holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [] }],
+					holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [], fresh: [] }],
 				});
 			}
 			await delivered();
@@ -1793,7 +1840,13 @@ describe('references sharing one wire hold (decision "References share one wire 
 			peer.send({
 				kind: "state",
 				holds: [
-					{ hold, members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 4]]) }], failed: [], retired: [] },
+					{
+						hold,
+						members: [{ member: EDITOR.state.count!, ops: jsonPart([["r", 4]]) }],
+						failed: [],
+						retired: [],
+						fresh: [],
+					},
 				],
 			});
 			await delivered();
@@ -1859,7 +1912,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 			const ops = jsonPart([["r", "x".repeat(100)]]);
 			peer.send({
 				kind: "state",
-				holds: [{ hold, members: [{ member: PLAYER.state.score!, ops }], failed: [], retired: [] }],
+				holds: [{ hold, members: [{ member: PLAYER.state.score!, ops }], failed: [], retired: [], fresh: [] }],
 			});
 			await delivered();
 			await peer.next("release");
@@ -2331,7 +2384,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 				const ops = jsonPart([["r", [{ text: "x".repeat(100) }]]]);
 				peer.send({
 					kind: "state",
-					holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [] }],
+					holds: [{ hold, members: [{ member: EDITOR.state.notes!, ops }], failed: [], retired: [], fresh: [] }],
 				});
 				await delivered();
 				await peer.next("release");
@@ -2386,7 +2439,7 @@ describe("a flag-only regrant (ERNDL-1131)", () => {
 		params: { session: str() },
 		hostAddress: ({ session }) => Session({ id: session }),
 		state: { label: str() },
-		flags: { bash: flagLabel("bash"), read: flagLabel("read") },
+		ticks: { bash: { label: tickLabel("bash") }, read: { label: tickLabel("read") } },
 	});
 
 	/** Serves `Grants` and `Tools`, admitted with the flags `Grants` names. */
@@ -2466,5 +2519,421 @@ describe("a flag-only regrant (ERNDL-1131)", () => {
 			for (let hop = 0; hop < 3; hop++) await transported();
 		};
 		await regrant(tools, await worker.get(Grants, {}, context), settle);
+	});
+});
+
+// Found by the review of round 1 (Opus S2): only the randomized model covered an older consumer's ticks over a link.
+describe("an older consumer's ticks over a link (D153 Q1)", () => {
+	const DocsV1 = remote("test.docs", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: { list: arr(str()) },
+		methods: { add: method(str()), edit: method(str()), remove: method(str()), purge: method() },
+		ticks: { read: { gives: ["list", "purge"] }, write: { gives: ["add", "edit", "remove"] }, export: {}, old: {} },
+	});
+	// Renamed, split and removed ticks, and `purge` moved from `read` to a new tick (still given, D153 Q2).
+	const DocsV2 = evolve(DocsV1, (e) =>
+		e
+			.renameTick("export", "download")
+			.splitTick("write", { compose: { gives: ["add", "edit"] }, prune: { gives: ["remove"] } })
+			.removeTick("old")
+			.changeTick("read", { gives: ["list"] })
+			.addTick("admin", { gives: ["purge"] }),
+	);
+
+	it("are the same-host older consumer's, and withhold a member moved under a tick not granted", async () => {
+		const { server, client } = await linked((h) =>
+			h.serve(
+				DocsV2,
+				() => ({
+					list: () => constant(["a"]),
+					add: async () => null,
+					edit: async () => null,
+					remove: async () => null,
+					purge: async () => null,
+				}),
+				{ admit: () => constant(allow({ granted: ["read", "compose", "prune", "download"] })), accepts: { 1: {} } },
+			),
+		);
+		const local = await server.get(DocsV1, {}, context);
+		const held = client.hold(DocsV1, {}, context);
+		await waitLive(held);
+		const older = ["add", "edit", "export", "list", "read", "remove", "write"];
+		expect([[...local.granted].sort(), [...held.granted].sort()]).toEqual([older, older]);
+		expect([local.purge, held.purge]).toEqual([undefined, undefined]);
+		local.release();
+		held.release();
+		await client.close(context);
+		await server.close(context);
+	});
+});
+
+describe("a followed member's replica (ERNDL-1242)", () => {
+	/** A feed whose `items` are followed only while watched; `title` is plain. Sorted state: items 0, title 1. */
+	const Feed = remote("app.feed", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: { items: whileFollowed(arr(str())), title: str() },
+	});
+	const ITEMS = 0;
+	const TITLE = 1;
+
+	/** A client holding the feed from a raw provider that bound it without `items`; the hold it got. */
+	async function feed(options: Parameters<typeof rawProvider>[0] = {}) {
+		const { client, peer, errors } = await rawProvider(options);
+		const got = client.get(Feed, {}, context);
+		const { hold, follows } = await peer.next("hold");
+		expect(follows).toBeUndefined();
+		peer.send({
+			kind: "bound",
+			holds: [{ hold, granted: [], members: [{ member: TITLE, value: jsonPart("t") }], failed: [] }],
+		});
+		return { client, peer, errors, hold, feed: await got };
+	}
+
+	/** A `state` message of hold `hold` with `ops` for `items`, a fresh start for follow set `fresh` when given. */
+	const items = (hold: number, ops: unknown, fresh?: number): Parameters<RawPeer["send"]>[0] => ({
+		kind: "state",
+		holds: [
+			{
+				hold,
+				members: [{ member: ITEMS, ops: jsonPart(ops) }],
+				failed: [],
+				retired: [],
+				fresh: fresh === undefined ? [] : [{ member: ITEMS, n: fresh }],
+			},
+		],
+	});
+
+	/** A `bound` of hold `hold` with `items` (and `title`), made after follow set `follows`. */
+	const boundWith = (hold: number, value: unknown, follows: number): Parameters<RawPeer["send"]>[0] => ({
+		kind: "bound",
+		holds: [
+			{
+				hold,
+				granted: [],
+				members: [
+					{ member: ITEMS, value: jsonPart(value) },
+					{ member: TITLE, value: jsonPart("t") },
+				],
+				failed: [],
+				follows,
+			},
+		],
+	});
+
+	it("binds without the member, reads not_ready, asks for it when watched and starts at its fresh value", async () => {
+		const { peer, hold, feed: f } = await feed();
+		expect(f.title.value).toBe("t");
+		expect(() => f.items.value).toThrow("a followed member has a value only while something follows it");
+		const watching = f.items.watch(context);
+		expect(await peer.next("follow")).toEqual({ kind: "follow", hold, members: [ITEMS], n: 1 });
+		peer.send(items(hold, [["r", ["a"]]], 1));
+		const watch = await watching;
+		expect(watch.value).toEqual(["a"]);
+		peer.send(items(hold, [["p", [], 1, 0, ["b"]]]));
+		await delivered();
+		expect(f.items.value).toEqual(["a", "b"]);
+	});
+
+	it("drops what arrives after its unfollow went, and what arrives before its next fresh start: no stale value, the link stays", async () => {
+		const { peer, hold, errors, feed: f } = await feed();
+		const watching = f.items.watch(context);
+		await peer.next("follow");
+		peer.send(items(hold, [["r", ["a"]]], 1));
+		await (await watching).stop();
+		expect(await peer.next("follow")).toEqual({ kind: "follow", hold, members: [], n: 2 });
+		// Sent before the provider learnt of the unfollow: dropped, unopened.
+		peer.send(items(hold, [["p", [], 1, 0, ["stale"]]]));
+		await delivered();
+		const again = f.items.watch(context);
+		expect((await peer.next("follow")).n).toBe(3);
+		// Still in flight from before the provider's fresh start: dropped too (it would not even decode).
+		peer.send(items(hold, [["p", [], 1, 0, ["older"]]]));
+		peer.send(items(hold, [["r", ["x"]]], 3));
+		expect((await again).value).toEqual(["x"]);
+		expect(peer.closed).toBe(false);
+		expect(failures(errors)).toEqual([]);
+	});
+
+	it("keeps none of a value its bound made before it followed the member", async () => {
+		const { client, peer } = await rawProvider();
+		const got = client.get(Feed, {}, context);
+		const { hold } = await peer.next("hold");
+		peer.send(boundWith(hold, ["unasked"], 0));
+		const f = await got;
+		// Watched now, it waits for its fresh start: the value sent unasked is not shown.
+		const watching = f.items.watch(context);
+		expect(await peer.next("follow")).toEqual({ kind: "follow", hold, members: [ITEMS], n: 1 });
+		peer.send(items(hold, [["r", ["asked"]]], 1));
+		expect((await watching).value).toEqual(["asked"]);
+	});
+
+	describe("the fence: what was made for an earlier follow is never another's start", () => {
+		/** Watched, unfollowed before its first value arrived, and watched again: follow sets 1, 2 and 3. */
+		async function refollowed() {
+			const fed = await feed();
+			const { peer, feed: f } = fed;
+			const first = withCancel(context);
+			const ended = f.items.watch(first.context).catch(() => undefined);
+			expect((await peer.next("follow")).n).toBe(1);
+			first.cancel();
+			await ended;
+			expect(await peer.next("follow")).toMatchObject({ members: [], n: 2 });
+			const again = f.items.watch(context);
+			expect(await peer.next("follow")).toMatchObject({ members: [ITEMS], n: 3 });
+			return { ...fed, again };
+		}
+
+		it("drops the first follow's fresh start that arrives after the third follow went", async () => {
+			const { peer, hold, again } = await refollowed();
+			// Each direction is FIFO: the provider sent this before it saw the unfollow.
+			peer.send(items(hold, [["r", ["first"]]], 1));
+			await delivered();
+			peer.send(items(hold, [["r", ["third"]]], 3));
+			expect((await again).value).toEqual(["third"]);
+		});
+
+		it("drops a bound snapshot made after the first follow only", async () => {
+			const { peer, hold, again } = await refollowed();
+			peer.send(boundWith(hold, ["first"], 1));
+			await delivered();
+			peer.send(items(hold, [["r", ["third"]]], 3));
+			expect((await again).value).toEqual(["third"]);
+		});
+
+		it("drops the first follow's fresh failure: the later watch is not rejected", async () => {
+			const { peer, hold, again } = await refollowed();
+			const error = wireError(new ChordError({ code: "unavailable", message: "old failure" }));
+			peer.send({
+				kind: "state",
+				holds: [
+					{ hold, members: [], failed: [{ member: ITEMS, error }], retired: [], fresh: [{ member: ITEMS, n: 1 }] },
+				],
+			});
+			await delivered();
+			peer.send(items(hold, [["r", ["third"]]], 3));
+			expect((await again).value).toEqual(["third"]);
+		});
+
+		it("never shows a root replacement of the old stream still in flight when the member is followed again", async () => {
+			const { peer, hold, feed: f } = await feed();
+			const first = f.items.watch(context);
+			await peer.next("follow");
+			peer.send(items(hold, [["r", ["a"]]], 1));
+			await (await first).stop();
+			await peer.next("follow");
+			const again = f.items.watch(context);
+			await peer.next("follow");
+			// The old stream's root replacement (a recovery, a retirement), sent before the provider saw the unfollow.
+			peer.send(items(hold, [["r", ["stale"]]]));
+			await delivered();
+			expect(() => f.items.value).toThrow("a followed member has a value only while something follows it");
+			peer.send(items(hold, [["r", ["x"]]], 3));
+			expect((await again).value).toEqual(["x"]);
+		});
+	});
+
+	describe("an empty replica (none) is unseen, not an error", () => {
+		it("a second reference sharing the hold before any value keeps it held: releasing the first sends no release", async () => {
+			const { client, peer, feed: first } = await feed();
+			const second = await client.get(Feed, {}, context);
+			expect(second.state.value.kind).toBe("live");
+			first.release();
+			await delivered();
+			expect(peer.kinds()).not.toContain("release");
+			expect(second.title.value).toBe("t");
+		});
+
+		it("a loading while the first watch waits detaches and rebinds it: the next bound's value starts it", async () => {
+			const { peer, hold, errors, feed: f } = await feed();
+			const waiting = f.items.watch(context);
+			expect((await peer.next("follow")).n).toBe(1);
+			peer.send({ kind: "loading", hold });
+			await delivered();
+			expect(peer.closed).toBe(false);
+			peer.send(boundWith(hold, ["five"], 1));
+			expect((await waiting).value).toEqual(["five"]);
+			expect(failures(errors)).toEqual([]);
+		});
+
+		it("a loading while the first watch waits, then a bound that has the member failed: the watch rejects", async () => {
+			const { peer, hold, feed: f } = await feed();
+			const waiting = f.items.watch(context).then(
+				() => "opened",
+				(error: ChordError) => error.message,
+			);
+			await peer.next("follow");
+			peer.send({ kind: "loading", hold });
+			await delivered();
+			const error = wireError(new ChordError({ code: "unavailable", message: "items failed" }));
+			peer.send({
+				kind: "bound",
+				holds: [
+					{
+						hold,
+						granted: [],
+						members: [{ member: TITLE, value: jsonPart("t") }],
+						failed: [{ member: ITEMS, error }],
+						follows: 1,
+					},
+				],
+			});
+			expect(await waiting).toBe("items failed");
+		});
+	});
+
+	it("keeps no last value of a failed member once nothing follows it: its next watch rejects with the failure", async () => {
+		const { peer, hold, feed: f } = await feed();
+		const watching = f.items.watch(context);
+		await peer.next("follow");
+		peer.send(items(hold, [["r", ["a"]]], 1));
+		const watch = await watching;
+		const error = wireError(new ChordError({ code: "unavailable", message: "items failed" }));
+		peer.send({
+			kind: "state",
+			holds: [{ hold, members: [], failed: [{ member: ITEMS, error }], retired: [], fresh: [] }],
+		});
+		await delivered();
+		// Its provider's object loads again: the reference keeps the failed member with its last good value...
+		peer.send({ kind: "loading", hold });
+		await delivered();
+		await watch.stop();
+		await peer.next("follow");
+		// ...until nothing follows it: followed again, it has no last value to open a watch at.
+		const again = f.items.watch(context).then(
+			() => "opened",
+			(failure: ChordError) => failure.message,
+		);
+		expect(await again).toBe("items failed");
+	});
+
+	it("a released reference that watched drops its follows: the other reference's hold sends follow []", async () => {
+		const { client, peer, feed: watching } = await feed();
+		const other = await client.get(Feed, {}, context);
+		const watch = watching.items.watch(context);
+		await peer.next("follow");
+		watching.release();
+		expect(await peer.next("follow")).toMatchObject({ members: [], n: 2 });
+		void watch.catch(() => undefined);
+		expect(other.state.value.kind).toBe("live");
+	});
+
+	it("inflates no deflated part of a member it does not follow: neither a late state nor a late bound", async () => {
+		const { telemetry, counts } = await metered();
+		// No compression of its own: a deflated part would be inflated asynchronously, before its entry is prepared.
+		const { peer, hold, feed: f } = await feed({ telemetry });
+		const watching = f.items.watch(context);
+		await peer.next("follow");
+		peer.send(items(hold, [["r", ["a"]]], 1));
+		await (await watching).stop();
+		await peer.next("follow");
+		const deflated = (value: unknown) =>
+			new DeflatedPart(nodeCompression.deflate(new TextEncoder().encode(JSON.stringify(value))));
+		// Both made before the provider saw the unfollow: validated and acknowledged, never opened.
+		peer.send({
+			kind: "state",
+			holds: [
+				{
+					hold,
+					members: [{ member: ITEMS, ops: deflated([["r", ["late"]]]) }],
+					failed: [],
+					retired: [],
+					fresh: [],
+				},
+			],
+		});
+		peer.send({
+			kind: "bound",
+			holds: [
+				{
+					hold,
+					granted: [],
+					members: [
+						{ member: ITEMS, value: deflated(["late"]) },
+						{ member: TITLE, value: jsonPart("t") },
+					],
+					failed: [],
+					follows: 1,
+				},
+			],
+		});
+		await peer.next("ack");
+		await peer.next("ack");
+		expect(counts()["chord.link.inflates"] ?? 0).toBe(0);
+		expect(() => f.items.value).toThrow("a followed member has a value only while something follows it");
+	});
+
+	it("costs O(members) to take a wide entry of fresh starts: its inspections grow with the members, not their square", async () => {
+		/** How often taking one entry that starts `width` followed members fresh reads a fresh start's member. */
+		const inspections = async (width: number): Promise<number> => {
+			const names = Array.from({ length: width }, (_, at) => `m${String(at).padStart(3, "0")}`);
+			const Wide = remote(`app.wide${width}`, {
+				version: 1,
+				params: {},
+				hostAddress: () => Server(),
+				state: Object.fromEntries(names.map((name) => [name, whileFollowed(int())])),
+			});
+			const { client, peer } = await rawProvider();
+			const got = client.get(Wide, {}, context);
+			const { hold } = await peer.next("hold");
+			peer.send({ kind: "bound", holds: [{ hold, granted: [], members: [], failed: [] }] });
+			const wide = await got;
+			const watching = Promise.all(
+				names.map((name) => (wide as Record<string, Watchable<number>>)[name]!.watch(context)),
+			);
+			const { members, n } = await peer.next("follow");
+			// Each fresh start's member read counted where the entry is taken (after the codec decoded it).
+			let reads = 0;
+			const prepare = RemoteObject.prototype.prepare;
+			RemoteObject.prototype.prepare = function (entry, link) {
+				const fresh = entry.fresh.map(({ member, n: number }) => ({
+					n: number,
+					get member() {
+						reads++;
+						return member;
+					},
+				}));
+				return prepare.call(this, { ...entry, fresh }, link);
+			};
+			try {
+				peer.send({
+					kind: "state",
+					holds: [
+						{
+							hold,
+							members: members.map((member) => ({ member, ops: jsonPart([["r", member]]) })),
+							failed: [],
+							retired: [],
+							fresh: members.map((member) => ({ member, n })),
+						},
+					],
+				});
+				await delivered();
+			} finally {
+				RemoteObject.prototype.prepare = prepare;
+			}
+			expect((await watching).map((watch) => watch.value)).toEqual(members);
+			await client.close(context);
+			return reads;
+		};
+		const narrow = await inspections(48);
+		const wide = await inspections(96);
+		expect(wide, `${narrow} inspections at 48 members, ${wide} at 96`).toBeLessThanOrEqual(2 * narrow);
+	});
+
+	it("names what its references follow in each hold: a re-hold on a new link asks for it again", async () => {
+		const { client, peer, hold, feed: f } = await feed();
+		const watching = f.items.watch(context);
+		await peer.next("follow");
+		peer.send(items(hold, [["r", ["a"]]], 1));
+		await watching;
+		peer.close();
+		await transported();
+		const again = await rawParent(client);
+		const rehold = await again.next("hold");
+		expect(rehold.follows).toEqual({ members: [ITEMS], n: 1 });
 	});
 });

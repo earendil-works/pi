@@ -11,8 +11,8 @@
 // starts another upload.
 
 import {
-	arr,
 	bool,
+	listOf,
 	lit,
 	method,
 	nul,
@@ -107,7 +107,7 @@ export const BackupsList = remote("backup.list", {
 	params: { view: str(), state: oneOf("synced", "retrying", "paused", "stopped") },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { list: obj({ rows: arr(SessionBackupRow), moreAfter: bool() }) },
+	state: { list: listOf(SessionBackupRow) },
 	methods: { more: method() },
 });
 
