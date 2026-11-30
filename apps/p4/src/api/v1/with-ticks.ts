@@ -44,10 +44,20 @@ type Common<C extends Contract, T extends TickName<C>> = Exclude<
 	MissingIn<C, T, MembersGivenBy<C, T>>
 >;
 
-/** What the ticks `Ticks` (one argument each) guarantee: each position's common members, for one tuple of them. */
-type Positions<C extends Contract, Ticks extends readonly TickName<C>[]> = {
-	[P in keyof Ticks]: Common<C, Ticks[P] & TickName<C>>;
-}[number];
+/**
+ * What the ticks `Ticks` (one argument each) guarantee: each required position's common members, for one tuple of them.
+ * A variable-length part (`...extras` of an array) may be empty, so it guarantees nothing; the positions before and
+ * after it do. Tail-recursive (`Found`), so a long argument list stays within TypeScript's recursion limit.
+ */
+type Positions<
+	C extends Contract,
+	Ticks extends readonly TickName<C>[],
+	Found extends string = never,
+> = Ticks extends readonly [infer First extends TickName<C>, ...infer Rest extends TickName<C>[]]
+	? Positions<C, Rest, Found | Common<C, First>>
+	: Ticks extends readonly [...infer Before extends TickName<C>[], infer Last extends TickName<C>]
+		? Positions<C, Before, Found | Common<C, Last>>
+		: Found;
 
 /** The members of `All` some alternative tuple of `Ticks` does not guarantee. */
 type MissingFor<C extends Contract, Ticks extends readonly TickName<C>[], All extends string> = Ticks extends unknown

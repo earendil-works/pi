@@ -1,9 +1,10 @@
-// `withTicks` (`src/api/v1/ticks.ts`): on a real binding of a contract with ticks (Chord's), a reference granted every
-// tick named comes back as it is, typed with the members those ticks give (through the ticks they give too); one
+// `withTicks` (`src/api/v1/with-ticks.ts`): on a real binding of a contract with ticks (Chord's), a reference granted
+// every tick named comes back as it is, typed with the members those ticks give (through the ticks they give too); one
 // lacking any of them, or no reference, is `undefined`. In the types: a granted tick's members are there (not
-// optional), several ticks give the union, a tick it doesn't name leaves its members optional, and an unknown tick or
-// a member's name is refused.
-
+// optional), several ticks give the union, a tick it doesn't name leaves its members optional; a position whose tick
+// is chosen at runtime guarantees what every tick it may be gives, a union of tuples what every tuple does, and a
+// variable-length part of the arguments (a spread array, maybe empty) nothing; an unknown tick or a member's name is
+// refused.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -175,7 +176,29 @@ describe("withTicks", () => {
 					either.list satisfies object;
 				}
 			};
-			void [chosen, covering, spread];
+			// A spread array may be empty: it guarantees nothing; the required positions around it do (Astra r7).
+			const variable = (extras: readonly "write"[]) => {
+				const some = withTicks(ref, "read", ...extras);
+				if (some !== undefined) {
+					some.list satisfies object;
+					// @ts-expect-error Write's member: `extras` may be empty
+					some.add satisfies object;
+				}
+				const around = withTicks(ref, "read", ...extras, "write");
+				if (around !== undefined) {
+					around.list satisfies object;
+					around.add satisfies object;
+				}
+			};
+			// A spread fixed tuple is its positions.
+			const fixedTuple = (pair: readonly ["read", "write"]) => {
+				const both = withTicks(ref, ...pair);
+				if (both !== undefined) {
+					both.list satisfies object;
+					both.add satisfies object;
+				}
+			};
+			void [chosen, covering, spread, variable, fixedTuple];
 			// Through 55 ticks, within TypeScript's recursion limit.
 			const deep = (chained: Reference<typeof Chain> | undefined) => {
 				const effect = withTicks(chained, "role54");

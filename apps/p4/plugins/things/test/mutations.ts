@@ -322,30 +322,30 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "withTicks answers a reference only when every tick named is granted",
-		file: "src/api/v1/ticks.ts",
+		file: "src/api/v1/with-ticks.ts",
 		find: "ticks.every((tick) => granted.has(tick))",
 		replace: "ticks.some((tick) => granted.has(tick))",
-		tests: ["test/ticks.test.ts"],
+		tests: ["test/with-ticks.test.ts"],
 	},
 	{
 		rule: "a tick chosen at runtime guarantees only what every tick it may be gives",
-		file: "src/api/v1/ticks.ts",
-		find: "[P in keyof Ticks]: Common<C, Ticks[P] & TickName<C>>;",
-		replace: "[P in keyof Ticks]: MembersGivenBy<C, Ticks[P] & TickName<C>>;",
-		tests: ["test/ticks.test.ts"],
+		file: "src/api/v1/with-ticks.ts",
+		find: "? Positions<C, Rest, Found | Common<C, First>>",
+		replace: "? Positions<C, Rest, Found | MembersGivenBy<C, First>>",
+		tests: ["test/with-ticks.test.ts"],
 		types: true,
 	},
 	{
 		rule: "a union of tick tuples guarantees only what every one of them guarantees",
-		file: "src/api/v1/ticks.ts",
+		file: "src/api/v1/with-ticks.ts",
 		find: "MissingFor<C, Ticks, Positions<C, Ticks>>",
 		replace: "never",
-		tests: ["test/ticks.test.ts"],
+		tests: ["test/with-ticks.test.ts"],
 		types: true,
 	},
 	{
 		rule: "a long chain of ticks giving ticks stays within the type checker's recursion limit (tail recursion)",
-		file: "src/api/v1/ticks.ts",
+		file: "src/api/v1/with-ticks.ts",
 		find: `	? Found
 	: MembersGivenBy<
 			C,
@@ -357,51 +357,97 @@ const MUTATIONS: readonly Mutation[] = [
 	:
 			| Exclude<GivenBy<C, T>, TickName<C>>
 			| MembersGivenBy<C, Exclude<Extract<GivenBy<C, T>, TickName<C>>, Seen | T>, Seen | T>;`,
-		tests: ["test/ticks.test.ts"],
+		tests: ["test/with-ticks.test.ts"],
+		types: true,
+	},
+	{
+		rule: "a variable-length part of withTicks' arguments guarantees nothing",
+		file: "src/api/v1/with-ticks.ts",
+		find: `	? Positions<C, Rest, Found | Common<C, First>>
+	: Ticks extends readonly [...infer Before extends TickName<C>[], infer Last extends TickName<C>]
+		? Positions<C, Before, Found | Common<C, Last>>
+		: Found;`,
+		replace: `	? Positions<C, Rest, Found | Common<C, First>>
+	: Ticks extends readonly [...infer Before extends TickName<C>[], infer Last extends TickName<C>]
+		? Positions<C, Before, Found | Common<C, Last>>
+		: Found | Common<C, Ticks[number]>;`,
+		tests: ["test/with-ticks.test.ts"],
 		types: true,
 	},
 ];
 
-/**
- * Type-checks `tests` in `app` (the copy's `apps/p4`) with the app's compiler options; answers whether they passed.
- */
-async function typesPass(app: string, tests: readonly string[]): Promise<boolean> {
-	const config = join(app, "tsconfig.mutation.json");
-	await writeFile(config, JSON.stringify({ extends: "./tsconfig.json", include: [...tests, "src/api/v1/css.d.ts"] }));
+/** A check's outcome: whether it passed, and what it printed (for a failure's reason). */
+type Outcome = { readonly passed: boolean; readonly output: string };
+
+/** Runs `args` with Node in `app` (the copy's `apps/p4`): whether it exited 0, and its output. */
+function run(app: string, args: readonly string[]): Promise<Outcome> {
 	return new Promise((resolve) => {
-		const child = spawn(
-			process.execPath,
-			[join(app, "../../node_modules/typescript/bin/tsc"), "--noEmit", "-p", config],
-			{
-				cwd: app,
-				stdio: "ignore",
-				timeout: 300_000,
-			},
-		);
-		child.on("exit", (code) => resolve(code === 0));
+		const child = spawn(process.execPath, args, { cwd: app, stdio: ["ignore", "pipe", "pipe"], timeout: 300_000 });
+		let output = "";
+		child.stdout.on("data", (chunk: Buffer) => {
+			output += chunk.toString();
+		});
+		child.stderr.on("data", (chunk: Buffer) => {
+			output += chunk.toString();
+		});
+		child.on("exit", (code) => resolve({ passed: code === 0, output }));
 	});
 }
 
-/** Runs `tests` in `app` (the copy's `apps/p4`); answers whether they all passed. */
-function passes(app: string, tests: readonly string[]): Promise<boolean> {
-	return new Promise((resolve) => {
-		const child = spawn(
-			process.execPath,
-			["--conditions=source", "--disable-warning=ExperimentalWarning", "--test", "--test-reporter=dot", ...tests],
-			{ cwd: app, stdio: "ignore", timeout: 300_000 },
-		);
-		child.on("exit", (code) => resolve(code === 0));
-	});
+/** Type-checks `tests` in `app` (the copy's `apps/p4`) with the app's compiler options. */
+async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome> {
+	const config = join(app, "tsconfig.mutation.json");
+	await writeFile(config, JSON.stringify({ extends: "./tsconfig.json", include: [...tests, "src/api/v1/css.d.ts"] }));
+	return run(app, [join(app, "../../node_modules/typescript/bin/tsc"), "--noEmit", "-p", config]);
+}
+
+/** Runs `tests` in `app` (the copy's `apps/p4`). */
+function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
+	return run(app, [
+		"--conditions=source",
+		"--disable-warning=ExperimentalWarning",
+		"--test",
+		"--test-reporter=spec",
+		...tests,
+	]);
+}
+
+/** The check of `mutation`: its tests run, or type-checked for a rule of the types. */
+function check(app: string, mutation: Mutation): Promise<Outcome> {
+	return (mutation.types ? typeCheck : runTests)(app, mutation.tests);
+}
+
+/** Why a check failed, in a few lines: its type errors, or its failing tests and their errors. */
+function reason(output: string): string {
+	const lines = output.split("\n").filter((line) => /error TS\d+|✖|Error|assert/i.test(line));
+	return lines
+		.slice(0, 3)
+		.map((line) => `           ${line.trim().slice(0, 200)}`)
+		.join("\n");
 }
 
 const copy = await copyApp("p4");
-// The type checks read the repository's compiler options too (the app's extend them).
-await cp(
-	fileURLToPath(new URL("../../../../../tsconfig.json", import.meta.url)),
-	join(copy.app, "../../tsconfig.json"),
-);
+// The type checks read the repository's compiler options too: the app's config extends the root's, which extends its
+// base.
+for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
+	await cp(fileURLToPath(new URL(`../../../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
+}
 let survived = 0;
 try {
+	// The control: every check the list uses passes on the unmutated copy, else no mutant can be judged (a broken copy
+	// would count every one of them caught).
+	const checks = new Map<string, Mutation>();
+	for (const mutation of MUTATIONS)
+		checks.set(`${mutation.types ? "types" : "tests"} ${mutation.tests.join(" ")}`, mutation);
+	for (const [name, mutation] of checks) {
+		const baseline = await check(copy.app, mutation);
+		if (!baseline.passed) {
+			console.log(`BASELINE FAILS (${name}): no mutant can be judged\n${baseline.output}`);
+			process.exitCode = 2;
+			throw new Error("mutations: the unmutated copy fails a check");
+		}
+	}
+	console.log(`baseline: ${checks.size} checks pass on the unmutated copy`);
 	for (const mutation of MUTATIONS) {
 		const path = join(copy.app, mutation.file);
 		const source = await readFile(path, "utf8");
@@ -410,9 +456,10 @@ try {
 			throw new Error(`${mutation.rule}: not found once in ${mutation.file}`);
 		await writeFile(path, source.replace(mutation.find, mutation.replace));
 		try {
-			const caught = !(await (mutation.types ? typesPass : passes)(copy.app, mutation.tests));
-			if (!caught) survived++;
-			console.log(`${caught ? "caught  " : "SURVIVED"} ${mutation.rule} (${mutation.file})`);
+			const outcome = await check(copy.app, mutation);
+			if (outcome.passed) survived++;
+			console.log(`${outcome.passed ? "SURVIVED" : "caught  "} ${mutation.rule} (${mutation.file})`);
+			if (!outcome.passed) console.log(reason(outcome.output));
 		} finally {
 			await writeFile(path, source);
 		}
@@ -421,4 +468,4 @@ try {
 	await copy.remove();
 }
 console.log(`${MUTATIONS.length - survived} of ${MUTATIONS.length} mutations caught`);
-process.exitCode = survived === 0 ? 0 : 1;
+process.exitCode = survived === 0 ? (process.exitCode ?? 0) : 1;

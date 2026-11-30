@@ -44,7 +44,7 @@ const SHARED = [
 	...PROMISED,
 	"src/api/v1/control.ts",
 	"src/api/v1/index.ts",
-	"src/api/v1/ticks.ts",
+	"src/api/v1/with-ticks.ts",
 	"src/app.ts",
 	"src/files.ts",
 ];
@@ -62,8 +62,8 @@ describe("the bases", () => {
 				"plugins/things/texts.ts",
 				"plugins/things/thing-page.ts",
 				"src/api/v1/index.ts",
-				"src/api/v1/ticks.ts",
 				"src/api/v1/web.ts",
+				"src/api/v1/with-ticks.ts",
 				"src/app.ts",
 				"src/web/page.css",
 				"src/web/page.tsx",
