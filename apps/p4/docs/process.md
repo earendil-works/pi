@@ -7,8 +7,8 @@ the path from the issue to the nightly.
 [ERNDL-1140 p4: the target API built clean](https://linear.app/earendil/issue/ERNDL-1140)) follow the rework's rules,
 kept by the main session that runs them (`/home/badlogic/AGENTS.md` on the build machine), where they differ from the
 steps below: the plan is the issue's description, rewritten as it changes (not a comment); review findings and reports
-live in files the description links; each range is reviewed by three reviewers and the design keeper together, round
-after round until all four are clean (not two rounds of three); suites, builds and benches run through the build
+live in files the description links; each range is reviewed by two reviewers (Opus, Astra), round after round until both are clean with every
+finding fixed, and the docs pass and the design keeper's check come once, when the item is ready for sign-off; suites, builds and benches run through the build
 machine's `heavy.sh`; decisions taken for the owner go to the main session's decision log. Every other package follows
 this guide as written.
 
@@ -38,7 +38,7 @@ Design → Implementation → Review → done     a Review that comes back clean
 | Label | Means | Who sets it, when |
 | --- | --- | --- |
 | `Design` | the plan is being written and its decisions taken (steps 1 to 3) | every package starts here |
-| `Implementation` | it is being built, tested, reviewed by the three models and pushed (steps 4 to 8) | the owner, once the plan is complete and its open decisions are taken |
+| `Implementation` | it is being built, tested, reviewed by the two models and pushed (steps 4 to 8) | the owner, once the plan is complete and its open decisions are taken |
 | `Review` | what is on main is being reviewed: by the reviewers again (a hackiness review included) and by the people (step 9) | whoever pushed, after the push to main; and again after every Polish |
 | `Polish` | the findings of the last Review are being fixed | whoever takes the findings, the moment a Review comes back with any, with the combined list in the comment |
 
@@ -119,12 +119,13 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
    smallest change, in your report and on the issue; a change it needs in Chord or Durable becomes an issue for Mario
    ("Base files and other packages' plugins").
 5. **Test and measure** as `testing.md` and `performance.md` say, before you report.
-6. **Review, always by three models:** Opus, Astra and Fable, each a fresh agent. Prime each one: it first reads
-   `README.md` and the guides it lists, in full, then the plan on the item issue, then the code. Give each a focus:
-   fit with Chord, p4 and the kind pattern, and a full read (Opus); adversarial: races, failures, cost (Astra);
-   simplicity (Fable). A security review goes to Opus or Fable, scoped as a defensive review of your own protocol. Wait for all three, combine their findings into one list (musts and shoulds), fix what matters,
-   then a second round by the same three. Every reproduction a reviewer writes becomes a test, named after the rule
-   it pins.
+6. **Review, always by two models:** Opus and Astra, each a fresh agent. Prime each one: it first reads
+   `README.md` and the guides it lists, in full, then the plan on the item issue, then the code. Opus checks the fit with
+   Chord, p4 and the kind pattern and whether the code is clean and simple (readable, no needless parts, the code
+   rules); Astra is adversarial: races, failures, cost. A security review goes to Opus, scoped as a defensive review of
+   your own protocol. Wait for both, combine their findings into one list (musts, shoulds and nits), fix all of it, and
+   have the same two review again until both are clean. Every reproduction a reviewer writes becomes a test, named
+   after the rule it pins.
 7. **Gates:** the repository root's `npm run check` and `cd apps/p4 && npm run check` clean; `npm test` in `apps/p4`
    passes, serially and with four runs at once; for UI work the browser tests (`testing.md`, "UI tests"); the numbers
    of `performance.md`, reported in the issue. If the rebase before the push moved your commits onto new ones of
@@ -133,7 +134,7 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
 
 ### Review and Polish
 
-Label `Review`: what is on main is reviewed. The reviewers (Opus, Astra and Fable, fresh agents, primed as in step
+Label `Review`: what is on main is reviewed. The reviewers (Opus and Astra, fresh agents, primed as in step
 6) read the package as it stands on main, and look for what a new maintainer would trip over as well as for bugs:
 stopgaps and workarounds, hand-made versions of something Chord or a shared helper has, copies, flags and special
 cases, casts and checks without a reason, files mixing concepts, tests that do not pin what they claim, anything off
@@ -200,7 +201,7 @@ commit, and the commit is the record of what was built for it.
       up and taken to its owner.
 - [ ] `cd apps/p4 && npm run check` clean; `npm test` passes, serially and with four runs at once.
 - [ ] The tests and numbers of `testing.md` and `performance.md`, reported in the issue.
-- [ ] Two review rounds by Opus, Astra and Fable, each primed with the guides, their findings combined; reproductions
+- [ ] Review rounds by Opus and Astra until both are clean, each primed with the guides, their findings combined; reproductions
       are tests.
 - [ ] Stored data migrated, not dropped.
 - [ ] Pushed by explicit paths, every commit naming its issue's key (no closing words); video or explainer posted;
