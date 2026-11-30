@@ -244,7 +244,8 @@ describe("the make path", () => {
 				context,
 			);
 		};
-		assert.equal(typeof typed, "function");
+		// Never called: the types are the test.
+		void typed;
 	});
 
 	it("answers a caller's answer now through `Things.answerOf`, and persons' names through `People`", async () => {

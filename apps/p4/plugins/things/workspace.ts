@@ -10,6 +10,7 @@
 import {
 	arr,
 	bool,
+	type Contract,
 	type FacetHost,
 	lit,
 	type MessageData,
@@ -111,8 +112,8 @@ export type WorkspaceParts = FamilyParts & {
 	readonly page: { readonly title: MessageData; readonly Icon: ComponentType };
 };
 
-/** What a workspace family member declares (target §8). */
-export type WorkspaceMemberData<I extends Schema = Schema> = {
+/** What a workspace family member declares (target §8); its default grants name ticks `T` (the family version's). */
+export type WorkspaceMemberData<I extends Schema = Schema, T extends string = WorkspaceTick> = {
 	readonly version: number;
 	/** `true`: it holds things and people, never workspaces (a session). */
 	readonly leaf: boolean;
@@ -120,24 +121,33 @@ export type WorkspaceMemberData<I extends Schema = Schema> = {
 	/** The make step's input. */
 	readonly input: I;
 	/** The workspace ticks the new workspace starts with, written at itself, for everyone and the agents. */
-	readonly defaultGrants?: DefaultGrants<WorkspaceTick>;
+	readonly defaultGrants?: DefaultGrants<T>;
 	/** Whether people and things from above show at first (`true` when left out). */
 	readonly showsPeople?: boolean;
 	readonly showsThings?: boolean;
 };
 
-/** How the workspace family declares its members. */
-type DeclareWorkspaceMember = <const I extends Schema>(
+/** How a version of the workspace family (contract `C`) declares its members: defaults by `C`'s workspace ticks. */
+type DeclareWorkspaceMember<C extends Contract> = <const I extends Schema>(
 	name: string,
-	data: WorkspaceMemberData<I>,
+	data: WorkspaceMemberData<I, TickName<C>>,
 ) => FamilyMember<
 	WorkspaceParts,
-	WorkspaceMemberData<I>,
+	WorkspaceMemberData<I, TickName<C>>,
 	Record<never, never>,
 	Static<I>,
 	WorkspaceMaking<Static<I>>,
+	WorkspaceMaking<unknown>,
 	typeof WORKSPACE_KIND
 >;
+
+declare module "./family.ts" {
+	/** The workspace family's declarer sort: each version's members checked against that version's ticks. */
+	// biome-ignore lint/correctness/noUnusedVariables: a merged declaration repeats the interface's type parameters.
+	interface MemberDeclarers<C extends Contract, P extends FamilyParts> {
+		readonly workspace: DeclareWorkspaceMember<C>;
+	}
+}
 
 /** The workspace family's things data: its ticks are for all (a setup agent may hold them, decision 81). */
 const WORKSPACE_INFO: KindInfo = {
@@ -159,12 +169,16 @@ export const WorkspaceKind = familyOf<
 	typeof Workspace,
 	Record<never, never>,
 	WorkspaceParts,
-	DeclareWorkspaceMember,
+	"workspace",
 	WorkspaceMaking<unknown>
->(workspaceKind(), (name, data) => {
-	checkKind({ ...WORKSPACE_INFO, defaultGrants: data.defaultGrants ?? {} });
-	return memberOf(WORKSPACE_KIND, name, data);
-});
+>(
+	workspaceKind(),
+	// A version's members are checked against that version's ticks (its `info`: the evolved one for a next version).
+	(kind) => (name, data) => {
+		checkKind({ ...kind.info, defaultGrants: data.defaultGrants ?? {} });
+		return memberOf(WORKSPACE_KIND, name, data);
+	},
+);
 
 /** The workspace family as a kind of `Workspace`. */
 function workspaceKind() {

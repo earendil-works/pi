@@ -95,8 +95,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a count alone asks nothing: only an answered fact's change asks views (Fable r2)",
 		file: `${T}/facts.ts`,
-		find: "if (!sameAnswered(entry, facts)) changed.add(thing);",
-		replace: "changed.add(thing);",
+		find: "if (!sameAnswered(entry, facts)) (changed ??= new Set()).add(thing);",
+		replace: "(changed ??= new Set()).add(thing);",
 		tests: [`${T}/test/facts.test.ts`],
 	},
 	{
@@ -118,6 +118,13 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/family.ts`,
 		find: "\t\tevolve<E extends Edits, const In extends Schema = never>(",
 		replace: "\t\tevolveUnused<E extends Edits, const In extends Schema = never>(",
+		tests: [`${T}/test/family.test.ts`],
+	},
+	{
+		rule: "an evolved workspace family checks its members against its next ticks (Opus, Astra r3)",
+		file: `${T}/workspace.ts`,
+		find: "checkKind({ ...kind.info, defaultGrants: data.defaultGrants ?? {} });",
+		replace: "checkKind({ ...WORKSPACE_INFO, defaultGrants: data.defaultGrants ?? {} });",
 		tests: [`${T}/test/family.test.ts`],
 	},
 	{

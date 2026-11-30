@@ -137,7 +137,8 @@ describe("a kind", () => {
 				ticks: { read: { label: label("read"), gives: ["name"] } },
 			});
 		};
-		assert.equal(typeof typed, "function");
+		// Never called: the types are the test.
+		void typed;
 	});
 });
 
@@ -187,7 +188,8 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 			// @ts-expect-error a removed `name` added back as another type
 			Board.evolve((e) => e.removeState("name").addState("name", num()));
 		};
-		assert.equal(typeof typed, "function");
+		// Never called: the types are the test.
+		void typed;
 	});
 
 	it("types its data by the next version: `defaultGrants` and `for` by its ticks, a new `input` as the next kind's", () => {
@@ -207,7 +209,8 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 			};
 			return wrong;
 		};
-		assert.equal(typeof typed, "function");
+		// Never called: the types are the test.
+		void typed;
 	});
 
 	it("is checked by the declaration policy: a default grant of a tick not for its party is refused", () => {

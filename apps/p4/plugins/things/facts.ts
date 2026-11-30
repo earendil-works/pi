@@ -33,7 +33,7 @@ export class FactsMap {
 	 * whose answered facts changed (`answered`: what a `Gives` answer carries); a count alone changes no answer.
 	 */
 	adopt(read: ReadonlyMap<string, ThingFacts>): ReadonlySet<string> {
-		const changed = new Set<string>();
+		let changed: Set<string> | undefined;
 		for (const [thing, facts] of read) {
 			const entry = this.#entries.get(thing);
 			if (entry === undefined) {
@@ -43,10 +43,10 @@ export class FactsMap {
 			if (sameFacts(entry, facts)) entry.holders++;
 			else {
 				this.#entries.set(thing, entryOf(facts, entry.holders + 1));
-				if (!sameAnswered(entry, facts)) changed.add(thing);
+				if (!sameAnswered(entry, facts)) (changed ??= new Set()).add(thing);
 			}
 		}
-		return changed;
+		return changed ?? NONE;
 	}
 
 	/** One loaded workspace less links each of `things` (it was forgotten, or read again): an entry goes with its last. */
@@ -74,6 +74,9 @@ export class FactsMap {
 		this.#entries.clear();
 	}
 }
+
+/** No thing (a read that changed no answered fact allocates nothing). */
+const NONE: ReadonlySet<string> = new Set();
 
 /** An entry of `facts` that `holders` loaded workspaces link. */
 function entryOf({ name, familyMember, linkCount }: ThingFacts, holders: number): Entry {

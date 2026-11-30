@@ -2387,7 +2387,8 @@ per delete. The kinds' own gone tables (notes, checklist, canvas) go.
 optional and refuses an empty `changeTick`), each the last word on its
 tick in that version), and `data` is the things layer's own data that changes with it (`for` of a new or renamed tick,
 `defaultGrants`, ...). The new kind's `contract` is `evolve(Prev.contract, edits)`; its plugin registers the newest kind
-with `thingServer`.
+with `thingServer`. A family's next version is the same family: its views kept, its members declared (and checked)
+against the next version's ticks.
 
 ```ts
 // canvas/contract.ts: version 2 drops the unused Export tick

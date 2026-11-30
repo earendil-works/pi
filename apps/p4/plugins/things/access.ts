@@ -98,6 +98,9 @@ const KEEP_UNWATCHED = 1000;
 
 const NO_ANSWERS: Answers = {};
 
+/** No thing: what `#ensure` answers when its loads renamed nothing. */
+const NO_THINGS: ReadonlySet<string> = new Set();
+
 /** The access index of one store object: `attach` for `Gives`, `commit` for the store's transactions. */
 export class AccessIndex {
 	readonly #reader: Reader;
@@ -409,12 +412,14 @@ export class AccessIndex {
 	 * answered facts those reads changed (only a commit's re-read, `#reread`, can meet one: the map follows every commit).
 	 */
 	async #ensure(workspace: string, context: Context): Promise<ReadonlySet<string>> {
-		const renamed = new Set<string>();
+		let renamed: ReadonlySet<string> = NO_THINGS;
 		for (let at = workspace; at !== ""; ) {
 			let loaded = this.#workspaces.get(at);
 			if (loaded === undefined) {
 				const read = await this.#reader.workspace(at, context);
-				for (const thing of this.#facts.adopt(read.facts)) renamed.add(thing);
+				const changed = this.#facts.adopt(read.facts);
+				// Allocated only when a load changed an answered fact (only a commit's re-read can meet one).
+				if (changed.size > 0) renamed = new Set([...renamed, ...changed]);
 				loaded = { entries: read.entries, access: undefined };
 				this.#workspaces.set(at, loaded);
 			}

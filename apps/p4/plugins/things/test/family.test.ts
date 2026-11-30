@@ -140,17 +140,83 @@ describe("the shared family-member registries", () => {
 });
 
 describe("a family's next version and its members' types (Astra r2)", () => {
-	it("keeps its members' declarer and views through an unrelated evolution, also the workspace family", () => {
+	it("keeps its views and declares its members through an unrelated evolution", () => {
 		const Next = Machine.evolve((e) => e.renameTick("use", "ride"));
-		assert.equal(Next.familyMember, Machine.familyMember);
 		assert.deepEqual(Next.familyMembers, Machine.familyMembers);
 		assert.deepEqual(
 			ticksOf(Next.contract).map(({ name }) => name),
 			["ride"],
 		);
+		const member = Next.familyMember("test.next-device", {
+			version: 1,
+			makers: "plugin",
+			config: obj({}),
+			input: obj({}),
+		});
+		assert.deepEqual([member.family, member.name], [Machine.name, "test.next-device"]);
+	});
+
+	it("checks an evolved workspace family's members against its next ticks: added, renamed, removed (Opus, Astra r3)", () => {
+		const data = { version: 1, leaf: false, makers: "plugin", input: obj({}) } as const;
 		const Scheduled = WorkspaceKind.evolve((e) => e.addTick("schedule", { label: label("schedule") }));
-		assert.equal(Scheduled.familyMember, WorkspaceKind.familyMember);
-		assert.ok(ticksOf(Scheduled.contract).some(({ name }) => name === "schedule"));
+		assert.equal(
+			Scheduled.familyMember("test.planned", { ...data, defaultGrants: { everyone: ["schedule"] } }).name,
+			"test.planned",
+		);
+		const Renamed = WorkspaceKind.evolve((e) => e.renameTick("managePeople", "roster"));
+		Renamed.familyMember("test.team", { ...data, defaultGrants: { everyone: ["roster"] } });
+		assert.throws(
+			// @ts-expect-error the old spelling after a rename
+			() => Renamed.familyMember("test.team", { ...data, defaultGrants: { everyone: ["managePeople"] } }),
+			/"managePeople" is no tick for everyone/,
+		);
+		const NoTicks = WorkspaceKind.evolve((e) => e.removeTick("manageTicks"));
+		assert.throws(
+			// @ts-expect-error a removed tick
+			() => NoTicks.familyMember("test.lean", { ...data, defaultGrants: { everyone: ["manageTicks"] } }),
+			/"manageTicks" is no tick for everyone/,
+		);
+	});
+
+	it("contributes members of one family with different inputs in one array (Astra r3; type tests)", () => {
+		// Type tests only: never called.
+		const typed = (self: Parameters<typeof familyMembers>[0]) => {
+			const Bike = Machine.familyMember("test.bike2", {
+				version: 1,
+				makers: "plugin",
+				config: obj({}),
+				input: obj({ wheel: str() }),
+			});
+			const Boat = Machine.familyMember("test.boat", {
+				version: 1,
+				makers: "plugin",
+				config: obj({}),
+				input: obj({ hull: str() }),
+			});
+			const run = (_config: unknown, command: string) => command;
+			familyMembers(self, Machine.familyMembers.server, [
+				Bike.server({ run, making: async ({ input }) => void input.wheel }),
+				Boat.server({ run, making: async ({ input }) => void input.hull }),
+			]);
+			const Desk = WorkspaceKind.familyMember("test.desk", {
+				version: 1,
+				makers: "plugin",
+				leaf: false,
+				input: obj({ title: str() }),
+			});
+			const Room = WorkspaceKind.familyMember("test.room", {
+				version: 1,
+				makers: "plugin",
+				leaf: true,
+				input: obj({ size: str() }),
+			});
+			familyMembers(self, WorkspaceKind.familyMembers.server, [
+				Desk.server({ making: async ({ input, parent }) => void (input.title + parent) }),
+				Room.server({ making: async ({ input }) => void input.size }),
+			]);
+		};
+		// Never called: the types are the test.
+		void typed;
 	});
 
 	it("types a member's input in its own `making` and a make of the evolved family (type tests)", () => {
@@ -201,6 +267,7 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 				context,
 			);
 		};
-		assert.equal(typeof typed, "function");
+		// Never called: the types are the test.
+		void typed;
 	});
 });
