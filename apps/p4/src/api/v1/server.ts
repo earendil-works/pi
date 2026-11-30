@@ -39,6 +39,13 @@ export {
 	/** Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it. */
 	processLock,
 } from "@earendil-works/chord/workers/child";
+export {
+	SignInFlow,
+	type SignInProvider,
+	SignInProviders,
+	type SignInRoute,
+	SignIns,
+} from "../../../plugins/sign-in/contract.server.ts";
 export { callerOf } from "../../../plugins/things/callers.ts";
 export { abortWhenLost, givesTo, OneThing, People, Things } from "../../../plugins/things/contract.server.ts";
 export {
@@ -93,6 +100,11 @@ export type ServerRuntime = {
 	apply(context: Context): Promise<ApplyResult>;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
+	/**
+	 * Closes every open link of sign-in `signIn` (the base records each signed-in person's link under its
+	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.
+	 */
+	closeLinks(signIn: string): void;
 };
 
 /** p4's bases: the page's base bundle, the server's own code, the session workers' base. */
