@@ -74,10 +74,12 @@ far.
 
 ## Known limits
 
-- The cover stays until the page says it rendered, so the window shows no page when that never comes (a page without the
+- The cover stays until the page says it is ready, so the window shows no page when that never comes (a page without the
   host bridge, an error page). The fallback screen is ERNDL-1185.
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
-  flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs).
+  flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
+  that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20
+  starts; 0 of 40 once the page waits for its first contentful paint).
 - Alt+Left and the mouse's back button go back in the page's history (WebView2's browser keys are on): to the used owner
   link, once p3 runs there. Swipe navigation is off.
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a

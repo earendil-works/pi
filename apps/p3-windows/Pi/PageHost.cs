@@ -6,9 +6,9 @@
 //
 // It signs in: it asks the channel for the Pi's address and an owner link (again every second while no Pi answers: the
 // app never starts one) and loads the link once the window's safe areas are in place for the first document, so the
-// page's first layout has them. It shows a document once its bridge said `hello` in the app's version and that it
-// rendered, and takes its controls only after that hello. When the page's process ends or the Pi goes away it signs in
-// again with a fresh owner link (the one before is used up). One sign-in at a time.
+// page's first layout has them. It shows a document once its bridge said `hello` in the app's version and that it is
+// `ready` (a frame of it is on screen), and takes its controls only after that hello. When the page's process ends or
+// the Pi goes away it signs in again with a fresh owner link (the one before is used up). One sign-in at a time.
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
@@ -201,7 +201,7 @@ sealed class PageHost
 	/// <summary>Opens <paramref name="uri"/> in the person's default app for it; one that fails to open changes nothing here.</summary>
 	static void OpenOutside(string uri) => _ = Launcher.LaunchUriAsync(new Uri(uri));
 
-	/// <summary>A new document committed: cover it until it rendered, and give it the current values again.</summary>
+	/// <summary>A new document committed: cover it until it is ready, and give it the current values again.</summary>
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
@@ -242,8 +242,8 @@ sealed class PageHost
 				events.Shown(cover.PageShown);
 				if (!cover.Greeted) events.Controls([]);
 				break;
-			case PageMessage.Rendered:
-				cover.Rendered();
+			case PageMessage.Ready:
+				cover.Ready();
 				events.Shown(cover.PageShown);
 				break;
 			case PageMessage.Controls reported when cover.Greeted:

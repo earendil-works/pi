@@ -1,5 +1,5 @@
 // The window as a person uses it, on the stand-in Pi (PiApp.cs drives it). The page loads through the channel and the
-// cover goes once it rendered; the values the page shows are those the app measured: the titlebar area from the leading
+// cover goes once it is ready; the values the page shows are those the app measured: the titlebar area from the leading
 // edge to the caption buttons less the gap, the top inset the bar's height, the caption buttons the `window-controls`
 // region. The page's top bar controls, the one at its trailing end too, stay clear of the caption buttons. Windows' hit
 // test answers caption on the empty bar, client on the page's controls and the content, and minimize, maximize (Snap
@@ -158,7 +158,7 @@ public sealed class WindowTests
 	public void AFrameInsideThePageGetsNoPiHostAndWhatItPostsChangesNothing()
 	{
 		Assert.AreEqual("none", app.Value("frame-pihost"));
-		// The frame posts hello, no controls and rendered eight times (if WebView2 gives it a channel); were they taken,
+		// The frame posts hello, no controls and ready eight times (if WebView2 gives it a channel); were they taken,
 		// the page's controls would be caption.
 		var posts = app.ValueUntil("frame-posts", value => value is "8" or "nothing: no channel here");
 		Console.WriteLine($"the frame posted: {posts}");

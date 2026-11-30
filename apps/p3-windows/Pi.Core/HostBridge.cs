@@ -26,8 +26,8 @@ public abstract record PageMessage
 	/// <summary>The bridge started in this document, in <paramref name="Version"/>: first, before anything else.</summary>
 	public sealed record Hello(int Version) : PageMessage;
 
-	/// <summary>Its first render is done: the app shows the page from now on.</summary>
-	public sealed record Rendered : PageMessage;
+	/// <summary>A frame of the page is on screen: the app may uncover it from now on.</summary>
+	public sealed record Ready : PageMessage;
 
 	/// <summary>Its controls in the titlebar area: the app drags the window from the rest of it.</summary>
 	public sealed record Controls(IReadOnlyList<Rect> Rects) : PageMessage;
@@ -61,8 +61,8 @@ public abstract record PageMessage
 					version.TryGetInt32(out int number)
 					? new Hello(number)
 					: null;
-			case "rendered" when fields == 1:
-				return new Rendered();
+			case "ready" when fields == 1:
+				return new Ready();
 			case "controls" when fields == 2:
 				if (!message.TryGetProperty("controls", out var list) || list.ValueKind != JsonValueKind.Array) return null;
 				if (list.GetArrayLength() > MaxControls) return null;

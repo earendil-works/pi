@@ -17,7 +17,7 @@ public sealed class HostBridgeTests
 	{
 		Assert.AreEqual(new PageMessage.Hello(1), PageMessage.Parse("""{"kind":"hello","version":1}"""));
 		Assert.AreEqual(new PageMessage.Hello(2), PageMessage.Parse("""{"version":2,"kind":"hello"}"""));
-		Assert.AreEqual(new PageMessage.Rendered(), PageMessage.Parse("""{"kind":"rendered"}"""));
+		Assert.AreEqual(new PageMessage.Ready(), PageMessage.Parse("""{"kind":"ready"}"""));
 		CollectionAssert.AreEqual(
 			new[] { new Rect(1000, 4, 120.5, 24) },
 			Rects("""{"kind":"controls","controls":[{"x":1000,"y":4,"width":120.5,"height":24}]}"""));
@@ -35,7 +35,8 @@ public sealed class HostBridgeTests
 		[
 			"",
 			"not json",
-			"\"rendered\"",
+			"\"ready\"",
+			"""{"kind":"rendered"}""",
 			"null",
 			"""{"kind":"navigate"}""",
 			"""{"kind":1}""",
@@ -55,7 +56,7 @@ public sealed class HostBridgeTests
 			"""{"kind":"controls","controls":[null]}""",
 			$$"""{"kind":"controls","controls":[{{tooMany}}]}""",
 			// Closed objects, as the bridge's: no field it does not name.
-			"""{"kind":"rendered","extra":true}""",
+			"""{"kind":"ready","extra":true}""",
 			"""{"kind":"controls","controls":[],"extra":true}""",
 			"""{"kind":"controls","controls":[{"x":1,"y":2,"width":3,"height":4,"z":1}]}""",
 		];

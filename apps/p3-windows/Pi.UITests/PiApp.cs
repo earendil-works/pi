@@ -60,10 +60,23 @@ sealed partial class PiApp : IDisposable
 	/// <summary>Waits until the cover went and the page shows its values, both in one look.</summary>
 	public void WaitForPage() => Until(() => "the page shown", () => Shown);
 
-	/// <summary>Whether the cover is down and the page shows its values.</summary>
-	public bool Shown =>
-		Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is null &&
-		Window.FindFirstDescendant(cf => cf.ByAutomationId("titlebar-area")) is not null;
+	/// <summary>Whether the cover is down and the page shows its values (not yet, while UI Automation times out).</summary>
+	public bool Shown
+	{
+		get
+		{
+			try
+			{
+				return Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is null &&
+					Window.FindFirstDescendant(cf => cf.ByAutomationId("titlebar-area")) is not null;
+			}
+			catch (COMException)
+			{
+				// UI Automation gives up on a busy app (a cold start in a VM without a GPU): ask again later.
+				return false;
+			}
+		}
+	}
 
 	/// <summary>What the stand-in page shows in the element <paramref name="id"/>, once it is there.</summary>
 	public string Value(string id)

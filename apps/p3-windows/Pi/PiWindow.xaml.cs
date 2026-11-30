@@ -10,11 +10,9 @@
 //
 // Nothing flashes: the window's own surface, XAML's background, the cover and WebView2's own background are the page's
 // background colour, the window is cloaked until XAML drew its first frame (FirstFrame.cs), and the cover stays over the
-// page until the page said it rendered and a moment more (WebView2 composes the page's frame later), again for each new
-// document.
+// page until the page said it is ready (a frame of it on screen), again for each new document.
 using System.Runtime.InteropServices;
 using Microsoft.UI;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -47,17 +45,11 @@ public sealed partial class PiWindow : Window
 	PhysicalRect[] caption = [];
 	/// <summary>Whether the window closed: no web view is made after that.</summary>
 	bool closed;
-	/// <summary>Takes the cover away once WebView2 composed the page's first frame (<see cref="ShowPage"/>).</summary>
-	readonly DispatcherQueueTimer uncovering;
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
 	{
 		InitializeComponent();
-		uncovering = DispatcherQueue.CreateTimer();
-		uncovering.Interval = TimeSpan.FromMilliseconds(100);
-		uncovering.IsRepeating = false;
-		uncovering.Tick += (_, _) => Cover.Visibility = Visibility.Collapsed;
 		ExtendsContentIntoTitleBar = true;
 		AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
 		AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
@@ -176,17 +168,10 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// Covers the page at once, or uncovers it a moment after it said it rendered: the page says so once its frame was
-	/// painted, but WebView2 composes that frame into the window later (measured: with an uncover at once, the window
-	/// showed Chromium's empty canvas for 40 to 100 ms in about one start in nine, with a GPU; none in 12 starts with the
-	/// delay).
+	/// Covers the page, or uncovers it once it said it is ready: the page says so only once a frame of it is on screen
+	/// (after its first contentful paint, which Chromium reports when the frame was presented, and one more frame).
 	/// </summary>
-	void ShowPage(bool shown)
-	{
-		uncovering.Stop();
-		if (shown) uncovering.Start();
-		else Cover.Visibility = Visibility.Visible;
-	}
+	void ShowPage(bool shown) => Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
 
 	/// <summary>The page's colour behind everything (the window, the cover, WebView2's own background) and caption glyphs
 	/// that show on it.</summary>

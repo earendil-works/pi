@@ -3,14 +3,14 @@
   The stand-in Pi's page (ERNDL-1085), the only page the skeleton has until p3 runs on Windows (ERNDL-1059). It speaks
   the host bridge as p3's page does (`apps/p3/plugins/host-bridge/bridge.ts`), in a few lines of its own: it says
   `hello` in the bridge's version first, applies the first values (`window.piHost.safeAreas`) before it draws, follows
-  every change (`pi-host`), reports the controls of its top bar in the titlebar area, and says it rendered once its
-  first frame was painted. It shows what it got: the first values, the current ones and every message, live as the
-  window is resized, put in full screen or switched between light and dark, with the titlebar area, the caption buttons'
-  region and the insets drawn as outlines, and the clicks and presses its bar's controls got. A frame inside it
-  (`frame.html`) shows that frames get no `window.piHost` and that what they post changes nothing. Its values carry ids,
-  which UI Automation reads (the app's UI tests). It checks the app's side only; p3's safe-area logic is tested in p3,
-  and the bridge's reference is p3's page: this one neither ignores safe areas of another version nor says hello again
-  after a back-forward cache restore.
+  every change (`pi-host`), reports the controls of its top bar in the titlebar area, and says it is `ready` once a
+  frame of it is on screen (after its first contentful paint, then one more frame). It shows what it got: the first
+  values, the current ones and every message, live as the window is resized, put in full screen or switched between
+  light and dark, with the titlebar area, the caption buttons' region and the insets drawn as outlines, and the clicks
+  and presses its bar's controls got. A frame inside it (`frame.html`) shows that frames get no `window.piHost` and that
+  what they post changes nothing. Its values carry ids, which UI Automation reads (the app's UI tests). It checks the
+  app's side only; p3's safe-area logic is tested in p3, and the bridge's reference is p3's page: this one neither
+  ignores safe areas of another version nor says hello again after a back-forward cache restore.
 -->
 <html lang="en">
 <head>
@@ -129,11 +129,11 @@
 		post({ kind: "controls", controls: found });
 	}
 
-	/** The controls (also unchanged: the app must have them before it shows the page), then that the page rendered. */
+	/** The controls (also unchanged: the app must have them before it shows the page), then that the page is ready. */
 	function announce() {
 		reported = undefined;
 		report();
-		post({ kind: "rendered" });
+		post({ kind: "ready" });
 	}
 
 	function showViewport() {
@@ -179,8 +179,13 @@
 			show("presses", `${presses}, last ${button.id}`);
 		});
 	}
-	// The animation frame runs before its paint; a task queued from it runs after.
-	requestAnimationFrame(() => setTimeout(announce, 0));
+	// Ready once a frame is on screen: the first contentful paint is reported once its frame was presented, then the next
+	// frame and a task after it (the bridge's rule, `apps/p3/plugins/host-bridge/page-bridge.ts`).
+	new PerformanceObserver((list, observer) => {
+		if (!list.getEntries().some((entry) => entry.name === "first-contentful-paint")) return;
+		observer.disconnect();
+		requestAnimationFrame(() => setTimeout(announce, 0));
+	}).observe({ type: "paint", buffered: true });
 })();
 </script>
 </body>
