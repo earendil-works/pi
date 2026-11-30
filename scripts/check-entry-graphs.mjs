@@ -98,10 +98,14 @@ const BUDGETS = {
 		// and pi-schema's root for their schema builders (10 files; its format checks stay out).
 		"./tools": { maxFiles: 27, forbid: ["packages/durable/src/images/", "packages/schema/src/formats/"] },
 		// The fit-images extension hooks the Harness's tool task, so it reaches most of the root's graph (what a Harness
-		// user loads anyway); Photon stays behind `./images`.
+		// user loads anyway); the processors stay behind `./images` and `./images/pi-images`.
 		"./images/fit": {
 			maxFiles: 100,
-			forbid: ["packages/durable/src/images/index.ts", "packages/durable/src/images/node.ts"],
+			forbid: [
+				"packages/durable/src/images/index.ts",
+				"packages/durable/src/images/node.ts",
+				"packages/durable/src/images/pi-images/",
+			],
 		},
 	},
 };
