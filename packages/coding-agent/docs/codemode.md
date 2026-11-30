@@ -1,10 +1,10 @@
 # Codemode
 
-The `codemode` tool lets the model write a JavaScript script that calls pi's other tools and runs non-LLM models, such as decision models and image models. Only the script's output reaches the model, so a script can run calls in parallel and filter large results before the model sees them. To turn it on, see [Enable codemode](cli.md#enable-codemode).
+The `codemode` tool lets the model write a JavaScript or TypeScript script that calls pi's other tools and runs non-LLM models, such as decision models and image models. Only the script's output reaches the model, so a script can run calls in parallel and filter large results before the model sees them. To turn it on, see [Enable codemode](cli.md#enable-codemode).
 
 ## Scripts
 
-The tool input is raw JavaScript source, not JSON and not a markdown code fence. It runs as the body of an async function in a QuickJS sandbox, so top-level `await` and `return` work. The sandbox has no Node APIs, file system, network, or timers; scripts reach the outside world only through tools and `models`.
+The tool input is raw JavaScript or TypeScript source, not JSON and not a markdown code fence. It runs as the body of an async function in a [djs](https://github.com/earendil-works/djs) sandbox in a worker thread, so top-level `await` and `return` work. Scripts are strict mode code. The sandbox has no Node APIs, file system, network, or timers; scripts reach the outside world only through tools and `models`.
 
 A script may start with an options line. It must be the first line; an options line anywhere else fails the call before the script runs:
 
@@ -234,8 +234,9 @@ for (const block of result.output) {
 
 ## Limits
 
-- A script's VM has 256 MB of memory. Running out throws `InternalError: out of memory`; filter or aggregate large data instead of accumulating it.
-- On Bun, stopping a script or reaching its deadline ends the call promptly, but a built-in that does not poll QuickJS's interrupt handler can keep computing in its worker until it returns.
+- A script's VM has 256 MB of memory. Running out fails the script with `InternalError: out of memory`; filter or aggregate large data instead of accumulating it.
+- Each script runs in a worker thread of its own, so the UI, the deadline, and stopping the script keep working while it computes. Stopping a script or reaching its deadline terminates its worker. On Bun, a single long built-in call (a sort or split of a large value) can keep computing in that worker until it returns; the call still ends promptly.
 - At most two codemode workers may be alive across all sessions in one pi process; `PI_CODEMODE_MAX_WORKERS` changes the limit. A cancelled worker occupies its slot until it exits. At capacity, new scripts wait for a free worker in arrival order. A script that gets no worker within 60 seconds, or before its `timeout_ms`, fails without running.
+- A script has a CPU budget of about a minute of computation; waiting on tools does not count. Past it the script fails with "The script used its CPU budget".
 - A script that waits on a promise that can never settle (no tool call pending) fails immediately, since there are no timers.
 - Scripts cannot start other `codemode` scripts.

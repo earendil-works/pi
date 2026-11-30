@@ -5,6 +5,11 @@
 ### Added
 
 - Added MCP `2026-07-28`, the stateless revision. Pi still starts every connection with `initialize`, so existing servers work as before. Servers that reject `initialize` are spoken to with `2026-07-28`, and their tool list changes are followed with `subscriptions/listen`; a stdio server that exits or refuses `server/discover` after rejecting `initialize` is started once more. `"protocol": "2026-07-28"` in `mcp.json` uses it with servers that speak both revisions. See [Protocol versions](docs/mcp.md#protocol-versions). Based on [#12479](https://github.com/earendil-works/pi/pull/12479) by [@dmmulroy](https://github.com/dmmulroy) ([#10416](https://github.com/earendil-works/pi/issues/10416))
+- Codemode scripts may be TypeScript. See [Codemode](docs/codemode.md)
+
+### Changed
+
+- Codemode runs scripts on djs instead of QuickJS, still in a worker thread per script. A script has a CPU budget of about a minute of computation (waiting on tools does not count), built-ins are frozen, and a misspelled tool name fails with the close matches. See [Codemode](docs/codemode.md#limits)
 
 ### Fixed
 

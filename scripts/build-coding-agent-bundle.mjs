@@ -228,8 +228,15 @@ for (const [outputPath, output] of Object.entries(codemodeWorkerResult.metafile.
 			`Codemode worker must only import Node builtins: ${invalid.map((imported) => imported.path).join(", ")}`,
 		);
 	}
-	if (readFileSync(resolve(repoRoot, outputPath), "utf8").includes("import.meta")) {
-		throw new Error("Codemode worker must not use import.meta");
+	// djs reads import.meta only to find its default wasm file, which the worker never loads: the host passes the
+	// compiled module.
+	const metaUsers = Object.keys(output.inputs).filter(
+		(input) =>
+			!input.includes("node_modules/@earendil-works/djs/") &&
+			readFileSync(resolve(repoRoot, input), "utf8").includes("import.meta"),
+	);
+	if (metaUsers.length > 0) {
+		throw new Error(`Codemode worker must not use import.meta: ${metaUsers.join(", ")}`);
 	}
 }
 

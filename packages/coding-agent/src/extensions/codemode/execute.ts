@@ -20,12 +20,12 @@ import {
 	type CodemodeResult,
 	CodemodeSandbox,
 	type CodemodeTool,
-	loadQuickJSWasm,
+	loadCodemodeWasm,
 	parseCodemodeSource,
 	renderToolSample,
 	toCodemodeIdentifier,
 } from "@earendil-works/pi-codemode";
-import { getCodemodeWorkerSpecifier, getQuickJSWasmPath } from "../../config.ts";
+import { getCodemodeWasmPath, getCodemodeWorkerSpecifier } from "../../config.ts";
 import type { ExtensionToolContext, ToolNamespace } from "../../core/extensions/types.ts";
 import type { SessionEntry } from "../../core/session-manager.ts";
 import { formatSize, sliceHead, sliceTail } from "../../core/tools/truncate.ts";
@@ -50,9 +50,8 @@ const ERROR_PREVIEW_CHARS = 500;
 /** `models.classify()` and `models.generateImages()` calls one script may have in flight; `Promise.all` over many items queues the rest. */
 const MAX_CONCURRENT_MODEL_CALLS = 4;
 /**
- * Heap limit for the QuickJS VM. The worker shares pi's process, so without a limit a runaway
- * script can grow to wasm32's 4 GiB and take the session down. Overruns throw
- * `InternalError: out of memory` inside the script.
+ * Heap limit for the djs VM. The worker shares pi's process, so without a limit a runaway script can grow to
+ * wasm32's 4 GiB and take the session down. Overruns fail the script with `InternalError: out of memory`.
  */
 const CODEMODE_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 // Shared across calls and sessions. Allow one replacement while a cancelled worker is still exiting.
@@ -633,7 +632,10 @@ export async function executeCodemode(
 			],
 			timeoutMs: Math.max(1, Math.round(deadline - waitedMs)),
 			memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES,
-			wasm: loadQuickJSWasm(getQuickJSWasmPath()),
+			// About a minute of computing: a runaway script ends even without a deadline.
+			cpuBudgetMs: 60_000,
+			missingToolHint: "ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
+			wasm: loadCodemodeWasm(getCodemodeWasmPath()),
 			workerUrl: getCodemodeWorkerSpecifier(),
 			acquireWorker: () => {
 				if (!reserved) throw new Error("The script already settled");
