@@ -1,6 +1,6 @@
 // p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
-// what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build on
-// (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
+// what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
+// on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
 // (`thingHarness` and the rest, target-api.md §2) are added here by the items that build them.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";

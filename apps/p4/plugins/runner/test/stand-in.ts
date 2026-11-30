@@ -2,16 +2,16 @@
 // directory and reports its start and every reload there (one JSON line each). It acts when the test writes a word:
 // `locked` (it says it holds the session's lock), `ready` (it says `locked`, then `ready`), `exit` (exits 1), `idle`
 // (says `closed`, exits 0), `orphan` (leaves a process of its own group holding its IPC channel, as a tool's process
-// may, reports that process's pid as `orphan`, then exits as `idle`), `vanish` (the same, then exits 1 unasked), `linger` (says `closed` and stays, deaf to
-// `shutdown`), `stubborn` (deaf to `shutdown` and to the server's disconnect, as a worker whose event loop is stuck),
-// `drop` (closes its IPC channel and lives on, deaf), `mute` (stops answering reloads), `failing` (its next `ready` or
-// reload answer says plugin `q` failed), `throwing` (its next reload applies its first plugin, then answers
-// `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose close failed); `stubborn`, `drop`,
-// `failing` and `throwing` are reported once taken (the word and a reload travel apart). As the real worker, it drops a
-// reload that comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's
-// answer: each plugin at the digest it loaded, a failed one at what it ran before (none when it never loaded). It speaks
-// the control messages through the base's `control.ts`, imported by path: `/v1/server` costs 350 to 500 ms per start,
-// and the suite forks dozens of stand-ins.
+// may, reports that process's pid as `orphan`, then exits as `idle`), `vanish` (the same, then exits 1 unasked),
+// `linger` (says `closed` and stays, deaf to `shutdown`), `stubborn` (deaf to `shutdown` and to the server's
+// disconnect, as a worker whose event loop is stuck), `drop` (closes its IPC channel and lives on, deaf), `mute` (stops
+// answering reloads), `failing` (its next `ready` or reload answer says plugin `q` failed), `throwing` (its next reload
+// applies its first plugin, then answers `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose
+// close failed); `stubborn`, `drop`, `failing` and `throwing` are reported once taken (the word and a reload travel
+// apart). As the real worker, it drops a reload that comes before it is ready (and reports it `dropped`), and says what
+// it runs with `ready` and each reload's answer: each plugin at the digest it loaded, a failed one at what it ran
+// before (none when it never loaded). It speaks the control messages through the base's `control.ts`, imported by path:
+// `/v1/server` costs 350 to 500 ms per start, and the suite forks dozens of stand-ins.
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
