@@ -131,23 +131,25 @@ Five rules come with families:
 - **The server decides what is installed.** A family member is installed when the server's registry has it. Pages and
   workers follow the server. On a duplicate name the first by plugin name wins and the second is reported. Without a
   page part a family member gets a generic look; without a worker part it gives the agent nothing.
-- **A family member is its name, version and declaration.** Two plugins that declare `ssh.host` at version 2 with the
-  same schemas declare one member: either one's code serves its things. With other schemas they are two members, and a
-  thing made under one is unavailable while the other is installed: its config is never handed to code that reads it
-  otherwise.
+- **A family member is its name, version and config schema.** Two plugins that declare `ssh.host` at version 2 with the
+  same config schema declare one member: either one's code serves its things. With other config schemas they are two
+  members, and a thing made under one is unavailable while the other is installed: its config is never handed to code
+  that reads it otherwise. So a member's config schema changes only with its version: changed in place, every
+  existing thing of it turns unavailable, writes included, until code with the old schema is back. Its make input
+  may change in place.
 - **Config belongs to the thing.** Each family member has its own config schema (This device: nothing; an SSH host: its
-  address). The things layer stores a thing's config with it, under its family member's name and the declaration it
-  was written under (version and schemas); a member's make input (an `obj(...)`) brings the first one in its field `config` (else it starts as
-  `{}`), checked against the member's schema before anything is made. The family shows it under its people tick for it
-  (a machine's Edit). When a member's config changes meaning in a later version, the member declares
-  `migrate(old, from)`, and older configs read through it; a config the installed code can't read (written by a newer
-  version, a downgrade, or by another declaration of its version) makes the thing unavailable until code that reads it
-  is back, and is reported. No secret ever goes into config, state
-  or input: SSH keys stay the server's, logins use the vault (p4's sealed store for secrets,
-  [chapter 10](10-logins-and-secrets.md)).
+  address). The things layer stores a thing's config with it, under its family member's name and the declaration it was
+  written under (version and config schema); a member's make input (an `obj(...)`) brings the first one in its field
+  `config` (else it starts as `{}`), checked against the member's schema before anything is made. The family shows it
+  under its people tick for it (a machine's Edit). When a member's config changes meaning in a later version, the member
+  declares `migrate(old, from)`, and older configs read through it; a config the installed code can't read (written by a
+  newer version, a downgrade, or by another declaration of its version) makes the thing unavailable until code that
+  reads it is back, and is reported. No secret ever goes into config, state or input: SSH keys stay the server's, logins
+  use the vault (p4's sealed store for secrets, [chapter 10](10-logins-and-secrets.md)).
 - **A removed family member's things stay,** shown unavailable, with their rows and config. None of its code runs for
   them and no Make offers the family member; a deleted one's cleanup waits for it (for code that reads the thing's
-  config: its declaration, or a newer version). A family's `one` thing waits for its member the same way. Reinstalling the plugin restores them.
+  config: its declaration, or a newer version). A family's `one` thing waits for its member the same way. Reinstalling
+  the plugin restores them.
 - **A family member that needs ticks of its own is its own kind.** Family members differ in code and config, never in
   ticks.
 

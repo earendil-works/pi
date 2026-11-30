@@ -1094,13 +1094,19 @@ problem and recommendation.
        could pass for code that changed while the write queued, and a downgrade's write would overwrite a newer config.
        Rejected: config passed beside the input.
      - **A member's identity is its name, version and declaration:** the declaration's fingerprint (Chord's normal-form
-       hash of its config and input schemas) is recorded with each thing beside its version, as Chord matches a contract
-       by name, version and fingerprint. Two plugins declaring a name at one version with other schemas declare two
+       hash of its config schema) is recorded with each thing beside its version, as Chord matches a contract by name,
+       version and fingerprint. Two plugins declaring a name at one version with other config schemas declare two
        members: a thing written under the losing one's declaration counts as not installed under the winner (as a newer
        version does), its config never handed to code that reads it otherwise; `get(Member)` finds only a member of the
-       token's declaration; an equal declaration from another plugin is the same member. Options were also: recording
-       the declaring plugin with the thing (breaks a plugin renamed or moved with the same code), and requiring every
-       plugin reusing a name to keep one schema and migration contract, unchecked (breaks silently); both rejected.
+       token's declaration; an equal declaration from another plugin is the same member. So a config schema changes
+       only with the member's version: changed in place it fails closed. Options were also: recording the declaring
+       plugin with the thing (breaks a plugin renamed or moved with the same code), and requiring every plugin reusing a
+       name to keep one schema and migration contract, unchecked (breaks silently); both rejected. The fingerprint
+       covers the config schema alone, not the make input: with the input, an optional make field added at the same
+       version made every existing thing unavailable, and members without a config (workspace members) were checked
+       for nothing; they and `defineThing` kinds record none. A stale make input is refused by the server's own check
+       of it. Workers and pages match it too: a host uses a member's part only of the server's declaration (the same
+       version and fingerprint), so in a rollout across hosts the code before gives no part, not a stale one.
      - **A config across versions:** a member declares `migrate(old, from)` with its config's first change of meaning
        (as a preference does); an older config reads through it, a newer one (a downgrade), or one of its version under
        another declaration, fails closed: the thing counts as not installed, reported where a holder's admission finds

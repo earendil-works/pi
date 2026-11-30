@@ -146,6 +146,8 @@ function drive(): void {
 	console.log(
 		`${"perHold over Chord's own (p4 - baseline)".padEnd(44)}${show(of("p4", "perHoldKiB")! - of("p4-baseline", "perHoldKiB")!).padStart(12)}`,
 	);
+	// Each run's numbers too: a median of three hides which runs made it.
+	for (const side of SIDES) console.log(`runs ${side}: ${JSON.stringify(runs.get(side))}`);
 	console.log("counted (recorded run):");
 	for (const key of new Set([...Object.keys(counted.p4), ...Object.keys(counted.p3)])) {
 		if (!/Reads|Rows|Wait|Commit|Adopt|Asked/.test(key)) continue;
