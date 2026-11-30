@@ -7,8 +7,10 @@
 // the window, one from a control does not (the control got the press). The values and the caption follow a resize (also
 // of the height alone), maximized and back, minimized and back, and full screen (F11, also with the page focused): the
 // whole top edge the page's, no caption buttons, no caption; F11 again, windowed as before. A frame inside the page
-// gets no `window.piHost`, and what it posts changes nothing. After the page's process ended the window signs in again
-// and shows a new document; after WebView2's browser process ended it makes a new web view and shows a new document.
+// gets no `window.piHost`, and what it posts changes nothing. A reloaded document is shown again, with values numbered
+// higher than the document before's. After the page's process ended the window signs in again and shows a new
+// document, its values numbered on (the web view stays); after WebView2's browser process ended it makes a new web view
+// and shows a new document.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
@@ -162,10 +164,26 @@ public sealed class WindowTests
 	public void AFrameInsideThePageGetsNoPiHostAndWhatItPostsChangesNothing()
 	{
 		Assert.AreEqual("none", app.Value("frame-pihost"));
-		// The frame posts hello, no controls and ready eight times (if WebView2 gives it a channel); were they taken,
-		// the page's controls would be caption.
+		// The frame posts hello in another version, no controls and ready with the highest number eight times (if
+		// WebView2 gives it a channel); were they taken, the page's controls would be caption.
 		var posts = app.ValueUntil("frame-posts", value => value is "8" or "nothing: no channel here");
 		Console.WriteLine($"the frame posted: {posts}");
+		AssertControlsAreClient();
+	}
+
+	[TestMethod]
+	public void AReloadedDocumentIsShownAgainWithValuesNumberedHigher()
+	{
+		// The click gives the page the keyboard, where F5 reloads (WebView2's browser keys).
+		app.Click(app.Element("tab-one"));
+		app.ValueUntil("clicks", value => value == "1, last tab-one");
+		long before = long.Parse(app.Value("sequence"), CultureInfo.InvariantCulture);
+		app.Press(VirtualKeyShort.F5);
+		app.ValueUntil("clicks", value => value == "none");
+		// Waited for: the new document may show its first values, numbered 0, before the app took its commit (Opus,
+		// Fable, review of the numbers).
+		app.ValueUntil("sequence", value => long.Parse(value, CultureInfo.InvariantCulture) > before);
+		app.WaitForPage();
 		AssertControlsAreClient();
 	}
 
@@ -174,8 +192,11 @@ public sealed class WindowTests
 	{
 		app.Click(app.Element("tab-one"));
 		app.ValueUntil("clicks", value => value == "1, last tab-one");
+		long before = long.Parse(app.Value("sequence"), CultureInfo.InvariantCulture);
 		Kill("renderer");
 		app.ValueUntil("clicks", value => value == "none");
+		// The web view stays: its numbers go on, also across the sign-in.
+		app.ValueUntil("sequence", value => long.Parse(value, CultureInfo.InvariantCulture) > before);
 		app.WaitForPage();
 		AssertControlsAreClient();
 	}

@@ -56,8 +56,9 @@ by hand (older files still have lines over it). The root `npm run check` does no
 
 ## Tests
 
-- **`Pi.Core.Tests`** (MSTest): the safe areas and their JSON, the host bridge's messages and scripts, the Pi's origin,
-  the window's caption, when the page is shown (the cover), where a link goes.
+- **`Pi.Core.Tests`** (MSTest): the safe areas and their JSON, the host bridge's messages and scripts (the values'
+  numbers included), the Pi's origin, the window's caption, when the page is shown (the cover: by the number of the
+  values its `ready` and controls say), where a link goes.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
   - the page loads and shows the values the app measured; its top bar controls stay clear of the caption buttons;
   - Windows answers caption on the empty bar, client on the page's controls, minimize, maximize (Snap Layouts) and close
@@ -66,7 +67,8 @@ by hand (older files still have lines over it). The root `npm run check` does no
   - the values and the caption follow a resize (also of the height alone), a maximize, a minimize and full screen (F11,
     also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs);
   - a frame inside the page gets no `window.piHost` and what it posts changes nothing;
-  - after the page's or WebView2's browser process ended, the window shows a new document;
+  - a reloaded document is shown again, with values numbered higher; after the page's or WebView2's browser process
+    ended, the window shows a new document (after the page's, its values numbered on);
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
@@ -83,8 +85,9 @@ by hand (older files still have lines over it). The root `npm run check` does no
 
 ## Known limits
 
-- The cover stays until the page says it is ready, so the window shows no page when that never comes (a page without the
-  host bridge, an error page). The fallback screen is ERNDL-1185.
+- The cover stays until the page says `ready` in the app's version with the number of the values the app sent it after
+  its commit (or a later one), so the window shows no page when that never comes (a page without the host bridge or
+  with one of another version, an error page). The fallback screen is ERNDL-1185.
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20

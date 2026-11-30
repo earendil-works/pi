@@ -7,10 +7,11 @@
 // It signs in: it asks the channel for the Pi's address and an owner link (again every second while no Pi answers: the
 // app never starts one) and loads the link once the window's safe areas are in place for the first document, so the
 // page's first layout has them. Every event goes through the window's state machine, which says what the window shows
-// and what to do next (load the owner link, forget the page's controls): it shows a document once its bridge said
-// `hello` in the app's version and that it is `ready` (a frame of it is on screen), and takes its controls only after
-// that hello. When the page's process ends or the Pi goes away it signs in again with a fresh owner link (the one
-// before is used up). One sign-in at a time.
+// and what to do next (load the owner link, forget the page's controls). After a document committed, the host sends it
+// the values again with a new number; the window shows the document once it said `ready` in the app's version with that
+// number or a later one (the values with it are on screen), and takes its controls only with such a number. When the
+// page's process ends or the Pi goes away it signs in again with a fresh owner link (the one before is used up). One
+// sign-in at a time.
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
@@ -23,7 +24,7 @@ namespace Pi;
 /// <summary>What the window hears from its page: what it shows, the page's controls, the web view gone.</summary>
 /// <param name="State">What the window shows now (the cover in every state but shown).</param>
 /// <param name="Controls">
-/// The page's controls in the titlebar area (none while no greeted document reported any).
+/// The page's controls in the titlebar area (none while the current document reported none).
 /// </param>
 /// <param name="Gone">WebView2's browser process ended: this web view is closed and shows nothing more.</param>
 sealed record PageEvents(Action<WindowState> State, Action<IReadOnlyList<Rect>> Controls, Action<PageHost> Gone);
@@ -114,6 +115,7 @@ sealed class PageHost
 	{
 		var (next, effects) = WindowStates.Next(state, @event);
 		state = next;
+		if (state is WindowState.Shown) navigations.DocumentShown();
 		events.State(state);
 		foreach (var effect in effects)
 		{
@@ -239,24 +241,33 @@ sealed class PageHost
 	/// </summary>
 	static void OpenOutside(string uri) => _ = Launcher.LaunchUriAsync(new Uri(uri));
 
-	/// <summary>A new document committed: cover it until it is ready, and give it the current values again.</summary>
+	/// <summary>
+	/// A new document committed: give it the current values again with a new number, and cover it until it said ready
+	/// with that number or a later one.
+	/// </summary>
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
-		Handle(new WindowEvent.Committed(navigations.IsLatest(args.NavigationId)));
-		bridge!.Resend();
+		navigations.Committed(args.NavigationId);
+		// The number is the send's, sent on every commit. The window takes it as the number the document's messages must
+		// reach only for a document of the latest navigation that is no error page (WebView2's never says ready).
+		var document = bridge!.Send();
+		bool counts = navigations.IsLatest(args.NavigationId) && !args.IsErrorPage;
+		Handle(new WindowEvent.Committed(counts ? document : null));
 	}
 
 	void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
 		bool latest = navigations.IsLatest(args.NavigationId);
-		// Also after a commit, which already ended the wait (then nothing changes), and for a navigation within the
-		// document, which commits nothing.
+		bool unreachable = !args.IsSuccess && Unreachable(args.WebErrorStatus);
+		// Also for a replaced navigation: it may be the one that committed the document there.
+		if (unreachable) navigations.Failed(args.NavigationId);
+		// Also after a commit of the latest navigation, which already ended the wait (then nothing changes); after an
+		// error page's or a replaced navigation's commit, which left the navigation under way, the latest navigation's
+		// end ends it; and for a navigation within the document, which commits nothing.
 		Handle(new WindowEvent.NavigationEnded(!latest));
-		// Only when no greeted document stayed: a navigation that ends in a download leaves the page there, while a Pi
-		// that went away left WebView2's error page, whose commit forgot the hello.
-		if (latest && !args.IsSuccess && Unreachable(args.WebErrorStatus) && !state.TakesControls) SignIn();
+		if (WindowStates.LostThePi(state, latest && unreachable, navigations.DocumentCutOff)) SignIn();
 	}
 
 	/// <summary>
@@ -269,7 +280,7 @@ sealed class PageHost
 
 	/// <summary>
 	/// A message of the top-level document (WebView2 delivers no frame's here), taken from the Pi's origin only; its
-	/// controls only after its hello in the app's version.
+	/// controls only with the current document's number or a later one.
 	/// </summary>
 	void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
 	{
@@ -279,10 +290,10 @@ sealed class PageHost
 			case PageMessage.Hello hello:
 				Handle(new WindowEvent.Hello(hello.Version));
 				break;
-			case PageMessage.Ready:
-				Handle(new WindowEvent.Ready());
+			case PageMessage.Ready ready:
+				Handle(new WindowEvent.Ready(ready.Version, ready.Sequence));
 				break;
-			case PageMessage.Controls reported when state.TakesControls:
+			case PageMessage.Controls reported when state.TakesControls(reported.Sequence):
 				events.Controls(reported.Rects);
 				break;
 		}

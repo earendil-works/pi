@@ -1,22 +1,28 @@
 // The app's side of the host bridge, as far as the skeleton needs it (ERNDL-1085; the page's side and the wire format:
 // `apps/p3/plugins/host-bridge/bridge.ts`; the whole bridge: ERNDL-1106). What WebView2 runs and receives, without
-// WebView2 (`Pi/WebViewBridge.cs` does the calls):
+// WebView2 (`Pi/WebViewBridge.cs` does the calls and numbers the values):
 //
+// - The app numbers the values it sends (`sequence`): it grows with each, and never starts again for one web view, also
+//   not at a sign-in, so a number of the document before never counts for the next.
 // - The first safe areas go in as one line of data that runs at the start of every document (WebView2's
-//   document-created script, `FirstValues`). WebView2 runs it in every frame, so it sets `window.piHost` only in the
-//   top-level document on the Pi's origin. It is replaced with every change, so a page loaded or reloaded later starts
-//   with the current values.
-// - A change (`Change`) sets `window.piHost.safeAreas` in the page and dispatches `pi-host` with the message, so page
-//   code that starts later (after an apply of the bridge plugin) reads the current values. It is sent again to each new
-//   document when it commits, as the bridge asks (for a page restored from the back-forward cache, which kept the
-//   values it had when it was left; WebView2 restored none in a check, but the page's side counts on it).
-// - Each side says the bridge's version it speaks (`Version`): the app in the safe areas, the page in `hello`, first in
-//   each document. The app shows no page whose `hello` says another version, and takes its controls only after a
-//   `hello` in its own.
+//   document-created script, `FirstValues`), numbered 0: the next document gets it too, maybe before the app took its
+//   commit, so its number must not count for the document before. WebView2 runs it in every frame, so it sets
+//   `window.piHost` only in the top-level document on the Pi's origin, and only where no change set it already:
+//   WebView2 promises no order between it and the change sent at the commit (its documentation says each runs around
+//   the time of `ContentLoading`), and values numbered 0 over the commit's would leave the page's `ready` at 0, which
+//   never counts. It is replaced with every change, so a page loaded or reloaded later starts with the current values.
+// - A change (`Change`) sets `window.piHost` in the page to the values and their number and dispatches `pi-host` with
+//   the message, so page code that starts later (after an apply of the bridge plugin) reads the current values; values
+//   not newer than those the page has change nothing (WebView2 promises no order between the scripts it runs in a
+//   document starting). It is sent again to each new document when it commits, with a new number: only that document
+//   can answer `ready` with it.
+// - Each side says the bridge's version it speaks (`Version`): the app in the safe areas, the page in `hello` (once, as
+//   its bridge starts) and in `ready`. The app shows no page whose `ready` says another version, and covers one whose
+//   `hello` does.
 // - The page's messages come through `window.chrome.webview.postMessage`, which WebView2 delivers to the app from the
 //   top-level document only (a frame's would need the app to listen to that frame: it does not); the app takes them
 //   only from the Pi's origin (`PiOrigin.Contains`) and only as the bridge has them (`PageMessage.Parse`): objects are
-//   closed, lengths bounded.
+//   closed, numbers and lengths bounded.
 using System.Text.Json;
 
 namespace Pi.Core;
@@ -25,15 +31,24 @@ namespace Pi.Core;
 public abstract record PageMessage
 {
 	/// <summary>
-	/// The bridge started in this document, in <paramref name="Version"/>: first, before anything else.
+	/// The bridge started in this document, in <paramref name="Version"/>: once, before anything else.
 	/// </summary>
-	public sealed record Hello(int Version) : PageMessage;
+	public sealed record Hello(long Version) : PageMessage;
 
-	/// <summary>A frame of the page is on screen: the app may uncover it from now on.</summary>
-	public sealed record Ready : PageMessage;
+	/// <summary>
+	/// The values numbered <paramref name="Sequence"/> are applied and a frame with them is on screen; the page speaks
+	/// <paramref name="Version"/>.
+	/// </summary>
+	public sealed record Ready(long Version, long Sequence) : PageMessage;
 
-	/// <summary>Its controls in the titlebar area: the app drags the window from the rest of it.</summary>
-	public sealed record Controls(IReadOnlyList<Rect> Rects) : PageMessage;
+	/// <summary>
+	/// Its controls in the titlebar area, sampled with the values numbered <paramref name="Sequence"/>: the app drags
+	/// the window from the rest of it.
+	/// </summary>
+	public sealed record Controls(long Sequence, IReadOnlyList<Rect> Rects) : PageMessage;
+
+	/// <summary>The highest number of values the bridge has: JavaScript's <c>Number.MAX_SAFE_INTEGER</c>.</summary>
+	public const long MaxSequence = (1L << 53) - 1;
 
 	/// <summary>
 	/// Most controls a message may name: the bridge's <c>MAX_CONTROLS</c> (a page with more sends its whole area).
@@ -64,13 +79,13 @@ public abstract record PageMessage
 		switch (kind.ValueKind == JsonValueKind.String ? kind.GetString() : null)
 		{
 			case "hello" when fields == 2:
-				return message.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number &&
-					version.TryGetInt32(out int number)
-					? new Hello(number)
+				return ReadVersion(message) is { } version ? new Hello(version) : null;
+			case "ready" when fields == 3:
+				return ReadVersion(message) is { } readyVersion && ReadSequence(message) is { } readySequence
+					? new Ready(readyVersion, readySequence)
 					: null;
-			case "ready" when fields == 1:
-				return new Ready();
-			case "controls" when fields == 2:
+			case "controls" when fields == 3:
+				if (ReadSequence(message) is not { } sequence) return null;
 				if (!message.TryGetProperty("controls", out var list) || list.ValueKind != JsonValueKind.Array) return null;
 				if (list.GetArrayLength() > MaxControls) return null;
 				var rects = new List<Rect>();
@@ -79,11 +94,28 @@ public abstract record PageMessage
 					if (ReadRect(item) is not { } rect) return null;
 					rects.Add(rect);
 				}
-				return new Controls(rects);
+				return new Controls(sequence, rects);
 			default:
 				return null;
 		}
 	}
+
+	/// <summary>
+	/// The version a message says: any 64-bit integer, as the macOS app takes it (what another version means is the
+	/// window's to decide).
+	/// </summary>
+	static long? ReadVersion(JsonElement message) =>
+		message.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number &&
+		version.TryGetInt64(out long number)
+			? number
+			: null;
+
+	/// <summary>A number of values as the bridge has it: an integer from 0 to <see cref="MaxSequence"/>.</summary>
+	static long? ReadSequence(JsonElement message) =>
+		message.TryGetProperty("sequence", out var sequence) && sequence.ValueKind == JsonValueKind.Number &&
+		sequence.TryGetInt64(out long number) && number is >= 0 and <= MaxSequence
+			? number
+			: null;
 
 	static Rect? ReadRect(JsonElement rect)
 	{
@@ -107,8 +139,8 @@ public abstract record PageMessage
 public static class HostBridge
 {
 	/// <summary>
-	/// The bridge's version the app speaks: in its safe areas, and the one a page's <c>hello</c> must say (the bridge's
-	/// <c>VERSION</c>).
+	/// The bridge's version the app speaks: in its safe areas, and the one a page's <c>hello</c> and <c>ready</c> must
+	/// say (the bridge's <c>VERSION</c>).
 	/// </summary>
 	public const int Version = 1;
 
@@ -116,24 +148,28 @@ public static class HostBridge
 	public const string Event = "pi-host";
 
 	/// <summary>
-	/// The script that runs at the start of every document: <c>window.piHost</c> with <paramref name="areas"/>, in the
-	/// top-level document on <paramref name="origin"/> only.
+	/// The script that runs at the start of every document: <c>window.piHost</c> with <paramref name="areas"/>,
+	/// numbered 0 (a number that never counts), in the top-level document on <paramref name="origin"/> only, unless a
+	/// change set it already.
 	/// </summary>
 	public static string FirstValues(SafeAreas areas, Uri origin) =>
-		$"if (window === window.top && location.origin === {Quoted(PiOrigin.Text(origin))}) " +
-			$"window.piHost = {{ safeAreas: {areas.ToJson()} }};";
+		$"if (window === window.top && location.origin === {Quoted(PiOrigin.Text(origin))} && " +
+			"window.piHost === undefined) " +
+			$"window.piHost = {{ safeAreas: {areas.ToJson()}, sequence: 0 }};";
 
 	/// <summary>
-	/// The script that gives the top-level document on <paramref name="origin"/> a change: <c>window.piHost</c> kept
-	/// current, then the message.
+	/// The script that gives the top-level document on <paramref name="origin"/> a change numbered
+	/// <paramref name="sequence"/> (from 1): <c>window.piHost</c> set to it, then the message; nothing when the
+	/// document has these values or newer ones.
 	/// </summary>
-	public static string Change(SafeAreas areas, Uri origin) => $$"""
+	public static string Change(SafeAreas areas, long sequence, Uri origin) => $$"""
 		(() => {
 			if (location.origin !== {{Quoted(PiOrigin.Text(origin))}}) return;
+			const sequence = {{sequence}};
+			if (window.piHost && window.piHost.sequence >= sequence) return;
 			const safeAreas = {{areas.ToJson()}};
-			if (typeof window.piHost !== "object" || window.piHost === null) window.piHost = {};
-			window.piHost.safeAreas = safeAreas;
-			dispatchEvent(new CustomEvent("{{Event}}", { detail: { kind: "safe-areas", safeAreas } }));
+			window.piHost = { safeAreas, sequence };
+			dispatchEvent(new CustomEvent("{{Event}}", { detail: { kind: "safe-areas", sequence, safeAreas } }));
 		})();
 		""";
 

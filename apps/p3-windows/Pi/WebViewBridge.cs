@@ -1,11 +1,13 @@
-// The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core). The first
-// values are the document-created script, replaced with every change so a document that loads later starts with the
-// current values. WebView2 adds a script asynchronously, so replacements run one after another, each putting in place
-// the values current when it runs; the owner link is loaded only once no replacement is under way and the script in
-// place has the current values (`InstalledAsync`). A replacement that failed is reported to whoever awaits it (the
-// sign-in) and does not stop the next. A change goes to the document there now, and again to each new document when it
-// commits. A document a page reloads itself starts with whatever script is in place then; the change at its commit
-// corrects it.
+// The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core). It numbers the
+// values it sends: the number grows with each send and never starts again for this web view, also not at a sign-in,
+// so a number of the document before never counts for the next. The first values are the document-created script,
+// numbered 0, replaced with every change so a document that loads later starts with the current values. WebView2 adds a
+// script asynchronously, so replacements run one after another, each putting in place the values current when it runs;
+// the owner link is loaded only once no replacement is under way and the script in place has the current values
+// (`InstalledAsync`). A replacement that failed is reported to whoever awaits it (the sign-in) and does not stop the
+// next. A change goes to the document there now, and again to each new document when it commits, with a new number
+// (`Send`), which the window waits for. A document a page reloads itself starts with whatever script is in place
+// then; the change at its commit corrects it.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
@@ -15,6 +17,8 @@ namespace Pi;
 sealed class WebViewBridge(CoreWebView2 core)
 {
 	SafeAreas? areas;
+	/// <summary>The number of the values sent last: it grows with each, never starting again.</summary>
+	long sequence;
 	/// <summary>The document-created script in place: the values it gives, and its id.</summary>
 	(SafeAreas Areas, Uri Origin, string Id)? installed;
 	/// <summary>The replacement under way, or the last one: the next waits for it.</summary>
@@ -32,16 +36,21 @@ sealed class WebViewBridge(CoreWebView2 core)
 		// Not awaited here: the sign-in awaits the installs before it loads the owner link; a failed one is tried again
 		// by the next (WebView2 fails one only when its browser process ended, and then this web view is replaced).
 		_ = Install();
-		Resend();
+		_ = Send();
 	}
 
 	/// <summary>
-	/// Gives the current values to the document there as a change: a new document, or one that changed.
+	/// Numbers the current values anew and sends them to the document there as a change (a new document, or one whose
+	/// values changed); the number, none before any values or while signed out. A new document's ready with that number
+	/// or a later one is the first that can count for it.
 	/// </summary>
-	public void Resend()
+	public long? Send()
 	{
+		if (areas is null || Origin is null) return null;
+		sequence++;
 		// Fire and forget: a document that went away meanwhile gets the next document's values from the script instead.
-		if (areas is not null && Origin is not null) _ = core.ExecuteScriptAsync(HostBridge.Change(areas, Origin));
+		_ = core.ExecuteScriptAsync(HostBridge.Change(areas, sequence, Origin));
+		return sequence;
 	}
 
 	/// <summary>
