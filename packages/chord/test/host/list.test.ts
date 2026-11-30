@@ -722,7 +722,7 @@ describe("declaration and memory", () => {
 		expect(thrown).toEqual([
 			"app.bad: self.list: a list has a name",
 			"app.bad: self.list: { first: n } is required, a positive integer",
-			"app.bad: self.list: one source, [[namedQuery, args]]",
+			"app.bad: self.list: a reference's ordered member, or one source, [[namedQuery, args]]",
 			'app.bad: list "a" is declared twice',
 		]);
 		await host.close(context);

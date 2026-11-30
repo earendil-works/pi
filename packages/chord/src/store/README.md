@@ -39,9 +39,10 @@ const copy = await importStore(sqliteBackend(db), decodeJsonl(bytes), ctx);
   closes the backend. `store.lastSeq`, `store.outbox` (`read(afterSeq, limit, ctx)` from its floor, `trim(throughSeq, ctx)`),
   `store.close(ctx)` (idempotent; waits for a running step; `ctx` ends only the caller's wait).
 - `defineTable(name, { version, columns, key, indexes? })`: flat columns of `str int num bool`, `opt(...)` of them,
-  `json(schema, { version, migrate? })` (one JSON cell, migrated on access); defaults; a key and index columns of
-  non-`opt` `str`/`int`. `evolveTable(prev, (t) => t…)` appends the next version: `rename`, `add`, `json` before an
-  optional data step (`rows(fn)` or `update({ where?, set })`), `drop`, `index`, `dropIndex` after it.
+  `json(schema, { version, migrate? })` (one JSON cell, migrated on access); defaults; key columns of non-`opt`
+  `str`/`int`, index columns of non-`opt` `str`/`int`/`bool` (`bool` since ERNDL-1317). `evolveTable(prev, (t) => t…)`
+  appends the next version: `rename`, `add`, `json` before an optional data step (`rows(fn)` or `update({ where?, set
+  })`), `drop`, `index`, `dropIndex` after it.
 - Queries: `query(Table).where((t) => cond).orderBy((t) => col, dir)` with `eq ne lt lte gt gte inArray isNull prefix
   and or not` (SQL's `NULL` rules); pages `{ items, next? }` with opaque cursors, `rows()` paging by 100, `count`.
 - Live queries: `self.query(table, q, limit)` in the owning object's factory, a watchable of up to `limit` rows, run

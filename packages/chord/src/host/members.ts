@@ -35,6 +35,8 @@ import {
 import { type Derive, type DeriveInput, type DeriveSource, NativeSource } from "../state/internal.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
 import { type OwnQuery, type QueriesImplementation, resolveQueries } from "./named-query.ts";
+import { ReferenceOrdered } from "./ordered-member.ts";
+import { OrderedSource } from "./ordered-source.ts";
 import { type Binding, resolveKeyed, resolveWatchable } from "./reference.ts";
 import { ReexposedEvents, ReferenceEvents } from "./reference-events.ts";
 
@@ -53,6 +55,8 @@ export type Members = {
 	 * its readers ask only for the names its contract lists, a reference's member having a getter for each of those).
 	 */
 	readonly queries: ReadonlyMap<string, QueriesImplementation>;
+	/** The ordered members (ERNDL-1317): the attempt's own sources (`self.ordered`). */
+	readonly ordered: ReadonlyMap<string, OrderedSource>;
 };
 
 /**
@@ -107,16 +111,19 @@ export function grantedImplementation(
 /**
  * Checks what a factory returned (plugin code; a remote one's as `grantedImplementation` exposed it): exactly the
  * contract's members, a remote one's plain members and the granted ones. `sources` owns the attempt's own event
- * sources (none declared: `undefined`). Errors name the member (the failure cause adds the object).
+ * sources (none declared: `undefined`), `ordered` lists its own ordered sources. Errors name the member (the failure
+ * cause adds the object).
  */
 export function checkImplementation(
 	contract: Contract,
 	implementation: unknown,
 	sources: SourceOwner | undefined,
+	ordered: readonly OrderedSource[],
 	granted: ReadonlySet<string>,
 ): Members {
 	// The member check establishes the shape.
-	return checkMembers(grantedMembers(currentVersion(contract), granted), implementation as Implementation, sources);
+	const members = grantedMembers(currentVersion(contract), granted);
+	return checkMembers(members, implementation as Implementation, sources, ordered);
 }
 
 type Implementation = { readonly [member: string]: unknown };
@@ -139,6 +146,38 @@ export function lacking(
 
 /** No `queries` members: shared, never written. */
 const NO_QUERIES: ReadonlyMap<string, QueriesImplementation> = new Map();
+
+/** No ordered members: shared, never written. */
+const NO_ORDERED: ReadonlyMap<string, OrderedSource> = new Map();
+
+/** The refusal of an ordered member implemented by a reference's ordered member (a facade, D232 6a). */
+export function reexposedOrdered(member: string): Error {
+	return new Error(`${member}: an ordered member is what self.ordered returned, not a reference's ordered member`);
+}
+
+/** The refusal of an ordered member implemented by anything but this factory's own `self.ordered` source. */
+export function notOwnOrdered(member: string): Error {
+	return new Error(`${member}: an ordered member is what this factory's self.ordered returned`);
+}
+
+/**
+ * Checks the ordered members (ERNDL-1317; declaration policy, D232 6a): each is what this attempt's `self.ordered`
+ * returned; a reference's ordered member re-exposed (a facade) is refused, as anything else.
+ */
+function checkOrdered(
+	ordered: MembersData["ordered"],
+	own: (member: string) => unknown,
+	sources: readonly OrderedSource[],
+): ReadonlyMap<string, OrderedSource> {
+	const checked = new Map<string, OrderedSource>();
+	for (const member of ordered.keys()) {
+		const value = own(member);
+		if (value instanceof ReferenceOrdered) throw reexposedOrdered(member);
+		if (!(value instanceof OrderedSource) || !sources.includes(value)) throw notOwnOrdered(member);
+		checked.set(member, value);
+	}
+	return checked;
+}
 
 /**
  * Checks the `queries` members: each is what `self.queries` returned, with a builder for every query the contract
@@ -213,9 +252,10 @@ const NO_KEYED = new Map<string, KeyedBinding>();
  * method without arguments is called with the context alone.
  */
 function checkMembers(
-	{ state, methods, keyed, events, queries }: MembersData,
+	{ state, methods, keyed, events, queries, ordered }: MembersData,
 	implementation: Implementation,
 	sources: SourceOwner | undefined,
+	orderedSources: readonly OrderedSource[],
 ): Members {
 	// for-in over its own keys: `Object.keys` made a list per attempt.
 	for (const member in implementation) {
@@ -225,7 +265,8 @@ function checkMembers(
 			!methods.has(member) &&
 			!keyed.has(member) &&
 			!events.has(member) &&
-			!queries.has(member)
+			!queries.has(member) &&
+			!ordered.has(member)
 		) {
 			throw new Error(`${member}: not a member`);
 		}
@@ -259,6 +300,7 @@ function checkMembers(
 		keyed: keyed.size === 0 ? NO_KEYED : new Map<string, KeyedBinding>(),
 		events: NO_EVENTS,
 		queries: NO_QUERIES,
+		ordered: NO_ORDERED,
 	};
 	for (const [member, { key }] of keyed) {
 		const resolved = resolveKeyed(own(member));
@@ -273,6 +315,7 @@ function checkMembers(
 	}
 	if (events.size > 0) checked.events = checkEvents(events, own, sources);
 	if (queries.size > 0) checked.queries = checkQueries(queries, own);
+	if (ordered.size > 0) checked.ordered = checkOrdered(ordered, own, orderedSources);
 	return checked;
 }
 

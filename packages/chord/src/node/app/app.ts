@@ -5,8 +5,8 @@
 // and gives the app the controls it needs: the owner link, `applyChanges`, installs, export, import and delete per
 // address (the worker's data and the server's records and rows belonging to the address).
 // After the listen, off the start's path, it builds the bases (the surfaces' base bundles, each worker kind's worker
-// base) and records the base code the `base` mark compares: a change of any of it asks for a restart, and
-// `applyChanges` names the files (decision "A base change answers restart needed").
+// base) and records the base code the `base` mark compares: a change of any of it asks for a restart, the marks'
+// `base` and `applyChanges` name the files (decision "A base change answers restart needed").
 
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -188,8 +188,8 @@ export type AppOptions<P extends Principal> = {
 	readonly principalAttributes?: PrincipalAttributes<P>;
 	/**
 	 * The app's base code beside what the kit knows (files or directories: its API modules, its start script), hashed at
-	 * start: `plugins.state.base` (restart needed) is true while a file differs from what the server or a base bundle
-	 * read (or a source file is new in one of the directories). The kit adds every file its base bundles were built from,
+	 * start: `plugins.state.base` (restart needed) names each file that differs from what the server or a base bundle
+	 * read (and each source file new in one of the directories). The kit adds every file its base bundles were built from,
 	 * with the bytes they read: the web's, the terminal's and each worker kind's; a base that did not build counts as
 	 * changed until a restart. `applyChanges` names the files.
 	 */
@@ -232,7 +232,7 @@ export type AppWeb = Pick<WebSurfaceOptions, "entry" | "conditions"> & Omit<WebR
 
 /** The plugins of a running app, for its "apply changes" control and its installs. */
 export type AppPlugins = {
-	/** The marks (`dirty`, `install`, `set`, `base`): what the app's button shows. */
+	/** The marks (`dirty`, `install`, `set`, `base`: the changed base files): what the app's button shows. */
 	readonly state: Watchable<PluginsState>;
 	/** Installs plugins from git or npm into the user's root (slice 12's `installPlugin`); their names. */
 	install(source: PluginSource, context: Context): Promise<readonly string[]>;
@@ -267,9 +267,9 @@ export interface App<P extends Principal> {
 	readonly basesBuilt: Promise<void>;
 	/**
 	 * Settles once the base code is recorded, watched and compared once, after the start: the bases' records (after
-	 * `basesBuilt`) and the scan of the server's own code. Until then `plugins.state.base` is not known (`false` may
-	 * mean "not compared yet"); a file of the server's own code changed since the process started marks it until a
-	 * restart (Node may have loaded other bytes than the scan read).
+	 * `basesBuilt`) and the scan of the server's own code. Until then `plugins.state.base` is not known (empty may
+	 * mean "not compared yet"); a file of the server's own code changed since the process started stays named there until
+	 * a restart (Node may have loaded other bytes than the scan read).
 	 */
 	readonly baseWatched: Promise<void>;
 	/**
@@ -478,7 +478,8 @@ const NOT_BUILT = "not built at the start";
  * Builds every base right after the listen, at once, from the files as they are now (owner decision "A": nothing is
  * kept between starts; the server answers meanwhile, each request needing a base waits for it). A built base's record
  * is added to what `plugins` compares (its first comparisons pushed to `compared`); a failed one is reported
- * (`base_build`) and the server runs on, its entry recorded as not built (`base` stays set: fixing it takes a restart).
+ * (`base_build`) and the server runs on, its entry recorded as not built (`base` names it until a restart: fixing it
+ * takes one).
  * Settles once every build ended; what ends after the close is dropped.
  */
 async function buildBases(

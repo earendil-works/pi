@@ -14,22 +14,22 @@ import {
 	checkColumnName,
 	columnRecord,
 	describeColumns,
-	type OrderColumn,
+	type IndexColumn,
 	type RowOf,
 	type ValueOf,
 } from "./columns.ts";
 import { type Condition, compileSet, compileWhere, type SetOf } from "./expression.ts";
 import type { HostColumnSchema } from "./host-column.ts";
 import type { ColumnRefs } from "./query.ts";
-import { INDEX_NAME, orderColumns, TableDefinition, type TableOptions } from "./table.ts";
+import { INDEX_NAME, indexColumns, TableDefinition, type TableOptions } from "./table.ts";
 import type { DataStep, TableEdit } from "./table-history.ts";
 
 /** The edits after the data step: `drop`, `index` and `dropIndex`; `C` and `K` are the columns and key so far. */
 export interface TableTailEditor<C extends Columns, K extends readonly string[]> {
 	/** Drops a non-key column; its indexes are dropped first, in the same commit. */
 	drop<N extends Exclude<keyof C & string, K[number]>>(name: N): TableTailEditor<Without<C, N>, K>;
-	/** Adds an index (`[a-z0-9_]+`) over non-`opt` `str` or `int` columns; it ends with the key. */
-	index(name: string, columns: readonly OrderColumn<C>[]): TableTailEditor<C, K>;
+	/** Adds an index (`[a-z0-9_]+`) over non-`opt` `str`, `int` or `bool` columns; it ends with the key. */
+	index(name: string, columns: readonly IndexColumn<C>[]): TableTailEditor<C, K>;
 	/** Drops an index. */
 	dropIndex(name: string): TableTailEditor<C, K>;
 	/** Type only: the columns and key so far. */
@@ -252,7 +252,7 @@ class Editor {
 		if (this.#indexes.has(name)) throw new Error(`${what} exists`);
 		// Checked against the columns at this edit: the migration creates the index here, whatever later edits do.
 		const byName = new Map(describeColumns(this.#schemas, this.#what).map((column) => [column.name, column]));
-		const checked = orderColumns(byName, columns, what);
+		const checked = indexColumns(byName, columns, what);
 		this.#indexes.set(name, checked);
 		this.#after.push({ kind: "index", name, columns: checked });
 		return this;

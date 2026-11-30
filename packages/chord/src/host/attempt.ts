@@ -15,6 +15,7 @@ import type {
 	EventSource,
 	Implementation,
 	NamedQuery,
+	OrderedRows,
 	ParamsOf,
 	Schema,
 } from "../contracts/index.ts";
@@ -59,7 +60,7 @@ import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
 import { type FollowAttach, FollowSource } from "./follow.ts";
 import { type FollowOverAttach, followedOver, followOver } from "./follow-over.ts";
 import type { HostError } from "./host.ts";
-import type { ListOptions } from "./list.ts";
+import type { ListOptions } from "./list-lifecycle.ts";
 import { attemptNodes, checkListRule, followedReads, getsFollowed } from "./member-reads.ts";
 import {
 	attachDerives,
@@ -83,6 +84,8 @@ import {
 } from "./native.ts";
 import type { ChordObject, Served, ServedAdmission } from "./object.ts";
 import { OPENING } from "./old-work.ts";
+import type { ResolvedOrdered } from "./ordered-member.ts";
+import { OrderedSource } from "./ordered-source.ts";
 import { OwnLiveQuery } from "./own-query.ts";
 import { QueryFacade } from "./query-facade.ts";
 import type { Reader } from "./query-reader.ts";
@@ -90,10 +93,12 @@ import {
 	firstOf,
 	listName,
 	listReader,
+	listSource,
 	liveReader,
 	namedBuilders,
-	oneSource,
 	openReaders,
+	orderedListReader,
+	orderedSite,
 	type ReaderSite,
 	readerSite,
 	rowsReader,
@@ -232,6 +237,25 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[],
 		options: ListOptions,
 	): ListHandle<T>;
+	/**
+	 * A list over a reference's ordered member (ERNDL-1317, design §11 "Lists over an ordered source"): the member's
+	 * rows from the start of its order through the list's end, as over a named query, read from its provider's rows in
+	 * memory. `more` reads the rows behind the end at its call; `moreAfter` is exact. Screens of one provider object
+	 * share its source; each list has its own window. A list over this object's own `self.ordered` source is refused:
+	 * it reads an ordered member through a reference.
+	 */
+	list<T>(name: string, rows: OrderedRows<T>, options: ListOptions): ListHandle<T>;
+	/**
+	 * The implementation of an ordered member (ERNDL-1317): another runtime's rows in the member's order, attached
+	 * (`attach`, as `self.follow`'s: the whole array as its value, each change a call with the ops on it, top-level
+	 * splices in ascending order the cheap path, `sortedSplices` makes them; a call's `retired` is ignored) only while a
+	 * list reads it, a microtask after the last one let go detached; lists of every screen of this object share it. A
+	 * failure fails the lists with their last rows until its next value (also one made before the attachment resolved);
+	 * an attachment that fails (rejected, `undefined`, or its runtime ending it `failed`) is reported `follow_failed`
+	 * once per episode and attached again after a backoff; the object stays live. Its runtime ending it `ended` is
+	 * final for that attachment: its rows stay while lists read them.
+	 */
+	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T>;
 }
 
 /** What `self.list` returns: the list's value for a state member, and `more` for a method. */
@@ -450,6 +474,8 @@ type AttemptExtras = {
 	reloaded: Reloaded | undefined;
 	/** What it follows of the references it re-exposes named queries through (a facade, D115); ended with it. */
 	facade: QueryFacade | undefined;
+	/** Its ordered sources (`self.ordered`), detached at its end; made by the first. */
+	ordered: readonly OrderedSource[] | undefined;
 };
 
 /**
@@ -680,21 +706,48 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 
 	list<T, A>(
 		name: string,
-		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[],
+		sources: readonly (readonly [NamedQuery<T, A>, A | Watchable<A>])[] | OrderedRows<T>,
 		options: ListOptions,
 	): ListHandle<T> {
 		this.#assertDeclaring("list");
-		const at = this.#readerSite();
-		const first = firstOf(at.label, "list", options);
-		const source = oneSource(at.label, sources);
+		const { host, label } = this.#object;
+		const first = firstOf(label, "list", options);
+		const source = listSource(label, sources);
 		// Checked last: a list refused for another reason does not take its name.
 		this.#more().listed ??= new Set();
-		const listed = listName(at.label, name, this.#extras!.listed!);
+		const listed = listName(label, name, this.#extras!.listed!);
 		const memory = this.#object.listMemory(listed);
-		const { reader, list } = listReader(at, listed, source, first, memory, () => !this.#token.sealed);
+		const serving = () => !this.#token.sealed;
+		const { reader, list } =
+			source.kind === "ordered"
+				? orderedListReader(
+						orderedSite(host, label, () => this.dependencyMoved()),
+						listed,
+						source.member,
+						first,
+						memory,
+						serving,
+					)
+				: listReader(this.#readerSite(), listed, source.source, first, memory, serving);
 		this.#readers = appended(this.#readers, reader);
-		// Its value is `{ rows, moreAfter }` of the query's items.
+		// Its value is `{ rows, moreAfter }` of the query's items, or of the ordered member's rows.
 		return { value: list as unknown as Watchable<{ rows: T[]; moreAfter: boolean }>, more: (ctx) => list.more(ctx) };
+	}
+
+	ordered<T extends JsonValue>(attach: FollowAttach<T[]>): OrderedRows<T> {
+		this.#assertDeclaring("ordered");
+		const { host, label } = this.#object;
+		const source = new OrderedSource(attach, {
+			label,
+			// Its attachments run as the live object's work: no activation span, no opener mark.
+			context: withAbortSignal(this.#abort.signal, this.#context),
+			metrics: host.metrics,
+			batch: host.batch,
+			report: (error) => host.report({ kind: "follow_failed", object: label, error }),
+		});
+		this.#more().ordered = appended(this.#extras!.ordered ?? NO_ITEMS, source);
+		// Its rows are the runtime's, `T`.
+		return source as unknown as OrderedRows<T>;
 	}
 
 	/** Where this attempt's readers live. */
@@ -1376,6 +1429,15 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		return query.resolve();
 	}
 
+	/** Where its ordered member `member` stands (ERNDL-1317): its own source; an unknown one fails `invalid/member`. */
+	resolveOrdered(member: string): ResolvedOrdered {
+		const source = this.#members!.ordered.get(member);
+		if (source === undefined) {
+			return { kind: "failed", error: invalid("member", `${this.#object.label} has no ordered member "${member}"`) };
+		}
+		return { kind: "source", source };
+	}
+
 	/** The keyed members as checked: what each is (`KeyedBinding`), for the keys its object holds across attempts. */
 	get keyedMembers(): ReadonlyMap<string, KeyedBinding> {
 		return this.#members!.keyed;
@@ -1572,6 +1634,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 		for (const handle of this.#extras?.tables?.values() ?? NO_ITEMS) handle.store.reads.retire(handle);
 		for (const follow of this.#follows) follow.detach();
 		for (const source of this.#extras?.sources ?? NO_ITEMS) source.detach();
+		for (const source of this.#extras?.ordered ?? NO_ITEMS) source.detach();
 		const events = this.#members?.events;
 		if (events !== undefined && events.size > 0) {
 			for (const node of events.values()) if (node instanceof ReexposedEvents) node.detach();
@@ -2024,6 +2087,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 				this.#object.served.contract,
 				implementation,
 				this.#extras?.sourceOwner,
+				this.#extras?.ordered ?? NO_ITEMS,
 				this.granted,
 			);
 			this.#members = members;
@@ -2212,6 +2276,7 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 			sources: undefined,
 			reloaded: undefined,
 			facade: undefined,
+			ordered: undefined,
 		};
 		return this.#extras;
 	}

@@ -33,6 +33,18 @@ export type { Increment, MembersShape, TicksShape } from "./history.ts";
 export { addressOfKey, keyOfAddress, kindOfKey, kindParams } from "./host-kind.ts";
 export { isMessageData } from "./message.ts";
 export { checkName } from "./names.ts";
+export {
+	compareRows,
+	compareToEnd,
+	endOf,
+	keyOf,
+	type OrderedData,
+	type OrderedEnd,
+	type OrderValue,
+	type RowFields,
+	sameKey,
+	sameOrder,
+} from "./ordered.ts";
 export type { Params, ParamsData } from "./params.ts";
 export { joinKey } from "./params.ts";
 export { Followed, Method } from "./schema.ts";

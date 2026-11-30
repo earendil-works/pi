@@ -440,7 +440,20 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   with) and changes only those rows, as splices its frame sends as ops (`store/window-rows.ts`, D61), or runs through
   its end for a write it cannot follow. `more` moves the end `first` rows on. The object keeps
   a list's end by its name across attempts (`ChordObject.listMemory`): the same query, order and arguments open
-  through it, other arguments a first page. One source for now.
+  through it, other arguments a first page. One source for now. The ops of a splice (rows of a key put back sending
+  their own diff) are `list-ops.ts`, shared with lists over an ordered source.
+- Every list's lifecycle (D241; `list-lifecycle.ts`): `ListLifecycle`, the base of both lists, holds a list's name,
+  page size, `more` requests, the end its object keeps, the gap while what it reads stopped serving, and its failure,
+  retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each list keeps its windows and `ask`.
+- Lists over an ordered source (ERNDL-1317, D231, D232; `ordered-source.ts`, `ordered-member.ts`, `ordered-window.ts`,
+  `ordered-list.ts`, `sorted-splices.ts`): a local contract's `ordered(Row, { key, order, direction })` member is
+  implemented by `self.ordered(attach)`, another runtime's rows in the member's order (its value the whole array, each
+  change a call with ops on it), attached only while a list reads it; `self.list(name, ref.rows, { first })` over a
+  reference's ordered member (`ReferenceOrdered`, resolved through the binding as a named query is) keeps a window per
+  list: the rows through one end, top-level splices in ascending order clipped to it (anything else taken whole),
+  `more` read from the source's rows at its call, `moreAfter` exact. Screens of one provider object share its source.
+  `sortedSplices(before, after, ordered)` gives a provider that recomputes whole its ops. A facade re-exposing an
+  ordered member, and a list over the object's own source, are refused (D232 6).
 - Admission (slice 14; `admission.ts`, `route-admission.ts`): a remote contract may declare `admission: schema`;
   its type is served with `host.serve(Type, (params, principal, admitted, self) => …, { admit })`. `admit(params,
   principal, self)` runs first in every attempt, declares what it reads (`self.get` with `at(key)`,

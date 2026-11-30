@@ -6,11 +6,12 @@
 // an install (a discovery that finds its bytes changed asks for it too); a plugin directory, a facet file or a
 // single-file plugin's file added or removed asks for discovery again, after which the builds that copied a file of a
 // plugin directory gone are marked (`markReaders`); every build discovers again in full anyway (D191: whatever
-// discovery would find, a build finds). Base code is compared, not latched: `base` (the app restarts its hosts) is true
-// exactly while a file differs from what a running base artifact read (its bytes' hash: the server's own code hashed at
-// start, each base bundle's record), is gone, or is a source file new in a base directory (one the start's inventory
-// lacks); checked once when its watch starts and again at each event, the reads of one path in order; `changedBase`
-// names those files. A file a base read and a plugin uses marks both. The marks are a JSON watchable; each plugin mark
+// discovery would find, a build finds). Base code is compared, not latched: `base` (the app restarts its hosts) names
+// exactly the files that differ from what a running base artifact read (its bytes' hash: the server's own code hashed
+// at start, each base bundle's record), are gone, or are source files new in a base directory (ones the start's
+// inventory lacks); checked once when its watch starts and again at each event and sweep, the reads of one path in
+// order; following the marks reads nothing (ERNDL-1315), and `changedBase` answers the same files after a sweep of its
+// own. A file a base read and a plugin uses marks both. The marks are a JSON watchable; each plugin mark
 // records the generation of its latest change (generations only increase), so a change during a build keeps its mark,
 // however late an older build's rollout clears. A root the app marks `installed` (shipped with it, changed only by an
 // upgrade, which restarts; D26, D210), and a plugin it links to, are never watched. Events are not relied on alone: an
@@ -53,12 +54,15 @@ import {
 } from "./discover.ts";
 import { type DirectoryState, Fingerprints, type Listed, type Look, listedWithout, UNLISTED } from "./fingerprints.ts";
 
-/** The marks: plugins to rebuild, plugins to install, whether to discover again, whether base code changed. */
+/**
+ * The marks: plugins to rebuild, plugins to install, whether to discover again, and the base files changed since the
+ * start (restart needed), in order: empty when none.
+ */
 export type PluginsState = {
 	readonly dirty: readonly string[];
 	readonly install: readonly string[];
 	readonly set: boolean;
-	readonly base: boolean;
+	readonly base: readonly string[];
 };
 
 /** The generation of each dirty plugin's latest change when a build started: what its rollout may clear. */
@@ -86,7 +90,7 @@ export type WatcherOptions = {
 /** Directories never watched, and changes under them never marked. */
 const IGNORED = new Set(["node_modules", ".git"]);
 
-/** The files of a base directory that are code: one added there marks `base` (a swap file or a note does not). */
+/** The files of a base directory that are code: one added there is named in `base` (a swap file or a note is not). */
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json", ".css"]);
 
 /** The files an installed root's plugin's facet holds for the sweeps: none (D26). */
@@ -101,7 +105,7 @@ export class PluginWatcher extends Source {
 	readonly #roots: readonly string[];
 	/** The real paths of the roots marked `installed`: their plugins are never watched or fingerprinted. */
 	readonly #installedRoots: ReadonlySet<string>;
-	/** The base directories (watched as trees): a source file new in one marks `base`. */
+	/** The base directories (watched as trees): a source file new in one is named in `base`. */
 	readonly #baseDirs: readonly string[];
 	/** What each running base artifact read: each file's bytes' hash, by real path (the server's own first). */
 	readonly #records: BaseInputs[] = [];
@@ -109,10 +113,16 @@ export class PluginWatcher extends Source {
 	readonly #own: BaseInputs;
 	/** Every file a record names. */
 	readonly #recorded = new Set<string>();
-	/** The recorded files that differ now (changed or gone): `base` while there is one. */
+	/** The recorded files that differ now (changed or gone): named in `base`. */
 	readonly #differing = new Set<string>();
-	/** The source files new in a base directory (not in the start's inventory): `base` while there is one. */
+	/** The source files new in a base directory (not in the start's inventory): named in `base`. */
 	readonly #added = new Set<string>();
+	/**
+	 * `#differing` and `#added` in order, each file once: the marks' `base` and `changedBase`'s answer, one array shared
+	 * with every reader and never mutated, kept until a comparison makes a file enter or leave it (a change of plugin
+	 * marks only, or of why a file is named, keeps it).
+	 */
+	#base: string[] | undefined;
 	/**
 	 * The base files whose last comparison found no descriptor to read them: compared again by every sweep until one
 	 * answers (a source file new in a base directory has nothing else that brings it back once its listing is taken).
@@ -195,7 +205,7 @@ export class PluginWatcher extends Source {
 			dirty: [...this.#dirty.keys()].sort(),
 			install: [...this.#install].sort(),
 			set: this.#set > 0,
-			base: this.#differing.size > 0 || this.#added.size > 0,
+			base: this.#changedFiles(),
 		};
 		return this.#value;
 	}
@@ -399,7 +409,7 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * Adds the record of a running base artifact (a base bundle's `inputs`): `base` is set while one of its files differs
+	 * Adds the record of a running base artifact (a base bundle's `inputs`): `base` names each of its files that differs
 	 * from it. Each file's directory is watched alone (not its tree), then every file is compared once (an edit since the
 	 * build has no later event); files under ignored directories are skipped. Settles once those first comparisons did:
 	 * `base` then knows the record.
@@ -423,12 +433,14 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * The base files that differ now (changed or gone) and the source files new in a base directory, in order, after a
-	 * sweep of the base paths (`sweepBase`: every save completed before the call counts) and the comparisons it and
-	 * events started. Rejects at `context`'s abort; a closed watcher answers what it knew at its close, reading nothing.
+	 * sweep of the base paths (`sweepBase`: every save completed before the call counts) and the comparisons it and events
+	 * started. Rejects at `context`'s abort, and at the close while its sweep runs; a close after its sweep ends its wait
+	 * for the comparisons under way and it answers what the comparisons that finished before the close found (one still
+	 * reading is dropped); called once closed, it answers what the watcher knew at its close, reading nothing.
 	 */
 	async changedBase(context: Context): Promise<readonly string[]> {
 		context.abortSignal?.throwIfAborted();
-		if (this.#closed) return this.#known();
+		if (this.#closed) return this.#changedFiles();
 		await this.sweepBase(context);
 		return awaitWithContext(this.changedBaseNow(), context);
 	}
@@ -442,7 +454,7 @@ export class PluginWatcher extends Source {
 			// Its wait on the close goes when the comparisons end: nothing stays registered per answer.
 			await awaitWithContext(Promise.all(this.#comparing.values()), this.#closingContext).catch(() => {});
 		}
-		return this.#known();
+		return this.#changedFiles();
 	}
 
 	/**
@@ -682,9 +694,10 @@ export class PluginWatcher extends Source {
 		this.#records.length = 0;
 	}
 
-	/** The base files that set `base` now, in order. */
-	#known(): readonly string[] {
-		return [...new Set([...this.#differing, ...this.#added])].sort();
+	/** The base files `base` names now, in order: the kept list (`#base`), built after a comparison changed it. */
+	#changedFiles(): string[] {
+		this.#base ??= [...new Set([...this.#differing, ...this.#added])].sort();
+		return this.#base;
 	}
 
 	/** How many paths a sweep reads: every recorded base file, file a reader holds and directory it tracks. */
@@ -789,8 +802,15 @@ export class PluginWatcher extends Source {
 		});
 		const added =
 			hash !== undefined && !this.#own.has(path) && this.#inBaseDir(path) && SOURCE_EXTENSIONS.has(extname(path));
-		const differing = toggle(this.#differing, path, differs);
-		if (toggle(this.#added, path, added) || differing) this.#changed();
+		// The list changes only when the file enters or leaves it: one in both sets that leaves one of them stays named,
+		// and its marks keep their `base` array, unpublished.
+		const named = this.#differing.has(path) || this.#added.has(path);
+		toggle(this.#differing, path, differs);
+		toggle(this.#added, path, added);
+		if (named !== (differs || added)) {
+			this.#base = undefined;
+			this.#changed();
+		}
 		return content;
 	}
 
@@ -1117,12 +1137,10 @@ function directoryOf(plugin: Plugin): string | undefined {
 	return plugin.layout === "directory" ? plugin.dir : undefined;
 }
 
-/** Puts `path` in `set` or takes it out (`present`): whether that changed `set`. */
-function toggle(set: Set<string>, path: string, present: boolean): boolean {
-	if (present === set.has(path)) return false;
+/** Puts `path` in `set` or takes it out (`present`). */
+function toggle(set: Set<string>, path: string, present: boolean): void {
 	if (present) set.add(path);
 	else set.delete(path);
-	return true;
 }
 
 /** Whether `path` is `plugin`'s: in its directory, or one of a single-file plugin's files. */

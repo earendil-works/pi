@@ -183,9 +183,20 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   kit ends their context before the HTTP drain); the scripts objects' tagged state (`src/surfaces/scripts.ts` version
   2) followed by `self.follow` (`node/surfaces/current.ts`, `surface-build.ts`); `published.ts` encoding a plugin's
   files once; example 86; `test/bench/surfaces.ts`.
+- **The plugins state names the changed base files** (built 2026-11-30, no slice of its own; decision "The plugins
+  state names the changed base files", ERNDL-1315): `PluginsState.base` the list of the differing and new base files
+  instead of a flag, kept from the comparisons (no sweep for a follower), one array shared with `changedBase`'s answer
+  until a comparison changes it (`node/plugins/watcher.ts`); tests in `test/node/plugins/watcher.test.ts` (the
+  describe "the marks name the changed base files, kept from comparisons"); example 86 shows a follower.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
+- **Lists over an ordered source and `bool` index columns** (built 2026-11-30, ERNDL-1317, D231, D232): the ordered
+  member kind (`contracts/ordered.ts`), `self.ordered` (`host/ordered-source.ts`), a reference's ordered member
+  (`host/ordered-member.ts`), lists over it (`host/ordered-window.ts`, `host/ordered-list.ts`), `sortedSplices`
+  (`host/sorted-splices.ts`), the splice ops shared with the SQL list (`host/list-ops.ts`), the reader generalized
+  (`host/query-reader.ts`), `bool` index columns (`store/table.ts`, `columns.ts`); example 87;
+  `test/bench/ordered-list.ts`.
 
 ## The slices
 
@@ -296,6 +307,8 @@ pattern, no code. Decided cuts are noted where they apply.
 | 3 | why a link closed (`chord.links.closed { reason }`), a heartbeat close reported (`link_closed`); a stall leaves no holder live and old | 15 |
 | 11 | a reference's named queries made on first use | 15 |
 | 11 | a facade: a reference's `queries` member re-exposed (a subset with the owner's schemas, read as the owner's declaration, one read with its direct readers, moves across the owner's and the facade's restarts) | facade (ERNDL-1290) |
+| 5, 11 | ordered members (`ordered(Row, { key, order, direction })`, local only, a fingerprint node of their own), `self.ordered` (attached while a list reads it, shared by the screens of one provider object, failures reported once and attached again after follow-over's backoff), lists over a reference's ordered member (a window through one end, ascending top-level splices clipped to it and their rows of a key sending their own diff, anything else whole, `more` at its call, `moreAfter` exact, the kept end across both objects' restarts), `sortedSplices`; a facade re-exposing one and a list over the own source refused | ERNDL-1317 |
+| 10 | `bool` index columns (tables, column sets, `evolveTable`'s `index`) | ERNDL-1317 |
 | 6 | admission with a typed value (`admission`, `admit`, the watch table, staging's rehearsal, no jobs in an admitted object) | 14 |
 | 6 | `deny(reason, message?)`: a message as data for the person in the denial's `details.message` | 15 |
 | 3 | a route's admission (`RouteOptions.admit`, one decision per principal and address, the fence after a denial, `createWorkers`' `admit`) | 14 |
@@ -329,6 +342,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | the app kit: `startServer`, `startWorker`, start-data objects, deny by default, sign-ins (`SignIns`), owner link and token file, device pairing, files (with chunked transfers), export and import per address, plugin roots and "apply changes", optional users, invite and ephemeral-login plugins | 13 |
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
 | 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
+| 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
@@ -538,15 +552,20 @@ Left by the first part itself:
   that is no named query (a state member, a method) is found at activation, when the reference is bound: the
   recorded reference does not carry its contract's member kinds. The case: a wrong member name in a reload that
   should keep the old code.
-- **`evolve` and `accepts` edits for named queries**: the first released contract with a `queries` member that
-  changes. A `queries` member is carried over unchanged by `evolve` today. With them, a facade's re-exposed member
-  (ERNDL-1290) resolves only the names its current contract lists: an older consumer's names would have to be checked
-  there (`Attempt.queryMember`), and its member check compare the source's schemas at the consumer's version.
+- **`evolve` and `accepts` edits for named queries and ordered members** ([ERNDL-1318 Chord: evolve and accepts
+  edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318); ordered members since
+  ERNDL-1317, D232 6b): the first released contract with a `queries` or ordered member that changes. Both are carried
+  over unchanged by `evolve` today; nothing depends on the edits (p4's ordered sources change in place until its first
+  deploy). For an ordered member, an older consumer's list would read rows mapped to its version, in its order. With
+  them, a facade's re-exposed member (ERNDL-1290) resolves only the names its current contract lists: an older
+  consumer's names would have to be checked there (`Attempt.queryMember`), and its member check compare the source's
+  schemas at the consumer's version.
 - **A partner's row type in `map`** is `{ [column: string]: unknown }`: typed from the joined set when a second
   user asks.
-- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the start, a live `moreAfter`,
-  sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left join,
-  aggregates, `matches`.
+- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the
+  start, a live `moreAfter` (settled for lists over an ordered source since ERNDL-1317: exact there; still the SQL
+  list's), sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left
+  join, aggregates, `matches`.
 
 ### Later: live queries (when a case needs it)
 

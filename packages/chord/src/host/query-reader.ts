@@ -1,7 +1,8 @@
-// Readers of named queries (slice 14 §3.2): what `self.liveQuery`, `self.count` and `self.list` have in common. A
-// reader holds the named query and its arguments as the factory gave them (a value, or a watchable the arguments
-// follow), opens once the provider is live, and reads again when the provider has another live instance or the
-// arguments change: its member shows the previous value until the new read's first run is adopted.
+// Readers (slice 14 §3.2): what `self.liveQuery`, `self.count` and `self.list` have in common, over a named query or,
+// for a list, a reference's ordered member (ERNDL-1317). A reader holds what it was given (a named query and its
+// arguments as the factory gave them, a value or a watchable the arguments follow; an ordered member), opens once the
+// provider is live, and reads again when the provider has another live instance or the arguments change: its member
+// shows the previous value until the new read's first value is adopted.
 
 import type { Context } from "../context/index.ts";
 import { invalid } from "../data/index.ts";
@@ -39,11 +40,11 @@ export type Opened =
 
 /**
  * What a reader reads through and feeds: a live query, a count, a list. The source that has the reader's value: its
- * attempt follows it while it waits.
+ * attempt follows it while it waits. `T` is what it reads: a named query's target, an ordered source.
  */
-export type Reading = FramedSource & {
+export type Reading<T> = FramedSource & {
 	/** Reads `target` from now on; resolves once its first run settled (adopted, overtaken or held). */
-	read(target: NamedTarget, context: Context): Promise<unknown>;
+	read(target: T, context: Context): Promise<unknown>;
 	/** What it should read cannot be read: the source fails, and nothing read before may heal it. */
 	fail(error: unknown, context: Context): void;
 	/**
@@ -70,11 +71,42 @@ export type Reading = FramedSource & {
  */
 type ReaderState = "declared" | "opening" | "reading" | "paused" | "waiting" | "closed";
 
-/** What a reader's target is in a gap: its path not bound yet. */
-const GAP: unique symbol = Symbol("gap");
+/**
+ * What a reader reads now, by its path's resolution (D125): its target; a gap (its path not bound yet: no failure); or
+ * a failure of its path, of its arguments or of its builder (whatever the error's code).
+ */
+export type Targeted<T> =
+	| { readonly kind: "target"; readonly target: T }
+	| { readonly kind: "gap" }
+	| { readonly kind: "failed"; readonly error: unknown };
 
-/** What a reader's target is once its member was failed: nothing to read. */
-const FAILED: unique symbol = Symbol("failed");
+/** In a gap: the shared answer. */
+export const IN_GAP: Targeted<never> = { kind: "gap" };
+
+/**
+ * What a reader was given, as the reader asks it (`GivenQuery`, a named query with its arguments; `GivenOrdered`, a
+ * reference's ordered member): what it reads when it opens and now, its arguments, and whom it tells of a move.
+ */
+export interface Given<T> {
+	/** The source its arguments follow; `undefined` without arguments that follow a value. */
+	readonly argumentsSource: DeriveSource | undefined;
+	/**
+	 * What an opening reader reads, or how its opening ends (a path not bound yet or failed is waited for, arguments
+	 * that read a followed member with no value yet are loading, its own code broken).
+	 */
+	opening(context: Context): { readonly kind: "target"; readonly target: T } | Opened;
+	/** What it reads now (`Targeted`). */
+	now(context: Context): Targeted<T>;
+	/** Whether its arguments read a followed member that has no value yet: nothing is read meanwhile. */
+	argumentsPending(): boolean;
+	/** Tells `follower` from now on whenever what it reads moves or stops serving, until `release`. */
+	follow(follower: GivenFollower): void;
+	/** Its reader reads, or is about to: its arguments' source is followed meanwhile. */
+	demand(): void;
+	/** Its reader paused or ended: its arguments are neither followed nor compared. */
+	undemand(): void;
+	release(): void;
+}
 
 /**
  * One reader of an attempt: opened before the attempt goes live when something follows it then, closed at its end. It
@@ -82,16 +114,16 @@ const FAILED: unique symbol = Symbol("failed");
  * it (`arm`), it reads only while something follows its source (ERNDL-1242): resumed by the first follower, paused a
  * microtask after the last one went.
  */
-export class Reader implements Demand, GivenFollower {
-	readonly #given: GivenQuery;
-	readonly #reading: Reading;
+export class Reader<T = unknown> implements Demand, GivenFollower {
+	readonly #given: Given<T>;
+	readonly #reading: Reading<T>;
 	/** Tells its attempt, waiting on it, that what it reads moved before it could read anything. */
 	readonly #wake: () => void;
 	#state: ReaderState = "declared";
 	/** Its attempt's (or admission's) context, from its first `open` or `arm`: its reads run under it. */
 	#context: Context | undefined;
 
-	constructor(given: GivenQuery, reading: Reading, wake: () => void) {
+	constructor(given: Given<T>, reading: Reading<T>, wake: () => void) {
 		this.#given = given;
 		this.#reading = reading;
 		this.#wake = wake;
@@ -127,7 +159,7 @@ export class Reader implements Demand, GivenFollower {
 		if (this.#state === "declared") this.#begin(context);
 		else if (this.#state === "paused") this.#reopen();
 		if (this.#state === "opening") {
-			const target = this.#openingTarget(context);
+			const target = this.#given.opening(context);
 			if (target.kind !== "target") return target;
 			this.#state = "reading";
 			await this.#reading.read(target.target, context);
@@ -136,30 +168,6 @@ export class Reader implements Demand, GivenFollower {
 		if (source.ready) return { kind: "ready" };
 		const failure = source.failure;
 		return failure === undefined ? { kind: "loading" } : { kind: "waiting", error: failure.error };
-	}
-
-	/**
-	 * What an opening reader reads, decided by where it stops: a path not bound yet or failed (its resolution's state,
-	 * D125) is waited for; arguments that read a followed member with no value yet are loading (that member, followed
-	 * through them, has begun loading: its first value moves the reader, which wakes its attempt); arguments that cannot
-	 * be computed are decided by where their failure comes from (`GivenQuery.openingFailure`), never by its class; a
-	 * builder that throws, or arguments the provider refuses, break it whatever the error's code.
-	 */
-	#openingTarget(context: Context): { readonly kind: "target"; readonly target: NamedTarget } | Opened {
-		const resolved = this.#given.handle.resolve();
-		if (resolved.kind !== "query") return { kind: "waiting", error: resolved.error };
-		if (this.#given.argumentsPending()) return { kind: "loading" };
-		let args: JsonValue;
-		try {
-			args = this.#given.readArguments();
-		} catch (error) {
-			return this.#given.openingFailure(error);
-		}
-		try {
-			return { kind: "target", target: this.#given.targetAt(resolved.query, args, context) };
-		} catch (error) {
-			return { kind: "broken", error };
-		}
 	}
 
 	/**
@@ -237,7 +245,7 @@ export class Reader implements Demand, GivenFollower {
 	#tryRead(): void {
 		const context = this.#context!;
 		const target = this.#given.argumentsPending() ? undefined : this.#targetNow(context);
-		if (target === undefined || target === GAP || target === FAILED) {
+		if (target === undefined) {
 			this.#state = "waiting";
 			return;
 		}
@@ -276,35 +284,28 @@ export class Reader implements Demand, GivenFollower {
 	/** Reading, it reads what its query targets now (`moved`); in a gap it keeps its last value (`retire`). */
 	#reread(): void {
 		const context = this.#context!;
-		const target = this.#targetNow(context);
-		if (target === GAP) this.#reading.retire();
-		// A failure of the run is the member's (a failed member with its last value); nothing awaits it.
-		else if (target !== FAILED) void this.#reading.read(target, context);
+		const now = this.#given.now(context);
+		if (now.kind === "gap") this.#reading.retire();
+		else if (now.kind === "failed") this.#reading.fail(now.error, context);
+		// A failure of the read is the member's (a failed member with its last value); nothing awaits it.
+		else void this.#reading.read(now.target, context);
 	}
 
 	/**
-	 * What its query targets now, by its path's resolution (D125): `GAP` while the path is not bound yet (no failure);
-	 * `FAILED` once its member was failed with a failed path's error, refused arguments or a builder's throw (whatever
-	 * that error's code).
+	 * What it targets now, by its path's resolution (D125): `undefined` while the path is not bound yet (no failure),
+	 * and once its member was failed with a failed path's error, refused arguments or a builder's throw (whatever that
+	 * error's code).
 	 */
-	#targetNow(context: Context): NamedTarget | typeof GAP | typeof FAILED {
-		const resolved = this.#given.handle.resolve();
-		if (resolved.kind === "loading") return GAP;
-		if (resolved.kind === "failed") {
-			this.#reading.fail(resolved.error, context);
-			return FAILED;
-		}
-		try {
-			return this.#given.targetOf(resolved.query, context);
-		} catch (error) {
-			this.#reading.fail(error, context);
-			return FAILED;
-		}
+	#targetNow(context: Context): T | undefined {
+		const now = this.#given.now(context);
+		if (now.kind === "target") return now.target;
+		if (now.kind === "failed") this.#reading.fail(now.error, context);
+		return undefined;
 	}
 }
 
-/** Who a given query tells: its reader. */
-type GivenFollower = {
+/** Who what a reader was given tells: its reader. */
+export type GivenFollower = {
 	/** What it reads moved (another declaration, other arguments): it reads again. */
 	moved(): void;
 	/** What it reads stopped serving (a facade on its path stopped): it keeps its last value. */
@@ -316,7 +317,7 @@ type GivenFollower = {
  * (another live instance of the provider, a facade member moving or stopping on its path, other arguments by
  * canonical JSON, while its reader reads), made after the batch that changed it.
  */
-export class GivenQuery implements Dependent, QueryFollower {
+export class GivenQuery implements Given<NamedTarget>, Dependent, QueryFollower {
 	readonly handle: NamedQueryHandle;
 	readonly #args: GivenArguments;
 	readonly #batch: Batch;
@@ -339,6 +340,45 @@ export class GivenQuery implements Dependent, QueryFollower {
 	get argumentsSource(): DeriveSource | undefined {
 		const args = this.#args;
 		return args.kind === "following" ? args.source : undefined;
+	}
+
+	/**
+	 * What an opening reader reads, decided by where it stops: a path not bound yet or failed (its resolution's state,
+	 * D125) is waited for; arguments that read a followed member with no value yet are loading (that member, followed
+	 * through them, has begun loading: its first value moves the reader, which wakes its attempt); arguments that cannot
+	 * be computed are decided by where their failure comes from (`openingFailure`), never by its class; a builder that
+	 * throws, or arguments the provider refuses, break it whatever the error's code.
+	 */
+	opening(context: Context): { readonly kind: "target"; readonly target: NamedTarget } | Opened {
+		const resolved = this.handle.resolve();
+		if (resolved.kind !== "query") return { kind: "waiting", error: resolved.error };
+		if (this.argumentsPending()) return { kind: "loading" };
+		let args: JsonValue;
+		try {
+			args = this.readArguments();
+		} catch (error) {
+			return this.openingFailure(error);
+		}
+		try {
+			return { kind: "target", target: this.targetAt(resolved.query, args, context) };
+		} catch (error) {
+			return { kind: "broken", error };
+		}
+	}
+
+	/**
+	 * What it targets now, by its path's resolution (D125): a gap while the path is not bound yet (no failure); a failed
+	 * path, refused arguments and a builder's throw are failures (whatever that error's code).
+	 */
+	now(context: Context): Targeted<NamedTarget> {
+		const resolved = this.handle.resolve();
+		if (resolved.kind === "loading") return IN_GAP;
+		if (resolved.kind === "failed") return resolved;
+		try {
+			return { kind: "target", target: this.targetOf(resolved.query, context) };
+		} catch (error) {
+			return { kind: "failed", error };
+		}
 	}
 
 	/**

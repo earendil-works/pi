@@ -49,6 +49,7 @@ import {
 	type Unserved,
 } from "./named-query.ts";
 import type { ChordObject, Holder, Removal } from "./object.ts";
+import { ReferenceOrdered, type ResolvedOrdered } from "./ordered-member.ts";
 import { ParkedCalls } from "./parked.ts";
 import { type Ended, type Failed, LOADING, ReferenceState, type RefState } from "./ref-state.ts";
 import { ReferenceEvents, ReferenceEventTaps } from "./reference-events.ts";
@@ -154,6 +155,11 @@ export interface Target {
 	 * local objects only): the live object's declaration (through every facade), or why there is none, by state.
 	 */
 	resolveQuery(member: string, name: string, contract: Contract): ResolvedQuery;
+	/**
+	 * Where ordered member `member` stands for a consumer of `contract` (ERNDL-1317; local objects only): the live
+	 * object's source, or why there is none, by state.
+	 */
+	resolveOrdered(member: string, contract: Contract): ResolvedOrdered;
 	/**
 	 * How a consumer of `version` reads keyed member `member`'s documents: mapped back to its version when older
 	 * (slice 7b §7), `undefined` when as they are; `contract_mismatch` when the provider refuses it.
@@ -390,6 +396,7 @@ export class Binding implements Holder, UnboundRequest {
 		for (const member of members.state.keys()) expose(member, new ReferenceMember(this, member));
 		for (const [member, { key }] of members.keyed) reference[member] = new ReferenceKeyed(this, member, key);
 		for (const [member, queries] of members.queries) reference[member] = referenceQueries(this, member, queries);
+		for (const [member, data] of members.ordered) reference[member] = new ReferenceOrdered(this, member, data);
 		for (const [member, method] of members.methods) {
 			// A method without arguments omits them; `null` is their internal and wire form.
 			expose(
@@ -860,6 +867,12 @@ export class Binding implements Holder, UnboundRequest {
 	resolveQuery(member: string, name: string): ResolvedQuery {
 		const bound = this.#bound();
 		return bound.kind === "bound" ? bound.target.resolveQuery(member, name, this.contract) : bound;
+	}
+
+	/** Where ordered member `member` stands (`ResolvedOrdered`), as `resolveQuery` resolves a named query. */
+	resolveOrdered(member: string): ResolvedOrdered {
+		const bound = this.#bound();
+		return bound.kind === "bound" ? bound.target.resolveOrdered(member, this.contract) : bound;
 	}
 
 	/** How this reference reads keyed member `member`'s documents (`Target.keyedMapping`), as `keyedSlot` resolves. */

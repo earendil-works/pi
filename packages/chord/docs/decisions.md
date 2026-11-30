@@ -4273,6 +4273,21 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   (ERNDL-732 Desktop app, installer and code signing) passes it for its shipped root. The kit takes it on its built-in
   root (`AppOptions.root`), and p3's start passes it for its release (installed by npm).
 
+- **The plugins state names the changed base files (ERNDL-1315; main session, 2026-11-30, D222, D225 and D226 of the
+  p4 rework's decision log):** the problem: p4's owner page shows "restart needed" with the changed base files live
+  (its Plugins tab and chip, ERNDL-1312), but `PluginsState.base` was a flag, and the files came only from
+  `changedBase(context)`, which sweeps every tracked base path per call (about 21 µs per file): a page following the
+  marks would show a bare flag or sweep on every notification. The rule: `base` is the list of the files the
+  watcher's comparisons found differing or new (in order, each once, empty when none), exactly what `changedBase`
+  answers after its wait, without the sweep. It is kept from the comparisons events, recordings and sweeps start, so
+  following it reads nothing; a revert whose event was lost stays named until the next sweep. It is one array, kept
+  until a comparison makes a file enter or leave the list, and `changedBase` answers the same array: a change of plugin
+  marks only publishes marks with the same `base`, and a comparison that leaves the list as it was publishes nothing,
+  also one that changes only why a file is named (review round 1: a file new in a base directory that a record also
+  names, gaining or losing the second reason, dropped the array and republished the same list). Rejected:
+  the flag with `changedBase` on each notification (a sweep per look); `Plugins.runs(host)` and a followable discovery
+  beside it (briefly added by D224, withdrawn by D225: the owner page needs neither).
+
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view
   over a store could not be built. p4's `People` offers server code `persons.ofIds({ persons }) → { person, name }`
@@ -4526,3 +4541,71 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **The owner's own `self.query` pauses (D134):** in a version with followed members it loads at the reader step only
   when something follows it, and then reads only while something does. Admission readers run for their decision's
   life (a decision always runs).
+
+## Lists over an ordered source (ERNDL-1317, 2026-11-30; the main session's D231 and D232 for the owner)
+
+- **The problem:** p4's lists (things here or above, the management listing, children, roots, people) come from the
+  things layer's access index, in memory. Chord's lists paged only named SQL queries. Paging SQL over the index's
+  visible ids restarts every window at each change of the visible set (x-lists' bench, `/tmp/rework/lists-q1`: a
+  screen with 150 loaded rows back to 50 after one grant, 30 SQL restarts for 30 screens); a second implementation of
+  lists in the index would copy every rule of design §11. Rejected both (D231; owner: "a and b would mean we query
+  sql again and the in memory shit is for nothing").
+- **An own member kind (D232 1):** `ordered(Row, { key, order, direction })`, local only, as `queries`; its
+  implementation is `self.ordered(attach)`, a reference's member a handle only `self.list` reads. Rejected: a
+  followed state member with order metadata, which would have reused 1242's reference members, but those pass frames
+  on at delivery, where a list changing its value can deliver a derive twice in one batch; a list takes a source's
+  change in the commit's adopt phase.
+- **The ops (D232 2):** the provider tells changes as Chord ops on the whole array; top-level splices in ascending
+  order are the cheap path, any other op takes the window's rows whole from the new value (correct, O(window)).
+  `sortedSplices` makes those ops for a provider that recomputes whole and puts equal rows back as the old objects in
+  the handed-over new array. Rejected: provider in-row ops as the cheap path (an index across a sequence of ops needs
+  the arrays between them), and returning a copy of the array (a second O(n) array per change).
+- **The order (D232 3):** as a query's: the declared fields, then the key fields not among them (total), one
+  direction; strings by UTF-16 code unit, `false` before `true`; `compare` on the declaration for providers.
+- **Failures (D232 4):** a failed call fails the lists with their last rows until the next value; an attachment that
+  fails is reported `follow_failed` once per episode and attached again after follow-over's backoff (no new numbers);
+  the object stays live. Rejected: failing the provider `transient`, as a plain `self.follow`.
+- **Restarts (D232 5):** a provider's successor attaches when the lists move to it after it went live; no
+  object-level pre-attach as followed members have. The lists keep their rows meanwhile; a `more` asked then is the
+  successor's.
+- **Limits (D232 6):** a facade re-exposing an ordered member and a list over the object's own source are refused at
+  declaration; `evolve` and `accepts` edits for ordered members are deferred with the `queries` members' ([ERNDL-1318
+  Chord: evolve and accepts edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318);
+  nothing depends on them: p4's sources change in place until its first deploy).
+- **`bool` index columns (D231, D232 7):** table and column-set indexes take non-`opt` `bool()` columns; keys and
+  `orderBy` stay `str()`/`int()`.
+- **The reader generalized:** `query-reader.ts`'s `Reader` reads a `Given<T>` (a named query with its arguments, or an
+  ordered member), so both kinds of list share one lifecycle; `list-ops.ts` holds the splice ops both lists send;
+  `ListRequests`' `ReadKey` and the object's kept end are tagged by the read's kind.
+- **Review round 1 (D241):** both lists share one lifecycle piece (`ListLifecycle`, in `list-lifecycle.ts` since review
+  round 2: requests, kept end, the gap, failure, retirement, pause, the attempt's end, `more`'s wait), each keeping its
+  windows and its `ask`; a lifecycle fix is made once (D3, D96, D125 each touched these bodies). Staging refuses a
+  facade re-exposing an ordered member as the member check does. What a list reads is named when the member resolves
+  (the reference bound), not at the factory. A source reads a change's ops once (`ascendingSplices`) and each window
+  walks the splices only until the first past it; requests carried to a window's first value are read with one copy; a
+  kept end is the window's end before its first value. A failed call before the attachment resolved fails the member of
+  an attachment that stays; the attachment lets go of that call once resolved; a deferred attach starts only with a
+  window still open; a list lets go of a retired source's window at once (the gap keeps its value, end and requests; a
+  pause ends the gap). The own-source refusal (6c) stays a runtime check (declaration policy): two brands would need
+  local references to map ordered members apart from `Implementation<C>`, a second mapped type for one refusal.
+- **Review round 2 (D250):** a window walks a change's splices as far as the new sorted rows can still reach it: an
+  unchanged row behind its rows that no splice took out, or a row put in past its end once no later splice can take a
+  window row out, stops the walk (a removal crossing the end lets a later splice where it stopped reach the window; a
+  run put in at the end costs one comparison per window). A deferred attach skipped for no demand leaves the source
+  idle (a later window attaches it); the calls an attachment made before it resolved are let go of also when it is
+  let go of or rejects; an attach that throws at its call fails as one that rejects. Staging tells this factory's own
+  `self.ordered` from another's (a handle per recording). A pause ends a list's gap, pinned for both lists.
+- **Review round 3 (D254):** a source reads splices that touch as one (their rows put in the op's own array, or one
+  slice of the new rows when several ops brought them) and drops splices that change nothing, so a window's walk costs
+  the splices that reach it and at most two more (one at its length, the first past it; review round 5) whatever form a
+  provider writes a change in (a run of single-row removals behind every window, no-op splices, single-row inserts past
+  the end before a removal). Taken over the alternative, a stop when the window's last row is its end row: that covers
+  removal runs alone, and runs at the source bound every form with one pass per change. An attachment's observer and
+  settlement reach the source through its token, cut when the source lets the attachment go, so neither keeps a source
+  let go of. Staging compares with this recording's own `self.ordered` handle; another's falls to `oneSource`'s refusal
+  (no module set).
+- **Review round 4 (D263):** the token the runtime's observer keeps holds neither the source nor anything of the host:
+  the report a late attachment's detach needs is the settlement's alone, until it settled. The slices of the runs
+  several ops brought are made once the whole change read as splices, so a change that falls back to whole rows copies
+  none. Every change of the source's state goes through one setter, which cuts the token of an attachment the next
+  state does not hold.

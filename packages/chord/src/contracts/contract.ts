@@ -7,6 +7,7 @@ import type { Change, CurrentStep, History, MembersShape, TicksShape } from "./h
 import type { Address, KindShape } from "./host-kind.ts";
 import { imagesAt, type TickImages } from "./images.ts";
 import type { MessageData } from "./message.ts";
+import type { OrderedData, OrderedMember } from "./ordered.ts";
 import type { Params, ParamsData } from "./params.ts";
 import type { Method, NullSchema, QueriesMember, Schema, StateSchemaOf, Static } from "./schema.ts";
 import type { Snapshot } from "./snapshot.ts";
@@ -98,8 +99,8 @@ export type Implementation<C extends Contract, X extends Context = Context> = Sh
 
 /**
  * Members: a `Watchable` per state member, a function per method, an `EventMember` per event member (an object's own
- * `EventSource`, or a reference's member it re-exposes) and, in a local contract, a `KeyedWatchable` per keyed member
- * and the named queries of a `queries` member.
+ * `EventSource`, or a reference's member it re-exposes) and, in a local contract, a `KeyedWatchable` per keyed member,
+ * the named queries of a `queries` member and the `OrderedRows` of an ordered member.
  */
 export type MembersImplementation<V extends MembersShape, X extends Context = Context> = {
 	[M in
@@ -107,7 +108,8 @@ export type MembersImplementation<V extends MembersShape, X extends Context = Co
 		| keyof V["methods"]
 		| keyof NonNullable<V["keyed"]>
 		| keyof NonNullable<V["events"]>
-		| keyof NonNullable<V["queries"]>]: M extends keyof V["methods"]
+		| keyof NonNullable<V["queries"]>
+		| keyof NonNullable<V["ordered"]>]: M extends keyof V["methods"]
 		? MethodFunction<V["methods"][M], X>
 		: M extends keyof V["state"]
 			? Watchable<Static<StateSchemaOf<V["state"][M]>>>
@@ -117,8 +119,22 @@ export type MembersImplementation<V extends MembersShape, X extends Context = Co
 					? EventMember<Static<NonNullable<V["events"]>[M]>>
 					: M extends keyof NonNullable<V["queries"]>
 						? NamedQueriesOf<NonNullable<V["queries"]>[M]>
-						: never;
+						: M extends keyof NonNullable<V["ordered"]>
+							? OrderedRowsOf<NonNullable<V["ordered"]>[M]>
+							: never;
 };
+
+/** The rows of an ordered member declaration. */
+export type OrderedRowsOf<O> = O extends OrderedMember<infer S> ? OrderedRows<Static<S>> : never;
+
+/**
+ * An ordered member (ERNDL-1317): what `self.ordered` returns, which implements it, and what a reference has of it, which
+ * `self.list(name, ref.member, { first })` reads. Its rows are `T`, kept in the member's order by its provider.
+ */
+export interface OrderedRows<T> {
+	/** Type only: the rows. */
+	readonly "~rows": T[] | undefined;
+}
 
 /** A remote factory's members: as `MembersImplementation`, with the state and event members ticks give as builders. */
 type RemoteImplementation<V extends MembersShape, T extends TicksShape, X extends Context> = {
@@ -235,7 +251,7 @@ export type ContractData = {
  */
 export type AdmissionData = { readonly schema: Snapshot; readonly fingerprint: string };
 
-export type MemberKind = "state" | "method" | "keyed" | "event" | "queries";
+export type MemberKind = "state" | "method" | "keyed" | "event" | "queries" | "ordered";
 
 /** What a name of a contract's history is: a member of its kind, or a tick. */
 export type NameKind = MemberKind | "tick";
@@ -280,6 +296,8 @@ export type MembersData = {
 	readonly events: ReadonlyMap<string, Snapshot>;
 	/** `queries` members (slice 14 §3.1): only a local contract has any. */
 	readonly queries: ReadonlyMap<string, QueriesData>;
+	/** Ordered members (ERNDL-1317): only a local contract has any. */
+	readonly ordered: ReadonlyMap<string, OrderedData>;
 };
 
 /** A `queries` member's snapshots: its items' schema, and each named query's arguments. */
@@ -337,8 +355,8 @@ export type MemberNames = {
 
 /**
  * The names of the state members, methods and event members of a contract's current version, grantable ones included,
- * in the order declared: for code that fills an implementation from another object's members. A local contract's keyed
- * and `queries` members are not among them.
+ * in the order declared: for code that fills an implementation from another object's members. A local contract's keyed,
+ * `queries` and ordered members are not among them.
  */
 export function memberNames(contract: Contract): MemberNames {
 	const { state, methods, events } = currentMembers(contract);
@@ -381,8 +399,8 @@ export function grantedMembers(version: VersionData, granted: ReadonlySet<string
 	if (members === undefined) {
 		const plain = <T>(entries: ReadonlyMap<string, T>): ReadonlyMap<string, T> =>
 			new Map([...entries].filter(([member]) => !version.grantable.has(member) || granted.has(member)));
-		const { state, methods, keyed, events, queries } = version.members;
-		members = { state: plain(state), methods: plain(methods), keyed, events: plain(events), queries };
+		const { state, methods, keyed, events, queries, ordered } = version.members;
+		members = { state: plain(state), methods: plain(methods), keyed, events: plain(events), queries, ordered };
 		const ref = new WeakRef(members);
 		shapes.byNames.set(key, ref);
 		shapes.collected.register(members, { key, ref });

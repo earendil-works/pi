@@ -58,8 +58,8 @@ export type PluginsOptions = {
 	 */
 	readonly kinds: Readonly<Record<string, KindDefinition>>;
 	/**
-	 * The server's own base code, files and directories, hashed when the component is created: `base` is set while one
-	 * differs from it or a source file is new in one of the directories (the app restarts its hosts; Chord restarts
+	 * The server's own base code, files and directories, hashed when the component is created: `base` names each file that
+	 * differs from it and each source file new in one of the directories (the app restarts its hosts; Chord restarts
 	 * nothing).
 	 */
 	readonly base?: readonly string[];
@@ -123,7 +123,10 @@ export type AppliedChanges = RolloutResult & { readonly restartNeeded: readonly 
 
 /** The plugins component. */
 export interface Plugins {
-	/** The marks: `{ dirty, install, set, base }`, a JSON watchable. */
+	/**
+	 * The marks: `{ dirty, install, set, base }`, a JSON watchable; `base` names the changed base files as the comparisons
+	 * events and sweeps started found them (following it reads nothing).
+	 */
 	readonly state: Watchable<PluginsState>;
 	/** The plugins of the last discovery. */
 	readonly discovery: Discovery;
@@ -185,16 +188,19 @@ export interface Plugins {
 	/** Installs plugin `name`'s dependencies (`installDependencies`): its install mark clears, and it is dirty. */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
-	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` is set while one of its
-	 * files differs from the bytes it read or is gone; each is compared once now (settles once those comparisons did).
+	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` names each of its files
+	 * that differs from the bytes it read or is gone; each is compared once now (settles once those comparisons did).
 	 * Files under `node_modules` are never watched.
 	 */
 	watchBase(inputs: BaseInputs): Promise<void>;
 	/**
-	 * The files that set `base` now: a recorded base file that differs from the bytes a running base artifact read (or
+	 * The files `base` names now: a recorded base file that differs from the bytes a running base artifact read (or
 	 * is gone), and a source file new in one of the `base` directories, in order, after a sweep of the base paths
 	 * (every save completed before the call counts) and the comparisons it and events started. What an app answers as
-	 * "restart needed". Rejects at `context`'s abort; at the close it answers what it knows.
+	 * "restart needed". The marks' `base` is the same list as the comparisons left it, without the sweep. Rejects at
+	 * `context`'s abort, and at the component's close while its sweep runs; a close after its sweep ends its wait for
+	 * the comparisons under way and it answers what the comparisons that finished before the close found (one still
+	 * reading is dropped); called once closed, it answers what the watcher knew at its close, reading nothing.
 	 */
 	changedBase(context: Context): Promise<readonly string[]>;
 	/**

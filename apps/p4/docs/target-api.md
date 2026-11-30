@@ -1373,7 +1373,8 @@ Server code asks only the few questions it has (family members, nearest, the one
   may not open). A workspace archived only from above (`archived.kind` is `"above"`) stays in the ordinary list,
   marked.
   Archiving changes no presence, link or tick; family members and apps decide what it means (the session family
-  member stops its worker).
+  member stops its worker). A page showing a workspace that gets archived meanwhile keeps showing it, marked
+  (section 21); nothing navigates away.
 - **People here:** `useWorkspacePeople(workspace)` answers paged rows `{ party, label, from: Origin, hidden }` for
   persons, groups and agent parties put in here or coming down, under section 10's rules (a guest sees no other
   members; hidden rows only for Manage people holders), labels under the hidden-names rule. `WhoIsHere` and Super
@@ -2259,6 +2260,11 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   its grid nested. Choosing the inherited app keeps the tab the target's (`w.<p3>~v.coding.app/<p3>`). Super Admin wraps
   each tab in a `ViewHostProvider`, so a `SettingsButton` for session S inside Coding's tab opens S's tab on Settings.
   An archived workspace's tab shows an "Archived" or "Archived above" chip. No place crumb, author or agent badge.
+- **A workspace archived while it is shown** stays shown: a page or a tab showing it, its own view full page and the
+  workspace an app has opened (the coding app's session) alike, keeps it and its address, and the "Archived" chip
+  appears live; the tree moves its node into the parent's Archived fold and the coding rail moves its row to Archive.
+  Restore removes the chip. Example: Anna archives Deploy fix while Leo has it open in the coding app; Leo keeps
+  reading it, marked "Archived". Archived changes no access, so nothing becomes unreadable (Mario).
 - **Plugins (owner only):** a Plugins node at the top of the owner's tree and a Plugins tab: each plugin with its root
   and state (needs install, failed, changed, loaded: the first that applies, so a failed build Chord keeps dirty reads
   "failed · changed since"), Apply, the last apply's outcome per host (the server, each worker, the page build), each
@@ -2541,12 +2547,6 @@ What is still to decide, with whom, and the problem each decision solves.
    ([ERNDL-1281 Approvals: gates before a tool runs](https://linear.app/earendil/issue/ERNDL-1281); section 12).**
    Section 12's rule gates every `bash` call as an example; gating all of them would make the agent ask for every
    `ls`, gating none leaves `rm -rf` unasked. The tools plugin's real rule is undecided.
-6. **What a page showing a workspace does when it is archived (Mario, [ERNDL-1274 p4: Super Admin: the tree and the pane
-   grid](https://linear.app/earendil/issue/ERNDL-1274) §1.11; [ERNDL-1275 p4: Coding app: the coding and project family
-   members and the app view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 p4: Coding app: the
-   rail](https://linear.app/earendil/issue/ERNDL-1277); sections 14 and 21).** Anna archives Deploy fix while Leo has it
-   open in the coding app. Keeping it shown with the "Archived" chip (the current default) keeps his place; giving way
-   to the app's start, as p2 does, says plainly that it is done. Super Admin's tabs keep it open either way.
 
 ---
 

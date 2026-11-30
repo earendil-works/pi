@@ -20,10 +20,10 @@ const plugins = createPlugins({
            web: { platform: "browser", hostPackages: ["@acme/app/v3", "@acme/app/v3/web", "@acme/app/v2", "react"] } },
 }, ctx);
 await plugins.load(server, { kind: "server", core: [{ name: "@acme/core", facet: coreServerFacet }], modules }, ctx);
-plugins.state                                         // { dirty, install, set, base }, a JSON watchable
+plugins.state                                         // { dirty, install, set, base: changed base files }, watchable
 // onError gets PluginsError: a build's or reload's (BatchError), watch_failed, compare_failed (paths unread for descriptors)
 await plugins.watchBase(baseBundle.inputs);           // a base bundle's record: what it read, compared with the files
-const restartNeeded = await plugins.changedBase(ctx); // the base files that set `base` now, in order
+const restartNeeded = await plugins.changedBase(ctx); // after a sweep: the base files `base` names, in order
 const built = await plugins.build(plugins.state.value.dirty, ctx);
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
 ```
@@ -174,17 +174,19 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   files they read); a `package.json` sets `install` (and the next build reads the plugin's metadata again; a plugin the
   next discovery no longer has, or finds a single-file plugin, loses its install mark); a directory under a root, a
   facet file at a plugin's top, or a file at a root's top (a single-file plugin's appearing or disappearing) sets `set`;
-  a single-file plugin's file dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: true
-  exactly while a file differs from what a running base artifact read (`base`, the server's own files and directories,
-  hashed when the component is
-  created; each `watchBase(inputs)`, a base bundle's record of the bytes it read), is gone, or is a source file new in a
-  base directory (one the component's start inventory of the directory lacks, whatever a base bundle's record names);
-  `changedBase(ctx)` names those files in order, after a sweep of the base paths and the comparisons it and events
+  a single-file plugin's file dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: it
+  names, in order (empty when none), exactly the files that differ from what a running base artifact read (`base`, the
+  server's own files and directories, hashed when the component is created; each `watchBase(inputs)`, a base bundle's
+  record of the bytes it read), are gone, or are source files new in a base directory (ones the component's start
+  inventory of the directory lacks, whatever a base bundle's record names); the list is kept from the comparisons
+  (following the marks reads nothing; a revert whose event was lost stays named until the next sweep), one array,
+  shared, until a comparison makes a file enter or leave it (a change of plugin marks only, or of why a file is named,
+  keeps it); `changedBase(ctx)` answers that array after a sweep of the base paths and the comparisons it and events
   started, what an app answers as "restart needed" (a base change is applied by a restart, never live); a file a base
   read and a plugin uses (or holds) marks both: the plugin is dirty and the base compared; compared once when its watch
-  starts (an edit since the build has no later event) and at each event,
-  the reads of one path in order (the latest decides); a file two records read with different bytes stays marked, as
-  does one whose record holds a hash no bytes have (the kit's latched post-start-edit rule, `src/node/app/README.md`).
+  starts (an edit since the build has no later event) and at each event, the reads of one path in order (the latest
+  decides); a file two records read with different bytes stays marked, as does one whose record holds a hash no bytes
+  have (the kit's latched post-start-edit rule, `src/node/app/README.md`).
   Every ancestor of a base directory or of a recorded file's directory is watched alone too: an entry on that way
   created, removed, moved or replaced (an ancestor renamed, a directory made again) renews every base watch under it and
   compares its files. Each plugin mark records the generation of its latest change (generations only increase): a change

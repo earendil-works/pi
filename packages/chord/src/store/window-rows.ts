@@ -200,7 +200,7 @@ export function identities(plan: ReadPlan, rows: readonly StoredRead[]): unknown
  */
 export function spliced<T>(
 	base: readonly T[],
-	splices: readonly WindowSplice[],
+	splices: readonly { readonly at: number; readonly removed: { readonly length: number } }[],
 	inserted: (index: number) => readonly T[],
 ): T[] {
 	let length = base.length;

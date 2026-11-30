@@ -579,6 +579,53 @@ describe("syncing a session between devices", () => {
 		expect(await reads(local)).toEqual(await reads(await laptop.store()));
 	});
 
+	it("counts nothing as the remote's after a pull that failed while reading a body", async () => {
+		const store = await remote();
+		const laptop = device("laptop", store);
+		await laptop.commit(seedBatches().slice(0, 3));
+		await laptop.upload();
+		await laptop.commit(seedBatches().slice(3));
+		await laptop.upload();
+
+		// The viewer applied the first batch; the second body failed once it was being read.
+		const viewer = device("viewer", store);
+		const failing: SessionSyncMaintenance = overriding(store, {
+			getBatch: async (sessionId: string, after: Seq, ctx: Context) => {
+				if (after === 0) return store.getBatch(sessionId, after, ctx);
+				return {
+					[Symbol.asyncIterator]: () => ({
+						next: () => Promise.reject(new Error("connection lost")),
+					}),
+				};
+			},
+		});
+		const local = tracked(await openStore(await backend(), context, { outbox: true }));
+		await expect(
+			pullSession({
+				sessionId: SESSION,
+				store: failing,
+				local: { kind: "store", store: local },
+				state: viewer.state,
+				context,
+			}),
+		).rejects.toThrow("connection lost");
+		const pulled = local.lastSeq;
+		expect(await viewer.state.get(SESSION, context)).toEqual({ syncedHead: pulled });
+		// Reviewers' reproduction (Astra, Fable, 2026-11-27): a commit of the viewer's own counted as the remote's, the
+		// upload answered idle, and the next pull trimmed it without uploading it.
+		await commitAll(local, seedBatches().slice(0, 1));
+		expect(
+			await uploadSession({
+				sessionId: SESSION,
+				device: "viewer",
+				source: local,
+				store,
+				state: viewer.state,
+				context,
+			}),
+		).toEqual({ type: "diverged", at: pulled });
+	});
+
 	it("folds the history into a snapshot that restores the session, and keeps its slots taken", async () => {
 		const store = await remote();
 		const laptop = device("laptop", store);
@@ -880,6 +927,33 @@ describe("host pieces", () => {
 		await state.delete(SESSION, context);
 		expect(await state.get(SESSION, context)).toBeUndefined();
 	});
+
+	it("reads a state file it cannot read as lost, and flushes a new one before renaming it into place", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "chord-sync-state-"));
+		directories.push(directory);
+		const operations: string[] = [];
+		const files: SyncFileSystem = {
+			...nodeFiles,
+			flushFile: (path, ctx) => {
+				operations.push("flush");
+				return nodeFiles.flushFile(path, ctx);
+			},
+			renameFile: (source, destination, ctx) => {
+				operations.push("rename");
+				return nodeFiles.renameFile(source, destination, ctx);
+			},
+		};
+		const state = new FileSyncStateStore(files, directory);
+		// Reviewers' reproduction (Opus, 2026-11-27): an empty file, as a power loss after the rename leaves one, made
+		// every get throw, so every upload of the session failed for good.
+		for (const torn of ["", '{"syncedHead":', "[]", '{"syncedHead":"3"}', '{"pulling":-1}']) {
+			await writeFile(join(directory, `${SESSION}.json`), torn);
+			expect(await state.get(SESSION, context)).toBeUndefined();
+		}
+		await state.set(SESSION, { syncedHead: 3 }, context);
+		expect(operations).toEqual(["flush", "rename"]);
+		expect(await state.get(SESSION, context)).toEqual({ syncedHead: 3 });
+	});
 });
 
 describe("the directory remote", () => {
@@ -915,6 +989,19 @@ describe("the directory remote", () => {
 		await rm(head);
 		expect((await store.sessions(undefined, context)).sessions.map((session) => session.head)).toEqual([9]);
 		expect(await store.putBatch(SESSION, 9, 12, "laptop", bytes(), context)).toEqual({ type: "created" });
+	});
+
+	it("keeps the last of two descriptions written at once, whole", async () => {
+		const store = await remote();
+		// Reviewers' reproduction (Astra, Fable, 2026-11-27): both appended into one temporary file, one call failed and
+		// meta.json held both objects glued together, which getMeta could not parse.
+		await Promise.all([
+			store.putMeta(SESSION, { title: "a".repeat(10) }, context),
+			store.putMeta(SESSION, { title: "b".repeat(10) }, context),
+		]);
+		// Written one at a time, in call order: the last call's description wins.
+		expect(await store.getMeta(SESSION, context)).toEqual({ title: "b".repeat(10) });
+		expect((await store.sessions(undefined, context)).sessions.map((session) => session.id)).toEqual([SESSION]);
 	});
 
 	it("flushes every file to disk before renaming it into place", async () => {

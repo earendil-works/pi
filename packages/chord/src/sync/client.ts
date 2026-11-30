@@ -49,7 +49,8 @@ export type SyncState = {
 	readonly syncedHead?: Seq;
 	/**
 	 * Set while a pull applies a batch or snapshot ending here: a local head up to it holds the remote's commits, not
-	 * the copy's own, even when the pull stopped partway.
+	 * the copy's own. A pull that fails clears it; only a crash leaves it, and the host pulls again before the copy
+	 * commits (else its own commits up to here would count as the remote's).
 	 */
 	readonly pulling?: Seq;
 };
@@ -351,6 +352,7 @@ export async function pullSession(options: {
 	const synced = sharedHead(await state.get(sessionId, context), at());
 	if (at() > synced) throw new UnsyncedCommitsError(sessionId, at(), synced);
 	const history = remoteHistory(listing, at());
+	let marked = false;
 	try {
 		const bodies: { readonly to: Seq; readonly archive: boolean; read(): Promise<SyncBody | undefined> }[] = [];
 		if (history.snapshot !== undefined) {
@@ -369,6 +371,7 @@ export async function pullSession(options: {
 			const opened = await body.read();
 			if (opened === undefined) throw new HistoryUnavailableError(at());
 			await readBody(opened, async (bytes) => {
+				marked = true;
 				await state.set(sessionId, { syncedHead: at(), pulling: body.to }, context);
 				if (body.archive) {
 					// An archive restores a whole store: only into an empty backend.
@@ -396,6 +399,10 @@ export async function pullSession(options: {
 		if (outbox !== undefined && head > outbox.floor) await outbox.trim(head, context);
 		return { store: target, head };
 	} catch (error) {
+		// `pulling` covers a pull a crash stopped; one that failed while this process runs ends here. What the copy has
+		// now is the remote's, and a commit of its own after this must not count as the remote's (it would never be
+		// uploaded). The original error is the one to report, also when this write fails.
+		if (marked) await state.set(sessionId, { syncedHead: at() }, context).catch(() => {});
 		// A store this pull opened is the caller's only on success.
 		if (local.kind === "empty" && target !== undefined) await target.close(context).catch(() => {});
 		throw error;

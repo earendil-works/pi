@@ -29,7 +29,7 @@ import type { StoreSelf } from "./attempt.ts";
 import { type Facet, type FacetContribution, type ServedEntry, setUp } from "./facet.ts";
 import { followedOver } from "./follow-over.ts";
 import { checkListRule, followedMemberNode, listNode, type ReadNode } from "./member-reads.ts";
-import { grantedImplementation } from "./members.ts";
+import { grantedImplementation, notOwnOrdered, reexposedOrdered } from "./members.ts";
 import type { ChordObject, LocalContract, RemoteContract, Served, ServedAdmission } from "./object.ts";
 import type { Presence } from "./presence.ts";
 import {
@@ -38,6 +38,7 @@ import {
 	namedBuilders,
 	namedQueryExpected,
 	oneSource,
+	ownOrderedRefused,
 	tableExpected,
 	undeclaredTable,
 } from "./read-declarations.ts";
@@ -245,10 +246,10 @@ export function recordFactory(object: ChordObject, served: Served, context: Cont
 	const self = recording as unknown as StoreSelf;
 	try {
 		if (served.kind === "local") {
-			recording.checkListRule(served.factory(object.params, self));
+			recording.checkReturned(served.factory(object.params, self));
 		} else if (served.admission === undefined) {
 			// A remote object's identity has its principal.
-			recording.checkListRule(served.factory(object.params, object.principal!, self));
+			recording.checkReturned(served.factory(object.params, object.principal!, self));
 		} else {
 			const { admit, fingerprint } = served.admission;
 			admit(object.params, object.principal!, recording.admitSelf());
@@ -257,7 +258,7 @@ export function recordFactory(object: ChordObject, served: Served, context: Cont
 				const { value, granted } = admitted.allowed;
 				// An object's decision reads its value against its contract's grants: an `AdmittedValue`.
 				const implementation = served.factory(object.params, object.principal!, value as AdmittedValue, self);
-				recording.checkListRule(grantedImplementation(served.contract, implementation, granted));
+				recording.checkReturned(grantedImplementation(served.contract, implementation, granted));
 			}
 		}
 	} catch (error) {
@@ -299,6 +300,9 @@ const INERT_TABLE = inert(() => INERT);
 /** What `self.queries` returns and each named query of it: what readers take, and `self.query` does not. */
 const INERT_NAMED = inert();
 
+/** A reference's ordered member: what a list takes (ERNDL-1317). */
+const INERT_ORDERED = inert();
+
 /** A writable's handle: one source `self.follow(over, attach)` takes, as the registry values staging has. */
 const INERT_WRITABLE = inert(() => INERT);
 
@@ -316,6 +320,12 @@ class RecordingSelf {
 	readonly #listed = new Set<string>();
 	/** What its derive, reader and list handles read, for the list rule (`member-reads.ts`); gone with the staging. */
 	readonly #graph = new Map<unknown, ReadNode>();
+	/**
+	 * What its `self.ordered` returns: an ordered member's implementation, made at its first call, one per recording so
+	 * that staging tells this factory's own from another's as the member check does; a list refuses it (D232 6c), and
+	 * another recording's falls to `oneSource`'s refusal (the activation refuses any `self.ordered` source).
+	 */
+	#ownOrdered: object | undefined;
 
 	constructor(object: ChordObject, served: Served, context: Context) {
 		this.#object = object;
@@ -335,15 +345,22 @@ class RecordingSelf {
 	}
 
 	/**
-	 * The list rule over what the factory returned (`implementation`, a remote one's as its grants exposed it): a plain
-	 * state member that reaches a recorded list or a reference's followed member throws, as at activation.
+	 * What staging checks of what the factory returned (`implementation`, a remote one's as its grants exposed it), as the
+	 * activation's member check would: the list rule (a plain state member that reaches a recorded list or a reference's
+	 * followed member throws), and an ordered member that is not this factory's own `self.ordered` (a reference's
+	 * re-exposed: D232 6a).
 	 */
-	checkListRule(implementation: unknown): void {
+	checkReturned(implementation: unknown): void {
 		const { members, followed } = currentVersion(this.#served.contract);
 		// Plugin code: the attempt's member check establishes the shape; a missing member is that check's to refuse.
 		const fields = implementation as { readonly [member: string]: unknown };
 		const state = [...members.state.keys()].map((member) => [member, fields?.[member]] as const);
 		checkListRule(state, followed, (node) => this.#graph.get(node));
+		for (const member of members.ordered.keys()) {
+			const value = fields?.[member];
+			if (value === INERT_ORDERED) throw reexposedOrdered(member);
+			if (this.#ownOrdered === undefined || value !== this.#ownOrdered) throw notOwnOrdered(member);
+		}
 	}
 
 	get recorded(): Recorded {
@@ -424,9 +441,10 @@ class RecordingSelf {
 		this.#assertDeclaring("list");
 		const { label } = this.#object;
 		firstOf(label, "list", options);
-		const [query] = oneSource(label, sources);
+		if (this.#ownOrdered !== undefined && sources === this.#ownOrdered) throw ownOrderedRefused(label);
+		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
 		const listed = listName(label, name, this.#listed);
-		this.#checkNamed(query, `list "${listed}"`);
+		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
 		const value = this.#recorded(listNode(listed, NO_ITEMS));
 		// `{ value, more }`: its `value` the recorded list, as are its other properties (nothing reads them).
 		return inert(() => value);
@@ -454,11 +472,13 @@ class RecordingSelf {
 		this.#assertDeclaring("get");
 		const checked = checkParams(Type, params, this.#context);
 		this.#requests.push({ kind: "type", contract: Type, params: checked.params });
-		const { followed } = currentVersion(Type);
-		if (followed.size === 0) return INERT;
-		// Its followed members are followed members to the list rule (decision 138); anything else of it is inert.
+		const { followed, members: declared } = currentVersion(Type);
+		if (followed.size === 0 && declared.ordered.size === 0) return INERT;
+		// Its followed members are followed members to the list rule (decision 138), its ordered members what a list
+		// takes; anything else of it is inert.
 		const members = new Map<string, never>();
 		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
+		for (const member of declared.ordered.keys()) members.set(member, INERT_ORDERED);
 		return inert((handle) => handle, members);
 	}
 
@@ -477,6 +497,13 @@ class RecordingSelf {
 	events(): never {
 		this.#assertDeclaring("events");
 		return INERT;
+	}
+
+	ordered(): never {
+		this.#assertDeclaring("ordered");
+		this.#ownOrdered ??= inert();
+		// Its handle, typed as every recording handle is (`inert`).
+		return this.#ownOrdered as never;
 	}
 
 	retryOn(...sources: readonly unknown[]): void {

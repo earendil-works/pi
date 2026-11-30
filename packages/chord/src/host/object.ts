@@ -36,11 +36,12 @@ import { Attempt, type PinnedKey, type Self } from "./attempt.ts";
 import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
-import type { ListMemory } from "./list.ts";
+import type { ListMemory } from "./list-lifecycle.ts";
 import { impliedMembers, MemberDemand } from "./member-demand.ts";
 import type { MembersChange, ResolvedQuery, Unserved } from "./named-query.ts";
 import type { CloseFailed, NativeCloseReason } from "./native.ts";
 import { OPENING } from "./old-work.ts";
+import type { ResolvedOrdered } from "./ordered-member.ts";
 import { Readiness } from "./readiness.ts";
 import { type Ended, type Failed, LIVE, LOADING, type RefState } from "./ref-state.ts";
 import {
@@ -809,6 +810,18 @@ export class ChordObject implements Target {
 		return serving.kind === "loading" || serving.kind === "failed"
 			? serving
 			: serving.attempt.resolveQuery(member, name);
+	}
+
+	/**
+	 * Where ordered member `member` stands for a consumer of `contract` (ERNDL-1317): the serving instance's source,
+	 * loading or failed by this object's state (as `resolveQuery`).
+	 */
+	resolveOrdered(member: string, contract: Contract): ResolvedOrdered {
+		if (this.#state.kind === "activating" && !this.oldServes(contract.version, contract.fingerprint)) {
+			return { kind: "loading", error: this.#notLiveYet() };
+		}
+		const serving = this.#serving();
+		return serving.kind === "loading" || serving.kind === "failed" ? serving : serving.attempt.resolveOrdered(member);
 	}
 
 	/** Pins `key` of keyed member `member` on the live instance, as a consumer of `version` reads it (`Attempt.pinKey`). */

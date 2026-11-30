@@ -352,15 +352,15 @@ describe("base code", () => {
 			['import { label } from "./helper.ts";'],
 			[
 				"await started.baseWatched;",
-				"console.log(label, started.plugins.state.value.base);",
+				"console.log(label, named());",
 				`await writeFile(${helper}, 'export const label = "v2";\\n');`,
-				"await until(true);",
+				'await until("helper.ts");',
 				`await writeFile(${helper}, 'export const label = "v1";\\n');`,
-				"await until(false);",
+				'await until("none");',
 				'console.log("marked and cleared");',
 			],
 		);
-		expect(stdout).toEqual(["v1 false", "marked and cleared"]);
+		expect(stdout).toEqual(["v1 none", "marked and cleared"]);
 	}, 60_000);
 
 	it("starts with an entry whose inactive optional import is missing: the import is left out, the rest compared", async () => {
@@ -377,7 +377,7 @@ describe("base code", () => {
 				"await started.baseWatched;",
 				'console.log("started", label, errors.length);',
 				`await writeFile(${JSON.stringify(join(dir, "helper.ts"))}, 'export const label = "v2";\\n');`,
-				"await until(true);",
+				'await until("helper.ts");',
 				'console.log("marked");',
 			],
 		);
@@ -447,10 +447,10 @@ describe("base code", () => {
 					'console.log("reader", holders() ? "left" : "gone");',
 					"closeSync(fd);",
 					"await started.baseWatched;",
-					'console.log("errors", errors.length, "base", started.plugins.state.value.base);',
+					'console.log("errors", errors.length, "base", named());',
 				],
 			);
-			expect(stdout).toEqual(["closed true", "http refused", "reader gone", "errors 0 base false"]);
+			expect(stdout).toEqual(["closed true", "http refused", "reader gone", "errors 0 base none"]);
 		},
 		60_000,
 	);
@@ -464,10 +464,10 @@ describe("base code", () => {
 			[
 				`await writeFile(${JSON.stringify(join(dir, "helper.ts"))}, 'export const label = "v2";\\n');`,
 				"await started.baseWatched;",
-				"console.log(label, started.plugins.state.value.base);",
+				"console.log(label, named());",
 			],
 		);
-		expect(stdout).toEqual(["v1 true"]);
+		expect(stdout).toEqual(["v1 helper.ts"]);
 	}, 60_000);
 
 	it("does not mark a file of its own code stamped in the future: compared by its bytes (Astra)", async () => {
@@ -478,9 +478,9 @@ describe("base code", () => {
 		const stdout = await runStart(
 			dir,
 			['import { label } from "./helper.ts";'],
-			["await started.baseWatched;", "console.log(label, started.plugins.state.value.base);"],
+			["await started.baseWatched;", "console.log(label, named());"],
 		);
-		expect(stdout).toEqual(["v1 false"]);
+		expect(stdout).toEqual(["v1 none"]);
 	}, 60_000);
 
 	it("settles baseWatched only once the base bundles' records were compared (an edit right after the start)", async () => {
@@ -505,7 +505,7 @@ describe("base code", () => {
 			try {
 				await app.baseWatched;
 				expect(edits).toBe(1);
-				expect(app.plugins.state.value.base).toBe(true);
+				expect(app.plugins.state.value.base).toEqual([realpathSync(worker.entry)]);
 			} finally {
 				await app.close(context);
 			}
@@ -532,12 +532,14 @@ describe("base code", () => {
 		for (const changed of changes) {
 			const { app } = await testApp({ base: [join(dir, "api"), join(dir, "start.ts")], workers: [worker] });
 			try {
-				expect(app.plugins.state.value.base).toBe(false);
+				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, await readFile(changed));
 				await new Promise((resolve) => setTimeout(resolve, 200));
-				expect(app.plugins.state.value.base).toBe(false);
+				expect(app.plugins.state.value.base).toEqual([]);
 				await writeFile(changed, "export const changed = 1;");
-				await vi.waitFor(() => expect(app.plugins.state.value.base).toBe(true), { timeout: 5_000 });
+				await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([realpathSync(changed)]), {
+					timeout: 5_000,
+				});
 			} finally {
 				await app.close(context);
 			}
@@ -786,7 +788,9 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 			const base = app.web!.base;
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([]);
 			await writeFile(join(dir, "dep.ts"), "export const v = 2;\n");
-			await vi.waitFor(() => expect(app.plugins.state.value.base).toBe(true), { timeout: 5_000 });
+			await vi.waitFor(() => expect(app.plugins.state.value.base).toEqual([join(dir, "dep.ts")]), {
+				timeout: 5_000,
+			});
 			const result = await app.applyChanges(context);
 			expect(result.restartNeeded).toEqual([join(dir, "dep.ts")]);
 			expect(result.steps.map(({ name, hosts }) => `${name} ${hosts.map(({ kind }) => kind).join(",")}`)).toEqual([
@@ -895,12 +899,12 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 		});
 		try {
 			await app.baseWatched;
-			expect(app.plugins.state.value.base).toBe(true);
+			expect(app.plugins.state.value.base).toEqual([join(dir, "main.ts")]);
 			await writeFile(join(dir, "main.ts"), "export const fixed = 1;\n");
 			await new Promise((resolve) => setTimeout(resolve, 200));
 			const result = await app.applyChanges(context);
 			expect(result.restartNeeded).toEqual([join(dir, "main.ts")]);
-			expect(app.plugins.state.value.base).toBe(true);
+			expect(app.plugins.state.value.base).toEqual([join(dir, "main.ts")]);
 		} finally {
 			await app.close(context);
 		}
@@ -1225,7 +1229,8 @@ describe("export and import per address", () => {
 
 /**
  * Runs a start script in `dir` (a child Node process, the script its entry: what the kit scans): `head` at its top, a
- * server started with an empty plugins root (`started`, its reports in `errors`, `until(base)` waiting for the mark),
+ * server started with an empty plugins root (`started`, its reports in `errors`, `named()` the base files its marks name
+ * by file name, `until(files)` waiting until they are `files`: comma-separated, `none` for none),
  * then `body`; what it printed, by line.
  */
 async function runStart(dir: string, head: readonly string[], body: readonly string[]): Promise<string[]> {
@@ -1237,11 +1242,13 @@ async function runStart(dir: string, head: readonly string[], body: readonly str
 		[
 			`import { closeSync, constants, openSync, readdirSync, readlinkSync, unlinkSync, writeSync } from "node:fs";`,
 			`import { writeFile } from "node:fs/promises";`,
+			`import { basename } from "node:path";`,
 			`import { BACKGROUND_CONTEXT as context } from ${JSON.stringify(ctx)};`,
 			`import { startServer } from ${JSON.stringify(app)};`,
 			...head,
 			"const errors: { kind: string }[] = [];",
-			"const until = async (value: boolean) => { while (started.plugins.state.value.base !== value) await new Promise((resolve) => setTimeout(resolve, 20)); };",
+			'const named = () => started.plugins.state.value.base.map((path) => basename(path)).join(",") || "none";',
+			"const until = async (files: string) => { while (named() !== files) await new Promise((resolve) => setTimeout(resolve, 20)); };",
 			"const started = await startServer({",
 			`\tname: "chord-test", dataDir: ${JSON.stringify(join(dir, "data"))}, root: ${JSON.stringify(join(dir, "plugins"))},`,
 			'\tapi: { name: "@test/app", versions: ["v1"], modules: { "@test/app/v1": {} } }, kinds: { server: { platform: "node" } },',

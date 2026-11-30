@@ -646,6 +646,11 @@ export class RemoteObject implements Target {
 		throw invalid("member", `${this.label} has no queries member "${member}": named queries are local`);
 	}
 
+	/** Ordered members are only in local contracts, as `queries` members (ERNDL-1317). */
+	resolveOrdered(member: string): never {
+		throw invalid("member", `${this.label} has no ordered member "${member}": ordered members are local`);
+	}
+
 	/** Keyed members are only in local contracts, whose objects are never held over a link (slice 6a §12). */
 	keyedMember(member: string): never {
 		throw invalid("member", `${this.label} has no keyed member "${member}": keyed members are local`);
