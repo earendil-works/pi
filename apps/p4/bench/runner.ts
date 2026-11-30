@@ -8,15 +8,19 @@
 //   admits nobody, the server neither, to a worker without a session);
 // - an apply after the worker plugin's script changed (`version.ts` rewritten, then 1 s for the server's watcher to
 //   mark it): it ships to all 20; checked: the workers step lists each of the 20 sessions reloaded with no plugin
-//   failed, and every held object then shows the new version; 10 rounds;
+//   failed, and every held object then shows the new version; 10 rounds (4 quick), the first apart as the cold run (on
+//   p4 it also records the bases, `performance.md`);
 // - an apply with nothing changed right after each, the 20 workers running (checked: no step stopped, nothing failed);
 // - memory before the rollouts and after the 10: the server's USS and the workers' (median), each read settled
-//   (`performance.md`), so a rollout's growth shows.
+//   (`performance.md`), each worker's with the budget's 55 MiB, so a rollout's growth shows.
+// Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 4
+// rollouts, with the same 20 workers. The metrics are named alike for p4 and p3, so `bench:compare --against p3` pairs
+// them.
 // Not like for like beyond the change: p3's server and workers load every built-in plugin of p3, p4's only its own, and
 // a reload ships a worker's whole script set (p3's is about 405 KB, ERNDL-1310), so the rollout row is mostly the set's
-// size; the p3 side lives in `p3-side.ts`.
+// size; the p3 side lives in `support/p3-side.ts`.
 // Run from apps/p4 with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/runner.ts
-// [--app p3]. Every launched server is stopped however the bench ends (`launched.ts`).
+// [--app p3]. Every launched server is stopped however the bench ends (`support/launched.ts`).
 
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,20 +32,23 @@ import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf } from "../test/support.ts";
-import { launchTracked } from "./launched.ts";
-import { line, median, mib, settled, stats } from "./measure.ts";
-import { forP3, P3_COMMAND, type P3Host, p3Driver, p3Reloaded } from "./p3-side.ts";
+import { launchTracked } from "./support/launched.ts";
+import { settled, settledAll, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { forP3, P3_COMMAND, type P3Host, p3Driver, p3Reloaded } from "./support/p3-side.ts";
+import { benchResults } from "./support/result.ts";
 
 /** Which app runs: p4 (A), or p3 on main (B). */
 const app = parseArgs({ options: { app: { type: "string", default: "p4" } } }).values.app;
 if (app !== "p4" && app !== "p3") throw new Error(`bench: --app p4 or p3, not ${app}`);
 console.log(`${app} from source, Node ${process.versions.node}`);
 
+const results = benchResults("runner");
+
 /** How many workers run. */
 const WORKERS = 20;
 
 /** How many rollouts of a changed worker script are measured. */
-const ROUNDS = 10;
+const ROUNDS = results.runs(10, 4);
 
 /** The bench's plugin, as written for p4. */
 const PLUGIN = fileURLToPath(new URL("./plugins/worker-start/", import.meta.url));
@@ -61,8 +68,7 @@ try {
 	try {
 		const starts: number[] = [];
 		for (let i = 0; i < WORKERS; i++) starts.push(await driver.start(i));
-		line("worker: start to its object, the first (builds)", `${starts[0]!.toFixed(0)} ms`);
-		line(`worker: start to its object, the next ${WORKERS - 1}`, stats(starts.slice(1)));
+		results.time("worker: start to its object", starts.slice(1), { cold: starts[0]! });
 		await memory(server.pid, "before the rollouts");
 		const changed: number[] = [];
 		const unchanged: number[] = [];
@@ -74,9 +80,9 @@ try {
 			await shown(driver, version);
 			unchanged.push(await applied(dataDir, 0));
 		}
-		line(`apply, a worker plugin changed, ${WORKERS} workers`, stats(changed, 1));
-		line(`apply, nothing changed, ${WORKERS} workers`, stats(unchanged, 1));
-		await memory(server.pid, `after ${ROUNDS} rollouts`);
+		results.time(`apply, a worker plugin changed, ${WORKERS} workers`, changed.slice(1), { cold: changed[0]! });
+		results.time(`apply, nothing changed, ${WORKERS} workers`, unchanged);
+		await memory(server.pid, "after the rollouts");
 	} finally {
 		await driver.close();
 		await server.stop();
@@ -84,6 +90,7 @@ try {
 } finally {
 	await rm(root, { recursive: true, force: true });
 }
+await results.write();
 
 /** How the bench starts workers and reads what they show, per app. */
 type Driver = {
@@ -117,13 +124,13 @@ async function installPlugin(dir: string): Promise<void> {
 	if (app === "p3") await forP3(dir);
 }
 
-/** Prints the settled USS of the server `pid` and the median of its workers', named `when`. */
+/** Records the settled USS of the server `pid` and of each of its workers, named `when`. */
 async function memory(pid: number, when: string): Promise<void> {
-	line(`server, settled ${when}`, `USS ${mib(await settled(pid))}`);
+	results.memory(`server, settled ${when}`, [await settled(pid)]);
 	const workers = (await childrenOf(pid)).filter(({ args }) => args.some((arg) => /[/\\]worker\.(js|ts)$/.test(arg)));
 	if (workers.length !== WORKERS) throw new Error(`bench: ${workers.length} workers run, not ${WORKERS}`);
-	const uss = await Promise.all(workers.map((worker) => settled(worker.pid)));
-	line(`worker, settled ${when} (median of ${uss.length})`, `USS ${mib(median(uss))}`);
+	const uss = await settledAll(workers.map((worker) => worker.pid));
+	results.memory(`worker, settled ${when} (each worker)`, uss, { budget: WORKER_BUDGET_MIB });
 }
 
 /** A command's answer; throws unless it answered. */

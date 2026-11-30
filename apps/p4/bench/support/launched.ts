@@ -4,7 +4,7 @@
 // running when the process exits (any exit: an uncaught error, `process.exit`) or gets SIGINT, SIGTERM or SIGHUP gets
 // SIGTERM. Only SIGKILL of the bench escapes it.
 
-import { type Launched, launch } from "../test/support.ts";
+import { type Launched, launch } from "../../test/support.ts";
 
 /** The servers launched and not yet stopped. */
 const running = new Set<Launched>();

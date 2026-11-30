@@ -1,5 +1,5 @@
-// The B side of the runner bench (`runner.ts --app p3`): everything of p3 the bench uses, in one file that goes when p3
-// does. p3's command; the bench's plugin with its imports of p4's API rewritten to p3's; workers started by the owner's
+// The p3 side of the runner and apply benches (`--app p3`, which `bench:compare --against p3` passes): everything of p3
+// they use, in one file that goes when p3 does. p3's command; the bench's plugin with its imports of p4's API rewritten to p3's; workers started by the owner's
 // client holding each worker's object on a session made first through p3's sessions plugin (p3's route admits nobody,
 // the server neither, to a worker without a session); and p3's apply answer, whose hosts are untagged on main.
 
@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { ownerClient } from "@earendil-works/p3/v1/testing";
 import type { Reference } from "@earendil-works/p4/v1";
-import { COMMAND } from "../../p3/src/install.ts";
-import { newSession, TMP } from "../../p3/test/support.ts";
-import { BenchWorker } from "./plugins/worker-start/contract.ts";
+import { COMMAND } from "../../../p3/src/install.ts";
+import { newSession, TMP } from "../../../p3/test/support.ts";
+import { BenchWorker } from "../plugins/worker-start/contract.ts";
 
 /** Node's arguments that run this checkout's `p3`. */
 export const P3_COMMAND = COMMAND;

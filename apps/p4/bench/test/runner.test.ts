@@ -1,0 +1,24 @@
+// The runner bench (`bench/runner.ts`) in the result format: run quick, it records the worker starts (the first apart),
+// the rollouts (4, the first apart) and the applies with nothing changed, the settled server and each of the 20
+// workers before and after the rollouts with the 55 MiB budget, under the names `bench:compare` matches across runs
+// and between p4 and p3 (`--against p3`; the p3 side runs in the compares, not here).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { declared, quickRun } from "./quick-run.ts";
+
+describe("the runner bench", () => {
+	it("records its metrics, quick", { timeout: 600_000 }, async () => {
+		const result = await quickRun("runner");
+		assert.equal(result.bench, "runner");
+		assert.deepEqual(declared(result), [
+			["worker: start to its object", "ms", undefined, true, 19],
+			["server, settled before the rollouts", "MiB", undefined, false, 1],
+			["worker, settled before the rollouts (each worker)", "MiB", 55, false, 20],
+			["apply, a worker plugin changed, 20 workers", "ms", undefined, true, 3],
+			["apply, nothing changed, 20 workers", "ms", undefined, false, 4],
+			["server, settled after the rollouts", "MiB", undefined, false, 1],
+			["worker, settled after the rollouts (each worker)", "MiB", 55, false, 20],
+		]);
+	});
+});

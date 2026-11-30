@@ -1,0 +1,269 @@
+// `npm run bench:compare` as a person runs it (`bench/compare/compare.ts`), on fixture directories whose benches
+// record through the real result format: planted regressions (an allocation per call, a 5 ms delay, 2 MiB retained per
+// worker process) exit 1 and the same code exits 0; the side going first alternates; `--quick` runs 4 rounds and gives
+// the benches their quick counts; a failed run exits 1; a metric gone from the head and a compare of nothing exit 2; a
+// bench only the head has runs alone; a row whose rounds disagree is rerun, then inconclusive (exit 2); `--against p3`
+// runs the base with `--app p3`; a second compare of the same head is refused; SIGTERM stops the running bench's group
+// and removes its directory.
+
+import assert from "node:assert/strict";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { eventually } from "../../test/until.ts";
+
+/** This checkout's `apps/p4`, where the compare runs. */
+const APP = fileURLToPath(new URL("../../", import.meta.url));
+
+/** The modules the fixture benches record and read through. */
+const RESULT = fileURLToPath(new URL("../support/result.ts", import.meta.url));
+const MEMORY = fileURLToPath(new URL("../support/memory.ts", import.meta.url));
+
+/** What a compare printed and how it ended. */
+type Compared = { readonly code: number | null; readonly out: string };
+
+/** The case's directory, holding its fixture sides. */
+let dir: string;
+
+beforeEach(async () => {
+	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-bench-compare-")));
+});
+
+afterEach(async () => {
+	await rm(dir, { recursive: true, force: true });
+});
+
+/** Runs the compare with `args` from this checkout's `apps/p4`, bounded to 3 minutes. */
+function compare(...args: string[]): Promise<Compared> {
+	return new Promise((resolve) => {
+		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
+		execFile(
+			process.execPath,
+			[...flags, join(APP, "bench", "compare", "compare.ts"), ...args],
+			{ cwd: APP, timeout: 180_000 },
+			(error, stdout, stderr) =>
+				resolve({ code: error === null ? 0 : (error.code as number), out: stdout + stderr }),
+		);
+	});
+}
+
+/** A fixture `apps/p4` directory `name` in the case's directory, with `benches` (name to source). */
+async function side(name: string, benches: Record<string, string>): Promise<string> {
+	const root = join(dir, name);
+	await mkdir(join(root, "bench"), { recursive: true });
+	for (const [bench, source] of Object.entries(benches)) await writeFile(join(root, "bench", `${bench}.ts`), source);
+	return root;
+}
+
+/** What a planted bench does more than the base's. */
+type Plants = { readonly delayMs: number; readonly allocate: boolean; readonly retainMib: number };
+
+/** No plant: the base's code. */
+const NONE: Plants = { delayMs: 0, allocate: false, retainMib: 0 };
+
+/**
+ * The planted bench: an operation sleeping 20 ms (plus `delayMs`), a call allocating nothing (or one small object),
+ * two worker processes each holding nothing (or `retainMib` MiB, filled), and how many runs it took.
+ */
+function planted(plants: Plants): string {
+	return `
+import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { uss } from ${JSON.stringify(MEMORY)};
+import { benchResults } from ${JSON.stringify(RESULT)};
+const plants = ${JSON.stringify(plants)};
+const results = benchResults("planted");
+const runs = results.runs(8, 3);
+const times = [];
+for (let i = 0; i <= runs; i++) {
+	const started = performance.now();
+	await sleep(20 + plants.delayMs);
+	times.push(performance.now() - started);
+}
+results.time("an operation", times.slice(1), { cold: times[0] });
+let sink = 0;
+const kept = [];
+results.allocated("a call", plants.allocate ? () => { kept[0] = { sink }; } : () => { sink += 1; }, 20_000);
+const worker = \`const held = Buffer.alloc(\${plants.retainMib} * 1024 * 1024, 1); console.log("ready"); setInterval(() => held, 1000);\`;
+const workers = [0, 1].map(() => spawn(process.execPath, ["-e", worker], { stdio: ["ignore", "pipe", "inherit"] }));
+await Promise.all(workers.map((child) => new Promise((resolve) => child.stdout.once("data", resolve))));
+const readings = await Promise.all(workers.map((child) => uss(child.pid)));
+for (const child of workers) child.kill();
+results.memory("a worker (each worker)", readings);
+results.count("runs", [runs], { threshold: { kind: "absolute", amount: 100 } });
+await results.write();
+`;
+}
+
+/** A bench recording `value` as its one time, from `values` by its run (a counter file beside it), and `extra`. */
+function recording(values: readonly number[], extra = ""): string {
+	return `
+import { readFileSync, writeFileSync } from "node:fs";
+import { benchResults } from ${JSON.stringify(RESULT)};
+const counter = new URL("./count", import.meta.url);
+let count = 0;
+try { count = Number(readFileSync(counter, "utf8")); } catch {}
+writeFileSync(counter, String(count + 1));
+const results = benchResults("recording");
+const values = ${JSON.stringify(values)};
+results.time("an operation", [values[count % values.length]]);
+${extra}
+await results.write();
+`;
+}
+
+/** The progress lines of `out`: `round 1/4 planted: base 0.4 s, head 0.4 s (load 3.1)` as `[round, first side]`. */
+function order(out: string, bench: string): [string, string][] {
+	return [...out.matchAll(new RegExp(`^round (\\S+) ${bench}: (base|head) `, "gm"))].map((m) => [m[1]!, m[2]!]);
+}
+
+/** The table row of `metric` in `out`. */
+function rowOf(out: string, metric: string): string {
+	return out.split("\n").find((line) => line.includes(`| ${metric} |`)) ?? "";
+}
+
+describe("planted regressions", () => {
+	it("exit 1, each row regressed, the sides alternating over 4 quick rounds with the quick counts", async () => {
+		const base = await side("base", { planted: planted(NONE) });
+		const head = await side("head", { planted: planted({ delayMs: 5, allocate: true, retainMib: 2 }) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick", "planted");
+		assert.equal(code, 1, out);
+		for (const metric of ["an operation", "a call", "a worker (each worker)"]) {
+			assert.match(rowOf(out, metric), /\*\*REGRESSED\*\*/, out);
+		}
+		assert.deepEqual(order(out, "planted"), [
+			["1/4", "base"],
+			["2/4", "head"],
+			["3/4", "base"],
+			["4/4", "head"],
+		]);
+		assert.match(rowOf(out, "runs"), /\| 3 \(3 to 3\) \| 3 \(3 to 3\) \|/, out);
+		assert.match(out, /^REGRESSED: planted \| an operation \(regressed\)$/m);
+	});
+
+	it("exit 0 when both sides run the same code, over 5 full rounds", async () => {
+		const base = await side("base", { planted: planted(NONE) });
+		const head = await side("head", { planted: planted(NONE) });
+		const { code, out } = await compare("--base", base, "--head", head);
+		assert.equal(code, 0, out);
+		assert.equal(order(out, "planted").length, 5);
+		assert.match(rowOf(out, "runs"), /\| 8 \(8 to 8\) \| 8 \(8 to 8\) \|/, out);
+	});
+});
+
+describe("runs and metrics the compare cannot judge", () => {
+	it("a failed run exits 1, naming the bench, the side and the round", async () => {
+		const base = await side("base", { recording: recording([100]) });
+		const head = await side("head", { recording: `throw new Error("crash sentinel");` });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 1, out);
+		assert.match(out, /^FAILED: recording \(head, round 1\): exit 1:/m);
+		assert.match(out, /crash sentinel/);
+	});
+
+	it("a metric gone from the head exits 2", async () => {
+		const base = await side("base", { recording: recording([100], `results.time("old", [5]);`) });
+		const head = await side("head", { recording: recording([100]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 2, out);
+		assert.match(out, /^INCONCLUSIVE: recording \| old \(gone\)$/m);
+	});
+
+	it("a bench only the head has runs alone, and comparing nothing exits 2", async () => {
+		const base = await side("base", {});
+		const head = await side("head", { recording: recording([100]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 2, out);
+		assert.match(out, /^recording: the base has no such bench; the head runs alone$/m);
+		assert.match(rowOf(out, "an operation"), /\| new \|$/);
+		assert.match(out, /^INCONCLUSIVE: no metric was compared against the base$/m);
+		assert.deepEqual(
+			order(out, "recording").map(([, first]) => first),
+			["head", "head", "head", "head"],
+		);
+	});
+
+	it("a row whose rounds disagree is rerun, then inconclusive (exit 2)", async () => {
+		// The head is 50 % slower every other run: past the threshold, but half the rounds are not worse.
+		const base = await side("base", { recording: recording([100]) });
+		const head = await side("head", { recording: recording([150, 100]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 2, out);
+		assert.match(out, /^round 9 \(rerun 5\/5\) recording: /m);
+		assert.match(rowOf(out, "an operation"), /5 of 9 worse \| \*\*INCONCLUSIVE\*\*/, out);
+	});
+});
+
+describe("--against p3", () => {
+	it("runs the base side as the head's benches with --app p3", async () => {
+		const bench = recording([100]).replace(
+			'results.time("an operation", [values[count % values.length]]);',
+			'results.time("an operation", [process.argv.includes("p3") ? 100 : 150]);',
+		);
+		const head = await side("head", { recording: bench });
+		const { code, out } = await compare("--head", head, "--against", "p3", "--quick", "recording");
+		assert.equal(code, 1, out);
+		assert.match(out, /^base: p3 of .* \(--app p3\)$/m);
+		assert.match(
+			rowOf(out, "an operation"),
+			/\| 100 ms \(100 to 100\) \| 150 ms \(150 to 150\) \| \+50\.0 %, 4 of 4 worse \| \*\*REGRESSED\*\* \|/,
+		);
+	});
+
+	it("needs bench names", async () => {
+		const head = await side("head", { recording: recording([100]) });
+		const { code, out } = await compare("--head", head, "--against", "p3");
+		assert.equal(code, 1);
+		assert.match(out, /--against p3 names its benches/);
+	});
+});
+
+describe("one compare at a time", () => {
+	it("refuses a second compare of the same head; SIGTERM stops the running bench and removes its directory", async () => {
+		const hanging = `
+import { writeFileSync } from "node:fs";
+writeFileSync(new URL("./running", import.meta.url), JSON.stringify({ pid: process.pid, json: process.env.P4_BENCH_JSON }));
+setInterval(() => {}, 1000);
+`;
+		const base = await side("base", { hanging });
+		const head = await side("head", { hanging });
+		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
+		const first: ChildProcess = spawn(
+			process.execPath,
+			[...flags, join(APP, "bench", "compare", "compare.ts"), "--base", base, "--head", head, "--quick"],
+			{ cwd: APP, stdio: "ignore" },
+		);
+		try {
+			const running = await eventually(
+				async () =>
+					JSON.parse(await readFile(join(base, "bench", "running"), "utf8")) as { pid: number; json: string },
+				() => true,
+				30_000,
+			);
+			const second = await compare("--base", base, "--head", head, "--quick");
+			assert.equal(second.code, 1);
+			assert.match(second.out, /a compare of .* is running \(pid \d+/);
+			const exited = new Promise<number | null>((resolve) => first.once("exit", resolve));
+			first.kill("SIGTERM");
+			assert.equal(await exited, 128 + 15);
+			await eventually(
+				() => {
+					try {
+						process.kill(running.pid, 0);
+						return true;
+					} catch {
+						return false;
+					}
+				},
+				(alive) => !alive,
+			);
+			// The run's directory, which held its JSON.
+			await assert.rejects(access(join(running.json, "..")), { code: "ENOENT" });
+		} finally {
+			first.kill("SIGKILL");
+		}
+	});
+});
