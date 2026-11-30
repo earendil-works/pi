@@ -157,7 +157,7 @@ async function login(client: GoogleAiUltraClient, interaction: ProviderAuthInter
 
 	// Loopback only, on a free port: Desktop app clients accept any port, and 0.0.0.0 is not allowed.
 	const callback = await startOAuthCallbackServer({
-		providerName: "Google",
+		providerName: "Google AI Ultra plan",
 		host: "127.0.0.1",
 		port: 0,
 		path: CALLBACK_PATH,
