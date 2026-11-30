@@ -51,7 +51,7 @@ function summarize(snapshot: OrchestratorSnapshot): {
 	};
 }
 
-async function orchestrate(requirement: string, ctx: ExtensionCommandContext): Promise<void> {
+async function orchestrate(requirement: string, explore: boolean, ctx: ExtensionCommandContext): Promise<void> {
 	ctx.ui.setStatus("orchestrator", "checking repository");
 	let repoRoot: string;
 	try {
@@ -85,16 +85,24 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 
 	ctx.ui.setStatus("orchestrator", "planning");
 	let plan: Awaited<ReturnType<typeof generatePlan>>;
+	const planStart = Date.now();
+	const timer = setInterval(() => {
+		ctx.ui.setStatus("orchestrator", `planning: ${Math.round((Date.now() - planStart) / 1000)}s`);
+	}, 1000);
 	try {
 		plan = await generatePlan({
 			repoRoot,
 			requirement,
 			model: ctx.model,
-			onProgress: (message) => ctx.ui.setStatus("orchestrator", message),
+			explore,
+			onProgress: (message) =>
+				ctx.ui.setStatus("orchestrator", `${message} (${Math.round((Date.now() - planStart) / 1000)}s)`),
 		});
 	} catch (error) {
 		ctx.ui.notify(`Planning failed: ${error instanceof Error ? error.message : String(error)}`, "error");
 		return;
+	} finally {
+		clearInterval(timer);
 	}
 
 	const stateDir = join(repoRoot, ".pi", "orchestrator");
@@ -158,9 +166,11 @@ export default function orchestratorExtension(pi: ExtensionAPI): void {
 	pi.registerCommand("orchestrate", {
 		description: "Plan a requirement, run its tasks, and verify each result",
 		handler: async (args, ctx) => {
-			const requirement = args.trim();
+			const raw = args.trim();
+			const explore = raw === "--explore" || raw.startsWith("--explore ");
+			const requirement = explore ? raw.slice("--explore".length).trim() : raw;
 			if (requirement === "") {
-				ctx.ui.notify("Usage: /orchestrate <requirement>", "info");
+				ctx.ui.notify("Usage: /orchestrate [--explore] <requirement>", "info");
 				return;
 			}
 			if (!ctx.hasUI) {
@@ -168,7 +178,7 @@ export default function orchestratorExtension(pi: ExtensionAPI): void {
 				return;
 			}
 			try {
-				await orchestrate(requirement, ctx);
+				await orchestrate(requirement, explore, ctx);
 			} finally {
 				ctx.ui.setStatus("orchestrator", undefined);
 			}

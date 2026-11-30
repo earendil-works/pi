@@ -155,6 +155,20 @@
 - 测试：新增锁文件用例，总计 95 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): plan from a repository overview
+
+- 分支：`feat/orchestrator-state`
+- 问题：planner 仍是 agent 循环，每次工具调用都是一次模型往返；仓库大或含 `node_modules` 时尤其慢
+- 修改：
+  - 默认不给 planner 工具：启动时收集受控的仓库概览（`git ls-files` 前 300 个、`package.json`/`README.md`/`AGENTS.md` 前 4KB），一次请求出计划
+  - `/orchestrate --explore <需求>` 保留读工具，用于需要深入看代码的场景
+  - 提示词从 2-6 个任务改为 2-4 个，减少输出长度
+  - footer 显示 planning 已用秒数，并显示会话建立耗时
+  - 新增 `repository-overview.ts` 与 4 个测试
+- 测试：总计 99 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：概览只含 tracked 文件和三个顶层文档；需要读具体实现时用 `--explore`
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

@@ -14,6 +14,7 @@ import { createAgentSession } from "../sdk.ts";
 import { SessionManager } from "../session-manager.ts";
 import { parsePlanJson } from "./plan-file.ts";
 import { parsePlannerOutput } from "./planner-output.ts";
+import { buildRepositoryOverview } from "./repository-overview.ts";
 import type { Plan } from "./types.ts";
 import { resolveCommit } from "./worktree.ts";
 
@@ -24,19 +25,30 @@ export interface GeneratePlanOptions {
 	thinkingLevel?: ThinkingLevel;
 	/** Receives short progress lines while the planner explores. */
 	onProgress?: (message: string) => void;
+	/** Let the planner use read-only tools. Default false; the overview is included instead. */
+	explore?: boolean;
 }
 
 const PLANNER_TOOLS = ["read", "grep", "find", "ls"];
 
-function plannerPrompt(requirement: string, baseCommit: string): string {
+function plannerPrompt(requirement: string, baseCommit: string, overview: string, explore: boolean): string {
+	const exploration = explore
+		? [
+				"Explore the repository with the read-only tools before deciding.",
+				"Do not read more than a few files; if the repository is empty or small, return the plan immediately.",
+			]
+		: ["Do not use tools. Use the repository overview below; it lists tracked files and key documents."];
 	return [
 		"Decompose this requirement into a task graph for one git repository.",
 		"",
 		`Requirement: ${requirement}`,
 		`Base commit: ${baseCommit}`,
 		"",
-		"Explore the repository with the read-only tools before deciding.",
-		"Do not read more than a few files; if the repository is empty or small, return the plan immediately.",
+		...exploration,
+		"",
+		"Repository overview:",
+		overview,
+		"",
 		"Return only a JSON object, no markdown and no prose, with this shape:",
 		"{",
 		'  "id": "plan-<short-name>",',
@@ -66,7 +78,7 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 		"- Every implement task needs a write scope and at least one acceptance command.",
 		"- If a task writes package.json, include package-lock.json in its write scope.",
 		"- Use dependencies when one task needs another task's changes.",
-		"- Keep the graph small; prefer 2-6 tasks.",
+		"- Keep the graph small; prefer 2-4 tasks.",
 		"- Keep the JSON compact; avoid long prose in titles and summaries.",
 		'- Set "contracts" to [] always; external contract checks are not supported yet.',
 	].join("\n");
@@ -74,7 +86,9 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 
 /** Generate and validate a plan for one requirement. */
 export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> {
+	const started = Date.now();
 	const baseCommit = await resolveCommit(options.repoRoot, "HEAD");
+	const overview = await buildRepositoryOverview(options.repoRoot);
 	// Planning needs no project extensions, skills, themes, or AGENTS.md; loading them
 	// adds startup time and prompt tokens without improving the plan.
 	const resourceLoader = new DefaultResourceLoader({
@@ -89,7 +103,7 @@ export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> 
 	await resourceLoader.reload();
 	const { session } = await createAgentSession({
 		cwd: options.repoRoot,
-		tools: PLANNER_TOOLS,
+		tools: options.explore === true ? PLANNER_TOOLS : [],
 		sessionManager: SessionManager.inMemory(options.repoRoot),
 		resourceLoader,
 		model: options.model,
@@ -99,7 +113,8 @@ export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> 
 		if (event.type === "tool_execution_start") options.onProgress?.(`planning: ${event.toolName}`);
 	});
 	try {
-		await session.prompt(plannerPrompt(options.requirement, baseCommit));
+		options.onProgress?.(`planning: request (setup ${Date.now() - started}ms)`);
+		await session.prompt(plannerPrompt(options.requirement, baseCommit, overview, options.explore === true));
 		const first = session.getLastAssistantText() ?? "";
 		try {
 			return { ...parsePlanJson(parsePlannerOutput(first), { allowContracts: false }), baseCommit };
