@@ -1,10 +1,10 @@
 // The harness on a session's worker (target §6, §19; p3's `worker.ts`, made tidy to the target): one host-lifetime
 // object opens Durable on the session's store with the registry, models and environments of what the agent holds
-// (`agent-parts.ts`), follows the holding, the kinds' parts, the always-installed extensions, the session's settings and
-// the models, resumes the work left once those are applied and ready (`ready`: one bound over the whole wait, current
-// to the last input), and contributes the open harness (`SessionHarness`), Durable's run settings and what keeps the
-// worker alive (`WorkerBusy`): a runnable task, or a deadline publication the server has not acknowledged (`wakeups.ts`;
-// Durable §5.6: a process that exits when idle hands its next deadline on first).
+// (`agent-parts.ts`), follows the holding, the kinds' parts, the always-installed extensions, the session's settings
+// and the models, resumes the work left once those are applied and ready (`ready`: one bound over the whole wait,
+// current to the last input), and contributes the open harness (`SessionHarness`), Durable's run settings and what
+// keeps the worker alive (`WorkerBusy`): a runnable task, or a deadline publication the server has not acknowledged
+// (`wakeups.ts`; Durable §5.6: a process that exits when idle hands its next deadline on first).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -83,7 +83,9 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	/** The revision of the last deadline publication the server acknowledged. */
 	const acknowledged = self.writable<number | undefined>(undefined);
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
-	/** What was applied last: the holding's value and the parts table (the holding's last value kept for the session). */
+	/**
+	 * What was applied last: the holding's value and the parts table (the holding's last value kept for the session).
+	 */
 	let applied: { readonly holding: Holding | null | undefined; readonly parts: Parts } | undefined;
 	let held: Holding | undefined;
 	const opened = self.open(

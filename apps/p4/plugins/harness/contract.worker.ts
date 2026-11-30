@@ -32,7 +32,10 @@ export const HarnessSettings = defineRegistry<RunSettings, RunSettings>("harness
 /** One value of the holding: the workspace its things are held in, and the held things by kind name. */
 export type Holding = {
 	readonly workspace: string;
-	/** By kind name, each kind's things nearest last (by depth, then id); a kind whose list didn't change keeps its array. */
+	/**
+	 * By kind name, each kind's things nearest last (by depth, then id); a kind whose list didn't change keeps its
+	 * array.
+	 */
 	readonly things: ReadonlyMap<string, readonly HeldThing[]>;
 };
 

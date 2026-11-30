@@ -101,7 +101,10 @@ export class ConversationSettings {
 		return this.#drain;
 	}
 
-	/** Where `conversation` works: its own location, else its owner conversation's, else the session's; `undefined`: nowhere. */
+	/**
+	 * Where `conversation` works: its own location, else its owner conversation's, else the session's; `undefined`:
+	 * nowhere.
+	 */
 	location = async (conversation: ConversationId, context: Context): Promise<HarnessLocation | undefined> => {
 		const settings = this.#sources.settings();
 		const own = settings?.conversations.get(conversationKey(conversation));
@@ -183,7 +186,10 @@ export class ConversationSettings {
 		this.#starts = false;
 	}
 
-	/** Durable's agent change for `model`: its login's provider and the thinking level the model takes; `undefined`: no provider yet. */
+	/**
+	 * Durable's agent change for `model`: its login's provider and the thinking level the model takes; `undefined`: no
+	 * provider yet.
+	 */
 	#change(model: ModelChoice): AgentChange | undefined {
 		const provider = this.#sources.providerOf(model.login);
 		if (provider === undefined) return undefined;
@@ -192,7 +198,9 @@ export class ConversationSettings {
 		return { model: { provider, modelId: model.model }, thinkingLevel };
 	}
 
-	/** `conversation`'s owner conversation, read once from its record and kept (a conversation's owner never changes). */
+	/**
+	 * `conversation`'s owner conversation, read once from its record and kept (a conversation's owner never changes).
+	 */
 	async #ownerOf(conversation: ConversationId, context: Context): Promise<ConversationId | undefined> {
 		if (this.#owners.has(conversation)) return this.#owners.get(conversation);
 		const record = await this.#sources.durable().commit((tx) => tx.conversation(conversation), context);

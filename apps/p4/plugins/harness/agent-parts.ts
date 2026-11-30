@@ -284,7 +284,9 @@ export class AgentParts {
 		return given;
 	}
 
-	/** After the registry changed: starts the effects whose extension got in, composes the providers if they changed. */
+	/**
+	 * After the registry changed: starts the effects whose extension got in, composes the providers if they changed.
+	 */
 	#installed(): void {
 		for (const given of this.#starting) {
 			const kind = given.extension?.name;

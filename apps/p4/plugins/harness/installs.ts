@@ -1,6 +1,6 @@
-// What the harness installs into its one Durable registry (target §6; p3's agent parts, D343's order): the harness's own
-// extensions (code mode, image fitting), the always-installed ones (`HarnessPlugins`) and one per kind, each under its
-// name. A name has one owner: the harness's own names are its for good, any other name is the first source's that
+// What the harness installs into its one Durable registry (target §6; p3's agent parts, D343's order): the harness's
+// own extensions (code mode, image fitting), the always-installed ones (`HarnessPlugins`) and one per kind, each under
+// its name. A name has one owner: the harness's own names are its for good, any other name is the first source's that
 // wants it, while it wants it, so a losing source never replaces or uninstalls the winner's extension. A change leaves
 // first and arrives after (Durable refuses a task name another installed extension has, so a task moving between two
 // extensions in one change must leave its old one first); an extension Durable refuses, or whose name another source

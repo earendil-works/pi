@@ -85,8 +85,8 @@ export async function testPlugin(
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
 	let server: Host<P4Principal> | undefined;
-	// A worker's processor, as a real worker has one (nothing of Photon loads before its first image).
-	const images = await createNodePhotonImages();
+	// A worker's processor, as a real worker has one (nothing of Photon loads before its first image); a server has none.
+	const worker = facet.kind === "worker" ? { facet, images: await createNodePhotonImages() } : undefined;
 	const host =
 		facet.kind === "server"
 			? { principal: SERVER, address: Server(), modules: SERVER_MODULES }
@@ -105,9 +105,10 @@ export async function testPlugin(
 				platform: KINDS[facet.kind].platform,
 				stubs: facet.stubs ?? [],
 				hostStubs: (tested, store) => {
-					if (facet.kind === "server") return serverStubs(tested, store, dir, join(own, "work"), context);
-					if (facet.server !== undefined) server = standInServer(tested, facet.session, facet.server, context);
-					return workerStubs(facet, tested, store, dir, images);
+					if (worker === undefined) return serverStubs(tested, store, dir, join(own, "work"), context);
+					if (worker.facet.server !== undefined)
+						server = standInServer(tested, worker.facet.session, worker.facet.server, context);
+					return workerStubs(worker.facet, tested, store, dir, worker.images);
 				},
 				...host,
 			},

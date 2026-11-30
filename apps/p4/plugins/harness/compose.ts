@@ -1,5 +1,6 @@
-// How the harness's worker registries compose (`contract.worker.ts`): the always-installed extensions by name, Durable's
-// run settings with one owner per field, and the session's inputs that one plugin gives (the holding, the settings).
+// How the harness's worker registries compose (`contract.worker.ts`): the always-installed extensions by name,
+// Durable's run settings with one owner per field, and the session's inputs that one plugin gives (the holding, the
+// settings).
 
 import type { ComposeContext, RegistryTable, TableItem } from "@earendil-works/p4/v1";
 import type { Extension, RunSettings } from "@earendil-works/p4/v1/worker";
