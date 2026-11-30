@@ -150,8 +150,9 @@ the harness, the coding tools and a subagent tool: never compare the two.
   The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference, accepted as such;
   over Chord's own it is 0.76 KiB, inside the 2 KiB budget. A link elsewhere asks no view outside the linked workspace,
   and none at all in S2 (no view is held on that session's workspace): its time (5.9 to 10.0 ms across rounds 1-3) is
-  the re-read and the commit. The picker of a person present in all of Pi offers every session's agent: it reads that
-  person's whole tree (carried from main, as p3 does; 16 % slower here). A group view follows a commit only where it
+  the re-read and the commit. The picker is carried from main: each call (each keystroke of a search) computes the
+  offered set anew, 167 ms for a person present in all of Pi; [ERNDL-1248 p4: Lists with paging through the access
+  index](https://linear.app/earendil/issue/ERNDL-1248) replaces it with a list. A group view follows a commit only where it
   touched the workspaces where both its caller and the group may be: a leaf commit with 15 group views costs what one
   without them does (0.61 ms), where p3's probes take 72 ms (T1b, round 2).
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
