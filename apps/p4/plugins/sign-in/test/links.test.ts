@@ -36,9 +36,11 @@ describe("a sign-in's links", () => {
 				const store = await ctx.get(ThingsStore, {});
 				const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, ctx);
 				const signIns = await ctx.get(SignIns, {});
-				const principal = { kind: "person", id: person, name: "Ada" } as const;
 				const issue = (label: string) =>
-					signIns.issue({ principal, provider: "test", subject: person, label, kind: "browser" }, ctx);
+					signIns.issue(
+						{ person: { id: person, name: "Ada" }, provider: "test", subject: person, label, kind: "browser" },
+						ctx,
+					);
 				return [await issue("laptop"), await issue("phone"), person] as const;
 			}, context);
 			const refused = await linkAt(server.port, ["p4"]);
@@ -65,7 +67,13 @@ describe("a sign-in's links", () => {
 			const issued = await e.t.host.root(
 				async (ctx) =>
 					(await ctx.get(SignIns, {})).issue(
-						{ principal: ada, provider: "test", subject: ada.id, label: "laptop", kind: "browser" },
+						{
+							person: { id: ada.id, name: ada.name },
+							provider: "test",
+							subject: ada.id,
+							label: "laptop",
+							kind: "browser",
+						},
 						ctx,
 					),
 				context,

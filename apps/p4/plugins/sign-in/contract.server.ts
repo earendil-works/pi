@@ -62,12 +62,13 @@ export const SignIns = local("sign-in.sign-ins", {
 			all: obj({}),
 		}),
 		/**
-		 * A new sign-in for person `principal` as identity (`provider`, `subject`): its id and its token (shown once, kept
-		 * only hashed). The principal it authenticates as carries the sign-in's id (`signIn`).
+		 * A new sign-in for person `person` (its id and name now) as identity (`provider`, `subject`): its id and its
+		 * token (shown once, kept only hashed). The principal it authenticates as is that person's, with the sign-in's id
+		 * (`signIn`).
 		 */
 		issue: method(
 			obj({
-				principal: P4Principal,
+				person: obj({ id: PersonId, name: str() }),
 				provider: str(),
 				subject: str(),
 				label: str(),

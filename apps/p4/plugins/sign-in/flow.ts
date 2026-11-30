@@ -49,29 +49,30 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 				one(`${provider}\n${subject}`, async () => {
 					const mapped = await personOf(provider, subject, ctx);
 					// An identity whose person is gone (a removal took them) is unknown again.
-					let person =
-						mapped !== undefined && (await store.persons.one.page({ person: mapped }, 1, ctx)).items.length > 0
-							? mapped
-							: undefined;
-					if (person === undefined) {
+					const [row] =
+						mapped === undefined ? [] : (await store.persons.one.page({ person: mapped }, 1, ctx)).items;
+					let person: { readonly id: string; readonly name: string };
+					if (row !== undefined) person = { id: row.person, name: row.name };
+					else {
 						if (makes === "none") return { kind: "refused" as const, reason: "unknown" as const };
-						person = await store.createPerson({ name, madeBy: { kind: "provider", name: provider } }, ctx);
+						const made = await store.createPerson({ name, madeBy: { kind: "provider", name: provider } }, ctx);
 						await self.tx(async (tx) => {
-							tx.put(identities, { provider, subject, person: person! });
+							tx.put(identities, { provider, subject, person: made });
 							return null;
 						}, ctx);
+						person = { id: made, name };
 					}
-					if (groups !== undefined) await store.setProviderGroups({ provider, person, groups: [...groups] }, ctx);
-					const [row] = (await store.persons.one.page({ person }, 1, ctx)).items;
-					if (row === undefined) return { kind: "refused" as const, reason: "removed" as const };
-					const principal = { kind: "person", id: person, name: row.name } as const;
-					const issued = await signIns.issue({ principal, provider, subject, label, kind }, ctx);
-					// A removal between the read above and the issue: its sign-outs may have run before this sign-in existed.
-					if ((await store.persons.one.page({ person }, 1, ctx)).items.length === 0) {
-						await signIns.revoke({ person, id: issued.id }, ctx);
+					if (groups !== undefined) {
+						await store.setProviderGroups({ provider, person: person.id, groups: [...groups] }, ctx);
+					}
+					const issued = await signIns.issue({ person, provider, subject, label, kind }, ctx);
+					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may have run
+					// before this sign-in existed, so it is ended here.
+					if ((await store.persons.one.page({ person: person.id }, 1, ctx)).items.length === 0) {
+						await signIns.revoke({ person: person.id, id: issued.id }, ctx);
 						return { kind: "refused" as const, reason: "removed" as const };
 					}
-					return { kind: "signed-in" as const, person, issued };
+					return { kind: "signed-in" as const, person: person.id, issued };
 				}),
 			identify: async ({ provider, subject, person }, ctx) => {
 				await self.tx(async (tx) => {

@@ -2,14 +2,19 @@
 // (`"none"`); the same subject signs in the same person again, with a second sign-in; `identify` maps an identity to a
 // person the provider knows; `groups` replace the provider's group set of the person, and only the flow writes them;
 // `revokeIdentity` ends every sign-in of that identity and none of the person's others; a person removed while the
-// sign-in is issued gets it revoked; an identity whose person a removal took is unknown again.
+// sign-in is issued gets it revoked, also when the removal's sign-outs ran before the sign-in existed (a journal facet
+// stands in for `SignIns` and holds the issue while the removal finishes); an identity whose person a removal took is
+// unknown again.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, query, type Reference } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
+import { world } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
+import { serveFlow } from "../flow.ts";
+import { SignInsTable } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
 
 let w: SignInWorld;
@@ -118,6 +123,68 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 				(left) => left === 0,
 			);
 			if (token !== undefined) assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 401);
+		}
+	});
+	it("ends a sign-in issued after a removal whose sign-outs had nothing to end (Astra)", async () => {
+		// `SignIns` here is a journal of the ids issued: its `issue` waits until the removal and its sign-outs finished.
+		const issueStarted = Promise.withResolvers<void>();
+		const allowIssue = Promise.withResolvers<void>();
+		const signOutsFinished = Promise.withResolvers<void>();
+		const recorded = new Map<string, string>();
+		const journal = defineFacet((host, self) => {
+			serveFlow(host);
+			self.contribute(SignOuts, async (persons) => {
+				for (const [id, person] of recorded) if (persons.includes(person)) recorded.delete(id);
+				signOutsFinished.resolve();
+			});
+			host.serve(SignIns, (_params, object) => {
+				const table = object.table(SignInsTable);
+				return {
+					rows: object.queries(
+						table,
+						{ map: ({ hash: _hash, person: _person, ...row }) => row },
+						{
+							all: (_args: Record<never, never>) => query(SignInsTable),
+							ofIdentity: (_args: { provider: string; subject: string }) => query(SignInsTable),
+							ofPerson: (_args: { person: string }) => query(SignInsTable),
+						},
+					),
+					issue: async ({ person }) => {
+						issueStarted.resolve();
+						await allowIssue.promise;
+						recorded.set("issued", person.id);
+						return { id: "issued", token: "journal" };
+					},
+					revoke: async ({ person, id }) => recorded.get(id) === person && recorded.delete(id),
+					verify: async () => null,
+					revokeOf: async () => null,
+					urlToken: async () => {
+						throw new Error("unused");
+					},
+				};
+			});
+		});
+		const journaled = await world(context, [{ name: "test-journal", facet: journal }]);
+		try {
+			const things = await journaled.host.get(ThingsStore, {}, context);
+			const journalFlow = await journaled.host.get(SignInFlow, {}, context);
+			const source = { kind: "plugin", plugin: "journal" } as const;
+			const person = await things.createPerson({ name: "Jo", madeBy: source }, context);
+			await journalFlow.identify({ provider: "journal", subject: "jo", person }, context);
+			const done = journalFlow.complete(
+				{ provider: "journal", subject: "jo", name: "Jo", makes: "none", label: "a phone", kind: "device" },
+				context,
+			);
+			await issueStarted.promise;
+			await things.deleteEverythingFrom({ source }, context);
+			await signOutsFinished.promise;
+			assert.equal(recorded.size, 0, "the sign-outs ran before the sign-in existed");
+			allowIssue.resolve();
+			assert.deepEqual(await done, { kind: "refused", reason: "removed" });
+			assert.deepEqual([...recorded], [], "the completion ended the sign-in it issued");
+		} finally {
+			allowIssue.resolve();
+			await journaled.close(context);
 		}
 	});
 });

@@ -138,28 +138,33 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			}, ctx);
 			return forget(ids);
 		};
-		// The requests this plugin signed in, with their sign-in (weakly: each lives as long as its request): another
-		// authenticator's requests (a test server's own sign-ins) are none of its link check's business.
-		const signedIn = new WeakMap<HttpRequest, string>();
-		/** The sign-in `request` carries (a URL token, else a bearer or subprotocol token), if it is one. */
-		const signInOfRequest = (request: HttpRequest) => {
+		// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
+		// request): a URL token is used up at its authentication, so the link check can't read its sign-in off it again.
+		const byUrlToken = new WeakMap<HttpRequest, string>();
+		self.contribute(Authenticators, (request) => {
 			const url = urlTokenOf(request, urlTokens);
 			if (url !== undefined) {
 				const signIn = known.get(url);
-				return signIn === undefined ? undefined : { id: url, principal: signIn.principal };
+				if (signIn === undefined) return undefined;
+				byUrlToken.set(request, url);
+				return signIn.principal;
 			}
 			const token = requestToken(request);
-			return token === undefined ? undefined : authenticate(token);
-		};
-		self.contribute(Authenticators, (request) => {
-			const found = signInOfRequest(request);
-			if (found === undefined) return undefined;
-			signedIn.set(request, found.id);
-			return found.principal;
+			return token === undefined ? undefined : authenticate(token)?.principal;
 		});
 		// The base recorded the link under its sign-in before this hook: a sign-in ended in between closes it at once.
+		// The link is judged by what it carries, whichever attempt of this plugin authenticated it (one before a reload
+		// too): a token of this plugin's shape (`<id>.<secret>`) whose sign-in is gone, or a URL token this attempt did
+		// not take (URL tokens don't outlive their attempt). Another authenticator's token (a test server's own, of
+		// another shape) is left alone.
 		self.contribute(LinkOpened, (request, close) => {
-			const id = signedIn.get(request);
+			if (request.query.has(URL_TOKEN_PARAM)) {
+				const id = byUrlToken.get(request);
+				if (id === undefined || !known.has(id)) close();
+				return undefined;
+			}
+			const token = requestToken(request);
+			const id = token === undefined ? undefined : signInOf(token);
 			if (id !== undefined && !known.has(id)) close();
 			return undefined;
 		});
@@ -186,13 +191,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					all: (_args: Record<never, never>) => query(SignInsTable),
 				},
 			),
-			issue: async ({ principal, provider, subject, label, kind }, ctx) => {
-				if (principal.kind !== "person") throw new Error("sign-in: only a person signs in");
+			issue: async ({ person, provider, subject, label, kind }, ctx) => {
 				const id = newToken(12);
 				const secret = newToken(32);
 				const now = Date.now();
 				const hash = hashToken(secret);
-				const signedIn: P4Principal = { kind: "person", id: principal.id, name: principal.name, signIn: id };
+				const signedIn: P4Principal = { kind: "person", id: person.id, name: person.name, signIn: id };
 				await self.tx(async (tx) => {
 					tx.put(table, {
 						id,
@@ -202,7 +206,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 						label,
 						kind,
 						principal: signedIn,
-						person: principal.id,
+						person: person.id,
 						created: now,
 						lastUsed: now,
 					});

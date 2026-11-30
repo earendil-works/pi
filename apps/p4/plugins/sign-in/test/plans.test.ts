@@ -57,7 +57,7 @@ describe("the plans of the sign-in plugin's reads", () => {
 			const issue = (person: string, name: string) =>
 				signIns.issue(
 					{
-						principal: { kind: "person", id: person, name },
+						person: { id: person, name },
 						provider: "test",
 						subject: person,
 						label: "a browser",

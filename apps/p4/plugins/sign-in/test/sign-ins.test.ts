@@ -30,9 +30,8 @@ afterEach(() => w.close(context));
 /** A person and a sign-in of theirs: its id and token. */
 async function signedIn(name = "Ada") {
 	const person = await store.createPerson({ name, madeBy: { kind: "plugin", plugin: "test" } }, context);
-	const principal = { kind: "person", id: person, name } as const;
 	const issued = await signIns.issue(
-		{ principal, provider: "test", subject: person, label: "a browser", kind: "browser" },
+		{ person: { id: person, name }, provider: "test", subject: person, label: "a browser", kind: "browser" },
 		context,
 	);
 	return { person, ...issued };
@@ -114,6 +113,23 @@ describe("a sign-in's token", () => {
 		assert.equal(closed, 1);
 	});
 
+	it("closes a revoked sign-in's link at its open also when a reload of the plugin came between its authentication and its open (Opus)", async () => {
+		const ada = await signedIn();
+		const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
+		const asHttp = { headers: sent.headers, query: new URLSearchParams() } as never;
+		// Authenticated by the plugin as it runs now, then the plugin reloads and the sign-in is revoked.
+		for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
+			await authenticate(asHttp, context);
+		}
+		await w.reload("@earendil-works/p4-sign-in", context);
+		await (await w.host.get(SignIns, {}, context)).revoke({ person: ada.person, id: ada.id }, context);
+		assert.deepEqual(w.closed, [ada.id], "the revoke asked the base to close: nothing was recorded yet");
+		// The link opens: the base records it, then the new attempt's check closes it.
+		let closed = 0;
+		(await w.host.registry(LinkOpened, context)).value(asHttp, () => closed++);
+		assert.equal(closed, 1);
+	});
+
 	it("leaves a link another authenticator signed in to that authenticator (a test server's own sign-ins)", async () => {
 		const hook = (await w.host.registry(LinkOpened, context)).value;
 		const sent = request("/chord", { token: "not-ours", carried: "subprotocol" });
@@ -126,13 +142,13 @@ describe("a sign-in's token", () => {
 describe("a person's sign-ins", () => {
 	it("list by when they were made, then by id: one order, also for two made in one millisecond", async (t: TestContext) => {
 		const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
-		const principal = { kind: "person", id: person, name: "Ada" } as const;
+		const ada = { id: person, name: "Ada" };
 		const at = Date.now();
 		t.mock.method(Date, "now", () => at);
 		const ids: string[] = [];
 		for (let i = 0; i < 6; i++) {
 			const issued = await signIns.issue(
-				{ principal, provider: "test", subject: person, label: `device ${i}`, kind: "device" },
+				{ person: ada, provider: "test", subject: person, label: `device ${i}`, kind: "device" },
 				context,
 			);
 			ids.push(issued.id);
