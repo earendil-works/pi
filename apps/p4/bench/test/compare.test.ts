@@ -1,14 +1,14 @@
 // `npm run bench:compare` as a person runs it (`bench/compare/compare.ts`), on fixture directories whose benches
 // record through the real result format: planted regressions (an allocation per call, a 5 ms delay, 2 MiB retained per
 // worker process) exit 1 and the same code exits 0; the side going first alternates; `--quick` runs 4 rounds and gives
-// the benches their quick counts; a failed run exits 1; a metric gone from the head and a compare of nothing exit 2; a
+// the benches their quick counts; every run's JSON is kept; a failed run exits 1; a metric gone from the head and a compare of nothing exit 2; a
 // bench only the head has runs alone; a row whose rounds disagree is rerun, then inconclusive (exit 2); `--against p3`
 // runs the base with `--app p3`; a second compare of the same head is refused; SIGTERM stops the running bench's group
 // and removes its directory.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -22,32 +22,41 @@ const APP = fileURLToPath(new URL("../../", import.meta.url));
 const RESULT = fileURLToPath(new URL("../support/result.ts", import.meta.url));
 const MEMORY = fileURLToPath(new URL("../support/memory.ts", import.meta.url));
 
-/** What a compare printed and how it ended. */
-type Compared = { readonly code: number | null; readonly out: string };
+/** What a compare printed and how it ended, and the files of the directory where it kept every run's results. */
+type Compared = { readonly code: number | null; readonly out: string; readonly kept: readonly string[] };
 
 /** The case's directory, holding its fixture sides. */
 let dir: string;
 
 beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-bench-compare-")));
+	await mkdir(join(dir, "tmp"));
 });
+
+/** The environment a compare runs in: its temporary directory (its lock, every run's results) is the case's. */
+function env(): NodeJS.ProcessEnv {
+	return { ...process.env, TMPDIR: join(dir, "tmp") };
+}
 
 afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
 /** Runs the compare with `args` from this checkout's `apps/p4`, bounded to 3 minutes. */
-function compare(...args: string[]): Promise<Compared> {
-	return new Promise((resolve) => {
+async function compare(...args: string[]): Promise<Compared> {
+	const { code, out } = await new Promise<{ code: number | null; out: string }>((resolve) => {
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
 		execFile(
 			process.execPath,
 			[...flags, join(APP, "bench", "compare", "compare.ts"), ...args],
-			{ cwd: APP, timeout: 180_000 },
+			{ cwd: APP, env: env(), timeout: 180_000 },
 			(error, stdout, stderr) =>
 				resolve({ code: error === null ? 0 : (error.code as number), out: stdout + stderr }),
 		);
 	});
+	const keptDir = /^every run's results: (.+)$/m.exec(out)?.[1];
+	if (keptDir === undefined) return { code, out, kept: [] };
+	return { code, out, kept: (await readdir(keptDir)).toSorted() };
 }
 
 /** A fixture `apps/p4` directory `name` in the case's directory, with `benches` (name to source). */
@@ -129,8 +138,12 @@ describe("planted regressions", () => {
 	it("exit 1, each row regressed, the sides alternating over 4 quick rounds with the quick counts", async () => {
 		const base = await side("base", { planted: planted(NONE) });
 		const head = await side("head", { planted: planted({ delayMs: 5, allocate: true, retainMib: 2 }) });
-		const { code, out } = await compare("--base", base, "--head", head, "--quick", "planted");
+		const { code, out, kept } = await compare("--base", base, "--head", head, "--quick", "planted");
 		assert.equal(code, 1, out);
+		assert.deepEqual(
+			kept,
+			[1, 2, 3, 4].flatMap((round) => [`${round}-planted-base.json`, `${round}-planted-head.json`]),
+		);
 		for (const metric of ["an operation", "a call", "a worker (each worker)"]) {
 			assert.match(rowOf(out, metric), /\*\*REGRESSED\*\*/, out);
 		}
@@ -234,7 +247,7 @@ setInterval(() => {}, 1000);
 		const first: ChildProcess = spawn(
 			process.execPath,
 			[...flags, join(APP, "bench", "compare", "compare.ts"), "--base", base, "--head", head, "--quick"],
-			{ cwd: APP, stdio: "ignore" },
+			{ cwd: APP, env: env(), stdio: "ignore" },
 		);
 		try {
 			const running = await eventually(

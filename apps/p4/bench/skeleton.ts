@@ -27,7 +27,7 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, PROBE } from "../test/support.ts";
 import { launchTracked, withServer } from "./support/launched.ts";
-import { settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
 
 /** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
@@ -89,7 +89,7 @@ try {
 			settledServer(server.pid),
 			settledAll(workers.map(({ pid }) => pid)),
 		]);
-		results.memory("server, settled", [serverUss]);
+		results.memory("server, settled", [serverUss], { threshold: SERVER_USS_THRESHOLD });
 		results.memory("idle worker, settled (each worker)", idle, { budget: WORKER_BUDGET_MIB });
 	} finally {
 		await server.stop();

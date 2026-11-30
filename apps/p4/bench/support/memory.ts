@@ -1,10 +1,11 @@
 // The benches' memory readings (`performance.md`, "How to measure"), every one in bytes: a process's USS from `/proc`,
 // read once it settled (a session worker's; a server's once V8's heap reducer had its time), and the bytes the JavaScript heap allocates per call of a
-// function. And the session worker's budget, in MiB as memory metrics record it.
+// function. And the session worker's budget and the server's threshold, in MiB as memory metrics record them.
 
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { GCProfiler, getHeapStatistics } from "node:v8";
+import type { Threshold } from "./result.ts";
 
 /** `performance.md`'s budget: no session worker's USS above 55 MiB, in any phase. */
 export const WORKER_BUDGET_MIB = 55;
@@ -42,6 +43,13 @@ export function settledAll(pids: readonly number[]): Promise<number[]> {
  * run (`bench:compare --base HEAD`, slayer, 2026-11-30), as the reducer had run or not.
  */
 const SERVER_REDUCER_MS = 32_000;
+
+/**
+ * The threshold of a settled server's USS: after the reducer's wait the same server still moved by up to 4 MiB from
+ * round to round (74.0 to 78.4 MiB, `bench:compare --base HEAD`, slayer, 2026-11-30), where a worker moves by under
+ * 0.2 MiB (the default 0.5 MiB fits a worker).
+ */
+export const SERVER_USS_THRESHOLD: Threshold = { kind: "absolute", amount: 2 };
 
 /** The settled USS of the server `pid` in bytes: read as `settled` reads, once V8 had the time to shrink its heap. */
 export async function settledServer(pid: number): Promise<number> {

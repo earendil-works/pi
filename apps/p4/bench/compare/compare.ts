@@ -19,12 +19,12 @@
 // Every round runs each bench once on each side, the side going first alternating from round to round; each run is a
 // process of its own writing its metrics as JSON (`support/result.ts`). A bench with a metric past its threshold the
 // worse way whose rounds disagree runs more rounds (up to `RERUN_ROUNDS`). Prints the machine, the CPUs it may use, the
-// load over the runs, one table of every metric and the runtime; exits 1 when a metric regressed or passed its budget
-// or a run failed, 2 when a metric stayed undecided or nothing was compared (`report.ts`), else 0. One compare at a
-// time per checkout (`lockCompare`).
+// load over the runs, where every run's JSON is kept, one table of every metric and the runtime; exits 1 when a
+// metric regressed or passed its budget or a run failed, 2 when a metric stayed undecided or nothing was compared
+// (`report.ts`), else 0. One compare at a time per checkout (`lockCompare`).
 
 import { rmSync } from "node:fs";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { cpus, hostname, loadavg, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,9 +109,12 @@ for (const name of benches) {
 const alone: string[] = [];
 for (const name of benches) if (!(await exists(benchFile(base.dir, name)))) alone.push(name);
 
+// Every run's JSON is kept here, for the report and for a look at the rounds behind a verdict.
+const kept = await mkdtemp(join(tmpdir(), "p4-bench-compare-runs-"));
 console.log(
 	`machine: ${hostname()}, ${cpus().length} cores, CPUs allowed ${await allowedCpus()}, Node ${process.versions.node}`,
 );
+console.log(`every run's results: ${kept}`);
 console.log(`base: ${base.label}${base.args.length === 0 ? "" : ` (${base.args.join(" ")})`}\nhead: ${head.label}`);
 const planned = quick ? ROUNDS.quick : ROUNDS.full;
 console.log(
@@ -188,7 +191,7 @@ async function runRound(round: number, label: string, names: readonly string[]):
 		const said: string[] = [];
 		for (const side of sides) {
 			if (side.name === "base" && alone.includes(name)) continue;
-			const ran = await runBench(side, name);
+			const ran = await runBench(side, name, join(kept, `${round + 1}-${name}-${side.name}.json`));
 			said.push(`${side.name} ${ran.seconds.toFixed(1)} s${ran.kind === "failed" ? " (failed)" : ""}`);
 			if (ran.kind === "failed") {
 				failures.push(`${name} (${side.name}, round ${round + 1}): ${ran.reason}`);
@@ -207,8 +210,8 @@ function judge(): Row[] {
 	return [...rounds].flatMap(([name, benchRounds]) => compareBench(name, benchRounds));
 }
 
-/** Runs the bench `name` of `side` once, in a process of its own, and reads the metrics it wrote. */
-async function runBench(side: Side, name: string): Promise<Run> {
+/** Runs the bench `name` of `side` once, in a process of its own, and reads the metrics it wrote (kept as `keep`). */
+async function runBench(side: Side, name: string, keep: string): Promise<Run> {
 	const scratch = await mkdtemp(join(tmpdir(), "p4-bench-run-"));
 	const removeScratch = onEnd(() => rmSync(scratch, { recursive: true, force: true }));
 	const json = join(scratch, "result.json");
@@ -227,6 +230,7 @@ async function runBench(side: Side, name: string): Promise<Run> {
 		if (finished.code !== 0) return { kind: "failed", reason: `exit ${finished.code}:\n${finished.tail}`, seconds };
 		const text = await readFile(json, "utf8").catch(() => undefined);
 		if (text === undefined) return { kind: "failed", reason: "it wrote no results", seconds };
+		await writeFile(keep, text);
 		// The file the bench just wrote through `result.ts`.
 		return { kind: "ran", result: JSON.parse(text) as BenchResult, seconds };
 	} finally {

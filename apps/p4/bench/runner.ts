@@ -33,7 +33,7 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf } from "../test/support.ts";
 import { launchTracked } from "./support/launched.ts";
-import { settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { forP3, P3_COMMAND, type P3Host, p3Driver, p3Reloaded } from "./support/p3-side.ts";
 import { benchResults } from "./support/result.ts";
 
@@ -129,7 +129,7 @@ async function memory(pid: number, when: string): Promise<void> {
 	const workers = (await childrenOf(pid)).filter(({ args }) => args.some((arg) => /[/\\]worker\.(js|ts)$/.test(arg)));
 	if (workers.length !== WORKERS) throw new Error(`bench: ${workers.length} workers run, not ${WORKERS}`);
 	const [server, uss] = await Promise.all([settledServer(pid), settledAll(workers.map((worker) => worker.pid))]);
-	results.memory(`server, settled ${when}`, [server]);
+	results.memory(`server, settled ${when}`, [server], { threshold: SERVER_USS_THRESHOLD });
 	results.memory(`worker, settled ${when} (each worker)`, uss, { budget: WORKER_BUDGET_MIB });
 }
 
