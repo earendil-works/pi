@@ -1143,8 +1143,9 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   person's sign-ins by when they were made, then by id. A sign-in unused for 400 days ends: at its next use, or by the
   plugin's idle routine, which reads the earliest one due by key and ends those due with their links closed, at once
   when the plugin starts (a reload keeps the base's links) and then while the server runs (one wait at a time: a
-  timer until that end, or with no sign-in at all a wait the next issue ends). The person principal carries its sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke
-  (`revoke`, `revokeOf`, a source's cleanup through `SignOuts`) closes exactly that sign-in's links; the plugin's link
+  timer until that end, or with no sign-in at all a wait the next issue ends). The person principal carries its
+  sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke (`revoke`,
+  `revokeOf`, a source's cleanup through `SignOuts`) closes exactly that sign-in's links; the plugin's link
   check judges a link by the token it carries, so a reload of the plugin between a link's authentication and its open
   changes nothing. Every host keys principals by `callerKey`, so one person is one caller on every device.
   `SignInFlow` is what a provider calls once someone proved who they are: `complete({ provider, subject, name, makes,

@@ -92,7 +92,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
  * object lives.
  */
 function admitWorkspace() {
-	const decided = decidedOnce<Admission<WorkspaceAdmitted>>();
+	const decided = decidedOnce<Answer, Admission<WorkspaceAdmitted>>();
 	return (
 		{ workspace }: { readonly workspace: string },
 		principal: P4Principal,

@@ -42,7 +42,7 @@ type Decision = Admission<ThingAdmitted>;
  * change).
  */
 export function admitThing(contract: Contract) {
-	const decided = decidedOnce<Decision>();
+	const decided = decidedOnce<Answer, Decision>();
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
 		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
@@ -69,17 +69,17 @@ export function admitThing(contract: Contract) {
 }
 
 /**
- * An admission's decisions, one per answer object: made at its first read and kept while the answer lives (the index
- * hands out a new answer on every change, an unchanged one keeps its object). So a re-derive over an unchanged answer
- * hands Chord the same decision, which it reads no more (no walk of its value).
+ * An admission's decisions, one per source object (an answer, a row): made at its first read and kept while the source
+ * lives (the index hands out a new answer on every change, a live query a new row; an unchanged one keeps its object).
+ * So a re-derive over an unchanged source hands Chord the same decision, which it reads no more (no walk of its value).
  */
-export function decidedOnce<D extends object>(): (answer: Answer, decide: () => D) => D {
-	const decisions = new WeakMap<Answer, D>();
-	return (answer, decide) => {
-		let decision = decisions.get(answer);
+export function decidedOnce<K extends object, D extends object>(): (source: K, decide: () => D) => D {
+	const decisions = new WeakMap<K, D>();
+	return (source, decide) => {
+		let decision = decisions.get(source);
 		if (decision === undefined) {
 			decision = decide();
-			decisions.set(answer, decision);
+			decisions.set(source, decision);
 		}
 		return decision;
 	};

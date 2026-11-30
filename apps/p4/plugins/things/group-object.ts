@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import type { GroupAccess as Access } from "./access.ts";
+import { decidedOnce } from "./admission.ts";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
 import { AccessHandles, GroupAccess, ThingsStore } from "./contract.server.ts";
 import { Group, type GroupInfo } from "./group.ts";
@@ -83,17 +84,13 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
  * and kept while the row object lives, so a re-derive over unchanged sources hands Chord the same decision.
  */
 function admitGroup() {
-	const decided = new WeakMap<object, Decisions>();
+	const decided = decidedOnce<GroupAdmitted["info"], Decisions>();
 	// The row is the store's (`outside` too): the info takes the fields it shows.
-	const decisionsOf = (row: GroupAdmitted["info"]): Decisions => {
-		let decisions = decided.get(row);
-		if (decisions === undefined) {
+	const decisionsOf = (row: GroupAdmitted["info"]): Decisions =>
+		decided(row, () => {
 			const info = { group: row.group, name: row.name, managedBy: row.managedBy };
-			decisions = { change: allow({ granted: ["change"], info }), see: allow({ granted: [], info }) };
-			decided.set(row, decisions);
-		}
-		return decisions;
-	};
+			return { change: allow({ granted: ["change"], info }), see: allow({ granted: [], info }) };
+		});
 	return (
 		{ group }: { readonly group: string },
 		principal: P4Principal,
