@@ -5,19 +5,21 @@
 // row per checkbox (given, reset, withheld) and folds the Make ticks into one column; the add-thing picker groups by
 // plugin and previews a kind's default grants, which the person may untick; a thing with a view opens in it, one
 // without in its Settings view; a thing from above is greyed and a hidden one folded; a view that takes the whole page
-// keeps only the corner button; the invite dialog makes links that sign a new member or guest in and put a signed-in
-// person in; `/me` is the person's own page; every kind and tick label shows in words; a session is removed from its
-// Settings view, also when addressed as a thing of its parent; a session made through the picker opens from the
-// navigator in its transcript view, streams a scripted answer, and shows a person with Read only the transcript with no
-// way to send; who may's access choice and Make column, a write from another page shown live, its cards on a phone; the
-// switches for things and people from above; no link offered without Link; a person present only below sees nothing of
-// the workspaces above; `?view=` kept through the gear and Back and through pane focus, and a session's pane back when
-// its thing is shown again; the add dialog's draft kept through an apply and dropped on close, one make for two
-// activations of Add, Add disabled when Make of the chosen kind goes, a default unticked and ticked again written; the
-// phone's screens; a reload of the chrome, things and transcript plugins keeps the open page and unsent work; an apply
-// whose web contracts are newer than the page's base leaves it working, and a component the base lacks is reported
-// once. Screenshots at the phone's and the desktop's size, light and dark, go to `/tmp/p3-base/shots/` (`P3_SHOTS`
-// names another directory).
+// keeps only the corner button, which stays inside an app's titlebar area; in an app the top bar is the app's titlebar
+// area (after the macOS window buttons, before the Windows caption buttons, below an opaque full-screen bar, at least
+// 44px tall), in a browser full width at its own height; the invite dialog makes links that sign a new member or guest
+// in and put a signed-in person in; `/me` is the person's own page; every kind and tick label shows in words; a session
+// is removed from its Settings view, also when addressed as a thing of its parent; a session made through the picker
+// opens from the navigator in its transcript view, streams a scripted answer, and shows a person with Read only the
+// transcript with no way to send; who may's access choice and Make column, a write from another page shown live, its
+// cards on a phone; the switches for things and people from above; no link offered without Link; a person present only
+// below sees nothing of the workspaces above; `?view=` kept through the gear and Back and through pane focus, and a
+// session's pane back when its thing is shown again; the add dialog's draft kept through an apply and dropped on close,
+// one make for two activations of Add, Add disabled when Make of the chosen kind goes, a default unticked and ticked
+// again written; the phone's screens; a reload of the chrome, things and transcript plugins keeps the open page and
+// unsent work; an apply whose web contracts are newer than the page's base leaves it working, and a component the base
+// lacks is reported once. Screenshots at the phone's and the desktop's size, light and dark, go to
+// `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -53,6 +55,18 @@ const SHOTS = process.env.P3_SHOTS ?? "/tmp/p3-base/shots";
 
 /** What `useComponent` reports for a component token the page's base does not have. */
 const MISSING_COMPONENT = "a component this page's base does not have";
+
+/** A titlebar area, as the host bridge sets it: CSS pixels of the viewport. */
+type Area = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+
+/** Where the macOS window buttons end, the gap after them included (the macOS app's titlebar area starts there). */
+const WINDOW_BUTTONS = 78;
+
+/** How much of a Windows window's top right the caption buttons take. */
+const CAPTION_BUTTONS = 138;
+
+/** Where an opaque full-screen bar ends on macOS: under the menu bar, on a display without a notch. */
+const OPAQUE_BAR = 76;
 
 describe("the page", { skip: BROWSER_SKIP }, () => {
 	let t: TestServer;
@@ -120,6 +134,21 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 		await browser.colorScheme("dark");
 		await browser.screenshot(join(SHOTS, `${name}-dark.png`));
 		await browser.colorScheme("light");
+	}
+
+	/**
+	 * Sets the app's titlebar area on the root as the host bridge does (`--titlebar-area-*`, CSS pixels), or clears it
+	 * (`undefined`: a browser), then lets two frames pass.
+	 */
+	async function titlebarArea(area: Area | undefined): Promise<void> {
+		const names = ["x", "y", "width", "height"] as const;
+		const set = names.map((name) =>
+			area === undefined
+				? `style.removeProperty("--titlebar-area-${name}");`
+				: `style.setProperty("--titlebar-area-${name}", "${area[name]}px");`,
+		);
+		await browser.evaluate(`(() => { const style = document.documentElement.style; ${set.join(" ")} })()`);
+		await browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 	}
 
 	/** The look of `party`'s checkbox for `tick` in the who-may table on a wide screen. */
@@ -636,12 +665,81 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 			`(() => { const e = document.querySelector("[data-corner-menu]"); const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return hit !== null && (e === hit || e.contains(hit)); })()`,
 		);
 		assert.equal(onTop, true, "the whole-page view covers the corner button");
+		// In an app the corner button stays inside the titlebar area: before the Windows caption buttons, below an
+		// opaque full-screen bar.
+		await titlebarArea({ x: 0, y: 0, width: DESKTOP.width - CAPTION_BUTTONS, height: 32 });
+		const corner = await browser.box("[data-corner-menu]");
+		assert.ok(corner.x + corner.width <= DESKTOP.width - CAPTION_BUTTONS, `corner at ${JSON.stringify(corner)}`);
+		await titlebarArea({ x: 0, y: OPAQUE_BAR, width: DESKTOP.width, height: 0 });
+		assert.ok((await browser.box("[data-corner-menu]")).y >= OPAQUE_BAR, "the corner button below the opaque bar");
+		// The view's area starts below it (the wall itself is fixed over the whole viewport: its own choice).
+		assert.ok((await browser.box('[data-area="page"] main')).y >= OPAQUE_BAR, "the view's area below the opaque bar");
+		await titlebarArea(undefined);
 		await press("[data-corner-menu]");
 		await press("[data-corner-navigator]");
 		await browser.settled("[data-corner-drawer]");
 		await shots("11-page-view-drawer-desktop");
 		await press(`[data-corner-drawer] [data-nav-workspace="${pi}"]`);
 		await browser.wait(`document.querySelector('[data-area="main"] [data-settings="${pi}"]')`);
+	});
+
+	it("keeps its bar in an app's titlebar area, and in a browser full width at its own height (ERNDL-1209)", async () => {
+		/** A length design token's value in px, measured on a probe (tokens are in rem). */
+		const token = (name: string) =>
+			browser.evaluate<number>(
+				`(() => { const probe = document.createElement("div"); probe.style.blockSize = "var(${name})"; document.body.append(probe); const px = probe.getBoundingClientRect().height; probe.remove(); return px; })()`,
+			);
+		for (const viewport of [DESKTOP, PHONE]) {
+			const size = viewport.phone ? "phone" : "desktop";
+			const width = viewport.width;
+			await browser.size(viewport);
+			await browser.wait(`document.querySelector("[data-top-bar] [data-person-menu]") !== null`);
+			const bar = () => browser.box("[data-top-bar]");
+			const middle = async (selector: string) => {
+				const box = await browser.box(selector);
+				return box.y + box.height / 2;
+			};
+			const end = async (selector: string) => {
+				const box = await browser.box(selector);
+				return box.x + box.width;
+			};
+			// A browser: no area. The top navigation's own height, full width, the bar's own padding at both edges.
+			const padding = await token(
+				viewport.phone ? "--semantic-dimension-space-padding-small" : "--semantic-dimension-space-padding-large",
+			);
+			const own = await bar();
+			assert.deepEqual(
+				[own.y, own.width, own.height],
+				[0, width, await token("--semantic-dimension-size-top-navigation")],
+				size,
+			);
+			assert.equal((await browser.box("[data-wordmark]")).x, padding, size);
+			assert.equal(await end("[data-person-menu]"), width - padding, size);
+			// macOS, windowed: the bar's 52px row beside the window buttons; the page's bar shares the row's middle.
+			await titlebarArea({ x: WINDOW_BUTTONS, y: 0, width: width - WINDOW_BUTTONS, height: 52 });
+			const windowed = await bar();
+			assert.deepEqual([windowed.y, windowed.height], [0, 52], size);
+			assert.equal((await browser.box("[data-wordmark]")).x, WINDOW_BUTTONS, size);
+			assert.ok(Math.abs((await middle("[data-wordmark]")) - 26) <= 2, size);
+			assert.ok(Math.abs((await middle("[data-person-menu]")) - 26) <= 2, size);
+			await shots(`40-titlebar-area-macos-${size}`);
+			// Windows: the caption buttons on the right. A lower row than the app's (48px) pins the 44px minimum; the
+			// content keeps before the buttons.
+			await titlebarArea({ x: 0, y: 0, width: width - CAPTION_BUTTONS, height: 32 });
+			assert.equal((await bar()).height, 44, size);
+			assert.ok((await end("[data-person-menu]")) <= width - CAPTION_BUTTONS, size);
+			// macOS, full screen under an opaque bar: an area with no height at the bar's bottom edge.
+			await titlebarArea({ x: 0, y: OPAQUE_BAR, width, height: 0 });
+			const opaque = await bar();
+			assert.deepEqual([opaque.y, opaque.height], [OPAQUE_BAR, 44], size);
+			// Full screen with the bar away: the whole top edge.
+			await titlebarArea({ x: 0, y: 0, width, height: 0 });
+			const away = await bar();
+			assert.deepEqual([away.y, away.height], [0, 44], size);
+			await titlebarArea(undefined);
+			assert.deepEqual(await bar(), own, size);
+		}
+		await browser.size(DESKTOP);
 	});
 
 	it("mounts a view anew for another thing of its kind", async () => {
