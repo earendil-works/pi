@@ -2,7 +2,7 @@
 // hooks to `ThingHooks`, from one host-lifetime contributor object per kind (a facet may serve several kinds: each is
 // its own contributor), and its object, one per thing and caller, is served with the one admission (`admitThing`).
 // The kind writes only `implement` and its hooks: no admission, no table of who may. `name` is on every reference,
-// served from the admission's value (D6).
+// served from the admission's value.
 
 import {
 	type Contract,
@@ -28,7 +28,7 @@ export type ThingImplementArgs<C extends Contract> = {
 	readonly thing: string;
 	readonly workspace: string;
 	readonly caller: Caller;
-	/** The ticks granted, the ticks those give, and the members they give (Chord's one set, D149). */
+	/** The ticks granted, the ticks those give, and the members they give (Chord's one set, decision 172). */
 	readonly granted: ReadonlySet<GrantedName<C>>;
 	readonly self: Self<P4Principal>;
 };
@@ -64,7 +64,7 @@ export function thingServer<C extends Contract, I>(
 }
 
 /**
- * Contributes family member `member`'s server part (target §7, D289): the family's server functions, each with the
+ * Contributes family member `member`'s server part (target §7, decision 171): the family's server functions, each with the
  * thing's stored config first, and the member's hooks (its `making` gets its input typed). Every call of a facet's
  * setup goes into its one contribution to the server's shared family-member registry, so a plugin may bring members of
  * several families.

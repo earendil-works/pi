@@ -1,6 +1,6 @@
 // The tree as the store writes it, inside its transactions (data model F): things and their links, workspaces and
 // their lines, who is put in where, switches, a removal's first commit (`cut`) and a workspace's clear. Each write
-// says what it touched (`Touched`: the workspaces read again whole, the things whose facts are patched by key, D231)
+// says what it touched (`Touched`: the workspaces read again whole, the things whose facts are patched by key, decision 176)
 // and what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is kept here,
 // in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
 
@@ -290,7 +290,7 @@ export class TreeWrites {
 		return null;
 	}
 
-	/** Renames `thing` (a fact patched by key, D231; a workspace's name is in its line's entries: read again). */
+	/** Renames `thing` (a fact patched by key, decision 176; a workspace's name is in its line's entries: read again). */
 	async rename(tx: Tx, touched: Touched, thing: string, name: string): Promise<null> {
 		if ((await tx.get(this.#t.things, { thing })) === undefined) throw invalid("args", `things: no thing ${thing}`);
 		tx.update(this.#t.things, { thing }, { name });
@@ -376,7 +376,7 @@ export class TreeWrites {
 		return links.items.every((other) => other.workspace === workspace);
 	}
 
-	/** Adds `delta` to `thing`'s link count, a fact patched by key (D231). */
+	/** Adds `delta` to `thing`'s link count, a fact patched by key (decision 176). */
 	async #countLinks(tx: Tx, touched: Touched, thing: string, delta: 1 | -1): Promise<void> {
 		const row = (await tx.get(this.#t.things, { thing }))!;
 		tx.update(this.#t.things, { thing }, { linkCount: row.linkCount + delta });

@@ -4,7 +4,7 @@
 // `makers`, `input`, `resolved`, `defaultTicks`, `showsPeople`, `showsThings`). Everyone present is let in with zero
 // workspace ticks and sees `info`; the workspace ticks give only management methods (Link, Hide, Rename here; Manage
 // people's calls and Manage ticks' `setTick` come with their items, the contract changing in place at version 1 until
-// p4's first deploy, D234). The things plugin declares the family itself (its params differ from other kinds') and
+// p4's first deploy). The things plugin declares the family itself (its params differ from other kinds') and
 // its two family members of this item: `things.pi`, the root, and `things.plain`.
 
 import {

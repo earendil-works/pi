@@ -1,10 +1,10 @@
 // How the access index reads the things store: one workspace's entries (5 reads: its line, links, members, switches
-// and grants; its links joined with their things' facts, which the index keeps in its facts map, D231) and one
+// and grants; its links joined with their things' facts, which the index keeps in its facts map, decision 176) and one
 // person's (2: the owner flag, their groups), through the store's named queries, each set read whole, page after page
 // (a set that decides access is never cut). A grant row's tick is read at the kind's current version through Chord's
 // `tickMapping(contract, row.version)` (decision 172): a renamed tick under its new name, a split one as each target,
 // a removed one as nothing, a name the row's version never had kept and ignored (decisions 82, 91). A row at a version
-// the kind's history lacks (newer than the code, or before a new base) fails closed (D237): a given one counts for
+// the kind's history lacks (newer than the code, or before a new base) fails closed (decision 177): a given one counts for
 // nothing, a withheld one withholds every tick of the kind from its party; each such row is reported once.
 
 import {
@@ -65,7 +65,7 @@ export type ReadWorkspace = {
 export type Reader = {
 	workspace(id: string, context: Context): Promise<ReadWorkspace>;
 	person(id: string, context: Context): Promise<PersonEntries>;
-	/** One thing's facts (`undefined`: it is gone): the patch rule's keyed read (D231). */
+	/** One thing's facts (`undefined`: it is gone): the patch rule's keyed read (decision 176). */
 	facts(thing: string, context: Context): Promise<ThingFacts | undefined>;
 };
 
@@ -148,7 +148,7 @@ type GrantItem = Awaited<ReturnType<Read["grants"]["here"]["page"]>>["items"][nu
 /**
  * The grant rows `grants` as the rules read them, each tick at its kind's current version. A row at the kind's version,
  * or of a kind no plugin registers (its ticks count for nothing, R3), reads as written; an older one through
- * `tickMapping`. One at a version the history lacks fails closed (D237), reported once.
+ * `tickMapping`. One at a version the history lacks fails closed (decision 177), reported once.
  */
 function grantEntries(
 	grants: readonly GrantItem[],

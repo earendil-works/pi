@@ -2,7 +2,7 @@
 // in any number of workspaces, its notes, keyed by the thing's id, the same in each. Read sees the notes and their
 // order; Write adds, edits and removes notes and sets the order. A new link starts with both for everyone there and the
 // agents; a share's guests read. A make may hand over the first note. Data only: every facet imports it, and `/v1`
-// promises it (`NotesKind`, D149 Q5).
+// promises it (`NotesKind`).
 
 import {
 	arr,

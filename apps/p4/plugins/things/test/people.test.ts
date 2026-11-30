@@ -1,4 +1,4 @@
-// Persons (`people.ts`, T1a; target §10, D163 Q4): the machine owner's person made at the store's first start, named
+// Persons (`people.ts`, T1a; target §10): the machine owner's person made at the store's first start, named
 // after the machine's user and marked, once (a reload or a restart makes no second); persons made by a source, with no
 // owner flag; groups and their members, one row per source (another source's row keeps a person in), and
 // `removeMember` keeping a provider's and a share's rows (theirs to rewrite).

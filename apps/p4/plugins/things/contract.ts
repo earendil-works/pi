@@ -4,7 +4,7 @@
 // admission hands the factory. A kind's own contract comes from `defineThing` (`kind.ts`); the workspace's from
 // `workspace.ts`; the store's and the index's objects are server only (`contract.server.ts`).
 //
-// Import order (D265): `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
+// Import order: `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
@@ -111,7 +111,7 @@ export function callerKeyOf(caller: Caller): string {
 	}
 }
 
-/** The admission data of every thing's object besides `granted`: who calls, and the thing's name (D6). */
+/** The admission data of every thing's object besides `granted`: who calls, and the thing's name. */
 export const ThingAdmission = obj({ caller: Caller, name: str() });
 
 /** The params of every thing's object: the workspace it is held in, and the thing. */

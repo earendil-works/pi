@@ -2,10 +2,10 @@
 // labels and what they give, and `name` on every reference), its things data with the defaults (ticks for all, made by
 // its plugin, many workspaces, all stacking, an empty input); the declaration policy Chord can't know refuses a tick
 // giving one of a narrower audience, a default tick not for its party, a missing label, a `/` or `@` in a
-// kind's or tick's name, and a declared `name`; the types keep literal `gives` (D183's refused forms reach
+// kind's or tick's name, and a declared `name`; the types keep literal `gives` (refused forms reach
 // `defineThing`'s callers); `Kind.evolve` makes the next version: the contract's edits, the things data carried and
 // overridden (typed by the next version's ticks, a new input its type), the next kind checked by the same policy;
-// `name` stays on every reference: no declaration or edit gives, removes, retypes or shadows it (D6).
+// `name` stays on every reference: no declaration or edit gives, removes, retypes or shadows it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -102,7 +102,7 @@ describe("a kind", () => {
 		);
 	});
 
-	it("keeps literal `gives` in the types: a widened or optional `gives` is refused by `defineThing` (D183)", () => {
+	it("keeps literal `gives` in the types: a widened or optional `gives` is refused by `defineThing`", () => {
 		// Type tests only: never called.
 		const typed = () => {
 			const gives: readonly ("doRead" | "doWrite")[] = ["doRead"];
@@ -133,7 +133,7 @@ describe("a kind", () => {
 			});
 			defineThing("test.typed", {
 				version: 1,
-				// @ts-expect-error a tick giving `name`, which is on every reference (D6)
+				// @ts-expect-error a tick giving `name`, which is on every reference
 				ticks: { read: { label: label("read"), gives: ["name"] } },
 			});
 		};
@@ -157,15 +157,18 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		assert.deepEqual(tickMapping(next.contract, 1)?.get("look"), ["view"]);
 	});
 
-	it("keeps `name` through every unrelated edit (D6)", () => {
+	it("keeps `name` through every unrelated edit", () => {
 		const next = Board.evolve((e) => e.addState("color", str()).removeState("title").renameTick("look", "view"));
 		assert.deepEqual(memberNames(next.contract).state.toSorted(), ["color", "name"]);
 		assert.ok(ticksOf(next.contract).every(({ gives }) => !gives.includes("name")));
 	});
 
-	it("refuses an edit that removes, retypes, shadows or gives `name`: in the types, and on the final contract (D6)", () => {
-		// @ts-expect-error removing `name`
-		assert.throws(() => Board.evolve((e) => e.removeState("name")), /"name" is on every reference \(D6\)/);
+	it("refuses an edit that removes, retypes, shadows or gives `name`: in the types, and on the final contract", () => {
+		assert.throws(
+			// @ts-expect-error removing `name`
+			() => Board.evolve((e) => e.removeState("name")),
+			/"name" is on every reference: no edit removes it/,
+		);
 		// A method shadowing it: Chord refuses a second member of a name.
 		// @ts-expect-error a method shadowing `name`
 		assert.throws(() => Board.evolve((e) => e.addMethod("name", obj({}), obj({}))), /already declared/);

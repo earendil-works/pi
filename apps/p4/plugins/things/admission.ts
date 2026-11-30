@@ -2,7 +2,7 @@
 // workspace and caller that follows the store's access index through the handle the store contributes
 // (`AccessHandles`, decision 84). A held thing's admission runs no query of its own for a person or an agent: it
 // reads its caller's answer for the thing from `Gives` and grants the answer's ticks (Chord takes their closure and
-// adds the members they give, D149), with the thing's name (D6), or denies with a message the person sees.
+// adds the members they give, decision 172), with the thing's name, or denies with a message the person sees.
 
 import {
 	type Admission,

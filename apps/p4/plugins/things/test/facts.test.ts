@@ -1,4 +1,4 @@
-// The thing facts map and the patch rule (`facts.ts`, `access.ts`, D231 §3.1, §3.5), on the things plugin's host: one
+// The thing facts map and the patch rule (`facts.ts`, `access.ts`, decision 176), on the things plugin's host: one
 // entry per thing a loaded workspace links, shared by every workspace that links it; a rename patched by one keyed
 // read, no workspace read again, told to the `Gives` views that show the thing and to nothing else; `linkCount` right
 // after a make, a link elsewhere, an unlink, the last unlink (the thing gone), a workspace's removal, and racing

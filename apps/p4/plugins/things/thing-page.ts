@@ -178,7 +178,7 @@ function paramsOf<K extends ThingKind>(workspace: string, thing: string): Params
 }
 
 /**
- * Contributes family member `member`'s page part (target §7, D289): its title, icon, views and its make step (`Make`,
+ * Contributes family member `member`'s page part (target §7, decision 171): its title, icon, views and its make step (`Make`,
  * typed by the member's input). Every call of a facet's setup goes into its one contribution to the page's shared
  * family-member registry, so a plugin may bring members of several families.
  */

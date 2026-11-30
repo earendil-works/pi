@@ -2,7 +2,7 @@
 // kind it holds. Every call of a facet's setup goes into the facet's one contribution to `things.harness-parts` (the
 // collector, target §19); the first by plugin name wins a kind, a second is reported. The holding that publishes the
 // held things and the harness that calls the parts are ERNDL-1250's and ERNDL-1265's. A family member's worker part
-// comes with `thingFamilyMemberHarness` (D289).
+// comes with `thingFamilyMemberHarness` (decision 171).
 
 import { defineRegistry, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
@@ -44,7 +44,7 @@ export function thingHarness<K extends ThingKind>(
 }
 
 /**
- * Contributes family member `member`'s worker part (target §7, D289): what its family's harness part reaches as
+ * Contributes family member `member`'s worker part (target §7, decision 171): what its family's harness part reaches as
  * `HeldThing.familyMemberPart` for a thing of that member. Every call of a facet's setup goes into its one contribution
  * to the worker's shared family-member registry, so a plugin may bring members of several families.
  */

@@ -41,7 +41,7 @@ export type ServerHooks<I, M = Making<I>> = {
 };
 
 /**
- * What a kind's or a family member's make step gets on the page (target §5, D161 Q1): the workspace it makes in, the
+ * What a kind's or a family member's make step gets on the page (target §5): the workspace it makes in, the
  * family member's name, and how to hand over the input it built.
  */
 export type MakeProps<Input> = {

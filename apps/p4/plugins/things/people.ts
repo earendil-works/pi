@@ -2,7 +2,7 @@
 // (target §10: owners, a workspace, a share, a sign-in provider, a plugin), and who is in which group from which
 // source. The tables, and the writes on persons and groups the store runs inside its transactions (`PeopleWrites`);
 // what goes with a source when it goes is the cleanup's (`cleanup.ts`). The machine owner's person is made at the
-// store's first start and marked (`things.owner`, D163 Q4): the person the owner link signs in as.
+// store's first start and marked (`things.owner`): the person the owner link signs in as.
 
 import {
 	and,

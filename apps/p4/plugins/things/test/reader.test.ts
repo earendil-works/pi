@@ -1,4 +1,4 @@
-// Stored ticks read at the kind's version now (`reader.ts`, target §23, decisions 82, 91, D237): a grant row is read
+// Stored ticks read at the kind's version now (`reader.ts`, target §23, decisions 82, 91, 177): a grant row is read
 // through `tickMapping(Kind.contract, row.version)`: a renamed tick under its new name, a split one as each target, a
 // removed one counts for nothing (reported once), a name its version never had is kept on disk and ignored, the disk
 // unchanged by the read; a row at a version the history lacks (the plugin went back) fails closed: a given one counts
@@ -113,7 +113,7 @@ describe("reading stored ticks", () => {
 		gives.release();
 	});
 
-	it("a row at a version the history lacks (the plugin went back): a given one gives nothing, a withheld one withholds every tick (D237)", async (t) => {
+	it("a row at a version the history lacks (the plugin went back): a given one gives nothing, a withheld one withholds every tick (decision 177)", async (t) => {
 		const ada = await personIn("Ada");
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		await writeRows(store, pi, thing, { kind: "everyone" }, ["draw"], true);

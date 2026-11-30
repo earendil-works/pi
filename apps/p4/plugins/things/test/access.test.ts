@@ -1,7 +1,7 @@
 // The access index against the reference model (testing.md: the differential test, main's randomized proof ported):
 // random trees (plain workspaces and leaves), things (some of a `nearest` kind), persons (the machine's owner among
 // them), groups (some outside), agents and sources, written through `ThingsStore`; watchers holding `Gives`; then
-// hundreds of random writes, renames among them (the facts map's patch, D231). After every write the dumb reference
+// hundreds of random writes, renames among them (the facts map's patch, decision 176). After every write the dumb reference
 // (`reference.ts`, reading the store's file) must say what every watcher was last told and what a sample of fresh
 // questions answer; a watcher told what it already had fails the run. Two seeds also run a second index that forgets
 // all the time (at most 2 unwatched workspaces kept), told that every workspace and person changed after each write.
@@ -220,7 +220,7 @@ class Run {
 		} else if (roll < 27) {
 			await s.unlink(this.someLink(), context);
 		} else if (roll < 30) {
-			// A rename: a fact that decides no access, patched by key (D231).
+			// A rename: a fact that decides no access, patched by key (decision 176).
 			const thing = this.chance(0.3) ? this.pick(this.workspaces) : this.pick(this.things);
 			await s.rename({ thing, name: `n${this.below(1000)}` }, context);
 			this.renames++;

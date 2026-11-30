@@ -1,6 +1,6 @@
 // Kinds of things (target §3): `defineThing` declares a kind once, as data. Its members and ticks are one Chord
-// contract (`Kind.contract`, D149), made here with the things layer's params `{ workspace, thing }`, its host address
-// and its admission, plus the `name` every reference has (D6); the things layer keeps its own data beside it (`info`:
+// contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host address
+// and its admission, plus the `name` every reference has; the things layer keeps its own data beside it (`info`:
 // whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how several
 // combine, the make input, the plugin's one thing). A kind's next version is `Kind.evolve(editor, data?)`: Chord's
 // `evolve` on the contract, the things data carried and overridden. Declaration policy Chord can't know (audience over
@@ -121,7 +121,7 @@ export type EditorOf<C extends Contract> = Parameters<Parameters<typeof evolve<C
 export type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>;
 
 /**
- * What edits `E` of contract `C` must keep (D6): where `C` has the `name` every reference has (a `defineThing` kind's,
+ * What edits `E` of contract `C` must keep: where `C` has the `name` every reference has (a `defineThing` kind's,
  * a family's), it stays a string state member no tick gives and no method or event shadows; an edit that breaks it
  * makes this a property the edit's result lacks, so the call is refused in the types. A contract without (`Workspace`,
  * whose name is its `info`'s) keeps no such member.
@@ -141,7 +141,7 @@ export type KeepsName<C extends Contract, E extends Edits> = "name" extends keyo
 type GivenBy<T> = { [K in keyof T]: T[K] extends { readonly gives: readonly (infer G)[] } ? G : never }[keyof T];
 
 /** What an edit of `name` lacks (see `KeepsName`). */
-type NameRefused = { readonly "~name": "`name` is on every reference (D6): no edit removes, changes or gives it" };
+type NameRefused = { readonly "~name": "`name` is on every reference: no edit removes, changes or gives it" };
 
 /** A kind: its name, its Chord contract, its data, and how to make its next version. */
 export type ThingKind<C extends Contract = Contract, I = unknown> = {
@@ -151,7 +151,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown> = {
 	/** The input's type (type only: absent at runtime). */
 	readonly "~input"?: I;
 	/**
-	 * The kind's next version: its contract `evolve(contract, edit)` (member and tick edits, D153; `name` kept, D6),
+	 * The kind's next version: its contract `evolve(contract, edit)` (member and tick edits; `name` kept),
 	 * its things data carried over and overridden by `data` (typed by the next version's ticks; a new `input` is the
 	 * next kind's input type), checked as a declaration is.
 	 */
@@ -171,14 +171,14 @@ export type ChordTicks = {
 	readonly [tick: string]: { readonly label?: MessageData; readonly gives?: readonly string[] };
 };
 
-/** Every reference's `name` (D6): a string state member no tick gives, served from the admission's answer. */
+/** Every reference's `name`: a string state member no tick gives, served from the admission's answer. */
 type NameState = { readonly name: StringSchema };
 
 /** The state a kind's contract has: its own, and `name`. */
 type WithName<S extends States> = S & NameState;
 
 /**
- * The checked ticks `remote` takes for a kind of these members (D183: the types read `gives` exactly; a generic wrapper
+ * The checked ticks `remote` takes for a kind of these members (the types read `gives` exactly; a generic wrapper
  * passes them through a `const` type parameter typed as `remote`'s checked input).
  */
 type RemoteInput<
@@ -202,7 +202,7 @@ export type ThingContract<
 
 /**
  * What a declaration's ticks are checked against: `remote`'s input for the declared members alone, so `name` (added to
- * the contract, D6) is a member no tick may give: a tick giving it names a member the kind lacks.
+ * the contract) is a member no tick may give: a tick giving it names a member the kind lacks.
  */
 type DeclaredInput<
 	N extends string,
@@ -315,10 +315,10 @@ export function kindOf<C extends Contract, I>(contract: C, info: KindInfo): Thin
 			data: KindData<TickName<Next<C, E>>, In> = {},
 		): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>> {
 			const next = evolve<C, E>(contract, edit);
-			// The final contract keeps `name` where it had it (D6); a retype is the types' to refuse (`KeepsName`), a tick
+			// The final contract keeps `name` where it had it; a retype is the types' to refuse (`KeepsName`), a tick
 			// giving it `checkKind`'s, a method or event of its name Chord's ("already declared").
 			if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {
-				throw new Error(`${info.name}: "name" is on every reference (D6): no edit removes it`);
+				throw new Error(`${info.name}: "name" is on every reference: no edit removes it`);
 			}
 			return kindOf(next, {
 				...info,
@@ -366,7 +366,7 @@ function chordTicks(ticks: Readonly<Record<string, TickDeclaration>>): ChordTick
 
 /**
  * Declaration policy the types state but JavaScript callers can skip, and what Chord can't know (target §3): the
- * contract's ticks give no `name` (D6); every tick has a label and no reserved name; a tick gives only ticks whose `for` covers its own (audience over Chord's closure:
+ * contract's ticks give no `name`; every tick has a label and no reserved name; a tick gives only ticks whose `for` covers its own (audience over Chord's closure:
  * a people tick no agents-only tick, an `all` tick only `all` ones); a party's default ticks are ticks for that party
  * (`everyone` and `guests`: people; `agents`: agents); names hold no `/` or `@`.
  */

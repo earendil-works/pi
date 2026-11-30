@@ -125,7 +125,7 @@ export type Counted = { readonly parties: readonly PartyKey[]; readonly named: P
  * What a caller gets for one thing they are let in on (`Answer` of `contract.server.ts`, its schema): its ticks, sorted
  * (at least one, but on a workspace's own thing: presence lets in there), the thing's kind and the version of its
  * contract they were read at (what an admission checks before it reads them), how far above it is linked (0: here; its
- * nearest link, what a kind that stacks `all` orders its things by), its name (D6), and only on a workspace's own thing
+ * nearest link, what a kind that stacks `all` orders its things by), its name, and only on a workspace's own thing
  * the workspaces above it the caller is present in, nearest first (item 96). Never a reserved tick in `ticks`.
  */
 export type Answer = Static<typeof AnswerSchema>;

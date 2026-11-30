@@ -73,7 +73,7 @@ export const WorkspaceRow = obj({
 /** A workspace (see `WorkspaceRow`). */
 export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
-/** A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, D231). */
+/** A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, decision 176). */
 export const LinkRow = obj({
 	workspace: str(),
 	thing: str(),
@@ -136,7 +136,7 @@ export const GroupMemberRow = obj({ group: str(), person: str(), source: Source,
 
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
- * they were read at, how far above it is linked, its name (D6); on a workspace's own thing also the workspaces above it
+ * they were read at, how far above it is linked, its name; on a workspace's own thing also the workspaces above it
  * the caller is present in (item 96).
  */
 export const Answer = obj({

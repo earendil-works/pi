@@ -4,7 +4,7 @@
 // `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process
 // passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md
 // §2): the things layer's shared names and kinds (`defineThing`, `defineThingFamily`, the workspace family, the shared
-// types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files (D129). Those files
+// types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files. Those files
 // import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated first), never a
 // name this module defines itself.
 
@@ -50,7 +50,7 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
-// The things layer's shared names. Its modules import this one in turn, so this module is the entry (D265): importing
+// The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `family.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins import
 // only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
 export { Caller, Origin, Party, partyKey, Source } from "../../../plugins/things/contract.ts";

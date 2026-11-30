@@ -1,7 +1,7 @@
 // The things store's own tables (data model F: on disk only what people set): things and the workspace tree, links,
 // who is put in where, switches and grant rows (item 112), with the indexes their named queries and writes search; the
-// people tables are `people.ts`'s. Version 1 in p4's own data directory (D44); until p4's first deploy they change in
-// place (D234). What a write tells besides what it touched (`Changes`).
+// people tables are `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in
+// place. What a write tells besides what it touched (`Changes`).
 
 import { arr, bool, defineColumns, defineTable, int, json, str, type TableOf, unknown } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
@@ -11,7 +11,7 @@ import type { PeopleTables } from "./people.ts";
 import type { Gone, Removing } from "./removal.ts";
 
 /**
- * A thing's facts that decide no access, joined to its links (the index's thing facts map, D231) and to its grants
+ * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its grants
  * (the kind their ticks are of) and a workspace's line (its family member and name): its kind, family member, name, and
  * how many workspaces it is linked in.
  */
@@ -24,7 +24,7 @@ export const ThingColumns = defineColumns("things.thing-columns", {
  * Every thing, a workspace too: its kind, family member and that member's version at the make, its config (the family
  * member's readable part; `{}` for a `defineThing` kind, ERNDL-1245 writes it), its name, its own default view (`""`:
  * none), who made it and when, and its link count (the links it has in every workspace, kept in the commit of every
- * link and unlink by the store, its one writer: D231).
+ * link and unlink by the store, its one writer: decision 176).
  */
 export const Things = defineTable("things.things", {
 	version: 1,

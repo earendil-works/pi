@@ -9,12 +9,12 @@
 //   grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over Chord's
 //   own" is measured against;
 // - `p3`: main's things plugin (`things-p3-side.ts`), driven, not edited.
-// Heap and times run with no-op telemetry (D117: the in-memory recorder keeps a record per add, a false leak); counted
+// Heap and times run with no-op telemetry (the in-memory recorder keeps a record per add, a false leak); counted
 // work (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the
 // things plugin is reloaded, so the holds start cold. Measured: the heap per held thing; the holds' start and the
 // index's reads for them; one worker's holds starting (its first question cold); a change at the root reaching the last
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
-// cleanup with 50 persons it made; on p4 also D6's rename reaching 1,000 holders (reads and time), a link elsewhere
+// cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
 // asked), and the facts map's memory per thing. The picker is T1b's.
 // Run from apps/p4 with Node 26, through heavy.sh bench:
@@ -523,7 +523,7 @@ async function changes(
 	return result;
 }
 
-/** D6's rename reaching 1,000 holders of one of Pi's things (as session agents), and a link elsewhere (p4). */
+/** A rename reaching 1,000 holders of one of Pi's things (as session agents), and a link elsewhere (p4). */
 async function renameAndLink(
 	side: BenchSide,
 	contract: Contract,

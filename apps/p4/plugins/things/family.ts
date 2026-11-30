@@ -1,14 +1,14 @@
-// Families (target §7; decisions 117, 150, 171; D38, D46 (E), D243): one kind whose implementations, its family
+// Families (target §7; decisions 117, 150, 171): one kind whose implementations, its family
 // members, come from plugins. `defineThingFamily` declares the kind as `defineThing` does, with the types of what a
 // family member supplies on each host (`familyMemberParts`); `Family.familyMember(name, ...)` declares a family
 // member (data only). Family members live in three shared registries the things plugin serves, one per host
 // (`things.family-members.server`, `.worker`, `.page`), each a map by family and member name. A facet contributes a
 // member's part on its host with `thingFamilyMemberServer`, `thingFamilyMemberHarness` or `thingFamilyMemberPage`
-// (D289; `contributeMember` here, through the setup-scoped collector, D243: one contribution per facet and registry,
-// any number of members and families). What uses families beyond the declaration (config, Make per family member,
+// (`contributeMember` here, through the setup-scoped collector: one contribution per facet and registry, any number of
+// members and families). What uses families beyond the declaration (config, Make per family member,
 // uninstalled members, reading them: `familyMembersOf`) is ERNDL-1245's. Data only: contract files import it.
 //
-// Import order (D265): `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
+// Import order: `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
@@ -89,7 +89,7 @@ export type FamilyMemberEntry<Part = unknown> = {
 /** The family members of every family on one host: by family, then by family member (the first by plugin name wins). */
 export type FamilyMembersTable = ReadonlyMap<string, ReadonlyMap<string, TableItem<FamilyMemberEntry>>>;
 
-/** The shared registries, one per host (D46 (E)): each facet contributes every family member it brings, once. */
+/** The shared registries, one per host (decision 171): each facet contributes every family member it brings, once. */
 export const FamilyMemberRegistries: {
 	readonly [H in FamilyHost]: Registry<readonly FamilyMemberEntry[], FamilyMembersTable>;
 } = {
@@ -122,7 +122,7 @@ function composeFamilyMembers(
 
 /**
  * Contributes family member `member`'s `part` on host `host`, through the facet's one contribution to that host's
- * shared registry (D243): the host helpers' work (`thingFamilyMemberServer`, `thingFamilyMemberHarness`,
+ * shared registry (decision 171): the host helpers' work (`thingFamilyMemberServer`, `thingFamilyMemberHarness`,
  * `thingFamilyMemberPage`).
  */
 export function contributeMember(self: FacetSelf, host: FamilyHost, member: DeclaredMember, part: unknown): void {

@@ -9,7 +9,7 @@
 // anything else is asked. A re-read that fails publishes nothing of it: the index forgets everything and ends its
 // watchers, which attach again and load what is on disk.
 //
-// The patch rule (D231): access facts (links, grants, switches, members, workspace lines and their marks) are never
+// The patch rule (decision 176): access facts (links, grants, switches, members, workspace lines and their marks) are never
 // patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function that
 // loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no access
 // (a thing's name, family member and link count: the thing facts map, `facts.ts`) are patched by key: one keyed read
@@ -50,7 +50,7 @@ export type Answers = Readonly<Record<string, Answer>>;
 
 /**
  * What one commit wrote to: the workspaces and persons whose entries on disk differ now (read again whole); the things
- * whose facts that decide no access changed (a rename, a link count: patched by key, D231).
+ * whose facts that decide no access changed (a rename, a link count: patched by key, decision 176).
  */
 export type Touched = {
 	readonly workspaces: Set<string>;
@@ -313,7 +313,7 @@ export class AccessIndex {
 		if (touched.workspaces.size === 0 && touched.persons.size === 0 && touched.facts.size === 0) return;
 		const loaded = new Set([...touched.workspaces].filter((id) => this.#workspaces.has(id)));
 		// What the whole re-reads brought: their things' facts, read in this operation, and which of them an answer
-		// carries changed (a renamed thing linked in a re-read workspace), told like a keyed patch's (D231).
+		// carries changed (a renamed thing linked in a re-read workspace), told like a keyed patch's (decision 176).
 		const reread = await this.#reread(loaded, touched.persons);
 		if (reread === undefined) return;
 		const patched = await this.#patch(touched.facts, reread);

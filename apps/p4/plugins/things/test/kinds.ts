@@ -33,7 +33,7 @@ export const GATE: { wait: Promise<void> | undefined } = { wait: undefined };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /**
- * The board: one method per tick (`doRead` for Read, ...: a name is a member or a tick, D153 Q5), a state member
+ * The board: one method per tick (`doRead` for Read, ...: a name is a member or a tick, decision 173), a state member
  * Moderate gives, and a plain one.
  */
 export const Board = defineThing("test.board", {

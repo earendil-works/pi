@@ -5,7 +5,7 @@
 // workspace: its line), its link, the default ticks but those `without` names, and the maker's rows (decision 90).
 // When a `making` throws or the commit is refused, the `deleted` of each part whose `making` started (the one that
 // threw included) runs through the lifecycle's pending row, in the reverse order. `made`, pending makes and the rechecks after `making` are
-// ERNDL-1246's (D163 Q2).
+// ERNDL-1246's.
 
 import { type Ctx, invalid, type P4Principal, type Schema, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";

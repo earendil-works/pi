@@ -2,7 +2,7 @@
 // namespace's first catalog, key by key (a catalog may be partial), a function message with its params, an unknown key
 // as itself, the registry's catalogs before the page follows a language; and the message read off an error from the
 // server (a trust boundary): only `details.message` of a message's shape. The hooks around them render in a browser
-// (ERNDL-1271, D258).
+// (ERNDL-1271).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

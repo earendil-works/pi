@@ -1,10 +1,10 @@
-// The thing facts map (D231; x-lists' paper §3.1, §3.5): the facts about a thing that decide no access (its name, its
+// The thing facts map (decision 176): the facts about a thing that decide no access (its name, its
 // family member, how many workspaces it is linked in), one entry per thing a loaded workspace links, shared by every
 // workspace that links it (not a copy per link). Loaded with the link rows (joined with `ThingColumns`: no read of its
 // own), counted by the loaded workspaces that link the thing, gone with the last of them. Patched by key (the patch
 // rule): a rename or a link elsewhere is one keyed read and a new entry object; access facts are never patched.
 
-/** What the index knows of a thing beyond access: its name (every reference's, D6), family member and link count. */
+/** What the index knows of a thing beyond access: its name (every reference's), family member and link count. */
 export type ThingFacts = { readonly name: string; readonly familyMember: string; readonly linkCount: number };
 
 /**
@@ -87,7 +87,7 @@ function entryOf({ name, familyMember, linkCount }: ThingFacts, holders: number)
 }
 
 /**
- * Whether two facts say the same of what an answer carries: the name (D6) and the family member (read by
+ * Whether two facts say the same of what an answer carries: the name and the family member (read by
  * ERNDL-1245's member version); the link count is the lists' (ERNDL-1248, from their own sources), never an answer's.
  */
 function sameAnswered(a: ThingFacts, b: ThingFacts): boolean {

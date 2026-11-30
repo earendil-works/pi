@@ -1,4 +1,4 @@
-// `checkValue` (`/v1/server`, D165): a value checked against a schema at a plugin's own trust boundary answers
+// `checkValue` (`/v1/server`): a value checked against a schema at a plugin's own trust boundary answers
 // `undefined` when it has the schema's shape, else its first error with the JSON Pointer path (`/` for the root); a
 // schema's compiled validator is kept while the schema lives and goes with it (testing.md rule 7).
 

@@ -23,7 +23,7 @@ const T = "plugins/things";
 /** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "D237: a withheld row at a version the history lacks withholds every tick",
+		rule: "decision 177: a withheld row at a version the history lacks withholds every tick",
 		file: `${T}/reader.ts`,
 		find: "if (!grant.gives) for (const tick of kinds.ticksOf(grant.kind)) entries.push(entryOf(grant, tick));",
 		replace: "",
@@ -79,14 +79,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
-		rule: "D231: a rename is patched into the facts map",
+		rule: "decision 176: a rename is patched into the facts map",
 		file: `${T}/access.ts`,
 		find: "const patched = await this.#patch(touched.facts, reread);",
 		replace: "const patched = new Set<string>();",
 		tests: [`${T}/test/facts.test.ts`, `${T}/test/admission.test.ts`],
 	},
 	{
-		rule: "D231: facts a whole re-read changed are told like a keyed patch's",
+		rule: "decision 176: facts a whole re-read changed are told like a keyed patch's",
 		file: `${T}/access.ts`,
 		find: "const changed = new Set(reread.renamed);",
 		replace: "const changed = new Set<string>();",
@@ -135,7 +135,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/access.test.ts`],
 	},
 	{
-		rule: "D231: only views showing a patched thing are asked",
+		rule: "decision 176: only views showing a patched thing are asked",
 		file: `${T}/access.ts`,
 		find: "if (dropped || this.#isAtOrBelow(id, patched)) for",
 		replace: "if (dropped || patched.size > 0) for",
@@ -191,7 +191,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/admission.test.ts`],
 	},
 	{
-		rule: "D165: a make's input is checked against the kind's schema",
+		rule: "a make's input is checked against the kind's schema",
 		file: `${T}/make.ts`,
 		find: "if (failed !== undefined) throw",
 		replace: "if (failed === 'never') throw",
@@ -269,14 +269,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/kind.test.ts`],
 	},
 	{
-		rule: "D6: no evolve removes `name` (the final contract)",
+		rule: "no evolve removes `name` (the final contract)",
 		file: `${T}/kind.ts`,
 		find: 'if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {',
 		replace: "if (false) {",
 		tests: [`${T}/test/kind.test.ts`],
 	},
 	{
-		rule: "D6: no tick gives `name`",
+		rule: "no tick gives `name`",
 		file: `${T}/kind.ts`,
 		find: 'if (gives.includes("name"))',
 		replace: "if (false)",

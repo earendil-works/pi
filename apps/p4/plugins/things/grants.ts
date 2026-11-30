@@ -3,7 +3,7 @@
 // row is written at the kind's current contract version; before a source's rows of one party on one thing change, its
 // older rows there are written back at the current version, read through Chord's `tickMapping` as the index reads them
 // (decision 172), so an edit names the ticks as they read now. A row at a version the history lacks stays as it is (it
-// fails closed where it is read, D237). None checks a caller: server code.
+// fails closed where it is read, decision 177). None checks a caller: server code.
 
 import {
 	and,
@@ -253,7 +253,7 @@ export class GrantWrites {
 		for (const row of rows) {
 			if (row.version === version) continue;
 			const now = tickMapping(info.contract, row.version)?.get(row.tick);
-			// A version the history lacks, or a name its version never had: kept as it is (read as such, D237, 82, 91).
+			// A version the history lacks, or a name its version never had: kept as it is (read as such, decisions 177, 82, 91).
 			if (now === undefined) continue;
 			tx.delete(this.#t.grants, { workspace, thing, partyKey: party, tick: row.tick, sourceKey: source });
 			for (const tick of now) {

@@ -1,5 +1,5 @@
 // The one admission and what it derives from (`admitThing`, `Gives`, the store's handle in `AccessHandles`; target §4,
-// D6, D149): a thing held by a person or an agent has exactly what its ticks give, Chord's closure included (Moderate's
+// decision 172): a thing held by a person or an agent has exactly what its ticks give, Chord's closure included (Moderate's
 // `notes`); a changed grant rebuilds that caller's object once and its reference rebinds on the same hold, nobody
 // else's; a denial carries its message; the server is granted every tick while the thing exists, and denied once it is
 // gone; a thing of another kind is denied; `name` is on every reference, and a rename re-admits each holder once, a call
@@ -218,7 +218,7 @@ describe("a thing held by a person or an agent", () => {
 	});
 });
 
-describe("a thing's name (D6)", () => {
+describe("a thing's name", () => {
 	it("is on every reference from the answer; a rename re-admits each holder once and nobody else", async () => {
 		const [ada, kim] = [await person("Ada"), await person("Kim")];
 		await put(pi, { kind: "person", person: ada.id });

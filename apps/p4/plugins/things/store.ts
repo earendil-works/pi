@@ -427,7 +427,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		links: self.queries(
 			t.links,
 			{
-				// The joined set is `ThingColumns` (the thing's facts that decide no access, D231): a link's thing exists.
+				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a link's thing exists.
 				map: ({ workspace, thing, of }, partner) => ({
 					workspace,
 					thing,

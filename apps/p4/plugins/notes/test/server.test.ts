@@ -70,7 +70,7 @@ describe("the kind", () => {
 		assert.deepEqual([entry?.plugin, entry?.value.makers], [NOTES, "anyone"]);
 	});
 
-	it("names a notebook by its thing and follows a rename on the same hold (D6)", async () => {
+	it("names a notebook by its thing and follows a rename on the same hold", async () => {
 		const ann = await n.person("Ann");
 		const notebook = await n.thingIn(n.pi, "Plan");
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
