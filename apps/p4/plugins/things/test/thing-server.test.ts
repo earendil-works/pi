@@ -14,6 +14,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	method,
+	NotesKind,
 	obj,
 	type Reference,
 	str,
@@ -205,6 +206,42 @@ describe("the make path", () => {
 			/holds no workspaces/,
 		);
 		things.release();
+	});
+
+	it("`makeThing` types the input by the kind, a family's by the family member named (Astra M6)", () => {
+		// Type tests only: never called.
+		const typed = (things: Reference<typeof Things>) => {
+			const by = BY;
+			// @ts-expect-error the notebook's text must be a string, also for trusted plugins
+			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: 42 } }, context);
+			// @ts-expect-error an input field the kind lacks
+			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
+			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
+			const Project = WorkspaceKind.familyMember("test.project", {
+				version: 1,
+				leaf: false,
+				makers: "people",
+				input: obj({ title: str() }),
+			});
+			makeThing(
+				things,
+				WorkspaceKind,
+				{ familyMember: Project, workspace: pi, name: "P", by, input: { title: "t" } },
+				context,
+			);
+			// @ts-expect-error the family member's input, not another's
+			makeThing(things, WorkspaceKind, { familyMember: Project, workspace: pi, name: "P", by, input: {} }, context);
+			// @ts-expect-error a family's thing names its family member
+			makeThing(things, WorkspaceKind, { workspace: pi, name: "P", by, input: {} }, context);
+			makeThing(
+				things,
+				// @ts-expect-error an ordinary kind has no family members
+				NotesKind,
+				{ familyMember: Project, workspace: pi, name: "P", by, input: { title: "t" } },
+				context,
+			);
+		};
+		assert.equal(typeof typed, "function");
 	});
 
 	it("answers a caller's answer now through `Things.answerOf`, and persons' names through `People`", async () => {
