@@ -721,35 +721,35 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
 }), { admit: (params, principal) => constant(principal.kind === "owner" ? allow({ granted: ["manage"] }) : allow({})) });
 ```
 
-- **Ticks** (D149, superseding slice 15's `grantable(...)` and `flags`; decisions "Ticks replace grantable members and
-  flags", "Ticks across versions"): a remote contract declares one shape for every caller and `ticks: { name: { label?,
-  gives? } }`, what an admission may grant. `gives` names members (state, event or method) and other ticks of the same
-  contract; a member some tick gives (a **given**, or grantable, member) exists for a caller only if a granted tick
-  gives it, directly or through the ticks it gives; a member no tick gives is plain, there for everyone admitted; a
-  tick that gives nothing is a right of its own (a permission or contribution that is no member, as notes' Export).
-  Chord takes the closure: granting `manage` above grants `write` and `export` and the members they give; a tick that
-  reaches itself is refused (`notes.ticks.b.gives: a cycle of ticks (a → b → a)`, named at the tick that closes it), as
-  an unknown name or a name given twice. The label is a message as data (`MessageData`, §23: `messages.message("tickWrite")` of the plugin's
-  `defineMessages`, typed by its catalog), optional in Chord, which the access UI renders in the viewer's language
-  (decision "Flag labels are messages", 2026-11-26); declaration refuses a label that is no message (`MessageSchema`,
-  the shape only). A contract file may import its plugin's `messages.ts` (`plugin-authoring.md`, "What a plugin may
-  import"). A name is one member or one tick, never both, across the whole history (types and declaration; D153 Q5): an
-  older version's names are read by name. `TickName<C>` is the union of a contract's ticks, `GrantedName<C>` of its
-  ticks and the members they give, and `CurrentTicks<C>` (type only) the current version's ticks with what each gives,
-  for a helper that narrows a reference by ticks (p4's `withTicks`). `ticksOf(contract)` lists the current version's
-  ticks with their labels and what they give (the things layer's Who may table reads them). A contract with ticks takes
-  an admission (`admit` required, §6). `local` contracts have none. **The types read `gives` exactly** (D183): it is
-  absent, `undefined` or a literal tuple (inline, `as const`, or `as const satisfies TickDeclaration<...>`); an
-  optional or widened one (a `TickDeclaration<"photo">` variable, a `"photo"[]`) could hold any of its names at
-  runtime, while a provider returns a builder for exactly the members a tick gives, so it is refused, its `gives`
-  typed as the message `"declare gives as a literal tuple: inline, as const, or as const satisfies
-  TickDeclaration<...>"`; `evolve`'s `addTick`, `changeTick` and `splitTick` take the same, and a union refuses (a
-  slot that may be either name, `[choose(flag)] as const`, a union of tuples, of declarations, also where one
-  alternative is assignable to another, or of whole tick tables: each alternative may give other members). A generic
-  wrapper that declares contracts for its callers (p4's `defineThing`) passes their ticks through a `const` type
-  parameter, so the literals reach `remote()`, and types that parameter as `remote`'s checked input
-  (`Parameters<typeof remote<…, { show: D }>>[1]["ticks"]`, example in `test/contracts/declare.test.ts` "let a generic
-  wrapper ..."), so the check reaches its callers.
+- **Ticks** (superseding slice 15's `grantable(...)` and `flags`; decisions "Ticks replace grantable members and
+  flags", "Ticks across versions"): a remote contract declares one shape for every caller and `ticks: { name: {
+  label?, gives? } }`, what an admission may grant. `gives` names members (state, event or method) and other ticks of
+  the same contract; a member some tick gives (a **given**, or grantable, member) exists for a caller only if a
+  granted tick gives it, directly or through the ticks it gives; a member no tick gives is plain, there for everyone
+  admitted; a tick that gives nothing is a right of its own (a permission or contribution that is no member, as notes'
+  Export). Chord takes the closure: granting `manage` above grants `write` and `export` and the members they give; a
+  tick that reaches itself is refused (`notes.ticks.b.gives: a cycle of ticks (a → b → a)`, named at the tick that
+  closes it), as an unknown name or a name given twice. The label is a message as data (`MessageData`, §23:
+  `messages.message("tickWrite")` of the plugin's `defineMessages`, typed by its catalog), optional in Chord, which
+  the access UI renders in the viewer's language (decision "Flag labels are messages", 2026-11-26); declaration
+  refuses a label that is no message (`MessageSchema`, the shape only). A contract file may import its plugin's
+  `messages.ts` (`plugin-authoring.md`, "What a plugin may import"). A name is one member or one tick, never both,
+  across the whole history (types and declaration): an older version's names are read by name. `TickName<C>` is the
+  union of a contract's ticks, `GrantedName<C>` of its ticks and the members they give, and `CurrentTicks<C>` (type
+  only) the current version's ticks with what each gives, for a helper that narrows a reference by ticks (p4's
+  `withTicks`). `ticksOf(contract)` lists the current version's ticks with their labels and what they give (the things
+  layer's Who may table reads them). A contract with ticks takes an admission (`admit` required, §6). `local`
+  contracts have none. **The types read `gives` exactly**: it is absent, `undefined` or a literal tuple (inline, `as
+  const`, or `as const satisfies TickDeclaration<...>`); an optional or widened one (a `TickDeclaration<"photo">`
+  variable, a `"photo"[]`) could hold any of its names at runtime, while a provider returns a builder for exactly the
+  members a tick gives, so it is refused, its `gives` typed as the message `"declare gives as a literal tuple: inline,
+  as const, or as const satisfies TickDeclaration<...>"`; `evolve`'s `addTick`, `changeTick` and `splitTick` take the
+  same, and a union refuses (a slot that may be either name, `[choose(flag)] as const`, a union of tuples, of
+  declarations, also where one alternative is assignable to another, or of whole tick tables: each alternative may
+  give other members). A generic wrapper that declares contracts for its callers (p4's `defineThing`) passes their
+  ticks through a `const` type parameter, so the literals reach `remote()`, and types that parameter as `remote`'s
+  checked input (`Parameters<typeof remote<…, { show: D }>>[1]["ticks"]`, example in `test/contracts/declare.test.ts`
+  "let a generic wrapper ..."), so the check reaches its callers.
 - **Followed state members** (ERNDL-1242; decisions 138, 141): `listOf(Row)` declares a list member (its value
   `{ rows: Row[], moreAfter: boolean }`) and `whileFollowed(schema)` any other state member that is costly to keep
   live; both mark the member *followed*: a holder has its value, and the provider runs the reads behind it, only while
