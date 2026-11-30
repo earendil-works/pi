@@ -744,6 +744,7 @@ async function renameAndLink(
 	const l0 = performance.now();
 	await side.link!(sessions[1]!.id, thing);
 	const linkElsewhereMs = performance.now() - l0;
+	const linkElsewhereReads = counted("things.access.reads") - linkReads;
 	// Linked in 1,000 sessions more, then linked by the owner (a person: linking's check runs) into one more.
 	for (const { id } of sessions.slice(2, 1002)) await side.link!(id, thing);
 	const owner: Caller = { kind: "person", person: await side.owner() };
@@ -757,7 +758,7 @@ async function renameAndLink(
 		renameLastMs,
 		renameReads,
 		linkElsewhereMs,
-		linkElsewhereReads: counted("things.access.reads") - linkReads,
+		linkElsewhereReads,
 		linkCheckedMs,
 		linkCheckedRows: counted("things.access.rows") - checkedRows,
 	};
