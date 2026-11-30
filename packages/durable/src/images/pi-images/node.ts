@@ -7,6 +7,7 @@ import type { ImageProcessor } from "../../tools/image-processor.ts";
 import { threadedImages } from "../thread.ts";
 import { createPiImages } from "./index.ts";
 
+/** Where `createNodePiImages` prepares images, and how long it keeps what it holds for them. */
 export type NodePiImagesOptions = {
 	/**
 	 * Prepare images in a worker thread, so a large photo does not block the event loop for the 0.2 to 0.8 s it takes.

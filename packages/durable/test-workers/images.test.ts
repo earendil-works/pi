@@ -3,10 +3,12 @@
 // Photon, here in workerd too.
 import { initSync, PhotonImage } from "@silvia-odwyer/photon/photon_rs.js";
 import photonWasm from "@silvia-odwyer/photon/photon_rs_bg.wasm";
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createCloudflarePhotonImages } from "../src/images/cloudflare.ts";
 import { createCloudflarePiImages } from "../src/images/pi-images/cloudflare.ts";
-import { DEFAULT_IMAGE_LIMITS, toBase64 } from "../src/tools/image-processor.ts";
+import { DEFAULT_IMAGE_LIMITS, type ImageProcessor, toBase64 } from "../src/tools/image-processor.ts";
 
 /** A `width` by `height` gradient, encoded by Photon. */
 function encoded(width: number, height: number, format: "png" | "jpeg"): Uint8Array {
@@ -43,5 +45,36 @@ describe.each([
 
 	it("refuses bytes it cannot decode", async () => {
 		expect(await create().prepare(new Uint8Array([1, 2, 3]), "image/png", DEFAULT_IMAGE_LIMITS)).toBeUndefined();
+	});
+});
+
+describe("the pi-images processor in a Durable Object", () => {
+	it("fits a 12-megapixel JPEG, and drops its instance at the next macrotask after each image", async () => {
+		const photo = new Uint8Array(await (await env.PHOTO.fetch("http://photo/")).arrayBuffer());
+		const instantiate = WebAssembly.instantiate;
+		let instances = 0;
+		WebAssembly.instantiate = ((...args: Parameters<typeof instantiate>) => {
+			instances++;
+			return instantiate(...args);
+		}) as typeof instantiate;
+		const stub = env.SESSIONS.get(env.SESSIONS.newUniqueId());
+		let images: ImageProcessor | undefined;
+		try {
+			// Two requests to one object, as two tool calls: the processor lives on the object between them.
+			for (const expected of [1, 2]) {
+				const prepared = await runInDurableObject(stub, async () => {
+					images ??= createCloudflarePiImages();
+					return images.prepare(photo, "image/jpeg", DEFAULT_IMAGE_LIMITS);
+				});
+				expect(prepared).toMatchObject({
+					mimeType: "image/jpeg",
+					resized: { from: { width: 4000, height: 3000 }, to: { width: 2000, height: 1500 } },
+				});
+				expect(instances).toBe(expected);
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+		} finally {
+			WebAssembly.instantiate = instantiate;
+		}
 	});
 });

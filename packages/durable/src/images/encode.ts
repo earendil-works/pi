@@ -2,6 +2,8 @@
 // size it is fitted to, and the encode loop (PNG, then JPEG at falling qualities, JPEG first for a JPEG source; then
 // 3/4 smaller each round, down to 1x1, until the base64 fits). The processors bring the mechanics: decoding, turning
 // upright, resizing, encoding.
+
+import { detectSupportedImageMimeType } from "../tools/image.ts";
 import {
 	base64Length,
 	type ImageLimits,
@@ -15,8 +17,8 @@ export type ImageSize = { readonly width: number; readonly height: number };
 
 /** A processor's upright image, starting at the fitted size, encoded at the sizes `encodeToFit` asks for. */
 export type ImageEncoder = {
-	/** Makes `size`, smaller than the current one, the size the next encodings are at. */
-	resize(size: ImageSize): void;
+	/** Scales the image down to `size`, smaller than its current one, for the next encodings. */
+	shrink(size: ImageSize): void;
 	/** The image as PNG, read before the next call; `undefined` when it cannot be encoded. */
 	png(): Uint8Array | undefined;
 	/** The image as JPEG at `quality`, as `png()` returns it. */
@@ -27,11 +29,17 @@ export type ImageEncoder = {
 const JPEG_QUALITIES = [80, 70, 55, 40];
 
 /**
- * Whether an image may go back as it is, its size aside: a type providers take inline, already upright (EXIF
- * `orientation` 1), and its base64 within the byte limit.
+ * Whether an image may go back as it is, its size aside: a type providers take inline that its bytes are (an image
+ * declared as another type goes back re-encoded, never under the wrong type), already upright (EXIF `orientation` 1),
+ * and its base64 within the byte limit.
  */
 export function mayReturnAsIs(bytes: Uint8Array, mimeType: string, orientation: number, limits: ImageLimits): boolean {
-	return INLINE_IMAGE_TYPES.has(mimeType) && orientation === 1 && base64Length(bytes.byteLength) <= limits.maxBytes;
+	return (
+		INLINE_IMAGE_TYPES.has(mimeType) &&
+		detectSupportedImageMimeType(bytes) === mimeType &&
+		orientation === 1 &&
+		base64Length(bytes.byteLength) <= limits.maxBytes
+	);
 }
 
 /** Whether `size` is within the limits' width and height. */
@@ -60,7 +68,7 @@ export function encodeToFit(
 ): PreparedImage | undefined {
 	const jpegFirst = mimeType === "image/jpeg";
 	for (let size = first; ; size = smaller(size)) {
-		if (size !== first) encoder.resize(size);
+		if (size !== first) encoder.shrink(size);
 		const encoded = encodeWithin(encoder, maxBytes, jpegFirst);
 		if (encoded !== undefined) {
 			const resized =

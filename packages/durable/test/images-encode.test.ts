@@ -1,6 +1,6 @@
 // The policy every image processor shares (src/images/encode.ts): when an image goes back as it is, the size it is
 // fitted to, and the encode loop, driven here by an encoder whose output size is a function of the image size.
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
 	encodeToFit,
 	fittedSize,
@@ -10,22 +10,34 @@ import {
 	withinLimits,
 } from "../src/images/encode.ts";
 import { base64Length, DEFAULT_IMAGE_LIMITS, fromBase64 } from "../src/tools/image-processor.ts";
+import { bmp, encode, gif, initPhoton, noisyPng, webpWithOrientation } from "./image-fixtures.ts";
 
 describe("returning an image as it is", () => {
-	const limits = { maxWidth: 100, maxHeight: 50, maxBytes: 400 };
-	const bytes = new Uint8Array(300);
+	const limits = { maxWidth: 100, maxHeight: 50, maxBytes: 4000 };
+	const samples = (): Record<string, Uint8Array> => ({
+		"image/png": encode(4, 4, "png"),
+		"image/jpeg": encode(4, 4, "jpeg"),
+		"image/gif": gif(),
+		"image/webp": webpWithOrientation(1, false),
+	});
 
-	it("may for an inline type, upright, within the byte limit", () => {
-		for (const type of ["image/png", "image/jpeg", "image/gif", "image/webp"]) {
-			expect(mayReturnAsIs(bytes, type, 1, limits)).toBe(true);
-		}
+	beforeAll(() => {
+		initPhoton();
+	});
+
+	it("may for an inline type its bytes are, upright, within the byte limit", () => {
+		for (const [type, bytes] of Object.entries(samples())) expect(mayReturnAsIs(bytes, type, 1, limits)).toBe(true);
 	});
 
 	it("may not for a type providers do not take inline, a turned image, or base64 past the byte limit", () => {
-		expect(mayReturnAsIs(bytes, "image/bmp", 1, limits)).toBe(false);
-		expect(mayReturnAsIs(bytes, "image/png", 6, limits)).toBe(false);
-		// 301 bytes are 404 characters of base64.
-		expect(mayReturnAsIs(new Uint8Array(301), "image/png", 1, limits)).toBe(false);
+		expect(mayReturnAsIs(bmp(4, 4), "image/bmp", 1, limits)).toBe(false);
+		expect(mayReturnAsIs(encode(4, 4, "jpeg"), "image/jpeg", 6, limits)).toBe(false);
+		expect(mayReturnAsIs(noisyPng(40, 40), "image/png", 1, limits)).toBe(false);
+	});
+
+	it("may not under a type its bytes are not: a BMP declared WebP, a PNG declared JPEG", () => {
+		expect(mayReturnAsIs(bmp(4, 4), "image/webp", 1, limits)).toBe(false);
+		expect(mayReturnAsIs(encode(4, 4, "png"), "image/jpeg", 1, limits)).toBe(false);
 	});
 
 	it("needs the size within the width and height", () => {
@@ -57,7 +69,7 @@ describe("fittedSize", () => {
 
 /** One call an encoder got. */
 type Call =
-	| { readonly kind: "resize"; readonly size: ImageSize }
+	| { readonly kind: "shrink"; readonly size: ImageSize }
 	| { readonly kind: "png" }
 	| { readonly kind: "jpeg"; readonly quality: number };
 
@@ -71,8 +83,8 @@ function encoder(start: ImageSize, png: number | undefined, jpeg: (quality: numb
 	const bytes = (perPixel: number | undefined, tag: number) =>
 		perPixel === undefined ? undefined : new Uint8Array(Math.ceil(size.width * size.height * perPixel)).fill(tag);
 	const images: ImageEncoder = {
-		resize: (next) => {
-			calls.push({ kind: "resize", size: next });
+		shrink: (next) => {
+			calls.push({ kind: "shrink", size: next });
 			size = next;
 		},
 		png: () => {
@@ -94,7 +106,7 @@ describe("encodeToFit", () => {
 		// JPEG at 55 is the first under the limit: 100x50 pixels at 0.1 byte each, 500 bytes, 668 of base64.
 		const { images, calls } = encoder({ width: 100, height: 50 }, 1, (quality) => (quality > 55 ? 1 : 0.1));
 		const prepared = encodeToFit(images, FROM, { width: 100, height: 50 }, "image/png", 700);
-		// The encoder starts at the first size: no resize to it.
+		// The encoder starts at the first size: no shrink to it.
 		expect(calls).toEqual([
 			{ kind: "png" },
 			{ kind: "jpeg", quality: 80 },
@@ -111,7 +123,7 @@ describe("encodeToFit", () => {
 		const { images, calls } = encoder(FROM, 0.01, () => 1);
 		// PNG at 0.01 byte per pixel is 800 bytes, 1,068 of base64.
 		const prepared = encodeToFit(images, FROM, FROM, "image/jpeg", 1100);
-		expect(calls.filter((call) => call.kind !== "resize")).toEqual([
+		expect(calls.filter((call) => call.kind !== "shrink")).toEqual([
 			{ kind: "jpeg", quality: 80 },
 			{ kind: "jpeg", quality: 70 },
 			{ kind: "jpeg", quality: 55 },
@@ -130,7 +142,7 @@ describe("encodeToFit", () => {
 		});
 	});
 
-	it("goes 3/4 smaller each round until an encoding fits, resizing the encoder from its first size", () => {
+	it("goes 3/4 smaller each round until an encoding fits, shrinking the encoder from its first size", () => {
 		// Only JPEG at 40 fits, once at 149x74: 5,513 bytes at 0.5 per pixel, 7,352 of base64, against 7,500.
 		const { images, calls } = encoder({ width: 266, height: 133 }, undefined, (quality) =>
 			quality === 40 ? 0.5 : 10,
@@ -142,7 +154,7 @@ describe("encodeToFit", () => {
 			"image/png",
 			base64Length(150 * 75 * 0.5),
 		);
-		const sizes = calls.flatMap((call) => (call.kind === "resize" ? [call.size] : []));
+		const sizes = calls.flatMap((call) => (call.kind === "shrink" ? [call.size] : []));
 		expect(sizes).toEqual([
 			{ width: 199, height: 99 },
 			{ width: 149, height: 74 },
@@ -158,7 +170,7 @@ describe("encodeToFit", () => {
 	it("gives up after 1x1, keeping one pixel per side on the way", () => {
 		const { images, calls } = encoder({ width: 8, height: 1 }, 1000, () => 1000);
 		expect(encodeToFit(images, { width: 8, height: 1 }, { width: 8, height: 1 }, "image/png", 10)).toBeUndefined();
-		const sizes = calls.flatMap((call) => (call.kind === "resize" ? [call.size] : []));
+		const sizes = calls.flatMap((call) => (call.kind === "shrink" ? [call.size] : []));
 		expect(sizes).toEqual([
 			{ width: 6, height: 1 },
 			{ width: 4, height: 1 },

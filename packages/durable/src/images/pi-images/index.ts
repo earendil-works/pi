@@ -5,9 +5,10 @@
 import { type ImageJob, openImageJob } from "@earendil-works/pi-images";
 import { imageDimensions } from "../../tools/image.ts";
 import { type ImageLimits, type ImageProcessor, type PreparedImage, toBase64 } from "../../tools/image-processor.ts";
-import { encodeToFit, type ImageEncoder, type ImageSize, mayReturnAsIs, withinLimits } from "../encode.ts";
+import { encodeToFit, mayReturnAsIs, withinLimits } from "../encode.ts";
 import { exifOrientation } from "../exif.ts";
 
+/** How `createPiImages` keeps its instance. */
 export type PiImagesOptions = {
 	/**
 	 * How long the instance (and its memory) stays after its last image, so a burst of images shares one; the next
@@ -25,13 +26,15 @@ export type PiImagesOptions = {
  * `WebAssembly.compileStreaming(fetch(url))`.
  *
  * It prepares as Photon's processor does (`encode.ts` holds the policy both follow): an image already upright, in a
- * format providers take inline, and within the limits is returned as it is once it decodes; otherwise it is decoded
- * into the maximum width and height turned upright by its EXIF orientation, and encoded as PNG or JPEG at falling
- * qualities (JPEG first for JPEG sources), then 3/4 smaller at a time, until the base64 fits. The format is read from
- * the bytes; one providers do not take inline (BMP) becomes PNG. Scaling averages the area each pixel covers.
+ * format providers take inline that its bytes are, and within the limits is returned as it is once it decodes;
+ * otherwise it is decoded into the maximum width and height turned upright by its EXIF orientation, and encoded as PNG
+ * or JPEG at falling qualities (JPEG first for JPEG sources), then 3/4 smaller at a time, until the base64 fits. The
+ * format is read from the bytes; one providers do not take inline (BMP) becomes PNG. Scaling averages the area each
+ * pixel covers.
  *
  * The work runs on the calling thread: about 0.2 s for a 12-megapixel JPEG, 0.3 s for a 6-megapixel PNG. A trap (the
- * library's 512 MiB memory ceiling, a panic) answers `undefined` and loses only that instance.
+ * library's 512 MiB memory ceiling, a panic) answers `undefined`, any other error rejects, and either loses only that
+ * instance.
  */
 export function createPiImages(
 	module: WebAssembly.Module | Promise<WebAssembly.Module>,
@@ -62,7 +65,7 @@ class PiImages implements ImageProcessor {
 		try {
 			let job: ImageJob;
 			for (;;) {
-				this.#job ??= this.#open();
+				this.#job ??= (async () => openImageJob(await this.#module))();
 				const opening = this.#job;
 				job = await this.#opened(opening);
 				// Another image's trap dropped this job while it opened: take the next one.
@@ -71,10 +74,11 @@ class PiImages implements ImageProcessor {
 			try {
 				return prepare(job, bytes, mimeType, limits);
 			} catch (error) {
-				// A trap leaves the instance undefined; its job closed itself. Other errors are bugs, not images.
-				if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+				// The job closed itself on the error: the next image, also one waiting, opens a new one. A trap (out of
+				// memory, a panic) is the image's: it cannot be prepared. Anything else is a bug, not an image.
 				this.#job = undefined;
-				return undefined;
+				if (error instanceof WebAssembly.RuntimeError) return undefined;
+				throw error;
 			}
 		} finally {
 			this.#active--;
@@ -90,10 +94,6 @@ class PiImages implements ImageProcessor {
 			if (this.#job === opening) this.#job = undefined;
 			throw error;
 		}
-	}
-
-	async #open(): Promise<ImageJob> {
-		return openImageJob(await this.#module);
 	}
 
 	/** Drops the job `idleMs` from now; the next image clears the timer first, so a job in use is never dropped. */
@@ -126,26 +126,5 @@ function prepare(job: ImageJob, bytes: Uint8Array, mimeType: string, limits: Ima
 	const fitted = job.fit(bytes, limits.maxWidth, limits.maxHeight, orientation);
 	if (fitted === undefined) return undefined;
 	const size = { width: fitted.width, height: fitted.height };
-	return encodeToFit(new JobEncoder(job), fitted.from, size, mimeType, limits.maxBytes);
-}
-
-/** The job's kept image: the fitted one, shrunk to each smaller size the encode loop asks for. */
-class JobEncoder implements ImageEncoder {
-	readonly #job: ImageJob;
-
-	constructor(job: ImageJob) {
-		this.#job = job;
-	}
-
-	resize(size: ImageSize): void {
-		this.#job.shrink(size);
-	}
-
-	png(): Uint8Array | undefined {
-		return this.#job.png();
-	}
-
-	jpeg(quality: number): Uint8Array | undefined {
-		return this.#job.jpeg(quality);
-	}
+	return encodeToFit(job, fitted.from, size, mimeType, limits.maxBytes);
 }

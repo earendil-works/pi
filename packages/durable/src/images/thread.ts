@@ -17,6 +17,12 @@ export type PrepareReply =
 	| { readonly kind: "prepared"; readonly id: number; readonly result: PreparedImage | undefined }
 	| { readonly kind: "failed"; readonly id: number; readonly error: string };
 
+/** What a worker file gets as its `workerData`. */
+export type ImageThreadData = {
+	/** How long the thread lives after its last image: what it holds for images may stay that long, not longer. */
+	readonly idleMs: number;
+};
+
 /**
  * A processor that prepares images in a worker thread running `file` (which calls `serveImages`), started on the first
  * image and kept alive only while it prepares one; it exits `idleMs` after its last image, and the next starts a new
@@ -29,14 +35,16 @@ export function threadedImages(file: URL, idleMs: number, inProcess: () => Promi
 		async prepare(bytes, mimeType, limits) {
 			if (fallback !== undefined) return (await fallback).prepare(bytes, mimeType, limits);
 			try {
-				thread ??= new ImageThread(file, idleMs, () => {
-					thread = undefined;
+				thread ??= new ImageThread(file, idleMs, (exited) => {
+					// An exiting thread forgets itself only: a new one may have started while it terminated.
+					if (thread === exited) thread = undefined;
 				});
 				return await thread.prepare(bytes, mimeType, limits);
 			} catch (error) {
 				if (!(error instanceof WorkerUnavailable)) throw error;
-				// No worker on this platform or build: prepare here from now on.
-				fallback = inProcess();
+				// No worker on this platform or build: prepare here from now on, with one processor however many images
+				// were waiting for the worker.
+				fallback ??= inProcess();
 				return (await fallback).prepare(bytes, mimeType, limits);
 			}
 		},
@@ -68,17 +76,17 @@ class ImageThread {
 	readonly #worker: Worker;
 	readonly #pending = new Map<number, PromiseWithResolvers<PreparedImage | undefined>>();
 	readonly #idleMs: number;
-	readonly #onExit: () => void;
+	readonly #onExit: (exited: ImageThread) => void;
 	#nextId = 0;
 	#idle: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the worker answered once: a failure before that means it is unavailable. */
 	#started = false;
 
-	constructor(file: URL, idleMs: number, onExit: () => void) {
+	constructor(file: URL, idleMs: number, onExit: (exited: ImageThread) => void) {
 		this.#idleMs = idleMs;
 		this.#onExit = onExit;
 		try {
-			this.#worker = new Worker(file);
+			this.#worker = new Worker(file, { workerData: { idleMs } satisfies ImageThreadData });
 		} catch (error) {
 			throw new WorkerUnavailable("The image worker cannot start", { cause: error });
 		}
@@ -106,15 +114,17 @@ class ImageThread {
 
 	prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Promise<PreparedImage | undefined> {
 		const id = this.#nextId++;
+		// A copy into a buffer of its own, transferred: the caller keeps its bytes. `slice()` would not do: a Node
+		// Buffer's slice is a view of the caller's (often pooled) memory, which the transfer would detach.
+		const copy = new Uint8Array(bytes);
+		// Posted before anything is recorded, so a message that cannot be sent leaves no request behind.
+		this.#worker.postMessage({ id, bytes: copy, mimeType, limits } satisfies PrepareRequest, [copy.buffer]);
 		const request = Promise.withResolvers<PreparedImage | undefined>();
 		this.#pending.set(id, request);
 		if (this.#idle !== undefined) clearTimeout(this.#idle);
 		this.#idle = undefined;
 		// A pending image keeps the process alive, as one prepared on the calling thread would.
 		this.#worker.ref();
-		// A copy, transferred: the caller keeps its bytes.
-		const copy = bytes.slice();
-		this.#worker.postMessage({ id, bytes: copy, mimeType, limits } satisfies PrepareRequest, [copy.buffer]);
 		return request.promise;
 	}
 
@@ -131,6 +141,6 @@ class ImageThread {
 	#exit(): void {
 		if (this.#idle !== undefined) clearTimeout(this.#idle);
 		this.#idle = undefined;
-		this.#onExit();
+		this.#onExit(this);
 	}
 }

@@ -11,6 +11,7 @@ import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
 import { compileImages } from "@earendil-works/pi-images";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createNodePhotonImages } from "../src/images/node.ts";
+import { threadedImages } from "../src/images/thread.ts";
 import { DEFAULT_IMAGE_LIMITS, type ImageProcessor } from "../src/tools/image-processor.ts";
 import { encode, gif, initPhoton, withOrientation } from "./image-fixtures.ts";
 
@@ -151,21 +152,33 @@ describe("traps", () => {
 		expect(made.length).toBe(2);
 	});
 
-	it("rejects on an error that is not a trap: a bug, not an image", async () => {
+	it("rejects on an error that is not a trap: a bug, not an image; the next image gets a new instance", async () => {
 		const original = instantiate.bind(WebAssembly) as (
 			module: WebAssembly.Module,
 			imports: WebAssembly.Imports,
 		) => Promise<WebAssembly.Instance>;
 		const bug = new TypeError("a bug in the wrapper");
+		let instances = 0;
 		WebAssembly.instantiate = (async (source: WebAssembly.Module, imports: WebAssembly.Imports) => {
 			const { exports } = await original(source, imports);
+			// Only the first instance has the bug.
+			if (++instances > 1) return { exports } as unknown as WebAssembly.Instance;
 			const fit = () => {
 				throw bug;
 			};
 			// An instance whose `fit` throws a plain error, as the library's own code would on a bug.
 			return { exports: { ...exports, fit } } as unknown as WebAssembly.Instance;
 		}) as typeof WebAssembly.instantiate;
-		await expect(createPiImages(module).prepare(png(), "image/png", LIMITS)).rejects.toBe(bug);
+		const images = createPiImages(module, { idleMs: 60_000 });
+		// The second waits for the same instance while the first fails on it.
+		const [failed, waiting] = await Promise.allSettled([
+			images.prepare(png(), "image/png", LIMITS),
+			images.prepare(png(), "image/png", LIMITS),
+		]);
+		expect(failed).toEqual({ status: "rejected", reason: bug });
+		expect(waiting).toMatchObject({ status: "fulfilled", value: { resized: { to: { width: 200, height: 50 } } } });
+		expect((await images.prepare(png(), "image/png", LIMITS))?.resized?.to).toEqual({ width: 200, height: 50 });
+		expect(instances).toBe(2);
 	});
 
 	it("rejects when the module cannot be instantiated, and opens it again for the next image", async () => {
@@ -178,6 +191,19 @@ describe("traps", () => {
 		await expect(images.prepare(png(), "image/png", LIMITS)).rejects.toBe(failure);
 		expect((await images.prepare(png(), "image/png", LIMITS))?.mimeType).toBe("image/png");
 	});
+});
+
+describe("in a thread", () => {
+	it("keeps its instance as long as the thread lives, not a shorter time of its own", async () => {
+		// Thread idleMs 5 s; images 1.2 s apart: the thread and its one instance serve both.
+		const images = threadedImages(new URL("./image-counting-worker.ts", import.meta.url), 5000, async () => {
+			throw new Error("a worker is required");
+		});
+		const first = await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 1200));
+		const second = await images.prepare(png(), "image/png", LIMITS);
+		expect([first?.data, second?.data]).toEqual(["1", "1"]);
+	}, 30_000);
 });
 
 describe("createPiImages", () => {

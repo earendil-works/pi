@@ -1,13 +1,40 @@
 import { fileURLToPath } from "node:url";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { encodeRgba, initPhoton } from "../test/image-fixtures.ts";
 
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+let photo: Uint8Array<ArrayBuffer> | undefined;
+
+/**
+ * A 4000x3000 JPEG for images.test.ts, made here in Node on its first request (`env.PHOTO`): made in the isolate,
+ * its 46 MiB of pixels would count against the memory the test is about.
+ */
+function twelveMegapixels(): Uint8Array<ArrayBuffer> {
+	if (photo !== undefined) return photo;
+	initPhoton();
+	const width = 4000;
+	const height = 3000;
+	const rgba = new Uint8Array(width * height * 4);
+	for (let index = 0; index < width * height; index++) {
+		const x = index % width;
+		const y = Math.floor(index / width);
+		rgba.set([(x * 7) % 256, (y * 5) % 256, (x + y) % 256, 255], index * 4);
+	}
+	photo = new Uint8Array(encodeRgba(rgba, width, height, "jpeg"));
+	return photo;
+}
 
 // Runs in workerd: the Durable Object storage, alarms, and eviction are Cloudflare's own.
 export default defineConfig({
 	root: source("."),
-	plugins: [cloudflareTest({ wrangler: { configPath: source("./wrangler.jsonc") } })],
+	plugins: [
+		cloudflareTest({
+			wrangler: { configPath: source("./wrangler.jsonc") },
+			miniflare: { serviceBindings: { PHOTO: () => new Response(twelveMegapixels()) } },
+		}),
+	],
 	test: { include: ["*.test.ts"] },
 	resolve: {
 		conditions: ["source"],

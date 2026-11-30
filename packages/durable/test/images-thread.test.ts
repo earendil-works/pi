@@ -1,12 +1,22 @@
 // The Node thread host every processor's `/node` entry shares (src/images/thread.ts). Its work in a thread, the
-// results equal to the calling thread's, and a new worker after the idle one exited are run with both processors in
-// tools-images.test.ts; this file covers the fallback.
-import { describe, expect, it } from "vitest";
+// results equal to the calling thread's, the caller's bytes kept, and a new worker after the idle one exited are run
+// with both processors in tools-images.test.ts; this file covers the fallback and the thread a burst gets.
+import { once } from "node:events";
+import { Worker } from "node:worker_threads";
+import { afterEach, describe, expect, it } from "vitest";
 import { threadedImages } from "../src/images/thread.ts";
 import { DEFAULT_IMAGE_LIMITS, type ImageProcessor } from "../src/tools/image-processor.ts";
 
+const terminate = Worker.prototype.terminate;
+
+afterEach(() => {
+	Worker.prototype.terminate = terminate;
+});
+
+const prepare = (images: ImageProcessor) => images.prepare(new Uint8Array(1), "image/png", DEFAULT_IMAGE_LIMITS);
+
 describe("threadedImages", () => {
-	it("prepares on the calling thread when no worker can start, and stays there", async () => {
+	it("prepares on the calling thread when no worker can start, with one processor for every waiting image", async () => {
 		let made = 0;
 		const prepared: string[] = [];
 		const inProcess = async (): Promise<ImageProcessor> => {
@@ -20,12 +30,37 @@ describe("threadedImages", () => {
 		};
 		// No such worker file: the worker fails before it answers once.
 		const images = threadedImages(new URL("./no-such-worker.js", import.meta.url), 1000, inProcess);
-		expect(await images.prepare(new Uint8Array(1), "image/png", DEFAULT_IMAGE_LIMITS)).toEqual({
+		// Three images wait for the worker at once; then one more.
+		await Promise.all([prepare(images), prepare(images), prepare(images)]);
+		expect(await images.prepare(new Uint8Array(1), "image/gif", DEFAULT_IMAGE_LIMITS)).toEqual({
 			data: "",
-			mimeType: "image/png",
+			mimeType: "image/gif",
 		});
-		await images.prepare(new Uint8Array(1), "image/gif", DEFAULT_IMAGE_LIMITS);
-		expect(prepared).toEqual(["image/png", "image/gif"]);
+		expect(prepared).toEqual(["image/png", "image/png", "image/png", "image/gif"]);
 		expect(made).toBe(1);
+	});
+
+	it("keeps the thread a new burst started while the idle one still terminated", async () => {
+		// The idle thread's termination is held until the next burst started its own thread.
+		const first = Promise.withResolvers<Worker>();
+		const release = Promise.withResolvers<void>();
+		Worker.prototype.terminate = function (this: Worker) {
+			first.resolve(this);
+			return release.promise.then(() => terminate.call(this));
+		};
+		const images = threadedImages(new URL("./image-thread-id-worker.ts", import.meta.url), 20, async () => {
+			throw new Error("a worker is required");
+		});
+		const a = (await prepare(images))!.data;
+		const idle = await first.promise;
+		Worker.prototype.terminate = terminate;
+		const exited = once(idle, "exit");
+		const b = prepare(images);
+		release.resolve();
+		await exited;
+		const c = (await prepare(images))!.data;
+		// The second and third share the second thread: the first one's exit forgot only itself.
+		expect([(await b)!.data, c]).toEqual([c, c]);
+		expect(c).not.toBe(a);
 	});
 });

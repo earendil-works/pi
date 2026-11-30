@@ -24,7 +24,11 @@ declare module "cloudflare:workers" {
 	export type DurableObjectStub = { readonly id: DurableObjectId };
 	export type DurableObjectNamespace = { newUniqueId(): DurableObjectId; get(id: DurableObjectId): DurableObjectStub };
 
-	export const env: { readonly SESSIONS: DurableObjectNamespace };
+	export const env: {
+		readonly SESSIONS: DurableObjectNamespace;
+		/** A 4000x3000 JPEG, made in Node by vitest.config.ts. */
+		readonly PHOTO: { fetch(url: string): Promise<Response> };
+	};
 }
 
 declare module "cloudflare:test" {

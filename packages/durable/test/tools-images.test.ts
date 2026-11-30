@@ -252,6 +252,16 @@ describe.each(PROCESSORS)("read of images, with the $name image processor", ({ c
 		expect(result?.mimeType).toBe("image/jpeg");
 	});
 
+	it("returns bytes unchanged only under the type they are: a BMP declared WebP becomes PNG", async () => {
+		// Both processors returned such bytes unchanged under the declared type before; providers reject them.
+		const prepared = await images.prepare(bmp(4, 4), "image/webp", DEFAULT_IMAGE_LIMITS);
+		expect(prepared).toMatchObject({ mimeType: "image/png", convertedFrom: "image/webp" });
+		// A JPEG declared PNG is re-encoded: as PNG, the declared type, first in the loop, and truly PNG now.
+		const declaredPng = await images.prepare(encode(8, 6, "jpeg"), "image/png", DEFAULT_IMAGE_LIMITS);
+		expect(declaredPng?.mimeType).toBe("image/png");
+		expect([...Buffer.from(declaredPng!.data, "base64").subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+	});
+
 	it("converts a format providers do not take inline to PNG", async () => {
 		const result = await read("a.bmp", bmp(4, 4), { images });
 		expect(result.output).toMatchObject([{ type: "image", mimeType: "image/png" }]);
@@ -450,6 +460,22 @@ describe.each(PROCESSORS)("the $name Node entry", ({ create }) => {
 		expect(inline).toBeGreaterThan(100);
 		expect(threaded).toBeLessThan(inline / 2);
 	}, 60_000);
+
+	it("keeps the caller's bytes whatever holds them: a Buffer, a pooled Buffer, a Uint8Array", async () => {
+		const png = encode(8, 6, "png");
+		// Buffer.alloc() has memory of its own; a small Buffer.from() is a view into Node's shared pool, beside others.
+		const own = Buffer.alloc(png.length);
+		own.set(png);
+		const pooled = Buffer.from(png);
+		const neighbour = Buffer.from(png);
+		const inputs = [own, pooled, png.slice()];
+		for (const input of inputs) {
+			expect((await inThread.prepare(input, "image/png", DEFAULT_IMAGE_LIMITS))?.mimeType).toBe("image/png");
+			expect(new Uint8Array(input)).toEqual(png);
+		}
+		expect(neighbour.buffer).toBe(pooled.buffer);
+		expect(new Uint8Array(neighbour)).toEqual(png);
+	});
 
 	it("gives the same result as the calling thread, and keeps the caller's bytes", async () => {
 		const png = noisyPng(1100, 1100);

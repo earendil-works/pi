@@ -19,9 +19,8 @@ import { exifOrientation } from "./exif.ts";
  * the installed package, `@earendil-works/pi-durable/images/cloudflare` imports it as a Workers module. Elsewhere, such
  * as a browser, fetch the file and pass its bytes. Photon loads once per process; later calls reuse the first `wasm`.
  *
- * An image already upright, in a format providers take inline, and within the limits is returned as it is, once it
- * decodes. Otherwise it is turned upright by its EXIF orientation, scaled to the
- * maximum width and height, and encoded as PNG or JPEG at falling qualities (JPEG first for JPEG sources), then at
+ * An image already upright, in a format providers take inline that its bytes are, and within the limits is returned as
+ * it is, once it decodes. Otherwise it is turned upright by its EXIF orientation, scaled to the maximum width and height, and encoded as PNG or JPEG at falling qualities (JPEG first for JPEG sources), then at
  * smaller dimensions, 3/4 at a time, until the base64 fits. Formats providers do not take inline (BMP) become PNG.
  *
  * The work runs on the calling thread: about a second and a half for a 12-megapixel photo. Decoding takes the image's
@@ -97,10 +96,10 @@ class PhotonEncoder implements ImageEncoder {
 
 	constructor(image: PhotonImage, size: ImageSize) {
 		this.#image = image;
-		this.resize(size);
+		this.shrink(size);
 	}
 
-	resize(size: ImageSize): void {
+	shrink(size: ImageSize): void {
 		this.free();
 		const same = size.width === this.#image.get_width() && size.height === this.#image.get_height();
 		if (!same) this.#scaled = resize(this.#image, size.width, size.height, SamplingFilter.Lanczos3);
