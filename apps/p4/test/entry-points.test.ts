@@ -33,6 +33,8 @@ function missing(module: object, surface: object): string[] {
 describe("the entry points", () => {
 	it("`/v1`: Chord's whole plugin surface, and p4's own names", () => {
 		assert.deepEqual(missing(v1, chord), []);
+		// Chord's names target §2 promises by name (re-exported, not p4's own): times in the reader's language.
+		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord), [
 			"BACKGROUND_CONTEXT",
 			"Caller",
@@ -128,6 +130,8 @@ describe("the entry points", () => {
 
 	it("`/v1/web`: Chord's React bindings, the page's registries and route, the components' tokens, the icons", () => {
 		assert.deepEqual(missing(web, react), []);
+		// Chord's names target §2 promises by name: a reference's events while a component is mounted.
+		assert.equal(typeof web.useEvents, "function");
 		const names = own(web, react);
 		assert.deepEqual(
 			names.filter((name) => !name.endsWith("Icon")),

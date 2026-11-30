@@ -237,7 +237,7 @@ kind comes as a pinned dependency instead: the target API, section 2).
 
 ```ts
 // notes/messages.ts
-import { defineMessages } from "@earendil-works/p4/v1";
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -251,11 +251,13 @@ export const messages = defineMessages("notes", {
     newNote: "A new note",
     add: "Add",
     byPi: "Pi",
+    written: (author: string, at: number) => `${author} · ${formatTime(at, { dateStyle: "medium", timeStyle: "short" })}`,
   },
 });
 ```
 
-The first catalog (`en`) is the fallback. Another plugin may add a language by contributing a catalog for the namespace
+A message may be a function of its arguments: `written` shows who wrote a note and when, the time through `formatTime`
+in the reader's language. The first catalog (`en`) is the fallback. Another plugin may add a language by contributing a catalog for the namespace
 `notes`; keys it leaves out fall back to English.
 
 ### `contract.ts`
@@ -512,7 +514,7 @@ Plain HTML, so the example shows only the API; a real plugin uses the design sys
 
 ```tsx
 // notes/notes-view.tsx
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
+import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { type Author, type Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -541,22 +543,20 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 
 /** One note: its text, its author and when it was written. */
 function NoteRow({ note }: { note: Note }) {
+  const names = useNames();
+  const { t } = useMessages(messages);
   return (
     <li>
       <p>{note.text}</p>
-      <small>
-        <AuthorName author={note.author} /> · <time dateTime={new Date(note.at).toISOString()}>{new Date(note.at).toLocaleString()}</time>
-      </small>
+      <small>{t("written", authorName(note.author, names, t), note.at)}</small>
     </li>
   );
 }
 
 /** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
-function AuthorName({ author }: { author: Author }) {
-  const names = useNames();
-  const { t } = useMessages(messages);
-  if (author.kind === "person") return <span>{author.name}</span>;
-  return <span>{author.kind === "agent" ? names.agent(author.session) : t("byPi")}</span>;
+function authorName(author: Author, names: Names, t: (key: "byPi") => string): string {
+  if (author.kind === "person") return author.name;
+  return author.kind === "agent" ? names.agent(author.session) : t("byPi");
 }
 
 /** The box a writer adds a note with. */

@@ -2,7 +2,7 @@
 // heading, the notebook view's and Settings part's texts, and the refusals a person can cause. Imported by the kind,
 // the store and every facet that renders.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -28,5 +28,8 @@ export const messages = defineMessages("notes", {
 		byPi: "Pi",
 		noNote: "This note is not here any more.",
 		orderChanged: "The notebook's order changed; read it again from the start.",
+		/** Who wrote a note and when, the time in the reader's language. */
+		written: (author: string, at: number) =>
+			`${author} · ${formatTime(at, { dateStyle: "medium", timeStyle: "short" })}`,
 	},
 });

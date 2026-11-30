@@ -182,7 +182,7 @@ The files are shown whole.
 
 ```ts
 // notes/messages.ts
-import { defineMessages } from "@earendil-works/p4/v1";
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -207,6 +207,7 @@ export const messages = defineMessages("notes", {
     byPi: "Pi",
     noNote: "This note is not here any more.",
     orderChanged: "The notebook's order changed; read it again from the start.",
+    written: (author: string, at: number) => `${author} · ${formatTime(at, { dateStyle: "medium", timeStyle: "short" })}`,
   },
 });
 ```
@@ -533,7 +534,7 @@ export default defineFacet((_host, self) => {
 ```tsx
 // notes/notes-view.tsx
 import { withGranted } from "@earendil-works/p4/v1";
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
+import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -575,6 +576,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 /** One note: its text and author, with Edit and Delete for a writer. */
 function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: string) => void; onRemove?: () => void }) {
   const [editing, setEditing] = useState<string | undefined>(undefined);
+  const names = useNames();
   const { t } = useMessages(messages);
   if (editing !== undefined && onEdit !== undefined) {
     return (
@@ -588,9 +590,7 @@ function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: strin
   return (
     <li>
       <p>{note.text}</p>
-      <small>
-        <AuthorName author={note.author} /> · <time dateTime={new Date(note.at).toISOString()}>{new Date(note.at).toLocaleString()}</time>
-      </small>
+      <small>{t("written", authorName(note.author, names, t), note.at)}</small>
       {onEdit && <button onClick={() => setEditing(note.text)}>{t("edit")}</button>}
       {onRemove && <button onClick={onRemove}>{t("remove")}</button>}
     </li>
@@ -598,11 +598,9 @@ function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: strin
 }
 
 /** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
-function AuthorName({ author }: { author: Author }) {
-  const names = useNames();
-  const { t } = useMessages(messages);
-  if (author.kind === "person") return <span>{author.name}</span>;
-  return <span>{author.kind === "agent" ? names.agent(author.session) : t("byPi")}</span>;
+function authorName(author: Author, names: Names, t: (key: "byPi") => string): string {
+  if (author.kind === "person") return author.name;
+  return author.kind === "agent" ? names.agent(author.session) : t("byPi");
 }
 
 /** The box a writer adds a note with. */

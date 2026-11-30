@@ -3,8 +3,8 @@
 // Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
 // (`useNames`).
 
-import { withGranted } from "@earendil-works/p4/v1";
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
+import { type MessagesOf, type Translator, withGranted } from "@earendil-works/p4/v1";
+import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -61,6 +61,7 @@ function NoteRow({
 }) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
 	const { t } = useMessages(messages);
+	const names = useNames();
 	if (editing !== undefined && onEdit !== undefined) {
 		return (
 			<li>
@@ -83,10 +84,7 @@ function NoteRow({
 	return (
 		<li>
 			<p>{note.text}</p>
-			<small>
-				<AuthorName author={note.author} /> ·{" "}
-				<time dateTime={new Date(note.at).toISOString()}>{new Date(note.at).toLocaleString()}</time>
-			</small>
+			<small>{t("written", authorName(note.author, names, t), note.at)}</small>
 			{onEdit && (
 				<button type="button" onClick={() => setEditing(note.text)}>
 					{t("edit")}
@@ -102,16 +100,14 @@ function NoteRow({
 }
 
 /** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
-function AuthorName({ author }: { readonly author: Author }) {
-	const names = useNames();
-	const { t } = useMessages(messages);
+function authorName(author: Author, names: Names, t: Translator<"notes", MessagesOf<typeof messages>>): string {
 	switch (author.kind) {
 		case "person":
-			return <span>{author.name}</span>;
+			return author.name;
 		case "agent":
-			return <span>{names.agent(author.session)}</span>;
+			return names.agent(author.session);
 		case "server":
-			return <span>{t("byPi")}</span>;
+			return t("byPi");
 	}
 }
 
