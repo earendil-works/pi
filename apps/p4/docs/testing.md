@@ -182,7 +182,7 @@ is the notes plugin's `test/` folder, one file per source file (the sample below
 // plugins/notes/test/server.test.ts: every case gets its own server
 let n: KindServer<typeof Notes>;
 beforeEach(async () => {
-	n = await kindServer({ name: "@earendil-works/p4-notes", root: ROOT, server: notesServer }, NotesKind, context);
+	n = await kindServer({ name: "@earendil-works/p3-notes", root: ROOT, server: notesServer }, NotesKind, context);
 });
 afterEach(() => n.close());
 
@@ -219,7 +219,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:43-181`; a flag kind: `plugins/tools/test/worker.test.ts:46-69` |
 | a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
 | routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a browser's cookie | `plugins/files/test/server.test.ts:355-356` (and the cases below it); `plugins/files/test/transfers.test.ts:84-145` |
-| the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P4_BROWSER_TESTS=1` | `plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
+| the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P3_BROWSER_TESTS=1`, in `apps/p3` | `plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
 | the worker's memory (8.11), frozen values (8.12) | not available yet: the memory test is not ported (ERNDL-855), and no helper freezes what a kind hands to Chord | – |
 
 Rules of form: the test file's header lists what it pins, in the words of the `it` names; one `describe` per
@@ -232,8 +232,10 @@ one.
 ## UI tests
 
 The page (the base's `src/web/` and the plugins' web facets) is tested in a real browser; the terminal client does not
-exist yet. The driver and its model are p3's (`apps/p3/plugins/chrome/test/`) until p4's chrome ([ERNDL-1271 p4: chrome
-reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271)) brings them.
+exist yet. The driver and its model are p3's, as is everything this section names: its paths are under `apps/p3/`, its
+variables p3's (`P3_BROWSER_TESTS`, `P3_SHOTS`), and its suite runs in `apps/p3`, until p4's chrome ([ERNDL-1271 p4:
+chrome reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earendil/issue/ERNDL-1271)) brings
+p4's driver and its own variables.
 
 - **Automated:** headless Chromium driven over the DevTools protocol by `plugins/chrome/test/browser.ts` (open a URL,
   size the viewport, wait for an expression, click and type with real input events, take screenshots, keep the page's
@@ -246,15 +248,15 @@ reimplemented (shell, breadcrumb, switcher, View menu)](https://linear.app/earen
   viewport (390x844, touch emulated) and the desktop's (1280x900), light and dark (`colorScheme`). Wait for what the
   page shows (`wait`), never sleep; before a screenshot of a dialog or a popup, `settled` waits until its animations
   ended and checks it is on top. The last case asserts that the server reported nothing and the page logged no error.
-  Screenshots go to `/tmp/p3-base/shots/` (`P4_SHOTS` names another directory) for a person to look at.
+  Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory) for a person to look at.
 - **A quiet machine:** the page's waits give up after 20 s; at a load near 100 (others' suites on slayer) a real shell's
   case can miss one. Rerun it before reading a failure as a bug.
-- **Run only when asked,** never in a plain `npm test`: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (on slayer
+- **Run only when asked,** never in a plain `npm test`: `P3_BROWSER_TESTS=1` and `CHROMIUM_BIN` (on slayer
   `CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker`, the Playwright image's Chromium), else the suite is
   skipped:
 
   ```sh
-  P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker \
+  cd apps/p3 && P3_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker \
     node --conditions=source --disable-warning=ExperimentalWarning --test plugins/chrome/test/page.test.ts
   ```
 

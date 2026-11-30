@@ -2142,7 +2142,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); members a tick gives as builders |
 | `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `Family.familyMembers.page`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
 | `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace`, `gates` |
-| no code mode in p4's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
+| no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` |
 | `@open`, the Access column, `noAccessForAll` | gone: at least one tick lets in; workspaces let in by presence; each kind gives people the tick that means something (machines Use, logins Manage) |
 | Configure, Manage access | Rename, Manage ticks (`setTick`); the owner's Manage ticks can't be withheld; agents holding Manage people or Manage ticks use them directly |

@@ -228,7 +228,7 @@ What the tables leave out, with the target API's section:
 | Configure, Manage access | Rename, Manage ticks; the owner's Manage ticks can't be withheld; agents holding management ticks use them directly |
 | cell click: given or withheld, then reset; ✕ on Agents removes one route | the cycle none → given → withheld; `toggle`; ✕ on Agents vetoes every agent route |
 | `serveThing`, `ThingParts`, `Views`, `PluginTitles`, `MeSections`, `thingHarnessPart` | `thingServer`, `thingPage`, family member page parts, `pluginTitle`, `preferenceView`, `thingHarness` |
-| no code mode in p4's harness | code mode, kind tools deferred, `structuredOutputSchema` |
+| no code mode in main's harness | code mode, kind tools deferred, `structuredOutputSchema` |
 | the session kind with Read, Send, Stop, Manage | the session family member and the agent thing `harness.agent`, served on the server |
 | model and location written on the worker | the agent thing's `setModel` and `moveLocation` behind `steer`, also at spawn |
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { familyMember?, name, input, without? })` (the wire method `Workspace.makeThing`), `makes: { kind, familyMembers }[]`, `making`'s `input`, `requires`, `without` |

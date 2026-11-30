@@ -91,10 +91,11 @@ What each entry point holds is target-api.md §2; what each exports today is pin
 | `/v1/web` | Chord's React bindings, `PageRoot`, `PageConnection`, the components' tokens, the route, the icons |
 | `/v1/testing` | for a plugin's `test/` folder only. `testPlugin(root, { kind: "server" } or { kind: "worker", session }, context)`: Chord's plugin tier with p4's API, kinds, modules and principals, and the base's own facet as the real host has it (`ServerRuntime` of a server that does not listen, starts no worker and applies nothing; or `WorkerRuntime` and `WorkerBusy`), each test with a temporary directory of its own, removed at `close`. `testServer({ plugins }, context)`: p4's real server on a temporary data directory with the built-in plugins and the plugins under test, workers as real processes, `client(principal, ctx)` and `token(principal)` signed in as any principal (`testing.md`, tier 3); `workerScripts(root, context)`: a root's worker scripts as a Pi builds them |
 
-Principals are identity only: `{ kind: "person", id, name }`, `{ kind: "worker", session }`, `{ kind: "server" }`.
-The owner is a person too, the one whose row says so (decision "The owner is a person"). What a person may do, being
-the owner among it, is data, read by admissions (the things plugin's one admission of every kind, `followSession` for a session's
-objects on its worker, `SessionAgent` at the route), never stored in the principal.
+Principals are identity only: `{ kind: "person", id, name }`, `{ kind: "worker", session }`, `{ kind: "server" }`. The
+owner is a person too, the one whose row says so (decision "The owner is a person"). What a person may do, being the
+owner among it, is data, read by admissions (the things plugin's one admission of every kind, the session's worker
+objects checking their caller's ticks on its agent through `SessionAgent` (target-api §9; p3's `followSession`),
+`SessionAgent` at the route), never stored in the principal.
 
 Every plugin, built-in or of another root (a third party's, in `<data directory>/plugins`), reaches another built-in
 plugin's kinds and contracts only through the API (target-api.md §2; Chord decision "The app kit, point 5"): a relative
@@ -111,7 +112,7 @@ example to copy. This section shows the Chord side every plugin with a store has
 views that forward, lists) on the sessions plugin, a workspace kind with objects of its own.
 
 ```text
-package.json         { "name": "@earendil-works/p4-sessions", "private": true, "type": "module" }
+package.json         { "name": "@earendil-works/p3-sessions", "private": true, "type": "module" }
 contract.ts          contracts every facet imports (one per audience): the kinds, the worker's objects
 contract.server.ts   the store's contract, for server facets only
 server.ts            the server facet: the store, the kinds (`session.ts`, `defaults.ts`), the waker, the facts
@@ -299,7 +300,8 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
   Chord"). In-memory indexes that answer admissions (the things plugin's access index) hand out a new answer object
   for every changed answer and keep the old one untouched.
 
-**Kinds** (the whole of it: `kind-pattern.md`)
+**Kinds** (the whole of it: `kind-pattern.md`; the spellings below are p3's, as its example plugins have them: p4's
+are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarness`)
 - A feature people or the agent use is a kind of thing: `defineThing` in `kind.ts`, `serveThing` in `server.ts`, no
   admission of your own, no check of who calls. What is not granted does not exist on the object.
 - A kind's harness part is registered with the one plain form `thingHarnessPart(Kind, (things, session) => …)`; no
@@ -371,13 +373,13 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
 | A workspace's removal read a table again (`tx.get`) after a `deleteWhere` on it in the same transaction: Chord refuses that | read everything a transaction needs first, then write; the deletes come last |
 | A list's names were a `liveQuery` whose arguments derived from a followed source (the access index's rows): Chord refuses a reader whose arguments read a followed source | read what such a list shows inside the followed computation (the index's probe reads the names before each computation; a rename tells the probes) |
 | A prefix read with no order (`under` a path): Chord orders by the key, so SQLite sorted every page | order by the indexed column the prefix runs on; a plan test |
-| A harness part tested with a stand-in object that imitates a held reference: nothing showed that a withheld tick removes the member | `kindServer.giving` (`plugins/things/test/kind-server.ts`): the part from the built facet, real references held as the session's worker |
+| A harness part tested with a stand-in object that imitates a held reference: nothing showed that a withheld tick removes the member | `kindServer.giving` (p3's `apps/p3/plugins/things/test/kind-server.ts`): the part from the built facet, real references held as the session's worker |
 | A sleep, or an assertion on elapsed time, as the proof that something happened or did not (50 ms, then "nothing was called") | wait for the effect with `until(member, done, ctx)`; prove an absence by a counted metric, a mocked clock, or a later effect that could only come after it |
 | A hand-made follow, join or lease inside a plugin (a registry value followed by hand, a changing set joined in a derive, a refresh lease in a row) | ask for the Chord primitive instead of building it: write it up for Mario (`process.md`); [ERNDL-1191](https://linear.app/earendil/issue/ERNDL-1191) (follow), [ERNDL-1194](https://linear.app/earendil/issue/ERNDL-1194) (a changing set) |
 | English text in a state value (a fallback name, "Agent"), or a joined text key (`person:<id>`, `<thing>/<workspace>`) stored, compared or cut apart again | state holds data: `""` and a message in the view; a tagged union (`Caller`) compared by its fields; two columns instead of one joined key |
 | A flag parameter that switches what a function or a tool does, the other arguments optional | two functions, or one tagged value whose variants carry the arguments they need (`notes_write`'s `change`) |
 | One closure of a store's factory holding every table, queue and helper: hundreds of lines nobody can test or read alone | the factory wires; tables, named queries and writes are files or classes of their own, given only what they need |
 | Tests named after review rounds ("round 3", "Astra's repro") | name the case after the rule it pins; the reviewer and round go in a comment beside it |
-| A helper copied into the next plugin instead of shared (`useAction` and `failureText` word for word in two views; `person`, `holding`, `refused` in each kind's tests) | move it where both can import it in the change that needs the second copy: `plugins/things/test/kind-server.ts` for tests, `useErrorText` of `plugins/things/contract.web.tsx` for a failure's text |
-| A plugin's or a kind's name written out as a string where it is compared (`by.plugin === "@earendil-works/p4-prompt"`, `"sessions.session"` written out in two other plugins beside its owner's `SESSION_KIND`) | import the owner's contract constant (`MACHINE_KIND`), or pass the data instead of asking who called (a `create.input`, a registry entry's `plugin`) |
-| A table's definition changed in place (a column added to a version that was already on main): Chord refused to open the stores written by the build before, and a running Pi's update broke | never in place: `evolveTable` to a new version with a migration and its test, in the same commit; a contract whose members change bumps its `version` (decision 125) |
+| A helper copied into the next plugin instead of shared (`useAction` and `failureText` word for word in two views; `person`, `holding`, `refused` in each kind's tests) | move it where both can import it in the change that needs the second copy: `apps/p3/plugins/things/test/kind-server.ts` for tests, `useErrorText` of `apps/p3/plugins/things/contract.web.tsx` for a failure's text (p3's) |
+| A plugin's or a kind's name written out as a string where it is compared (`by.plugin === "@earendil-works/p3-prompt"`, `"sessions.session"` written out in two other plugins beside its owner's `SESSION_KIND`) | import the owner's contract constant (`MACHINE_KIND`), or pass the data instead of asking who called (a `create.input`, a registry entry's `plugin`) |
+| A table's definition changed in place (a column added to a version that was already on main): Chord refused to open the stores written by the build before, and a running Pi's update broke | never in place once a Pi runs on it (for p4: from its first deploy, p3-base switching to p4; before it a version-1 table changes in place): `evolveTable` to a new version with a migration and its test, in the same commit; a contract whose members change bumps its `version` (decision 125) |
