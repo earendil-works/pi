@@ -15,6 +15,7 @@
 - Kept OpenAI Codex WebSocket continuation when the output token limit shrinks as the context grows, instead of resending the full history every turn ([#12444](https://github.com/earendil-works/pi/issues/12444))
 - Fixed `openai-completions` dropping signature-only `reasoning.text` deltas (such as Claude's final thinking signature chunk via OpenRouter or Bifrost) and collapsing consecutive `reasoning_details` entries with different `index` values ([#9534](https://github.com/earendil-works/pi/issues/9534), [#12615](https://github.com/earendil-works/pi/issues/12615))
 - Fixed `google-generative-ai` and `google-vertex` `MALFORMED_RESPONSE` stops (`Provider stopped with: MALFORMED_RESPONSE`) not being retried automatically ([#12622](https://github.com/earendil-works/pi/issues/12622))
+- Fixed OpenCode Go's 48 MiB request body limit (HTTP 400 `decoded body exceeds 50331648 bytes`) being retried as a transient error instead of detected as context overflow, so sessions now compact and recover ([#12625](https://github.com/earendil-works/pi/issues/12625))
 
 ## [1.7.0] - 2026-11-27
 

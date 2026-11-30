@@ -6,7 +6,7 @@ const COPILOT_413 = 'github-copilot API error (413): {"message":"failed to parse
 // OpenCode Go sends its 48 MiB body cap as HTTP 400 with a message that also looks like a transient upstream failure.
 const OPENCODE_GO_400 =
 	'400: {"param":null,"type":"invalid_request_error","code":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-ede9672ddf8c-33635dd)"}';
-const REQUEST_LIMIT = 32 * 1024 * 1024;
+const OPENCODE_GO_LIMIT = 50_331_648;
 const RECENT_PROMPT = "Continue the task using the recent notes.";
 
 function seedImageHistory(harness: Harness, imageData: string): void {
@@ -27,7 +27,7 @@ function seedImageHistory(harness: Harness, imageData: string): void {
 		toolCallId: "read-images",
 		toolName: "read",
 		content: Array.from(
-			{ length: 89 },
+			{ length: 140 },
 			(): ImageContent => ({
 				type: "image",
 				mimeType: "image/png",
@@ -68,8 +68,8 @@ describe("Request-size overflow recovery", () => {
 	});
 
 	it.each([
-		{ provider: "github-copilot", errorMessage: COPILOT_413 },
-		{ provider: "opencode-go", errorMessage: OPENCODE_GO_400 },
+		{ provider: "github-copilot", errorMessage: COPILOT_413 }, // #4642
+		{ provider: "opencode-go", errorMessage: OPENCODE_GO_400 }, // #12625
 	])(
 		"compacts an image-heavy history and retries after the real $provider error",
 		async ({ provider, errorMessage }) => {
@@ -82,7 +82,8 @@ describe("Request-size overflow recovery", () => {
 			seedImageHistory(harness, "A".repeat(384 * 1024));
 			harness.setResponses([
 				(context) => {
-					expect(Buffer.byteLength(JSON.stringify(context))).toBeGreaterThan(REQUEST_LIMIT);
+					// Larger than OpenCode Go's 48 MiB cap, the higher of the two providers' byte limits.
+					expect(Buffer.byteLength(JSON.stringify(context))).toBeGreaterThan(OPENCODE_GO_LIMIT);
 					// Throwing produces the zero-usage error seen in the affected session.
 					throw new Error(errorMessage);
 				},
