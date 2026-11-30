@@ -633,7 +633,7 @@ export async function executeCodemode(
 			timeoutMs: Math.max(1, Math.round(deadline - waitedMs)),
 			memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES,
 			// About a minute of computing: a runaway script ends even without a deadline.
-			cpuBudgetMs: 60_000,
+			interruptBudget: 3_000_000,
 			missingToolHint: "ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
 			wasm: loadCodemodeWasm(),
 			workerUrl: getCodemodeWorkerSpecifier(),

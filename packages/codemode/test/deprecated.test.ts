@@ -1,19 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	CodemodeSandbox,
-	DEFAULT_INTERRUPT_BUDGET,
-	InlineCodemodeSandbox,
-	loadQuickJSWasm,
-	RemoteCodemodeSandbox,
-} from "../src/index.ts";
-import { inProcessRemote } from "./remote-support.ts";
+import { CodemodeSandbox, InlineCodemodeSandbox, loadQuickJSWasm } from "../src/index.ts";
 
 afterEach(() => {
 	vi.restoreAllMocks();
 });
 
 describe("names of earlier versions", () => {
-	it("loads the module with loadQuickJSWasm(), warning once that it is deprecated", async () => {
+	it("loads the module with loadQuickJSWasm(), without a warning", async () => {
 		const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
 		const sandbox = new CodemodeSandbox({ wasm: loadQuickJSWasm() });
 		await loadQuickJSWasm();
@@ -22,8 +15,7 @@ describe("names of earlier versions", () => {
 		} finally {
 			await sandbox.close();
 		}
-		expect(warn).toHaveBeenCalledTimes(1);
-		expect(warn.mock.calls[0]![0]).toBe("loadQuickJSWasm() is deprecated: use loadCodemodeWasm().");
+		expect(warn).not.toHaveBeenCalled();
 	});
 });
 
@@ -42,27 +34,6 @@ describe("the deprecated sandbox API", () => {
 		} finally {
 			await sandbox.close();
 		}
-	});
-
-	it("counts interruptBudget and a remote's maxInterruptBudget in QuickJS's polls: 100000 of them are 2000 ms", async () => {
-		const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
-		const { remote } = inProcessRemote({ maxInterruptBudget: DEFAULT_INTERRUPT_BUDGET / 100 });
-		for (const sandbox of [
-			new CodemodeSandbox({ interruptBudget: DEFAULT_INTERRUPT_BUDGET / 100 }),
-			new RemoteCodemodeSandbox({ remote: () => remote }),
-		]) {
-			try {
-				expect(await sandbox.execute("while (true) {}")).toMatchObject({
-					ok: false,
-					error: { kind: "timeout", message: expect.stringContaining("(about 0.02 s of computation)") },
-				});
-			} finally {
-				await sandbox.close();
-			}
-		}
-		const messages = warn.mock.calls.map(([message]) => message);
-		expect(messages).toContain("interruptBudget is deprecated: use cpuBudgetMs.");
-		expect(messages).toContain("maxInterruptBudget is deprecated: use maxCpuBudgetMs.");
 	});
 });
 

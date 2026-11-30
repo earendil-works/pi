@@ -2,7 +2,7 @@
 // everything else imports `@earendil-works/djs/core`, so that a bundle without a sandbox of its own (a worker thread,
 // a remote's client) does not carry the module.
 import { loadModule } from "@earendil-works/djs";
-import { deprecated, warnOnce } from "./deprecated.ts";
+import { warnOnce } from "./deprecated.ts";
 
 /**
  * A compiled djs module, a `WebAssembly.Module`. Typed opaquely because the Node type definitions do not declare the
@@ -19,9 +19,11 @@ export function loadCodemodeWasm(location?: string | URL): Promise<CodemodeWasmM
 	return loadModule(location);
 }
 
-/** @deprecated Use `loadCodemodeWasm()`: scripts run on djs, and this loads its module. */
+/**
+ * @deprecated Use `loadCodemodeWasm()`, the same function: scripts run on djs, and this loads its module. Kept without
+ * a warning: hosts that call it need not change anything.
+ */
 export function loadQuickJSWasm(location?: string | URL): Promise<CodemodeWasmModule> {
-	deprecated("loadQuickJSWasm()", "loadCodemodeWasm()");
 	return loadCodemodeWasm(location);
 }
 

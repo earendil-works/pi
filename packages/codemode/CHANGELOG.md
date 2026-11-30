@@ -7,7 +7,7 @@
 - Scripts run on [djs](https://github.com/earendil-works/djs) (`@earendil-works/djs`) instead of QuickJS (`quickjs-wasi`). The djs module is part of djs's code and bundles with the host out of the box (esbuild, Bun, rolldown, Vite, webpack, Wrangler): leave the `wasm` option out, and drop build steps that copy `quickjs-wasi/quickjs.wasm`. A `wasm` option, where given, must be the djs module (`loadCodemodeWasm(location)`).
 - The messages between `RemoteCodemodeSandbox` and its remote changed, and are opaque now: deploy a remote and its clients from the same version, and pass `CodemodeRemoteRequest`, `CodemodeRemoteMessage`, and `CodemodeRemoteReply` through unchanged. The only reply a transport makes itself is `{ type: "stop" }`. An `execute()` on a remote is a session with the protocol of a worker thread: the client drives the VM, so calls, deadlines, and records behave as on the other sandboxes.
 - `CodemodeSandboxBase` is exported as a type only. No longer exported: the worker protocol types (`HostToWorkerMessage`, `WorkerToHostMessage`, `VmStartData`), `MAX_OUTPUT_CHARS`, `MAX_OUTPUT_ITEMS`, `MAX_STORE_VALUE_CHARS`, `MAX_STORE_TOTAL_CHARS` (the limits stay, see the README), `DEFAULT_REMOTE_MEMORY_LIMIT_BYTES`, and `cloudflareQuickJSWasm` (Wrangler bundles the djs module without it).
-- Built-ins and built-in globals are frozen: a script that patches one gets a `TypeError` instead of a patch that is ignored.
+- Scripts run in strict mode (1.7.0 compiled them in sloppy mode): assigning an undeclared name (`x = 5`) throws a `ReferenceError`, and `with` is a `SyntaxError`. Built-ins and built-in globals are frozen: a script that patches one gets a `TypeError` instead of a patch that is ignored.
 - `start()` runs report the engine as `djs <build hash>, heap …, fuel …` to `onStarted` (`djs (remote)` on `RemoteCodemodeSandbox`), so a run recorded on QuickJS does not replay.
 
 ### Added
@@ -16,10 +16,11 @@
 - Scripts may be TypeScript; types are erased.
 - `modules` on every sandbox (`CodemodeModule`): tools a script imports from a module path (`import { search_issues } from "@mcp/github"`, `import * as gh from "@mcp/github"`) instead of calling them on `tools`, for example one module per MCP server. Calls from an import carry the module's specifier as `module` (`CodemodeHostCall`, `CodemodeDelivery`, and `result.calls`). `renderDeclarations()` renders modules as `declare module` blocks.
 - `begin()` and `resume()` on every sandbox: runs the host drives (`CodemodeDrivenRun`), which it saves while the script waits (`save()` gives a `CodemodeSaved`, opaque JSON, and the results applied since the last save as `CodemodeDelivery`s) and continues later in another process. When a newer djs refuses a snapshot, `resume()` asks for the saves' deliveries and begins the script again from them. `serveCodemodeStep()` and `CodemodeRemote.step()` run them on a remote, one RPC per step (`CodemodeStepRequest` and `CodemodeStepReply`, opaque: pass them through unchanged); a resume there takes no RPC until its first step. `close()` disposes the runs `begin()` and `resume()` made.
-- `cpuBudgetMs` (and `maxCpuBudgetMs` for remotes), a CPU budget in milliseconds of computing that counts the VM's work, not waiting on tools, and carries across saves; `missingToolHint`, and a read of a tool that does not exist names the close matches; virtual modules a script imports (`CodemodeScope.modules`).
+- `missingToolHint`, and a read of a tool that does not exist names the close matches; virtual modules a script imports (`CodemodeScope.modules`).
 
 ### Changed
 
+- `interruptBudget` and `maxInterruptBudget` keep their names and values (100000, `DEFAULT_INTERRUPT_BUDGET`, is about 2 s of computing) but count the VM's work in this package's own unit instead of QuickJS's polls: only computing counts, never waiting on tools, a saved run carries what it used, and long built-in calls stop at the budget.
 - `CodemodeSandbox` runs each script in a worker of its own, as before; a deadline, an abort, or `close()` stops the VM, also inside a long built-in call, and terminates the worker. `InlineCodemodeSandbox` runs the VM on the calling thread and yields to the event loop every 10 ms while a script computes; a long built-in call runs until it ends or the CPU budget does.
 - Calls a script made but did not await when it ended are never run, and are reported as `cancelled`.
 
@@ -28,10 +29,8 @@
 Each warns once per process (`PI_CODEMODE_DEPRECATED`) and goes in a later release:
 
 - `start()` and its types (`CodemodeRun`, `CodemodeRunOptions`, `CodemodeDeclaredTool`, `CodemodeDeclaredGlobal`, `CodemodeDuring`): use `begin()` and `resume()`, a run the host drives and saves instead of one it replays.
-- `interruptBudget`, `maxInterruptBudget` (option and `CodemodeSandboxDurableObject` field), and `DEFAULT_INTERRUPT_BUDGET`, budgets in QuickJS's interrupt polls (100000 polls are 2000 ms): use `cpuBudgetMs` and `maxCpuBudgetMs`.
-- `loadQuickJSWasm()`, now the djs module: use `loadCodemodeWasm()`.
+- `loadQuickJSWasm()`, now the djs module: use `loadCodemodeWasm()`. It does not warn: it is the same function.
 - QuickJS's module (`quickjs-wasi/quickjs.wasm`) given as `wasm`, as hosts that bundle the engine did: the sandbox loads djs's own module instead; leave the option out.
-- `createInlineCodemodeSandbox()`: use `new InlineCodemodeSandbox()`, which finds the module on Cloudflare too.
 - `registerTool()`, `unregisterTool()`, and the `tools` and `globals` getters: pass `tools` and `globals` to the constructor.
 
 ## [1.7.0] - 2026-11-27

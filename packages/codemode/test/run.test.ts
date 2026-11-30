@@ -7,7 +7,7 @@ import {
 	loadCodemodeWasm,
 	RemoteCodemodeSandbox,
 } from "../src/index.ts";
-import { fuelOfMs } from "../src/limits.ts";
+import { fuelOfBudget } from "../src/limits.ts";
 import { asSaved, savedRun } from "../src/run.ts";
 import { inProcessRemote } from "./remote-support.ts";
 
@@ -15,16 +15,16 @@ const wasm = await loadCodemodeWasm();
 const scope: CodemodeScope = { tools: [{ name: "ask" }] };
 
 /** Runs the host drives, in a worker, on the calling thread, or step by step on an in-process remote. */
-const BACKENDS: Record<string, (options: { cpuBudgetMs?: number }) => CodemodeSandboxBase> = {
+const BACKENDS: Record<string, (options: { interruptBudget?: number }) => CodemodeSandboxBase> = {
 	worker: (options) => new CodemodeSandbox({ wasm, ...options }),
 	inline: (options) => new InlineCodemodeSandbox({ wasm, ...options }),
 	remote: (options) => {
-		const { remote } = inProcessRemote({ maxCpuBudgetMs: 2e6 });
+		const { remote } = inProcessRemote({ maxInterruptBudget: 1e8 });
 		return new RemoteCodemodeSandbox({ ...options, remote: () => remote });
 	},
 };
 let backend = "worker";
-const sandboxOf = (options: { cpuBudgetMs?: number } = {}) => BACKENDS[backend]!(options);
+const sandboxOf = (options: { interruptBudget?: number } = {}) => BACKENDS[backend]!(options);
 
 describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 	beforeEach(() => {
@@ -33,7 +33,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 
 	describe("runs the host drives", () => {
 		it("passes values as JSON, ends the script at exit(), and bounds a runaway step", async () => {
-			const sandbox = sandboxOf({ cpuBudgetMs: 50 });
+			const sandbox = sandboxOf({ interruptBudget: 2500 });
 			const vm = await sandbox.begin(
 				`const r = await tools.ask({ when: new Date(0), m: new Map([[1, 2]]) });
 				try { exit(); } catch { store("caught", true); }
@@ -90,7 +90,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 		});
 
 		it("continues a saved run in a new VM, with its output, store writes, and fuel", async () => {
-			const sandbox = sandboxOf({ cpuBudgetMs: 2000 });
+			const sandbox = sandboxOf({ interruptBudget: 100_000 });
 			const vm = await sandbox.begin(
 				`text("before"); store("k", 1); for (let i = 0; i < 1e5; i++); return await tools.ask({});`,
 				scope,
@@ -105,7 +105,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			const used = savedRun(saved).fuelUsed;
 			expect(used).toBeGreaterThan(0);
 			// A budget of exactly what the run used before the save.
-			const resumed = await sandboxOf({ cpuBudgetMs: (used / fuelOfMs(1000)) * 1000 }).resume(scope, saved);
+			const resumed = await sandboxOf({ interruptBudget: used / fuelOfBudget(1) }).resume(scope, saved);
 			resumed.settle(resumed.calls[0]!.id, { ok: true, value: "answer" });
 			await resumed.advance();
 			// The fuel used before the save counts: the resumed run has none left.
@@ -283,7 +283,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 		});
 
 		it("counts a microtask spin, and the work of every step", async () => {
-			const sandbox = sandboxOf({ cpuBudgetMs: 20 });
+			const sandbox = sandboxOf({ interruptBudget: 1000 });
 			const timeout = { ok: false, error: { kind: "timeout", message: expect.stringContaining("(about 0.02 s") } };
 			const spin = await sandbox.begin("for (;;) await null;", scope);
 			await spin.advance();
@@ -338,6 +338,6 @@ describe("the default CPU budget", () => {
 			"const t = JSON.stringify(Array.from({ length: 1e5 }, (_, i) => ({ i, s: 'item ' + i, t: [i, i + 1] }))); JSON.parse(t);",
 		);
 		const calls = await fuelOf("for (let i = 0; i < 1000; i++) await tools.ask({ i });");
-		for (const used of [sort, json, calls]) expect(used).toBeLessThan(fuelOfMs(60_000) / 100);
+		for (const used of [sort, json, calls]) expect(used).toBeLessThan(fuelOfBudget(3_000_000) / 100);
 	});
 });

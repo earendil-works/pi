@@ -21,10 +21,17 @@ export const MAX_OUTPUT_ITEMS = 100_000;
  */
 export const FUEL_PER_SECOND = 500_000_000;
 
-/** The CPU budget of `InlineCodemodeSandbox` and of a remote that names none, in ms of computing. */
-export const DEFAULT_INLINE_CPU_BUDGET_MS = 2000;
+/**
+ * A CPU budget's units per second of computing, about. The unit is pi-codemode's own, not an engine's: 1.7.0's QuickJS
+ * interrupt polls ran at this rate, so their budgets keep their meaning, and another engine only changes the fuel each
+ * unit buys.
+ */
+const BUDGET_PER_SECOND = 50_000;
 
-/** The fuel of a budget in ms. */
-export function fuelOfMs(ms: number): number {
-	return (ms * FUEL_PER_SECOND) / 1000;
+/** The CPU budget of `InlineCodemodeSandbox` and of a remote that names none: about 2 s of computing. */
+export const DEFAULT_INTERRUPT_BUDGET = 100_000;
+
+/** The fuel of a CPU budget (`interruptBudget`). */
+export function fuelOfBudget(budget: number): number {
+	return budget * (FUEL_PER_SECOND / BUDGET_PER_SECOND);
 }

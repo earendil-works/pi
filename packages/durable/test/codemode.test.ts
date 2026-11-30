@@ -109,11 +109,11 @@ async function sqlitePath(): Promise<string> {
  * - `hold` (replay-safe) waits for `holds.gate` while `holds.block` is set, then returns `held <id>`;
  * - `slow` returns `slow <id>` once `slows.release(id)` was called.
  */
-function codemodeChat(globals: CodemodeGlobal[] = [], parkAfterMs?: number, cpuBudgetMs?: number) {
+function codemodeChat(globals: CodemodeGlobal[] = [], parkAfterMs?: number, interruptBudget?: number) {
 	const setup = chatSetup();
 	const sandbox = newSandbox({
 		memoryLimitBytes: 64 * 1024 * 1024,
-		...(cpuBudgetMs === undefined ? {} : { cpuBudgetMs }),
+		...(interruptBudget === undefined ? {} : { interruptBudget }),
 	});
 	// VMs started: a new run or a resumed snapshot.
 	const vm = { starts: 0 };
@@ -533,7 +533,7 @@ describe.each(Object.keys(BACKENDS) as (keyof typeof BACKENDS)[])("durable code 
 
 	it("counts the CPU budget across a restart, so a script that computes on after it resumes still ends", async () => {
 		// Each loop uses about 60% of the budget: the first fits, both do not.
-		const chat = codemodeChat([], undefined, 200);
+		const chat = codemodeChat([], undefined, 10_000);
 		const { harness, result } = await restart(
 			chat,
 			`for (let i = 0; i < 12_000_000; i++);

@@ -64,7 +64,7 @@ await sandbox.close();
 
 `CodemodeSandbox` runs each run's VM in a worker thread of its own; tools, call records, the deadline, and the abort stay on the calling thread. A deadline, an abort, or `close()` terminates the worker, also while the script is inside one long built-in call (a `sort` or `split` of a large value), and the worker's memory is freed when it exits; a run that ended terminates its worker too. `acquireWorker` and `onWorkerStarted` let a host bound how many workers are alive at once. `InlineCodemodeSandbox` runs the VM on the calling thread instead: each step yields to the event loop every 10 ms while a script computes, so timers, the deadline, and an abort keep working during `while (true) {}`, but one long built-in call runs to its end, or to the end of the run's CPU budget, before anything else does.
 
-Runs can have a CPU budget, `cpuBudgetMs`: milliseconds of computing, about. Only computing counts, never waiting on tools, and a saved run carries what it used. It counts the VM's work rather than time, so a script stops at the same point on a loaded machine. `CodemodeSandbox` has none unless given one; `InlineCodemodeSandbox` and the Cloudflare remote default to 2000. Past it the script fails with `kind: "timeout"` and "The script used its CPU budget (about N s of computation)".
+Runs can have a CPU budget, `interruptBudget`: the work the VM may do before the script is interrupted, in units of about 1/50000 s of computing (`DEFAULT_INTERRUPT_BUDGET`, 100000, is about 2 s on a current laptop). Only computing counts, never waiting on tools, and a saved run carries what it used. It counts the VM's work rather than time, so a script stops at the same point on a loaded machine; the unit is this package's own, so a budget keeps its meaning across engines (it is the rate of 1.7.0's QuickJS interrupt polls). `CodemodeSandbox` has none unless given one; `InlineCodemodeSandbox` and the Cloudflare remote default to 100000. Past it the script fails with `kind: "timeout"` and "The script used its CPU budget (about N s of computation)".
 
 Scripts read the host's clock and entropy: `Date.now()` moves while a script computes. Only runs that can be saved (`begin()`, `resume()`) are deterministic from their start.
 
@@ -136,7 +136,7 @@ Cloudflare Workers cannot compile WebAssembly at runtime, and their clock does n
 | Sandbox | Where the VM runs | Use it for |
 | --- | --- | --- |
 | `RemoteCodemodeSandbox` | another isolate, usually a Durable Object in a separate Worker | a Durable Object that runs an agent session |
-| `InlineCodemodeSandbox` with a `cpuBudgetMs` | the calling thread | a stateless Worker, when blocking the caller is acceptable |
+| `InlineCodemodeSandbox` with an `interruptBudget` | the calling thread | a stateless Worker, when blocking the caller is acceptable |
 
 Import them from `@earendil-works/pi-codemode/portable`, which has no Node imports, or the client alone from `@earendil-works/pi-codemode/remote`. On Cloudflare, `@earendil-works/pi-codemode/cloudflare` adds the deployable Durable Object.
 
@@ -192,7 +192,7 @@ Bind the class with `script_name`. Binding a class exported from the agent's own
 }
 ```
 
-Then replace the sandbox. Tools, options other than `cpuBudgetMs`, and results stay the same:
+Then replace the sandbox. Tools, options other than `interruptBudget`, and results stay the same:
 
 ```ts
 import type { CodemodeSandboxDurableObject } from "@earendil-works/pi-codemode/cloudflare";
@@ -223,7 +223,7 @@ Run both Workers locally with `wrangler dev -c agent/wrangler.jsonc -c sandbox/w
 ### Limits on Cloudflare
 
 - **CPU budget.** While a script computes without calling a tool, no timer can run, and `Date.now()` does not advance. A script that never yields is limited only by its CPU budget, not by `timeoutMs`. Past the budget, the execution fails with `kind: "timeout"`.
-   - The object's default, `maxCpuBudgetMs`, is 2000 ms of computation, per execution and per step.
+   - The object's default, `maxInterruptBudget`, is 100000 (about 2 s of computation), per execution and per step.
    - Keep it below the Worker's `cpu_ms` limit (30 seconds by default). Hitting that limit resets the object instead of failing one script.
 - **Memory.** Each VM may use up to 32 MiB by default. All VMs in one isolate share its 128 MB.
 - **Changing the limits.** The Durable Object caps every request at its own limits, whatever the client asks for. To change them, subclass it in the sandbox Worker:
@@ -232,7 +232,7 @@ Run both Workers locally with `wrangler dev -c agent/wrangler.jsonc -c sandbox/w
 import { CodemodeSandboxDurableObject } from "@earendil-works/pi-codemode/cloudflare";
 
 export class CodemodeSandbox extends CodemodeSandboxDurableObject {
-	protected maxCpuBudgetMs = 4000;
+	protected maxInterruptBudget = 200_000;
 	protected maxMemoryLimitBytes = 64 * 1024 * 1024;
 }
 ```
@@ -248,18 +248,18 @@ When blocking the caller is acceptable, for example in a stateless Worker that s
 ```ts
 import { InlineCodemodeSandbox } from "@earendil-works/pi-codemode/portable";
 
-const sandbox = new InlineCodemodeSandbox({ tools, timeoutMs: 60_000, cpuBudgetMs: 1000 });
+const sandbox = new InlineCodemodeSandbox({ tools, timeoutMs: 60_000, interruptBudget: 50_000 });
 const result = await sandbox.execute(code);
 ```
 
-Its CPU budget is 2000 ms unless given. A script that computes blocks the caller until it awaits a tool or uses up its CPU budget.
+Its CPU budget is 100000 (about 2 s) unless given. A script that computes blocks the caller until it awaits a tool or uses up its CPU budget.
 
 ## Declarations for the model
 
 Tools and globals can carry `description`, `inputSchema`, and `outputSchema` (JSON Schema). `renderDeclarations()` turns them, and `modules` (each a `declare module`), into TypeScript declarations for a model-facing tool description:
 
 ```ts
-renderDeclarations({ tools: sandbox.tools, globals: sandbox.globals });
+renderDeclarations({ tools, globals, modules }); // the arrays given to the sandbox
 // declare const tools: {
 //   /** Read a file */
 //   read(args: {
@@ -371,14 +371,12 @@ The host drives the run in steps: a step runs until the script waits on its call
 
 ## Deprecated
 
-These names of earlier versions still work for a release and warn once per process (`PI_CODEMODE_DEPRECATED`):
+These names of earlier versions still work for a release and warn once per process (`PI_CODEMODE_DEPRECATED`), except `loadQuickJSWasm()`, which is the same function as `loadCodemodeWasm()` and does not warn:
 
 | Deprecated | Use instead |
 | --- | --- |
 | `start()`, `CodemodeRun`, `CodemodeRunOptions` | `begin()` and `resume()` ([Saved runs](#saved-runs)) |
-| `interruptBudget`, `maxInterruptBudget`, `DEFAULT_INTERRUPT_BUDGET` | `cpuBudgetMs`, `maxCpuBudgetMs` (100000 polls are 2000 ms) |
 | `loadQuickJSWasm()` | `loadCodemodeWasm()` |
 | QuickJS's module (`quickjs-wasi/quickjs.wasm`) as `wasm` | no `wasm` option: djs's own module is loaded instead |
-| `createInlineCodemodeSandbox()` | `new InlineCodemodeSandbox()` |
 | `registerTool()`, `unregisterTool()`, `tools`, `globals` | the `tools` and `globals` options |
 

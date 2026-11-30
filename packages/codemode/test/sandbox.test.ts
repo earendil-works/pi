@@ -19,7 +19,7 @@ const BACKENDS: Record<string, (options: CodemodeSandboxBaseOptions) => Codemode
 	worker: (options) => new CodemodeSandbox(options),
 	inline: (options) => new InlineCodemodeSandbox(options),
 	remote: (options) => {
-		const { remote } = inProcessRemote({ maxCpuBudgetMs: 2e6 });
+		const { remote } = inProcessRemote({ maxInterruptBudget: 1e8 });
 		return new RemoteCodemodeSandbox({ ...options, remote: () => remote });
 	},
 };

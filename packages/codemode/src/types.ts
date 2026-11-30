@@ -1,3 +1,4 @@
+import type { CodemodeDuring } from "./deprecated.ts";
 import type { CodemodeWasmModule } from "./wasm.ts";
 
 export interface CodemodeToolContext {
@@ -96,12 +97,16 @@ export type CodemodeResult =
 			output: CodemodeOutputItem[];
 			calls: CodemodeCall[];
 			storeWrites: CodemodeStoreWrites;
+			/** @deprecated With `start()`: the result it was processing when the script ended. */
+			during?: CodemodeDuring;
 	  }
 	| {
 			ok: false;
 			error: CodemodeError;
 			output: CodemodeOutputItem[];
 			calls: CodemodeCall[];
+			/** @deprecated With `start()`: the result it was processing when the script ended. */
+			during?: CodemodeDuring;
 	  };
 
 /**
@@ -148,14 +153,13 @@ export interface CodemodeSandboxBaseOptions {
 	 */
 	missingToolHint?: string;
 	/**
-	 * The CPU budget of one execution or run, in milliseconds of computing, about: only computing counts, not waiting on
-	 * tools, and a saved run carries what it used. It counts the VM's work, not time, so the same script stops at the
+	 * The CPU budget of one execution or run: the VM's work it may do before it is interrupted, in units of about 1/50000
+	 * s of computing (100000, `DEFAULT_INTERRUPT_BUDGET`, is about 2 s on a current laptop). Only computing counts, not
+	 * waiting on tools, and a saved run carries what it used. It counts work, not time, so the same script stops at the
 	 * same point on a loaded machine. Past it the script fails with `kind: "timeout"`. The only limit on a script that
-	 * computes where the clock stands still while code runs (Cloudflare). Default: none for `CodemodeSandbox`, 2000 for
-	 * `InlineCodemodeSandbox`, the remote's for `RemoteCodemodeSandbox`.
+	 * computes where the clock stands still while code runs (Cloudflare). Default: none for `CodemodeSandbox`, 100000
+	 * for `InlineCodemodeSandbox`, the remote's for `RemoteCodemodeSandbox`.
 	 */
-	cpuBudgetMs?: number;
-	/** @deprecated Use `cpuBudgetMs`. A CPU budget in QuickJS's interrupt polls: 100000 of them are 2000 ms. */
 	interruptBudget?: number;
 }
 

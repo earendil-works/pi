@@ -14,9 +14,9 @@
  *    step without awaiting them are never run, and recorded as `cancelled` too.
  */
 
-import { type CodemodeRun, type CodemodeRunOptions, deprecated, interruptBudgetMs, startRun } from "../deprecated.ts";
+import { type CodemodeRun, type CodemodeRunOptions, deprecated, startRun } from "../deprecated.ts";
 import { toCodemodeIdentifier } from "../identifier.ts";
-import { fuelOfMs } from "../limits.ts";
+import { fuelOfBudget } from "../limits.ts";
 import {
 	BUILTIN_GLOBALS,
 	type CodemodeDelivery,
@@ -80,15 +80,10 @@ export abstract class CodemodeSandboxBase {
 
 	constructor(options: CodemodeSandboxBaseOptions) {
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-		const { cpuBudgetMs, interruptBudget, memoryLimitBytes } = options;
-		const ms =
-			cpuBudgetMs ??
-			(interruptBudget === undefined
-				? undefined
-				: interruptBudgetMs(interruptBudget, "interruptBudget", "cpuBudgetMs"));
+		const { interruptBudget, memoryLimitBytes } = options;
 		this.limits = {
 			...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
-			...(ms === undefined ? {} : { fuel: fuelOfMs(ms) }),
+			...(interruptBudget === undefined ? {} : { fuel: fuelOfBudget(interruptBudget) }),
 		};
 		this.missingToolHint = options.missingToolHint;
 		for (const tool of options.tools ?? []) this.addTool(tool);

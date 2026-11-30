@@ -5,9 +5,8 @@
  * - `start()` and `CodemodeRun`: a run the host replays from its results, built on a run that can be saved
  *   ({@link startRun}), and its fingerprint's engine build ({@link engineBuild}). Runs recorded on an earlier engine
  *   do not replay on this one.
- * - `interruptBudget` and `maxInterruptBudget`: CPU budgets in QuickJS's interrupt polls ({@link interruptBudgetMs}).
- * - `loadQuickJSWasm()` and QuickJS's module given as `wasm`: in wasm.ts, which alone loads djs's default module.
- * - `createInlineCodemodeSandbox()` (in cloudflare.ts): an `InlineCodemodeSandbox`, which finds the module itself.
+ * - QuickJS's module given as `wasm`, and `loadQuickJSWasm()` (without a warning): in wasm.ts, which alone loads djs's
+ *   default module.
  */
 import { Sandbox } from "@earendil-works/djs/core";
 import type { CodemodeHostCall, VmRun } from "./run.ts";
@@ -30,15 +29,6 @@ export function warnOnce(key: string, message: string): void {
 		?.emitWarning;
 	if (emit === undefined) console.warn(`DeprecationWarning: ${message}`);
 	else emit(message, { type: "DeprecationWarning", code: "PI_CODEMODE_DEPRECATED" });
-}
-
-/** @deprecated QuickJS's default CPU budget, in interrupt polls: 2000 ms. Use `cpuBudgetMs`. */
-export const DEFAULT_INTERRUPT_BUDGET = 100_000;
-
-/** A budget in QuickJS's interrupt polls, in ms of computing: `DEFAULT_INTERRUPT_BUDGET` polls are 2000 ms. */
-export function interruptBudgetMs(polls: number, name: string, replacement: string): number {
-	deprecated(name, replacement);
-	return (polls / DEFAULT_INTERRUPT_BUDGET) * 2000;
 }
 
 /**
@@ -99,7 +89,7 @@ export interface CodemodeRunOptions {
  * @deprecated With `start()`: use `begin()` and `resume()`, which give a `CodemodeDrivenRun`.
  */
 export interface CodemodeRun {
-	readonly result: Promise<CodemodeResult & { during?: CodemodeDuring }>;
+	readonly result: Promise<CodemodeResult>;
 	/** Whether the run has its outcome; calls can no longer be answered then. */
 	readonly finished: boolean;
 	/**
@@ -142,7 +132,7 @@ export function startRun(
 }
 
 class StartedRun implements CodemodeRun {
-	readonly result: Promise<CodemodeResult & { during?: CodemodeDuring }>;
+	readonly result: Promise<CodemodeResult>;
 	private done = false;
 	private readonly options: CodemodeRunOptions;
 	private readonly fingerprint: () => Promise<string>;
@@ -223,9 +213,7 @@ class StartedRun implements CodemodeRun {
 		if (!this.stop.signal.aborted) this.stop.abort(error);
 	}
 
-	private async drive(
-		open: (signal: AbortSignal) => Promise<VmRun>,
-	): Promise<CodemodeResult & { during?: CodemodeDuring }> {
+	private async drive(open: (signal: AbortSignal) => Promise<VmRun>): Promise<CodemodeResult> {
 		const { signal } = this.stop;
 		let vm: VmRun | undefined;
 		try {

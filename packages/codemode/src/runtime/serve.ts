@@ -3,8 +3,7 @@
  * client drives. This side runs the VM, so it loads the djs module; the client never does.
  */
 
-import { interruptBudgetMs } from "../deprecated.ts";
-import { DEFAULT_INLINE_CPU_BUDGET_MS, fuelOfMs } from "../limits.ts";
+import { DEFAULT_INTERRUPT_BUDGET, fuelOfBudget } from "../limits.ts";
 import { openRun, type RunEngine, savedRun } from "../run.ts";
 import { type CodemodeWasmModule, engineModule } from "../wasm.ts";
 import { errorMessage, failed } from "./execution.ts";
@@ -21,11 +20,9 @@ export interface CodemodeServeOptions {
 	/** The compiled djs module. Default: djs's own (`loadCodemodeWasm()`). */
 	wasm?: CodemodeWasmModule | Promise<CodemodeWasmModule>;
 	/**
-	 * Upper bound for the CPU budget of one execution or step, in ms of computing, and the budget of one that names
-	 * none. Default 2000.
+	 * Upper bound for the CPU budget (`interruptBudget`) of one execution or step, and the budget of one that names none.
+	 * Default 100000, about 2 s of computing.
 	 */
-	maxCpuBudgetMs?: number;
-	/** @deprecated Use `maxCpuBudgetMs`. The bound in QuickJS's interrupt polls: 100000 of them are 2000 ms. */
 	maxInterruptBudget?: number;
 	/** Upper bound for a request's VM memory, and the limit when a request names none. */
 	maxMemoryLimitBytes?: number;
@@ -116,13 +113,8 @@ export async function serveCodemodeStep(
  * (a timeout names the one that ran out), and the memory the request asks for, but no more than the remote allows.
  */
 async function engineOf({ start, limits }: CodemodeRemoteRequest, options: CodemodeServeOptions): Promise<RunEngine> {
-	const { maxCpuBudgetMs, maxInterruptBudget, maxMemoryLimitBytes } = options;
-	const ms =
-		maxCpuBudgetMs ??
-		(maxInterruptBudget === undefined
-			? DEFAULT_INLINE_CPU_BUDGET_MS
-			: interruptBudgetMs(maxInterruptBudget, "maxInterruptBudget", "maxCpuBudgetMs"));
-	const stepFuel = fuelOfMs(ms);
+	const { maxInterruptBudget, maxMemoryLimitBytes } = options;
+	const stepFuel = fuelOfBudget(maxInterruptBudget ?? DEFAULT_INTERRUPT_BUDGET);
 	const used = start.kind === "resume" ? savedRun(start.saved).fuelUsed : 0;
 	const budget = limits.fuel ?? Number.POSITIVE_INFINITY;
 	const requested = limits.memoryLimitBytes;

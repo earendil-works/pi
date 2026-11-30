@@ -19,7 +19,10 @@ export default defineFacet((host) => {
 		// their saved runs, and after a reload they run on (a script keeps the sandbox it started on).
 		const calls = new RunningCalls();
 		// About a minute of computing per script, counted across its restarts.
-		const sandbox = new CodemodeSandbox({ memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES, cpuBudgetMs: 60_000 });
+		const sandbox = new CodemodeSandbox({
+			memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES,
+			interruptBudget: 3_000_000,
+		});
 		self.open(
 			async () => calls,
 			async (running, reason, context) => {

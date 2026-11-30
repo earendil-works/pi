@@ -10,8 +10,7 @@
  *   until it awaits a tool or uses up its CPU budget.
  */
 import { DurableObject } from "cloudflare:workers";
-import { deprecated } from "./deprecated.ts";
-import { DEFAULT_INLINE_CPU_BUDGET_MS } from "./limits.ts";
+import { DEFAULT_INTERRUPT_BUDGET } from "./limits.ts";
 import { InlineCodemodeSandbox } from "./runtime/inline.ts";
 import type {
 	CodemodeRemoteExchange,
@@ -24,11 +23,10 @@ import type { InlineCodemodeSandboxOptions } from "./types.ts";
 
 export * from "./portable.ts";
 
-/** @deprecated Use `new InlineCodemodeSandbox(options)`: it finds the djs module on Cloudflare on its own. */
+/** An `InlineCodemodeSandbox`, with its CPU budget of 100000 (about 2 s) unless given; the same as `new InlineCodemodeSandbox(options)`. */
 export function createInlineCodemodeSandbox(
 	options: Omit<InlineCodemodeSandboxOptions, "wasm"> = {},
 ): InlineCodemodeSandbox {
-	deprecated("createInlineCodemodeSandbox()", "new InlineCodemodeSandbox()");
 	return new InlineCodemodeSandbox(options);
 }
 
@@ -50,14 +48,12 @@ const REMOTE_MEMORY_LIMIT_BYTES = 32 * 1024 * 1024;
  * Limits apply to every request, whatever the client asks for. Override the fields in a subclass:
  *
  *     export class CodemodeSandbox extends CodemodeSandboxDurableObject {
- *       protected maxCpuBudgetMs = 4000;
+ *       protected maxInterruptBudget = 200_000;
  *     }
  */
 export class CodemodeSandboxDurableObject<Env = unknown> extends DurableObject<Env> {
-	/** CPU budget per execution or step, in ms of computing; the client may only ask for less. */
-	protected maxCpuBudgetMs: number = DEFAULT_INLINE_CPU_BUDGET_MS;
-	/** @deprecated Use `maxCpuBudgetMs`. A subclass that sets it, in QuickJS's interrupt polls, replaces it. */
-	protected maxInterruptBudget: number | undefined = undefined;
+	/** CPU budget (`interruptBudget`) per execution or step; the client may only ask for less. Default 100000, about 2 s. */
+	protected maxInterruptBudget: number = DEFAULT_INTERRUPT_BUDGET;
 	/** VM memory per execution or step; the client may only ask for less. Default 32 MiB. */
 	protected maxMemoryLimitBytes: number = REMOTE_MEMORY_LIMIT_BYTES;
 
@@ -73,9 +69,7 @@ export class CodemodeSandboxDurableObject<Env = unknown> extends DurableObject<E
 
 	private limits(): CodemodeServeOptions {
 		return {
-			...(this.maxInterruptBudget === undefined
-				? { maxCpuBudgetMs: this.maxCpuBudgetMs }
-				: { maxInterruptBudget: this.maxInterruptBudget }),
+			maxInterruptBudget: this.maxInterruptBudget,
 			maxMemoryLimitBytes: this.maxMemoryLimitBytes,
 		};
 	}

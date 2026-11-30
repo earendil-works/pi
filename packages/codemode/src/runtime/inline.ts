@@ -6,12 +6,12 @@
  * `node:worker_threads` exists, use `CodemodeSandbox`, which runs each VM in a worker of its own.
  *
  * Where the clock does not move while code runs (Cloudflare Workers and Durable Objects), a step cannot yield on time
- * and a script that computes blocks the caller until it calls a tool: give it a `cpuBudgetMs` there, and use
+ * and a script that computes blocks the caller until it calls a tool: give it an `interruptBudget` there, and use
  * `RemoteCodemodeSandbox` to keep scripts off a thread that must stay responsive.
  */
 
 import { engineBuild } from "../deprecated.ts";
-import { DEFAULT_INLINE_CPU_BUDGET_MS, fuelOfMs } from "../limits.ts";
+import { DEFAULT_INTERRUPT_BUDGET, fuelOfBudget } from "../limits.ts";
 import { type CodemodeScope, openRun, type RunStart, type VmRun } from "../run.ts";
 import type { InlineCodemodeSandboxOptions } from "../types.ts";
 import { engineModule } from "../wasm.ts";
@@ -33,7 +33,7 @@ export class InlineCodemodeSandbox extends CodemodeSandboxBase {
 	/** A run on this thread, with the module loaded on first use and the CPU budget of 2000 ms unless given. */
 	protected async open(scope: CodemodeScope, start: RunStart): Promise<VmRun> {
 		const module = await engineModule(this.options.wasm);
-		const fuel = this.limits.fuel ?? fuelOfMs(DEFAULT_INLINE_CPU_BUDGET_MS);
+		const fuel = this.limits.fuel ?? fuelOfBudget(DEFAULT_INTERRUPT_BUDGET);
 		return openRun({ module, ...this.limits, fuel }, scope, start);
 	}
 

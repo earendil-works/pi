@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fuelOfMs } from "../src/limits.ts";
+import { fuelOfBudget } from "../src/limits.ts";
 import {
 	type CodemodeDelivery,
 	type CodemodeRemote,
+	DEFAULT_INTERRUPT_BUDGET,
 	InlineCodemodeSandbox,
 	loadCodemodeWasm,
 	RemoteCodemodeSandbox,
@@ -18,9 +19,24 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+describe("interruptBudget", () => {
+	it("counts about 50000 units per second of computing, on the client and as a remote's cap", async () => {
+		const { remote } = inProcessRemote({ maxInterruptBudget: DEFAULT_INTERRUPT_BUDGET / 100 });
+		for (const sandbox of [
+			new InlineCodemodeSandbox({ wasm, interruptBudget: DEFAULT_INTERRUPT_BUDGET / 100 }),
+			new RemoteCodemodeSandbox({ remote: () => remote }),
+		]) {
+			expect(await sandbox.execute("while (true) {}")).toMatchObject({
+				ok: false,
+				error: { kind: "timeout", message: expect.stringContaining("(about 0.02 s of computation)") },
+			});
+		}
+	});
+});
+
 describe("InlineCodemodeSandbox", () => {
 	it("stops a long built-in call at the budget's end", async () => {
-		const sandbox = new InlineCodemodeSandbox({ wasm, cpuBudgetMs: 100 });
+		const sandbox = new InlineCodemodeSandbox({ wasm, interruptBudget: 5000 });
 		const started = performance.now();
 		// One sort of 3e6 numbers by their strings computes for seconds.
 		const result = await sandbox.execute(
@@ -60,8 +76,8 @@ describe("RemoteCodemodeSandbox", () => {
 	});
 
 	it("caps the CPU budget and memory at the remote's limits", async () => {
-		const { remote } = inProcessRemote({ maxCpuBudgetMs: 20, maxMemoryLimitBytes: 8 * 1024 * 1024 });
-		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote, cpuBudgetMs: 2e6 });
+		const { remote } = inProcessRemote({ maxInterruptBudget: 1000, maxMemoryLimitBytes: 8 * 1024 * 1024 });
+		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote, interruptBudget: 1e8 });
 		expect(await sandbox.execute("while (true) {}")).toMatchObject({
 			ok: false,
 			error: {
@@ -114,7 +130,7 @@ describe("RemoteCodemodeSandbox", () => {
 					const saved = copy.start.saved as unknown as { snapshot: string };
 					saved.snapshot = btoa("not a snapshot");
 				}
-				return structuredClone(await serveCodemodeStep(copy, { wasm, maxCpuBudgetMs: 2e6 }));
+				return structuredClone(await serveCodemodeStep(copy, { wasm, maxInterruptBudget: 1e8 }));
 			},
 		};
 		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote });
@@ -137,12 +153,12 @@ describe("RemoteCodemodeSandbox", () => {
 	});
 
 	it("names the remote's cap of one step when that ran out, not the run's budget", async () => {
-		const { remote } = inProcessRemote({ maxCpuBudgetMs: 20 });
-		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote, cpuBudgetMs: 2e6 });
+		const { remote } = inProcessRemote({ maxInterruptBudget: 1000 });
+		const sandbox = new RemoteCodemodeSandbox({ remote: () => remote, interruptBudget: 1e8 });
 		const run = await sandbox.begin("for (let i = 0; i < 1e6; i++); await tools.ask(); for (;;) {}", scope);
 		await run.advance();
 		// Enough fuel before the wait that the cap plus it would read as more.
-		expect(savedRun((await run.save()).saved).fuelUsed).toBeGreaterThan(fuelOfMs(2));
+		expect(savedRun((await run.save()).saved).fuelUsed).toBeGreaterThan(fuelOfBudget(100));
 		run.settle(run.calls[0]!.id, { ok: true, value: 1 });
 		await run.advance();
 		expect(run.result).toMatchObject({
