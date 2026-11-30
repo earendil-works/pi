@@ -50,12 +50,17 @@ export function encode(width: number, height: number, format: "png" | "jpeg"): U
 	return encodeRgba(pixels(width, height), width, height, format);
 }
 
-/** Noise, which neither PNG nor JPEG compresses well, so the byte limit decides. */
+/**
+ * Noise, which neither PNG nor JPEG compresses well, so the byte limit decides. Xorshift: a linear congruential
+ * generator's bytes are predictable enough for PNG's filters, which shrank its "noise" 30 times.
+ */
 export function noisyPng(width: number, height: number): Uint8Array {
 	const rgba = new Uint8Array(width * height * 4);
-	let seed = 1;
+	let seed = 0x9e3779b9;
 	for (let index = 0; index < rgba.length; index++) {
-		seed = (seed * 1103515245 + 12345) >>> 0;
+		seed ^= seed << 13;
+		seed ^= seed >>> 17;
+		seed ^= seed << 5;
 		rgba[index] = index % 4 === 3 ? 255 : seed >>> 24;
 	}
 	return encodeRgba(rgba, width, height, "png");

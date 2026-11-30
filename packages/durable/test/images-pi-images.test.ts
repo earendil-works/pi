@@ -1,0 +1,163 @@
+// The pi-images processor (src/images/pi-images/): one library instance per burst of images, dropped `idleMs` after
+// the last and then collected; a trap losing only its instance; a module or a promise of one; and the same fitted
+// sizes as Photon's processor. Its preparing is run through the shared suites (tools-images, images-fit) with Photon's.
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
+import { compileImages } from "@earendil-works/pi-images";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createNodePhotonImages } from "../src/images/node.ts";
+import { DEFAULT_IMAGE_LIMITS, type ImageProcessor } from "../src/tools/image-processor.ts";
+import { encode, gif, initPhoton, withOrientation } from "./image-fixtures.ts";
+
+let module: WebAssembly.Module;
+
+beforeAll(async () => {
+	initPhoton();
+	module = await compileImages(
+		await readFile(createRequire(import.meta.url).resolve("@earendil-works/pi-images/pi-images.wasm")),
+	);
+});
+
+const instantiate = WebAssembly.instantiate;
+
+afterEach(() => {
+	WebAssembly.instantiate = instantiate;
+});
+
+/**
+ * `WebAssembly.instantiate`, counted, keeping each instance weakly (by hand: a vitest spy keeps every result it
+ * returns, which would keep the instances alive).
+ */
+function instances(): { readonly made: WeakRef<WebAssembly.Instance>[] } {
+	const made: WeakRef<WebAssembly.Instance>[] = [];
+	const original = instantiate.bind(WebAssembly) as (
+		module: WebAssembly.Module,
+		imports: WebAssembly.Imports,
+	) => Promise<WebAssembly.Instance>;
+	WebAssembly.instantiate = (async (source: WebAssembly.Module, imports: WebAssembly.Imports) => {
+		const instance = await original(source, imports);
+		made.push(new WeakRef(instance));
+		return instance;
+	}) as typeof WebAssembly.instantiate;
+	return { made };
+}
+
+const png = () => encode(400, 100, "png");
+const LIMITS = { ...DEFAULT_IMAGE_LIMITS, maxWidth: 200 };
+
+describe("one instance per burst", () => {
+	it("shares one instance between images in a row and at once, and opens a new one after idleMs", async () => {
+		const { made } = instances();
+		const images = createPiImages(module, { idleMs: 50 });
+		await images.prepare(png(), "image/png", LIMITS);
+		await images.prepare(png(), "image/png", LIMITS);
+		await Promise.all([images.prepare(png(), "image/png", LIMITS), images.prepare(png(), "image/png", LIMITS)]);
+		expect(made.length).toBe(1);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		await images.prepare(png(), "image/png", LIMITS);
+		expect(made.length).toBe(2);
+	});
+
+	it("with idleMs 0, shares it between images prepared one after another, and drops it at the next macrotask", async () => {
+		const { made } = instances();
+		const images = createPiImages(module, { idleMs: 0 });
+		for (let index = 0; index < 3; index++) await images.prepare(png(), "image/png", LIMITS);
+		expect(made.length).toBe(1);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await images.prepare(png(), "image/png", LIMITS);
+		expect(made.length).toBe(2);
+	});
+
+	it("lets the dropped instance be collected", async () => {
+		setFlagsFromString("--expose-gc");
+		const gc = runInNewContext("gc") as () => void;
+		const { made } = instances();
+		const images = createPiImages(module, { idleMs: 0 });
+		await images.prepare(png(), "image/png", LIMITS);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		// `deref()` keeps its target alive until the current job ends: each check is a job apart from the next `gc()`.
+		for (let attempt = 0; attempt < 20; attempt++) {
+			gc();
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			if (made[0]!.deref() === undefined) break;
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		expect(made[0]!.deref()).toBeUndefined();
+	});
+});
+
+describe("traps", () => {
+	it("answers undefined for an image past the library's memory ceiling, and the next image gets a new instance", async () => {
+		const { made } = instances();
+		const images = createPiImages(module, { idleMs: 60_000 });
+		// A 1x1 GIF on a 16000x16000 screen: its canvas, 1 GB, is past the 512 MiB ceiling.
+		expect(await images.prepare(gif(16_000, 16_000), "image/gif", DEFAULT_IMAGE_LIMITS)).toBeUndefined();
+		const after = await images.prepare(png(), "image/png", LIMITS);
+		expect(after?.resized?.to).toEqual({ width: 200, height: 50 });
+		expect(made.length).toBe(2);
+	});
+
+	it("rejects when the module cannot be instantiated, and opens it again for the next image", async () => {
+		const failure = new Error("instantiate failed");
+		const original = instantiate.bind(WebAssembly);
+		let calls = 0;
+		WebAssembly.instantiate = ((...args: Parameters<typeof original>) =>
+			++calls === 1 ? Promise.reject(failure) : original(...args)) as typeof WebAssembly.instantiate;
+		const images = createPiImages(module);
+		await expect(images.prepare(png(), "image/png", LIMITS)).rejects.toBe(failure);
+		expect((await images.prepare(png(), "image/png", LIMITS))?.mimeType).toBe("image/png");
+	});
+});
+
+describe("createPiImages", () => {
+	it("takes a compiled module or a promise of one", async () => {
+		const tiny = gif();
+		const fromModule = await createPiImages(module).prepare(tiny, "image/gif", DEFAULT_IMAGE_LIMITS);
+		const fromPromise = await createPiImages(Promise.resolve(module)).prepare(
+			tiny,
+			"image/gif",
+			DEFAULT_IMAGE_LIMITS,
+		);
+		expect(fromModule).toEqual({ data: Buffer.from(tiny).toString("base64"), mimeType: "image/gif" });
+		expect(fromPromise).toEqual(fromModule);
+	});
+
+	it("reads the format from the bytes, and says the declared one changed", async () => {
+		const prepared = await createPiImages(module).prepare(png(), "image/webp", LIMITS);
+		expect(prepared).toMatchObject({ mimeType: "image/png", convertedFrom: "image/webp" });
+	});
+});
+
+describe("the same sizes as Photon's processor", () => {
+	let photon: ImageProcessor;
+
+	beforeAll(async () => {
+		photon = await createNodePhotonImages({ worker: false });
+	});
+
+	const cases: readonly { readonly name: string; readonly bytes: () => Uint8Array; readonly type: string }[] = [
+		{ name: "4000x1000 PNG", bytes: () => encode(4000, 1000, "png"), type: "image/png" },
+		{ name: "3001x2001 PNG", bytes: () => encode(3001, 2001, "png"), type: "image/png" },
+		{ name: "6000x2 PNG", bytes: () => encode(6000, 2, "png"), type: "image/png" },
+		{ name: "7x5000 PNG", bytes: () => encode(7, 5000, "png"), type: "image/png" },
+		...[1, 3, 6, 8].map((orientation) => ({
+			name: `2999x1001 JPEG, orientation ${orientation}`,
+			bytes: () => withOrientation(encode(2999, 1001, "jpeg"), orientation),
+			type: "image/jpeg",
+		})),
+	];
+
+	for (const { name, bytes, type } of cases) {
+		it(`${name}: the same resized size and format`, async () => {
+			const ours = await createPiImages(module).prepare(bytes(), type, DEFAULT_IMAGE_LIMITS);
+			const theirs = await photon.prepare(bytes(), type, DEFAULT_IMAGE_LIMITS);
+			expect({ resized: ours?.resized, mimeType: ours?.mimeType }).toEqual({
+				resized: theirs?.resized,
+				mimeType: theirs?.mimeType,
+			});
+		}, 30_000);
+	}
+});

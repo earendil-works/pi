@@ -4724,13 +4724,27 @@ reading the file) and their header declares dimensions within the limits;
 otherwise, and for BMP, it returns an error result (code `unsupported_image`).
 With one, `await processor.prepare(bytes, mimeType, limits)` returns the image fitted to the limits, or `undefined` for an error result; the
 diagnostic says when its format changed or it was resized, with the factor that
-maps coordinates back. The Photon processor decodes every image, returns it as
-it is when it is upright, inline, and within the limits, and otherwise
-re-encodes it as PNG or JPEG (JPEG first for JPEG sources). `@earendil-works/pi-durable/images` provides `createPhotonImages(wasm)`,
-on Photon's WebAssembly, given its module or bytes; `/images/node` reads the
-wasm from the installed package and prepares images in a worker thread, which
-exits after 30 s without images (`{ worker: false }` prepares them inline);
-`/images/cloudflare` imports it as a Workers module and prepares inline. Neither is loaded unless imported. A conversation whose model
+maps coordinates back. Two processors come with the package, and both follow
+one policy (`src/images/encode.ts`): they decode every image, return it as it
+is when it is upright, inline, and within the limits, and otherwise re-encode
+it at the largest size within the limits as PNG or JPEG at qualities 80, 70,
+55, 40 (JPEG first for JPEG sources), then 3/4 smaller at a time down to 1x1,
+until the base64 fits. `@earendil-works/pi-durable/images` provides
+`createPhotonImages(wasm)`, on Photon's WebAssembly, given its module or bytes:
+it decodes whole and resizes with Lanczos3, and its memory never shrinks.
+`/images/pi-images` provides `createPiImages(module)`, on
+`@earendil-works/pi-images`, given its compiled module or a promise of it: it
+reads the format from the bytes, streams PNG rows and decodes JPEG at a
+reduced size into an area filter, turns the image upright as it writes it, and
+keeps one library instance per burst of images, dropped `idleMs` after the
+last (default 1 s, an unreferenced timer); a trap of the instance (its 512 MiB
+memory ceiling, a panic) answers `undefined` and loses only that instance.
+Each has a `/node` entry, which reads the wasm from the installed package and
+prepares images in a worker thread that exits after 30 s without images
+(`{ worker: false }` prepares them on the calling thread), and a `/cloudflare`
+entry, which imports the wasm as a Workers module and prepares on the calling
+thread (pi-images with `idleMs: 0`: no timer that only frees memory stays
+armed). None is loaded unless imported. A conversation whose model
 does not take images still gets the image; pi-ai replaces it with a placeholder
 in requests, and the diagnostic says so.
 
@@ -4752,7 +4766,7 @@ image never reaches the transcript; its type is read from its bytes, and one
 the processor cannot prepare, or fails on, and malformed base64, is left out
 with a note. Unlike the coding agent, which keeps a tool's original image when
 it cannot process it, the image is left out: kept, it would fail every later
-request. `/images/fit` does not load Photon.
+request. `/images/fit` loads no processor.
 
 For text, `read` reads a file through `openBinaryReader`: image detection reads
 the header (and a PNG's chunk headers), `scanLines` counts and locates the

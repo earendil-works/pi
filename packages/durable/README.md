@@ -161,7 +161,7 @@ const Reminder = defineTask<{ text: string; at: number }, { phase: "wait" } | { 
 
 There is no sleep in the middle of a phase: a phase reruns from its top after a restart, so work after the wait goes in the next phase, and what it needs goes in the checkpoint. `{ status: "sleeping", until, checkpoint }` returned from `runtime.commit()` is the same sleep, committed together with other writes; with `signals` it also wakes on a signal (see [Signals](#signals)), and `until` becomes optional. Retry backoffs and deferred-response polls of the built-in tasks sleep the same way.
 
-The timers of the Session, the scheduler, and its tasks go through `setTimer` (default `setTimeout`), and their times through `now` (default `Date.now`); pass both to run a Harness on a fake clock. The Node.js environment, file watcher, and image worker keep their own timers. Sleep deadlines are stored on `now`, so every process that opens one storage must use the same clock. While scheduling runs, a timer resumes sleeping tasks when they are due and keeps a Node.js process alive meanwhile.
+The timers of the Session, the scheduler, and its tasks go through `setTimer` (default `setTimeout`), and their times through `now` (default `Date.now`); pass both to run a Harness on a fake clock. The Node.js environment, file watcher, image worker, and the pi-images processor's instance keep their own timers. Sleep deadlines are stored on `now`, so every process that opens one storage must use the same clock. While scheduling runs, a timer resumes sleeping tasks when they are due and keeps a Node.js process alive meanwhile.
 
 A host whose process can be evicted, such as a Cloudflare Durable Object, wakes it itself. With `onWake`, the Harness arms no timer for sleeps; it tells the host what `harness.wake()` says whenever that changes: `active` while some task can run now or is running, and `at`, the earliest sleep. The host keeps its alarm armed and calls `resume()` when it fires:
 
@@ -295,13 +295,16 @@ An extension may bring `tools`, `sections`, `hooks`, `wraps` (decorators of a to
 
 `@earendil-works/pi-durable/tools` provides `read`, `write`, `edit`, and `bash`, and the `CodingTools` extension with all four. They touch files and processes only through the call's environment (see [Environment](#environment)).
 
-`read` returns an image file as one image block, which programs calling it get as an `ImageContent`. Limits are the model's `inputLimits.images.resize`, by default 2000x2000 pixels and 4.5 MB of base64. Without an image processor it sends PNG, JPEG, GIF, and WebP files within them (dimensions read from the file's header) as they are, without decoding them, and refuses larger ones and other formats. With one, it decodes every image, turns it upright by its EXIF orientation, converts BMP to PNG, and shrinks it to fit. The Photon-based processor runs on WebAssembly and is only loaded when you import it:
+`read` returns an image file as one image block, which programs calling it get as an `ImageContent`. Limits are the model's `inputLimits.images.resize`, by default 2000x2000 pixels and 4.5 MB of base64. Without an image processor it sends PNG, JPEG, GIF, and WebP files within them (dimensions read from the file's header) as they are, without decoding them, and refuses larger ones and other formats. With one, it decodes every image, turns it upright by its EXIF orientation, converts BMP to PNG, and shrinks it to fit. Two processors come with the package, both on WebAssembly that loads only when you import it, and both preparing images the same way (one policy, `src/images/encode.ts`):
+
+- **pi-images** (`/images/pi-images`, on `@earendil-works/pi-images`) streams PNG rows and decodes JPEG at a reduced size into an area filter, so it never holds a large source whole: a 12-megapixel photo fits into 2000x2000 in about 0.2 s with an 18 MiB peak. Its memory goes with its instance, which it keeps for a burst of images and drops `idleMs` after the last (default 1 s). A decompression bomb past its 512 MiB ceiling is left out like an image that does not decode. It runs within a Cloudflare isolate's 128 MB.
+- **Photon** (`/images`) decodes the whole image and resizes with Lanczos3, slightly sharper: about 1.5 s and 245 MiB of WebAssembly memory for the same photo, which never shrinks while Photon is loaded.
 
 ```typescript
-import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node"; // or /images/cloudflare, or createPhotonImages(wasm) from /images
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node"; // or /images/pi-images/cloudflare, or createPiImages(module) from /images/pi-images
 import { createCodingTools } from "@earendil-works/pi-durable/tools";
 
-registry.install(createCodingTools({ images: await createNodePhotonImages() }));
+registry.install(createCodingTools({ images: await createNodePiImages({ worker: false }) }));
 ```
 
 Images also reach the model through other tools' results (an MCP tool, code mode's `image()`) and through a host's input. `@earendil-works/pi-durable/images/fit` fits those to the conversation model's limits with any processor, before they are stored, so the transcript, and the provider's prompt cache, never changes later. `createFitImagesExtension(images)` is an `afterTool` hook for every result the model gets, and says what changed in an `info` diagnostic; `fitImage(bytes, mimeType, imageLimits(model), images)` fits an attachment before the host submits it, and returns notes for the model. Every image is decoded, as the coding agent does, so a damaged one never reaches the transcript; one that cannot be prepared is left out with a note.
@@ -309,12 +312,12 @@ Images also reach the model through other tools' results (an MCP tool, code mode
 ```typescript
 import { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
 
-const images = await createNodePhotonImages();
+const images = await createNodePiImages({ worker: false });
 registry.install(createCodingTools({ images }));
 registry.install(createFitImagesExtension(images));
 ```
 
-A model without image input sees a placeholder instead of the image, decided per request, so an image read under such a model still reaches a vision model the conversation switches to; `read` names such a model in `details.imageUnsupportedByModel` for UIs. `/images/node` prepares images in a worker thread, so a large photo (a second or two of work) never blocks the event loop; the worker exits after 30 s without images, freeing Photon's WebAssembly memory (`createNodePhotonImages({ worker: false, idleMs })`). Elsewhere, `createPhotonImages()` and `/images/cloudflare` work on the calling thread, and decoding takes the image's full size in WebAssembly memory, which does not shrink again; leave the processor out on memory-constrained hosts such as Cloudflare Workers unless images stay small.
+A model without image input sees a placeholder instead of the image, decided per request, so an image read under such a model still reaches a vision model the conversation switches to; `read` names such a model in `details.imageUnsupportedByModel` for UIs. Both Node entries (`/images/node`, `/images/pi-images/node`) prepare images in a worker thread by default, so a large photo never blocks the event loop; the worker exits after 30 s without images, freeing what it holds (`{ worker: false, idleMs }` prepares them on the calling thread). On the calling thread, pi-images blocks for its 0.2 to 0.8 s and gives its memory back after the burst; Photon blocks for a second or two and keeps its memory. `/images/cloudflare` and `/images/pi-images/cloudflare` import the WebAssembly as a Workers module and prepare on the calling thread; on memory-constrained hosts such as Cloudflare Workers, use pi-images, or leave Photon out unless images stay small.
 
 Define your own tool with a JSON Schema, built here with `@earendil-works/pi-schema`. `defineTool()` types `args` from `parameters` (through pi-schema's `Static`; other JSON Schema gives `unknown`), which the Harness coerces and validates before `execute()`. `api.output()` streams running output, which becomes the result when `execute()` returns no `output`:
 
