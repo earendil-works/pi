@@ -39,7 +39,7 @@ function benchScript(dataDir: string, then: string): string {
 		`import { COMMAND } from ${JSON.stringify(INSTALL)};`,
 		`const env = { ...process.env, NODE_COMPILE_CACHE: undefined };`,
 		`const server = await launchTracked(COMMAND, ${JSON.stringify(dataDir)}, env);`,
-		"console.log(`pid ${server.pid}`);",
+		'console.log("pid " + server.pid);',
 		then,
 	].join("\n");
 }

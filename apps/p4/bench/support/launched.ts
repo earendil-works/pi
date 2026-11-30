@@ -42,9 +42,7 @@ export async function withServer<T>(server: Launched, fn: (server: Launched) => 
 process.once("exit", () => {
 	for (const server of running) server.kill("SIGTERM");
 });
+// A signal's default ends the process without its `exit` listeners; exiting runs the one above.
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-	process.once(signal, () => {
-		for (const server of running) server.kill("SIGTERM");
-		process.exit(128 + ({ SIGINT: 2, SIGTERM: 15, SIGHUP: 1 } as const)[signal]);
-	});
+	process.once(signal, () => process.exit(128 + ({ SIGINT: 2, SIGTERM: 15, SIGHUP: 1 } as const)[signal]));
 }
