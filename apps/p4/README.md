@@ -2,8 +2,9 @@
 
 One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
 Chord and Durable. p4 is the target API (`docs/target-api.md`) built clean beside p3; this is its base (the server, the
-session workers, the command, the API plugins import) with the runner and control plugins. The things layer, the
-built-in kinds, sign-in and the page's chrome come with their own items. Node 26.3.1 or newer.
+session workers, the command, the API plugins import) with the runner and control plugins, the things layer's core
+(`plugins/things`: kinds, the things store and its access index, the workspace family) and the notes kind
+(`plugins/notes`). Sign-in, the other built-in kinds and the page's chrome come with their own items. Node 26.3.1 or newer.
 
 ## The command
 
@@ -68,7 +69,7 @@ needed (a checkout's bases are recorded at the first apply; a release records no
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
-- `plugins/`: everything else, one directory per plugin (`runner`, `control`).
+- `plugins/`: everything else, one directory per plugin (`runner`, `control`, `things`, `notes`).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its

@@ -325,13 +325,13 @@ coordinator agent read them.
 // coding/server.ts: what Coding and a project make after their commit. Seeds by key, so a retried `made` makes nothing
 // twice and a removed seed stays removed.
 
-import { defineFacet, InstructionsKind, MachineKind, SessionDefaultsKind, SkillsKind, SubagentsKind, CodingToolsKind, until, WorkspaceKind } from "@earendil-works/p4/v1";
+import { CodingToolsKind, defineFacet, familyMembers, InstructionsKind, MachineKind, SessionDefaultsKind, SkillsKind, SubagentsKind, until, WorkspaceKind } from "@earendil-works/p4/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { askForFirstLogin } from "./first-login.ts";
 import { Coding, Project } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-  self.contribute(WorkspaceKind.familyMembers.server, [
+  familyMembers(self, WorkspaceKind.familyMembers.server, [
     Coding.server({
       /** After Coding's commit; retried until it succeeds. Seeds what every session below shares. */
       made: async ({ workspace, by }, ctx) => {
@@ -414,7 +414,7 @@ export const CodingWorkspaces: AppRegistry<CodingWorkspace> = defineRegistry("co
 // step.
 
 import { useEffect } from "react";
-import { defineFacet, SessionWorkspace, Translations, WorkspaceKind } from "@earendil-works/p4/v1";
+import { defineFacet, familyMembers, SessionWorkspace, Translations, WorkspaceKind } from "@earendil-works/p4/v1";
 import { CodeIcon, composeAppEntries, FolderIcon, HostedView, type OnPiece, pluginTitle } from "@earendil-works/p4/v1/web";
 import { CodingView } from "./coding-view.tsx";
 import { Coding, Project } from "./contract.ts";
@@ -429,7 +429,7 @@ type PaneProps = { workspace: string; piece: readonly string[]; onPiece: OnPiece
 export default defineFacet((host, self) => {
   pluginTitle(self, { title: messages.message("plugin"), Icon: CodeIcon });
   host.serve(CodingWorkspaces, { compose: composeAppEntries });   // the app serves its own registry
-  self.contribute(WorkspaceKind.familyMembers.page, [
+  familyMembers(self, WorkspaceKind.familyMembers.page, [
     Coding.page({ title: messages.message("coding"), Icon: CodeIcon,
       views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, shows: CodingWorkspaces }] }),
     Project.page({ title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake, views: [] }),

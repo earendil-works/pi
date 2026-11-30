@@ -514,7 +514,8 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { NotesSettings, NotesView } from "./notes-view.tsx";
+import { NotesSettings } from "./notes-settings.tsx";
+import { NotesView } from "./notes-view.tsx";
 
 export default defineFacet((_host, self) => {
   thingPage(self, NotesKind, {
@@ -534,7 +535,7 @@ export default defineFacet((_host, self) => {
 import { withGranted } from "@earendil-works/p4/v1";
 import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { type Author, type Note, NotesKind, type NotesOrder } from "./contract.ts";
+import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
@@ -568,26 +569,6 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
       {read && list?.moreAfter && <button onClick={() => action.run((ctx) => read.more(ctx))}>{t("more")}</button>}
       {action.error && <p role="alert">{action.error}</p>}
     </section>
-  );
-}
-
-/** The Settings part: the order, which a caller with Write changes. */
-export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
-  const order = useWatch(withGranted(ref, "order")?.order);      // undefined without Read
-  const set = withGranted(ref, "setOrder");                      // undefined without Write
-  const action = useAction();
-  const { t } = useMessages(messages);
-  if (order === undefined) return null;
-  return (
-    <label>
-      {t("order")}{" "}
-      {set === undefined ? (
-        <span>{t(order)}</span>
-      ) : (
-        <OrderPicker value={order} onChange={(next) => action.run((ctx) => set.setOrder({ order: next }, ctx))} />
-      )}
-      {action.error && <span role="alert">{action.error}</span>}
-    </label>
   );
 }
 
@@ -635,17 +616,6 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
     </form>
   );
 }
-
-/** Newest first or oldest first. */
-function OrderPicker({ value, onChange }: { value: NotesOrder; onChange: (order: NotesOrder) => void }) {
-  const { t } = useMessages(messages);
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value === "oldest" ? "oldest" : "newest")}>
-      <option value="newest">{t("newest")}</option>
-      <option value="oldest">{t("oldest")}</option>
-    </select>
-  );
-}
 ```
 
 - **Four callers, one view:** Read and Write (Anna) get the list, the add box, Edit and Delete; Read only (Leo) gets
@@ -654,6 +624,55 @@ function OrderPicker({ value, onChange }: { value: NotesOrder; onChange: (order:
 - **`useWatch(read?.list)`:** `useWatch(undefined)` is `undefined`, so a caller without Read watches nothing and the
   server opens no list read for them.
 - **`withGranted(ref, "order")?.order`** in the Settings part: the same narrowing for one member.
+
+### `notes-settings.tsx`
+
+The Settings part: the order, which a caller with Write changes.
+
+```tsx
+// notes/notes-settings.tsx
+import { withGranted } from "@earendil-works/p4/v1";
+import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { useId } from "react";
+import type { NotesKind, NotesOrder } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** The Settings part: the order, which a caller with Write changes. */
+export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
+	// `undefined` without Read; `set` without Write.
+	const order = useWatch(withGranted(ref, "order")?.order);
+	const set = withGranted(ref, "setOrder");
+	const action = useAction();
+	const { t } = useMessages(messages);
+	const id = useId();
+	if (order === undefined) return null;
+	return (
+		<div>
+			{set === undefined ? (
+				<span>
+					{t("order")} {t(order)}
+				</span>
+			) : (
+				<>
+					<label htmlFor={id}>{t("order")}</label>{" "}
+					<select
+						id={id}
+						value={order}
+						onChange={(event) => {
+							const next: NotesOrder = event.target.value === "oldest" ? "oldest" : "newest";
+							action.run((ctx) => set.setOrder({ order: next }, ctx));
+						}}
+					>
+						<option value="newest">{t("newest")}</option>
+						<option value="oldest">{t("oldest")}</option>
+					</select>
+				</>
+			)}
+			{action.error && <span role="alert">{action.error}</span>}
+		</div>
+	);
+}
+```
 
 ### `worker.ts`
 
@@ -708,7 +727,7 @@ function notesRead(things: readonly Notebook[]) {
     structuredOutputSchema: NotesPage,
     replay: "safe",
     execute: async ({ notebook, after }, _api, context) => {
-      const read = withGranted(find(things, notebook).ref, "page");              // Read, as it is now
+      const read = withGranted(find(things, notebook, "read").ref, "page");              // Read, as it is now
       if (read === undefined) throw forbidden(`notes: you may not read ${notebook}`);
       const page = await read.page(after === undefined ? {} : { after }, context);
       return { output: [{ type: "text", text: JSON.stringify(page) }], structuredOutput: page };
@@ -735,7 +754,7 @@ function notesWrite(things: readonly Notebook[]) {
     parameters: obj({ notebook: str(), change: Change }),
     structuredOutputSchema: obj({ id: opt(str()) }),
     execute: async ({ notebook, change }, _api, context) => {
-      const write = withGranted(find(things, notebook).ref, "add", "edit", "remove", "setOrder");   // Write, as it is now
+      const write = withGranted(find(things, notebook, "write").ref, "add", "edit", "remove", "setOrder");   // Write, as it is now
       if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
       const result: { id?: string } =
         change.kind === "add" ? { id: await write.add({ text: change.text }, context) }
@@ -747,10 +766,10 @@ function notesWrite(things: readonly Notebook[]) {
   });
 }
 
-/** The held notebook `id`; another id is the model's mistake, answered so it can correct itself. */
-function find(things: readonly Notebook[], id: string): Notebook {
+/** The notebook `id` among those the tool was offered for; another id is the model's mistake, answered so it can correct itself. */
+function find(things: readonly Notebook[], id: string, may: "read" | "write"): Notebook {
   const found = things.find(({ thing }) => thing === id);
-  if (found === undefined) throw invalid("args", `notes: you have no notebook ${JSON.stringify(id)} (see notes_list)`);
+  if (found === undefined) throw invalid("args", `notes: you have no notebook ${JSON.stringify(id)} you may ${may} (see notes_list)`);
   return found;
 }
 ```

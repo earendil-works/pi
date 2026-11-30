@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 175 (171 is reserved for the families item), newest
+The decisions behind the target API (`target-api.md`), items 1 to 178, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -1018,3 +1018,34 @@ problem and recommendation.
      the coding and project family members and the app view](https://linear.app/earendil/issue/ERNDL-1275) §1.3-1.5; the
      design page
      https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c.
+
+## The things layer's core (ERNDL-1244, 2026-11-30)
+
+171. DECIDED (main session, D38, D46 (E), D243; for Mario): **families' registries are three shared registries, one per
+     host** (`things.family-members.server`, `.worker`, `.page`), served by the things plugin, each a map by family, then
+     family member name. `Family.familyMembers.<host>` are typed views over them, not registries: a facet contributes
+     through `familyMembers(self, view, parts)`, the setup-scoped collector, once per shared registry, and may bring
+     members of several families (an ssh plugin: a machine and a login). No `.value` on a token (a registry has a value
+     per host); a held thing carries its family member's worker part as `HeldThing.familyMemberPart`, and server code
+     reads a family's members through `familyMembersOf(self, Kind)` (ERNDL-1245). Rejected: a registry per family
+     served by the family's plugin (`serveFamily` in every family facet); the view as the shared token typed per family
+     (a facet with two families refused).
+176. DECIDED (main session for Mario, D231; built in ERNDL-1244): **the access index never patches access, and patches
+     facts that decide no access by key.** Links, grants, switches, members and workspace lines are read again whole for
+     a touched workspace. A thing's name, family member and link count live in the index's facts map, one entry per
+     thing a loaded workspace links, shared by every workspace linking it and dropped with the last; a commit names the
+     things whose facts changed, each is read once by key, and only the watchers at or below a workspace linking it are
+     asked. `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear.
+     Why: D6's `name` on every reference made a rename re-read every workspace showing the thing (D18: 6 reads, 114 ms
+     to 1,000 holders); now one keyed read.
+177. DECIDED (main session, D237; amends 112 and the version rule of 172): **a grant row at a version the history lacks
+     fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its party
+     there; both are reported once per row. Rejected: both count for nothing (a code downgrade or a new history base
+     would lift a ✕).
+178. DECIDED (main session, D236, D237; b1244's builder decisions, reversible): `linkThing` checks Link where the thing
+     comes from above and that it is available here (not main's "Link wherever it is linked"); the owner's answers are
+     made per thing (each carries its name); `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed
+     group is changed by owners only until manager edits are designed; the owner's picker reads every person and group;
+     sign-ins are kept in memory by id; the owner provider's route sits under `/_p4/sign-in/owner/`; `useNames().agent`
+     is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion` are not carried.
+

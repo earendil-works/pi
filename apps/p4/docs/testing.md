@@ -175,6 +175,16 @@ API (`defineThing`, `thingServer`, ticks in the contract). The helpers are in `p
 is the notes plugin's `test/` folder, one file per source file (the sample below is
 `plugins/notes/test/server.test.ts:143-159`, shortened).
 
+**p4's helpers** (ERNDL-1244) are in `apps/p4/plugins/things/test/`: `kindServer` (`kind-server.ts`; its `giving` hands
+`fn` the kind's `HarnessPart` built from real references held as the session's worker, and `runTool`/`toolNames` take
+that part), `refused`, `checkCatalog` (`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on
+the same file), the reference model of the access rules (`reference.ts`, against which `access.test.ts` runs random
+writes) and the mutation check (`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a copy, one
+test must fail). The worked example is `apps/p4/plugins/notes/test/`. `kindE2E` comes with the sign-in (ERNDL-1244's
+second range). A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1` re-exports the
+things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1` half-loaded
+(`plugins/things/test/messages.test.ts`).
+
 | Helper | What it is | Where |
 | --- | --- | --- |
 | `kindServer(plugin, Kind, context, beside?)` | the plugin tier for a kind: the kind's server facet beside the things plugin's on a counted host. It gives `person(name, workspace?)`, `workspace(session)` (a workspace with that session's agent put in), `thingIn(where, name?)`, `tick(where, thing, party, tick, gives)`, `holding(principal, where, thing, fn)`, `granted(principal, where, thing)`, `holders(principals, where, thing)`, `count(metric)`, `reload()`, `giving(at, things, fn)`, `worker(session)`, `close()` | `plugins/things/test/kind-server.ts:49-95` (each method with its doc comment) |

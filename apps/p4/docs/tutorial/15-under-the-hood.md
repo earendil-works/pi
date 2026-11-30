@@ -128,9 +128,13 @@ sign-ins, `made` hooks and seeds.
 ## The access index
 
 Who gets what isn't a table: the **access index** computes it in memory, inside the store's object. A workspace loads
-with a handful of reads; each workspace's result comes from its parent's and is kept. After a commit nothing is
-patched: the touched workspaces are read again, results at and below them dropped, and their watchers asked. Only a
-changed answer is told.
+with a handful of reads; each workspace's result comes from its parent's and is kept. After a commit, **access is
+never patched**: links, grants, switches, members and workspace lines are access facts, and the touched workspaces are
+read again whole, results at and below them dropped, and their watchers asked. **Facts that decide no access are
+patched by key** (D231): the index keeps one entry per thing a loaded workspace links (its name, family member and
+link count), shared by every workspace that links it; a rename is one keyed read of that thing, and only the watchers
+at or below a workspace linking it are asked. Only a changed answer is told, as a new object, so a rename re-admits
+each holder of the thing once (every reference's `name` comes from its answer).
 
 The rules go top down, as chapters 3 to 7 taught them:
 1. **Things come down** unless a switch or the workspace's default hides them. A thing takes the grants written where

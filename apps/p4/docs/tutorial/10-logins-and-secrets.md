@@ -282,7 +282,7 @@ the family's object replaces it when a manager signs in again.
 // closes over its provider: the credential goes from the maker's finished sign-in attempt into the vault, and the
 // login's store keeps only the token.
 
-import { type Ctx, defineFacet, forbidden, invalid, type Source, Translations } from "@earendil-works/p4/v1";
+import { type Ctx, defineFacet, familyMembers, forbidden, invalid, type Source, Translations } from "@earendil-works/p4/v1";
 import { callerOf, Secrets, thingServer } from "@earendil-works/p4/v1/server";
 import { catalogOf } from "./catalog.ts";
 import { LoginAttempts, LoginStore } from "./contract.server.ts";
@@ -317,7 +317,7 @@ export default defineFacet((host, self) => {
       };
     },
   });
-  self.contribute(LoginKind.familyMembers.server, [
+  familyMembers(self, LoginKind.familyMembers.server, [
     OpenAI.server(serverPart("openai")),
     Anthropic.server(serverPart("anthropic")),
     GitHubCopilot.server(serverPart("github-copilot")),
@@ -404,19 +404,7 @@ model, so the first submit after a worker start never picks from a half-loaded c
 // login's `authorize` on the server at each request, its request code its family member's. Every request waits for the
 // session's models to be complete and is made on the model as the catalog has it then.
 
-import {
-  type Api,
-  BACKGROUND_CONTEXT,
-  type Context,
-  defineFacet,
-  type Model,
-  PluginError,
-  type Provider,
-  type Reference,
-  SessionModels,
-  until,
-  withAbortSignal,
-} from "@earendil-works/p4/v1";
+import { type Api, BACKGROUND_CONTEXT, type Context, defineFacet, familyMembers, type Model, PluginError, type Provider, type Reference, SessionModels, until, withAbortSignal } from "@earendil-works/p4/v1";
 import { type HarnessSession, type HeldThing, lazyStream, thingHarness } from "@earendil-works/p4/v1/worker";
 import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { requestCodeOf } from "./request-code.ts";
@@ -429,7 +417,7 @@ type Catalog = { now: () => readonly { login: string; models: unknown }[]; compl
 
 export default defineFacet((_host, self) => {
   // Each provider's request code (pi-ai's, loaded on its first request): what `familyMembers.worker` finds below.
-  self.contribute(LoginKind.familyMembers.worker, [
+  familyMembers(self, LoginKind.familyMembers.worker, [
     OpenAI.worker({ requestCode: () => requestCodeOf("openai") }),
     Anthropic.worker({ requestCode: () => requestCodeOf("anthropic") }),
     GitHubCopilot.worker({ requestCode: () => requestCodeOf("github-copilot") }),
@@ -474,9 +462,8 @@ async function complete(models: Reference<typeof SessionModels>, logins: readonl
 }
 
 /** Login `held`'s provider, `<provider>~<login>`; `undefined` without Use or before its credential is stored. */
-function loginProvider({ thing, ref, familyMember }: Login, catalog: Catalog): Provider | undefined {
+function loginProvider({ thing, ref, familyMemberPart: member }: Login, catalog: Catalog): Provider | undefined {
   const shown = ref.login.value;
-  const member = LoginKind.familyMembers.worker.value.get(familyMember);
   if (shown === null || ref.authorize === undefined || member === undefined) return undefined;
   const id = `${shown.provider}~${thing}`;
   /** The login's models in the catalog now, under this provider's id. */
@@ -536,7 +523,7 @@ function loginProvider({ thing, ref, familyMember }: Login, catalog: Catalog): P
 // providers/web.tsx: the login family's page side: its title and Settings part (sign in again, for its managers), and
 // each provider's look and sign-in form as its make step.
 
-import { defineFacet, Translations, withGranted } from "@earendil-works/p4/v1";
+import { defineFacet, familyMembers, Translations, withGranted } from "@earendil-works/p4/v1";
 import { KeyIcon, type MakeProps, pluginTitle, thingPage, type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -545,7 +532,7 @@ import { SignInFlow } from "./sign-in.tsx";
 export default defineFacet((_host, self) => {
   pluginTitle(self, { title: messages.message("plugin"), Icon: KeyIcon });
   thingPage(self, LoginKind, { title: messages.message("login"), Icon: KeyIcon, views: [], Settings: LoginSettings });
-  self.contribute(LoginKind.familyMembers.page, [
+  familyMembers(self, LoginKind.familyMembers.page, [
     OpenAI.page({ title: messages.message("openai"), Icon: KeyIcon, Make: signInStep("openai") }),
     Anthropic.page({ title: messages.message("anthropic"), Icon: KeyIcon, Make: signInStep("anthropic") }),
     GitHubCopilot.page({ title: messages.message("githubCopilot"), Icon: KeyIcon, Make: signInStep("github-copilot") }),
