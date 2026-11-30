@@ -939,7 +939,7 @@ describe("Durable telemetry", () => {
 		await harness.close(context);
 	});
 
-	it("emits replay for a codemode journal result without rerunning its nested tool", async () => {
+	it("emits replay for a nested result a resumed codemode script takes again, without rerunning its tool", async () => {
 		const setup = chatSetup();
 		const telemetry = new InMemoryTelemetryContext();
 		const storage = new ControlledStorage();
@@ -977,7 +977,8 @@ describe("Durable telemetry", () => {
 			}),
 		);
 		setup.faux.setResponses([
-			toolReply("codemode", { code: "await tools.once({}); await tools.hold({});" }),
+			// Both calls are open in the saved snapshot: the resumed script takes once's result from its nested call again.
+			toolReply("codemode", { code: "await Promise.all([tools.once({}), tools.hold({})]);" }),
 			fauxAssistantMessage("done"),
 		]);
 		let { harness } = await openTracked(storage, setup, telemetry);
@@ -998,7 +999,6 @@ describe("Durable telemetry", () => {
 				.filter((event) => event.name === "pi.durable.replay"),
 		).toContainEqual({ name: "pi.durable.replay", attributes: { "tool.name": "once" } });
 		await harness.close(context);
-		await sandbox.close();
 	});
 
 	it("reports telemetry adapters that throw while a commit is published, and the commit stands", async () => {
