@@ -1,16 +1,16 @@
 // The local runner against real processes. Its close (its plugin's object ends: a reload of the runner plugin, the
-// server's close) stops every worker it runs at once, cleanly, forks nothing for a start it overtook, and is not held up
-// by a start queued behind a worker that no longer answers; a rollout decides a worker still starting (forked or not
+// server's close) stops every worker it runs at once, cleanly, forks nothing for a start it overtook, and is not held
+// up by a start queued behind a worker that no longer answers; a rollout decides a worker still starting (forked or not
 // yet) by the set it was started with and a ready one by what it says it runs (`PluginRuntime.runs`), ships exactly
 // what the worker does not run yet, per plugin (a failed plugin keeps its old script), clears a crash's failure and is
 // not held up by a start that failed; reloads settle when the worker exits; a stop suspends the session first, arms the
 // kill once (also for a worker that said it leaves) and none for one that exited; a link lost by either side gives the
 // worker the grace to exit (the server's close of it a crash unless a stop follows; the worker's own close as its exit
 // decides); an exit counts only once the server's store settled, as a crash when the worker's close failed; `pids`
-// lists every worker process not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks
-// the control messages and is steered by the test over a socket; the session's lock and the worker's close fork the
-// real worker (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds
-// them, which tell the test over the same socket where they are: no test reads a process's state from `/proc`.
+// lists every worker process not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks the control
+// messages and is steered by the test over a socket; the session's lock and the worker's close fork the real worker
+// (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi builds them, which
+// tell the test over the same socket where they are: no test reads a process's state from `/proc`.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -647,8 +647,8 @@ describe("the local runner and a lost link", () => {
 		assert.deepEqual(t.runner.state(), {}, "no failure");
 	});
 
-	// clean-runner round 6 (Astra M2): a worker that dropped its IPC channel and hung stayed listed as running, and a start
-	// queued behind it waited for ever.
+	// clean-runner round 6 (Astra M2): a worker that dropped its IPC channel and hung stayed listed as running, and a
+	// start queued behind it waited for ever.
 	it("a worker that closes its link and lives on is killed after the grace, and a start queued behind it settles", async () => {
 		const { worker, link } = await ready(t);
 		const pid = pidOf(t.runner, "a");
@@ -743,6 +743,16 @@ describe("the local runner's close", () => {
 		await closing;
 		await assert.rejects(replacement, /runner: closed/);
 		assert.deepEqual(t.runner.state(), {});
+	});
+
+	// Astra must 1, ERNDL-1295 round 2: a session failed here lost its failure with the runner, and nobody recovered it.
+	it("a close has the route recover a session that crashed here, for the next runner", async () => {
+		const { worker } = await ready(t);
+		worker.say("exit");
+		await stateOf(t.runner, "a", (status) => status === "failed");
+		await t.runner.close();
+		// Asked while this runner still lists the failure: the route resolves it again on the next runner.
+		assert.deepEqual(t.route, ["recover a: failed"]);
 	});
 
 	// Astra M1, ERNDL-1295 round 1: the close retried the route, which lifted a stop in force.
@@ -920,7 +930,9 @@ describe("the local runner with the real worker", () => {
 	});
 });
 
-/** Session `a`'s real worker running the gated fixture plugin (`workers/gated`), whose close waits for the test's word. */
+/**
+ * Session `a`'s real worker running the gated fixture plugin (`workers/gated`), whose close waits for the test's word.
+ */
 async function gatedWorker(t: Rig): Promise<void> {
 	const gated = only(await workerScripts(WORKERS, context), "p4-runner-test-gated");
 	t.scripts = async () => gated;

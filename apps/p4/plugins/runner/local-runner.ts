@@ -1,8 +1,10 @@
 // The local runner: each session's worker as a process on this machine (`worker-process.ts`), one operation at a time
 // per session (a start waits for the previous worker's exit). A crash fails the session until `retry` or a rollout; a
-// stop suspends it until `retry` (a rollout and the runner's close recover the route, never lift a stop). A rollout reaches every running or starting worker, a start that has not forked yet
-// included. `close` refuses new starts, forks nothing for a start under way and stops every worker at once, not after
-// what its session queued: a start queued behind a worker that no longer answers would wait for its exit forever.
+// stop suspends it until `retry` (a rollout and the runner's close recover the route, never lift a stop; the base holds
+// a recover until the route settled the session's start, D196). A rollout reaches every running or starting worker, a
+// start that has not forked yet included. `close` refuses new starts, forks nothing for a start under way, stops every
+// worker at once, not after what its session queued (a start queued behind a worker that no longer answers would wait
+// for its exit forever), and recovers for the next runner the sessions it failed.
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -96,7 +98,7 @@ export class LocalRunner implements WorkerRunner {
 		// before anything stops or touches the file system: one directory below `workers/`, never `workers/` itself.
 		const dir = this.#dirOf(id);
 		if (!SESSION_ID.test(id) || dirname(resolve(dir)) !== resolve(this.#workers())) {
-			throw invalid("args", `p4 runner: ${JSON.stringify(id)} is no session id`);
+			throw invalid("args", `runner: ${JSON.stringify(id)} is no session id`);
 		}
 		await this.stop(id);
 		// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
@@ -189,16 +191,16 @@ export class LocalRunner implements WorkerRunner {
 	}
 
 	/**
-	 * Stops `queue`'s worker for the runner's close. One stopped before it was ready may have had its link closed before
-	 * its handshake, which fails its holders until a new resolve: the route resolves it again, then on the next runner,
-	 * unless the session is stopped (suspended): the close is no `retry`.
+	 * Stops `queue`'s worker for the runner's close, and has the route recover its session for the next runner when its
+	 * holders may be failed: a worker stopped before it was ready (its link may have closed before its handshake), or a
+	 * session failed here (a crash, also one this close counted), whose failure goes with this runner. A stopped session
+	 * stays stopped: the close is no `retry`.
 	 */
 	async #closeWorker(queue: WorkerQueue): Promise<void> {
 		const worker = queue.worker;
-		if (worker === undefined) return;
-		const starting = worker.status === "starting";
-		await worker.stop();
-		if (starting) this.#runtime().sessions.recover(Session({ id: queue.id }));
+		const starting = worker?.status === "starting";
+		await worker?.stop();
+		if (starting || queue.failed !== undefined) this.#runtime().sessions.recover(Session({ id: queue.id }));
 	}
 
 	/** Clears session `id`'s failure: its next start forks. */
@@ -258,7 +260,9 @@ export class LocalRunner implements WorkerRunner {
 	}
 }
 
-/** `worker`'s state (its process `pid`): a starting one that has not said it holds its session's lock yet waits for it. */
+/**
+ * `worker`'s state (its process `pid`): a starting one that has not said it holds its session's lock yet waits for it.
+ */
 function stateOf(worker: WorkerProcess, pid: number): WorkerState {
 	const { status } = worker;
 	if (status === "starting" && !worker.locked) return { status, pid, waiting: "lock" };

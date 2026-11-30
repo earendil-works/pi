@@ -4,7 +4,8 @@
 // apply's worker step is the new runner's, so a worker plugin changed in the same apply reaches the worker the new
 // runner started. A held session comes back by itself: the route's resolve waits for the next runner while there is
 // none, starts again on it a start the old runner refused at its close, and resolves again a session whose worker the
-// old runner stopped before its handshake. A stop keeps a held session stopped until `retry`, also through an apply
+// old runner stopped before its handshake, and a session the old runner failed (a crash) is recovered on the new one,
+// a stopped one kept stopped. A stop keeps a held session stopped until `retry`, also through an apply
 // after a crash; an apply after a crash starts a held session again; a retry while a stop waits for a start under way
 // leaves the holder live. A server's close stops its live workers cleanly: none is reported as a crash. Through a wrap
 // that adapts the link (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before
@@ -185,6 +186,49 @@ describe("a reload of the runner plugin", () => {
 		await writeFile(join(t.userRoot, `${MARKED}.worker.ts`), constantPlugin(MARKED, "2"));
 		await reloadRunner(editable, ({ dirty }) => dirty.includes(MARKED));
 		await until(held.value, (value) => value === "2", within("the new worker script's value", context, 10_000));
+	});
+});
+
+describe("a reload of the runner plugin after a crash", () => {
+	// Astra, ERNDL-1295 review round 2 (must 1): the old runner's failures went with it, and the new runner knew none:
+	// the crashed session's holder stayed failed.
+	it("recovers the crashed held session on the new runner: its holder's reference works without a retry", async () => {
+		const editable = await editableServer();
+		const { t } = editable;
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		const pid = held.pid.value;
+		const old = (await t.host.registry(WorkerRunners, context)).value ?? assert.fail("no runner");
+		await held.crash(context);
+		await eventually(
+			() => old.state(),
+			(state) => state[id]?.status === "failed",
+		);
+		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context, 10_000));
+		await reloadRunner(editable);
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
+		await held.busy(0, context);
+	});
+
+	it("keeps a session stopped after its crash stopped through the replacement, until retry", async () => {
+		const editable = await editableServer();
+		const { t } = editable;
+		const { client, id } = await oneSession(t);
+		const held = await client.get(Probe, { session: id }, context);
+		const pid = held.pid.value;
+		const old = (await t.host.registry(WorkerRunners, context)).value ?? assert.fail("no runner");
+		await held.crash(context);
+		await eventually(
+			() => old.state(),
+			(state) => state[id]?.status === "failed",
+		);
+		await old.stop(id);
+		const next = await reloadRunner(editable);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.ok(held.state.value.kind === "failed" && /suspended/.test(held.state.value.cause.error.message));
+		assert.equal(next.state()[id], undefined, "the new runner started nothing");
+		next.retry(id);
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context, 10_000));
 	});
 });
 
