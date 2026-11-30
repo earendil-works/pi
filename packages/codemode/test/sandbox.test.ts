@@ -70,6 +70,26 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			});
 		});
 
+		it("points an error of text(), image(), or store() at the script's line, caught or not", async () => {
+			const sandbox = createSandbox();
+			const caught = await sandbox.execute(`function f() {
+				store("big", 1n);
+			}
+			try { f(); } catch (error) { return error.stack; }`);
+			expect(caught).toMatchObject({ ok: true, value: expect.stringMatching(/^ {4}at f \(codemode\.js:2:\d+\)\n/) });
+			const uncaught = await sandbox.execute(`function f() {
+				image("https://example.com/x.png");
+			}
+			f();`);
+			expect(uncaught).toMatchObject({
+				ok: false,
+				error: {
+					kind: "script",
+					stack: expect.stringMatching(/^TypeError: remote image URLs .*\n {4}at f \(codemode\.js:2:\d+\)\n/),
+				},
+			});
+		});
+
 		it("keeps local time in UTC, whatever the host's time zone", async () => {
 			const saved = process.env.TZ;
 			process.env.TZ = "Europe/Vienna";

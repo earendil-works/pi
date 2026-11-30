@@ -42,6 +42,10 @@ export class CodemodeSandbox extends CodemodeSandboxBase {
 	 */
 	protected async open(scope: CodemodeScope, start: RunStart, { signal }: OpenOptions): Promise<VmRun> {
 		const options = this.options;
+		// Read before a worker starts: a run saved in another format is refused here, not with an error in the worker.
+		const saved = start.kind === "resume" ? savedRun(start.saved) : undefined;
+		// The worker sends only the output the script adds; a re-run makes its output again.
+		const output = saved !== undefined && start.kind === "resume" && start.rerun === undefined ? saved.output : [];
 		const data: WorkerData = {
 			wasm: await untilAborted(engineModule(options.wasm), signal),
 			interrupt: new SharedArrayBuffer(4),
@@ -58,8 +62,6 @@ export class CodemodeSandbox extends CodemodeSandboxBase {
 			throw new Error(`Failed to start worker: ${errorMessage(error)}`);
 		}
 		if (release !== undefined) worker.once("exit", release);
-		// The worker sends only the output the script adds; a re-run makes its output again.
-		const output = start.kind === "resume" && start.rerun === undefined ? savedRun(start.saved).output : [];
 		const interrupt = new Int32Array(data.interrupt);
 		const run = new SessionRun(
 			{
