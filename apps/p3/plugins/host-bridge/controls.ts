@@ -16,9 +16,8 @@
 //   added element's controls included, a wrapper of no box of its own around them) whose box meets the area. Those boxes
 //   are read in the next animation frame, whose layout pays for them: a mutation never forces a layout of its own.
 // A transcript streaming below the bar is none of these. The page's root and body are left out of what was found: they
-// hold everything, and would make every change of the page one. A sample reports its list when it changed; the page's
-// bridge also has it sent with each `ready`, sampled for the first and the list found last for the others, once it is
-// current (no sample and no check of changed elements waiting). More than the app takes is reported as the whole area.
+// hold everything, and would make every change of the page one. Only a changed list is reported, and the list at each
+// of the page's answers to the app (`report`). More than the app takes is reported as the whole area.
 
 import { MAX_CONTROLS, type Rect, sameRect } from "./bridge.ts";
 
@@ -67,8 +66,6 @@ export class TitlebarControls {
 	/** Elements added or changed since the last frame, whose boxes the next frame reads. */
 	readonly #changed = new Set<Element>();
 	#frame = 0;
-	/** Called once the list is current again: no sample and no check of changed elements waiting. */
-	#whenCurrent: (() => void) | undefined;
 
 	constructor(report: (controls: Rect[]) => void) {
 		this.#report = report;
@@ -94,31 +91,14 @@ export class TitlebarControls {
 		this.#schedule();
 	}
 
-	/** Samples now and reports the list, changed or not: the page is about to be shown, the app must have it first. */
+	/**
+	 * Samples now and reports the list, changed or not (a sample waiting runs now): the page answers the app, which must
+	 * have the controls first, with this answer's number.
+	 */
 	report(): void {
 		clearTimeout(this.#timer);
 		this.#last = undefined;
 		this.#sample();
-	}
-
-	/** Whether the list found last is current: no sample and no check of changed elements is waiting. */
-	get current(): boolean {
-		return this.#timer === undefined && this.#frame === 0;
-	}
-
-	/** Calls `done` once the list is current again (the latest call only); at once when it is. */
-	whenCurrent(done: () => void): void {
-		if (this.current) done();
-		else this.#whenCurrent = done;
-	}
-
-	/**
-	 * Reports the list found last again, without a sample (the values it goes with got a new number; the caller sees to
-	 * it that the list is `current`); samples when there is none yet.
-	 */
-	again(): void {
-		if (this.#last === undefined) this.report();
-		else this.#report([...this.#last]);
 	}
 
 	/** Stops following. */
@@ -132,7 +112,6 @@ export class TitlebarControls {
 		this.#timer = undefined;
 		cancelAnimationFrame(this.#frame);
 		this.#frame = 0;
-		this.#whenCurrent = undefined;
 	}
 
 	/** Whether `target` holds or is held by an element under the area: a change there can change the controls. */
@@ -168,7 +147,6 @@ export class TitlebarControls {
 		);
 		this.#changed.clear();
 		if (meets) this.#schedule();
-		else this.#settled();
 	}
 
 	/** Samples the area and reports its controls when they changed. */
@@ -200,19 +178,9 @@ export class TitlebarControls {
 			}
 		}
 		const last = this.#last;
-		if (last === undefined || last.length !== rects.length || !last.every((r, i) => sameRect(r, rects[i]!))) {
-			this.#last = rects;
-			this.#report(rects);
-		}
-		this.#settled();
-	}
-
-	/** The list is current, if nothing else waits: calls who asked for it. */
-	#settled(): void {
-		if (!this.current) return;
-		const done = this.#whenCurrent;
-		this.#whenCurrent = undefined;
-		done?.();
+		if (last !== undefined && last.length === rects.length && last.every((r, i) => sameRect(r, rects[i]!))) return;
+		this.#last = rects;
+		this.#report(rects);
 	}
 
 	/** The area as far as it is in the viewport, or `undefined` when none of it is: a sample never leaves the page. */

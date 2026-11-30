@@ -1,10 +1,10 @@
 // The bridge's wire format (`bridge.ts`), both ways. The safe areas: as the macOS app sends them they pass, alone, in
-// `window.piHost` and in a message, each with its number; another version, a negative or unbounded length, a field of
-// the wrong type, an unknown field, a field missing, an empty region id, too many regions, `null` and a message of
-// another kind are refused, as is a number that is negative, fractional, beyond 2^53 - 1 or missing. The page's
-// messages: `hello` in the bridge's version, `ready` in it with a number, and up to `MAX_CONTROLS` controls with a
-// number pass; another version, a missing or bad number, more controls, a malformed rectangle and another kind are
-// refused.
+// `window.piHost` and in a message, a change or a `show`, each with its number; another version, a negative or
+// unbounded length, a field of the wrong type, an unknown field, a field missing, an empty region id, too many regions,
+// `null` and a message of another kind are refused, as is a number that is negative, fractional, beyond 2^53 - 1 or
+// missing. The page's messages: `hello` in the bridge's version, `ready` in it with a number, and up to `MAX_CONTROLS`
+// controls with a number pass; another version, a missing or bad number, more controls, a malformed rectangle and
+// another kind are refused.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -30,6 +30,7 @@ describe("the safe areas the app sends", () => {
 		assert.equal(checkValue(SafeAreas, AREAS), undefined);
 		assert.equal(checkValue(HostValues, { safeAreas: AREAS, sequence: 1 }), undefined);
 		assert.equal(checkValue(HostMessage, { kind: "safe-areas", sequence: 2, safeAreas: AREAS }), undefined);
+		assert.equal(checkValue(HostMessage, { kind: "show", sequence: 3, safeAreas: AREAS }), undefined);
 		assert.equal(
 			checkValue(HostMessage, { kind: "safe-areas", sequence: Number.MAX_SAFE_INTEGER, safeAreas: AREAS }),
 			undefined,
@@ -55,6 +56,7 @@ describe("the safe areas the app sends", () => {
 		assert.notEqual(checkValue(HostMessage, { kind: "navigate", sequence: 1, safeAreas: AREAS }), undefined);
 		for (const sequence of BAD_NUMBERS) {
 			assert.notEqual(checkValue(HostMessage, { kind: "safe-areas", sequence, safeAreas: AREAS }), undefined);
+			assert.notEqual(checkValue(HostMessage, { kind: "show", sequence, safeAreas: AREAS }), undefined);
 			assert.notEqual(checkValue(HostValues, { safeAreas: AREAS, sequence }), undefined, String(sequence));
 		}
 	});

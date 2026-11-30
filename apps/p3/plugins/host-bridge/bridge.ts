@@ -5,23 +5,26 @@
 // `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
 // - The app numbers the values it sends (`sequence`, growing with each, and never starting again for one web view, also
-//   not at a sign-in: a number of the document before must never count for the next). The page's `ready` and
-//   `controls` say which values they reflect, so the app tells which document and which values a message belongs to by
-//   its number, never by when it came: the app learns of a commit on another channel than the page's messages, in no
-//   order with them. The page ignores values not newer than the ones it applied.
-// - First values: the app defines `window.piHost = { safeAreas, sequence: 0 }` before any page script runs (one line
-//   of data), so the page applies them before its first render. They are numbered 0, a number that never counts: a
+//   not at a sign-in: a number of the document before must never count for the next). The page's `ready` and `controls`
+//   say which values they reflect, so the app tells which document and which values a message belongs to by its number,
+//   never by when it came: the app learns of a commit on another channel than the page's messages, in no order with
+//   them. The page ignores values not newer than the ones it applied.
+// - First values: the app defines `window.piHost = { safeAreas, sequence: 0 }` before any page script runs (one line of
+//   data; where the web view promises no order between it and the first message, as WebView2, only if no message set it
+//   already), so the page applies them before its first render. They are numbered 0, a number that never counts: a
 //   document starting gets them maybe before the app learned of its commit, while the document before still counts.
-// - Changes: the app sets `window.piHost` to the new values and their number, then dispatches `HOST_EVENT` on `window`
-//   with a `HostMessage` as its `detail`. The page's bridge reads `window.piHost` when it starts (p3 starts it with its
-//   plugins, after the document's first scripts), so values sent before it listens are not missed: it answers `ready`
-//   with their number.
-// - After a document committed (a load, a reload, a page restored from the back-forward cache), the app sends it the
-//   current values again, as a change with a new number, and shows that document only once it said `ready` with that
-//   number or a later one: only the new document can have it.
-// - `ready`: the values with that number are applied and a frame with them is on screen, so the app may uncover the
-//   page (no flash; it never uncovers after a timer). The page says it once its first frame with content is on screen,
-//   and again after each newer values message, once their frame is (`page-bridge.ts`, ERNDL-1202).
+// - Messages: the app sets `window.piHost` to the values and their number (only when newer than the ones there: each
+//   send is a task of its own, one may run late), then dispatches `HOST_EVENT` on `window` with a `HostMessage` as its
+//   `detail`: `safe-areas` for a change, `show` after a document committed (a load, a reload, a page restored from the
+//   back-forward cache): the current values again, with a new number n, which only that document can receive. The app
+//   shows that document once it said `ready` with n or a later number, and takes its controls only with such a number.
+// - `ready` is the page's answer: the values with that number are applied and a frame with them is on screen, its
+//   controls with that number sent just before, sampled then (the answer follows its state, as a Chord call's result
+//   follows the state it committed), so the app may uncover the page (no flash; it never uncovers after a timer). The
+//   page answers once when its bridge starts, with the values in `window.piHost` (a `show` sent before the bridge
+//   listened is answered so), and each `show`, the latest only, also one whose values it has already; never a change.
+//   Each answer waits until the page's first frame with content and the frame with the latest values are on screen
+//   (`page-bridge.ts`, ERNDL-1202).
 // - Only the Pi's page: the app defines `window.piHost` in the top-level document on the Pi's origin only (frames inside
 //   the page get none) and takes messages only from there.
 // - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
@@ -87,8 +90,14 @@ export const HostValues = obj({ safeAreas: SafeAreas, sequence: Sequence });
 /** What the app keeps in `window.piHost`. */
 export type HostValues = Static<typeof HostValues>;
 
-/** The app's message to the page: the safe areas changed, or are sent again after a commit. */
-export const HostMessage = obj({ kind: lit("safe-areas"), sequence: Sequence, safeAreas: SafeAreas });
+/**
+ * The app's message to the page: the safe areas changed (`safe-areas`), or a document committed and the app asks it
+ * for `ready` with the current values, sent again with a new number (`show`).
+ */
+export const HostMessage = union([
+	obj({ kind: lit("safe-areas"), sequence: Sequence, safeAreas: SafeAreas }),
+	obj({ kind: lit("show"), sequence: Sequence, safeAreas: SafeAreas }),
+]);
 
 /** The app's message to the page. */
 export type HostMessage = Static<typeof HostMessage>;
@@ -98,9 +107,9 @@ export const MAX_CONTROLS = 200;
 
 /**
  * The page's message to the app: the bridge started in this document, in its version (once, before anything else);
- * `ready`: the values with `sequence` are applied and a frame with them is on screen (the app shows the page from
- * then on); or the rectangles of its controls in the titlebar area, sampled with the values with `sequence` (the app
- * drags the window from the rest of it).
+ * `ready`, its answer at its start and to `show`: the values with `sequence` are applied and a frame with them is on
+ * screen (the app shows the page from then on); or the rectangles of its controls in the titlebar area, sampled with
+ * the values with `sequence` (the app drags the window from the rest of it).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION) }),

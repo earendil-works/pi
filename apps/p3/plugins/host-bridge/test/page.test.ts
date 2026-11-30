@@ -3,18 +3,20 @@
 // script that runs before the page's own defines `window.piHost` with the first safe areas, numbered 1, and a `piHost`
 // message handler (as the Windows app: WebView2's `chrome.webview.postMessage`) that records what the page sends (each
 // message checked against the wire format); a change is `window.piHost` set to the next number's values and `pi-host`
-// dispatched. It also counts the page's `elementFromPoint` calls.
+// dispatched with `safe-areas`, a `show` the same with `show`. It also counts the page's `elementFromPoint` calls.
 //
 // In a browser the page is left as it is, also one that defines WebView2's channel. The bridge says `hello` once,
 // first. The first values are applied before the first render, every property from its own value, at the phone's and
 // the desktop's size, light and dark; once the page's first contentful paint was reported and the next frame began, it
 // sends its controls and then `ready` with the values' number, in a task after that frame's callbacks; in WebView2 (the
-// Windows app) it sends both through `chrome.webview`. Newer values are answered the same way once their frame was
-// painted and the next one began, changed or not; a page restored from the back-forward cache sends nothing until the
-// app's values come; values that come before the first `ready` are the ones it says; of values close together only the
-// latest is answered. A change updates the properties and the overlay, which fires one `geometrychange`. Malformed
-// values, the first or a change, are ignored and reported, the values before them kept, and no `ready` comes without
-// values. An overlay the page does not let be replaced is reported, the rest works.
+// Windows app) it sends both through `chrome.webview`. A `show` is answered the same way once its frame was painted and
+// the next one began, its controls sampled then, changed or not, also in a page restored from the back-forward cache,
+// also one whose values the page has already (it came late; older values are ignored); a change is not answered; a
+// change before the first `ready` or while a `show` waits is the one the answer says, two frames after it; of `show`s
+// close together only the latest is answered; after a change of the titlebar area, with the controls found there. A
+// change updates the properties and the overlay, which fires one `geometrychange`. Malformed values, the first or a
+// change, are ignored and reported, the values before them kept, and no `ready` comes without values. An overlay the
+// page does not let be replaced is reported, the rest works.
 //
 // The controls: those under the titlebar area, its empty part left free; a link, a role, the outermost `--app-region:
 // no-drag`, not a plain element. Followed: a control added, an attribute that shows one after the page settled, a
@@ -24,7 +26,8 @@
 // the body under the area), the same area again, a list unchanged (not sent again); a moving area is sampled once, at
 // rest. Clipped to the area and the viewport, both edges, rounded outwards; more than the app takes sent as the whole
 // area. An apply of the plugin takes over the current values, the overlay and its listeners, with this code's methods
-// and one bridge. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
+// and one bridge, and retires the stopped bridge's waiting answer. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS`
+// names another directory).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -146,8 +149,18 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 
 /** What an app does for a change: the next number's values in `window.piHost`, then the message. */
 function change(value: unknown): string {
+	return send("safe-areas", value);
+}
+
+/** What an app does after a commit: the current values `value` with the next number, as a `show`. */
+function show(value: unknown): string {
+	return send("show", value);
+}
+
+/** The app's message of `kind` with `value`, the next number. */
+function send(kind: "safe-areas" | "show", value: unknown): string {
 	const json = JSON.stringify(value);
-	return `(() => { const sequence = ++window.__sequence; window.piHost = { safeAreas: ${json}, sequence }; dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", sequence, safeAreas: ${json} } })); })()`;
+	return `(() => { const sequence = ++window.__sequence; window.piHost = { safeAreas: ${json}, sequence }; dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", sequence, safeAreas: ${json} } })); })()`;
 }
 
 /** A page expression: whether `rect` (a page expression) is `r`. */
@@ -249,17 +262,19 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 
 	/**
 	 * What a `ready` must be: after a frame begun since the first contentful paint, in a task, its controls with its
-	 * number just before, in that task's frame; the first one's sampled in that task, the next ones' the list found last
-	 * (`sampledInTask` is left out of theirs).
+	 * number just before, sampled in that task.
 	 */
-	const READY = { contentful: true, afterFrame: true, controlsFirst: true, sampled: true, reported: true };
+	const READY = {
+		contentful: true,
+		afterFrame: true,
+		controlsFirst: true,
+		sampledInTask: true,
+		sampled: true,
+		reported: true,
+	};
 
-	/** What the stand-in recorded at each `ready`, without its number and frame; the first one sampled in its task. */
-	const shapes = async () =>
-		(await readies()).map(({ frames: _, sequence: __, sampledInTask, ...at }, index) => {
-			if (index === 0) assert.ok(sampledInTask, "the first ready's controls sampled in its task");
-			return at;
-		});
+	/** What the stand-in recorded at each `ready`, without its number and frame. */
+	const shapes = async () => (await readies()).map(({ frames: _, sequence: __, ...at }) => at);
 
 	/** Waits until `count` more frames began. */
 	const frames = async (count: number) => {
@@ -267,8 +282,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(`window.__frames >= ${now + count}`);
 	};
 
-	/** Sends the app's values `value` as a change, noting the frame it came in (`__changedAt`). */
-	const changeNoted = (value: SafeAreas) => browser.evaluate(`window.__changedAt = window.__frames; ${change(value)}`);
+	/** Sends the app's values `value` as a `show`, noting the frame it came in (`__changedAt`). */
+	const showNoted = (value: SafeAreas) => browser.evaluate(`window.__changedAt = window.__frames; ${show(value)}`);
+
+	/** How many times the page said `ready`. */
+	const readyCount = async () => (await sent()).filter((m) => m.kind === "ready").length;
 
 	/** Waits until the controls sent last satisfy `holds` (a page expression over `controls`). */
 	const controls = (holds: string) =>
@@ -341,133 +359,111 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	describe("newer values", () => {
-		it("are answered with ready and their number once their frame is on screen, the controls first, changed or not, also in a restored page", async () => {
+	describe("a show", () => {
+		it("is answered with ready and its number once its frame is on screen, the controls sampled then first, changed or not, also in a restored page; a change is not", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
-			// The same values as before: the controls are the same, and the app (which may wait for this number) gets them.
-			await changeNoted(areas(DESKTOP.width));
+			await browser.evaluate(change(areas(DESKTOP.width, 60)));
+			await frames(4);
+			await settled();
+			assert.equal(await readyCount(), 1, "a change is not answered");
+			// The same values as the page has: the app (which waits for this number) gets the controls and ready.
+			await showNoted(areas(DESKTOP.width, 60));
 			await ready(2);
 			// Their frame painted, then the next one begun.
 			assert.ok((await readies())[1]!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
-			// A page restored from the back-forward cache (the bridge kept its state) waits for the values the app sends it
-			// again, and answers them as any newer values.
+			// A page restored from the back-forward cache (the bridge kept its state) says nothing until the app asks.
 			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`);
 			await settled();
-			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 2, "nothing before the app's values");
-			await changeNoted(areas(DESKTOP.width));
+			assert.equal(await readyCount(), 2, "nothing before the app's show");
+			await showNoted(areas(DESKTOP.width, 60));
 			await ready(3);
 			assert.ok((await readies())[2]!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
 			assert.deepEqual(
 				(await readies()).map((at) => at.sequence),
-				[1, 2, 3],
+				[1, 3, 4],
 			);
 			assert.deepEqual(await shapes(), [READY, READY, READY]);
 		});
 
-		it("coming before the first ready are the ones it says, two frames after them", async () => {
-			const values = areas(DESKTOP.width);
-			await open(values, DESKTOP, { valuesAtContentfulPaint: values });
-			await ready(1);
-			const [first] = await readies();
-			assert.equal(first!.sequence, 2);
-			assert.ok(first!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
-			await frames(4);
-			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 1);
-		});
-
-		it("not newer than the ones applied are ignored: no change, no ready", async () => {
+		it("whose values the page has already is answered with the page's (it came late); older values are ignored", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
 			const current = areas(DESKTOP.width, 75);
 			await browser.evaluate(change(current));
-			await ready(2);
-			// Other values numbered 2 and 1: the app sent them before the ones the page has (they came late).
+			// Other values numbered 2 and 1: the app sent them before the ones the page has (they came late), the second as
+			// a show.
 			const stale = { ...areas(DESKTOP.width, 40), titlebarArea: { x: 0, y: 0, width: 300, height: 40 } };
-			for (const sequence of [2, 1]) {
-				await browser.evaluate(
-					`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", sequence: ${sequence}, safeAreas: ${JSON.stringify(stale)} } }))`,
-				);
-			}
+			const late = (kind: string, sequence: number) =>
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", sequence: ${sequence}, safeAreas: ${JSON.stringify(stale)} } }))`;
+			await browser.evaluate(late("safe-areas", 2));
 			await frames(4);
+			assert.equal(await readyCount(), 1);
+			await browser.evaluate(late("show", 1));
+			await ready(2);
+			assert.equal((await readies())[1]!.sequence, 2);
 			assert.deepEqual(await set(), expected(current));
-			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 2);
+			// A change, and the show sent before it arriving after it, in one task: the answer waits for the change's frame
+			// (no answer was owed when it came), then says its number.
+			const next = areas(DESKTOP.width, 70);
+			await browser.evaluate(`window.__changedAt = window.__frames; ${change(next)}; ${late("show", 2)}`);
+			await ready(3);
+			const third = (await readies())[2]!;
+			assert.equal(third.sequence, 3);
+			assert.ok(third.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
+			assert.deepEqual(await shapes(), [READY, READY, READY]);
 		});
 
-		it("that change the titlebar area are answered once the controls found there are reported (astra, ready review)", async () => {
+		it("that changes the titlebar area is answered with the controls found there (astra, ready review)", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
 			await controls("controls.length > 0");
-			// No titlebar area (full screen, the bar away), then the full one again.
+			// No titlebar area (full screen, the bar away), then the full one again, asked for at once: the sample the
+			// area asks for (once it stopped moving) has not run.
 			await browser.evaluate(
 				change({ ...areas(DESKTOP.width), titlebarArea: { x: 0, y: 0, width: DESKTOP.width, height: 0 } }),
 			);
-			await ready(2);
 			await settled();
-			// Hold the sample the new area asks for (the controls wait for it to stop moving) past the values' frames.
-			await browser.evaluate(`(() => {
-				const set = window.setTimeout;
-				window.setTimeout = (callback, delay, ...rest) => {
-					if (delay > 0) {
-						window.setTimeout = set;
-						window.__sample = callback;
-						return set(() => {}, 0);
-					}
-					return set(callback, delay, ...rest);
-				};
-				${change(areas(DESKTOP.width))};
-			})()`);
-			assert.equal(await browser.evaluate("typeof window.__sample"), "function");
-			await frames(4);
-			assert.equal((await readies()).length, 2, "no ready while the sample waits");
-			await browser.evaluate("window.__sample()");
-			await ready(3);
+			await browser.evaluate(show(areas(DESKTOP.width)));
+			await ready(2);
 			const messages = await sent();
-			const at = messages.findLastIndex((m) => m.kind === "ready");
-			const before = messages[at - 1];
+			const before = messages[messages.findLastIndex((m) => m.kind === "ready") - 1];
 			assert.ok(
 				before?.kind === "controls" && before.sequence === 3 && before.controls.length > 0,
 				"the controls found under the full area, first",
 			);
 		});
 
-		it("are answered while the page streams below the area (opus, ready review)", async () => {
-			await open(areas(DESKTOP.width));
-			await ready();
-			await settled();
-			// Text streaming far below the area, a chunk each frame: checks of added elements keep coming and find nothing
-			// there; the values are answered all the same.
-			await browser.evaluate(`(() => {
-				const log = document.createElement("div");
-				log.style.cssText = "position: fixed; top: 600px; left: 0";
-				document.body.append(log);
-				window.__streaming = true;
-				const chunk = () => {
-					if (!window.__streaming) return;
-					log.append(document.createElement("span"));
-					requestAnimationFrame(chunk);
-				};
-				requestAnimationFrame(chunk);
-			})()`);
-			await frames(2);
-			await browser.evaluate(change(areas(DESKTOP.width)));
-			await ready(2);
-			await browser.evaluate("window.__streaming = false");
-		});
-
-		it("close together get one ready, for the latest, two frames after it", async () => {
-			await open(areas(DESKTOP.width));
-			await ready();
-			// The second values in the frame after the first: the first's wait has not ended.
+		it("is answered with the latest values: a change before the first ready or while a show waits, two frames after it", async () => {
+			const values = areas(DESKTOP.width);
+			await open(values, DESKTOP, { valuesAtContentfulPaint: values });
+			await ready(1);
+			const [first] = await readies();
+			assert.equal(first!.sequence, 2);
+			assert.ok(first!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
+			// A show, then a change in the next frame: the show's wait has not ended.
 			await browser.evaluate(
-				`(() => { ${change(areas(DESKTOP.width))}; requestAnimationFrame(() => { window.__changedAt = window.__frames; ${change(areas(DESKTOP.width))}; }); })()`,
+				`(() => { ${show(values)}; requestAnimationFrame(() => { window.__changedAt = window.__frames; ${change(values)}; }); })()`,
 			);
 			await ready(2);
 			const second = (await readies())[1]!;
-			assert.equal(second.sequence, 3);
+			assert.equal(second.sequence, 4);
 			assert.ok(second.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
 			await frames(4);
-			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 2);
+			assert.equal(await readyCount(), 2);
+		});
+
+		it("close together get one ready, for the latest", async () => {
+			await open(areas(DESKTOP.width));
+			await ready();
+			await browser.evaluate(
+				`(() => { ${show(areas(DESKTOP.width))}; requestAnimationFrame(() => { ${show(areas(DESKTOP.width))}; }); })()`,
+			);
+			await ready(2);
+			assert.equal((await readies())[1]!.sequence, 3);
+			await frames(4);
+			await settled();
+			assert.equal(await readyCount(), 2);
 		});
 	});
 
@@ -810,20 +806,18 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("an apply of the plugin", () => {
-		it("retires the stopped bridge's waiting ready (astra, ready review)", async () => {
+		it("retires the stopped bridge's waiting answer (astra, ready review)", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
-			// Hold the frame the bridge waits for after a change: a cancelled wait never runs it.
+			// Hold the frame the bridge waits for after a show: a cancelled wait never runs it.
 			await browser.evaluate(`(() => {
 				const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
 				window.requestAnimationFrame = (callback) => { window.__held = callback; return -427662; };
 				window.cancelAnimationFrame = (id) => { if (id === -427662) window.__held = undefined; else cancel(id); };
-				${change(areas(DESKTOP.width))};
+				${show(areas(DESKTOP.width))};
 				window.requestAnimationFrame = request;
 			})()`);
 			assert.equal(await browser.evaluate("typeof window.__held"), "function");
-			// Nothing else waits in the old bridge: only the held frame stands between it and a ready.
-			await settled();
 			const file = join(builtIn, "host-bridge", "web.tsx");
 			await writeFile(
 				file,
@@ -873,7 +867,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
 			await t.apply(context);
 			await browser.wait("window.__applied === true");
-			// The new code says ready with the number of the values it started with.
+			// The new code answers at its start, with the number of the values it started with.
 			await ready(2);
 			assert.equal((await readies())[1]!.sequence, await browser.evaluate<number>("window.__sequence"));
 			// The new code says hello at its start: the app learns the bridge's version of the code now running.
