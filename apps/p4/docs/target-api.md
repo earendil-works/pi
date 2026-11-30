@@ -439,7 +439,8 @@ export default defineFacet((_host, self) => {
   `session.makes` changes, and also with none (the part checks for itself). A `HeldThing` is
   `{ thing, workspace, depth, familyMember, familyMemberPart, ref, granted }`; `familyMember` names the thing's family
   member, and `familyMemberPart` is that family member's worker part (`undefined` for a `defineThing` kind and while the
-  member's plugin isn't installed on the worker), resolved by the holding from the worker's registry (decision 171).
+  member's plugin isn't installed on the worker, or the server counts the thing as not installed: its config newer
+  than the installed member, section 7), resolved by the holding from the worker's registry (decision 171).
 - **The agent thing is held like any kind:** the agent has `steer` on its own agent thing by default (section 9), so
   `session.things(AgentKind)` has it.
 - **No tick, not held:** ✕ on every tick in the Agents row removes a thing from the list.
@@ -562,8 +563,9 @@ thingFamilyMemberHarness(self, ThisDevice, { env: (_thing, location, ctx) => loc
 thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"), Icon: ComputerIcon });    // web.tsx
 ```
 
-- **The shared declaration** (`Family.familyMember(name, {...})`): name, version, `makers`, `config` schema, `input`,
-  and `migrate(old, from)` (below); data only. A host's helper takes the member and its part on that host (decision 171), as `thingServer`, `thingPage`
+- **The shared declaration** (`Family.familyMember(name, {...})`): name, version, `makers`, `config` schema, `input`
+  (an object schema, `obj(...)`: the declaration refuses another, such as a union, whose `config` the reserved-field
+  rule below couldn't pin), and `migrate(old, from)` (below); data only. A host's helper takes the member and its part on that host (decision 171), as `thingServer`, `thingPage`
   and `thingHarness` take a kind: `thingFamilyMemberServer(self, Member, part)` (`/v1/server`) takes
   `FamilyMemberPart<MachineServer, Config>`: the family's server functions with the stored config (typed by the
   schema, checked when written) as first argument, and the member's hooks (`making` gets its input typed); the family
@@ -588,16 +590,25 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
   part of the plugin the server installed the member from (plugin A bringing only a page part and plugin B a server and
   a page part make B's member, shown with B's look); a member the server lacks has no part there. Without a page part
   a family member gets a generic look; without a worker part it gives the agent nothing. A worker part reaches its
-  thing's member as `HeldThing.familyMemberPart`, which the holding resolves this way.
-- **Listing a family's members:** on the server, `familyMembersOf(self, Kind)` (`self.get` and `self.registry`, so in
-  a factory) reads the installed members as the registry has them at each call (its rows hold functions, which no
-  Chord derive carries): `get(familyMember)` and `all()` answer rows `{ familyMember, plugin, version, makers,
-  defaultTicks?, part(thing), server }`. `plugin` is the member's own (the server's winner), `defaultTicks` the
-  member's own when it declares them (a workspace family member); `part(thing)` is the family's interface bound to one
-  thing of that member (each call reads the thing's config; a thing of another member or kind is refused `invalid`, one
-  whose member isn't installed now `unavailable`): what a family's code outside `implement` uses (the `MachineHosts`
-  resolver). `server` is the part as contributed, every function taking the config first, which the caller passes:
-  only for a family's own calls with no thing yet (a login's sign-in start, `server.provider({}, ctx)`). On the page,
+  thing's member as `HeldThing.familyMemberPart`, which the holding resolves this way, per thing too: with the answer's
+  `memberVersion`, none for a thing whose config was written at a newer version of its member than the server
+  installed (the server counts it as not installed).
+- **Listing a family's members:** on the server, `familyMembersOf(self, Kind)` (`self.get`, `self.registry` and
+  `self.derive`, so in a factory) has three readers. `installed` is a live JSON watchable of the installed members'
+  rows `{ familyMember, plugin, version, makers, defaultTicks? }`: what a consumer follows to start and stop its work per
+  member (`self.on(members.installed, ...)`, a login's catalog loop). `get(familyMember)` and `all()` read the members
+  as the registry has them at that call, rows with `part(thing)` and `server` too: a part is read at each use, never
+  kept (Chord's rule for a registry's entries), so a reload of a member's plugin at the same version needs no notice
+  (the next `get` reads the new part) and `installed` changes only when a member comes, goes or changes its data.
+  `plugin` is the member's own (the server's winner), `defaultTicks` the member's own when it declares them (a workspace
+  family member); `part(thing)` is the family's interface bound to one thing of that member (each call reads the
+  thing's config; a thing of another member or kind is refused `invalid`, one whose member isn't installed now
+  `unavailable`): what a family's code outside `implement` uses (the `MachineHosts` resolver). `server` is the part as
+  contributed, every function taking the config first, which the caller passes: only for a family's own calls with no
+  thing yet (a login's sign-in start, `server.provider({}, ctx)`). Read by name its config is `unknown`, and the caller
+  passes a config the member's schema accepts; `get(Member)`, by the member's token, types it by that member's config,
+  and finds the row only while the installed member is that family's member of that name at the token's version
+  (another version's or family's token finds none). On the page,
   `useFamilyMembers(Kind)` answers rows `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?,
   Make? }`: the server's members (`installed: true`) with the look and make step of the page part of their plugin, then
   any member only a page part names (`installed: false`: no make offers it). The add dialog groups the rows by plugin
@@ -606,18 +617,23 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
 - **Config is stored by the things layer** with the thing, under its family member's name and the version it was
   written at. A member's make input carries the thing's first config as its field `config`, which is the member's
   `config` schema itself and required (the declaration and its types refuse another); without that field the thing
-  starts with `{}`. `implement` gets `config`, a watchable of the stored config (opened at its first read: read it in
-  `implement` or a builder, not by destructuring it, so a holder whose ticks build no config member opens no read), and
-  `writeConfig(config, ctx)`, which checks it against the installed member's schema (`invalid` otherwise, `unavailable`
-  while the member isn't installed) and stores it at the member's version: the family's `setConfig` (under the people
-  tick for it) calls that. A member's server functions get the config read at each call, typed. A worker part never
+  starts with `{}` (a present `config: null` is stored as `null` when the schema takes it). The first config is checked
+  against the member's `config` schema before any `making` runs. `implement` gets `config`, a watchable of the stored
+  config (opened at its first read: read it in `implement` or a builder as `args.config`, never by destructuring it,
+  a rest pattern included, so a holder whose ticks build no config member opens no read; it shows the config through
+  `migrate` while the member reads it, and as stored while the member isn't installed or the config is newer than its
+  code), and `writeConfig(config, ctx)`: the store checks it in the write that stores it, against the member
+  registered then (`unavailable` while the member isn't installed or the stored config is newer than its code, which
+  is never overwritten; `invalid` when the schema refuses it), and stores it at the member's version: the family's
+  `setConfig` (under the people tick for it) calls that. A member's server functions get the config read at each call, typed. A worker part never
   gets it; how a remote machine's worker part reaches its connection (an SSH host's `env`) is open, designed with the
   ssh plugin ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731); section 25).
 - **A member's config across versions:** the member's `migrate(old, from)` (pure, as a preference's, section 16)
   comes with its config's first change of meaning (never on version 1): a config written at an older version is read
   through it, and written back at the current version by the next `writeConfig`; without `migrate` an older config
   reads as it is. A config written at a newer version than the installed code (a downgrade) fails closed: the thing
-  counts as not installed (`familyMember` undefined, its calls refused `unavailable`), reported once.
+  counts as not installed (`familyMember` undefined, its calls refused `unavailable`), reported where a holder's
+  admission finds it, once per thing and version across holders (forgotten when the thing is deleted).
 - **Hooks:** a family member's server part takes `thingServer`'s hooks (`making`, `made`, `deleted`, `workspaceGone`,
   `exported`, `imported`) plus what the family asks (`connect`). The family's hook runs first.
 - **The family delegates** to the family member, calling `familyMember.connect(thing, ctx)`:
@@ -631,10 +647,13 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
 - **A removed family member's things stay,** shown unavailable, with their rows and their config and its version.
   `implement` still runs for their holders, with `familyMember: undefined` (the family shows its status); none of the
   member's code runs and no Make offers it. A deleted thing's `deleted` hooks wait whole (the member's and the
-  family's) and run, the member's first, once it registers again; so does pending `made` work. Its `workspaceGone`
-  follows the rule for kinds: the hooks registered when a workspace goes run for it, so a member out then misses that
-  workspace (its plugin's per-workspace data for it stays the plugin's). A family's `one` thing waits for the member it
-  names. Reinstalling restores the things.
+  family's), across restarts, and run, the member's first, once a member at the thing's version or newer registers (a
+  downgrade's older code never clears what a newer one made); so does pending `made` work. Its `workspaceGone` follows
+  the rule for kinds: the hooks registered when a workspace goes run for it, so a member out then misses that workspace
+  (its plugin's per-workspace data for it stays the plugin's). A family's `one` thing waits, unreported, for the member
+  it names and is made once it registers; a failed make of it is reported once per registration of the kind and of
+  that member, and one that fails while either changed is made again with the new ones. Reinstalling restores the
+  things.
 - **A family member that needs ticks of its own** is its own kind.
 - **No secrets in state, input or stored hook input.** A login family member's make input names a finished sign-in
   attempt (owner-bound, held by the server, as `providers/contract.ts` does); its `making` takes the credential from the
@@ -1404,7 +1423,7 @@ Server code asks only the few questions it has (family members, nearest, the one
 
 | Question | Server | Page | Worker |
 |---|---|---|---|
-| family members of a family: server rows `{ familyMember, plugin, version, makers, defaultTicks?, part(thing), server }` (installed), page rows `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }` (section 7) | `familyMembersOf(self, Kind)` | `useFamilyMembers(Kind)` | |
+| family members of a family: server rows `{ familyMember, plugin, version, makers, defaultTicks?, part(thing), server }` (installed; `installed` live, without the parts), page rows `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }` (section 7) | `familyMembersOf(self, Kind)` | `useFamilyMembers(Kind)` | |
 | things linked here or coming down (filter: `kind` as a token, `familyMember`, `from: "here" \| "above"`) | | `useThings(workspace, filter)` | `session.things(Kind)`: the held ones |
 | things the caller may link here | | `useLinkable(workspace, filter)` | |
 | everything here, bare rows too (the management listing) | | `useManagedThings(workspace, filter)` | |

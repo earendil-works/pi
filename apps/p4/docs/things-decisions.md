@@ -1075,21 +1075,36 @@ problem and recommendation.
        offered) is built with `makes` (ERNDL-1246), not here: there is no `makes` to cap before it.
      - **A removed member's things** keep `implement` running for their holders with `familyMember: undefined` (the
        family shows a status); none of the member's code runs: its make is refused, a deleted thing's `deleted` hooks
-       (the member's and the family's) wait whole until it registers again. Rejected: denying the holders while it is
-       out. Its `workspaceGone` follows the rule for kinds (the hooks registered when a workspace goes run); remembering
+       (the member's and the family's) wait whole until a member at the thing's version or newer registers (the
+       pending row keeps that version: a downgrade's older code never clears what a newer one made). Rejected: denying
+       the holders while it is out. A family's `one` thing waits, unreported, for its member; its make's failure is
+       reported once per registration of the kind and of the member, and an attempt failing while either changed is
+       made again with the new ones (rejected: one report per kind's registration, which an absent member used up). Its `workspaceGone` follows the rule for kinds (the hooks registered when a workspace goes run); remembering
        gone workspaces for every member ever seen would grow without bound.
-     - **Config** is a reserved field of a member's make input: its schema is the member's `config` itself, required;
-       without it a thing starts with `{}`, which the member's schema must accept (else the server reports the member
-       and doesn't install it). Rejected: config passed beside the input.
+     - **Config** is a reserved field of a member's make input: its schema is the member's `config` itself, required,
+       in an input that is an object schema (a union could carry a `config` the rule can't pin, so the declaration
+       refuses it); without it a thing starts with `{}`, which the member's schema must accept (else the server reports
+       the member and doesn't install it); a present `null` is stored as `null`. The first config is checked against
+       the schema before any `making`. `writeConfig` is checked in the store's write against the member registered
+       then (installed, the stored config no newer than its code, the schema accepting it): a check made before the
+       write could pass for code that changed while the write queued, and a downgrade's write would overwrite a newer
+       config. Rejected: config passed beside the input.
      - **A config across versions:** a member declares `migrate(old, from)` with its config's first change of meaning
        (as a preference does); an older config reads through it, a newer one (a downgrade) fails closed: the thing counts
-       as not installed, reported once. Rejected: a new member name per schema change.
+       as not installed, reported where a holder's admission finds it, once per thing and version across holders,
+       forgotten at the thing's deletion. Rejected: reporting from the workspace reads (a downgrade under a holder reads
+       no workspace) and a new member name per schema change. A worker's or page's part follows it per thing: the
+       holding passes the answer's member version, and a thing newer than the installed member has no part.
      - **Server code outside `implement`** binds a thing's member through `familyMembersOf`'s rows (`part(thing)`, each
        call reading the thing's config by key); a family's own calls with no thing yet use the row's `server`, the part
-       as contributed, passing the config themselves. `familyMembersOf` reads the registry at each call, not a
-       watchable: its rows hold functions, which no Chord derive carries. Rows carry the member's plugin and own
-       default ticks (the add dialog groups by the first and previews the second); server rows carry no `installed`
-       (every one is), page rows do.
+       as contributed, passing the config themselves (by name its config is `unknown`; `get(Member)`, by the member's
+       token, types it, and finds only that member of the family at the token's version). `get` and `all` read the
+       registry at each call (their rows hold functions, which no Chord derive carries; a part is read at each use, as
+       Chord's registry entries are, so a same-version reload of a member needs no notice); `installed` is the JSON
+       derive of the same registry value, rows without parts, which a consumer follows to start and stop its work per
+       member (a login's catalog loop). Rejected: a native change source firing on every part replacement (the
+       read-at-use rule covers it). Rows carry the member's plugin and own default ticks (the add dialog groups by the
+       first and previews the second); server rows carry no `installed` field (every one is), page rows do.
      - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
        the server's registry beside the caller's answer (which carries the thing's family member and the member's
        version its config was written at), one decision per answer and installedness. So only an install or an
@@ -1099,6 +1114,7 @@ problem and recommendation.
      - **Pages and workers follow the server:** their registries keep every plugin's part of a member, and a host uses
        the part of the plugin the server installed the member from (`ThingKindsView` carries the server's members),
        so a host's own first-by-plugin choice never differs from the server's.
-     - **A family's server functions** answer a promise and take a context last (checked in `defineThingFamily`'s
-       types): the binding reads the thing's config with that context.
+     - **A family's server functions** answer a promise and take a context last, with nothing after it (checked in
+       `defineThingFamily`'s types): the binding reads the thing's config with that context. It binds them wherever the
+       part defines them (its own properties or a class's prototype), the part as `this`.
 

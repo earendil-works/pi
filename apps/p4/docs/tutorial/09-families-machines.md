@@ -133,13 +133,16 @@ Four rules come with families:
   page part a family member gets a generic look; without a worker part it gives the agent nothing.
 - **Config belongs to the thing.** Each family member has its own config schema (This device: nothing; an SSH host: its
   address). The things layer stores a thing's config with it, under its family member's name and the version it was
-  written at; a member's make input brings the first one in its field `config` (else it starts as `{}`). The family
-  shows it under its people tick for it (a machine's Edit). When a member's config changes meaning in a later version,
-  the member declares `migrate(old, from)`, and older configs read through it. No secret ever goes into config, state
+  written at; a member's make input (an `obj(...)`) brings the first one in its field `config` (else it starts as
+  `{}`), checked against the member's schema before anything is made. The family shows it under its people tick for it
+  (a machine's Edit). When a member's config changes meaning in a later version, the member declares
+  `migrate(old, from)`, and older configs read through it; a config newer than the installed code (a downgrade) makes
+  the thing unavailable until a version that reads it is back, and is reported. No secret ever goes into config, state
   or input: SSH keys stay the server's, logins use the vault (p4's sealed store for secrets,
   [chapter 10](10-logins-and-secrets.md)).
 - **A removed family member's things stay,** shown unavailable, with their rows and config. None of its code runs for
-  them and no Make offers the family member; a deleted one's cleanup waits for it. Reinstalling the plugin restores them.
+  them and no Make offers the family member; a deleted one's cleanup waits for it (for a version at least as new as
+  the thing's). A family's `one` thing waits for its member the same way. Reinstalling the plugin restores them.
 - **A family member that needs ticks of its own is its own kind.** Family members differ in code and config, never in
   ticks.
 
@@ -255,10 +258,10 @@ export default defineFacet((host, self) => {
     // `familyMember`: the thing's family member's server part bound to it, undefined while its plugin is not installed.
     // `config`: the stored config, opened when read (so read it in the builder); `writeConfig` checks a new one against
     // the family member's schema and stores it.
-    implement: ({ familyMember, writeConfig, ...args }) => ({
-      status: constant(familyMember === undefined ? "unavailable" : "ready"),
+    implement: (args) => ({
+      status: constant(args.familyMember === undefined ? "unavailable" : "ready"),
       config: () => args.config,                              // Edit's: a builder, so only Edit holders open the read
-      setConfig: ({ config: next }, ctx) => writeConfig(next, ctx),
+      setConfig: ({ config }, ctx) => args.writeConfig(config, ctx),
     }),
   });
   thingFamilyMemberServer(self, ThisDevice, { connect: (_config, thing, ctx) => localHost(thing, ctx) });
@@ -270,8 +273,12 @@ export default defineFacet((host, self) => {
   reads the thing's config with that `ctx`, typed by the family member's schema, and hands it on. This device's config
   is `{}`. A family's server functions therefore answer a promise and take a context last; `defineThingFamily` refuses
   another shape.
-- **`config` is opened when read.** Read it inside the builder (`args.config`), not by destructuring it in the
-  parameter list: a Work-only agent's object then never builds `config` and opens no read of it.
+- **`config` is opened when read.** Read it inside the builder (`args.config`), never by destructuring it in the
+  parameter list, a rest pattern (`({ familyMember, ...rest })`) included: that copies every field, `config` too, so
+  it opens the read. Taking `args` whole, a Work-only agent's object never builds `config` and opens no read of it.
+- **`writeConfig` is checked where it is stored.** The store checks the write in its own transaction against the
+  family member installed then: refused while it isn't installed, or while the thing's config was written by a newer
+  version of it (a downgrade never overwrites it), and refused when the member's schema says no.
 - **`localHost`** is the plugin's own code (Node here, Pi's data folder hidden), not p4 API. The `MachineHosts`
   registry, through which Files and Terminals reach a machine, is fed by the family members' `connect`.
 - **The helpers collect:** a facet may call them for several members, families and hosts; each shared registry gets one
@@ -598,7 +605,7 @@ plugin brings it back as it was, its holders admitted once more with the part.
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine family) |
 | `session.location(conversation, ctx)` | where a conversation works |
 | `useMachines(workspace)` | the machines a person may use there: `{ machine, name, usable, agentsWork }` |
-| `useFamilyMembers(Kind)`, `familyMembersOf(self, Kind)` | a family's members: on the page `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }`; on the server the installed ones, `{ familyMember, plugin, version, makers, defaultTicks?, part(thing), server }` |
+| `useFamilyMembers(Kind)`, `familyMembersOf(self, Kind)` | a family's members: on the page `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }`; on the server the installed ones: `installed`, live rows to follow (`self.on(members.installed, ...)`), and `get(name)`, `get(Member)` (its `server` typed by the member's config) and `all()`, rows `{ familyMember, plugin, version, makers, defaultTicks?, part(thing), server }` read at each call |
 | `makeTick(Kind, FamilyMember)` | Make for one family member (`@make:<kind>/<familyMember>`) |
 
 Next: [10 · Logins and secrets](10-logins-and-secrets.md), where Anna signs in to OpenAI and the agent asks for a
