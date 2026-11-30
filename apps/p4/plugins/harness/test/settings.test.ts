@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ModelChoice } from "@earendil-works/p4/v1";
 import {
+	AgentDoc,
 	type ConversationId,
 	createModels,
 	createRegistry,
@@ -174,7 +175,7 @@ describe("the session's model", () => {
 });
 
 describe("a conversation's own choice", () => {
-	it("is written into its agent when it changes, and only then: model, thinking level, compaction", async () => {
+	it("is written into its agent from its entry, which a direct change in Durable doesn't outlast: model, thinking level, compaction", async () => {
 		const t = await opened(settingsOf(null));
 		t.compose();
 		await t.durable.root(context);
@@ -188,17 +189,17 @@ describe("a conversation's own choice", () => {
 			thinking: "low",
 			compaction,
 		});
-		// A change made in Durable stays while the entry is the same object (nothing written for it)...
+		// A change made in Durable stays while the entries and the models are those of the last follow (nothing walked)...
 		const owned = (await t.durable.conversation(child, context))!;
 		await owned.configure({ thinkingLevel: "high" }, context);
-		t.state.settings = settingsOf(null, new Map([[String(child), entry]]));
+		t.state.settings = { ...t.state.settings, location: { machine: "this-device", folder: "/elsewhere" } };
 		await t.settings.follow(context);
 		assert.equal((await t.agent(child)).thinking, "high");
-		// And while a new entry carries the same choices (its location moved): only what changed is written.
+		// ...and goes once the entry is walked again: the conversation follows its entry (its location moved here).
 		const moved = { ...entry, location: { machine: "this-device", folder: "/moved" } };
 		t.state.settings = settingsOf(null, new Map([[String(child), moved]]));
 		await t.settings.follow(context);
-		assert.equal((await t.agent(child)).thinking, "high");
+		assert.equal((await t.agent(child)).thinking, "low");
 		// An entry without a model of its own, or gone, leaves the agent's model.
 		t.state.settings = settingsOf(null, new Map([[String(child), { model: null }]]));
 		await t.settings.follow(context);
@@ -207,8 +208,8 @@ describe("a conversation's own choice", () => {
 		assert.equal((await t.agent(child)).model?.modelId, "m2");
 	});
 
-	it("returns a conversation to the run settings when its own compaction goes", async () => {
-		// Opus's S1 (review round 4): a compaction once set stayed for good.
+	it("returns a conversation to the run settings when its own compaction is cleared (null); an absent one leaves it", async () => {
+		// Opus's S1 (review round 4): a compaction once set stayed for good. The row clears it with an explicit `null`.
 		const t = await opened(settingsOf(null));
 		const root = await t.durable.root(context);
 		const compaction = { reserveTokens: 1000, keepRecentTokens: 2000 };
@@ -216,6 +217,9 @@ describe("a conversation's own choice", () => {
 		await t.settings.follow(context);
 		assert.deepEqual((await t.agent(root.id)).compaction, compaction);
 		t.state.settings = settingsOf(null, new Map([["1", { location: null }]]));
+		await t.settings.follow(context);
+		assert.deepEqual((await t.agent(root.id)).compaction, compaction);
+		t.state.settings = settingsOf(null, new Map([["1", { location: null, compaction: null }]]));
 		await t.settings.follow(context);
 		assert.equal((await t.agent(root.id)).compaction, undefined);
 	});
@@ -338,15 +342,146 @@ describe("a conversation's own choice", () => {
 		t.state.settings = settingsOf(null, new Map([[String(child), { location: MACHINE }]]));
 		await t.settings.follow(context);
 		assert.deepEqual((await t.agent(child)).compaction, compaction, "an absent field leaves the inherited one");
+		// Also beside an own model that is written.
+		t.compose();
+		t.state.settings = settingsOf(null, new Map([[String(child), { location: MACHINE, model: CHOICE }]]));
+		await t.settings.follow(context);
+		assert.equal((await t.agent(child)).model?.modelId, "m1");
+		assert.deepEqual((await t.agent(child)).compaction, compaction, "an absent field beside a model");
 		t.state.settings = settingsOf(null, new Map([[String(child), { location: MACHINE, compaction: null }]]));
 		await t.settings.follow(context);
 		assert.equal((await t.agent(child)).compaction, undefined);
-		// A null again writes nothing: a compaction set in Durable meanwhile stays.
+		// The entry is what it follows: a compaction set in Durable meanwhile is cleared again when the entry is walked.
 		const owned = (await t.durable.conversation(child, context))!;
 		await owned.configure({ compaction }, context);
 		t.state.settings = settingsOf(null, new Map([[String(child), { location: null, compaction: null }]]));
 		await t.settings.follow(context);
-		assert.deepEqual((await t.agent(child)).compaction, compaction);
+		assert.equal((await t.agent(child)).compaction, undefined);
+	});
+
+	for (const reverted of [null, { reserveTokens: 512, keepRecentTokens: 1000 }])
+		it(`reconciles from what Durable holds: a superseded pass writes nothing, a row reverting to ${reverted === null ? "null" : "an earlier compaction"} wins`, async () => {
+			// Astra's must 2 (review round 7): a pass stopped part-way left a written compaction the next pass, diffing
+			// against the row it remembered, never undid.
+			const t = await opened(settingsOf(null, new Map([["1", { compaction: reverted }]])));
+			const root = await t.durable.root(context);
+			await t.settings.follow(context);
+			const other = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+			const at = (reserveTokens: number) => ({ reserveTokens, keepRecentTokens: 1000 });
+			// A pass for 600 held up behind another commit, a newer row (back, and 700) published meanwhile.
+			t.state.settings = settingsOf(
+				null,
+				new Map([
+					["1", { compaction: at(600) }],
+					[String(other.id), { compaction: at(600) }],
+				]),
+			);
+			const entered = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const commit = t.durable.commit.bind(t.durable);
+			let gate = true;
+			mock.method(t.durable, "commit", async (...args: Parameters<Harness["commit"]>) => {
+				if (gate) {
+					gate = false;
+					entered.resolve();
+					await release.promise;
+				}
+				return commit(...args);
+			});
+			try {
+				const following = t.settings.follow(context);
+				await entered.promise;
+				const back = settingsOf(
+					null,
+					new Map([
+						["1", { compaction: reverted === null ? null : { ...reverted } }],
+						[String(other.id), { compaction: at(700) }],
+					]),
+				);
+				t.state.settings = back;
+				release.resolve();
+				await following;
+				assert.deepEqual(
+					(await t.agent(root.id)).compaction,
+					reverted ?? undefined,
+					"the stopped pass wrote nothing",
+				);
+				assert.equal((await t.agent(other.id)).compaction, undefined);
+				await t.settings.follow(context);
+				assert.deepEqual((await t.agent(other.id)).compaction, at(700));
+				// A pass that committed (600 everywhere), then the row back: the agent's 600 is what the next pass sees.
+				t.state.settings = settingsOf(null, new Map([["1", { compaction: at(600) }]]));
+				await t.settings.follow(context);
+				assert.deepEqual((await t.agent(root.id)).compaction, at(600));
+				t.state.settings = back;
+				await t.settings.follow(context);
+				assert.deepEqual((await t.agent(root.id)).compaction, reverted ?? undefined);
+			} finally {
+				mock.restoreAll();
+			}
+		});
+
+	it("is applied only once the pass under way committed, also for a waiter that came after it started", async () => {
+		// Astra's must 1 (review round 7): a submit after the pass's first write began ran on the old model.
+		const t = await opened(settingsOf(null));
+		t.compose();
+		const root = await t.durable.root(context);
+		await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
+		await t.settings.follow(context);
+		t.state.settings = settingsOf(null, new Map([["1", { model: { ...CHOICE, model: "m2" } }]]));
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const commit = t.durable.commit.bind(t.durable);
+		mock.method(t.durable, "commit", async (...args: Parameters<Harness["commit"]>) => {
+			entered.resolve();
+			await release.promise;
+			return commit(...args);
+		});
+		try {
+			const following = t.settings.follow(context);
+			await entered.promise;
+			let applied = false;
+			const waiting = t.settings.applied(context).then(() => {
+				applied = true;
+			});
+			await settled();
+			assert.equal(applied, false);
+			release.resolve();
+			await following;
+			await waiting;
+			assert.equal((await t.agent(root.id)).model?.modelId, "m2");
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
+	it("records no agent document change for a pass with nothing to change", async () => {
+		// Durable records nothing for an equal value assigned (`configure`): a pass writes only what differs.
+		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+		const entry = () => ({ model: { ...CHOICE, model: "m2" }, compaction: { ...compaction } });
+		const t = await opened(settingsOf(CHOICE, new Map([["1", entry()]])));
+		t.compose();
+		const root = await t.durable.root(context);
+		await t.settings.follow(context);
+		let changes = 0;
+		await t.durable.observeDoc(
+			AgentDoc,
+			root.id,
+			{
+				advance: () => {
+					changes++;
+				},
+				end: () => {},
+			},
+			context,
+		);
+		// A new row with new objects of the same choices: the entry is walked, nothing changes.
+		t.state.settings = settingsOf(CHOICE, new Map([["1", entry()]]));
+		await t.settings.follow(context);
+		assert.equal(changes, 0);
+		t.state.settings = settingsOf(CHOICE, new Map([["1", { ...entry(), compaction: null }]]));
+		await t.settings.follow(context);
+		assert.equal(changes, 1);
 	});
 
 	it("is applied, for readiness, without a model lookup while the settings and models it reconciled stay", async () => {

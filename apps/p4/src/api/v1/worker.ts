@@ -5,7 +5,7 @@
 // harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, ...); later items add theirs. Durable's
 // harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
 // plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
-// extension's hooks.
+// extension's hooks; its agent document (`AgentDoc`) for reading a conversation's agent in a commit.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
@@ -42,6 +42,8 @@ export {
 export {
 	type Agent,
 	type AgentChange,
+	AgentDoc,
+	type AgentState,
 	AssistantEntry,
 	CompactionTask,
 	type Conversation,

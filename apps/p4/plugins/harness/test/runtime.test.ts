@@ -1432,6 +1432,49 @@ describe("the models", () => {
 			}
 		});
 
+	it("runs a submit made while a pass commits on what that pass writes", async () => {
+		// Astra's must 1 (review round 7): a submit right after the pass began writing ran on the old model.
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		const m2 = { ...CHOICE, model: "m2" };
+		const entries: [string, { model: typeof m2 }][] = [];
+		for (let i = 0; i < 32; i++)
+			entries.push([
+				String((await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context)).id),
+				{ model: m2 },
+			]);
+		entries.push(["1", { model: m2 }]);
+		// Observed only: the pass's commit is neither delayed nor reordered.
+		const committing = Promise.withResolvers<void>();
+		const commit = harness.durable.commit.bind(harness.durable);
+		mock.method(harness.durable, "commit", (...args: Parameters<typeof commit>) => {
+			const committed = commit(...args);
+			committing.resolve();
+			return committed;
+		});
+		try {
+			const asked: string[] = [];
+			FAUX.setResponses([
+				(_context, _options, _state, model) => {
+					asked.push(model.id);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			world.settle({ ...SETTINGS, conversations: new Map(entries) });
+			await committing.promise;
+			const id = await harness.submit(undefined, { text: "trace", requestId: "r-during" }, context);
+			assert.equal(await settled(harness, id), "done");
+			assert.deepEqual(asked, ["m2"]);
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
 	it("looks up no model at a submit while the settings and models stay as the follower reconciled them", async () => {
 		// Astra's should (review round 6): each submit looked up every waiting choice, here 32 for another provider.
 		const Lookups = defineThing("test.lookups", { version: 1, ticks: {}, input: obj({}) });

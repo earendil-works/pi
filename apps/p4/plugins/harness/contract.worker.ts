@@ -56,11 +56,12 @@ export const HeldThings = defineRegistry<Holding | undefined, Holding | undefine
 /**
  * What the session's people and agents chose, as the sessions plugin follows it from the server's agent row: the model
  * new top-level conversations are made with and the location they work at, and each conversation's own choices, which
- * the harness writes into its agent when they change: its model with its thinking level (`null` or absent: none of its
- * own, the agent's left as it is) and its compaction (removed: back to the run settings; `null`: cleared, applied also
- * when a worker starts after a clear made while it was down; absent: none of its own, a fork or subagent keeping the
- * one it inherited); `location: null`: it works nowhere; `archived`: an archived subagent, which the subagents plugin
- * stops; the harness ignores it. An unchanged entry keeps its objects.
+ * the harness makes its agent match: its model with its thinking level, once the models have it (`null` or absent:
+ * none of its own, the agent's left as it is), and its compaction (`null`: cleared, back to the run settings; absent:
+ * none of its own, a fork or subagent keeping the one it inherited); `location: null`: it works nowhere; `archived`:
+ * an archived subagent, which the subagents plugin stops; the harness ignores it. A conversation with its own entry
+ * follows it: change its model or compaction through the row, as the harness overwrites a change made in Durable
+ * directly when it walks the entry next. An unchanged entry keeps its objects.
  */
 export type SessionSettings = {
 	readonly model: ModelChoice | null;
