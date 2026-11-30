@@ -1,10 +1,11 @@
 // `npm run bench:compare` as a person runs it (`bench/compare/compare.ts`), on fixture directories whose benches
 // record through the real result format: planted regressions (an allocation per call, a 5 ms delay, 2 MiB retained per
-// worker process) exit 1 and the same code exits 0; the side going first alternates; `--quick` runs 4 rounds and gives
-// the benches their quick counts; every run's JSON is kept; a failed run exits 1; a metric gone from the head and a compare of nothing exit 2; a
-// bench only the head has runs alone; a row whose rounds disagree is rerun, then inconclusive (exit 2); `--against p3`
-// runs the base with `--app p3`; a second compare of the same head is refused; SIGTERM stops the running bench's group
-// and removes its directory.
+// worker process) exit 1, confirmed over the reruns, and the same code exits 0; the side going first alternates;
+// `--quick` runs 4 rounds and gives the benches their quick counts; every run's JSON is kept; a failed run exits 1; a
+// metric gone from the head and a compare of nothing exit 2; a bench only the head has runs alone; a row whose rounds
+// disagree is rerun, then inconclusive (exit 2); a row regressed in the planned rounds is rerun to confirm it: not
+// confirmed it passes, left inconclusive it exits 2; `--against p3` runs the base with `--app p3`; a second compare of
+// the same head is refused; SIGTERM stops the running bench's group, removes its directory and releases the lock.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -140,9 +141,12 @@ describe("planted regressions", () => {
 		const head = await side("head", { planted: planted({ delayMs: 5, allocate: true, retainMib: 2 }) });
 		const { code, out, kept } = await compare("--base", base, "--head", head, "--quick", "planted");
 		assert.equal(code, 1, out);
+		// 4 rounds, then 5 more confirming the regressions.
 		assert.deepEqual(
 			kept,
-			[1, 2, 3, 4].flatMap((round) => [`${round}-planted-base.json`, `${round}-planted-head.json`]),
+			[1, 2, 3, 4, 5, 6, 7, 8, 9]
+				.flatMap((round) => [`${round}-planted-base.json`, `${round}-planted-head.json`])
+				.toSorted(),
 		);
 		for (const metric of ["an operation", "a call", "a worker (each worker)"]) {
 			assert.match(rowOf(out, metric), /\*\*REGRESSED\*\*/, out);
@@ -210,6 +214,26 @@ describe("runs and metrics the compare cannot judge", () => {
 	});
 });
 
+describe("confirming a regression", () => {
+	it("reruns a row regressed in the first rounds, and it does not fail when the reruns do not confirm it", async () => {
+		// The head is 50 % slower in the 4 planned rounds only: flagged, then 5 rounds unchanged leave it unchanged.
+		const base = await side("base", { recording: recording([100]) });
+		const head = await side("head", { recording: recording([150, 150, 150, 150, 100, 100, 100, 100, 100]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 0, out);
+		assert.match(out, /^round 9 \(rerun 5\/5\) recording: /m);
+		assert.match(rowOf(out, "an operation"), /4 of 9 worse \| unchanged \|/, out);
+	});
+
+	it("exits 2 when the reruns leave a flagged row inconclusive", async () => {
+		const base = await side("base", { recording: recording([100]) });
+		const head = await side("head", { recording: recording([150, 150, 150, 150, 100, 150, 100, 150, 100]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 2, out);
+		assert.match(rowOf(out, "an operation"), /6 of 9 worse \| \*\*INCONCLUSIVE\*\* \|/, out);
+	});
+});
+
 describe("--against p3", () => {
 	it("runs the base side as the head's benches with --app p3", async () => {
 		const bench = recording([100]).replace(
@@ -222,7 +246,7 @@ describe("--against p3", () => {
 		assert.match(out, /^base: p3 of .* \(--app p3\)$/m);
 		assert.match(
 			rowOf(out, "an operation"),
-			/\| 100 ms \(100 to 100\) \| 150 ms \(150 to 150\) \| \+50\.0 %, 4 of 4 worse \| \*\*REGRESSED\*\* \|/,
+			/\| 100 ms \(100 to 100\) \| 150 ms \(150 to 150\) \| \+50\.0 %, 9 of 9 worse \| \*\*REGRESSED\*\* \|/,
 		);
 	});
 
@@ -235,7 +259,7 @@ describe("--against p3", () => {
 });
 
 describe("one compare at a time", () => {
-	it("refuses a second compare of the same head; SIGTERM stops the running bench and removes its directory", async () => {
+	it("refuses a second compare of the same head; SIGTERM stops the running bench, removes its directory, releases the lock", async () => {
 		const hanging = `
 import { writeFileSync } from "node:fs";
 writeFileSync(new URL("./running", import.meta.url), JSON.stringify({ pid: process.pid, json: process.env.P4_BENCH_JSON }));
@@ -275,6 +299,10 @@ setInterval(() => {}, 1000);
 			);
 			// The run's directory, which held its JSON.
 			await assert.rejects(access(join(running.json, "..")), { code: "ENOENT" });
+			// The lock is released: its file is gone.
+			const lock = /, lock (\S+)\)/.exec(second.out)?.[1];
+			assert.ok(lock !== undefined, second.out);
+			await assert.rejects(access(lock), { code: "ENOENT" });
 		} finally {
 			first.kill("SIGKILL");
 		}

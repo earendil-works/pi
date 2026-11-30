@@ -17,8 +17,9 @@
 // - benches: names of `bench/<name>.ts`; default every bench of the head (`bench/` holds benches only: their helpers
 //   are in `bench/support/`, the compare in `bench/compare/`).
 // Every round runs each bench once on each side, the side going first alternating from round to round; each run is a
-// process of its own writing its metrics as JSON (`support/result.ts`). A bench with a metric past its threshold the
-// worse way whose rounds disagree runs more rounds (up to `RERUN_ROUNDS`). Prints the machine, the CPUs it may use, the
+// process of its own writing its metrics as JSON (`support/result.ts`). The planned rounds flag; reruns decide: a
+// bench with a metric past its threshold the worse way runs up to `RERUN_ROUNDS` more rounds, whether its rounds
+// disagreed (inconclusive) or agreed (regressed: confirmed over all its rounds, D283). Prints the machine, the CPUs it may use, the
 // load over the runs, where every run's JSON is kept, one table of every metric and the runtime; exits 1 when a
 // metric regressed or passed its budget or a run failed, 2 when a metric stayed undecided or nothing was compared
 // (`report.ts`), else 0. One compare at a time per checkout (`lockCompare`).
@@ -51,7 +52,11 @@ type Run =
 /** Rounds of a full compare and of a quick one: with 4 or more, a regression needs all but one in five to agree. */
 const ROUNDS = { full: 5, quick: 4 };
 
-/** How many rounds more a bench with an inconclusive metric runs at most. */
+/**
+ * How many rounds more a bench with an inconclusive or regressed metric runs at most. A regressed metric runs all of
+ * them: on the same code, a few-ms metric moved +12.3 % with 4 of 4 rounds worse (`apply`'s nothing-changed apply,
+ * 2026-11-30), which only more rounds tell from a regression.
+ */
 const RERUN_ROUNDS = 5;
 
 /** How long one run of a bench may take before it is stopped and counted failed (the longest takes about 2 minutes). */
@@ -128,7 +133,10 @@ for (let round = 0; round < planned; round++) await runRound(round, `${round + 1
 let rows = judge();
 for (let extra = 0; extra < RERUN_ROUNDS; extra++) {
 	const open = new Set(
-		rows.filter((row) => row.decides && row.verdict.kind === "inconclusive").map((row) => row.bench),
+		// Past the threshold the worse way: inconclusive, or regressed and confirmed only by the reruns.
+		rows
+			.filter((row) => row.decides && (row.verdict.kind === "inconclusive" || row.verdict.kind === "regressed"))
+			.map((row) => row.bench),
 	);
 	if (open.size === 0) break;
 	await runRound(planned + extra, `${planned + extra + 1} (rerun ${extra + 1}/${RERUN_ROUNDS})`, [...open]);
