@@ -110,9 +110,9 @@ describe("codemode worker admission", () => {
 
 	// #10748: timed-out launches resuming after WASM loading must not start workers.
 	it("starts no worker for a launch that resumes after its result timed out", async () => {
-		const wasm = await codemode.loadQuickJSWasm();
+		const wasm = await codemode.loadCodemodeWasm();
 		const loading = Promise.withResolvers<codemode.CodemodeWasmModule>();
-		vi.spyOn(codemode, "loadQuickJSWasm").mockReturnValue(loading.promise);
+		vi.spyOn(codemode, "loadCodemodeWasm").mockReturnValue(loading.promise);
 		try {
 			const results = await Promise.all(
 				Array.from({ length: 3 }, () => run('// @options: {"timeout_ms": 20}\nwhile (true) {}')),

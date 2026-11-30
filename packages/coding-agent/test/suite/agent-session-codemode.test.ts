@@ -532,6 +532,22 @@ describe("AgentSession codemode tool", () => {
 		expect(text).toContain("Tool calls made before the failure (they are not undone): echo (ok)");
 		expect((result.details as unknown as CodemodeToolDetails).calls.map((call) => call.name)).toEqual(["echo"]);
 	});
+
+	it("points a script that reads a missing tool at the discovery globals", async () => {
+		const harness = await setup();
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: "return await tools.ech({});" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+
+		await harness.session.prompt("go");
+
+		const text = resultText(codemodeResult(harness));
+		expect(text).toContain("tools.ech does not exist.");
+		expect(text).toContain("searchTools(query) finds tools by topic.");
+	});
 });
 
 describe("codemode options and store", () => {
@@ -601,12 +617,12 @@ describe("codemode options and store", () => {
 		const harness = await setup();
 		const result = await run(
 			harness,
-			'// @options: {"timeout_ms": 30000}\nlet a = [];\ntry { while (true) a.push("x".repeat(1 << 20) + a.length); } catch (error) { const n = a.length; a = null; return { n, error: String(error) }; }',
+			'// @options: {"timeout_ms": 30000}\nlet a = [];\ntry { while (true) a.push(new Array(1 << 17).fill(a.length)); } catch (error) { const n = a.length; a = null; return { n, error: String(error) }; }',
 		);
 		expect(result.isError).toBe(false);
 		const { n, error } = JSON.parse(resultText(result)) as { n: number; error: string };
 		expect(error).toContain("out of memory");
-		// Each entry holds at least 1 MiB, so the limit stops the script well before wasm32's 4 GiB.
+		// Each entry holds at least 1 MiB (131072 numbers), so the limit stops the script well before wasm32's 4 GiB.
 		expect(n).toBeLessThan(512);
 	});
 

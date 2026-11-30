@@ -1,5 +1,6 @@
 /**
- * Durable code mode: a tool that runs model-written JavaScript in a QuickJS sandbox, whose script survives a restart.
+ * Durable code mode: a tool that runs model-written JavaScript or TypeScript in a djs sandbox, whose script survives a
+ * restart.
  *
  * Problem: a script is in-memory VM state. A restart while
  *
@@ -11,7 +12,7 @@
  * it a result; given the same start data, clock, seed, and results in the same order, it makes the same calls with
  * the same arguments. The tool is replay-safe: after a restart, `execute()` runs again, starts the script again from
  * the stored start data, and hands it the results it got before, in the order it got them, from a journal written
- * before each delivery. Nested tool calls reattach to their tasks by key (`c<VM call id>`), so they never run twice
+ * before each delivery. Nested tool calls reattach to their tasks by key (`c<call id>`, the run's number for the call), so they never run twice
  * unless their own replay policy reruns them; their results come from `NestedCallDoc`. Then the script continues live.
  *
  * Documents, scoped to the code mode call's task and gone when it settles:
@@ -38,7 +39,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { ownedSlice } from "@earendil-works/chord/delta";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TextContent } from "@earendil-works/pi-ai";
-import { toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
+import { CODEMODE_RESERVED_NAMES, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
 import type {
 	CodemodeHostCall,
 	CodemodeOutcome,
@@ -86,9 +87,12 @@ import { DEFAULT_MAX_OUTPUT_TOKENS, formatResult, type OutputFile } from "./outp
  * Version of everything in this module that turns stored results into what a script sees: result mapping, globals,
  * start data. Bump it when that changes, so a call started before an upgrade is not replayed by different code.
  */
-export const CODEMODE_MODULE_VERSION = 2;
+export const CODEMODE_MODULE_VERSION = 3;
 
 export const CODEMODE_TOOL_NAME = "codemode";
+
+/** Ends the error for a read of a tool that does not exist: scripts find tools with the discovery globals. */
+const MISSING_TOOL_HINT = "ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.";
 
 /** One tool as the script sees it: `tools.<jsName>`. */
 /**
@@ -217,7 +221,7 @@ export type CodemodeGlobal = {
 	execute(args: unknown, api: ToolExecutionApi, context: Context): Promise<JsonValue | undefined>;
 };
 
-const codemodeSchema = obj({ code: str({ description: "Raw JavaScript source." }) }, { open: true });
+const codemodeSchema = obj({ code: str({ description: "Raw JavaScript or TypeScript source." }) }, { open: true });
 
 export type CodemodeToolInput = Static<typeof codemodeSchema>;
 
@@ -472,7 +476,9 @@ class CodemodeCall {
 				seed: this.start.seed,
 				tools: this.start.tools.filter((tool) => tool.hidden !== true),
 				globals: this.start.globals,
+				modules: namespaceModules(this.start),
 				store: this.start.store,
+				missingToolHint: MISSING_TOOL_HINT,
 				signal: this.controller.signal,
 				...(remaining === undefined ? {} : { timeoutMs: remaining }),
 				onStarted: (fingerprint) => void this.checkFingerprint(fingerprint),
@@ -480,6 +486,11 @@ class CodemodeCall {
 				onIdle: (seq, issued) => this.onIdle(seq, issued),
 			});
 			const result = await this.run.result;
+			// Calls the script made in its last step without awaiting them never ran: their rows show them as cancelled.
+			for (const dropped of this.run.dropped) {
+				const call = asToolCall(dropped);
+				if (call.target === "tool") this.started(call);
+			}
 			if (this.failure !== undefined) throw this.failure;
 			if (this.ended !== undefined) return this.ended;
 			context.abortSignal?.throwIfAborted();
@@ -1039,6 +1050,23 @@ class CodemodeCall {
 }
 
 /** A script's call of `models.classify()` or `models.generateImages()` as the call of its internal tool. */
+/**
+ * Each declared namespace as a virtual module: `import { x } from "<namespace>"` calls the tool by its own name. A
+ * namespace whose name a script already has (a built-in global such as `text`, or a global's namespace such as `models`)
+ * cannot be a module: its tools stay on `tools` only, instead of every script failing to start.
+ */
+function namespaceModules(start: Start): { specifier: string; tools: { name: string }[] }[] {
+	const taken = new Set(
+		start.globals.filter((global) => global.name.includes(".")).map((global) => global.name.split(".")[0]!),
+	);
+	return start.namespaces
+		.filter(
+			(namespace) =>
+				namespace.name !== "" && !CODEMODE_RESERVED_NAMES.has(namespace.name) && !taken.has(namespace.name),
+		)
+		.map((namespace) => ({ specifier: namespace.name, tools: namespace.tools.map((name) => ({ name })) }));
+}
+
 function asToolCall(call: CodemodeHostCall): CodemodeHostCall {
 	const tool = call.target === "global" ? MODEL_CALLS[call.name] : undefined;
 	if (tool === undefined) return call;

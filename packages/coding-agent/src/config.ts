@@ -1,5 +1,4 @@
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from "fs";
-import { createRequire } from "module";
 import { homedir } from "os";
 import { basename, dirname, join, resolve, sep, win32 } from "path";
 import { fileURLToPath } from "url";
@@ -503,22 +502,6 @@ export function getInteractiveAssetsDir(): string {
 /** Get path to a bundled interactive asset */
 export function getBundledInteractiveAssetPath(name: string): string {
 	return join(getInteractiveAssetsDir(), name);
-}
-
-let quickJSWasmPath: string | undefined;
-
-/** Called by the Bun entry with the path of the QuickJS wasm file embedded in the compiled executable. */
-export function setEmbeddedQuickJSWasmPath(path: string): void {
-	quickJSWasmPath = path;
-}
-
-/**
- * Get path to `quickjs-wasi/quickjs.wasm`, the VM that runs codemode scripts. Resolved once so the
- * compiled module cached per path keeps working after an update removes this install (#10439).
- */
-export function getQuickJSWasmPath(): string {
-	quickJSWasmPath ??= createRequire(import.meta.url).resolve("quickjs-wasi/quickjs.wasm");
-	return quickJSWasmPath;
 }
 
 /** Resolve the codemode worker entry for a release runtime. */

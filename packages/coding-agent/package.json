@@ -58,7 +58,6 @@
 		"lovely-mermaid": "0.3.3",
 		"minimatch": "11.0.3",
 		"proper-lockfile": "4.1.2",
-		"quickjs-wasi": "3.6.2",
 		"semver": "7.8.5",
 		"typebox": "1.3.27",
 		"undici": "8.12.4",

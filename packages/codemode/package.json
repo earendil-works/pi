@@ -1,7 +1,7 @@
 {
 	"name": "@earendil-works/pi-codemode",
 	"version": "1.7.0",
-	"description": "Sandboxed JavaScript execution where the only capability is calling injected tools",
+	"description": "Sandboxed JavaScript and TypeScript execution where the only capability is calling injected tools",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -26,15 +26,20 @@
 			"types": "./dist/portable.d.ts",
 			"import": "./dist/portable.js"
 		},
-		"./cloudflare": {
-			"source": "./src/cloudflare.ts",
-			"types": "./dist/cloudflare.d.ts",
-			"import": "./dist/cloudflare.js"
+		"./remote": {
+			"source": "./src/remote.ts",
+			"types": "./dist/remote.d.ts",
+			"import": "./dist/remote.js"
 		},
 		"./worker": {
 			"source": "./src/runtime/worker.ts",
 			"types": "./dist/runtime/worker.d.ts",
 			"import": "./dist/runtime/worker.js"
+		},
+		"./cloudflare": {
+			"source": "./src/cloudflare.ts",
+			"types": "./dist/cloudflare.d.ts",
+			"import": "./dist/cloudflare.js"
 		}
 	},
 	"files": [
@@ -51,7 +56,8 @@
 		"pi",
 		"codemode",
 		"sandbox",
-		"quickjs",
+		"djs",
+		"typescript",
 		"wasm",
 		"cloudflare",
 		"durable-objects"
@@ -67,7 +73,7 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"quickjs-wasi": "3.6.2"
+		"@earendil-works/djs": "0.3.1"
 	},
 	"devDependencies": {
 		"vitest": "4.1.12"

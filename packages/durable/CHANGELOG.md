@@ -6,6 +6,10 @@
 
 - `FileSystem` has a required `flushDir(path, context)`: it flushes one directory's list of names to disk, so a file created or renamed in it (the rename of a temporary file into place, a new sidecar) survives a power loss or an OS crash; `flushFile` flushes a file's content only. Migration: implement `flushDir` on every `FileSystem`. On POSIX, open the directory read-only with `O_DIRECTORY` and fsync it; on Windows, open it with write access and flush it (CI showed this succeeds; whether a rename then survives a power loss cannot be tested there). Fail a path that is no directory with `not_directory`. A `JsonlStorage` with `fsync: true` over a pi-env `RemoteExecutionEnv` needs a daemon with `flushDir`: with an older one its open fails with `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
 
+### Changed
+
+- Code mode runs scripts on djs (through `@earendil-works/pi-codemode`): scripts may be TypeScript, import a namespace's tools (`import { x } from "<namespace>"`; a namespace named like a built-in global or a global's namespace, such as `models`, stays on `tools` only), and a read of a missing tool names the close matches and `searchTools()`. Restarts still replay the script from its journal. `CODEMODE_MODULE_VERSION` is 3, and the VM's fingerprint names djs: a call started on QuickJS ends after a restart with an error saying it cannot resume (it started under code mode version 2).
+
 ### Fixed
 
 - `JsonlStorage` with `fsync: true` puts the names of its files on disk before a marker confirms them. A power loss could keep a marker and lose the name of a new sidecar, and the next open failed as corrupt. A commit that creates a sidecar flushes the directory before its marker. So does the first commit that appends to a sidecar after a reclamation renamed or removed it. A writable open creates `main.jsonl` if missing, flushes the directory once, and flushes the parent of each directory it made ([#12683](https://github.com/earendil-works/pi/issues/12683)).

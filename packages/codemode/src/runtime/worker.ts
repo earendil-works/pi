@@ -1,39 +1,42 @@
 /**
- * Worker thread entry. One worker runs one script inside a fresh QuickJS VM
- * (a separate wasm instance), relays tool calls and output to the host, and
- * reports the result. The host terminates the worker when the script settles,
- * times out, or is aborted; the worker exists so that a spinning script never
- * blocks the host thread.
+ * Worker thread entry: holds the djs VM of one `CodemodeSandbox` run. It begins or loads the run from `workerData`,
+ * then serves it as a session (`proxy-run.ts`): steps it and saves it as the host asks. Output goes to the host item by
+ * item, so the host has it also when it terminates the worker in the middle of a step. The host stops a step through
+ * the shared interrupt flag, which the VM polls.
  *
- * Importing this module starts the worker. Hosts that bundle their code (for
- * example a Bun compiled executable) add a file that imports
- * `@earendil-works/pi-codemode/worker` as a separate entrypoint and pass its URL
- * or embedded-module string specifier as `workerUrl`.
+ * Importing this module starts the worker. Hosts that bundle their code (for example a Bun compiled executable) add a
+ * file that imports `@earendil-works/pi-codemode/worker` as a separate entrypoint and pass its URL or embedded-module
+ * string specifier as `workerUrl`.
  */
 import { parentPort, workerData } from "node:worker_threads";
-import { isHostToWorkerMessage, type WorkerData, type WorkerToHostMessage } from "./protocol.ts";
-import { startVm } from "./vm.ts";
+import { type CodemodeScope, openRun, type RunLimits, type RunStart } from "../run.ts";
+import type { CodemodeWasmModule } from "../wasm.ts";
+import { type SessionMessage, serveSession } from "./proxy-run.ts";
 
-function post(message: WorkerToHostMessage): void {
-	parentPort?.postMessage(message);
+/** What the worker starts with: the compiled module, the limits, and the run to start, with what it reaches. */
+export interface WorkerData {
+	wasm: CodemodeWasmModule;
+	/**
+	 * One Int32: the host sets it to stop the run before it terminates the worker, also inside a long built-in call.
+	 * The VM polls it; it is how the host stops a step.
+	 */
+	interrupt: SharedArrayBuffer;
+	limits: RunLimits;
+	scope: CodemodeScope;
+	start: RunStart;
 }
 
-async function main(data: WorkerData): Promise<void> {
+const port = parentPort;
+if (port) {
+	const data = workerData as WorkerData;
+	const post = (message: SessionMessage) => port.postMessage(message);
 	const interrupt = new Int32Array(data.interrupt);
-	// The VM lives until the host terminates the worker, so the session is never disposed.
-	const session = await startVm({
-		data,
-		wasm: data.wasm,
-		post,
-		shouldInterrupt: () => Atomics.load(interrupt, 0) !== 0,
-	});
-	parentPort?.on("message", (message: unknown) => {
-		if (isHostToWorkerMessage(message)) session.deliver(message);
-	});
-}
-
-if (parentPort) {
-	main(workerData as WorkerData).catch((error: unknown) => {
-		post({ type: "crash", message: error instanceof Error ? `${error.name}: ${error.message}` : String(error) });
-	});
+	const engine = { module: data.wasm, interrupt: () => Atomics.load(interrupt, 0) !== 0, ...data.limits };
+	port.on(
+		"message",
+		serveSession(
+			openRun(engine, data.scope, data.start, (item) => post({ type: "output", item })),
+			post,
+		),
+	);
 }

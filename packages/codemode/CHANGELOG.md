@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- Scripts run on [djs](https://github.com/earendil-works/djs) (`@earendil-works/djs`) instead of QuickJS (`quickjs-wasi`). The djs module is part of djs's code and bundles with the host out of the box (esbuild, Bun, rolldown, Vite, webpack, Wrangler): leave the `wasm` option out, and drop build steps that copy `quickjs-wasi/quickjs.wasm`. A `wasm` option, where given, must be the djs module (`loadCodemodeWasm(location)`).
+- The messages between `RemoteCodemodeSandbox` and its remote changed, and are opaque now: deploy a remote and its clients from the same version, and pass `CodemodeRemoteRequest`, `CodemodeRemoteMessage`, and `CodemodeRemoteReply` through unchanged. The only reply a transport makes itself is `{ type: "stop" }`. A client and a remote of different versions refuse each other with an error that says so. An `execute()` on a remote is a session with the protocol of a worker thread: the client drives the VM, so calls, deadlines, and records behave as on the other sandboxes.
+- `CodemodeSandboxBase` is exported as a type only. No longer exported: the worker protocol types (`HostToWorkerMessage`, `WorkerToHostMessage`, `VmStartData`), `MAX_OUTPUT_CHARS`, `MAX_OUTPUT_ITEMS`, `MAX_STORE_VALUE_CHARS`, `MAX_STORE_TOTAL_CHARS` (the limits stay, see the README), `DEFAULT_REMOTE_MEMORY_LIMIT_BYTES`, and `cloudflareQuickJSWasm` (Wrangler bundles the djs module without it).
+- Scripts run in strict mode (1.7.0 compiled them in sloppy mode): assigning an undeclared name (`x = 5`) throws a `ReferenceError`, and `with` is a `SyntaxError`. Built-ins and built-in globals are frozen: a script that patches one gets a `TypeError` instead of a patch that is ignored.
+- Local time is UTC in every run: `getTimezoneOffset()` is 0, and `getHours()`, `toString()`, and dates parsed without a zone use UTC. 1.7.0 used the host's time zone outside `start()`.
+- `start()` runs report the engine as `djs <build hash>, heap …, fuel …` to `onStarted` (`djs (remote)` on `RemoteCodemodeSandbox`; the fuel is the run's CPU budget, `none`, or `remote`), so a run recorded on QuickJS does not replay.
+- `start()` refuses a tool whose `jsName` is not `toCodemodeIdentifier(name)`: a script reaches each tool under that identifier only.
+
+### Added
+
+- `@earendil-works/pi-codemode/remote`: `RemoteCodemodeSandbox` and its types alone, for a Worker or page that runs no VM itself. It never loads djs's wasm module (only `@earendil-works/djs/core`), so Wrangler does not upload the module with the agent's Worker.
+- Scripts may be TypeScript; types are erased.
+- `modules` on every sandbox (`CodemodeModule`): tools a script imports from a module path (`import { search_issues } from "@mcp/github"`, `import * as gh from "@mcp/github"`) instead of calling them on `tools`, for example one module per MCP server. Calls from an import carry the module's specifier as `module` (`CodemodeHostCall`, `CodemodeDelivery`, and `result.calls`).
+- `begin()` and `resume()` on every sandbox: runs the host drives (`CodemodeDrivenRun`), which it saves while the script waits (`save()` gives a `CodemodeSaved`, opaque JSON, and the results applied since the last save as `CodemodeDelivery`s) and continues later in another process. When a newer djs refuses a snapshot, `resume()` asks for the saves' deliveries and begins the script again from them. `serveCodemodeStep()` and `CodemodeRemote.step()` run them on a remote, one RPC per step (`CodemodeStepRequest` and `CodemodeStepReply`, opaque: pass them through unchanged); a resume there takes no RPC until its first step. `close()` disposes the runs `begin()` and `resume()` made. A saved run carries its format version: one saved in a format this version does not read is refused with an error that says so.
+- `missingToolHint`: a read of a tool that does not exist names the close matches, and ends with this hint.
+
+### Changed
+
+- `start()`: a call's `id` counts the calls the run hands to `onCall`, as before; calls the script made in its last step without awaiting them are never handed out, and `run.dropped` lists them once the run ended. New options `modules` and `missingToolHint`. In a deterministic run a `WeakRef` never loses its target, where 1.7.0 had no `WeakRef` and `FinalizationRegistry`.
+- `interruptBudget` and `maxInterruptBudget` keep their names and values (100000, `DEFAULT_INTERRUPT_BUDGET`, is about 2 s of computing) but count the VM's work in this package's own unit instead of QuickJS's polls: only computing counts, never waiting on tools, a saved run carries what it used, and long built-in calls stop at the budget.
+- `CodemodeSandbox` runs each script in a worker of its own, as before; a deadline, an abort, or `close()` stops the VM, also inside a long built-in call, and terminates the worker. `InlineCodemodeSandbox` runs the VM on the calling thread and yields to the event loop every 10 ms while a script computes; a long built-in call runs until it ends or the CPU budget does.
+- Calls a script made in its last step without awaiting them are never run, and are reported as `cancelled`. Calls made earlier and still running when the script ends are aborted as before.
+
+### Deprecated
+
+Each warns once per process (`PI_CODEMODE_DEPRECATED`) and goes in a later release:
+
+- `loadQuickJSWasm()`, now the djs module: use `loadCodemodeWasm()`. It does not warn: it is the same function.
+- QuickJS's module (`quickjs-wasi/quickjs.wasm`) given as `wasm`, as hosts that bundle the engine did: the sandbox loads djs's own module instead; leave the option out.
+- `registerTool()`, `unregisterTool()`, and the `tools` and `globals` getters: pass `tools` and `globals` to the constructor.
+
 ## [1.7.0] - 2026-11-27
 
 ## [1.6.1] - 2026-11-25

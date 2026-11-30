@@ -4939,10 +4939,14 @@ any more (section 2.2).
 ### 7.6 Code mode
 
 `@earendil-works/pi-durable/codemode` provides the `codemode` tool (`createCodemodeExtension({ sandbox })`):
-`callers: ["model"]`, `replay: "safe"`. Its argument is a script, run with
-pi-codemode's deterministic `sandbox.start()`. The script calls the agent's
-`callable` tools as `tools.<name>(args)`; each call is a nested call with key
-`c<id>`, the VM's own number for the call. As in the coding agent, a tool that
+`callers: ["model"]`, `replay: "safe"`. Its argument is a script (JavaScript or
+TypeScript), run on djs with pi-codemode's deterministic `sandbox.start()`. The
+script calls the agent's `callable` tools as `tools.<name>(args)`, and a
+namespace's tools also by import (`import { x } from "<namespace>"`); each call
+is a nested call with key `c<id>`, the run's number for the call (1, 2, ... in
+the order the script made its calls). A read of a tool that does not exist
+throws a `TypeError` naming the close matches and `searchTools()`. As in the
+coding agent, a tool that
 declares `structuredOutputSchema` resolves with its `structuredOutput`, also on an
 error result that carries one (`bash` with a nonzero exit resolves with
 `{ output, exitCode, ... }`, which the script checks), and a schema-less tool

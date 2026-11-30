@@ -1202,7 +1202,8 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
     `projects`, `now()`, and `await mentions(query, { since })`: the sessions with a user or assistant message matching
     the query (subagents included; `ftsQuery`'s keywords, all required), each with the time of its latest one, from
     one query over the search index (`SearchIndex.mentions`, version 2; a few milliseconds on 4k messages), never the
-    transcripts. Scripts run in a code mode sandbox without tools (`CodemodeSandbox`, 5 s, 64 MiB), the input passed in
+    transcripts. Scripts run in a code mode sandbox without tools (`CodemodeSandbox`, a worker thread per run, 5 s,
+    64 MiB), the input passed in
     its store; `mentions` is the sandbox global `__p2Mentions`, called with the run's token so it runs in the run's
     context.
   - **Refresh** (`server.ts`): `auto` runs again when what the script read changed (a routine over the catalog,
@@ -1234,8 +1235,8 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
     the Familiar's worker; a declared cheap check (for example `git rev-parse HEAD`) that decides whether such a
     script runs; editing a rollup's code from its options; the TUI shows no rollups. `auto` rollups run on the
     server, so after an edit (a new or moved session) their section follows one round trip and a run later; the
-    built-ins are computed in the browser at once. Running `auto` scripts in the browser would need QuickJS in the web
-    bundle (about 640 KB of wasm, `InlineCodemodeSandbox`), which p2 does not ship today.
+    built-ins are computed in the browser at once. Running `auto` scripts in the browser would need djs in the web
+    bundle (about 1.2 MB of wasm, `InlineCodemodeSandbox`), which p2 does not ship today.
 - **Principals** (`src/runtime/principals.ts`, typed: `P2Principal`, with Chord's API typed by it in
   `src/runtime/chord.ts`): `owner` (a local owner session on loopback `access: "local"`, authenticated Radius `access: "relay"`, or a
   signed owner cookie `access: "device"` with a device ID), `guest`, `worker` (stamped by the server's `session:` route
@@ -1879,8 +1880,9 @@ call, hold, method, relay and activation; nothing is measured or walked for it. 
   one-shot `tools`), its location (a sandbox) and its lock. `test/p2/tool-access.test.ts`, `dev-tools.test.ts`.
 - **Code mode** (`plugins/codemode`): the worker facet registers Durable's `codemode` extension
   (`createCodemodeExtension`, tool `codemode`, callers `["model"]`, replay-safe) in `Extensions`. One sandbox per worker
-  (`CodemodeSandbox`, 256 MiB VM heap: `CODEMODE_MEMORY_LIMIT_BYTES`, kept constant because it is part of the VM
-  fingerprint a resumed script must match) is a native of `CodemodeRuntime`: a reload opens a new sandbox and drains
+  (`CodemodeSandbox`, a worker thread per script; 256 MiB VM heap, `CODEMODE_MEMORY_LIMIT_BYTES`, and about a minute of
+  computing per run, `CODEMODE_CPU_BUDGET`, both kept constant because they are part of the VM fingerprint a resumed
+  script must match) is a native of `CodemodeRuntime`: a reload opens a new sandbox and drains
   the old one (it closes once its running calls ended), so scripts running in it go on. Removing the plugin by a reload first ends its running calls (`plugins/codemode/calls.ts`:
   each reports "Code mode was removed while this script ran." in its output, then is aborted through Durable's
   `abortTask`, which ends its script and nested calls and settles it with an error), then closes the sandbox (VMs and

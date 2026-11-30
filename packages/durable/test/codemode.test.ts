@@ -211,6 +211,38 @@ describe("durable code mode", () => {
 		await harness.close(context);
 	});
 
+	it("imports a namespace's tools, and keeps one named like a global's namespace on tools only", async () => {
+		const chat = codemodeChat();
+		const namespaced = (name: string, toolName: string) =>
+			defineExtension({
+				name: `ext-${name}`,
+				tools: [tool(toolName, async () => ({ output: [{ type: "text", text: `${toolName} ran` }] }))],
+				namespace: { name, description: name },
+			});
+		chat.setup.registry.install(namespaced("github", "gh_issue"));
+		// `models` is the namespace of the models.* globals: it cannot be a module, and must not stop every script.
+		chat.setup.registry.install(namespaced("models", "model_tool"));
+		chat.setup.faux.setResponses([
+			script(`import { gh_issue } from "github";\nreturn [await gh_issue({}), await tools.model_tool({})];`),
+			DONE,
+		]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		expect(await resultText(chat.setup, root)).toEqual({ text: '["gh_issue ran","model_tool ran"]', isError: false });
+		await harness.close(context);
+	});
+
+	it("points a script that reads a missing tool at the discovery globals", async () => {
+		const chat = codemodeChat();
+		chat.setup.faux.setResponses([script("return await tools.ech({});"), DONE]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const { text } = await resultText(chat.setup, root);
+		expect(text).toContain("tools.ech does not exist.");
+		expect(text).toContain("searchTools(query) finds tools by topic.");
+		await harness.close(context);
+	});
+
 	it("resumes a script after a restart without running its finished calls again", async () => {
 		const chat = codemodeChat();
 		const { harness, result } = await restart(

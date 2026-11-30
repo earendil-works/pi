@@ -10,3 +10,19 @@ export function toCodemodeIdentifier(name: string): string {
 	}
 	return identifier === "" ? "_" : identifier;
 }
+
+/**
+ * Names every script has, which a global or a module specifier cannot take: the built-in globals (`tools`, `text`, ...)
+ * and `globalThis`.
+ */
+export const CODEMODE_RESERVED_NAMES: ReadonlySet<string> = new Set([
+	"tools",
+	"ALL_TOOLS",
+	"console",
+	"text",
+	"image",
+	"exit",
+	"store",
+	"load",
+	"globalThis",
+]);

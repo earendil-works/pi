@@ -455,7 +455,7 @@ A task that its creator awaits only in memory, and that the creator never resume
 
 ## Code Mode
 
-`@earendil-works/pi-durable/codemode` adds a `codemode` tool: the model writes JavaScript that calls the conversation's tools as `await tools.<name>(args)`, in a QuickJS sandbox (`@earendil-works/pi-codemode`). Each call is a nested tool call, and only the script's output reaches the model. The script survives a restart: it resumes where it was, without running its finished calls again.
+`@earendil-works/pi-durable/codemode` adds a `codemode` tool: the model writes JavaScript or TypeScript that calls the conversation's tools as `await tools.<name>(args)`, in a djs sandbox (`@earendil-works/pi-codemode`). Each call is a nested tool call, and only the script's output reaches the model. The script survives a restart: it resumes where it was, without running its finished calls again.
 
 ```typescript
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";

@@ -1,5 +1,6 @@
-// Durable code mode: the `codemode` tool runs model-written JavaScript that calls the conversation's other tools as
-// nested durable calls (`await tools.read({ path })`), and survives worker restarts by replaying its journal.
+// Durable code mode: the `codemode` tool runs model-written JavaScript or TypeScript that calls the conversation's
+// other tools as nested durable calls (`await tools.read({ path })`), each script in a worker thread of its own, and
+// survives worker restarts by replaying its journal.
 
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
@@ -8,7 +9,7 @@ import { ExtensionSwitches } from "@p2/app/v1/node";
 import { Extensions, harnessOf, workerOf } from "@p2/app/v1/worker";
 import { WorkerModels } from "../models/contract.ts";
 import { RunningCalls } from "./calls.ts";
-import { CODEMODE_MEMORY_LIMIT_BYTES, CodemodeRuntime } from "./contract.ts";
+import { CODEMODE_CPU_BUDGET, CODEMODE_MEMORY_LIMIT_BYTES, CodemodeRuntime } from "./contract.ts";
 
 export default defineFacet((host) => {
 	host.serve(CodemodeRuntime, (_params, self) => {
@@ -19,7 +20,11 @@ export default defineFacet((host) => {
 		// worker, and a reload drains them: the old sandbox closes once its scripts finished, the new one opens at once.
 		const calls = new RunningCalls();
 		const sandboxResource = self.open(
-			async () => new CodemodeSandbox({ memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES }),
+			async () =>
+				new CodemodeSandbox({
+					memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES,
+					interruptBudget: CODEMODE_CPU_BUDGET,
+				}),
 			(sandbox, reason) => {
 				if (reason.kind === "reload") void calls.idle().then(() => sandbox.close());
 				else return sandbox.close();
