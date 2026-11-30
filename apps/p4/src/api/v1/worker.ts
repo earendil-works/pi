@@ -2,9 +2,10 @@
 // what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
 // on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
 // (target-api.md §2): the things layer's (`thingHarness`, `HeldThing`, `HarnessSession`, `HarnessPart`, ...) and the
-// harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, ...); later items add theirs. Durable's harness,
-// its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness plugin, which
-// must share the worker's one Durable.
+// harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, ...); later items add theirs. Durable's
+// harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
+// plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
+// extension's hooks.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
@@ -42,6 +43,7 @@ export {
 	type Agent,
 	type AgentChange,
 	AssistantEntry,
+	CompactionTask,
 	type Conversation,
 	type ConversationHandle,
 	type ConversationId,
@@ -55,6 +57,7 @@ export {
 	defineTool,
 	type EntryId,
 	type Extension,
+	GenerationTask,
 	Harness,
 	hook,
 	LiveDoc,
@@ -70,6 +73,7 @@ export {
 	type TaskId,
 	type TaskRuntime,
 	type ToolExecutionApi,
+	ToolTask,
 	type Tx,
 	type Wake,
 } from "@earendil-works/pi-durable";

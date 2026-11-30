@@ -118,8 +118,10 @@ describe("the entry points", () => {
 	it("`/v1/worker`: the worker's base registries, the harness's, Durable's and pi-ai's worker surface, Chord's sync uploads", () => {
 		assert.deepEqual(own(worker), [
 			"AssistantEntry",
+			"CompactionTask",
 			"FileSyncStateStore",
 			"FlushScheduler",
+			"GenerationTask",
 			"Harness",
 			"HarnessPlugins",
 			"HarnessSettings",
@@ -131,6 +133,7 @@ describe("the entry points", () => {
 			"SessionSettings",
 			"StoreStorage",
 			"ThingHarnessParts",
+			"ToolTask",
 			"WorkerBusy",
 			"WorkerRuntime",
 			"againWhen",

@@ -1,9 +1,10 @@
 // The session object the parts get (`HarnessSession`, target §6): built once per harness, outside any tool call, so a
 // part may key what it keeps by it. Its held things are the holding last applied (none once the holding is withdrawn);
-// `hold` holds a session-scoped object as the session's worker for as long as the context it is given lasts (a give's
-// `ready` or `effect` context ends with the give), or until the harness closes: a plain reference each time, as Chord
-// shares one wire hold among a host's references to one object; `location` is where a conversation works
-// (`settings.ts`).
+// `hold` holds a session-scoped object as the session's worker for as long as the context it is given lasts, or until
+// the harness closes: a plain reference each time, as Chord shares one wire hold among a host's references to one
+// object. A give's `ready` context ends with the give (the part given again, the kind gone, the holding withdrawn); an
+// `effect` context lasts as long as the part function (a give again with the same function keeps it; a new function,
+// the kind gone or the holding withdrawn ends it). `location` is where a conversation works (`settings.ts`).
 
 import type { Context, Contract, ParamsOf } from "@earendil-works/p4/v1";
 import type {
@@ -39,9 +40,9 @@ export function openSession(
 			// The holding gives a kind's list only things of that kind, which are of its contract.
 			return (holding()?.things.get(Kind.name) ?? []) as readonly HeldThing<typeof Kind>[];
 		},
-		// What a give keeps, with the give's `ready` or `effect` context: released when that context ends. A tool that
-		// needs an object for one call uses the call scope instead (`chord(async (ctx) => ..., context)`: its references
-		// are released when it settles), not `session.hold`.
+		// What a part keeps, with its give's `ready` context or its `effect` context: released when that context ends. A
+		// tool that needs an object for one call uses the call scope instead (`chord(async (ctx) => ..., context)`: its
+		// references are released when it settles), not `session.hold`.
 		hold: <C extends Contract>(Type: C, params: ParamsOf<C>, context: Context) => {
 			const ref = runtime.host.hold(Type, params, context);
 			const signal = context.abortSignal;

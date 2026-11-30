@@ -2,10 +2,10 @@
 // object opens Durable on the session's store with the registry, models and environments of what the agent holds
 // (`agent-parts.ts`), follows the holding, the kinds' parts, the always-installed extensions and the session's settings
 // (written into the conversations' agents as they change, `settings.ts`), resumes the work left once the holding is
-// applied and the parts are ready (`ready`, as p3's: one bound; a submit waits the same, and neither configures a
-// model), and contributes the open harness (`SessionHarness`), Durable's run settings and what keeps the worker alive
-// (`WorkerBusy`): a runnable task, or a deadline publication the server has not acknowledged (`wakeups.ts`; Durable
-// §5.6: a process that exits when idle hands its next deadline on first).
+// applied, the parts are ready and the settings applied (`ready`, as p3's: one bound; a submit waits the same, and
+// neither configures a model), and contributes the open harness (`SessionHarness`), Durable's run settings and what
+// keeps the worker alive (`WorkerBusy`): a runnable task, or a deadline publication the server has not acknowledged
+// (`wakeups.ts`; Durable §5.6: a process that exits when idle hands its next deadline on first).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -47,9 +47,9 @@ import { ConversationSettings } from "./settings.ts";
 import { Wakeups } from "./wakeups.ts";
 
 /**
- * How long a resume or a submit waits, in all, for the holding's first value and the parts' readiness and effects
- * before it goes on with what was given (reported): a holding or a model provider that never gets ready must not stop
- * the agent. A liveness bound, not a limit on data.
+ * How long a resume or a submit waits, in all, for the holding's first value, the parts' readiness and effects and the
+ * settings applied before it goes on with what was given (reported): a holding or a model provider that never gets
+ * ready must not stop the agent. A liveness bound, not a limit on data.
  */
 export const READY_MS = 10_000;
 
@@ -119,15 +119,14 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			opened.value.parts.apply(now, parts.value);
 		}
 	};
-	/** Whether the startup's settings wait is done (it runs until it once succeeds). */
-	let started = false;
 	/**
 	 * Waits, all of it within `READY_MS`, until the holding's first value is known (when a plugin gives one) and applied,
-	 * the parts are ready with their effects run (a give or an effect started meanwhile waited for too), and, once at
-	 * startup, the follower has written what the first settings and the models allow (the settings and the holding come
-	 * apart, and a worker's first input must run on the row's model; known as none, they don't delay). Past the bound,
-	 * or on a failure, it goes on, reported; the caller's own cancellation stays one and lets go of the caller at once
-	 * (each shared wait a `Completion` the caller leaves).
+	 * and then, both at once, the parts are ready with their effects run and the follower has written what the settings
+	 * and the models allow (the settings and the holding come apart, and a worker's first input must run on the row's
+	 * model; settings known as none don't delay). A give started while the settings were waited for (a model provider
+	 * added) is waited for too, then the settings again, as its models may offer a choice still to write. Past the
+	 * bound, or on a failure, it goes on, reported; the caller's own cancellation stays one and lets go of the caller at
+	 * once (each shared wait a `Completion` the caller leaves).
 	 */
 	const ready = async (context: Context): Promise<void> => {
 		const { context: bound, cancel } = withCancel(context);
@@ -136,12 +135,13 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		try {
 			await until(holding, (value) => value !== undefined, bound);
 			apply();
-			waiting = "the parts";
-			await opened.value.parts.ready(bound);
-			if (!started) {
-				waiting = "the first settings";
+			for (;;) {
+				const generation = opened.value.parts.generation;
+				waiting = "the parts";
+				await opened.value.parts.ready(bound);
+				waiting = "the settings";
 				await opened.value.settings.applied(bound);
-				started = true;
+				if (opened.value.parts.generation === generation) break;
 			}
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;

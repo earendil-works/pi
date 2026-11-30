@@ -133,6 +133,14 @@ export class AgentParts {
 		this.#installs.change("own", new Map(own.after.map((extension) => [extension.name, extension])));
 	}
 
+	/**
+	 * Counts each new set of gives and each effect started: a reader that waited for `ready` and then for something else
+	 * compares it to know whether the parts changed meanwhile.
+	 */
+	get generation(): number {
+		return this.#generation;
+	}
+
 	/** The current models (a new `Models` per change of the providers: a running stream keeps the one it took). */
 	get models(): Models {
 		return this.#models;
@@ -193,9 +201,9 @@ export class AgentParts {
 	/**
 	 * Resolves once every kind's contribution is complete (`ready`: a model provider's models) and every effect under
 	 * way ran, for what the parts were given last when it resolves (a give or an effect started during the wait is
-	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once, in the
-	 * give's own context, and shared by every caller; one that fails is reported and counts as ready. Rejects when
-	 * `context` is cancelled, keeping nothing of the caller in what it waited on (`Completion`).
+	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once,
+	 * in the give's own context, and shared by every caller; one that fails is reported and counts as ready. Rejects
+	 * when `context` is cancelled, keeping nothing of the caller in what it waited on (`Completion`).
 	 */
 	async ready(context: Context): Promise<void> {
 		for (;;) {

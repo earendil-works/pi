@@ -2,9 +2,10 @@
 // principal, on a SQLite store in a file of its own, loaded as a session's worker loads its plugins: a stand-in of the
 // base's worker facet (`WorkerRuntime` with a real image processor, `WorkerBusy`), the things plugin's and the harness
 // plugin's worker facets (imported as modules, as the things plugin's own test host loads its facets), a fixture that
-// stands in for the sessions plugin (the holding and the session's settings, set by the test) and a model provider (a kind whose
-// part gives a faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects restart, as
-// after an edit); `stop` closes the worker and keeps its file, which a next world opens (`at`): a worker restart.
+// stands in for the sessions plugin (the holding and the session's settings, set by the test) and a model provider (a
+// kind whose part gives a faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects
+// restart, as after an edit); `stop` closes the worker and keeps its file, which a next world opens (`at`): a worker
+// restart.
 // Built-in plugins' tests run their parts in the real harness with it until ERNDL-1331 brings `testHarness` to
 // `/v1/testing`.
 

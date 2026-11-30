@@ -76,6 +76,9 @@ describe("the session object", () => {
 		await until(two.state, (state) => state.kind === "live", context);
 		assert.equal(wireHolds(server), 1);
 		release();
+		// Ended at once (a release that lets go of nothing fails here, not in the wait below).
+		assert.equal(one.state.value.kind, "ended");
+		assert.equal(two.state.value.kind, "ended");
 		await until(server.references(Placed), (presence) => presence.length === 0, context);
 	});
 

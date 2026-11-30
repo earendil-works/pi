@@ -1,12 +1,13 @@
 // The session's settings in Durable (`settings.ts`, target §9): a new top-level conversation is made with the session's
-// model as it is then, by name (its model-provider thing's id is its provider's), also before the provider is there; a
-// subagent keeps its owner's copy, a fork its parent's; a conversation's own choices (model and thinking level,
-// compaction) are written into its agent when they change; a changed session model reaches new conversations only;
-// the root made before the first settings takes the session's model from them; a conversation works at its own
-// location, else its owner's, else the session's.
+// model as it is then, by name (its model-provider thing's id is its provider's), once the models have it; a subagent
+// keeps its owner's copy, a fork its parent's; a conversation's own choices (model and thinking level, compaction) are
+// written into its agent when they change, a model once the models have it, each follow from the settings and models
+// it started with; a compaction cleared while the worker was down is written at its first follow; a changed session
+// model reaches new conversations only, and a root without a model; a conversation works at its own location, else its
+// owner's, else the session's.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ModelChoice } from "@earendil-works/p4/v1";
 import {
 	type ConversationId,
@@ -231,7 +232,92 @@ describe("a conversation's own choice", () => {
 		assert.equal((await t.agent(root.id)).model?.modelId, "m2");
 	});
 
-	it("is applied, for the startup's wait, once the follower wrote what the settings and models allow", async () => {
+	it("keeps the model a new conversation waits for when its first entry carries no model (a location only)", async () => {
+		// Astra's must 3 (review round 5): a move dropped the model the conversation was made with.
+		const t = await opened(settingsOf(CHOICE));
+		await t.durable.root(context);
+		await t.settings.follow(context);
+		const made = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const moved = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const entry = { location: MACHINE };
+		t.state.settings = settingsOf(
+			CHOICE,
+			new Map([
+				[String(made.id), entry],
+				[String(moved.id), entry],
+			]),
+		);
+		await t.settings.follow(context);
+		// An entry gone that had no model leaves the waiting model too.
+		t.state.settings = settingsOf(CHOICE, new Map([[String(made.id), entry]]));
+		await t.settings.follow(context);
+		t.compose();
+		await t.settings.follow(context);
+		assert.equal((await t.agent(made.id)).model?.modelId, "m1");
+		assert.equal((await t.agent(moved.id)).model?.modelId, "m1");
+	});
+
+	it("applies a compaction cleared while the worker was down; an absent one leaves a subagent's inherited one", async () => {
+		// Astra's must 4 (review round 5): at a worker's first follow, the clear it never saw was ignored.
+		const t = await opened(undefined);
+		const root = await t.durable.root(context);
+		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+		// What the last worker wrote: the root's own compaction, copied into its subagent.
+		await root.configure({ compaction }, context);
+		const child = await subagentOf(t.durable);
+		assert.deepEqual((await t.agent(child)).compaction, compaction);
+		t.state.settings = settingsOf(
+			null,
+			new Map([
+				["1", { compaction: null }],
+				[String(child), { location: MACHINE }],
+			]),
+		);
+		await t.settings.follow(context);
+		assert.equal((await t.agent(root.id)).compaction, undefined);
+		assert.deepEqual((await t.agent(child)).compaction, compaction);
+	});
+
+	it("writes from the settings and models a follow started with: a choice withdrawn before it was offered never", async () => {
+		// Astra's must 2 (review round 5), the follow alone: a newer row and newer models while it writes.
+		const t = await opened(settingsOf(null));
+		const root = await t.durable.root(context);
+		await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
+		const other = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
+		t.state.settings = settingsOf(
+			null,
+			new Map([
+				["1", { model: { ...CHOICE, model: "m2" } }],
+				[String(other.id), { compaction }],
+			]),
+		);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const conversation = t.durable.conversation.bind(t.durable);
+		mock.method(t.durable, "conversation", async (id: ConversationId, ctx: typeof context) => {
+			if (id === other.id) {
+				entered.resolve();
+				await release.promise;
+			}
+			return conversation(id, ctx);
+		});
+		try {
+			const following = t.settings.follow(context);
+			await entered.promise;
+			t.state.settings = settingsOf(null, new Map([[String(other.id), { compaction }]]));
+			t.compose();
+			release.resolve();
+			await following;
+			assert.equal((await t.agent(root.id)).model?.modelId, "m1");
+			await t.settings.follow(context);
+			assert.equal((await t.agent(root.id)).model?.modelId, "m1");
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
+	it("is applied, for readiness, once the follower wrote what the settings and models allow", async () => {
 		const t = await opened(undefined);
 		await t.durable.root(context);
 		let applied = false;
