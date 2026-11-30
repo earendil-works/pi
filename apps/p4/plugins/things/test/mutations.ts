@@ -728,10 +728,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/family-config.test.ts`],
 	},
 	{
-		rule: "target §7: an answer changes with its thing's member version",
+		rule: "target §7: an answer changes with its thing's member declaration (version and fingerprint move together)",
 		file: `${T}/facts.ts`,
-		find: "a.memberVersion === b.memberVersion &&",
-		replace: "",
+		find: "a.familyMember === b.familyMember &&\n\t\ta.memberVersion === b.memberVersion &&\n\t\ta.memberFingerprint === b.memberFingerprint",
+		replace: "a.familyMember === b.familyMember",
 		tests: [`${T}/test/family-config.test.ts`],
 	},
 	{
