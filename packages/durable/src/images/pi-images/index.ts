@@ -126,23 +126,19 @@ function prepare(job: ImageJob, bytes: Uint8Array, mimeType: string, limits: Ima
 	const fitted = job.fit(bytes, limits.maxWidth, limits.maxHeight, orientation);
 	if (fitted === undefined) return undefined;
 	const size = { width: fitted.width, height: fitted.height };
-	return encodeToFit(new JobEncoder(job, size), fitted.from, size, mimeType, limits.maxBytes);
+	return encodeToFit(new JobEncoder(job), fitted.from, size, mimeType, limits.maxBytes);
 }
 
-/** The job's kept image, shrunk to each size the encode loop asks for after the fitted one. */
+/** The job's kept image: the fitted one, shrunk to each smaller size the encode loop asks for. */
 class JobEncoder implements ImageEncoder {
 	readonly #job: ImageJob;
-	#size: ImageSize;
 
-	constructor(job: ImageJob, fitted: ImageSize) {
+	constructor(job: ImageJob) {
 		this.#job = job;
-		this.#size = fitted;
 	}
 
 	resize(size: ImageSize): void {
-		if (size.width === this.#size.width && size.height === this.#size.height) return;
 		this.#job.shrink(size);
-		this.#size = size;
 	}
 
 	png(): Uint8Array | undefined {

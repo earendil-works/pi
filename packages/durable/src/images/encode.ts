@@ -13,9 +13,9 @@ import {
 /** A width and height in pixels. */
 export type ImageSize = { readonly width: number; readonly height: number };
 
-/** A processor's upright image, encoded at the sizes `encodeToFit` asks for. */
+/** A processor's upright image, starting at the fitted size, encoded at the sizes `encodeToFit` asks for. */
 export type ImageEncoder = {
-	/** Makes `size` the size the next encodings are at: first the fitted size, then ever smaller ones. */
+	/** Makes `size`, smaller than the current one, the size the next encodings are at. */
 	resize(size: ImageSize): void;
 	/** The image as PNG, read before the next call; `undefined` when it cannot be encoded. */
 	png(): Uint8Array | undefined;
@@ -47,8 +47,9 @@ export function fittedSize(size: ImageSize, limits: ImageLimits): ImageSize {
 
 /**
  * `encoder`'s image, upright at `from` before resizing, as the first encoding whose base64 fits `maxBytes`: at
- * `first`, then 3/4 smaller each round, down to 1x1; `undefined` when not even that fits. `resized` is set when the
- * size changed, `convertedFrom` when the format differs from `mimeType`, the source's declared type.
+ * `first`, the encoder's starting size, then 3/4 smaller each round, down to 1x1; `undefined` when not even that fits.
+ * `resized` is set when the size changed, `convertedFrom` when the format differs from `mimeType`, the source's
+ * declared type.
  */
 export function encodeToFit(
 	encoder: ImageEncoder,
@@ -59,7 +60,7 @@ export function encodeToFit(
 ): PreparedImage | undefined {
 	const jpegFirst = mimeType === "image/jpeg";
 	for (let size = first; ; size = smaller(size)) {
-		encoder.resize(size);
+		if (size !== first) encoder.resize(size);
 		const encoded = encodeWithin(encoder, maxBytes, jpegFirst);
 		if (encoded !== undefined) {
 			const resized =

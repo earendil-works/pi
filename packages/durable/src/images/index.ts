@@ -54,8 +54,9 @@ function prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Prep
 			if (orientation !== 2) flipv(image);
 		}
 		const from = { width: image.get_width(), height: image.get_height() };
-		encoder = new PhotonEncoder(image);
-		return encodeToFit(encoder, from, fittedSize(from, limits), mimeType, limits.maxBytes);
+		const first = fittedSize(from, limits);
+		encoder = new PhotonEncoder(image, first);
+		return encodeToFit(encoder, from, first, mimeType, limits.maxBytes);
 	} catch {
 		// Photon throws for bytes it cannot decode.
 		return undefined;
@@ -88,14 +89,15 @@ function transposed(
 	return { pixels, width: height, height: width };
 }
 
-/** The upright image resized from the original with Lanczos3 for each size the encode loop asks for. */
+/** The upright image resized from the original with Lanczos3: to the fitted size, then to each size the loop asks for. */
 class PhotonEncoder implements ImageEncoder {
 	readonly #image: PhotonImage;
 	/** The resized copy, when the size differs from the original's. */
 	#scaled: PhotonImage | undefined;
 
-	constructor(image: PhotonImage) {
+	constructor(image: PhotonImage, size: ImageSize) {
 		this.#image = image;
+		this.resize(size);
 	}
 
 	resize(size: ImageSize): void {

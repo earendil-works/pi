@@ -1,8 +1,10 @@
 // The pi-images processor (src/images/pi-images/): one library instance per burst of images, dropped `idleMs` after
 // the last and then collected; a trap losing only its instance; a module or a promise of one; and the same fitted
 // sizes as Photon's processor. Its preparing is run through the shared suites (tools-images, images-fit) with Photon's.
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
@@ -55,10 +57,24 @@ describe("one instance per burst", () => {
 		await images.prepare(png(), "image/png", LIMITS);
 		await images.prepare(png(), "image/png", LIMITS);
 		await Promise.all([images.prepare(png(), "image/png", LIMITS), images.prepare(png(), "image/png", LIMITS)]);
+		// A macrotask apart, within idleMs: still the burst's instance.
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await images.prepare(png(), "image/png", LIMITS);
 		expect(made.length).toBe(1);
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		await images.prepare(png(), "image/png", LIMITS);
 		expect(made.length).toBe(2);
+	});
+
+	it("restarts the idle time with each image", async () => {
+		const { made } = instances();
+		const images = createPiImages(module, { idleMs: 150 });
+		// 100 ms apart, three times: each within 150 ms of the last, though the third is 200 ms after the first.
+		for (let index = 0; index < 3; index++) {
+			await images.prepare(png(), "image/png", LIMITS);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		expect(made.length).toBe(1);
 	});
 
 	it("with idleMs 0, shares it between images prepared one after another, and drops it at the next macrotask", async () => {
@@ -69,6 +85,28 @@ describe("one instance per burst", () => {
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		await images.prepare(png(), "image/png", LIMITS);
 		expect(made.length).toBe(2);
+	});
+
+	it("never keeps a Node process alive while it waits to drop the instance", () => {
+		// A process that prepared an image with an hour's idleMs exits at once.
+		const script = `
+			import { readFileSync } from "node:fs";
+			import { compileImages } from "@earendil-works/pi-images";
+			import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
+			const wasm = readFileSync(${JSON.stringify(createRequire(import.meta.url).resolve("@earendil-works/pi-images/pi-images.wasm"))});
+			const images = createPiImages(compileImages(wasm), { idleMs: 3_600_000 });
+			const gif = Uint8Array.from(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));
+			console.log((await images.prepare(gif, "image/gif", { maxWidth: 10, maxHeight: 10, maxBytes: 1000 }))?.mimeType);
+		`;
+		const started = performance.now();
+		const result = spawnSync(process.execPath, ["--conditions=source", "--input-type=module", "-e", script], {
+			cwd: fileURLToPath(new URL("..", import.meta.url)),
+			encoding: "utf8",
+			timeout: 30_000,
+		});
+		expect(result.stdout.trim()).toBe("image/gif");
+		expect(result.status).toBe(0);
+		expect(performance.now() - started).toBeLessThan(10_000);
 	});
 
 	it("lets the dropped instance be collected", async () => {
@@ -98,6 +136,36 @@ describe("traps", () => {
 		const after = await images.prepare(png(), "image/png", LIMITS);
 		expect(after?.resized?.to).toEqual({ width: 200, height: 50 });
 		expect(made.length).toBe(2);
+	});
+
+	it("gives an image that waited for the instance a trap lost a new one", async () => {
+		const { made } = instances();
+		const images = createPiImages(module, { idleMs: 60_000 });
+		// Both wait for the instance to open; the first traps on it, the second must not run on the closed one.
+		const [bomb, after] = await Promise.all([
+			images.prepare(gif(16_000, 16_000), "image/gif", DEFAULT_IMAGE_LIMITS),
+			images.prepare(png(), "image/png", LIMITS),
+		]);
+		expect(bomb).toBeUndefined();
+		expect(after?.resized?.to).toEqual({ width: 200, height: 50 });
+		expect(made.length).toBe(2);
+	});
+
+	it("rejects on an error that is not a trap: a bug, not an image", async () => {
+		const original = instantiate.bind(WebAssembly) as (
+			module: WebAssembly.Module,
+			imports: WebAssembly.Imports,
+		) => Promise<WebAssembly.Instance>;
+		const bug = new TypeError("a bug in the wrapper");
+		WebAssembly.instantiate = (async (source: WebAssembly.Module, imports: WebAssembly.Imports) => {
+			const { exports } = await original(source, imports);
+			const fit = () => {
+				throw bug;
+			};
+			// An instance whose `fit` throws a plain error, as the library's own code would on a bug.
+			return { exports: { ...exports, fit } } as unknown as WebAssembly.Instance;
+		}) as typeof WebAssembly.instantiate;
+		await expect(createPiImages(module).prepare(png(), "image/png", LIMITS)).rejects.toBe(bug);
 	});
 
 	it("rejects when the module cannot be instantiated, and opens it again for the next image", async () => {

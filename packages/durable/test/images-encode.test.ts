@@ -43,6 +43,10 @@ describe("fittedSize", () => {
 			width: 2,
 			height: 2,
 		});
+		expect(fittedSize({ width: 3, height: 4 }, { ...DEFAULT_IMAGE_LIMITS, maxHeight: 2 })).toEqual({
+			width: 2,
+			height: 2,
+		});
 	});
 
 	it("never enlarges, and keeps one pixel per side", () => {
@@ -58,12 +62,12 @@ type Call =
 	| { readonly kind: "jpeg"; readonly quality: number };
 
 /**
- * An encoder whose PNG is `png` bytes per pixel and JPEG `jpeg(quality)` bytes per pixel (`undefined`: it cannot
- * encode), recording its calls; each encoding's first byte names it.
+ * An encoder starting at `start`, whose PNG is `png` bytes per pixel and JPEG `jpeg(quality)` bytes per pixel
+ * (`undefined`: it cannot encode), recording its calls; each encoding's first byte names it.
  */
-function encoder(png: number | undefined, jpeg: (quality: number) => number | undefined) {
+function encoder(start: ImageSize, png: number | undefined, jpeg: (quality: number) => number | undefined) {
 	const calls: Call[] = [];
-	let size: ImageSize = { width: 0, height: 0 };
+	let size = start;
 	const bytes = (perPixel: number | undefined, tag: number) =>
 		perPixel === undefined ? undefined : new Uint8Array(Math.ceil(size.width * size.height * perPixel)).fill(tag);
 	const images: ImageEncoder = {
@@ -88,10 +92,10 @@ const FROM = { width: 400, height: 200 };
 describe("encodeToFit", () => {
 	it("tries PNG, then JPEG at 80, 70, 55 and 40, and takes the first whose base64 fits", () => {
 		// JPEG at 55 is the first under the limit: 100x50 pixels at 0.1 byte each, 500 bytes, 668 of base64.
-		const { images, calls } = encoder(1, (quality) => (quality > 55 ? 1 : 0.1));
+		const { images, calls } = encoder({ width: 100, height: 50 }, 1, (quality) => (quality > 55 ? 1 : 0.1));
 		const prepared = encodeToFit(images, FROM, { width: 100, height: 50 }, "image/png", 700);
+		// The encoder starts at the first size: no resize to it.
 		expect(calls).toEqual([
-			{ kind: "resize", size: { width: 100, height: 50 } },
 			{ kind: "png" },
 			{ kind: "jpeg", quality: 80 },
 			{ kind: "jpeg", quality: 70 },
@@ -104,7 +108,7 @@ describe("encodeToFit", () => {
 	});
 
 	it("tries the JPEG qualities first for a JPEG source, PNG last", () => {
-		const { images, calls } = encoder(0.01, () => 1);
+		const { images, calls } = encoder(FROM, 0.01, () => 1);
 		// PNG at 0.01 byte per pixel is 800 bytes, 1,068 of base64.
 		const prepared = encodeToFit(images, FROM, FROM, "image/jpeg", 1100);
 		expect(calls.filter((call) => call.kind !== "resize")).toEqual([
@@ -119,16 +123,18 @@ describe("encodeToFit", () => {
 	});
 
 	it("sets neither resized nor convertedFrom when the size and the format stay", () => {
-		const { images } = encoder(1, () => 1);
+		const { images } = encoder(FROM, 1, () => 1);
 		expect(encodeToFit(images, FROM, FROM, "image/png", 1_000_000)).toEqual({
 			data: expect.any(String),
 			mimeType: "image/png",
 		});
 	});
 
-	it("goes 3/4 smaller each round until an encoding fits, from the first size", () => {
+	it("goes 3/4 smaller each round until an encoding fits, resizing the encoder from its first size", () => {
 		// Only JPEG at 40 fits, once at 149x74: 5,513 bytes at 0.5 per pixel, 7,352 of base64, against 7,500.
-		const { images, calls } = encoder(undefined, (quality) => (quality === 40 ? 0.5 : 10));
+		const { images, calls } = encoder({ width: 266, height: 133 }, undefined, (quality) =>
+			quality === 40 ? 0.5 : 10,
+		);
 		const prepared = encodeToFit(
 			images,
 			FROM,
@@ -138,7 +144,6 @@ describe("encodeToFit", () => {
 		);
 		const sizes = calls.flatMap((call) => (call.kind === "resize" ? [call.size] : []));
 		expect(sizes).toEqual([
-			{ width: 266, height: 133 },
 			{ width: 199, height: 99 },
 			{ width: 149, height: 74 },
 		]);
@@ -146,16 +151,15 @@ describe("encodeToFit", () => {
 	});
 
 	it("skips an encoding the encoder cannot make", () => {
-		const { images } = encoder(undefined, (quality) => (quality === 70 ? 0.01 : undefined));
+		const { images } = encoder(FROM, undefined, (quality) => (quality === 70 ? 0.01 : undefined));
 		expect(encodeToFit(images, FROM, FROM, "image/png", 1_000_000)?.mimeType).toBe("image/jpeg");
 	});
 
 	it("gives up after 1x1, keeping one pixel per side on the way", () => {
-		const { images, calls } = encoder(1000, () => 1000);
+		const { images, calls } = encoder({ width: 8, height: 1 }, 1000, () => 1000);
 		expect(encodeToFit(images, { width: 8, height: 1 }, { width: 8, height: 1 }, "image/png", 10)).toBeUndefined();
 		const sizes = calls.flatMap((call) => (call.kind === "resize" ? [call.size] : []));
 		expect(sizes).toEqual([
-			{ width: 8, height: 1 },
 			{ width: 6, height: 1 },
 			{ width: 4, height: 1 },
 			{ width: 3, height: 1 },
