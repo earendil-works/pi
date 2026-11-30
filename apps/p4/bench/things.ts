@@ -21,8 +21,8 @@
 // p4 the families' (ERNDL-1245): the heap per holder of a family's thing (1,000 session agents holding a remote device)
 // beside the same holds of a plain kind with the family's members and ticks (`bench.device-twin`), and a family member
 // uninstalled and reinstalled with 100 holders of one of its things and 100 of another member's: the time to the last
-// holder, the re-admissions (100 and none each way), and the heap over 100 such rounds (after 20 to warm up) beside 100
-// pairs of plain reloads of the member's plugin (installed throughout).
+// holder, the re-admissions (100 and none each way), and the heap over 100 such rounds (after 100 to warm up) beside
+// 100 pairs of plain reloads of the member's plugin (installed throughout).
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
@@ -833,7 +833,7 @@ async function familyHolds(
  * A family member uninstalled and reinstalled (p4, ERNDL-1245): 100 session agents hold a remote device (the member
  * that goes) and 100 the local one (another member): the time until the last remote holder sees it unavailable, then
  * ready again; the re-admissions each way (each remote holder once, no local one); the heap over 100 more rounds
- * (after 20 to warm up), beside 100 pairs of plain reloads of the member's plugin (installed throughout).
+ * (after 100 to warm up), beside 100 pairs of plain reloads of the member's plugin (installed throughout).
  */
 async function memberReinstall(
 	side: BenchSide,
@@ -878,8 +878,9 @@ async function memberReinstall(
 	const uninstall = await flip(false);
 	const reinstall = await flip(true);
 	const count = (builds: readonly string[], thing: string) => builds.filter((build) => build.startsWith(thing)).length;
-	// Warmed first: a process's first rounds compile and size what every later round reuses.
-	for (let round = 0; round < 20; round++) {
+	// Warmed first: a process's first rounds compile, optimize and size what every later round reuses (after 20 the
+	// optimized code still landed in the measured rounds in some runs, as 9 KiB a round).
+	for (let round = 0; round < 100; round++) {
 		await flip(false);
 		await flip(true);
 	}
