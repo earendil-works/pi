@@ -17,8 +17,8 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 - **The agent thing's ticks:** Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive; private
   sessions (`shared: false`).
 - **Starting a session:** `makeIn` with the session's make input, start locations, the model picker
-  (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useNearest`), and `useOpenWorkspace`
-  to open the new session.
+  (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useNearest`), and handing the new
+  session to the app, which opens it in its own route (chapter 12).
 - **Working in it:** `useHere(AgentKind, session)`, `useSessionModels`, `Transcript`, the agent's `location_move`, and a
   tool card (`toolCard`).
 
@@ -315,7 +315,7 @@ explains reading the nearest thing of a kind). The location picker is chapter 9'
 import { type ReactNode, useState } from "react";
 import { type Location, type ModelChoice, SessionDefaultsKind, SessionWorkspace, WorkspaceKind, withGranted } from "@earendil-works/p4/v1";
 import {
-  ModelPicker, useAction, useMakeIn, useMessages, useNearest, useNewSessionModels, useOpenWorkspace, useWatch,
+  ModelPicker, useAction, useMakeIn, useMessages, useNearest, useNewSessionModels, useWatch,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
@@ -323,21 +323,21 @@ import { messages } from "./messages.ts";
 /** What the person changed; `undefined`: untouched, left to the defaults (an explicit `null` is a choice). */
 type Draft = { model?: ModelChoice | null; location?: Location | null; shared?: boolean };
 
-export function NewSessionForm({ project, onClose }: { project: string; onClose: () => void }) {
+/** `onMade`: the app opens the new session where it shows sessions (the coding rail: `route.go`, chapter 12). */
+export function NewSessionForm({ project, onMade, onClose }: { project: string; onMade: (session: string) => void; onClose: () => void }) {
   const { t } = useMessages(messages);
   const models = useNewSessionModels(project);
   const nearest = useNearest(SessionDefaultsKind, project);
   // The defaults the server will use, when the person may read them; undefined while loading or unreadable.
   const defaults = useWatch(nearest.kind === "found" ? withGranted(nearest.ref, "defaults")?.defaults : undefined);
   const makeIn = useMakeIn();
-  const openWorkspace = useOpenWorkspace();
   const action = useAction();
   const [draft, setDraft] = useState<Draft>({});
   const start = () =>
     action.run(async (ctx) => {
       const { thing } = await makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name: t("newSession"), input: draft }, ctx);
       onClose();
-      openWorkspace(thing);
+      onMade(thing);
     });
   // What each field shows: the person's choice, else the readable default; undefined: "Use workspace default".
   const model = draft.model !== undefined ? draft.model : defaults?.model;
@@ -375,6 +375,9 @@ function Field({ known, children }: { known: boolean; children: ReactNode }) {
 
 - **`makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name, input }, ctx)`** is the page's make; the
   server checks that `makes` offers the session family member in p3, then runs `making`.
+- **The form opens nothing itself:** it hands the new session to `onMade`. The coding app opens it inside the app with
+  its route (`route.go(session)`, chapter 12), so Back returns to where Anna was; `useOpenWorkspace` would leave the
+  app for the session's own address.
 - **Shown is not sent.** Each field shows the nearest defaults Anna may read, live; a field she leaves alone stays out
   of the input, and the server fills it from the nearest defaults in `making`. Defaults she can't read, or not yet
   loaded, show "Use workspace default", never an invented value.
@@ -406,7 +409,18 @@ import {
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
+/** A session on its own: the header over its main transcript. */
 export function SessionPane({ session }: { session: string }) {
+  return (
+    <section>
+      <SessionHeader session={session} />
+      <Transcript session={session} conversation={MAIN_CONVERSATION} />
+    </section>
+  );
+}
+
+/** The session's header: model, location, archive, settings, each with its tick (chapter 12's app reuses it). */
+export function SessionHeader({ session }: { session: string }) {
   const { t } = useMessages(messages);
   const here = useHere(AgentKind, session);
   const agent = here.kind === "found" ? here : undefined;
@@ -422,7 +436,7 @@ export function SessionPane({ session }: { session: string }) {
   const steer = agent && withGranted(agent.ref, "setModel", "moveLocation");   // absent without Model & location
   const archive = agent && withGranted(agent.ref, "setArchived");              // absent without Archive
   return (
-    <section>
+    <>
       <header>
         {models && (
           <ModelPicker models={models} value={model ?? null}
@@ -440,8 +454,7 @@ export function SessionPane({ session }: { session: string }) {
         <SettingsButton workspace={session} />
       </header>
       {action.error && <p role="alert">{action.error}</p>}
-      <Transcript session={session} conversation={MAIN_CONVERSATION} />
-    </section>
+    </>
   );
 }
 
@@ -586,7 +599,6 @@ sees doesn't change.
 | `makeThing(things, Kind, { ..., seed, fixed, without }, ctx)` | the server's make; `seed` makes it retry-safe, `fixed` ties it to its workspace |
 | `resolved`, `requires`, `showsPeople` in `making`'s answer | what `made` gets; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()` | the page's make in any workspace |
-| `useOpenWorkspace()` | opens a workspace in its app (the new session) |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |
 | `useNearest(SessionDefaultsKind, workspace)` | the nearest session defaults, to show what an untouched field becomes (chapter 12) |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice`; read-only without `onChange` |
