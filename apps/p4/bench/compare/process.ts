@@ -45,9 +45,12 @@ export function onEnd(cleanup: () => void): () => void {
 	};
 }
 
+/** Whether a signal came that stops the compare. */
+let stopped = false;
+
 /** Whether the compare is stopping (a signal came): it starts no more runs. */
 export function stopping(): boolean {
-	return stopSignal !== undefined;
+	return stopped;
 }
 
 /** What a run keeps of the standard output: its tail only, or all of it. */
@@ -121,7 +124,7 @@ const STOP_GRACE_MS = 5000;
 /** Ends the group led by `pid`: SIGTERM, then what is left of it gets SIGKILL after the grace time. */
 async function stopGroup(pid: number): Promise<void> {
 	signalGroup(pid, "SIGTERM");
-	if ((await within(groupGone(pid), STOP_GRACE_MS)) === TIMED_OUT) await killGroup(pid);
+	if (!(await goneWithin(pid, STOP_GRACE_MS))) await killGroup(pid);
 }
 
 /** How long a group may take to go once it got SIGKILL. */
@@ -131,17 +134,25 @@ const KILL_MS = 5000;
 async function killGroup(pid: number): Promise<void> {
 	if (!groupAlive(pid)) return;
 	signalGroup(pid, "SIGKILL");
-	if ((await within(groupGone(pid), KILL_MS)) === TIMED_OUT) {
+	if (!(await goneWithin(pid, KILL_MS))) {
 		throw new Error(`bench: process group ${pid} still has members ${KILL_MS / 1000} s after SIGKILL`);
 	}
 }
 
-/** How often `groupGone` looks at the group. */
+/** How often `goneWithin` looks at the group. */
 const GROUP_POLL_MS = 20;
 
-/** Settles once no member of the group led by `pid` is left (the kernel has no signal for that: polled). */
-async function groupGone(pid: number): Promise<void> {
-	while (groupAlive(pid)) await sleep(GROUP_POLL_MS);
+/**
+ * Whether the group led by `pid` has no member left within `ms` (the kernel has no signal for that: polled, and the
+ * polling ends with the answer, so nothing keeps looking after a deadline).
+ */
+async function goneWithin(pid: number, ms: number): Promise<boolean> {
+	const deadline = performance.now() + ms;
+	while (groupAlive(pid)) {
+		if (performance.now() >= deadline) return false;
+		await sleep(GROUP_POLL_MS);
+	}
+	return true;
 }
 
 /** Whether a member of the group led by `pid` is left. */
@@ -180,9 +191,6 @@ async function within<T>(promise: Promise<T>, ms: number): Promise<T | typeof TI
 /** The cleanups to run when the compare ends, however it ends. */
 const cleanups = new Set<() => void>();
 
-/** The signal that stops the compare, once one came. */
-let stopSignal: NodeJS.Signals | undefined;
-
 // `exit` listeners run synchronously: what is left of the groups gets SIGKILL and the cleanups run, nothing is awaited.
 process.once("exit", () => {
 	for (const pid of running) signalGroup(pid, "SIGKILL");
@@ -195,7 +203,7 @@ for (const [signal, number] of [
 	["SIGHUP", 1],
 ] as const) {
 	process.once(signal, () => {
-		stopSignal = signal;
+		stopped = true;
 		// The exit runs the cleanups.
 		void Promise.all([...running].map((pid) => stopGroup(pid))).then(() => process.exit(128 + number));
 	});

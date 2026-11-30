@@ -8,11 +8,14 @@
 // inconclusive (exit 2); a row regressed in the planned rounds is rerun to confirm it through all the reruns: a dip in
 // one rerun does not end the confirmation, not confirmed it passes, left inconclusive it exits 2; `--against p3` runs
 // the base with `--app p3`; a second compare of the same head is refused, whatever its temporary directory; SIGTERM
-// stops the running bench's group, removes its directory with what the bench wrote there, and frees the lock.
+// stops the running bench's group, removes its directory with what the bench wrote there, frees the lock and reports
+// nothing; a result file that is not an object fails its bench while the others run; on a checkout, an explicit
+// `--head <checkout>/apps/p4` and the default head exclude each other (with `--prepare` too, which builds nothing
+// then), and so do an explicit base in the scratch and a ref's base.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -233,6 +236,15 @@ writeFileSync(process.env.P4_BENCH_JSON, JSON.stringify({ format: 1, bench: "wri
 		assert.match(out, /^INCOMPLETE: recording \| an operation \(head: no value in rounds 2, 3, 4\)$/m);
 	});
 
+	it("a result file that is not an object fails its bench, and the other benches run", async () => {
+		const nothing = `import { writeFileSync } from "node:fs"; writeFileSync(process.env.P4_BENCH_JSON, "null");`;
+		const fixture = await side("fixture", { a: nothing, b: recording([100]) });
+		const { code, out } = await compare("--base", fixture, "--head", fixture, "--quick");
+		assert.equal(code, 1, out);
+		assert.match(out, /^FAILED: a \(base, round 1\): its results are invalid: not the result format$/m);
+		assert.match(rowOf(out, "an operation"), /\| b \| an operation \|.*\| unchanged \|$/);
+	});
+
 	it("a metric gone from the head exits 2", async () => {
 		const base = await side("base", { recording: recording([100], `results.time("old", [5]);`) });
 		const head = await side("head", { recording: recording([100]) });
@@ -322,7 +334,7 @@ describe("--against p3", () => {
 });
 
 describe("one compare at a time", () => {
-	it("refuses a second compare of the same head; SIGTERM stops the bench, removes its directory and data, frees the lock", async () => {
+	it("refuses a second compare of the same head; SIGTERM stops the bench, removes its directory and data, frees the lock, reports nothing", async () => {
 		// The bench writes data of its own in its temporary directory, as the apply bench copies the app there.
 		const hanging = `
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -339,8 +351,12 @@ setInterval(() => {}, 1000);
 		const first: ChildProcess = spawn(
 			process.execPath,
 			[...flags, join(APP, "bench", "compare", "compare.ts"), "--base", base, "--head", head, "--quick"],
-			{ cwd: APP, env: env(), stdio: "ignore" },
+			{ cwd: APP, env: env(), stdio: ["ignore", "pipe", "ignore"] },
 		);
+		let printed = "";
+		first.stdout!.setEncoding("utf8").on("data", (text: string) => {
+			printed += text;
+		});
 		try {
 			const running = await eventually(
 				async () =>
@@ -362,6 +378,8 @@ setInterval(() => {}, 1000);
 			const exited = new Promise<number | null>((resolve) => first.once("exit", resolve));
 			first.kill("SIGTERM");
 			assert.equal(await exited, 128 + 15);
+			// A stopped compare reports no table and no exit it did not reach.
+			assert.doesNotMatch(printed, /\| bench \||^exit /m);
 			await eventually(
 				() => {
 					try {
@@ -381,6 +399,136 @@ setInterval(() => {}, 1000);
 			assert.match(next.out, /the head has no bench/);
 		} finally {
 			first.kill("SIGKILL");
+		}
+	});
+});
+
+/** A git checkout shaped as this one in the case's directory, its `apps/p4` running this compare and a bench `x`. */
+async function fakeCheckout(x: string): Promise<{ readonly repo: string; readonly app: string }> {
+	const repo = join(dir, "repo");
+	const app = join(repo, "apps", "p4");
+	const compareDir = join(app, "bench", "compare");
+	await mkdir(compareDir, { recursive: true });
+	// The compare's entry is copied, so it takes this checkout as its own; the modules it imports are this checkout's.
+	await writeFile(join(compareDir, "compare.ts"), await readFile(join(APP, "bench", "compare", "compare.ts")));
+	for (const module of ["checkout", "process", "report", "verdict"]) {
+		await symlink(join(APP, "bench", "compare", `${module}.ts`), join(compareDir, `${module}.ts`));
+	}
+	await symlink(join(APP, "bench", "support"), join(app, "bench", "support"));
+	await writeFile(join(app, "bench", "x.ts"), x);
+	await writeFile(join(repo, ".gitignore"), "node_modules\ndist\n");
+	const build = `node -e "require('fs').writeFileSync('dist', 'built')"`;
+	await writeFile(join(repo, "package.json"), JSON.stringify({ name: "fake", version: "1.0.0", scripts: { build } }));
+	const lock = {
+		name: "fake",
+		version: "1.0.0",
+		lockfileVersion: 3,
+		packages: { "": { name: "fake", version: "1.0.0" } },
+	};
+	await writeFile(join(repo, "package-lock.json"), JSON.stringify(lock));
+	const git = (...args: string[]) =>
+		new Promise<void>((resolve, reject) =>
+			execFile(
+				"git",
+				["-c", "user.name=Bench", "-c", "user.email=bench@example.com", ...args],
+				{ cwd: repo },
+				(error) => (error === null ? resolve() : reject(error)),
+			),
+		);
+	await git("init", "--quiet");
+	await git("add", ".");
+	await git("commit", "--quiet", "-m", "one");
+	return { repo, app };
+}
+
+describe("one compare per checkout, whatever its spelling", () => {
+	/** A bench that says it runs (a marker beside the case) and waits. */
+	const waiting = () => `
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(join(dir, "running"))}, "1");
+setInterval(() => {}, 1000);
+`;
+
+	/** Runs a compare of the checkout `app` with `args` that holds its locks while its bench waits; answers it. */
+	async function holding(app: string, args: readonly string[]): Promise<ChildProcess> {
+		await rm(join(dir, "running"), { force: true });
+		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
+		const holder = spawn(process.execPath, [...flags, join(app, "bench", "compare", "compare.ts"), ...args], {
+			cwd: app,
+			env: env(),
+			stdio: "ignore",
+		});
+		await eventually(
+			() => access(join(dir, "running")),
+			() => true,
+			30_000,
+		);
+		return holder;
+	}
+
+	/** Stops `holder` and waits for its end. */
+	async function stop(holder: ChildProcess): Promise<void> {
+		const exited = new Promise((resolve) => holder.once("exit", resolve));
+		holder.kill("SIGTERM");
+		await exited;
+	}
+
+	/** Runs the checkout `app`'s compare with `args`, bounded to 3 minutes. */
+	function compareOf(app: string, args: readonly string[]): Promise<{ code: number | null; out: string }> {
+		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
+		return new Promise((resolve) =>
+			execFile(
+				process.execPath,
+				[...flags, join(app, "bench", "compare", "compare.ts"), ...args],
+				{ cwd: app, env: env(), timeout: 180_000 },
+				(error, stdout, stderr) =>
+					resolve({ code: error === null ? 0 : (error.code as number), out: stdout + stderr }),
+			),
+		);
+	}
+
+	it("an explicit --head <checkout>/apps/p4 and the default head exclude each other, --prepare included", async () => {
+		const { repo, app } = await fakeCheckout(waiting());
+		const baseA = await side("baseA", {});
+		const baseB = await side("baseB", {});
+		const explicit = await holding(app, ["--head", app, "--base", baseA, "--quick", "x"]);
+		try {
+			const prepared = await compareOf(app, ["--base", baseB, "--prepare"]);
+			assert.equal(prepared.code, 1, prepared.out);
+			assert.match(prepared.out, new RegExp(`another compare uses ${repo}; one at a time`));
+			await assert.rejects(access(join(repo, "dist")), { code: "ENOENT" });
+		} finally {
+			await stop(explicit);
+		}
+		const implicit = await holding(app, ["--base", baseA, "--quick", "x"]);
+		try {
+			const prepared = await compareOf(app, ["--head", app, "--base", baseB, "--prepare"]);
+			assert.equal(prepared.code, 1, prepared.out);
+			assert.match(prepared.out, /another compare uses/);
+		} finally {
+			await stop(implicit);
+		}
+	});
+
+	it("an explicit --base <checkout>-bench-base/apps/p4 and a ref's base exclude each other", async () => {
+		const { repo, app } = await fakeCheckout(waiting());
+		const made = await compareOf(app, ["--base", "HEAD", "--prepare"]);
+		assert.equal(made.code, 0, made.out);
+		const head = await side("headH", { x: waiting() });
+		const holder = await holding(app, [
+			"--head",
+			head,
+			"--base",
+			join(`${repo}-bench-base`, "apps", "p4"),
+			"--quick",
+			"x",
+		]);
+		try {
+			const prepared = await compareOf(app, ["--base", "HEAD", "--prepare"]);
+			assert.equal(prepared.code, 1, prepared.out);
+			assert.match(prepared.out, new RegExp(`another compare uses ${repo}-bench-base; one at a time`));
+		} finally {
+			await stop(holder);
 		}
 	});
 });

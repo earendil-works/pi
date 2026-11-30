@@ -33,7 +33,15 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type BenchResult, readResult } from "../support/result.ts";
-import { describeHead, lockCheckouts, prepareBase, prepareHead, repositoryOf, scratchOf } from "./checkout.ts";
+import {
+	checkoutOf,
+	describeHead,
+	lockCheckouts,
+	prepareBase,
+	prepareHead,
+	repositoryOf,
+	scratchOf,
+} from "./checkout.ts";
 import { onEnd, runProcess, stopping } from "./process.ts";
 import { formatRows, outcomeOf } from "./report.ts";
 import { compareBench, type Round, type Row } from "./verdict.ts";
@@ -78,19 +86,27 @@ const { values, positionals } = parseArgs({
 		prepare: { type: "boolean", default: false },
 	},
 });
-if (values.against !== undefined && values.against !== "p3")
+if (values.against !== undefined && values.against !== "p3") {
 	fail(`bench: --against takes only p3, not ${values.against}`);
+}
 if (values.against !== undefined && (values.base !== undefined || positionals.length === 0)) {
 	fail("bench: --against p3 names its benches and takes no --base");
 }
 const quick = values.quick;
 const baseDir =
 	values.base !== undefined && (await exists(join(values.base, "bench"))) ? resolve(values.base) : undefined;
-const repo = await repositoryOf(OWN);
-// Every checkout and directory this compare uses: the head's, and the base's (none apart with `--against p3`).
-const headPath = values.head === undefined ? repo : resolve(values.head);
-const basePath = values.against !== undefined ? headPath : (baseDir ?? scratchOf(repo));
-const release = await lockCheckouts([...new Set([headPath, basePath])]).catch((error: Error) => fail(error.message));
+// This checkout, asked only when a side is it or its scratch: a compare of two directories needs no checkout.
+const ownRepo = () => repositoryOf(OWN);
+// Every checkout and directory this compare uses: the head's, and the base's (the head's with `--against p3`); a side
+// directory that is a checkout's `apps/p4` is that checkout, so every spelling of a side locks the same.
+const headPath = values.head === undefined ? await ownRepo() : await checkoutOf(resolve(values.head));
+const basePath =
+	values.against !== undefined
+		? headPath
+		: baseDir !== undefined
+			? await checkoutOf(baseDir)
+			: scratchOf(await ownRepo());
+const release = await lockCheckouts([headPath, basePath]).catch((error: Error) => fail(error.message));
 const head = await headSide(values.head);
 const base =
 	values.against === "p3"
@@ -142,15 +158,18 @@ for (let extra = 0; extra < RERUN_ROUNDS && !stopping(); extra++) {
 	await runRound(planned + extra, `${planned + extra + 1} (rerun ${extra + 1}/${RERUN_ROUNDS})`, open);
 	rows = judge();
 }
-console.log(`\n${formatRows(rows)}\n`);
-if (loads.length > 0) {
-	console.log(`load (1 min) over the runs: ${Math.min(...loads).toFixed(1)} to ${Math.max(...loads).toFixed(1)}`);
+// A stopped compare reports nothing: its signal ends it (`process.ts`), with no verdict it did not reach.
+if (!stopping()) {
+	console.log(`\n${formatRows(rows)}\n`);
+	if (loads.length > 0) {
+		console.log(`load (1 min) over the runs: ${Math.min(...loads).toFixed(1)} to ${Math.max(...loads).toFixed(1)}`);
+	}
+	const outcome = outcomeOf(rows, failures);
+	for (const line of outcome.lines) console.log(line);
+	console.log(`exit ${outcome.code}; runtime ${((performance.now() - started) / 1000).toFixed(0)} s`);
+	await release();
+	process.exitCode = outcome.code;
 }
-const outcome = outcomeOf(rows, failures);
-for (const line of outcome.lines) console.log(line);
-console.log(`exit ${outcome.code}; runtime ${((performance.now() - started) / 1000).toFixed(0)} s`);
-await release();
-process.exitCode = outcome.code;
 
 /** Says `message` and ends the compare with exit 1. */
 function fail(message: string): never {
@@ -169,13 +188,14 @@ function exists(path: string): Promise<boolean> {
 /** The head: `dir` as it is, else this checkout, built when its commit or a file changed. */
 async function headSide(dir: string | undefined): Promise<Side> {
 	if (dir !== undefined) return { name: "head", label: resolve(dir), dir: resolve(dir), args: [] };
+	const repo = await ownRepo();
 	await prepareHead(repo, (line) => console.log(line));
 	return { name: "head", label: `${repo} at ${await describeHead(repo)}`, dir: OWN, args: [] };
 }
 
 /** The base: `ref` checked out and built in this checkout's scratch worktree. */
 async function baseSide(ref: string): Promise<Side> {
-	const checkout = await prepareBase(repo, ref, (line) => console.log(line));
+	const checkout = await prepareBase(await ownRepo(), ref, (line) => console.log(line));
 	return { name: "base", label: `${ref} at ${checkout.sha}`, dir: checkout.dir, args: [] };
 }
 
@@ -263,8 +283,9 @@ async function runBench(side: Side, name: string, keep: string): Promise<Run> {
 		if (text === undefined) return { kind: "failed", reason: "it wrote no results", seconds };
 		await writeFile(keep, text);
 		const read = readResult(text);
-		if (read.kind === "invalid")
+		if (read.kind === "invalid") {
 			return { kind: "failed", reason: `its results are invalid: ${read.reason}`, seconds };
+		}
 		return { kind: "ran", result: read.result, seconds };
 	} finally {
 		removeRun();

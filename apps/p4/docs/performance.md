@@ -159,15 +159,24 @@ origin/main and puts its output in ready.md; a regression or an undecided row ne
   gives two rows:
   - **its heap after a full GC** (V8's `heapUsed` plus `external`, answered by the command), threshold 2 MiB: the
     deciding row for growth in JavaScript and V8 (it moved by 0.7 MiB over 12 runs of the same code on two
-    checkouts). Left to V8's memory reducer instead, the same server after the
-    runner's rollouts read about 65 or about 95 MiB USS from run to run (10 of 58 runs high, both sides), its V8 heap
-    51 against 22 MiB, unchanged over an idle minute, gone with one collection;
+    checkouts). Left to V8's memory reducer instead, the same server after the runner's rollouts read about 65 or
+    about 95 MiB USS from run to run (10 of 58 runs high, both sides), its V8 heap 51 against 22 MiB, unchanged over an
+    idle minute, gone with one collection;
   - **its settled USS**, threshold 12 MiB: what the machine pays, deciding only past glibc arena retention, measured
     +5 to +10 MiB, independent of side and order (12 runs of the skeleton's server on two checkouts, after the
     collection: the process's `[heap]` mapping 19.6 or 24.6 to 30.0 MiB, the V8 heap 22 MiB in every run, unchanged
     over an idle minute and a second collection; the workers' V8 flags `--managed-zone-memory` and
     `--gc-memory-reducer-start-delay-ms=8000` given to the server as well left it in 4 runs of 12). It catches a native
     leak beyond that noise; the heap row catches the finer growth.
+
+  What the two rows decide on is the median paired difference of their readings, not an allocation a change made:
+  - native memory outside V8's `external` shows only in the USS row: a 7 MiB SQLite BLOB kept in memory moved the heap
+    row by -0.78 MiB and the USS by +7.52 MiB (a 7 MiB `Buffer`, counted in `external`, moved both, +6.22 and +7.02);
+  - with the arena's offset between the sides, a native leak is caught reliably only well above 12 MiB: on the four
+    skeleton pairs of a same-commit quick compare (the base's USS 8.2 MiB above the head's), +20 MiB added to every head
+    USS stayed unchanged, +21 crossed the threshold; +2 MiB added to the heap row stayed unchanged, +3 crossed it. These
+    are arithmetic on measured runs, not measured leaks; a change below a threshold flags nothing, so no rerun confirms
+    it either.
 
   A session worker's USS stays its row (with the 55 MiB budget): it moves by under 0.2 MiB between runs of the same
   code.
@@ -222,18 +231,30 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --quick skeleton      # 
 heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner apply  # p4 against p3, same feature
 ```
 
-- **The sides.** The head is this checkout as it is (built first when its `packages/` or lockfile changed: p4 runs
-  from source, but pi-ai has no source exports); `--head <dir>` runs a prepared `apps/p4` as it is. The base is a
-  ref (default `origin/main`; fetch first) in the scratch worktree beside this checkout, `<checkout>-bench-base`
-  (e.g. `/home/badlogic/p4-1288-bench-base`): made once, moved to the ref's commit, installed when the lockfile
-  changed and built when `packages/` changed. Remove it with your own worktree (`git worktree remove
-  <checkout>-bench-base`); the compare never prunes worktrees. `--base <dir>` runs a prepared `apps/p4` as it is;
-  `--against p3` runs the head's own benches with `--app p3` as the base (bench names required).
+- **The sides.** The head is this checkout as it is, built first when its commit or any of its files changed (a
+  tracked file's diff or an untracked file: p4 runs from source, but pi-ai has no source exports); `--head <dir>` runs
+  a prepared `apps/p4` as it is. The base is a ref (default `origin/main`; fetch first) in the scratch worktree beside
+  this checkout, `<checkout>-bench-base` (e.g. `/home/badlogic/p4-1288-bench-base`): made once, moved to the ref's
+  commit and built when the commit changed, installed (`npm ci`) only when the lockfile changed. Remove it with your
+  own worktree (`git worktree remove <checkout>-bench-base`); the compare never prunes worktrees. `--base <dir>` runs
+  a prepared `apps/p4` as it is; `--against p3` runs the head's own benches with `--app p3` as the base (bench names
+  required).
+- **The scratch is its commit, or it is refused.** The compare uses the scratch only as this repository's own worktree
+  registered at that very path (no symbolic link to another one), detached, not a sparse checkout, and with no change
+  of any file, tracked or untracked; after the base's build it must still have none. It refuses anything else and
+  discards nothing: look (`git -C <checkout>-bench-base status`), then `git worktree remove --force
+  <checkout>-bench-base` to have it made again. One case comes from the repository: pi-ai's build regenerates its
+  model catalog from live data, and when that changes its committed `*.models.ts` files every compare against that
+  base exits 1 until main is regenerated ([ERNDL-1316 CI depends on live models.dev data](https://linear.app/earendil/issue/ERNDL-1316)).
 - **Preparing.** `--prepare` builds what the compare needs and exits; the compare prepares too when something is not
   built, so it works on any machine. On slayer prepare under `heavy.sh test`, then time under `heavy.sh bench`: a
   build on the bench CPUs holds the bench lock for nothing.
-- **One compare per checkout** at a time (a lock with its pid; a dead compare's lock is taken over): a second one would
-  move the scratch or rebuild the head under the first.
+- **One compare per checkout** at a time, `--prepare` included: the compare takes a kernel lock (Chord's
+  `processLock`, an abstract socket on Linux) for each checkout or directory it uses: the head's checkout, and the
+  scratch or the base directory. A side directory that is a checkout's `apps/p4` locks that checkout, so `--head
+  <checkout>/apps/p4` and the default head (or `--base <checkout>-bench-base/apps/p4` and a ref) exclude each other;
+  locks are named by the canonical path, whatever the temporary directory. A second compare is refused at once; a
+  dead holder frees its locks with it (nothing to take over).
 - **Rounds.** 5 (`--quick`: 4, and each bench's quick counts); each round runs each bench once on each side, each run a
   process of its own, the side going first alternating from round to round, so both sides see the same machine. A run
   is stopped after 20 minutes. A run is its process group: it ends when the whole group has (members its leader left
@@ -241,7 +262,7 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   next; work a member moved into a process group of its own is not reached (p4's session workers are, and the server
   ends them). Each run has a temporary directory of its own (its `TMPDIR`), removed after it however it ended. A run
   that fails is reported at once and its bench runs no more; the other benches complete. A signal to the compare ends
-  the running group and starts no more runs.
+  the running group, starts no more runs and prints no verdict (it exits 128 plus the signal).
 - **The verdict**, per metric, through the rounds' pairs: per round the head's median against the base's
   (a ratio for a relative threshold, a difference for an absolute one), so a load that hits both runs of a round
   cancels. A metric is **past its threshold** when the median paired change reaches it the worse way (+10 % exactly

@@ -5,7 +5,7 @@
 // when the checkout's commit or any of its files changed; and the locks that let one compare at a time use a checkout.
 
 import { createHash } from "node:crypto";
-import { access, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
@@ -16,10 +16,10 @@ import { outputOf, runProcess } from "./process.ts";
 export type Checkout = { readonly sha: string; readonly dir: string };
 
 /**
- * Takes the compare lock of each of `paths` (the checkouts and directories a compare uses), or throws naming the first
- * another compare holds. A lock is the kernel's (Chord's `processLock`: an abstract socket on Linux), named by the
- * path's canonical form, so neither the temporary directory nor how the path was spelled matters, and it ends with its
- * holder. The returned function releases them.
+ * Takes the compare lock of each of `paths` (the checkouts and directories a compare uses: a side directory as
+ * `checkoutOf` maps it), or throws naming the first another compare holds. A lock is the kernel's (Chord's
+ * `processLock`: an abstract socket on Linux), named by the path's canonical form, so neither the temporary directory
+ * nor how the path was spelled matters, and it ends with its holder. The returned function releases them.
  */
 export async function lockCheckouts(paths: readonly string[]): Promise<() => Promise<void>> {
 	const held: ProcessLock[] = [];
@@ -27,8 +27,10 @@ export async function lockCheckouts(paths: readonly string[]): Promise<() => Pro
 		for (const lock of held.splice(0)) await lock.release();
 	};
 	try {
-		for (const path of paths) {
-			const name = `p4-bench-compare:${await canonical(path)}`;
+		// Two paths of one checkout (`--against p3`: the head is the base) take its lock once.
+		const names = new Map<string, string>();
+		for (const path of paths) names.set(`p4-bench-compare:${await canonical(path)}`, path);
+		for (const [name, path] of names) {
 			// A held lock is refused at once: a compare does not wait for another.
 			const refused = withAbortSignal(AbortSignal.timeout(1), BACKGROUND_CONTEXT);
 			held.push(
@@ -48,7 +50,11 @@ export async function lockCheckouts(paths: readonly string[]): Promise<() => Pro
 export async function prepareBase(repo: string, ref: string, log: (line: string) => void): Promise<Checkout> {
 	const sha = (await git(repo, ["rev-parse", "--verify", `${ref}^{commit}`])).trim();
 	const root = scratchOf(repo);
-	if (await exists(root)) {
+	const made = await lstat(root).then(
+		() => true,
+		() => false,
+	);
+	if (made) {
 		await ownScratch(repo, root);
 	} else {
 		log(`base: making the scratch worktree ${root}`);
@@ -93,6 +99,18 @@ export async function repositoryOf(dir: string): Promise<string> {
 	return (await git(dir, ["rev-parse", "--show-toplevel"])).trim();
 }
 
+/**
+ * What a compare locks for the side directory `dir`: the checkout that holds it when `dir` is a checkout's `apps/p4`
+ * (so `--head <repo>/apps/p4` and the default head, or `--base <scratch>/apps/p4` and the ref's scratch, lock the
+ * same), else `dir` itself (a directory prepared apart, as the compare's tests' fixtures).
+ */
+export async function checkoutOf(dir: string): Promise<string> {
+	const top = await outputOf("git", ["rev-parse", "--show-toplevel"], { cwd: dir, limitMs: STEP_LIMIT_MS });
+	if (top.finished.kind !== "exited" || top.finished.code !== 0) return dir;
+	const root = top.stdout.trim();
+	return (await canonical(join(root, "apps", "p4"))) === (await canonical(dir)) ? root : dir;
+}
+
 /** The scratch worktree of the checkout at `repo`: its sibling, `<repo>-bench-base`. */
 export function scratchOf(repo: string): string {
 	return `${repo}-bench-base`;
@@ -103,27 +121,27 @@ async function canonical(path: string): Promise<string> {
 	return realpath(path).catch(async () => join(await realpath(dirname(path)), basename(path)));
 }
 
-/** Whether `path` exists. */
-function exists(path: string): Promise<boolean> {
-	return access(path).then(
-		() => true,
-		() => false,
-	);
-}
-
 /**
- * Throws unless the directory `root` is the repository `repo`'s own scratch: a worktree of it (not an ordinary
- * checkout or another repository's), at its top, detached, and with no change of any file, tracked or untracked (a
- * local edit would survive the checkout and be measured as the commit). Nothing is discarded: the error says how to
- * look and how to have it made again.
+ * Throws unless the path `root` is the repository `repo`'s own scratch: not a symbolic link (an alias could lead to
+ * another worktree, which the checkout would then move), the worktree `repo` has registered at that very path (not an
+ * ordinary checkout or another repository's), at its top, detached, not sparse (files of its commit missing on disk
+ * would pass a clean status), and with no change of any file, tracked or untracked (a local edit would survive the
+ * checkout and be measured as the commit). Nothing is discarded: the error says how to look and how to have it made
+ * again.
  */
 async function ownScratch(repo: string, root: string): Promise<void> {
-	const commonDir = async (dir: string) =>
-		realpath((await git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim());
 	const remake = `remove it (git -C ${repo} worktree remove --force ${root}) to have it made again`;
-	const own =
-		(await commonDir(root).catch(() => undefined)) === (await commonDir(repo)) &&
-		(await git(root, ["rev-parse", "--show-toplevel"])).trim() === (await realpath(root));
+	if ((await lstat(root)).isSymbolicLink()) {
+		throw new Error(`bench: ${root} is a symbolic link, not this repository's scratch worktree; remove the link`);
+	}
+	const path = await realpath(root);
+	const registered = (await git(repo, ["worktree", "list", "--porcelain"]))
+		.split("\n")
+		.filter((line) => line.startsWith("worktree "))
+		.map((line) => line.slice("worktree ".length));
+	// A registration whose path is gone (removed by hand) resolves to nothing: it is compared as written.
+	const paths = await Promise.all(registered.map((entry) => realpath(entry).catch(() => entry)));
+	const own = paths.includes(path) && (await git(root, ["rev-parse", "--show-toplevel"])).trim() === path;
 	if (!own) throw new Error(`bench: ${root} is not this repository's scratch worktree; move it away or ${remake}`);
 	const branch = await outputOf("git", ["symbolic-ref", "-q", "HEAD"], { cwd: root });
 	if (branch.finished.kind === "exited" && branch.finished.code === 0) {
@@ -131,6 +149,8 @@ async function ownScratch(repo: string, root: string): Promise<void> {
 			`bench: ${root} has a branch checked out (${branch.stdout.trim()}), not a detached commit; ${remake}`,
 		);
 	}
+	const skipped = (await git(root, ["ls-files", "-t"])).split("\n").some((line) => line.startsWith("S "));
+	if (skipped) throw new Error(`bench: ${root} is a sparse checkout: files of its commit are not on disk; ${remake}`);
 	await unchangedBy("someone", root);
 }
 

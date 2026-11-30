@@ -3,11 +3,13 @@
 // `packages/` and `apps/p4/`), each case with its own repository and temporary directory. The base's scratch worktree
 // is made beside the checkout and built; used again without a build; moved to a new commit and built, installed only
 // when the lockfile changed; made again and built when removed by hand; refused, and left as it is, when a file in it
-// changed (tracked or untracked), when the path holds an ordinary checkout or the scratch has a branch, and when its
-// build changed its committed files; another worktree's registration whose path is missing survives (no prune). The
-// head is built when its commit or any file changed, the build script outside `packages/` included, and not otherwise.
-// The lock is the kernel's: refused while another process holds it, whatever that process's temporary directory or
-// the path's spelling, and free once its holder died. `describeHead` marks a dirty tree.
+// changed (tracked or untracked), when the path holds an ordinary checkout, is an alias of another worktree (which
+// keeps its commit) or became sparse, when the scratch has a branch, and when its build changed its committed files;
+// another worktree's registration whose path is missing survives (no prune). A side directory that is a checkout's
+// `apps/p4` maps to that checkout, any other to itself. The head is built when its commit or any file changed, the
+// build script outside `packages/` included, and not otherwise. The lock is the kernel's: refused while another
+// process holds it, whatever that process's temporary directory or the path's spelling, taken once for a checkout
+// named twice, and free once its holder died. `describeHead` marks a dirty tree.
 
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -17,7 +19,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { describeHead, lockCheckouts, prepareBase, prepareHead, repositoryOf, scratchOf } from "../compare/checkout.ts";
+import {
+	checkoutOf,
+	describeHead,
+	lockCheckouts,
+	prepareBase,
+	prepareHead,
+	repositoryOf,
+	scratchOf,
+} from "../compare/checkout.ts";
 
 const run = promisify(execFile);
 
@@ -205,6 +215,46 @@ describe("the base's scratch worktree", () => {
 	});
 });
 
+describe("the scratch's identity", () => {
+	it("is refused when the path is an alias of another worktree, which keeps its commit", async () => {
+		const repo = await fakeRepo();
+		const first = await git(repo, "rev-parse", "HEAD");
+		await commit(repo, { "build.cjs": buildScript("B") });
+		const other = join(parent, "other");
+		await git(repo, "worktree", "add", "--quiet", "--detach", other, first);
+		await symlink(other, scratchOf(repo));
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /is a symbolic link/);
+		assert.equal(await git(other, "rev-parse", "HEAD"), first);
+	});
+
+	it("is refused when it became a sparse checkout, a file of its commit missing on disk", async () => {
+		const repo = await fakeRepo();
+		await prepareBase(repo, "HEAD", logged().log);
+		await git(
+			scratchOf(repo),
+			"sparse-checkout",
+			"set",
+			"--no-cone",
+			"/package.json",
+			"/package-lock.json",
+			"/build.cjs",
+		);
+		assert.equal(await git(scratchOf(repo), "status", "--porcelain", "--untracked-files=all"), "");
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /is a sparse checkout/);
+	});
+});
+
+describe("a side directory's checkout", () => {
+	it("is the checkout holding it when it is the checkout's apps/p4, else the directory itself", async () => {
+		const repo = await fakeRepo();
+		assert.equal(await checkoutOf(join(repo, "apps", "p4")), repo);
+		assert.equal(await checkoutOf(join(repo, "apps")), join(repo, "apps"));
+		const alone = join(parent, "alone");
+		await mkdir(alone);
+		assert.equal(await checkoutOf(alone), alone);
+	});
+});
+
 describe("the head", () => {
 	it("is built when its commit or any file changed, the build script included, and not otherwise", async () => {
 		const repo = await fakeRepo();
@@ -265,6 +315,7 @@ describe("the lock", () => {
 		const release = await lockCheckouts([repo]);
 		await assert.rejects(lockCheckouts([repo]), /another compare uses/);
 		await release();
-		await (await lockCheckouts([repo]))();
+		// One checkout named twice (`--against p3`: the head is the base) takes its lock once, not against itself.
+		await (await lockCheckouts([repo, join(repo, ".")]))();
 	});
 });

@@ -181,8 +181,9 @@ export type ReadResult =
 	| { readonly kind: "invalid"; readonly reason: string };
 
 /**
- * The result a bench wrote, as `text`, checked at the file boundary (another process wrote it): the format, every
- * number finite (JSON writes `NaN` as `null`), every metric's name and unit unique.
+ * The result a bench wrote, as `text`, checked at the file boundary (another process wrote it): an object in the
+ * format, its three load averages at start and end, every number finite (JSON writes `NaN` as `null`), every metric's
+ * name and unit unique.
  */
 export function readResult(text: string): ReadResult {
 	let parsed: unknown;
@@ -190,6 +191,9 @@ export function readResult(text: string): ReadResult {
 		parsed = JSON.parse(text);
 	} catch (error) {
 		return { kind: "invalid", reason: `not JSON: ${(error as Error).message}` };
+	}
+	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+		return { kind: "invalid", reason: "not the result format" };
 	}
 	const result = parsed as Partial<BenchResult>;
 	if (result.format !== 1 || !Array.isArray(result.metrics) || !isLoad(result.load)) {
@@ -225,11 +229,12 @@ function metricProblem(value: unknown): string | undefined {
 	return undefined;
 }
 
-/** Whether `value`, read from a file, is a run's load averages at its start and end. */
+/** Whether `value`, read from a file, is a run's load averages (1, 5 and 15 minutes) at its start and end. */
 function isLoad(value: unknown): boolean {
 	const load = value as Partial<Record<"start" | "end", unknown>> | undefined;
 	return [load?.start, load?.end].every(
-		(averages) => Array.isArray(averages) && averages.every((average) => Number.isFinite(average)),
+		(averages) =>
+			Array.isArray(averages) && averages.length === 3 && averages.every((average) => Number.isFinite(average)),
 	);
 }
 

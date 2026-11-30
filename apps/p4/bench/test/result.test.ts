@@ -4,7 +4,8 @@
 // quick count when `P4_BENCH_QUICK=1`; `write` puts every metric with the run's facts into `P4_BENCH_JSON`, and nothing
 // when it is not set; each metric prints its table line at once; a metric with no values, a value or option that is
 // not a finite number, and a name and unit recorded twice are refused; `readResult` checks a written file the same way
-// (JSON writes `NaN` as `null`) and refuses what is not the format.
+// (JSON writes `NaN` as `null`) and refuses what is not the format (a root that is not an object, load averages that
+// are not three numbers at each end).
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -193,6 +194,10 @@ describe("readResult", () => {
 		assert.deepEqual(readResult(twice), { kind: "invalid", reason: "a worker (MiB) recorded twice" });
 		assert.equal(readResult("{").kind, "invalid");
 		assert.deepEqual(readResult(JSON.stringify({ format: 2 })), { kind: "invalid", reason: "not the result format" });
+		// A root that is not an object, and load averages that are not three numbers at each end.
+		for (const text of ["null", "[]", "5", JSON.stringify({ ...result, load: { start: [], end: [] } })]) {
+			assert.deepEqual(readResult(text), { kind: "invalid", reason: "not the result format" }, text);
+		}
 		const unit = JSON.stringify({ ...result, metrics: [{ ...metric, unit: "furlongs" }] });
 		assert.deepEqual(readResult(unit), { kind: "invalid", reason: "a worker: unknown unit furlongs" });
 	});
