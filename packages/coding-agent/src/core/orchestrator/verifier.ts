@@ -47,7 +47,7 @@ interface CommandRun {
 	output: string;
 }
 
-function tail(text: string, max = 600): string {
+function tail(text: string, max = 1600): string {
 	const trimmed = text.trim();
 	return trimmed.length <= max ? trimmed : `...${trimmed.slice(-max)}`;
 }
@@ -123,7 +123,10 @@ async function ensureDependencies(
 	if (existsSync(join(options.checkoutDir, "node_modules"))) return { failed: false };
 
 	const hasLockfile = existsSync(join(options.checkoutDir, "package-lock.json"));
-	const command = hasLockfile ? "npm ci --ignore-scripts" : "npm install --ignore-scripts";
+	// Native dependencies such as better-sqlite3 need their install scripts to
+	// fetch or build bindings. The verifier already runs the worker's commands,
+	// so skipping lifecycle scripts here would only hide real breakage.
+	const command = hasLockfile ? "npm ci" : "npm install";
 	let run = await runCommandCheck(
 		{ name: "install", command, timeoutMs: 600_000 },
 		options.checkoutDir,
@@ -134,7 +137,7 @@ async function ensureDependencies(
 	evidence.push(run.evidence);
 	if (!run.passed && hasLockfile) {
 		run = await runCommandCheck(
-			{ name: "install", command: "npm install --ignore-scripts", timeoutMs: 600_000 },
+			{ name: "install", command: "npm install", timeoutMs: 600_000 },
 			options.checkoutDir,
 			options.commit,
 			shell,

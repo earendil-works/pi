@@ -205,6 +205,16 @@
 - 测试：新增 3 个归档用例，总计 104 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): run dependency install scripts during verification
+
+- 分支：`feat/orchestrator-state`
+- 问题：Verifier 用 `npm ci --ignore-scripts` 安装依赖，`better-sqlite3` 这类原生模块缺少 bindings，测试在 `new Database()` 处失败
+- 修改：
+  - 验证安装改用 `npm ci` / `npm install`，运行依赖的生命周期脚本
+  - 失败详情尾部从 600 字符提高到 1600，能看到真正的错误行而不只是代码帧
+- 理由：Verifier 本来就会执行 worker 的测试命令，跳过安装脚本并不能提供实际隔离
+- 测试：104 个通过；`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`
