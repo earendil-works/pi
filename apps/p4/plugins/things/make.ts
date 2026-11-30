@@ -10,12 +10,11 @@
 import { type Ctx, invalid, type P4Principal, type Schema, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
 import type { ThingHook } from "./contract.server.ts";
-import type { Source } from "./contract.ts";
+import { type Source, WORKSPACE_KIND } from "./contract.ts";
 import type { FamilyMembersTable } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import type { HookPart, PendingRow } from "./lifecycle.ts";
-import { WORKSPACE_KIND } from "./rules.ts";
 import type { Changes } from "./tables.ts";
 import type { Made, TreeWrites } from "./tree.ts";
 import type { Without, WorkspaceMemberData } from "./workspace.ts";

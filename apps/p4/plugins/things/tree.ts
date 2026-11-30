@@ -7,11 +7,19 @@
 import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { type Cleanup, deleteTold } from "./cleanup.ts";
-import { type Item, itemKey, type Party, partyKey, type Source, sourceKey, THINGS_PLUGIN } from "./contract.ts";
+import {
+	type Item,
+	itemKey,
+	type Party,
+	partyKey,
+	type Source,
+	sourceKey,
+	THINGS_PLUGIN,
+	WORKSPACE_KIND,
+} from "./contract.ts";
 import { type GrantWrites, makerParty } from "./grants.ts";
 import type { KindInfo } from "./kind.ts";
 import { messages } from "./messages.ts";
-import { WORKSPACE_KIND } from "./rules.ts";
 import {
 	type Changes,
 	Grants,

@@ -28,7 +28,7 @@ import { AccessIndex, type Asks, type Touched } from "./access.ts";
 import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
-import { type Caller, sourceKey } from "./contract.ts";
+import { type Caller, sourceKey, WORKSPACE_KIND } from "./contract.ts";
 import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
 import { GrantWrites } from "./grants.ts";
 import type { ServerHooks } from "./hooks.ts";
@@ -40,7 +40,6 @@ import { OneSeeding } from "./one.ts";
 import { GroupColumns, GroupMembers, Groups, openPeopleTables, PeopleWrites, Persons } from "./people.ts";
 import { type Kinds, lookupOf, readAll, readerOf } from "./reader.ts";
 import { Gone, Removal, Removing } from "./removal.ts";
-import { WORKSPACE_KIND } from "./rules.ts";
 import { SignOutRuns } from "./sign-outs.ts";
 import {
 	type Changes,

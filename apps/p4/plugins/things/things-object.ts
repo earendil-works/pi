@@ -45,7 +45,10 @@ export function makeThing<C extends Contract, I>(
 export function makeThing<C extends Contract, M>(
 	things: Reference<typeof Things>,
 	Kind: ThingKind<C> & { readonly familyMember: unknown },
-	args: MakeThingArgs<NoInfer<M>> & { readonly familyMember: { readonly name: string; readonly "~input"?: M } },
+	args: MakeThingArgs<NoInfer<M>> & {
+		/** A member of the kind's own family (its declaration names the family). */
+		readonly familyMember: { readonly name: string; readonly family: C["name"]; readonly "~input"?: M };
+	},
 	ctx: Context,
 ): Promise<{ readonly thing: string }>;
 export async function makeThing(

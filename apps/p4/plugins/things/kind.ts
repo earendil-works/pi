@@ -11,8 +11,10 @@ import {
 	type Contract,
 	evolve,
 	type Followed,
+	type Implementation,
 	type MessageData,
 	type Method,
+	memberNames,
 	obj,
 	oneOf,
 	remote,
@@ -110,26 +112,30 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 };
 
 /** What Chord's `evolve` edits return, its constraint (`Edited` is Chord's own, unexported). */
-type Edits = ReturnType<Parameters<typeof evolve>[1]>;
+export type Edits = ReturnType<Parameters<typeof evolve>[1]>;
 
 /** The editor Chord's `evolve` hands an edit of contract `C`. */
-type EditorOf<C extends Contract> = Parameters<Parameters<typeof evolve<C, Edits>>[1]>[0];
+export type EditorOf<C extends Contract> = Parameters<Parameters<typeof evolve<C, Edits>>[1]>[0];
 
 /** The contract `Kind.evolve` makes of contract `C` with edits `E`. */
-type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>;
+export type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>;
 
 /**
- * What edits `E` must keep (D6): `name`, a string state member on every reference. An edit that removes or retypes it
- * makes this a property the edit's result lacks, so the call is refused in the types (and at runtime, `keepingName`).
+ * What edits `E` of contract `C` must keep (D6): where `C` has the `name` every reference has (a `defineThing` kind's,
+ * a family's), it stays a string state member no tick gives and no method or event shadows; an edit that breaks it
+ * makes this a property the edit's result lacks, so the call is refused in the types. A contract without (`Workspace`,
+ * whose name is its `info`'s) keeps no such member.
  */
-type KeepsName<E extends Edits> = NonNullable<E["~members"]> extends { readonly state: { readonly name: StringSchema } }
-	? "name" extends
-			| GivenBy<NonNullable<E["~ticks"]>>
-			| keyof NonNullable<E["~members"]>["methods"]
-			| keyof NonNullable<NonNullable<E["~members"]>["events"]>
-		? NameRefused
-		: unknown
-	: NameRefused;
+export type KeepsName<C extends Contract, E extends Edits> = "name" extends keyof Implementation<C>
+	? NonNullable<E["~members"]> extends { readonly state: { readonly name: StringSchema } }
+		? "name" extends
+				| GivenBy<NonNullable<E["~ticks"]>>
+				| keyof NonNullable<E["~members"]>["methods"]
+				| keyof NonNullable<NonNullable<E["~members"]>["events"]>
+			? NameRefused
+			: unknown
+		: NameRefused
+	: unknown;
 
 /** The names the ticks `T` give. */
 type GivenBy<T> = { [K in keyof T]: T[K] extends { readonly gives: readonly (infer G)[] } ? G : never }[keyof T];
@@ -150,7 +156,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown> = {
 	 * next kind's input type), checked as a declaration is.
 	 */
 	evolve<E extends Edits, const In extends Schema = never>(
-		edit: (editor: EditorOf<C>) => E & KeepsName<E>,
+		edit: (editor: EditorOf<C>) => E & KeepsName<C, E>,
 		data?: KindData<TickName<Next<C, E>>, In>,
 	): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>>;
 };
@@ -305,10 +311,15 @@ export function kindOf<C extends Contract, I>(contract: C, info: KindInfo): Thin
 		contract,
 		info,
 		evolve<E extends Edits, const In extends Schema = never>(
-			edit: (editor: EditorOf<C>) => E & KeepsName<E>,
+			edit: (editor: EditorOf<C>) => E & KeepsName<C, E>,
 			data: KindData<TickName<Next<C, E>>, In> = {},
 		): ThingKind<Next<C, E>, [In] extends [never] ? I : Static<In>> {
-			const next = evolve<C, E>(contract, keepingName(info.name, edit));
+			const next = evolve<C, E>(contract, edit);
+			// The final contract keeps `name` where it had it (D6); a retype is the types' to refuse (`KeepsName`), a tick
+			// giving it `checkKind`'s, a method or event of its name Chord's ("already declared").
+			if (memberNames(contract).state.includes("name") && !memberNames(next).state.includes("name")) {
+				throw new Error(`${info.name}: "name" is on every reference (D6): no edit removes it`);
+			}
 			return kindOf(next, {
 				...info,
 				...data,
@@ -319,35 +330,6 @@ export function kindOf<C extends Contract, I>(contract: C, info: KindInfo): Thin
 				}),
 			});
 		},
-	};
-}
-
-/** The edits that name a member first and could remove, retype or shadow `name` (the others need a member of theirs). */
-const NAME_EDITS: ReadonlySet<PropertyKey> = new Set(["state", "addState", "removeState", "addMethod", "addEvent"]);
-
-/**
- * `edit` run on an editor that refuses every edit of `name` (D6: on every reference, a string no tick gives), for
- * JavaScript callers past the types (`KeepsName`); a tick giving it is refused on the final contract (`checkKind`).
- * Each edit returns the same editor (Chord's rule), so the guarded editor stands in for it throughout.
- */
-function keepingName<E extends object, R>(kind: string, edit: (editor: E) => R): (editor: E) => R {
-	return (editor) => {
-		const guarded: E = new Proxy(editor, {
-			get(target, key) {
-				const value: unknown = Reflect.get(target, key);
-				if (typeof value !== "function") return value;
-				return (...args: unknown[]) => {
-					if (NAME_EDITS.has(key) && args[0] === "name") {
-						throw new Error(`${kind}: "name" is on every reference (D6): no edit removes or changes it`);
-					}
-					const result: unknown = value.apply(target, args);
-					return result === target ? guarded : result;
-				};
-			},
-		});
-		const edited: unknown = edit(guarded);
-		// Chord checks that the edit returned the editor it was given: its own, not the guard.
-		return (edited === guarded ? editor : edited) as R;
 	};
 }
 

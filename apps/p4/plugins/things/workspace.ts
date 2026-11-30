@@ -28,7 +28,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
-import { Origin } from "./contract.ts";
+import { Origin, WORKSPACE_KIND } from "./contract.ts";
 import { type FamilyMember, type FamilyParts, familyMembers, familyOf, memberOf } from "./family.ts";
 import type { WorkspaceMaking } from "./hooks.ts";
 import { checkKind, type DefaultGrants, type KindInfo, kindOf, type Makers } from "./kind.ts";
@@ -103,11 +103,10 @@ export type WorkspaceTick = TickName<typeof Workspace>;
 
 /**
  * What a workspace family member supplies on each host: hooks on the server (its `making` gets the new workspace and
- * its parent); its look on the page (types only).
+ * its parent: `WorkspaceMaking`, the family's), its look on the page (types only).
  */
 export type WorkspaceParts = FamilyParts & {
 	readonly server: Record<never, never>;
-	readonly making: WorkspaceMaking<unknown>;
 	readonly worker: Record<never, never>;
 	readonly page: { readonly title: MessageData; readonly Icon: ComponentType };
 };
@@ -131,11 +130,18 @@ export type WorkspaceMemberData<I extends Schema = Schema> = {
 type DeclareWorkspaceMember = <const I extends Schema>(
 	name: string,
 	data: WorkspaceMemberData<I>,
-) => FamilyMember<WorkspaceParts, WorkspaceMemberData<I>, Record<never, never>, Static<I>>;
+) => FamilyMember<
+	WorkspaceParts,
+	WorkspaceMemberData<I>,
+	Record<never, never>,
+	Static<I>,
+	WorkspaceMaking<Static<I>>,
+	typeof WORKSPACE_KIND
+>;
 
 /** The workspace family's things data: its ticks are for all (a setup agent may hold them, decision 81). */
 const WORKSPACE_INFO: KindInfo = {
-	name: "things.workspace",
+	name: WORKSPACE_KIND,
 	contract: Workspace,
 	// Read from the contract: every workspace tick, for all.
 	for: Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, "all" as const])),
@@ -149,13 +155,16 @@ const WORKSPACE_INFO: KindInfo = {
 };
 
 /** The workspace family, `things.workspace`: its contract is `Workspace`. */
-export const WorkspaceKind = familyOf<ReturnType<typeof workspaceKind>, WorkspaceParts, DeclareWorkspaceMember>(
-	workspaceKind(),
-	(name, data) => {
-		checkKind({ ...WORKSPACE_INFO, defaultGrants: data.defaultGrants ?? {} });
-		return memberOf("things.workspace", name, data);
-	},
-);
+export const WorkspaceKind = familyOf<
+	typeof Workspace,
+	Record<never, never>,
+	WorkspaceParts,
+	DeclareWorkspaceMember,
+	WorkspaceMaking<unknown>
+>(workspaceKind(), (name, data) => {
+	checkKind({ ...WORKSPACE_INFO, defaultGrants: data.defaultGrants ?? {} });
+	return memberOf(WORKSPACE_KIND, name, data);
+});
 
 /** The workspace family as a kind of `Workspace`. */
 function workspaceKind() {

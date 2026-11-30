@@ -10,7 +10,7 @@
 
 import type { Static } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema } from "./contract.server.ts";
-import type { Party, Source } from "./contract.ts";
+import { type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
 import type { Stacking, TickFor } from "./kind.ts";
 
 /** A party's key (`partyKey`), as the maps in memory are keyed. */
@@ -228,9 +228,6 @@ function ownHere(own: WorkspaceEntries, kinds: KindsLookup): OwnHere {
 	return { ...thing, id: own.id };
 }
 
-/** The workspace family's kind: every workspace's own thing is of it. */
-export const WORKSPACE_KIND = "things.workspace";
-
 /**
  * A thing linked here: the parties its giving rows written here (`grants`) let in, each with its ticks (nothing below
  * a link adds). A row counts when its tick is one of the kind's, for its party's audience (R2, R3).
@@ -386,9 +383,10 @@ export function ownerOwnAnswer(kind: string, kinds: KindsLookup, name: string): 
 	return { kind, version: kinds.versionOf(kind), ticks: ownerTicks(kind, kinds), depth: 0, name };
 }
 
-/** The ticks of `kind` for people, sorted (listed once per kinds generation), as an answer's own array. */
+/** The ticks of `kind` for people, sorted: the one list per kinds generation, handed on. */
 function ownerTicks(kind: string, kinds: KindsLookup): string[] {
-	return [...kinds.peopleTicksOf(kind)];
+	// Never changed, as every value handed to Chord; the schema's static type is mutable only because its builders write it.
+	return kinds.peopleTicksOf(kind) as string[];
 }
 
 /** Whether two answers say the same: field by field. */

@@ -3,11 +3,21 @@
 // per host; the three shared registries hold every family's members by family and name: one facet contributes members
 // of two families through the collector (`familyMembers`), once per registry; a member name taken twice is reported and
 // the first by plugin name keeps it; a family's view reads only its own members; an entry of another family handed to
-// a view is refused.
+// a view is filed under its own family; a family's next version (`evolve`) is the same family (its members' declarer
+// and views kept, Astra r2), `WorkspaceKind` evolves too; a member's `making` gets its declared input typed (Astra r2).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, method, obj, str } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	method,
+	obj,
+	type Reference,
+	str,
+	ticksOf,
+} from "@earendil-works/p4/v1";
+import type { Things } from "../contract.server.ts";
 import {
 	defineThingFamily,
 	FamilyMemberRegistries,
@@ -15,6 +25,8 @@ import {
 	familyMembers,
 	familyMembersIn,
 } from "../family.ts";
+import { makeThing } from "../things-object.ts";
+import { WorkspaceKind } from "../workspace.ts";
 import { type World, world } from "./world.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -124,5 +136,71 @@ describe("the shared family-member registries", () => {
 		const table = (await w.host.registry(FamilyMemberRegistries.server, context)).value;
 		assert.equal(familyMembersIn(table, Machine.familyMembers.server).get(Ssh.name), undefined);
 		assert.equal(table.get(Ssh.family)?.get(Ssh.name)?.plugin, "test-wrong");
+	});
+});
+
+describe("a family's next version and its members' types (Astra r2)", () => {
+	it("keeps its members' declarer and views through an unrelated evolution, also the workspace family", () => {
+		const Next = Machine.evolve((e) => e.renameTick("use", "ride"));
+		assert.equal(Next.familyMember, Machine.familyMember);
+		assert.deepEqual(Next.familyMembers, Machine.familyMembers);
+		assert.deepEqual(
+			ticksOf(Next.contract).map(({ name }) => name),
+			["ride"],
+		);
+		const Scheduled = WorkspaceKind.evolve((e) => e.addTick("schedule", { label: label("schedule") }));
+		assert.equal(Scheduled.familyMember, WorkspaceKind.familyMember);
+		assert.ok(ticksOf(Scheduled.contract).some(({ name }) => name === "schedule"));
+	});
+
+	it("types a member's input in its own `making` and a make of the evolved family (type tests)", () => {
+		// Type tests only: never called.
+		const typed = (things: Reference<typeof Things>) => {
+			const Bike = Machine.familyMember("test.bike", {
+				version: 1,
+				makers: "plugin",
+				config: obj({}),
+				input: obj({ title: str() }),
+			});
+			Bike.server({
+				run: (_config, command) => command,
+				making: async ({ input }) => {
+					const title: string = input.title;
+					// @ts-expect-error a field the member's input lacks
+					void input.nope;
+					void title;
+				},
+			});
+			const Project = WorkspaceKind.familyMember("test.project", {
+				version: 1,
+				makers: "plugin",
+				leaf: false,
+				input: obj({ title: str() }),
+			});
+			Project.server({
+				making: async ({ input, parent }) => {
+					const both: string = input.title + parent;
+					// @ts-expect-error a field the member's input lacks
+					void input.nope;
+					void both;
+				},
+			});
+			const Next = Machine.evolve((e) => e.renameTick("use", "ride"));
+			const by = { kind: "plugin", plugin: "test" } as const;
+			makeThing(
+				things,
+				Next,
+				{ familyMember: Bike, workspace: "pi", name: "B", by, input: { title: "b" } },
+				context,
+			);
+			makeThing(
+				things,
+				Next,
+				// @ts-expect-error a member of another family
+				{ familyMember: Ssh, workspace: "pi", name: "S", by, input: { host: "h" } },
+				context,
+			);
+		};
+		assert.equal(typeof typed, "function");
 	});
 });

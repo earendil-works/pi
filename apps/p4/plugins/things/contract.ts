@@ -10,6 +10,9 @@
 
 import { lit, obj, type Static, str, union } from "@earendil-works/p4/v1";
 
+/** The workspace family's kind: every workspace's own thing is of it. */
+export const WORKSPACE_KIND = "things.workspace";
+
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
 export const RESERVED = "@";
 
