@@ -2,8 +2,10 @@
 // undoes one rule in a copy of p4 (`copyApp`, rule 9's layout), runs the test files that pin it (type-checks them for a
 // rule of the types), and must make one of them fail; the copy is restored before the next. Run by hand (through
 // `heavy.sh test`), not by `npm test`:
-//   node --conditions=source --disable-warning=ExperimentalWarning plugins/things/test/mutations.ts
-// It prints one line per mutation (`caught` or `SURVIVED`) and exits non-zero if any survived.
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/things/test/mutations.ts [--rule=<rule>...]
+// With `--rule` only the named mutations run (a round's added or changed rules), each run in a copy of its own, so
+// several such runs go side by side. It prints one line per mutation (`caught` or `SURVIVED`, where it was applied) and
+// exits non-zero if any survived.
 
 import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
@@ -1041,6 +1043,13 @@ function reason(output: string): string {
 		.join("\n");
 }
 
+/** The mutations this run makes: those `--rule=<rule>` names, else every one. */
+const named = process.argv.filter((arg) => arg.startsWith("--rule=")).map((arg) => arg.slice("--rule=".length));
+for (const rule of named) {
+	if (!MUTATIONS.some((mutation) => mutation.rule === rule)) throw new Error(`mutations: no rule ${rule}`);
+}
+const RUN = named.length === 0 ? MUTATIONS : MUTATIONS.filter((mutation) => named.includes(mutation.rule));
+
 const copy = await copyApp("p4");
 // The type checks read the repository's compiler options too: the app's config extends the root's, which extends its
 // base.
@@ -1055,7 +1064,7 @@ try {
 }
 if (survived === undefined) process.exitCode = 2;
 else {
-	console.log(`${MUTATIONS.length - survived} of ${MUTATIONS.length} mutations caught`);
+	console.log(`${RUN.length - survived} of ${RUN.length} mutations caught`);
 	process.exitCode = survived === 0 ? 0 : 1;
 }
 
@@ -1065,7 +1074,7 @@ else {
  */
 async function mutate(app: string): Promise<number | undefined> {
 	const checks = new Map<string, Mutation>();
-	for (const mutation of MUTATIONS)
+	for (const mutation of RUN)
 		checks.set(`${mutation.types ? "types" : "tests"} ${mutation.tests.join(" ")}`, mutation);
 	for (const [name, mutation] of checks) {
 		const baseline = await check(app, mutation);
@@ -1076,7 +1085,7 @@ async function mutate(app: string): Promise<number | undefined> {
 	}
 	console.log(`baseline: ${checks.size} checks pass on the unmutated copy`);
 	let survivors = 0;
-	for (const mutation of MUTATIONS) {
+	for (const mutation of RUN) {
 		const path = join(app, mutation.file);
 		const source = await readFile(path, "utf8");
 		const at = source.indexOf(mutation.find);
