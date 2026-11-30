@@ -27,6 +27,8 @@ export interface WorkerAttemptContext {
 	task: TaskSpec;
 	attemptId: AttemptId;
 	signal: AbortSignal;
+	/** Optional progress line for the UI, such as the tool the worker is running. */
+	onProgress?: (message: string) => void;
 }
 
 /** How a worker run ended. A `report` must be final; progress alone counts as no report. */
@@ -58,6 +60,8 @@ export interface SchedulerOptions {
 	timeoutMs?: (task: TaskSpec) => number;
 	/** Receives every committed task status change. */
 	onTaskStatus?: (taskId: TaskId, status: TaskStatus) => void;
+	/** Receives worker progress lines, such as the current tool. */
+	onWorkerProgress?: (taskId: TaskId, message: string) => void;
 	/** End attempts a previous process left running. Default true. */
 	reconcile?: boolean;
 }
@@ -147,6 +151,7 @@ async function runAttempt(options: {
 	verifier: VerifierRunner;
 	timeoutMs: number;
 	onTaskStatus: TaskStatusListener;
+	onWorkerProgress: ((taskId: TaskId, message: string) => void) | undefined;
 }): Promise<AttemptResult> {
 	const { task, attemptId, store } = options;
 
@@ -173,7 +178,15 @@ async function runAttempt(options: {
 		const aborted = new Promise<never>((_resolve, reject) => {
 			controller.signal.addEventListener("abort", () => reject(new Error("attempt aborted")), { once: true });
 		});
-		outcome = await Promise.race([options.worker.run({ task, attemptId, signal: controller.signal }), aborted]);
+		outcome = await Promise.race([
+			options.worker.run({
+				task,
+				attemptId,
+				signal: controller.signal,
+				onProgress: (message) => options.onWorkerProgress?.(task.id, message),
+			}),
+			aborted,
+		]);
 	} catch (error) {
 		outcome = { kind: "crashed", detail: errorDetail(error) };
 	} finally {
@@ -322,6 +335,7 @@ export async function runPlan(options: SchedulerOptions): Promise<void> {
 				verifier: options.verifier,
 				timeoutMs: options.timeoutMs?.(task) ?? task.budget.maxMinutes * 60_000,
 				onTaskStatus: options.onTaskStatus,
+				onWorkerProgress: options.onWorkerProgress,
 			});
 			attemptNumber++;
 			if (result.kind !== "failed" || !result.retryable || retries >= maxRetries) return;

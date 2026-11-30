@@ -169,6 +169,18 @@
 - 验证：`npm run check` 通过（EXIT=0）
 - 已知限制：概览只含 tracked 文件和三个顶层文档；需要读具体实现时用 `--explore`
 
+## 2026-11-30 — fix(coding-agent): show worker progress during orchestration
+
+- 分支：`feat/orchestrator-state`
+- 问题：worker 在独立会话里运行，主界面只显示 `task: running`，看起来像卡死
+- 修改：
+  - `WorkerAttemptContext` 新增 `onProgress`；`SchedulerOptions` 新增 `onWorkerProgress`
+  - `session-worker` 订阅 worker 会话的 `tool_execution_start`，转成进度行
+  - footer 显示 `task: 工具名 (已用秒数)`，每秒刷新；任务结束清除
+  - CLI 不输出进度，保持脚本输出稳定
+- 测试：新增进度转发用例，总计 100 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

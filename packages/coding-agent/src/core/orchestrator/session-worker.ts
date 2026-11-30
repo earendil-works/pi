@@ -69,7 +69,7 @@ function buildWorkerPrompt(task: TaskSpec, baseCommit: CommitSha): string {
  */
 export function createSessionWorker(options: SessionWorkerOptions): WorkerRunner {
 	return {
-		async run({ task, attemptId, signal }: WorkerAttemptContext): Promise<WorkerOutcome> {
+		async run({ task, attemptId, signal, onProgress }: WorkerAttemptContext): Promise<WorkerOutcome> {
 			const worktree = await createWorkerWorktree({
 				repoRoot: options.repoRoot,
 				worktreesDir: options.worktreesDir,
@@ -102,6 +102,9 @@ export function createSessionWorker(options: SessionWorkerOptions): WorkerRunner
 				void session.abort();
 			};
 			signal.addEventListener("abort", abort, { once: true });
+			const unsubscribe = session.subscribe((event) => {
+				if (event.type === "tool_execution_start") onProgress?.(event.toolName);
+			});
 
 			try {
 				await session.prompt(buildWorkerPrompt(task, options.baseCommit));
@@ -109,6 +112,7 @@ export function createSessionWorker(options: SessionWorkerOptions): WorkerRunner
 				const detail = error instanceof Error ? error.message : String(error);
 				return { kind: "crashed", detail };
 			} finally {
+				unsubscribe();
 				signal.removeEventListener("abort", abort);
 				session.dispose();
 				if (!options.keepWorktrees) {

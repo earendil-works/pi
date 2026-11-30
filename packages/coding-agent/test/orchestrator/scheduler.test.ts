@@ -209,6 +209,26 @@ describe("runPlan", () => {
 		expect(seen).toEqual(["running", "verifying", "done"]);
 	});
 
+	it("forwards worker progress", async () => {
+		const store = tempStore();
+		const plan = makePlan([makeTask("t1")]);
+		const seen: string[] = [];
+		const worker: WorkerRunner = {
+			async run(context) {
+				context.onProgress?.("read");
+				return { kind: "report", report: readyReport(context.task) };
+			},
+		};
+		await runPlan({
+			plan,
+			store,
+			worker,
+			verifier: passingVerifier,
+			onWorkerProgress: (_taskId, message) => seen.push(message),
+		});
+		expect(seen).toEqual(["read"]);
+	});
+
 	it("retries an attempt a previous process left running", async () => {
 		const store = tempStore();
 		const plan = makePlan([makeTask("t1")]);

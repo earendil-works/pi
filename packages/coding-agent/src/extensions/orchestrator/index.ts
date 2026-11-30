@@ -124,6 +124,15 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 	const worktreesDir = join(stateDir, "worktrees");
 
 	ctx.ui.setStatus("orchestrator", "starting workers");
+	let activeTaskId: string | undefined;
+	let activeSince = Date.now();
+	let lastAction = "starting";
+	const updateActiveStatus = () => {
+		if (activeTaskId === undefined) return;
+		const elapsed = Math.round((Date.now() - activeSince) / 1000);
+		ctx.ui.setStatus("orchestrator", `${activeTaskId}: ${lastAction} (${elapsed}s)`);
+	};
+	const taskTimer = setInterval(updateActiveStatus, 1000);
 	try {
 		await runPlan({
 			plan,
@@ -142,12 +151,29 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 				artifacts,
 			}),
 			onTaskStatus: (taskId, status) => {
+				if (status.kind === "running" || status.kind === "verifying") {
+					if (activeTaskId !== taskId) {
+						activeTaskId = taskId;
+						activeSince = Date.now();
+						lastAction = status.kind;
+					}
+					updateActiveStatus();
+					return;
+				}
+				if (activeTaskId === taskId) activeTaskId = undefined;
 				ctx.ui.setStatus("orchestrator", `${taskId}: ${status.kind}`);
+			},
+			onWorkerProgress: (taskId, message) => {
+				if (activeTaskId !== taskId) return;
+				lastAction = message;
+				updateActiveStatus();
 			},
 		});
 	} catch (error) {
 		ctx.ui.notify(`Orchestration failed: ${error instanceof Error ? error.message : String(error)}`, "error");
 		return;
+	} finally {
+		clearInterval(taskTimer);
 	}
 
 	const result = summarize(store.snapshot());
