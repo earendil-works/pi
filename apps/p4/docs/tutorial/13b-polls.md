@@ -515,7 +515,7 @@ The poll body is shared by the full view and the tool card. Plain HTML, so the e
 ```tsx
 // polls/poll-view.tsx
 import { type JsonValue, withTicks } from "@earendil-works/p4/v1";
-import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p4/v1/web";
+import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useAgentName, useEvents, useMessages, useThing, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -612,7 +612,6 @@ export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
   const ballots = useWatch(moderate?.ballots);
   const closed = useWatch(ref.closed);
   const choices = useWatch(ref.choices) ?? [];
-  const names = useNames();
   const action = useAction();
   const { t } = useMessages(messages);
   if (moderate === undefined) return null;
@@ -628,7 +627,7 @@ export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
         <ul>
           {ballots?.map(({ voter, choice }, index) => (
             <li key={index}>
-              {voter.kind === "person" ? voter.name : voter.kind === "agent" ? names.agent(voter.session) : t("byPi")}
+              {voter.kind === "person" ? voter.name : voter.kind === "agent" ? <AgentName session={voter.session} /> : t("byPi")}
               {choice === undefined ? "" : ` · ${choices[choice]}`}
             </li>
           ))}
@@ -638,6 +637,11 @@ export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
       {action.error && <p role="alert">{action.error}</p>}
     </section>
   );
+}
+
+/** An agent voter: its session's name for a reader present in that session, else "an agent". */
+function AgentName({ session }: { session: string }) {
+  return <>{useAgentName(session)}</>;
 }
 
 /** The add dialog's make step: a person asks a question with its choices. */

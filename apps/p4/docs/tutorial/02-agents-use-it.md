@@ -339,7 +339,7 @@ function find(things: readonly Notebook[], id: string): Notebook {
 - **`ref.name.value`:** outside React a watchable's current value is `.value`. The name is on every reference.
 - **Every call takes `context` last,** the tool's context, so a cancelled script cancels the call on the server.
 - **The author** of the agent's note is `{ kind: "agent", session }`: `thingServer` passes the admitted caller to the
-  store exactly as for Anna (chapter 1). The page names it with `useNames().agent(session)`: "Weekly shop" for Leo,
+  store exactly as for Anna (chapter 1). The page names it with `useAgentName(session)`: "Weekly shop" for Leo,
   who is present in the session, "an agent" for a reader who isn't.
 
 ## What happens when Anna asks for eggs and coffee

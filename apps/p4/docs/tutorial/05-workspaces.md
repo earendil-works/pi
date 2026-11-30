@@ -218,7 +218,7 @@ acquisition" would tell her a deal exists.
 **Example.** Kim is a guest in Weekly shop and in nothing above it. Her crumbs stop at Weekly shop, and the session's
 `info.parent` is `{ kind: "aboveUnnamed" }` for her, which draws as "from above", never "Family". Anna, present in
 Family, gets `{ kind: "above", workspace: family, name: "Family" }` for the same session. Agent authors follow the same
-rule (`useNames().agent`, chapter 1): a session's name only for people present in that session, else "an agent".
+rule (`useAgentName`, chapter 1): a session's name only for people present in that session, else "an agent".
 
 **Rule.** A person never sees the name of a workspace they aren't present in: the **hidden-names rule**. The server
 decides per reader and sends an `Origin`:

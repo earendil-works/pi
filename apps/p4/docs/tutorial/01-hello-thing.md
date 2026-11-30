@@ -26,8 +26,8 @@ listings (the plugin's folder) carry no marker.
   (`queries`) and writes in transactions (`self.tx`).
 - **The three hosts:** server (`thingServer`, one object per caller), page (`thingPage`, the view as the person) and,
   from chapter 2, the worker that runs a session's agent (a session is a place where people work with an agent).
-- **Messages:** texts a person reads (`defineMessages`, `messages.message`, `useMessages`), in their language; authors'
-  names (`useNames`).
+- **Messages:** texts a person reads (`defineMessages`, `messages.message`, `useMessages`), in their language; an agent
+  author's name (`useAgentName`).
 
 ## How to read the diagrams
 
@@ -527,7 +527,7 @@ Plain HTML, so the example shows only the API; a real plugin uses the design sys
 
 ```tsx
 // notes/notes-view.tsx
-import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
+import { type ThingViewProps, useAction, useAgentName, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { memo, useState } from "react";
 import { type Author, type Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -538,7 +538,6 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   const add = ref.add;                             // absent without Write
   const action = useAction();
   const { t } = useMessages(messages);
-  const names = useNames();                        // once for the list
   return (
     <section>
       {add && <AddNote onAdd={(text) => action.run((ctx) => add({ text }, ctx))} />}
@@ -547,7 +546,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
       ) : list.rows.length === 0 ? (
         <p>{t("empty")}</p>
       ) : (
-        <ul>{list.rows.map((note) => <NoteRow key={note.id} note={note} author={authorName(note.author, names, t)} />)}</ul>
+        <ul>{list.rows.map((note) => <NoteRow key={note.id} note={note} />)}</ul>
       )}
       {list?.moreAfter && <button onClick={() => action.run((ctx) => ref.more(ctx))}>{t("more")}</button>}
       {action.error && <p role="alert">{action.error}</p>}
@@ -555,21 +554,27 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   );
 }
 
-/** One note: its text, its author and when it was written; drawn again only when one of them changes. */
-const NoteRow = memo(function NoteRow({ note, author }: { note: Note; author: string }) {
-  const { t } = useMessages(messages);
+/** One note: its text, its author and when it was written; drawn again only when the note changes. */
+const NoteRow = memo(function NoteRow({ note }: { note: Note }) {
   return (
     <li>
       <p>{note.text}</p>
-      <small>{t("written", author, note.at)}</small>
+      <Written author={note.author} at={note.at} />
     </li>
   );
 });
 
-/** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
-function authorName(author: Author, names: Names, t: (key: "byPi") => string): string {
-  if (author.kind === "person") return author.name;
-  return author.kind === "agent" ? names.agent(author.session) : t("byPi");
+/** Who wrote a note and when: a person by name, Pi's server code as Pi, an agent by its session's name. */
+function Written({ author, at }: { author: Author; at: number }) {
+  const { t } = useMessages(messages);
+  if (author.kind === "agent") return <AgentWritten session={author.session} at={at} />;
+  return <small>{t("written", author.kind === "person" ? author.name : t("byPi"), at)}</small>;
+}
+
+/** A note an agent wrote: its session's name for a reader present in that session, else "an agent". */
+function AgentWritten({ session, at }: { session: string; at: number }) {
+  const { t } = useMessages(messages);
+  return <small>{t("written", useAgentName(session), at)}</small>;
 }
 
 /** The box a writer adds a note with. */
@@ -591,9 +596,10 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
   re-renders on every change.
 - **`ref.add` is absent without Write.** The view draws the add box only when it is there. Grants are live: if Write
   went, `ref.add` would be gone on the next render.
-- **`useNames().agent(session)`** names an agent author by its session's name for a reader present in that session,
+- **`useAgentName(session)`** names an agent author by its session's name for a reader present in that session,
   and as "an agent" for anyone else, so a note never leaks the name of a session the reader isn't in (chapter 5
-  explains this rule). It is called once, in the list: the sessions named in a render are the ones it holds.
+  explains this rule). It holds the session's `Workspace` while the line is shown; every line naming that session
+  shares one hold on the wire.
 - **`memo` on the row:** the server keeps an unchanged note's object, so a note added draws one row, not every row.
 - **Every call goes through `useAction`,** from an event handler, never during render. Every method takes `ctx` last.
   A refusal shows as `action.error`, the message as text.
@@ -641,6 +647,6 @@ sequenceDiagram
 | `thingPage(self, Kind, { title, Icon, views })` | how the page names and shows the kind |
 | `ThingViewProps`, `useWatch`, `useAction` | the view's live reference, its state as values, calls from events |
 | `defineMessages`, `messages.message`, `useMessages`, `Translations` | texts in the reader's language |
-| `useNames().agent(session)` | an agent author's name, under the hidden-names rule |
+| `useAgentName(session)` | an agent author's name, under the hidden-names rule |
 
 Next: [2 · Agents use it](02-agents-use-it.md), where the agent of a family session reads and adds groceries.

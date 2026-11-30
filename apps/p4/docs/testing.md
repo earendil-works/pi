@@ -183,7 +183,8 @@ prefix are under `apps/p4/`; a case p4 has no kind for yet points at p3's (`apps
 
 **The helpers:** `kindServer` (`kind-server.ts`; its `giving` hands `fn` the kind's `HarnessPart` built from real
 references held as the session's worker, and `runTool`/`toolNames` take that part), `refused`, `checkCatalog`
-(`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file), the reference model of
+(`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file, `crash` for a process
+dying under its store, `runs(job)` for the things store's unsettled job runs), the reference model of
 the access rules (`reference.ts`, against which `access.test.ts` runs random writes), the family tests' device family
 (`devices.ts`: two members from two plugins, the remote one at version 2 with a `migrate`, and that plugin at version 1
 for a downgrade) and the mutation check (`mutations.ts`, on the shared runner `test/mutate.ts`, run by hand through

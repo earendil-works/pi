@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 179, newest
+The decisions behind the target API (`target-api.md`), items 1 to 181, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -1050,34 +1050,33 @@ problem and recommendation.
      workspace above where the thing is linked (one keyed read of the link per workspace above) and that it is available
      here (not main's "Link wherever it is linked"); the owner's answers are made per thing (each carries its name);
      `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed group is changed by owners only until
-     manager edits are designed; the owner's picker reads every person and group; sign-ins are kept in memory by id; the
-     owner provider's route sits under `/_p4/sign-in/owner/`; `useNames().agent` is built on shared `Workspace` holds;
-     main's list probes, `@open`, settings and `ticksVersion` are not carried; `Group.members` lists one row per source
-     that put a person in; a group's presence is a view of the access index widened to `Group`'s whole admission
-     (`GroupAccess`: change, see or nothing), which looks for the group's presence only where its lines and the caller's
-     meet (the picker check's rule: keyed reads of the lines, never the caller's whole region); `Group.info` is the
-     group's row as its admission read it (a group's name and manager never change), so a group removed while held
-     denies and fails nothing; the sign-in plugin's link check judges a link by the token it carries (a token of its own
-     shape whose sign-in is gone closes it; another authenticator's, a test server's, are left alone), so a reload
-     between a link's authentication and its open changes nothing; `SignIns.urlToken({ signIn, path })` is asked by the
-     server code serving the person, which names its caller's sign-in (`SignIns` is a local contract: a call to it has
-     no signed-in caller); `SignInFlow.identify` maps an identity to a person the provider already knows (the owner
-     link's: the machine owner's identity must exist before `complete({ makes: "none" })`; rejected: `complete` taking a
-     known person, a second path through it), at the cost of one identity row written per owner sign-in; `complete`
-     takes the sign-in's `label` and `kind` (browser or device), which the provider knows and `/me` lists; the sign-in
-     plugin's idle routine ends sign-ins unused for 400 days with one wait at a time, also those already due when the
-     plugin starts (their links closed: a reload keeps the base's).
-
-## Families' consumers (ERNDL-1245, 2026-11-30)
-
+     manager edits are designed; the owner's picker reads every person and group; sign-ins are read by key for each
+     request (first kept in memory by id: T1's polish dropped the mirror); the owner provider's route sits under
+     `/_p4/sign-in/owner/`; an agent is named by `useAgentName(session)`, a plain hold of the session's `Workspace`
+     (first a page cache of holds behind `useNames().agent`); main's list probes, `@open`, settings and `ticksVersion`
+     are not carried; `Group.members` lists one row per source that put a person in; a group's presence is a view of the
+     access index widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing), which looks for the
+     group's presence only where its lines and the caller's meet (the picker check's rule: keyed reads of the lines,
+     never the caller's whole region); `Group.info` is the group's row as its admission read it (a group's name and
+     manager never change), so a group removed while held denies and fails nothing; the sign-in plugin's link check
+     judges a link by the token it carries (a token of its own shape whose sign-in is gone closes it; another
+     authenticator's, a test server's, are left alone), so a reload between a link's authentication and its open changes
+     nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code serving the person, which names its
+     caller's sign-in (`SignIns` is a local contract: a call to it has no signed-in caller); `SignInFlow.identify` maps
+     an identity to a person the provider already knows (the owner link's: the machine owner's identity must exist
+     before `complete({ makes: "none" })`; rejected: `complete` taking a known person, a second path through it), at the
+     cost of one identity row written per owner sign-in; `complete` takes the sign-in's `label` and `kind` (browser or
+     device), which the provider knows and `/me` lists; the sign-in plugin's idle routine ends sign-ins unused for 400
+     days, following the earliest with a live query, also those already due when the plugin starts (their links closed:
+     a reload keeps the base's).  ## Families' consumers (ERNDL-1245, 2026-11-30)
 179. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks with Mario's answers for the add
      dialog; reversible): **what uses a family's members.**
      - **Make per family member** (`@make:<kind>/<member>`, a member's `makers` capping it, an uninstalled member never
        offered) is built with `makes` (ERNDL-1246), not here: there is no `makes` to cap before it.
      - **A removed member's things** keep `implement` running for their holders with `familyMember: undefined` (the
        family shows a status); none of the member's code runs: its make is refused, a deleted thing's `deleted` hooks
-       (the member's and the family's) wait whole until a member that reads the thing's declaration registers (the
-       pending row keeps it: a downgrade's older code, or another plugin's declaration, never clears what this one
+       (the member's and the family's) wait whole until a member that reads the thing's declaration registers (its
+       delete's run waits: a downgrade's older code, or another plugin's declaration, never clears what this one
        made). Rejected: denying the holders while it is out. A family's `one` thing waits, unreported, for its member;
        its make's failure is reported once per registration of the kind (its hooks' contribution, made anew whenever a
        facet registers the kind: its declaration alone stays the same across a reload of its facet) and of the member,
@@ -1186,3 +1185,23 @@ problem and recommendation.
      - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins;
        `testHarness` in `/v1/testing` for third-party ones is
        [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331).
+
+## T1's polish (ERNDL-1244, 2026-12-01)
+
+181. DECIDED (main session, 2026-12-01, T1's polish; the dup sweep, the restart rule with Mario): **what is due after a
+     commit is a persisted Chord job of the things store, not a table of its own.** A removed thing's delete
+     (`things.retire`), a cut workspace's removal (`things.remove`), the telling of a cleared workspace's kinds
+     (`things.gone`) and a removed person's sign-outs (`things.sign-out`) are started in the commit that makes them due
+     (`tx.start`, keyed by the thing or the workspace), persisted with `resume: "rerun"` (the work is safe to repeat). A
+     run waits for what it needs with `until` (a plugin serving the kind with a member that reads the thing's
+     declaration; the sign-in plugin's `SignOuts`), retries what throws with backoff (1 s doubling to 60 s, without end,
+     its attempts and last error in the run's state), and is never given up: Chord ends a run cut off by five crashes in
+     a row (`restart_limit`, across process starts, since a crash kills the process), and its finish starts it again
+     carrying the incarnation of the process the finish ran in; in that process the run waits for new code (another
+     registration of the kind's hooks or family member, of any hooks for a telling, another `SignOuts`; the removal, the
+     store's own code, for the next process), and a later process start retries it at once (possibly new code), so a
+     hook still broken crashes at most five times per process start, each reported. The shared pieces are `jobs.ts`'s
+     (`retrying`, `chainedArgs`, `untilRegistrationChange`, `untilRegistered`), which the pending makes use too.
+     Rejected: hand-made runners (a table, a map of what runs, a backoff loop and a re-read at every start and hooks
+     change), whose routine kept a store attempt serving through a reload; restarting a chained run at once (a crash
+     loop); a persisted identity of code (no object can read one).

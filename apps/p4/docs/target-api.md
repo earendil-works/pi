@@ -401,8 +401,10 @@ view always has a held reference: nothing while it loads, the denial's message (
   from "you can't open this".
 - **Calls:** `useAction().run((ctx) => write.add({ text }, ctx))` from an event handler, never during render. Every
   method takes `ctx`; `action.error` is the refusal's message as text.
-- **Authors** show with `useNames()`: `{ kind(name), thing(kind, name), agent(session) }`. `agent(session)` is that
-  session's name when the reader is present in that session, else "an agent" (the hidden-names rule, section 8).
+- **Names:** `useNames()` gives `{ kind(name), thing(kind, name) }`; an agent author shows with
+  `useAgentName(session)`, that session's name when the reader is present in that session, else "an agent" (the
+  hidden-names rule, section 8): a hold of the session's `Workspace` while the component is mounted, shared on the wire
+  with every other component holding it.
 - **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as notes'
   `written` does).
 - **Texts from another plugin:** a plugin translates another's messages by contributing a catalog for that namespace,
@@ -1227,17 +1229,17 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
 - **Signing in:** the owner link signs in the machine's owner; an invite link makes a person (or adds a signed-in one)
   and signs them in. A person sees and ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
-  secret's hash, provider and subject, label, kind, the person) and every sign-in in memory for the authenticator: a
-  page sends its token as its link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the first),
+  secret's hash, provider and subject, label, kind, the person), read by key for each request (nothing of the table is
+  kept in memory): a page sends its token as its link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the first),
   HTTP as a bearer token, and a navigation that carries no header (a download, a terminal attach) a single-use URL
   token (`urlToken({ signIn, path })`, valid 60 s, only for that path, asked by the server code serving that person);
   no cookie is ever set. `issue({ person: { id, name }, provider, subject, label, kind })` makes one. The page keeps
   its token in `localStorage` (origin-scoped) and shows itself signed out once `/_p4/signed-in` refuses it, forgetting
   the token only while it is still the one kept (another tab may have kept a new one). `rows.ofPerson` lists a
   person's sign-ins by when they were made, then by id. A sign-in unused for 400 days ends: at its next use, or by the
-  plugin's idle routine, which reads the earliest one due by key and ends those due with their links closed, at once
-  when the plugin starts (a reload keeps the base's links) and then while the server runs (one wait at a time: a
-  timer until that end, or with no sign-in at all a wait the next issue ends). The person principal carries its
+  plugin's idle routine, which follows the earliest sign-in (a live query of its index) and ends those due with their
+  links closed, at once when the plugin starts (a reload keeps the base's links) and then while the server runs (one
+  wait at a time: until there is a sign-in, then a timer until its end). The person principal carries its
   sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke (`revoke`,
   `revokeOf`, a source's cleanup through `SignOuts`) closes exactly that sign-in's links; the plugin's link
   check judges a link by the token it carries, so a reload of the plugin between a link's authentication and its open
@@ -1387,7 +1389,7 @@ gates: [{
 2. **The call parks** (`sleep` on that signal) and holds no invocation; a script's nested call too (for the script,
    see code mode below).
 3. **The inbox** shows the record to the people who may answer: holders of Send on the session's agent thing. The
-   session is labelled under the hidden-names rule (`useNames`).
+   session is labelled under the hidden-names rule (`useAgentName`).
 4. **The answer goes to that worker:** the server records it with the responder's identity, holds the worker's
    `SessionInbox` (on `Session({ id: S })`, admitted for the server only) and calls `deliver({ approval })`; the worker
    calls `harness.signal(task, ApprovalAnswer, key, { ok, why })`. `duplicate` counts as delivered; `closed` or
@@ -1702,7 +1704,7 @@ Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialo
 | `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `useLocate`, `useFamilyMembers`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, familyMember, parent: Origin \| null, seeds, archived, app }` |
 | `useSessionRows`, `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 |
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe`, `usePreference` | sections 10, 11, 16 |
-| `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames` | reading, events, calls and texts |
+| `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address (as Super Admin's Go to; inside an app, the app opens what it shows with `route.go`, section 20); the screen's id |
 | `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`), `ViewHostProvider`, `useInheritedApp(workspace)` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (the page host navigates to its address); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host); the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest` and `shown`: whether the app's registry lists this family member and every one between), which the base's app route, the view order and the View menu use; an app never calls it to check its `open` |
 | `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21). Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
@@ -1830,10 +1832,10 @@ what happens to main's.
 | any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows: an `AppRegistry<E>` named by its view's `shows`, entries extending `AppEntry = { familyMember }`, served by the app's page facet with `composeAppEntries` (section 20) | |
 
 Base-internal, not for plugins: `things.access`, `things.sign-outs` (the sign-in plugin ends a removed person's
-sign-ins through it), `p4.server-runtime`, `p4.page-root`, `p4.page-connection`,
-`p4.worker-runtime` (parts hold session-scoped objects through `session.hold` instead), `p4.worker-busy`, `HeldThings`
-and `SessionSettings` (what the agent holds and what the session chose: the sessions plugin contributes them, the
-harness reads them).
+sign-ins through it, from the things store's `things.sign-out` job), `p4.server-runtime`, `p4.page-root`,
+`p4.page-connection`, `p4.worker-runtime` (parts hold session-scoped objects through `session.hold` instead),
+`p4.worker-busy`, `HeldThings` and `SessionSettings` (what the agent holds and what the session chose: the sessions
+plugin contributes them, the harness reads them).
 
 ---
 
@@ -2475,13 +2477,16 @@ N's data, and that row would stay forever.
 
 ### What the things layer does
 
-1. **Removal:** the commit that removes N also writes a pending row `{ thing: N, kind }` in the things store.
-2. **First run:** the lifecycle runs the kind's `deleted` hook (it clears N's data; it must be safe to repeat).
+1. **Removal:** the commit that removes N also starts N's delete (`things.retire`, a persisted job of the things store
+   keyed by the thing: Chord's intent, run and finish, §15 of its design).
+2. **First run:** the job's run calls the kind's `deleted` hook (it clears N's data; it must be safe to repeat), once a
+   plugin serves the kind; a hook that throws is tried again with backoff, and a run cut off by crashes waits for new
+   code before it runs again.
 3. **Running calls:** `thingServer` counts the calls currently running on each thing (every method of the thing's
    objects, for every caller; the things store counts its own hook calls the same way). If calls on N ran while the
-   hook ran, the pending row stays, and the hook runs again when the last of them has ended, until a run had no call
-   beside it. Then the row goes. A late write is therefore removed by the next run.
-4. **Restart:** a pending row left at a start gets one final run there (nothing from before a restart still runs).
+   hook ran, the run runs the hook again when the last of them has ended, until a run had no call beside it. Then it
+   finishes. A late write is therefore removed by the next run.
+4. **Restart:** a run cut off by a restart is run again at the start (nothing from before a restart still runs).
 5. **Server callers:** the server's admission on a thing denies once the thing's row is gone, so server code holding
    an old reference can't start new calls on a removed thing.
 
@@ -2556,8 +2561,11 @@ named):
 | `things.secrets` | `token` | vault and owner; `reserved: true` while the owner isn't made yet (a vault reservation), section 15 |
 | `things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 
-The deletion's pending rows stay main's `things.pending` (section 22), each also with the family member, its version and
-fingerprint the thing was at (a delete waits for a member that reads it, section 7).
+What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete
+(`things.retire`, section 22, carrying the family member, its version and fingerprint the thing was at: a delete waits
+for a member that reads it, section 7), a cut workspace's removal (`things.remove`), the telling of a cleared
+workspace's kinds (`things.gone`) and a removed person's sign-outs (`things.sign-out`); main's `things.pending`,
+`things.removing`, `things.gone` and `things.sign-outs` go.
 
 ---
 
