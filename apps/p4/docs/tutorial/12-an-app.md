@@ -540,9 +540,10 @@ anyone. Inside the app, the app decides: its main area shows the registry entry'
 "Opens with" says. The View menu is the way out.
 
 **App links name the app's workspace.** Kim, a guest of Deploy fix only, follows its invite link `/w/<deploy-fix>`.
-Deploy fix inherits the coding app, so the address is replaced with `/w/<coding>/<deploy-fix>?view=coding.app`. The
-base reads Deploy fix's `info.app` (which names Coding's id, never its name) and never Coding itself: Kim isn't present
-there. She gets the app with `workspace` = Deploy fix. Anna, opening the same link, gets it with `workspace` = Coding.
+Deploy fix inherits the coding app and has no Opens with of its own, so the address is replaced with
+`/w/<coding>/<deploy-fix>?view=coding.app`. The base reads Deploy fix's `info.app` (which names Coding's id, never its
+name) and never Coding itself: Kim isn't present there. She gets the app with `workspace` = Deploy fix. Anna, opening
+the same link, gets it with `workspace` = Coding.
 
 ### `coding/coding-view.tsx`: the rail beside what is open
 

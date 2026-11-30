@@ -968,8 +968,8 @@ problem and recommendation.
 ## The UI item: Super Admin, views, routes and the pane grid (Mario and the designer, 2026-11-29 and 30)
 
 175. DECIDED (Mario: D174, D186, D194 in the p4 decision log; the designer `ux-admin`'s answers taken for him under
-     D195, logged as D197 to D226, D245 and D247 with the U-numbers; the issues approved by three reviewers, D227; the
-     main session's D246):
+     D195, logged as D197 to D226, D245, D247 and D251 (U58-U60) with the U-numbers; the issues approved by three
+     reviewers, D227; the main session's D246):
      - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super
        admin view. full tree on the left, whatever is selected on the right, itself a panel grid"): `/` shows the base's
        home view (`homeView`, Super Admin) over the person's topmost workspaces, for everyone; `things.pi` names the

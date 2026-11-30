@@ -702,7 +702,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | the View menu, `?view=` | the page's workspace's views; choosing pushes the address with the view's id |
 | `useRoots()`, `useChildren(ws, { archived })` | the caller's topmost workspaces; the workspaces below, and the Archived fold |
 | `useThings`, `useManagedThings`, `useWorkspacePeople` | one open node: things, bare rows for managers, people |
-| `useLocate({ workspace, thing?, person?, group? })` | where a deep-linked target sits, or one `denied` |
+| `useLocate({ workspace, thing?, person?, group?, under? })` | where a deep-linked target sits, or one `denied` |
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
 | `moveThing`, `unlinkThing({ thing, expect })`, `archiveThing` | Move to, Delete or Remove from here, Archive and Restore |

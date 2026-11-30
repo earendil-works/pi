@@ -1746,16 +1746,16 @@ Pi
   its `Pane` in the main area, never session behaviour (`SessionRows`, run marks and the agent thing stay
   `sessions.session`'s). A workspace whose family member the registry doesn't list doesn't appear in the app, and its
   own address opens its own view (a plain workspace made inside Coding opens in Settings).
-- **The app's main area shows the entry's `Pane`** for the opened workspace, never a view picked by the order: Deploy
-  fix set to open with Settings still opens as the session pane here. The `Pane` gets the piece after `open` and reports
-  changes through `onPiece`, which the app maps onto `route.go(open, piece)` or `route.replace(open, piece)`; a `Pane`
-  with segments of its own builds its typed route with `useHostedRoute`. The session pane is the app's header above
-  `<HostedView target={{ kind: "workspace", workspace: session }} view="transcript.session" piece={piece}
+- **The app's main area shows the entry's `Pane`** for the opened workspace, never a view picked by the order: Hello
+  world, set to open with Settings, still opens as the session pane here. The `Pane` gets the piece after `open` and
+  reports changes through `onPiece`, which the app maps onto `route.go(open, piece)` or `route.replace(open, piece)`; a
+  `Pane` with segments of its own builds its typed route with `useHostedRoute`. The session pane is the app's header
+  above `<HostedView target={{ kind: "workspace", workspace: session }} view="transcript.session" piece={piece}
   onPiece={onPiece} />`, so the session view keeps its own grid of the person's panes.
-- **An app link names the app's own workspace,** the same for every reader: Deploy fix's invite link `/w/<deploy-fix>`
-  is replaced in place with `/w/<coding>/<deploy-fix>?view=coding.app`, which opens for Anna with `workspace` Coding
-  and for a guest of Deploy fix with `workspace` Deploy fix (section 21). In a Super Admin tab the app runs as it is,
-  its rail and its grid nested in the tab (`/w.<coding>~v.coding.app/<deploy-fix>/<checklist>`).
+- **An app link names the app's own workspace,** the same for every reader: Deploy fix (no Opens with) has the invite
+  link `/w/<deploy-fix>`; it is replaced in place with `/w/<coding>/<deploy-fix>?view=coding.app`, which opens for Anna
+  with `workspace` Coding and for a guest of Deploy fix with `workspace` Deploy fix (section 21). In a Super Admin tab
+  the app runs as it is, its rail and its grid nested in the tab (`/w.<coding>~v.coding.app/<deploy-fix>/<checklist>`).
 
 ### Session rows: what the rail shows
 
@@ -2013,11 +2013,12 @@ skips it at every step, and the hosts' View menus leave it out. `area` is `"main
 
 ### Which view opens
 
-**Problem.** One workspace can be shown by several views, and by different ones in different places. Example: Deploy
-fix's Opens with is Settings. Clicked in the coding rail it still opens as the session pane (the app decides there);
-its own address `/w/<deploy-fix>` and its Super Admin tab open Settings (Opens with comes before the inherited app);
-the pinned app address `/w/<coding>/<deploy-fix>?view=coding.app` opens the coding app. With no Opens with, its own
-address opens the coding app it inherits. **Rule,** at the page level, first match wins:
+**Problem.** One workspace can be shown by several views, and by different ones in different places. Example: the
+session Hello world (in pi-mono) has its Opens with set to Settings. Clicked in the coding rail it still opens as the
+session pane (the app decides there); its own address `/w/<hello-world>` and its Super Admin tab open Settings (Opens
+with comes before the inherited app); the pinned app address `/w/<coding>/<hello-world>?view=coding.app` opens the
+coding app. Deploy fix has no Opens with, so its own address opens the coding app it inherits. **Rule,** at the page
+level, first match wins:
 - **the address's view:** a valid `?view=`;
 - **the remembered choice:** the person's `views` preference for this workspace (with preferences, step 5; an id that
   no longer exists is ignored);
@@ -2152,7 +2153,7 @@ and the View menu.
 | home, the OpenAI login's tab on Settings | `/t.<pi>.<openai>~settings` |
 | Super Admin opened on Coding, p3's tab on Settings | `/w/<coding>/w.<p3>~settings?view=things.admin` |
 | the coding app full page, Deploy fix, its checklist | `/w/<coding>/<deploy-fix>/<checklist>?view=coding.app` |
-| Kim's invite link `/w/<deploy-fix>`, after its resolution | `/w/<coding>/<deploy-fix>?view=coding.app` |
+| Kim's invite link `/w/<deploy-fix>` (Deploy fix has no Opens with), after its resolution | `/w/<coding>/<deploy-fix>?view=coding.app` |
 | home, p3's tab with the coding app it inherits chosen in its View menu (still p3's one tab) | `/w.<p3>~v.coding.app/<p3>` |
 
 ### Back, reload, links
@@ -2248,14 +2249,16 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   member their tick gives, so nothing is offered and then refused (the table below).
 - **Tabs:** one per target in the grid, keyed by the target only (`w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`);
   its face and the last piece of each face are the tab's state, so a View | Settings switch keeps the tab and restores
-  that face's piece. A click opens the target's tab or focuses it; Ctrl/⌘-click or the split button opens it to the
-  side; tabs close only by hand. A tab's header has the target's name, **View | Settings**, and a View menu when the
-  target has more than one view or inherits an app. A workspace's tab opens by the order inside a tab, a thing's its
-  kind's or family member's view (a kind with none: Settings), a person's or group's its view, a bare row Who may only;
-  an app view runs in its tab as it is, its rail and its grid nested. Choosing the inherited app keeps the tab the
-  target's (`w.<p3>~v.coding.app/<p3>`). Super Admin wraps each tab in a `ViewHostProvider`, so a `SettingsButton` for
-  session S inside Coding's tab opens S's tab on Settings. An archived workspace's tab shows an "Archived" or "Archived
-  above" chip. No place crumb, author or agent badge.
+  that face's piece. The focused tab's face and piece come from the address (Back and Forward render what the entry
+  names), and its stored state follows the address; focusing a tab pushes its face and piece from storage; `openTarget`
+  on an open tab with no face, or with the face it shows, keeps its face and piece. A click opens the target's tab or
+  focuses it; Ctrl/⌘-click or the split button opens it to the side; tabs close only by hand. A tab's header has the
+  target's name, **View | Settings**, and a View menu when the target has more than one view or inherits an app. A
+  workspace's tab opens by the order inside a tab, a thing's its kind's or family member's view (a kind with none:
+  Settings), a person's or group's its view, a bare row Who may only; an app view runs in its tab as it is, its rail and
+  its grid nested. Choosing the inherited app keeps the tab the target's (`w.<p3>~v.coding.app/<p3>`). Super Admin wraps
+  each tab in a `ViewHostProvider`, so a `SettingsButton` for session S inside Coding's tab opens S's tab on Settings.
+  An archived workspace's tab shows an "Archived" or "Archived above" chip. No place crumb, author or agent badge.
 - **Plugins (owner only):** a Plugins node at the top of the owner's tree and a Plugins tab: each plugin with its root
   and state (needs install, failed, changed, loaded: the first that applies, so a failed build Chord keeps dirty reads
   "failed · changed since"), Apply, the last apply's outcome per host (the server, each worker, the page build), each
