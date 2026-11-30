@@ -132,8 +132,8 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
 | `Family.familyMembers.page`, `member.page({ title, Icon, Make?, views? })`, `FamilyMemberViewProps` (`{ workspace, route }`) | family member page parts and views; an app view's `shows` names the app's registry | [9](09-families-machines.md), [12](12-an-app.md) |
 | `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { View, route })` | a view on every workspace; the view `/` shows (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
-| `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useHost` (`openTarget`), `HostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
-| `useSheet`\*, `TopBarSlot`\*, `AppEntry` | sheets in the history (Back closes them first); a top view's own controls in the top bar; an app registry's entries | [12](12-an-app.md), [13](13-super-admin.md) |
+| `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useViewHost` (`openTarget`), `ViewHostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
+| `useSheet`, `TopBarSlot`\*, `AppEntry`, `AppRegistry`, `composeAppEntries` | sheets in the history (Back closes them first); a top view's own controls in the top bar; an app's registry of the workspaces it shows, and the compose its app serves it with | [12](12-an-app.md), [13](13-super-admin.md) |
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
@@ -349,7 +349,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | held thing | a thing a session's agent is let in on where the session is, with its live reference | [2](02-agents-use-it.md) |
 | hidden-names rule | a person never sees the name of a workspace they aren't present in (`Origin`); ids aren't hidden | [5](05-workspaces.md) |
 | home | what `/` shows: Super Admin over the person's topmost workspaces | [13](13-super-admin.md) |
-| host | where code runs: the server, a page (one person's browser tab), a worker (one session) | [1](01-hello-thing.md) |
+| host | where code runs: the server, a page (one person's browser tab), a worker (one session); also, of a view: the page or view that shows it and keeps its piece (`HostedView`, `useViewHost`) | [1](01-hello-thing.md), [12](12-an-app.md) |
 | hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
 | inbox | where requests and approvals reach the people who may answer them | [10](10-logins-and-secrets.md) |
 | kind | what a thing is, declared once: state, methods, events, ticks (`defineThing`); its members and ticks are one Chord contract with one version | [1](01-hello-thing.md) |
@@ -378,7 +378,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | rail | the coding app's list of projects and sessions | [12](12-an-app.md) |
 | reference | the typed object through which code uses a thing, as the caller | [1](01-hello-thing.md) |
 | request | asking people for a thing the asker can't make; the answer comes back where the ask came from | [10](10-logins-and-secrets.md) |
-| route | one way a party reaches a tick: its own row, a group, Everyone here, the maker, the owner | [3](03-read-and-write.md), [7](07-who-may.md) |
+| route | one way a party reaches a tick: its own row, a group, Everyone here, the maker, the owner; also, a view's `route` (`ViewRoute`): its piece of the address and how to change it | [3](03-read-and-write.md), [7](07-who-may.md), [12](12-an-app.md) |
 | seed | a thing a workspace makes for itself after its commit, by key, so a retry makes nothing twice | [12](12-an-app.md) |
 | session | a workspace where people work with agents; its worker runs them | [2](02-agents-use-it.md), [11](11-sessions.md) |
 | Settings part | a kind's part in a thing's Settings view | [3](03-read-and-write.md) |

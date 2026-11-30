@@ -330,7 +330,7 @@ A header that says where the open workspace sits reads `info.parent`, an `Origin
 ```tsx
 // excerpt: page code
 const held = useWorkspace(workspace);
-const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);     // { workspace, name, familyMember, parent, seeds }
+const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);     // { workspace, name, familyMember, parent, seeds, archived, app }
 <h1>{info?.parent && <FromLabel origin={info.parent} />} › {info?.name}</h1>
 ```
 
@@ -377,7 +377,7 @@ she is let in on there (chapter 6 says which); none of them names Family.
 | API | What it does |
 |---|---|
 | `things.workspace`, `things.plain`, `sessions.session` | one family of workspaces; a family member decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, familyMember, parent, seeds }` |
+| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, familyMember, parent, seeds, archived, app }` (`archived`: chapter 13; `app`: chapter 12) |
 | `useThings(workspace, { from, kind, familyMember })` | things here and from above that the person is let in on, live and paged |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` | one thing in several workspaces; the last unlink deletes it, the answer says which (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |

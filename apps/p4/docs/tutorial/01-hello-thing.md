@@ -572,7 +572,8 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
 }
 ```
 
-- **`ThingViewProps<K>`** is `{ workspace, thing, ref }`; `ref` is the live reference as the person.
+- **`ThingViewProps<K>`** is `{ workspace, thing, ref, route }`; `ref` is the live reference as the person, `route` the
+  view's piece of the address, from whatever shows it (chapter 12).
 - **State is a watchable:** `useWatch(ref.list)` gives its value (`undefined` until the first read arrives) and
   re-renders on every change.
 - **`ref.add` is absent without Write.** The view draws the add box only when it is there. Grants are live: if Write
