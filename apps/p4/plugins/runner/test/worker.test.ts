@@ -1,7 +1,7 @@
-// The runner plugin's worker facet alone (`testPlugin`, which serves the worker's `WorkerRuntime` and `WorkerBusy`): the
-// worker stops itself once idle for its idle time, and a method call running on its host keeps it, however long it
-// runs, as does an object lingering after its last reference; once they ended, it stops once. The idle time runs on Node's mocked timers: the test moves the clock,
-// no case waits for it.
+// The runner plugin's worker facet alone (`testPlugin`, which serves the worker's `WorkerRuntime` and `WorkerBusy`):
+// the worker stops itself once idle for its idle time, and a method call running on its host keeps it, however long it
+// runs, as does an object lingering after its last reference; once they ended, it stops once. The idle time runs on
+// Node's mocked timers: the test moves the clock, no case waits for it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";

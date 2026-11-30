@@ -63,7 +63,9 @@ Options:
 /** How long a background start may take. */
 const START_MS = 30_000;
 
-/** How long a stop waits by default before the server, its supervisor and its workers are killed, and then for the kill. */
+/**
+ * How long a stop waits by default before the server, its supervisor and its workers are killed, and then for the kill.
+ */
 const STOP_MS = 10_000;
 
 /** How long an apply may take: it builds every changed plugin and reloads every running worker. */
@@ -283,7 +285,9 @@ async function kill(dataDir: string): Promise<void> {
 	}
 }
 
-/** Whether neither a server nor a supervisor holds its socket on `dataDir` by `deadline`; a hung one counts as there. */
+/**
+ * Whether neither a server nor a supervisor holds its socket on `dataDir` by `deadline`; a hung one counts as there.
+ */
 async function gone(dataDir: string, deadline: number): Promise<boolean> {
 	for (;;) {
 		const server = await serverOn(dataDir, untilDeadline(deadline));

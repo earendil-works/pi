@@ -1,7 +1,7 @@
 // The topology tier (`test/topology.ts`): the server and session workers as hosts in one process. What it pins of the
 // base: the route's admission (a caller reaches a session's worker only while `SessionAgent` lets it in, followed live;
-// a worker never reaches another session's worker; the server's own holds are admitted without asking; no worker
-// starts for a refused caller), the runner's and the control plugin's facets reloaded while in use, and what a hold of a
+// a worker never reaches another session's worker; the server's own holds are admitted without asking; no worker starts
+// for a refused caller), the runner's and the control plugin's facets reloaded while in use, and what a hold of a
 // session's worker costs in counted reads.
 
 import assert from "node:assert/strict";

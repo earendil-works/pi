@@ -3,9 +3,9 @@
 // previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
 // host, serves `WorkerRuntime` and `WorkerBusy`, loads the shipped plugins, says `ready` with what it runs and applies
 // reloads, each answered with what it runs then (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying
-// `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes its host, then its store (which settles
-// the queued commits), and exits 0, non-zero when a close failed or did not finish in 3 s.
-// Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
+// `closed` first: a clean exit), `shutdown`, a disconnect or a signal: it closes its host, then its store (which
+// settles the queued commits), and exits 0, non-zero when a close failed or did not finish in 3 s. Control messages
+// travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";

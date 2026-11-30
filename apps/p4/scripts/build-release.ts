@@ -45,8 +45,8 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	await rm(dist, { recursive: true, force: true });
 	await mkdir(dist, { recursive: true });
 	const options = bundleOptions(dist);
-	// One build per process, no chunk shared between them: a chunk the worker shared with the server would bring it esbuild's JS API,
-	// `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
+	// One build per process, no chunk shared between them: a chunk the worker shared with the server would bring it
+	// esbuild's JS API, `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
 	const bundle = async (name: string, entry: string) =>
 		(await build({ ...options, entryPoints: { [name]: join(P4, entry) } })).metafile;
 	const [main, worker, supervisor, minimum] = await Promise.all([
@@ -81,7 +81,9 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	};
 }
 
-/** A compiled module's import of a stylesheet next to it (`import styles from "./x.module.css"`, `import "./x.css"`). */
+/**
+ * A compiled module's import of a stylesheet next to it (`import styles from "./x.module.css"`, `import "./x.css"`).
+ */
 const STYLE_IMPORT = /(?:from|import)\s*"(\.{1,2}\/[^"]+\.css)"/g;
 
 /**

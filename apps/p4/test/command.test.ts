@@ -1,10 +1,10 @@
-// The `p4` command as a user runs it: launched from source as processes of its own, on a temporary home (a Pi lives
-// in `~/.pi/p4/<name>/`, the default one is `default`), each case with its own Pi. The command asks the server and its
+// The `p4` command as a user runs it: launched from source as processes of its own, on a temporary home (a Pi lives in
+// `~/.pi/p4/<name>/`, the default one is `default`), each case with its own Pi. The command asks the server and its
 // supervisor over their sockets in the data directory; the cases include what a crash leaves behind, a server or a
 // session worker that does not stop (each holder killed right after its own answer), a server or supervisor that does
 // not answer, a stop during a start, the stop's answer on the socket, a held take guard (the supervisor's named in the
-// log), a store that fails, two starts at once and the supervisor's waits (a stop after a crash). The cases run at once:
-// each has its own home, so nothing but the machine is shared.
+// log), a store that fails, two starts at once and the supervisor's waits (a stop after a crash). The cases run at
+// once: each has its own home, so nothing but the machine is shared.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";

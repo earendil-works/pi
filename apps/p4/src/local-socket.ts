@@ -162,8 +162,8 @@ export function checkSocketPaths(dataDir: string): void {
 }
 
 /**
- * Sends `request` to the holder at `path` and reads its answer, within `ms` from now (at least 1 ms): `none` when nobody
- * holds it (also a holder that went away before it answered), `silent` when it did not answer in time.
+ * Sends `request` to the holder at `path` and reads its answer, within `ms` from now (at least 1 ms): `none` when
+ * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time.
  */
 export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
 	return new Promise((resolve, reject) => {
@@ -210,7 +210,9 @@ const NOBODY = new Set(["ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
 /** A connection's errors that mean its holder went away before it answered. */
 const GONE = new Set(["ECONNRESET", "EPIPE"]);
 
-/** `exchange`, its answer checked: a trust boundary, the answer of a process of the owner's whose pids are signalled. */
+/**
+ * `exchange`, its answer checked: a trust boundary, the answer of a process of the owner's whose pids are signalled.
+ */
 async function known<A>(
 	path: string,
 	request: unknown,
@@ -325,7 +327,9 @@ function answerOn(socket: Socket, answer: Answer): void {
 	});
 }
 
-/** `value` as one JSON line, or a `failed` answer when it is no JSON (a plugin's command answered a cycle, a BigInt). */
+/**
+ * `value` as one JSON line, or a `failed` answer when it is no JSON (a plugin's command answered a cycle, a BigInt).
+ */
 function lineOf(value: unknown): string {
 	try {
 		return JSON.stringify(value);

@@ -173,7 +173,9 @@ describe("session workers", () => {
 	});
 });
 
-/** A single-file server plugin contributing a wrap that runs everything on the runner beneath, and says it runs `pid`. */
+/**
+ * A single-file server plugin contributing a wrap that runs everything on the runner beneath, and says it runs `pid`.
+ */
 function wrapPlugin(pid: number): string {
 	return `import { defineFacet } from "@earendil-works/p4/v1";
 import { WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
@@ -190,7 +192,9 @@ export default defineFacet((_host, self) =>
 `;
 }
 
-/** Waits until the watcher's marks pass `marked`, then applies once with the command `apply`; asserts no step stopped. */
+/**
+ * Waits until the watcher's marks pass `marked`, then applies once with the command `apply`; asserts no step stopped.
+ */
 async function applied(t: TestServer, marked: (marks: typeof t.plugins.value) => boolean): Promise<void> {
 	await until(t.plugins, marked, within("the watcher's marks", context, 10_000));
 	const reply = await askServer(t.dataDir, { kind: "command", name: "apply" }, 60_000);

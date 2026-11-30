@@ -6,8 +6,8 @@
 import { lit, obj, type Static, str, union } from "@earendil-works/chord";
 
 /**
- * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's worker, or
- * the server.
+ * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
+ * worker, or the server.
  */
 export const P4Principal = union([
 	obj({ kind: lit("person"), id: str(), name: str() }),
