@@ -38,7 +38,7 @@ Contents:
 18. Reusing built-ins
 19. Registries and extension points per host
 20. Writing an app: the coding app
-21. Views and Super Admin
+21. Views, routes and Super Admin
 22. Deleting a thing: options
 23. Data
 24. The notes plugin, end to end
@@ -1695,12 +1695,43 @@ Pi
   A session differs by hiding something from above or adding its own.
 - **Instructions stack `all`** (base, then project rules); **session defaults stack `nearest`**: the whole nearest
   defaults thing applies (p3's folder and model, not a mix with Coding's).
-- **The app view is Coding's** (`app: true`). Projects and sessions have none of their own, so opening one lands in the
-  coding app with `open` naming it. The view gets as `workspace` the highest workspace the viewer is present in on the
-  path from Coding down to `open`: Coding itself when they are present there; a guest of one session gets that session,
-  never a name above it; one present only in `open` gets `open` itself; a viewer present in none of them (`open`
-  included) is not let in, and the view shows denied. Which view opens follows section 21's order; a family member that
-  is missing or reloading opens the generic Settings view.
+- **The app view is Coding's** (`app: "coding.app"`, section 8). Projects and sessions have none of their own, so
+  opening one lands in the coding app with `open` naming it: `open` is the first segment of the app's piece of the
+  address, which the base reads for every app view (section 21). The view gets as `workspace` the highest workspace the
+  viewer is present in on the path from Coding down to `open` (`info.app.highest`): Coding itself when they are
+  present there; a guest of one session gets that session, never a name above it; one present only in `open` gets
+  `open` itself; a viewer present in none of them (`open` included) is not let in, and the view shows denied. Which
+  view opens follows section 21's order. A failed build keeps the old code, so a reloading family member keeps its last
+  good view; a family member that isn't registered at all opens the generic Settings view.
+- **The app decides which workspaces it shows.** Its contract declares a registry of the family members it shows,
+  `CodingWorkspaces` (`coding.workspaces`, `defineRegistry`), named by its view's `shows`:
+
+  ```ts
+  // coding/contract.web.tsx: one entry per family member the app shows (AppEntry: the base reads `familyMember`)
+  export type CodingWorkspace = AppEntry & {
+    readonly Pane: ComponentType<{ workspace: string; piece: readonly string[]; onPiece: OnPiece }>;   // its main area
+    readonly children: boolean;                                    // whether the rail lists its children
+  };
+  // contributed as arrays, read by family member name
+  export const CodingWorkspaces = defineRegistry<readonly CodingWorkspace[], ReadonlyMap<string, CodingWorkspace>>(
+    "coding.workspaces", { version: 1 });
+  ```
+
+  The coding plugin contributes `coding.project` (the project screen, `children: true`) and `sessions.session` (the
+  session pane, `children: false`); another plugin may contribute its own family member, which gets a rail row and
+  its `Pane` in the main area, never session behaviour (`SessionRows`, run marks and the agent thing stay
+  `sessions.session`'s). A workspace whose family member the registry doesn't list doesn't appear in the app, and its
+  own address opens its own view (a plain workspace made inside Coding opens in Settings).
+- **The app's main area shows the entry's `Pane`** for the opened workspace, never a view picked by the order: Deploy
+  fix set to open with Settings still opens as the session pane here. The `Pane` gets the piece after `open` and
+  reports changes through `onPiece`, which the app maps onto `route.go(open, piece)` or `route.replace(open, piece)`;
+  a `Pane` with segments of its own builds its typed route with `useHostedRoute`. The session pane is the app's header
+  above `<HostedView target={{ kind: "workspace", workspace: session }} view="transcript.session" piece={piece} onPiece={onPiece} />`,
+  so the session view keeps its own grid of the person's panes.
+- **An app link names the app's own workspace,** the same for every reader: Deploy fix's invite link `/w/<deploy-fix>`
+  is replaced in place with `/w/<coding>/<deploy-fix>?view=coding.app`, which opens for Anna with `workspace` Coding
+  and for a guest of Deploy fix with `workspace` Deploy fix (section 21). In a Super Admin tab the app runs as it is,
+  its rail and its grid nested in the tab (`/w.<coding>~v.coding.app/<deploy-fix>/<checklist>`).
 
 ### Session rows: what the rail shows
 
@@ -1826,8 +1857,9 @@ const opened = (row: SessionRow, answer: number) =>
 
 ### The view
 
-`CodingView` (`FamilyMemberViewProps`: `{ workspace, open }`) draws the rail beside what `open` names: a session, a
-project screen, or an empty state. It lists the projects with
+`CodingView` (`FamilyMemberViewProps`: `{ workspace, route }`; `route.value` is `open`, a workspace id or none) draws
+the rail beside what `open` names: its registry entry's `Pane`, or the app's start. A rail click is `route.go(id)`
+(a history entry), so Back steps through the sessions clicked inside the app, in a tab as full page. It lists the projects with
 `useChildren(workspace, { familyMembers: [Project.name] })` and keeps the arrangement in local state until the
 `coding.sidebar` preference (step 5).
 
@@ -1835,7 +1867,7 @@ project screen, or an empty state. It lists the projects with
 // "+" on a project: shown only if mayMake(makes, WorkspaceKind, SessionWorkspace). The form prefills from the nearest
 // defaults; what it leaves out the server fills the same way (section 9).
 const { thing } = await makeIn(project, WorkspaceKind, { familyMember: SessionWorkspace, name: t("newSession"), input }, ctx);
-openWorkspace(thing);                                              // useOpenWorkspace()
+route.go(thing);                                                   // inside the app; useOpenWorkspace() would leave it
 
 // the session header's model chip: what was chosen (desired), not what last ran
 const here = useHere(AgentKind, session);                          // the fixed agent thing
@@ -1897,7 +1929,7 @@ const set = here && withGranted(here.ref, "set");                 // edit: set.s
 const override = !here && makes && mayMake(makes, SessionDefaultsKind);   // "Override here": makeIn(project, SessionDefaultsKind, { name, input: { defaults } }, ctx)
 const held = useWorkspace(project);
 const ws = held.kind === "ready" ? held.ref : undefined;           // the project's Workspace reference
-const unlink = here && ws && withGranted(ws, "unlinkThing");      // "Use inherited": unlink.unlinkThing({ thing: here.thing }, ctx)
+const unlink = here && ws && withGranted(ws, "unlinkThing");      // "Use inherited": unlink.unlinkThing({ thing: here.thing }, ctx), no expect
 
 // a session's Context list: things from above, bare rows included (a Hide holder switches what they can't open)
 const above = useManagedThings(session, { from: "above" });
@@ -1928,53 +1960,268 @@ only where it pulls a control out of that kind's form (the model chip in the ses
 
 ---
 
-## 21. Views and Super Admin
+## 21. Views, routes and Super Admin
 
-Which view a workspace opens in, and the two built-in views every install has.
+Which view a workspace opens in, the address every view owns a piece of, Back, home, the View menu, the pane grid,
+and Super Admin: everyone's home, Pi's view and the developer's view (decision 175).
 
 ### Views
 
 A workspace's views come from two places:
 - **Family-wide views** register for the workspace family and are there on every workspace, of any family member, also
-  of ones installed later: `workspaceView(self, { view, title, View })`, `View` getting `FamilyMemberViewProps`
-  (`{ workspace, open? }`) like a family member's views (a design note for
-  [ERNDL-1254 Workspace views and the View menu](https://linear.app/earendil/issue/ERNDL-1254), which confirms it).
-  Super Admin is one.
-- **A family member's views** register with its page part (`views`, section 8).
+  of ones installed later: `workspaceView(self, { view, title, View, route?, nests?, area? })`. Super Admin is one.
+- **A family member's views** register with its page part (`views`, section 8); its app view is declared as data
+  (`app`), and an entry may name a family-wide view by id (`things.pi` names `things.admin`).
 
-A **View** menu in the top bar belongs to the workspace open in the address (with the coding app on Coding and
-`open=S`, it is S's). It lists the family-wide views, the family member's own views and the app view S inherits. Which
-view opens, first match wins:
-1. a valid `?view=` in the address;
-2. the person's remembered choice for this workspace (the preference `views`, from step 5; an id that no longer exists
-   is ignored);
-3. the workspace's own `setView`;
-4. the app view it inherits (`app: true` above it);
-5. its family member's first view;
-6. the generic Settings view.
+Every view gets `FamilyMemberViewProps<R>`, `{ workspace, route }` (thing, person and group views get `route` the same
+way, section 5). **View ids** are typed by hand, the plugin's short name first (`coding.app`, `transcript.session`),
+unique among one target's views, of the characters `^[a-z0-9][a-z0-9._-]{0,63}$` (they appear in addresses).
+`nests: false` (Super Admin) means the view never runs inside a host: resolution inside a host skips it at every step,
+and the hosts' View menus leave it out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole
+page, with the corner button, decision 64).
 
-- **Inside an app, navigation keeps the app's view:** clicking a session in the coding rail opens it in the app,
-  whatever is remembered for that session. The View menu is the way out.
-- **Choosing in the menu** writes only the person's `views` preference, never `setView`, and clears a `?view=` the
-  address carried. Before step 5 (no preferences yet) the menu switches by setting `?view=`.
+### Which view opens
 
-### The launcher and Super Admin
+**Problem.** One workspace can be shown by several views, and by different ones in different places. Example: Deploy
+fix's Opens with is Settings; clicked in the coding rail it must still open as the session pane, in a Super Admin tab
+as its Settings, and by its own address in the coding app it inherits. **Rule,** at the page level, first match wins:
+- **the address's view:** a valid `?view=`;
+- **the remembered choice:** the person's `views` preference for this workspace (with preferences, step 5; an id that
+  no longer exists is ignored);
+- **Opens with:** the workspace's own `setView`;
+- **the inherited app:** `info.app` (section 8), only if the app's registry (`shows`) lists this family member and
+  every one in `info.app.between`;
+- **its own view:** its family member's first view;
+- **Settings:** the generic Settings view, also for a family member that isn't registered at all (a failed build keeps
+  the old code, so a reloading family member keeps its last good view).
 
-- **Launcher** (the default view of `things.pi`): one tile per workspace below Pi (`useChildren(pi)`), icon and title
-  from each family member's page part. "New" is `AddThing` limited to the workspace family members `makes` offers.
-- **Super Admin** (family-wide, so on every workspace):
-  - On the left, a tree that starts at the caller's topmost workspaces at or below the workspace it is opened on
-    (`useRoots()` on Pi; Pi itself for the owner) and expands on demand (each open node: `useChildren`, `useThings`,
-    its people, and for Hide, Link and Manage ticks holders the management listing, `useManagedThings`, so the owner
-    reaches the coding tools' Who may). Nodes the caller isn't present in are left out.
-  - On the right, the selected node: for a workspace its Settings view (General, What is here, Who is here, Who may);
-    for a thing `ThingPart Settings` and `ShareAndTicks`; for a person or group its view.
-  - A person may change there what their ticks give in each workspace. A guest sees only what section 10's people
-    rules allow (no other members).
+- **Inside a Super Admin tab** (the only host that resolves by the order): the remembered choice, Opens with, its own
+  view, Settings. The inherited app is offered in the tab's View menu.
+- **An app's main area never resolves by the order:** it shows its registry entry's `Pane` for the opened workspace
+  (section 20). So inside an app, navigation keeps the app's view; the View menu is the way out.
+- **Only an address that lacks its view is resolved:** the resolved id is then written into it in place (below).
 
-The chrome is a shell: a breadcrumb up the tree (stopping at the person's topmost workspace), the workspace switcher,
-the View menu, the account menu, and the panes. `/` opens the person's Start in preference (default: their first
-topmost workspace).
+### The address: the base owns the front, each view its piece
+
+**Problem.** Views nest: Super Admin shows views in tabs, the coding app shows a session's view, a session's view
+shows its things in its own grid. Example: at home Anna has the coding app tab focused, Deploy fix open in it, its
+checklist pane focused. The address must name all three, Back must step back through them, and the address pasted
+into another browser must land on the same screen. If a view wrote the whole address, the coding app inside the tab
+would overwrite Super Admin's. **Rule:** the base owns `/`, `/me`, `/w/<workspace>[/t/<thing> | /p/<person> |
+/g/<group>][/settings]` and `?view=`. Everything after belongs to the view shown there, **its piece**. A view never
+writes the address: it gets its piece and a way to change it from its **host**, and declares the piece's shape. A view
+that hosts others hands each the part after its own segments, through the same API, so a view doesn't know whether it
+is the page's view or nested in a tab.
+
+```ts
+// /v1/web: what a view gets from its host, and how it declares its piece
+type ViewRoute<R> = {
+  readonly value: R;                                       // this view's own segments, parsed
+  readonly inner: readonly string[];                       // what follows: the hosted view's piece
+  go(value: R, inner?: readonly string[]): void;            // a history entry; `inner` omitted is []
+  replace(value: R, inner?: readonly string[]): void;       // in place (a close, a resolution, a fallback)
+};
+type RouteShape<R> = {
+  parse(segments: readonly string[]): { value: R; inner: readonly string[] } | undefined;   // [] is the view's start
+  format(value: R): readonly string[];
+  opens?(value: R): Target | undefined;                    // the target a value opens: the View menu's owner
+};
+type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
+type FamilyMemberViewProps<R> = { readonly workspace: string; readonly route: ViewRoute<R> };
+type AppEntry = { readonly familyMember: string };          // an app's registry entries extend it (section 20)
+
+<HostedView target={target} view={viewId} piece={piece} onPiece={onPiece} />   // host a registered view
+const route = useHostedRoute(shape, piece, onPiece);                           // a typed route for a component
+const host = useHost();          // host.openTarget(target, face?): show another target where this host shows targets
+```
+
+- **Each host keeps the piece where it lives:** the page host gives the top view the address's piece and maps
+  `onPiece` onto the address; Super Admin gives the focused tab its piece from the address and an unfocused tab its
+  stored piece (a `go` from an unfocused tab focuses it and pushes; a `replace` only updates the stored piece); an app
+  gives its opened workspace's `Pane` `route.inner` and maps changes onto `route.go(open, piece)`.
+- **Another target:** `useHost().openTarget(target, face?)` asks the nearest host; the page host's default navigates
+  (a history entry) to the target's own address, Super Admin opens or focuses that target's tab. `HostedView` passes
+  the host down, and a host that shows targets itself wraps its parts in `HostProvider`.
+- **A view without `route`** gets `ViewRoute<undefined>`: segments the address carries for it are replaced away. A
+  malformed piece (a parse that fails, an id of the wrong shape) falls back to the view's start with a replace; nothing
+  throws.
+- **Reserved first segments:** after `/w/<ws>` the base reads `t`, `p`, `g` and `settings`; a view's piece never
+  starts with one of them.
+
+The pieces of the built-in views:
+
+| View | Its segments | Then |
+|---|---|---|
+| Super Admin (`things.admin`) | the focused tab's key: `w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>` or `plugins`, with its view `~v.<viewId>` or `~settings`; on a phone a tree level `w.<ws>~tree`, `~above`, `~people`, `~archived`; none: no tab focused | the focused tab's view's piece |
+| an app view (`coding.app`) | `open`: none (the app's start), or one workspace id; read by the base for every app view | the opened workspace's `Pane`'s piece |
+| a session's view (`transcript.session`) | its focused pane: none (the transcript), or a thing's id | that pane's view's piece |
+
+**Addresses pin their view.** Every navigation writes the resolved view id: `?view=` on every page-level address
+(only the Settings face, `/w/<ws>/settings`, has none), `~v.<viewId>` or `~settings` in a tab key (a denied tab key has
+none). An address without it (typed, an old link, Go to's input) is resolved by the order and replaced in place, no
+history step. So every history entry and every copied link names its screen, whatever the reader's own preferences; a
+reader without that view (not installed, not let in, not shown by the app) falls back by the order.
+
+**App addresses.** Problem: an app's piece starts with the workspace it opens, but a guest of one session can't read
+the app's workspace to learn which app it is. Example: Kim, a guest of Deploy fix only, opens
+`/w/<coding>/<deploy-fix>?view=coding.app`. Rule: an app view declares no `route`; its piece is `open`, then the opened
+workspace's `Pane`'s piece, read by the base without the app's code. Reading `/w/<F>/<piece>?view=<V>`, V an app
+view, takes at most two keyed reads:
+1. the piece names `open` = O and the reader may read O: `info.app(O)` decides. Its `view` is V and its `workspace`
+   is F: the canonical form; the app runs at F with `workspace` = `info.app(O).highest` (Kim's: Deploy fix) without
+   reading F;
+2. otherwise the reader must be able to read F (else denied): if F's family member declares `app: V`, the address is
+   taken as it is and O is checked (below), so a session of another Coding workspace shows this one's start, with a
+   replace, never a rewrite;
+3. if F only inherits V (`info.app(F).view` is V: chosen in the View menu on F, or resolved for `/w/<F>`), it is
+   replaced in place with `/w/<info.app(F).workspace>/<F>/<piece>?view=V`, a piece already starting with F not
+   repeated;
+4. else V isn't a view of F: the order resolves it.
+
+So an app link always names the app's own workspace, the same for every reader, and keeps working when the reader's
+presence grows (ids above aren't secret, section 8). The reader must be present somewhere on the path from the app's
+workspace down to `open`; present in none: denied. **The opened id is valid** only if its `info.app` names this app's
+view and this app's workspace and the app's registry lists its family member and every one in `between`, the same in
+a Super Admin tab as full page (`useInheritedApp(workspace)`); else the app shows its start with a replace. The check
+is live: a registry contribution going while its workspace is addressed applies it again.
+
+| Shown | Address |
+|---|---|
+| home, nothing focused | `/` |
+| home, the coding app tab, Deploy fix open, its checklist pane focused | `/w.<coding>~v.coding.app/<deploy-fix>/<checklist>` |
+| home, the OpenAI login's tab on Settings | `/t.<pi>.<openai>~settings` |
+| Super Admin opened on Coding, p3's tab on Settings | `/w/<coding>/w.<p3>~settings?view=things.admin` |
+| the coding app full page, Deploy fix, its checklist | `/w/<coding>/<deploy-fix>/<checklist>?view=coding.app` |
+| Kim's invite link `/w/<deploy-fix>`, after its resolution | `/w/<coding>/<deploy-fix>?view=coding.app` |
+| home, p3's tab with the coding app it inherits chosen in its View menu (still p3's one tab) | `/w.<p3>~v.coding.app/<p3>` |
+
+### Back, reload, links
+
+Back is the browser's history on every device (the browser's button, a phone's back gesture), so every Back step is an
+address, desktop and phone alike:
+
+| Action | History |
+|---|---|
+| open or focus a tab, switch View/Settings or the view, navigate inside an app, Go to, a phone chip switch | a step |
+| open a thing beside the transcript (it takes the focus) | a step |
+| close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
+| resolve an address lacking its view, canonicalize an app link, fall back from a malformed piece | no step: replaced |
+| open tree nodes, drag, resize, collapse the tree | nothing |
+| a tab's or pane's target is revoked or gone | nothing: it shows "Not available" and stays until closed; Back to a closed tab reopens it |
+| open a sheet or dialog | a step without a new address (below) |
+
+- **Sheets** are the one exception: a modal sheet's entry has the same address and a marker in the history's state.
+  `useSheet()` is the only code that pushes, pops or reads such entries: `open(id)` pushes one, Back or `close()` closes
+  the topmost (a second close meanwhile is ignored), `finish(navigate)` pops every sheet entry, waits for the popstate,
+  then navigates, so no sheet entry outlives its sheet; landing on a sheet entry whose sheet isn't open (Forward, a
+  reload) goes back to the base entry, so a reload never shows a stale dialog.
+- **Only the focused path is in the address.** Which tabs are open and how grids are split is the person's, per device
+  (below); each unfocused tab keeps its hosted piece there. A reload on the same device restores the grids and focuses
+  what the address names; another device or person gets their own grids plus the named tab.
+- **A deep-linked or restored tab knows only ids:** it finds its target with `useLocate` (section 14), never by paging
+  lists: `path` opens and pins the tree's ancestors, `row` draws the tab.
+- **Fewer ticks:** not present in the addressed workspace: denied, as any address (an app address is decided by its
+  path rule above). Present but not let in on a tab's target: the tab is "Not available" with a lock and names
+  nothing: a denied target's name and kind never reach the DOM (titles, icons, labels, chips).
+
+### Home
+
+`/` shows the base's **home view** over all the person's topmost workspaces (`useRoots()`; the owner's is Pi), for
+everyone, with its piece after `/`. One per install, registered with `homeView(self, { View, route })` and given
+`{ route }` without a workspace: Super Admin. Start in (section 16) redirects only a page load that starts at `/`;
+navigating to `/` inside the page shows home.
+
+### The View menu
+
+The top bar's View menu belongs to the workspace the shown view shows: the page's top view's `RouteShape.opens(value)`
+when it has one (an app's opened workspace: the coding app with Deploy fix open shows Deploy fix's menu), else the
+page's workspace. Only the top view's `opens` counts; the chrome never parses a view's segments. It lists the
+family-wide views, the family member's own views, the inherited app view if that app shows the workspace, and Settings,
+each once; on Pi only the family-wide views and Settings; at home none. **Choosing** pushes the address with the chosen
+view's id, never `setView`; with preferences it also writes `views` for that workspace (step 5). **Settings** is the
+base's Settings face (`/w/<ws>/settings`, `~settings` in a tab) and stores nothing.
+
+### The pane grid
+
+`PaneLayout` (the layout plugin's `layout.panes`, section 18) is the one pane grid every view uses: splits and tab
+groups when wide, chips when narrow, chosen by its own width (a grid in a 300 px tab shows chips). **Grids nest:** a
+view in a tab keeps its own grid, the outer grid never absorbs a hosted view's panes, and a drag stays within its own
+grid (drop targets are scoped to their layout). A pane has a header row (`Pane.header`); tabs close by ×, middle click
+or a menu (Close others, to the right, all); an overflowing tab bar shows "+n"; a host may accept drops from outside
+(`onExternalDrop`, a typed payload: Super Admin's tree nodes). On a phone a swipe acts on the innermost grid under the
+finger only.
+
+A grid's layout is the person's, per device and host: Super Admin's per workspace it is opened on (home its own), a
+session's per session, in page state and one browser-storage record per grid (`p4.grid.<person>.<key>`,
+`{ lastUse, tree }`). A record whose target is denied when met is dropped; on a quota failure the person's records are
+evicted least recently used first until the write fits, and if it never fits they are written back and the grid stays
+in page state.
+
+### Super Admin
+
+The full tree on the left, what you open on the right, in a pane grid. It is the home view, a family-wide view
+(`things.admin`, `nests: false`) and Pi's own view; there is no launcher. It is also the developer's view: make a
+workspace, open it with a plugin's view, change the plugin, apply, and watch the tab reload in place, without leaving
+it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; at home at the person's roots.
+
+- **The tree** loads per open node (a closed node holds no list); every group pages with its own "more" and shows no
+  count. An open workspace lists:
+  - the workspaces right below the caller is present in (`useChildren(ws, { archived: false })`); a child archived from
+    above stays, greyed, marked "archived", never naming the workspace above;
+  - **Archived**, a fold: the children archived by their own mark (`useChildren(ws, { archived: true })`; at home
+    `useRoots({ archived: true })`); a closed fold runs nothing;
+  - the things linked here (`useThings`; for Hide, Link and Manage ticks holders the management listing, bare rows
+    marked);
+  - **From above** with **Hidden** folded inside (Hide holders only), one paged list: the management listing from above
+    for Hide, Link and Manage ticks holders (so a Hide holder reaches an inherited thing they aren't let in on and hides
+    it), else `useThings(ws, { from: "above" })`;
+  - **People**: `useWorkspacePeople(ws)`. A session's named agent is a party row, not a thing: a click opens its
+    session's tab when the reader is present there.
+
+  Nodes the caller isn't present in are left out; fixed things carry a lock; the focused tab's node is highlighted, its
+  path pinned from `useLocate` until its parents' pages load. The tree pane collapses to a rail.
+- **Actions** (a node's ⋯ menu or right click; a sheet on long press on a phone) show only when the reference has the
+  member their tick gives, so nothing is offered and then refused: Open, Open to the side, **Go to** (full page at the
+  target's own address, keeping an open tab's hosted piece; Back returns), New (`AddThing`: workspace family members
+  first, then kinds), Add existing, Rename, **Move to** (a thing linked here and not fixed: `moveThing`, with Move here
+  or Link here for a `workspaces: "many"` kind; also by drag and drop), Hide here / Show, **Delete** when `onlyHere` else
+  **Remove from here** (`unlinkThing` with `expect`; not on a fixed thing), Delete a workspace right below, **Archive** /
+  **Restore** a workspace right below (`archiveThing` on the parent, no confirm), Who may (`ShareAndTicks`, the only
+  thing a bare row opens, for Manage ticks holders), Invite and Make group, Copy link (the tab's address in the home
+  form). Moving a workspace is not offered. Confirms name no counts (a count walks things the caller may not see):
+  "Delete “Kids' corner”? It goes with everything in it: the workspaces and sessions below, and every thing linked only
+  there, including ones you can't see. Things also linked elsewhere stay there. This can't be undone."
+- **Tabs:** one per target in the grid. A click opens the target's tab or focuses it; Ctrl/⌘-click or the split button
+  opens it to the side; tabs close only by hand. A tab's header has the target's name, **View | Settings**, and a View
+  menu when the target has more than one view or inherits an app. A workspace's tab opens by the order inside a tab, a
+  thing's its kind's or family member's view (a kind with none: Settings), a person's or group's its view, a bare row
+  Who may only; an app view runs in its tab as it is, its rail and its grid nested. Choosing the inherited app keeps the
+  tab the target's (`w.<p3>~v.coding.app/<p3>`). Super Admin wraps each tab in a `HostProvider`, so a `SettingsButton`
+  for session S inside Coding's tab opens S's tab on Settings. An archived workspace's tab shows an "Archived" or
+  "Archived above" chip. No place crumb, author or agent badge.
+- **Plugins (owner only):** a Plugins node at the top of the owner's tree and a Plugins tab: each plugin with its root
+  and state (needs install, failed, changed, loaded: the first that applies, so a failed build Chord keeps dirty reads
+  "failed · changed since"), Apply, the last apply's outcome per host (the server, each worker, the page build), each
+  failure's lines as Chord gives them (`file:line:column: text` where the build located it), discovery's problems, and
+  a banner when base code changed: "Restart needed" with the files (section 2). A top-bar chip ("2 plugins changed")
+  opens the tab. A failed build keeps the old code, so every tab keeps its last good view; the owner sees the error
+  above it. The data is the owner's remote object `control.plugins` (the control plugin's contract, admitted for the
+  owner only): `plugins`, `problems`, `marks` (`dirty`, `install`, `set`, and `base`, the changed base files),
+  `failedAtStart` (current failures on hosts that run), `lastApply` (recorded by the base's one apply path, which
+  `apply()`, `p4 apply` and an agent's shell share, so it outlives its requester and a restart) and `apply()`.
+- **Phone** (below 48rem): the tree is drill-down lists, one level per address (`w.<ws>~tree`, and From above, People
+  and Archived as levels of their own); a tab fills the screen under one chip row of the open tabs, a hosted grid adds
+  its own; View | Settings and the tab's View menu move into the top bar's View sheet ("This tab", filled through
+  `TopBarSlot`, beside "This workspace", the page's menu); at most two chip rows sit above content.
+
+### The chrome
+
+A shell around whatever view the address shows: the top bar (wordmark, breadcrumb, workspace switcher, View menu, the
+owner's Plugins chip, connection, account menu), the corner button no view can hide (decision 64: on an `area: "page"`
+view it carries the breadcrumb's way up, the View menu and the account menu), and the area the view draws in. The
+breadcrumb is the View menu's workspace and its ancestors up to the person's topmost one, under the hidden-names rule
+(hidden at home); each crumb and the switcher's entries navigate to the workspace's own address. The chrome knows
+nothing of Super Admin or apps beyond the routes and views above.
 
 ---
 
