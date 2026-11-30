@@ -2,20 +2,25 @@
 // subtree gives nothing from then on), the rest in background commits, one workspace each; every kind's and family
 // member's `workspaceGone` is told for each, retried until it succeeds, also after a restart of the store; a family
 // member uninstalled meanwhile is not told later (the hooks registered when a workspace goes run, then its gone row
-// drops); Pi is never removed.
+// drops); each hook is looked up as it is called (a plugin reloaded while an earlier hook runs is told by its new
+// code); Pi is never removed.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import { Gives, ThingsStore } from "../contract.server.ts";
+import { Gives, ThingHooks, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { thingFamilyMemberServer } from "../thing-server.ts";
+import { defineThing } from "../kind.ts";
+import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
 import { DEVICES, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
+
+/** A tick label (no catalog needed here). */
+const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -111,6 +116,56 @@ describe("a workspace's removal", () => {
 		);
 		await w.reload(REMOTE.name, context, remote);
 		assert.deepEqual(gone, [early]);
+	});
+
+	it("looks each kind's `workspaceGone` up as it calls it: one reloaded while an earlier one runs is told by its new code", async () => {
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const told: string[] = [];
+		const kind = (name: string) => defineThing(name, { version: 1, ticks: { use: { label: label("use") } } });
+		const First = kind("test.first");
+		const Second = kind("test.second");
+		const second = (code: string) =>
+			defineFacet((host) =>
+				thingServer(host, Second, { implement: () => ({}), workspaceGone: async () => void told.push(code) }),
+			);
+		await w.close(context);
+		w = await world(context, [
+			{
+				name: "test-first",
+				facet: defineFacet((host) =>
+					thingServer(host, First, {
+						implement: () => ({}),
+						workspaceGone: async () => {
+							entered.resolve();
+							await release.promise;
+						},
+					}),
+				),
+			},
+			{ name: "test-second", facet: second("old") },
+		]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		try {
+			const team = await space(pi, "Team");
+			await store.removeWorkspace({ workspace: team }, context);
+			await entered.promise;
+			// The new code registers as its contributor object activates, after the reload: the first hook still runs.
+			const hooks = await w.host.registry(ThingHooks, context);
+			const old = hooks.value.get(Second.name)?.value;
+			await w.reload("test-second", context, second("new"));
+			await until(hooks, (now) => now.get(Second.name)?.value !== old, context);
+			release.resolve();
+			await eventually(
+				() => w.runs("things.gone"),
+				(count) => count === 0,
+			);
+			assert.deepEqual(told, ["new"]);
+		} finally {
+			// A failed case leaves no hook hanging over the close.
+			release.resolve();
+		}
 	});
 
 	it("refuses Pi", async () => {
