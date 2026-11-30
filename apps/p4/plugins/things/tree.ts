@@ -30,7 +30,7 @@ import {
 	Workspaces,
 	type WriteTables,
 } from "./tables.ts";
-import { makerParty, type TickWrites } from "./tick-rows.ts";
+import { makerParty, type TickWrites } from "./ticks.ts";
 import type { Without, WorkspaceMemberData } from "./workspace.ts";
 
 /** What the tree's writes read of the kinds: a registered kind, and the data of a workspace family member. */

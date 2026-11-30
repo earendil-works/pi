@@ -1,4 +1,4 @@
-// Tick rows (`tick-rows.ts`, item 112, target §11, §23): one row per tick, given only where the thing is linked, withheld
+// Tick rows (`ticks.ts`, item 112, target §11, §23): one row per tick, given only where the thing is linked, withheld
 // anywhere, removed with `gives` left out; a tick the kind lacks, or one for another audience, refused; all of one
 // write or none; a link starts with the kind's default ticks (but those `without` names) and linking again changes
 // nothing; a kind of one workspace is linked once; `setTick` replaces every source's row of a cell, under its name now;
