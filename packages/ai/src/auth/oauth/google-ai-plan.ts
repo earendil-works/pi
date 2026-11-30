@@ -310,6 +310,7 @@ export function createGoogleAiPlanOAuth(client: GoogleAiPlanClient): OAuthAuth {
 		name: "Google AI Ultra plan",
 		isSubscription: true,
 		loginLabel: "Sign in with Google (AI Ultra)",
+		signedInLabel: "Google AI Ultra plan connected",
 		login: (interaction) => login(client, interaction),
 		refresh: (credential, signal) => refresh(client, credential, signal),
 		async toAuth(credential) {

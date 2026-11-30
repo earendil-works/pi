@@ -21,6 +21,7 @@ export function googleAiPlanProvider(client: GoogleAiPlanClient): Provider<"goog
 				name: "Google AI Ultra plan",
 				isSubscription: true,
 				loginLabel: "Sign in with Google (AI Ultra)",
+				signedInLabel: "Google AI Ultra plan connected",
 				load: () => loadGoogleAiPlanOAuth(client),
 			}),
 		},
