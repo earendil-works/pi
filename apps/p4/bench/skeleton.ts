@@ -10,7 +10,8 @@
 // - an apply with nothing changed with the workers running (the owner's `apply` over the data directory's socket until
 //   its answer; one that is not a rollout to every host ends the bench): the first also records the bases (the page's
 //   build and the base scans) and is the cold run, the next build nothing;
-// - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`performance.md`).
+// - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`performance.md`; the
+//   server once V8's heap reducer had its 30 s).
 // Times are medians of 20 runs (5 quick) with min and max, the first (cold) run apart. Every number is a metric of the
 // result format (`support/result.ts`), so `bench:compare` compares it.
 // Run from apps/p4, with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/skeleton.ts
@@ -26,7 +27,7 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, PROBE } from "../test/support.ts";
 import { launchTracked, withServer } from "./support/launched.ts";
-import { settled, settledAll, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
 
 /** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
@@ -78,14 +79,17 @@ try {
 		const applies: number[] = [];
 		for (let i = 0; i <= RUNS; i++) applies.push(await apply(server.dataDir));
 		results.time("apply, nothing changed, the workers running", applies.slice(1), { cold: applies[0]! });
-		results.memory("server, settled", [await settled(server.pid)]);
 		const workers = (await childrenOf(server.pid)).filter(({ args }) =>
 			args.some((arg) => /[/\\]worker\.(js|ts)$/.test(arg)),
 		);
 		if (workers.length !== starts.length) {
 			throw new Error(`bench: ${workers.length} workers run, not ${starts.length}`);
 		}
-		const idle = await settledAll(workers.map(({ pid }) => pid));
+		const [serverUss, idle] = await Promise.all([
+			settledServer(server.pid),
+			settledAll(workers.map(({ pid }) => pid)),
+		]);
+		results.memory("server, settled", [serverUss]);
 		results.memory("idle worker, settled (each worker)", idle, { budget: WORKER_BUDGET_MIB });
 	} finally {
 		await server.stop();

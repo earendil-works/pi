@@ -1,5 +1,5 @@
 // The benches' memory readings (`performance.md`, "How to measure"), every one in bytes: a process's USS from `/proc`,
-// read once it settled (a server's, a session worker's), and the bytes the JavaScript heap allocates per call of a
+// read once it settled (a session worker's; a server's once V8's heap reducer had its time), and the bytes the JavaScript heap allocates per call of a
 // function. And the session worker's budget, in MiB as memory metrics record it.
 
 import { readFile } from "node:fs/promises";
@@ -33,6 +33,20 @@ export async function settled(pid: number): Promise<number> {
 /** The settled USS of each of `pids` in bytes, read at the same time. */
 export function settledAll(pids: readonly number[]): Promise<number[]> {
 	return Promise.all(pids.map((pid) => settled(pid)));
+}
+
+/**
+ * How long a server stays idle before its USS is read: V8 starts shrinking a heap 30 s after work by default
+ * (`--gc-memory-reducer-start-delay-ms`), and p4's server runs with V8's defaults (a session worker with 8 s,
+ * `WORKER_V8_FLAGS` of `src/install.ts`). Read by `settled` alone, the same server measured 119 to 138 MiB from run to
+ * run (`bench:compare --base HEAD`, slayer, 2026-11-30), as the reducer had run or not.
+ */
+const SERVER_REDUCER_MS = 32_000;
+
+/** The settled USS of the server `pid` in bytes: read as `settled` reads, once V8 had the time to shrink its heap. */
+export async function settledServer(pid: number): Promise<number> {
+	await sleep(SERVER_REDUCER_MS);
+	return settled(pid);
 }
 
 /** The USS of `pid` in bytes: `Private_Clean + Private_Dirty` of `/proc/<pid>/smaps_rollup` (which counts in KiB). */

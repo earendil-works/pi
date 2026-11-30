@@ -1,8 +1,8 @@
 // The compare's child processes (ERNDL-1288): a command run to its end with its output collected and its time
 // bounded, each in a process group of its own (a bench with the servers it launches and their workers), and stopped
 // with the compare. A signal to the compare (SIGINT, SIGTERM, SIGHUP) stops every running group (SIGTERM, then SIGKILL
-// after a grace time), runs the registered cleanups (per-run directories, the compare's lock) and exits; any other end
-// of the compare signals the groups and runs the cleanups too.
+// after a grace time) and exits; however the compare ends, its exit signals the groups left and runs the registered
+// cleanups (per-run directories, the compare's lock).
 
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
@@ -114,16 +114,11 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
 	}
 }
 
-/** Runs every registered cleanup, once. */
-function runCleanups(): void {
-	for (const cleanup of cleanups) cleanup();
-	cleanups.clear();
-}
-
 // `exit` listeners run synchronously: the groups get SIGTERM and the cleanups run, nothing is awaited.
 process.once("exit", () => {
 	for (const pid of running.keys()) signalGroup(pid, "SIGTERM");
-	runCleanups();
+	for (const cleanup of cleanups) cleanup();
+	cleanups.clear();
 });
 for (const [signal, number] of [
 	["SIGINT", 2],
@@ -131,9 +126,9 @@ for (const [signal, number] of [
 	["SIGHUP", 1],
 ] as const) {
 	process.once(signal, () => {
-		void Promise.all([...running].map(([pid, closed]) => stopGroup(pid, closed))).then(() => {
-			runCleanups();
-			process.exit(128 + number);
-		});
+		// The exit runs the cleanups.
+		void Promise.all([...running].map(([pid, closed]) => stopGroup(pid, closed))).then(() =>
+			process.exit(128 + number),
+		);
 	});
 }

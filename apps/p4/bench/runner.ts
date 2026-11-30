@@ -11,8 +11,8 @@
 //   failed, and every held object then shows the new version; 10 rounds (4 quick), the first apart as the cold run (on
 //   p4 it also records the bases, `performance.md`);
 // - an apply with nothing changed right after each, the 20 workers running (checked: no step stopped, nothing failed);
-// - memory before the rollouts and after the 10: the server's USS and the workers' (median), each read settled
-//   (`performance.md`), each worker's with the budget's 55 MiB, so a rollout's growth shows.
+// - memory before the rollouts and after them: the server's USS and each worker's, read settled (`performance.md`; the
+//   server once V8's heap reducer had its 30 s), each worker's with the budget's 55 MiB, so a rollout's growth shows.
 // Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 4
 // rollouts, with the same 20 workers. The metrics are named alike for p4 and p3, so `bench:compare --against p3` pairs
 // them.
@@ -33,7 +33,7 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf } from "../test/support.ts";
 import { launchTracked } from "./support/launched.ts";
-import { settled, settledAll, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { forP3, P3_COMMAND, type P3Host, p3Driver, p3Reloaded } from "./support/p3-side.ts";
 import { benchResults } from "./support/result.ts";
 
@@ -126,10 +126,10 @@ async function installPlugin(dir: string): Promise<void> {
 
 /** Records the settled USS of the server `pid` and of each of its workers, named `when`. */
 async function memory(pid: number, when: string): Promise<void> {
-	results.memory(`server, settled ${when}`, [await settled(pid)]);
 	const workers = (await childrenOf(pid)).filter(({ args }) => args.some((arg) => /[/\\]worker\.(js|ts)$/.test(arg)));
 	if (workers.length !== WORKERS) throw new Error(`bench: ${workers.length} workers run, not ${WORKERS}`);
-	const uss = await settledAll(workers.map((worker) => worker.pid));
+	const [server, uss] = await Promise.all([settledServer(pid), settledAll(workers.map((worker) => worker.pid))]);
+	results.memory(`server, settled ${when}`, [server]);
 	results.memory(`worker, settled ${when} (each worker)`, uss, { budget: WORKER_BUDGET_MIB });
 }
 
