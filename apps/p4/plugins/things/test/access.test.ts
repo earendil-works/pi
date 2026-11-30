@@ -840,6 +840,39 @@ describe("the index under races, failures and load", () => {
 		assert.ok(visits <= 2 * n, `${visits} reads of a grant's thing for ${n} links and ${n} grants`);
 	});
 
+	it("one-shot answers keep to the budget: distinct people asked once each are forgotten (Astra M3)", async () => {
+		const index = new AccessIndex(
+			readerOver(() => rows("w", "", [])),
+			() => kinds,
+			context,
+			2,
+		);
+		for (let i = 0; i < 8; i++) await index.answer("w", "w", { kind: "person", person: `p${i}` }, context);
+		assert.ok(index.loaded().persons <= 3, JSON.stringify(index.loaded()));
+	});
+
+	it("one-shot answers about distinct workspaces are forgotten, and a live view keeps working (Astra M3)", async () => {
+		let entries = rows("pi", "", []);
+		const index = new AccessIndex(
+			readerOver((id) => (id === "pi" ? entries : rows(id, "pi", []))),
+			() => kinds,
+			context,
+			2,
+		);
+		const heard: Answers[] = [];
+		await index.attach(
+			"pi",
+			who,
+			{ advance: (call) => void (call.kind === "value" && heard.push(call.value as Answers)), end() {} },
+			context,
+		);
+		for (let i = 0; i < 8; i++) await index.answer(`w${i}`, `w${i}`, who, context);
+		assert.ok(index.loaded().workspaces <= 4, JSON.stringify(index.loaded()));
+		entries = rows("pi", "", ["new-board"], { grants: [everyoneA("new-board")], members: new Set(["person/p"]) });
+		await changed(index, { workspaces: new Set(["pi"]) });
+		assert.ok(heard.at(-1)?.["new-board"] !== undefined);
+	});
+
 	it("a burst of held callers released returns to the budget, in steady state too", async () => {
 		const index = new AccessIndex(
 			owner(() => rows("w", "", [])),

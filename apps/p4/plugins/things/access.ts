@@ -140,9 +140,7 @@ export class AccessIndex {
 		if (!this.open) return Promise.resolve(undefined);
 		return this.#run(async () => {
 			if (!this.open) return undefined;
-			// Past the budget, or many views gone since the last sweep (a burst of holds released): forget.
-			const loaded = this.#workspaces.size + this.#persons.size;
-			if (loaded > this.#forgetWhenAbove || this.#views.size * 2 < this.#viewsAtSweep) this.forgetUnwatched();
+			this.#sweep();
 			await this.#ensure(workspace, context);
 			if (caller.kind === "person") await this.#ensurePerson(caller.person, context);
 			// Closed while it loaded: the close's sweep has passed, nothing may attach behind it.
@@ -186,8 +184,13 @@ export class AccessIndex {
 					return this.#accessOf(workspace, context).things.has(thing);
 				},
 			};
-			if (!(await allowed(asks))) return refused();
-			return this.#committed(transaction, performance.now());
+			try {
+				if (!(await allowed(asks))) return refused();
+				return await this.#committed(transaction, performance.now());
+			} finally {
+				// The check may have loaded what no view keeps (a one-shot read): the budget holds for it too.
+				this.#sweep();
+			}
 		});
 	}
 
@@ -224,7 +227,23 @@ export class AccessIndex {
 	 * time with every other operation: not live (`Things.answerOf`).
 	 */
 	answer(workspace: string, thing: string, caller: Caller, context: Context): Promise<Answer | undefined> {
-		return this.#run(() => this.#answer(workspace, thing, caller, context));
+		return this.#run(async () => {
+			try {
+				return await this.#answer(workspace, thing, caller, context);
+			} finally {
+				// A one-shot read loads what no view keeps: the budget holds for it as for an attach.
+				this.#sweep();
+			}
+		});
+	}
+
+	/**
+	 * Forgets what no view keeps once the loaded workspaces and persons pass the budget, or once many views went since
+	 * the last sweep (a burst of holds released): at the boundary of every operation that loads.
+	 */
+	#sweep(): void {
+		const loaded = this.#workspaces.size + this.#persons.size;
+		if (loaded > this.#forgetWhenAbove || this.#views.size * 2 < this.#viewsAtSweep) this.forgetUnwatched();
 	}
 
 	/** Drops every workspace with no view at or below it and every person nobody watches as. */
