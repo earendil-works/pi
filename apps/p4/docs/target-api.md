@@ -651,15 +651,30 @@ views, the workspaces below they are present in, and the things there they are l
 | Tick | Gives (on `Workspace`) |
 |---|---|
 | **Make** (`@make:<kind>`, `@make:<kind>/<familyMember>`, `@make:*`) | entries in `makes`, and `makeThing` (through the contract's internal tick `make`, granted while `makes` is not empty; it is not stored and not shown in Who may, whose Make column stands for the `@make:` rows) |
-| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing; unlinking a workspace right below removes it) |
+| **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing; unlinking a workspace right below removes it), `moveThing` (below), `archiveThing({ thing, archived })` (archiving a workspace right below marks it archived) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here and workspaces right below |
 | **Manage people** (`managePeople`) | `picker` *(reference)*, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` |
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
 
-- **`info` (with `info.seeds`) and `makes`** are for everyone present, `requestThing` for everyone present but guests
+- **`info` and `makes`** are for everyone present, `requestThing` for everyone present but guests
   (through the contract's internal tick `request`; a guest's reference lacks it, so a page checks
-  `withGranted(ws, "requestThing")`).
+  `withGranted(ws, "requestThing")`). `info` is `{ workspace, name, familyMember, parent: Origin | null, seeds, archived,
+  app }`: `seeds` below ("Seed things"); `archived` is `no`, `here` or `above` (archived by its own mark, or below an
+  archived workspace, never naming it); `app` is the app view it inherits ("The inherited app", below).
+- **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
+  `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
+  confirm, compared in the commit: `"remove"` on what has meanwhile become the thing's last link is refused (`last_link`,
+  and the page asks again with the Delete confirm); `"delete"` when another link appeared only removes this one. Without
+  `expect` (an agent's tool, server code, "Use inherited") the unlink does what the Link row says. A page that asks
+  "Delete" or "Remove from here" chooses by the management row's `onlyHere` (section 14).
+- **Moving is one commit:** `moveThing({ thing, from, without? })`, on the destination's `Workspace`, given by its Link
+  tick, removes the link at `from` with that link's grants and links the thing here with the kind's default grants
+  minus `without` (as `linkThing`). The commit checks Link at both ends, the caller let in on the thing at `from`, the
+  thing not hidden on the way, not fixed, not linked here already, a `stacking: "nearest"` kind's one per workspace,
+  and that it is no workspace (refused `invalid`: moving a workspace is still open, decision 79). The thing never
+  passes through zero links, so no `deleted` hook runs; a refusal leaves it where it was. A kind with
+  `workspaces: "many"` is offered Move here or Link here, a `"one"` kind just moves.
 - **Method names differ from tick names** (section 3, "Names are unique"): the Link, Hide and Rename ticks are `link`,
   `hide`, `rename`; the methods they give are `linkThing`, `unlinkThing`, `hideThing`, `renameThing`; the internal ticks
   `make` and `request` give `makeThing` and `requestThing`.
@@ -679,7 +694,8 @@ guest in one session below "Acme acquisition", sees a note "from Acme acquisitio
 person never sees the name of a workspace they aren't present in; rows, `Origin` values, crumbs, party labels and
 authors say "from above". An `Origin` is `here`, `above(workspace, name)` (reader present there) or `aboveUnnamed`.
 Agents likewise: a session's agent shows by the session's name only to people present in that session, else as "an
-agent". This guide calls it the **hidden-names rule** (decision 96).
+agent". This guide calls it the **hidden-names rule** (decision 96). It hides names, not ids: an address or an
+`info.app` may carry the id of a workspace above the reader, never its name (decision 175).
 
 ### `makes` and `make`
 
@@ -737,6 +753,7 @@ export const Project = WorkspaceKind.familyMember("coding.project", {
 });
 export const Coding = WorkspaceKind.familyMember("coding.coding", {
   version: 1, leaf: false, makers: "people", input: obj({}),
+  app: "coding.app",                                   // its app view, as data: server and page read the same declaration
   defaultGrants: { everyone: [makeTick(WorkspaceKind, Project)] },
 });
 
@@ -756,9 +773,10 @@ self.contribute(WorkspaceKind.familyMembers.server, [
   }),
 ]);
 
-// coding/web.tsx: the app view is Coding's; a project opens in it (section 20)
+// coding/web.tsx: the component of Coding's app view; a project opens in it (section 20)
 self.contribute(WorkspaceKind.familyMembers.page, [
-  Coding.page({ title: messages.message("coding"), Icon: CodeIcon, views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, app: true }] }),
+  Coding.page({ title: messages.message("coding"), Icon: CodeIcon,
+    views: [{ view: "coding.app", title: messages.message("app"), View: CodingView, shows: CodingWorkspaces }] }),
   Project.page({ title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake, views: [] }),
 ]);
 ```
@@ -773,14 +791,31 @@ self.contribute(WorkspaceKind.familyMembers.page, [
 | `resolved` | schema of the input `making` resolves (section 9), stored with the pending make and given to `made`; without it, `made` gets `input` |
 | `defaultGrants` | the workspace and Make ticks the new workspace starts with, for `everyone` and `agents`, typed |
 | `showsPeople`, `showsThings` | whether people and things from above show at first (`false`: hidden until switched on) |
+| `app` | the id of its app view (`"coding.app"`), registered in its page part's `views`: the workspace is that app's workspace, and the workspaces below inherit the app ("The inherited app", below) |
 | `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by, familyMember }`; may answer `{ input, requires, without, showsPeople, showsThings, view }` (below) |
 | `made` (server) | after the commit: makes the seed things, retried until done; gets `{ workspace, parent, input, by, familyMember }` |
-| `views` (page) | `{ view, title, View, app? }`, each given `FamilyMemberViewProps` (`{ workspace, open? }`). The first is the default view of such a workspace; family-wide views come on top (section 21). `app: true`: it opens for every workspace below too, until another family member's app view |
+| `views` (page) | `{ view, title, View, route?, area?, shows? }`, each `View` given `FamilyMemberViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); family-wide views come on top (section 21). An entry `{ view: "things.admin" }` without `View` names a family-wide view as this family member's own (that is how Super Admin is Pi's). `route` declares the view's piece of the address; an app view declares none (its piece is the base's, section 21) and names its registry in `shows` (section 20). `area`: `"main"` (default) or `"page"`, as for thing views (section 5) |
 
 `making`'s answer is written in the make's commit: `input` (resolved), the switches `without`, `showsPeople`,
 `showsThings`, `view`, and `requires`, rechecked after `making`'s await, any failure refusing the make:
 `{ kind: "answer", workspace, thing, caller, tick? }` (`caller` a `Caller` or `"agents"`; without `tick`, any answer)
 in the make's commit, `{ kind: "model", workspace, model }` (still offered there) just before it.
+
+**The inherited app.** Problem: a session in a project in Coding has no view of its own, yet must open in the coding
+app, and a guest of that one session may not learn Coding's name. Example: Kim, a guest of Deploy fix only, follows its
+invite link; the page must know Deploy fix's app without reading Coding. Rule: the things layer computes
+`info.app` from the access index (one walk up the stored path, in memory):
+`{ view, familyMember, workspace, highest, between } | null`.
+- `workspace` is the nearest workspace **at or above** this one (itself included) whose family member declares `app`;
+  `view` is that id, `familyMember` its family member's name (the page finds the `View` with one keyed read). So a
+  family member with an app of its own stops an outer app's inheritance for itself and everything below.
+- `highest` is the highest workspace from `workspace` down to this one the caller is present in: what the app view
+  gets as its `workspace` (section 20).
+- `between` lists the family member names of the workspaces strictly between `workspace` and this one. The app
+  applies only if its registry (`shows`) lists this family member and every one in `between`: a session inside a
+  plain workspace inside Coding opens its own view, since the coding app doesn't show `things.plain`.
+- Ids above aren't secret (the hidden-names rule hides names): Kim's `info.app` names Coding's id and `coding.app`,
+  never Coding's name.
 
 **The maker of a workspace** is put in and gets every workspace tick that fits them, and `@make:*` there. An agent
 maker gets Make, Link, Hide and Rename, never Manage people or Manage ticks: those need an explicit grant.
@@ -815,11 +850,11 @@ names its family member (this device). Server code finds it with `OneThing { kin
 
 | Family member | Leaf | Makes in `made` | Views |
 |---|---|---|---|
-| `things.pi` (the root, never made) | no | nothing (kinds make their `one` things) | the launcher |
+| `things.pi` (the root, never made) | no | nothing (kinds make their `one` things) | Super Admin, named by id (`{ view: "things.admin" }`, section 21) |
 | `things.plain` | no | nothing | none: the generic Settings view |
-| `coding.coding` | no | session defaults, base instructions, coding tools, subagents, skills | the coding app (`app: true`) |
+| `coding.coding` | no | session defaults, base instructions, coding tools, subagents, skills | the coding app (`app: "coding.app"`) |
 | `coding.project` | no | session defaults (folder, model), project rules | none: it opens in the coding app |
-| `sessions.session` | yes | the agent thing (fixed) | the transcript; below an app, the app |
+| `sessions.session` | yes | the agent thing (fixed) | the transcript; below an app that shows it and every workspace between, the app |
 
 ---
 
@@ -1289,11 +1324,13 @@ Server code asks only the few questions it has (family members, nearest, the one
 | things linked here or coming down (filter: `kind` as a token, `familyMember`, `from: "here" \| "above"`) | | `useThings(workspace, filter)` | `session.things(Kind)`: the held ones |
 | things the caller may link here | | `useLinkable(workspace, filter)` | |
 | everything here, bare rows too (the management listing) | | `useManagedThings(workspace, filter)` | |
-| workspaces right below (filter: `familyMembers`) | | `useChildren(workspace, filter)` | |
+| workspaces right below (filter: `familyMembers`, `archived`) | | `useChildren(workspace, filter)` | |
+| the people here and coming down (persons, groups, agent parties) | | `useWorkspacePeople(workspace)` | |
+| where one target sits, by id (a deep link) | | `useLocate({ workspace, thing?, person?, group?, under? })` | |
 | the nearest of a kind at or above | `nearestOf(self, Kind, workspace)` *(reference)* | `useNearest(Kind, workspace)` | the held list, nearest last |
 | the one here (fixed and `stacking: "nearest"` kinds) | `hereOf(self, Kind, workspace)` *(reference)* | `useHere(Kind, workspace)` | |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing)` (loading, denied or ready, section 5), `useWorkspace(workspace)` (the same) | `HeldThing.ref` |
-| the caller's topmost workspaces | `rootsOf(self, caller)` *(reference)* | `useRoots()` | |
+| the caller's topmost workspaces (filter: `archived`) | `rootsOf(self, caller)` *(reference)* | `useRoots(filter?)` | |
 | what a workspace offers to make | `Workspace.makes` | `useWatch(ws.makes)` | `session.makes` |
 | sessions in a subtree, with run state | | `useSessionRows(workspace, { archived, depth, since })` | |
 | a given set of sessions (a sidebar's pins), paged | | `useSessionRowsOf(workspace, sessions)` | |
@@ -1311,13 +1348,38 @@ Server code asks only the few questions it has (family members, nearest, the one
   open node holds its own `useChildren` and `useThings`.
 - **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
   the caller isn't let in on leaves the server only in the management listing.
-- **Thing row:** `{ thing, kind, familyMember, name, from: Origin, hidden, available, letIn: true }`; `available: false`
-  when its family member's plugin isn't installed. **Child row:** `{ workspace, familyMember, name, seeds }` (its
-  `info.seeds`).
+- **Thing row:** `{ thing, kind, familyMember, name, from: Origin, hidden, available, letIn: true, fixed }`;
+  `available: false` when its family member's plugin isn't installed; `fixed: true` for a fixed seed (section 8), so a
+  page offers no Remove, Delete or Move on it whatever its kind. **Child row:** `{ workspace, familyMember, name,
+  archived, seeds }` (its `info.archived` and `info.seeds`).
+- **Archived workspaces fold:** `useChildren(workspace, { archived: true })` lists the workspaces right below archived
+  by their own mark, `{ archived: false }` (the default) the others; `useRoots({ archived })` the same for the roots.
+  Each is paged with its own `more` and has **no count** (a count would walk every child, and count what the caller
+  may not open). A workspace archived only from above (`archived: "above"`) stays in the ordinary list, marked.
+  Archiving changes no presence, link or tick; family members and apps decide what it means (the session family
+  member stops its worker).
+- **People here:** `useWorkspacePeople(workspace)` answers paged rows `{ party, label, from: Origin, hidden }` for
+  persons, groups and agent parties put in here or coming down, under section 10's rules (a guest sees no other
+  members; hidden rows only for Manage people holders), labels under the hidden-names rule. `WhoIsHere` and Super
+  Admin's People group read it.
+- **Locating a target by id.** Problem: a deep-linked or restored tab knows only ids, and paging through lists to
+  find where it sits is unbounded. Rule: `useLocate({ workspace, thing?, person?, group?, under? })` (at most one of
+  `thing`, `person`, `group`) is a keyed, live read as the caller, never a list scan and never a worker start. It
+  answers `{ kind: "ready", path, row, placement }` or one identical `{ kind: "denied" }` for every case no list would
+  show (not present, not let in without a management tick, hidden from a non-holder, gone, not under `under`), so it
+  is no existence oracle:
+  - `path`: child rows of the unbroken chain of workspaces the caller is present in ending at `workspace` (from the
+    highest such workspace, or `under`); a presence gap starts the chain, so it never invents a parent; O(depth);
+  - `row`: the thing's row under the lists' rules (hidden only for Hide holders, a bare row only in the management
+    listing's terms), or the person's or group's `useWorkspacePeople` row as seen from `workspace`;
+  - `placement`: `"here" | "above" | "hidden" | "people"`, where a list would show it.
+  It follows live: a revoke turns it `denied`.
 - **The management listing.** Problem: a manager must hide or set ticks on things they aren't let in on (coding tools,
   someone else's login). Rule: Hide, Link and Manage ticks holders in a workspace get a bare row for everything linked
-  or coming down there: `{ thing, kind, familyMember, name, from, hidden, available, letIn: false }`, `from` under the
-  hidden-names rule. It is its own read (`useManagedThings`); `useThings` never carries bare rows. Manage ticks holders
+  or coming down there: `{ thing, kind, familyMember, name, from, hidden, available, letIn: false, fixed }`, `from`
+  under the hidden-names rule. Every management row also carries `onlyHere`: for Link holders, whether this is the
+  thing's only link (so the page says Delete, not Remove from here), followed live; it says only that the thing is
+  linked elsewhere, never where. It is its own read (`useManagedThings`); `useThings` never carries bare rows. Manage ticks holders
   are admitted to such a thing's `WhoMay { workspace, thing }` (its Who may table, opened from the row) and nothing
   else: no reference, Settings or private state. `Workspace.setTick` stays the only write.
 - **Linkable:** let in on the thing where it is linked now, Link there (not hidden on the way), Link here. Bare rows
@@ -1344,7 +1406,6 @@ Pickers use actor projections, not raw rows:
   **The machine rule** (`machineAvailable`, `checkMachine`) is the same in the picker, Files (streamed transfers
   included), Terminals and a new session's start location (R41): a person needs Use, an agent Work; server code always
   may.
-- **Launcher:** `useFamilyMembers(WorkspaceKind)` with `mayMake` for "New", `useChildren(pi)` for the tiles.
 
 ---
 
@@ -1421,10 +1482,13 @@ function ThemePicker() {
 - **`usePreference(P)`** answers `[value, set]`; `set(value, ctx)` returns a promise that rejects with the refusal (a
   value the schema refuses), so a form calls it through `useAction`.
 - **Where:** `/me` → Preferences, built from `preferenceView` contributions (replaces `MeSections`).
-- **Examples:** theme, language, Start in (`/` opens it; a workspace the person is no longer present in falls back to
-  their first topmost one), the coding sidebar's arrangement and pins (`coding.sidebar`: order, collapsed groups, time
-  windows, `pinned`; section 20; fixed defaults until step 5), `views` (per
-  workspace, the view id the person chose; gone workspaces' entries dropped; section 21).
+- **Examples:** theme, language, Start in, the coding sidebar's arrangement and pins (`coding.sidebar`: order,
+  collapsed groups, time windows, `pinned`; section 20; fixed defaults until step 5), `views` (per workspace, the view
+  id the person chose: the order's "remembered choice" step, section 21; gone workspaces' entries dropped).
+- **Start in applies only when a page load starts at `/`** (from step 5): the load's first route is replaced in place
+  by that workspace's own address, so Back never lands on `/` and bounces. Navigating to `/` inside the page (the
+  switcher's Home, closing the last tab at home, Back to a home entry) shows home (section 21). A Start in workspace the
+  person is no longer present in is ignored, and home shows.
 - **No worker part.**
 
 ---
