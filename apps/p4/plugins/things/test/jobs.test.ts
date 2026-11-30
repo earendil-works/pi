@@ -2,13 +2,15 @@
 // mid-hook; it waits for the kind's plugin and runs once one serves it; a hook that throws is tried again until it
 // succeeds, reported each time; never given up: cut off by five crashes in a
 // row, it is started again and, in the same process, waits for new code (no sixth run until a reload of the kind's
-// plugin, then it runs), and a later process start (another incarnation) retries it at once.
+// plugin, then it runs), and a later process start (another incarnation) retries it at once. A reload of the things
+// plugin while a delete hook runs: a question asked meanwhile loads one index (the next store's), and a thing held
+// across it stays live (never `failed`): the old store's runs drain as jobs, not in a routine that keeps it serving.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, until } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
 import { thingServer } from "../thing-server.ts";
@@ -22,8 +24,8 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
 /** A kind whose `deleted` hook does as `behaviour` says, recording each call. */
 const Fragile = defineThing("test.fragile", { version: 1, ticks: { use: { label: label("use") } } });
 
-/** What the hook does now: hang until its run is cut off, throw, or clear. */
-let behaviour: "hang" | "throw" | "clear" = "clear";
+/** What the hook does now: hang until its run is cut off, take a while whatever happens, throw, or clear. */
+let behaviour: "hang" | "slow" | "throw" | "clear" = "clear";
 const calls: string[] = [];
 
 const facet = () =>
@@ -33,6 +35,8 @@ const facet = () =>
 			deleted: async (thing, ctx) => {
 				calls.push(thing);
 				if (behaviour === "throw") throw new Error("not yet");
+				// Deaf to the abort: the store attempt it runs on drains for as long.
+				if (behaviour === "slow") await new Promise((resolve) => setTimeout(resolve, 1_000));
 				if (behaviour === "hang")
 					await new Promise<void>((resolve) => ctx.abortSignal?.addEventListener("abort", () => resolve()));
 			},
@@ -189,5 +193,42 @@ describe("a removed thing's delete (`things.retire`)", () => {
 			calls,
 			Array.from({ length: 6 }, () => thing),
 		);
+	});
+});
+
+describe("a reload of the things plugin while a store job runs", () => {
+	it("a question asked meanwhile loads one index, and a thing held across it stays live", async () => {
+		const w = await open();
+		const store = await w.host.get(ThingsStore, {}, context);
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		let at = pi;
+		for (let i = 0; i < 4; i++) {
+			at = await store.make(
+				{ kind: "things.workspace", familyMember: "things.plain", workspace: at, name: `w${i}`, input: {}, by: BY },
+				context,
+			);
+		}
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const held = await w.host.get(Gives, { workspace: pi, caller: `person:${ada}` }, context);
+		const states: string[] = [];
+		(await held.state.watch(context)).start(async (call) => {
+			if (call.kind === "value") states.push(call.value.kind);
+		});
+		behaviour = "slow";
+		await removed(w);
+		await called(1);
+		await w.reload("@earendil-works/p4-things", context);
+		// The delete still runs: asked now, the question loads the next store's index alone (27 reads at depth 5).
+		const reads = w.count("things.access.reads");
+		const asked = await w.host.get(Gives, { workspace: at, caller: `person:${ada}` }, context);
+		await eventually(
+			() => w.runs("things.retire"),
+			(count) => count === 0,
+		);
+		await until(held.state, (state) => state.kind === "live", context);
+		assert.equal(w.count("things.access.reads") - reads, 27);
+		assert.ok(!states.includes("failed"), states.join(","));
+		asked.release();
+		held.release();
 	});
 });
