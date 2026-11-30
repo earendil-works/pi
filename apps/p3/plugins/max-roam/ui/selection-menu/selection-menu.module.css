@@ -1,0 +1,79 @@
+/* What p2 Elanor adds to Elanor's context menu, with selectors more specific than Elanor's. */
+@layer elanor.components {
+	/*
+	 * The popup is on the surface of p2 Elanor's popups, with a border (Elanor's is the canvas's colour with a shadow,
+	 * which the dark canvas swallows), as Dropdown's is, and as wide as Dropdown's at least: it opens at a point, and a
+	 * menu of short words as wide as they are puts their icons right after them, not at its end.
+	 */
+	.popup.popup {
+		min-inline-size: min(12rem, var(--available-width));
+		border-color: var(--semantic-color-border-secondary);
+		background: var(--semantic-color-background-surface);
+	}
+
+	/* On the popup's surface, Elanor's highlights (made for the canvas) would be darker than it in the dark scheme:
+	   those of a fill on a surface instead. */
+	@media (hover: hover) {
+		.item.item:hover:not([data-disabled]) {
+			background: var(--semantic-color-background-fill-secondary-hover);
+			box-shadow: none;
+		}
+	}
+
+	.item.item[data-highlighted] {
+		background: var(--semantic-color-background-fill-secondary-hover);
+		box-shadow: none;
+	}
+
+	.item.item:active:not([data-disabled]) {
+		background: var(--semantic-color-background-fill-secondary-active);
+		box-shadow: none;
+	}
+
+	/*
+	 * The bar is on a surface of its own with a hairline around it, as a secondary icon button is (the transcript's
+	 * button back to its end): it lies over text. As tall as such a button's fill; its buttons fill it.
+	 */
+	.bar {
+		display: flex;
+		border-radius: var(--semantic-dimension-radius-small);
+		box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-small) var(--semantic-color-border-secondary);
+		background: var(--semantic-color-background-surface);
+	}
+
+	/*
+	 * Shown only with `data-shown`; hidden, it takes neither presses nor the focus. It fades in as content does
+	 * (Elanor's `fade.content`, twice a fade), and out at a fade's pace: it arrives unasked, so it does not pop, and it
+	 * goes at once when it is done with. Also where the reader prefers reduced motion: a fade moves nothing.
+	 */
+	.bar:not([data-shown]) {
+		visibility: hidden;
+		opacity: var(--semantic-number-opacity-hidden);
+		transition:
+			opacity var(--semantic-transition-fade),
+			visibility 0s linear var(--semantic-transition-fade-duration);
+	}
+
+	.bar[data-shown] {
+		transition: opacity var(--semantic-transition-fade-content);
+	}
+
+	/* Each action is a finger's target at least (Elanor's, 48px), centred on it and reaching past the bar's edge, as
+	   the composer's buttons do: the bar itself stays small. Over a compact button's own target, the same element. */
+	.bar.bar > * {
+		position: relative;
+	}
+
+	.bar.bar > *::after {
+		content: "";
+		position: absolute;
+		inset-block: min(0px, calc(50% - var(--semantic-dimension-size-x-large) / 2));
+		inset-inline: min(0px, calc(50% - var(--semantic-dimension-size-x-large) / 2));
+	}
+
+	@media (forced-colors: active) {
+		.bar {
+			outline: var(--semantic-dimension-border-width-default) solid CanvasText;
+		}
+	}
+}

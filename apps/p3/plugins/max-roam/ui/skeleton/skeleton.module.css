@@ -1,0 +1,27 @@
+@layer elanor.components {
+	/*
+	 * Over Elanor's skeleton, which is as tall as its content's box (the line, for text): this one is as tall as the
+	 * capitals of the text it stands for and stands on that text's baseline, so it covers what the letters will. As a
+	 * box that clips its content it has its baseline at its lower edge. Its corners are a third of a control's: it is
+	 * about a third as tall as one, and with a control's corners it would be a pill.
+	 */
+	.root[data-fit="text"][data-loading] {
+		display: inline-block;
+		overflow: hidden;
+		/* About a capital's height, where the browser cannot ask the font. */
+		block-size: 0.7em;
+		border-radius: calc(var(--semantic-dimension-radius-small) / 3);
+		vertical-align: baseline;
+	}
+
+	/* Not yet loading for long enough to show (`delay`): it has its room, and nothing is seen. */
+	.root[data-loading][data-unseen] {
+		visibility: hidden;
+	}
+
+	@supports (block-size: 1cap) {
+		.root[data-fit="text"][data-loading] {
+			block-size: 1cap;
+		}
+	}
+}
