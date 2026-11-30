@@ -75,7 +75,10 @@ describe("the picker", () => {
 		const owner = await store.machineOwner({}, context);
 		await person("Leo");
 		await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
-		const offered = await store.picker({ caller: { kind: "person", person: owner.person }, query: "" }, context);
+		const offered = await store.picker(
+			{ workspace: pi, caller: { kind: "person", person: owner.person }, query: "" },
+			context,
+		);
 		assert.deepEqual(
 			offered.map(({ name }) => name),
 			["Ann", "Kids", "Leo"],

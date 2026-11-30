@@ -8,7 +8,6 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
-	constant,
 	deny,
 	type FacetHost,
 	type P4Principal,
@@ -47,11 +46,8 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 			// A `listOf` member: read only while the caller watches it.
 			const members = self.list("members", [[store.groupMembersNamed.ofGroup, { group }]], { first: PAGE });
 			return {
-				info: self.derive([row], ([{ rows }]) => ({
-					group,
-					name: rows[0]?.name ?? "",
-					managedBy: rows[0]?.managedBy ?? { kind: "people" as const },
-				})),
+				// Admitted while the group exists (for everyone, the server too): its row is there.
+				info: self.derive([row], ([{ rows }]) => ({ group, name: rows[0]!.name, managedBy: rows[0]!.managedBy })),
 				members: self.derive([members.value], ([{ rows, moreAfter }]) => ({
 					rows: rows.map(({ person, name, source }) => ({ person, name, source })),
 					moreAfter,
@@ -82,13 +78,20 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The group's admission: the server changes members; anyone else as their `GroupAccess` says, live. */
+/**
+ * The group's admission: the server changes members while the group exists; anyone else as their `GroupAccess` says
+ * (a gone group: `none`), live.
+ */
 function admitGroup(
 	{ group }: { readonly group: string },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<{ readonly granted: TickName<typeof Group>[] }>> {
-	if (principal.kind === "server") return constant(CHANGES);
+	if (principal.kind === "server") {
+		// The server changes the members of a group that exists; a gone group is nothing, to the server too.
+		const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });
+		return self.derive([row], ([{ rows }]) => (rows.length > 0 ? CHANGES : DENIED));
+	}
 	const access = self.get(GroupAccess, { group, caller: callerKey(principal) }).access;
 	return self.derive([access], ([now]) => (now === "change" ? CHANGES : now === "see" ? SEES : DENIED));
 }

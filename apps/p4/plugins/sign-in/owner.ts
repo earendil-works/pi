@@ -8,7 +8,7 @@ import { contribute, type FacetHost, type P4Principal } from "@earendil-works/p4
 import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../things/contract.server.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
-import { linkPage, tokenAnswer } from "./link.ts";
+import { linkPage, tokenAnswer } from "./link-page.ts";
 import { messages } from "./messages.ts";
 
 /** How long an owner link is valid: 10 minutes. */
@@ -45,7 +45,8 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 							subject: owner.person,
 							name: owner.name,
 							makes: "none",
-							label: "owner browser",
+							// The provider's name: a page lists the sign-in under the owner provider's title.
+							label: OWNER,
 							kind: "browser",
 						},
 						ctx,
@@ -67,7 +68,7 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 }
 
 /** The owner link and its one-time token: made on request, consumed by its first use. */
-export class OwnerLink {
+class OwnerLink {
 	#hash: string | undefined;
 	#expires = 0;
 

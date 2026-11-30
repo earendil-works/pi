@@ -61,7 +61,13 @@ describe("a completion", () => {
 		assert.equal(second.person, first.person);
 		assert.notEqual(second.issued.id, first.issued.id);
 		const rows = (await signIns.rows.ofPerson.page({ person: first.person }, 10, context)).items;
-		assert.deepEqual(rows.map(({ provider, subject }) => [provider, subject]).length, 2);
+		assert.deepEqual(
+			rows.map(({ provider, subject }) => [provider, subject]),
+			[
+				["idp", "ada@idp"],
+				["idp", "ada@idp"],
+			],
+		);
 		assert.equal((await w.fetch(request("/_p4/signed-in", { token: second.issued.token }))).status, 200);
 	});
 

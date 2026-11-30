@@ -144,6 +144,8 @@ const NO_ANSWERS: Answers = {};
 const NO_THINGS: ReadonlySet<string> = new Set();
 /** No workspace: what a group view has loaded before its first answer. */
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
+/** No party key: what a group view must be told of before its first answer. */
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 /** The access index of one store object: `attach` for `Gives`, `commit` for the store's transactions. */
 export class AccessIndex {
@@ -345,7 +347,7 @@ export class AccessIndex {
 		return this.#run(async () => {
 			if (!this.open) return undefined;
 			this.#sweep();
-			const view: GroupView = { group, caller, observer, loaded: NO_WORKSPACES, keys: NO_WORKSPACES, last: "none" };
+			const view: GroupView = { group, caller, observer, loaded: NO_WORKSPACES, keys: NO_KEYS, last: "none" };
 			await this.#groupAccess(view, context);
 			if (this.#closed) return undefined;
 			this.#groupViews.add(view);

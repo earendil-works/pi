@@ -190,12 +190,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 						const principal = authenticated as P4Principal;
 						// A person's link carries its sign-in: recorded first, so a revoke from now on closes it. One without
 						// (no sign-in plugin issued it) could never be closed by a revoke: it is refused.
-						if (principal.kind === "person" && principal.signIn === undefined) {
-							closeLink();
-							return undefined;
+						let dropped: (() => void) | undefined;
+						if (principal.kind === "person") {
+							if (principal.signIn === undefined) {
+								closeLink();
+								return undefined;
+							}
+							dropped = signInLinks.record(principal.signIn, closeLink);
 						}
-						const dropped =
-							principal.kind === "person" ? signInLinks.record(principal.signIn!, closeLink) : undefined;
 						const end = linkOpened?.value(request, closeLink);
 						if (dropped === undefined) return end;
 						return () => {

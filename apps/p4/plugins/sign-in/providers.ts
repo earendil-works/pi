@@ -8,6 +8,9 @@ import { contribute, type FacetHost, keyedEntries, type P4Principal } from "@ear
 import { Http, type HttpRoute } from "@earendil-works/p4/v1/server";
 import { SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
 
+/** The methods a provider's routes may answer. */
+const METHODS = ["GET", "POST"] as const;
+
 /** Serves `SignInProviders` on `host`, and its providers' routes. */
 export function serveProviders(host: FacetHost<P4Principal>): void {
 	host.serve(SignInProviders, {
@@ -39,6 +42,3 @@ export function serveProviders(host: FacetHost<P4Principal>): void {
 		});
 	});
 }
-
-/** The methods a provider's routes may answer. */
-const METHODS = ["GET", "POST"] as const;

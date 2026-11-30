@@ -1,8 +1,9 @@
 // The `Workspace` object (target §8): what a page or an agent holds of a workspace, one per workspace and caller,
-// admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count
-// there only): anyone present is let in with zero workspace ticks and sees its info; each workspace tick they hold
-// grants its members (Link: `linkThing`, `unlinkThing`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`,
-// `setView`; Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`). Every change is one write of the things store with the caller as its source.
+// admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count there
+// only): anyone present is let in with zero workspace ticks and sees its info; each workspace tick they hold grants its
+// members (Link: `linkThing`, `unlinkThing`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`;
+// Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `picker`). Every change is one write
+// of the things store with the caller as its source.
 
 import {
 	type Admission,

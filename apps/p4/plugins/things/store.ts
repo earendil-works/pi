@@ -122,6 +122,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		// The grants a kind cannot read, reported once each for this object's life.
 		const reported = new Set<string>();
+		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once live,
+		// so they read it set (`index!`); the handles other objects call may come before, so they ask (`index?.`).
 		let index: AccessIndex | undefined;
 		// Opened before the store goes live: Pi and the owner's person exist from the first start on, each made once (a
 		// start after the first writes nothing); the index works under the attempt's own context. Closed with the
@@ -310,12 +312,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			picker: async ({ workspace, caller, query: text }, ctx) => {
 				const offeredNow: Offered = (at, candidates, who, context) => index!.offered(at, candidates, who, context);
-				const keys = await offeredTo(
-					q,
-					offeredNow,
-					{ ...(workspace === undefined ? {} : { workspace }), caller },
-					ctx,
-				);
+				const keys = await offeredTo(q, offeredNow, { workspace, caller }, ctx);
 				return namesOf(q, keys, text, ctx);
 			},
 			setProviderGroups: (args, ctx) => write((tx, touched) => people.setProviderGroups(tx, touched, args), ctx),

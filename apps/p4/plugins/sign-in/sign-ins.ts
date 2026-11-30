@@ -360,5 +360,9 @@ function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): string
 
 /** Drops the URL tokens expired by `now`: memory holds only the last 60 s. */
 function sweep(tokens: Map<string, UrlToken>, now: number): void {
-	for (const [hash, { expires }] of tokens) if (expires <= now) tokens.delete(hash);
+	// Kept in the order issued, each valid the same 60 s: the expired ones come first.
+	for (const [hash, { expires }] of tokens) {
+		if (expires > now) return;
+		tokens.delete(hash);
+	}
 }

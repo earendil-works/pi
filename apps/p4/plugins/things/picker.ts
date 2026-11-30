@@ -10,23 +10,23 @@ import { type Caller, type Party, partyKey, partyOf } from "./contract.ts";
 import { type Read, readAll, whereFrom } from "./reader.ts";
 
 /** What the picker reads of the store. */
-export type PickerReads = Pick<Read, "groupMembers" | "workspaceMembers" | "workspaces" | "persons" | "things"> & {
-	readonly groups: Read["groups"];
-	readonly personNames: Read["personNames"];
-};
+export type PickerReads = Pick<
+	Read,
+	"groupMembers" | "workspaceMembers" | "workspaces" | "persons" | "things" | "groups" | "personNames"
+>;
 
 /** One party the picker offers, with its name (an agent's: its session's). */
 export type Offer = { readonly party: Party; readonly name: string };
 
 /**
- * The party keys of the persons, groups and named agents `caller` is offered in `workspace` (none given: a group's
- * page): an owner every person and group (an owner skips presence, decision 78); anyone else what is present in the
- * workspace and in every workspace they are present in.
+ * The party keys of the persons, groups and named agents `caller` is offered in `workspace`: an owner every person and
+ * group (an owner skips presence, decision 78); anyone else what is present in the workspace and in every workspace
+ * they are present in.
  */
 export async function offeredTo(
 	q: PickerReads,
 	offered: Offered,
-	{ workspace, caller }: { readonly workspace?: string; readonly caller: Caller },
+	{ workspace, caller }: { readonly workspace: string; readonly caller: Caller },
 	context: Context,
 ): Promise<ReadonlySet<string>> {
 	if (caller.kind === "person" && (await isOwner(q, caller.person, context))) return everyone(q, context);

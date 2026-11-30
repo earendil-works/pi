@@ -31,7 +31,7 @@ export const SIGN_IN_PREFIX = "/_p4/sign-in/";
 const PersonId = str({ min: 1 });
 
 /** A sign-in as `SignIns` shows it: never its token or hash. */
-export const SignInRow = obj({
+const SignInRow = obj({
 	id: str(),
 	/** The identity it signed in as: the provider (`owner`, a plugin's) and the subject that proved it. */
 	provider: str(),
@@ -94,7 +94,7 @@ export const SignIns = local("sign-in.sign-ins", {
 });
 
 /** What `SignInFlow.complete` answers: a sign-in issued for the person, or why none was. */
-export const Completed = union([
+const Completed = union([
 	obj({
 		kind: oneOf("signed-in"),
 		person: str(),

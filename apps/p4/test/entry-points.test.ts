@@ -57,6 +57,7 @@ describe("the entry points", () => {
 			"familyMemberParts",
 			"partyKey",
 			"reportError",
+			"sourceKey",
 			"until",
 			"withAbortSignal",
 			"withCancel",

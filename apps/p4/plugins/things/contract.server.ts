@@ -133,7 +133,7 @@ export type PersonName = Static<typeof PersonName>;
 export const GroupRow = obj({ group: str(), name: str(), managedBy: ManagedBy, outside: bool() });
 
 /** A member of a group with their name, as one source put them there. */
-export const GroupMemberNamed = obj({ group: str(), person: str(), name: str(), source: Source });
+const GroupMemberNamed = obj({ group: str(), person: str(), name: str(), source: Source });
 
 /** A person in a group, as one source put them there, with whether the group is outside. */
 export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
@@ -245,7 +245,6 @@ export const ThingsStore = local("things.store", {
 		setTick: method(
 			obj({ workspace: str(), thing: str(), party: Party, tick: str(), gives: opt(bool()), source: Source }),
 		),
-		/** Puts a person, a group or one session's agent into a workspace. */
 		/**
 		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
 		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there (R18).
@@ -262,11 +261,11 @@ export const ThingsStore = local("things.store", {
 		/** Puts a person into a group as `source` did (a second source: a second row). */
 		addToGroup: method(obj({ group: str(), person: str(), source: Source, caller: opt(Caller) })),
 		/**
-		 * The parties `caller` may put into `workspace` (none: a group's page) whose name has `query` in it, by name
-		 * (`Workspace.picker`, R18).
+		 * The parties `caller` may put into `workspace` whose name has `query` in it, by name (`Workspace.picker`,
+		 * R18).
 		 */
 		picker: method(
-			obj({ workspace: opt(str()), caller: Caller, query: str({ max: 200 }) }),
+			obj({ workspace: str(), caller: Caller, query: str({ max: 200 }) }),
 			arr(obj({ party: Party, name: str() })),
 		),
 		/**

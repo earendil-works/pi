@@ -6,10 +6,6 @@
 // issuing, so none outlives both).
 
 import { type Ctx, defineTable, type FacetHost, type P4Principal, str } from "@earendil-works/p4/v1";
-
-/** How many sign-ins one read of an identity's takes; read whole, page after page. */
-const PAGE = 100;
-
 import { ThingsStore } from "../things/contract.server.ts";
 import { SignInFlow, SignIns } from "./contract.server.ts";
 
@@ -22,6 +18,9 @@ export const Identities = defineTable("sign-in.identities", {
 	columns: { provider: str(), subject: str(), person: str() },
 	key: ["provider", "subject"],
 });
+
+/** How many sign-ins one read of an identity's takes; read whole, page after page. */
+const PAGE = 100;
 
 /** Serves `SignInFlow` on `host`. */
 export function serveFlow(host: FacetHost<P4Principal>): void {

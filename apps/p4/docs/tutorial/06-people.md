@@ -278,7 +278,7 @@ group's manager change them:
 
 ```tsx
 // things/group-members.tsx
-import { withTicks } from "@earendil-works/p4/v1";
+import { sourceKey, withTicks } from "@earendil-works/p4/v1";
 import { useAction, useGroup, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
@@ -297,7 +297,7 @@ export function GroupMembers({ group }: { group: string }) {
       <h3>{t("members")}</h3>
       <ul>
         {members?.rows.map((row) => (
-          <li key={`${row.person} ${JSON.stringify(row.source)}`}>
+          <li key={`${row.person} ${sourceKey(row.source)}`}>
             {row.name}
             {change && <button onClick={() => action.run((ctx) => change.removeMember({ person: row.person }, ctx))}>{t("remove")}</button>}
           </li>
