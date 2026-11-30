@@ -1,7 +1,7 @@
 // Queries (slice 6a §7): `where`, `orderBy` and limits over a table, and cursors paging through them.
 
 import { describe, expect, it } from "vitest";
-import { int, opt, str } from "../../src/contracts/index.ts";
+import { bool, int, opt, str } from "../../src/contracts/index.ts";
 import { eq, gt } from "../../src/store/expression.ts";
 import { decodeCursor, encodeCursor, query } from "../../src/store/query.ts";
 import { defineTable } from "../../src/store/table.ts";
@@ -44,6 +44,17 @@ describe("queries", () => {
 				.orderBy((e) => e.id, "desc"),
 		).toThrow("one direction");
 		expect(() => query(T).orderBy((e) => e.note as never)).toThrow(args);
+	});
+
+	it("refuse a bool() column in orderBy, which an index may take (ERNDL-1317)", () => {
+		const Flags = defineTable("flags", {
+			version: 1,
+			columns: { id: str(), shown: bool() },
+			key: ["id"],
+			indexes: { by_shown: ["shown"] },
+		});
+		expect(() => query(Flags).orderBy((f) => f.shown as never)).toThrow(args);
+		expect(() => query(Flags).orderBy((f) => f.shown as never)).toThrow("expected a non-opt str() or int() column");
 	});
 });
 

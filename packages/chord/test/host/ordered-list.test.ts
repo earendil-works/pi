@@ -152,6 +152,24 @@ describe("demand", () => {
 		await w.host.close(context);
 	});
 
+	it("answers a paused list's more with null and asks nothing: read again, it is a first page (D3)", async () => {
+		const w = await world("abcdefgh", 2);
+		const screen = await w.host.get(Screen, { view: "v", group: "g" }, context);
+		const watch = await screen.list.watch(context);
+		watch.start(async () => {});
+		await screen.more(context);
+		await watch.stop();
+		await flushed();
+		await flushed();
+		expect(w.runtime.attached).toEqual([]);
+		expect(await screen.more(context)).toBeNull();
+		expect(await screen.more(context)).toBeNull();
+		const again = await screen.list.watch(context);
+		again.start(async () => {});
+		expect(idsOf(again.value as never)).toBe("ab");
+		await w.host.close(context);
+	});
+
 	it("shares one source between the screens of one provider object, a window each", async () => {
 		const { context: counting, counts } = await metered();
 		const runtime = new Runtime(rowsOf("abcdef"));
@@ -317,6 +335,30 @@ describe("restarts of both", () => {
 		expect(idsOf(screen.list.value)).toBe("Aabcd");
 		expect(frames).toHaveLength(1);
 		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("activates a successor whose wanted list waits for its source's first rows only once they came", async () => {
+		const w = await world("abcdef", 2);
+		const screen = await w.screen("v");
+		const gate = Promise.withResolvers<void>();
+		w.runtime.gate = gate.promise;
+		const states: string[] = [];
+		const watching = await screen.state.watch(context);
+		watching.start(async (call) => {
+			if (call.kind === "value") states.push(call.value.kind);
+		});
+		await w.host.reload([sourcePlugin(w.runtimes, w.counts), screenPlugin(2, w.counts)], context);
+		await flushed();
+		// The list's holder follows it: the successor opens it at its reader step and waits there.
+		expect(screen.state.value.kind).toBe("loading");
+		gate.resolve();
+		await flushed();
+		await delivered();
+		expect(screen.state.value.kind).toBe("live");
+		expect(states.at(-1)).toBe("live");
+		expect(idsOf(screen.list.value)).toBe("ab");
+		await watching.stop();
 		await w.host.close(context);
 	});
 
