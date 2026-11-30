@@ -163,6 +163,16 @@ the harness, the coding tools and a subagent tool: never compare the two.
   read 30,854 in the cost audit before (T1b, round 3); a leaf commit with 15 group views costs what one without them
   does, and one asking 30 views that look at it reads the leaf once (65 reads before, measured by hand). Linking's check
   reads the link of each workspace above (the line's depth), not the thing's links elsewhere.
+- **Families on p4** (ERNDL-1245, the same bench, run against T1a's head in one `heavy.sh bench` run, each side's p3
+  column as its control): every answer carries its thing's family member and the member's version its config was
+  written at, and a family's admission reads the server's family-member registry. Heap per held thing 15.72 KiB
+  (15.71 before; 0.77 over Chord's own), the facts map 197 B per thing (189 before: the member's version), the root
+  change and the rename to 1,000 holders within the run's noise (the p3 column moved more between the two runs). A
+  family member uninstalled with 100 holders of one of its things and 100 of another member's: the last holder sees it
+  unavailable after 7.1 ms, ready again after a reinstall 5.9 ms; 100 re-admissions each way, none of the other
+  member's. Heap per round of both: 36 KiB in this run, measured over a process's first rounds, against 9.3 KiB per two
+  reloads of the member's plugin that install or remove nothing (the reload's own); the bench now warms the rounds up
+  before it measures, and its next run gives the warmed number.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
