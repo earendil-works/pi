@@ -16,7 +16,8 @@
 // of its agent holders, and one at a leaf; a plain workspace made by server code; a removal's first commit; a source's
 // cleanup with 50 persons it made; on p4 also a rename reaching 1,000 holders (reads and time), a link elsewhere
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
-// asked), and the facts map's memory per thing. The picker is T1b's.
+// asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, and a leaf commit while
+// that person holds 15 groups (their views asked by it).
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
@@ -49,6 +50,7 @@ import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext
 import { Gives, ThingsStore, type TickInput } from "../plugins/things/contract.server.ts";
 import type { ManagedBy, Party, Source } from "../plugins/things/contract.ts";
 import { FactsMap } from "../plugins/things/facts.ts";
+import { Group } from "../plugins/things/group.ts";
 import thingsServer from "../plugins/things/server.ts";
 import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
 import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
@@ -77,6 +79,12 @@ export type BenchSide = {
 	parentOf(workspace: string): Promise<string>;
 	/** The boards `workspace` gives `caller` (a caller key) now. */
 	boards(workspace: string, caller: string): Promise<string[]>;
+	/** The machine owner's person. */
+	owner(): Promise<string>;
+	/** How many parties the picker offers person `person` in `workspace`. */
+	picker(workspace: string, person: string): Promise<number>;
+	/** The side's `Group` contract (params `{ group }`). */
+	readonly groupContract: Contract;
 	reloadThings(): Promise<void>;
 	/** p4 only: a rename, and a link. */
 	rename: ((thing: string, name: string) => Promise<unknown>) | undefined;
@@ -125,7 +133,7 @@ function drive(): void {
 	);
 	console.log("counted (recorded run):");
 	for (const key of new Set([...Object.keys(counted.p4), ...Object.keys(counted.p3)])) {
-		if (!/Reads|Wait|Commit|Adopt|Asked/.test(key)) continue;
+		if (!/Reads|Rows|Wait|Commit|Adopt|Asked/.test(key)) continue;
 		console.log(`${key.padEnd(44)}${show(counted.p4[key]).padStart(12)}${show(counted.p3[key]).padStart(12)}`);
 	}
 }
@@ -227,6 +235,10 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 			gives.release();
 			return boards;
 		},
+		owner: async () => (await s.machineOwner({}, context)).person,
+		picker: async (workspace, person) =>
+			(await s.picker({ workspace, caller: { kind: "person", person }, query: "" }, context)).length,
+		groupContract: Group,
 		reloadThings: async () => {
 			const report = await host.reload(
 				plugins.map((plugin) => (plugin === things ? { ...plugin, facet: { ...plugin.facet } } : plugin)),
@@ -298,7 +310,7 @@ async function seed(side: BenchSide) {
 			things: [...piThings.slice(0, 12), ...session.things],
 		});
 	}
-	return { holders, piThings, sessions, persons };
+	return { holders, piThings, sessions, persons, groups };
 }
 
 /** A client host linked to `server` as `principal`. */
@@ -336,7 +348,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	// The facts map's own cost first, on a fresh heap (nothing of a side closing in it).
 	const factsBytesPerThing = which === "p4" ? await factsBytes() : Number.NaN;
 	const side = which === "p3" ? await p3Side(telemetry) : await p4Side(telemetry);
-	const { holders, piThings, sessions, persons } = await seed(side);
+	const { holders, piThings, sessions, persons, groups } = await seed(side);
 	await side.reloadThings();
 	const server = side.host;
 	const clients: Host<P4Principal>[] = [];
@@ -368,6 +380,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	if (recorder !== undefined) result.coldReads = counted("things.access.reads") - reads;
 	if (which !== "p4-baseline")
 		Object.assign(result, await changes(side, contract, held, piThings, sessions, persons, counted));
+	if (which !== "p4-baseline") Object.assign(result, await people(side, groups, sessions, held, counted));
 	for (const { ref } of held) ref.release();
 	for (const client of clients) await client.close(context);
 	await side.close();
@@ -520,6 +533,80 @@ async function changes(
 	};
 	if (side.rename !== undefined && side.link !== undefined)
 		Object.assign(result, await renameAndLink(side, contract, sessions, counted));
+	return result;
+}
+
+/**
+ * The people rows: the picker of a person put into Pi and the owner's (medians of 10, with how many they offer), and a
+ * leaf commit reaching its holder while that person holds 15 groups (the 10 put into the teams, 5 put nowhere), each a
+ * group view the commit may ask.
+ */
+async function people(
+	side: BenchSide,
+	groups: readonly string[],
+	sessions: readonly { id: string; things: string[] }[],
+	held: readonly { principal: P4Principal; thing: string; ref: Reference<typeof Board.contract> }[],
+	counted: (name: string) => number,
+): Promise<Record<string, number>> {
+	const { pi } = side;
+	const pia = await side.person("Pia", BY);
+	await side.putParty(pi, { kind: "person", person: pia }, BY);
+	const owner = await side.owner();
+	const pickers = async (person: string) => {
+		const times: number[] = [];
+		let offered = 0;
+		for (let round = 0; round < 10; round++) {
+			const t0 = performance.now();
+			offered = await side.picker(pi, person);
+			times.push(performance.now() - t0);
+		}
+		return { ms: median(times), offered };
+	};
+	const person = await pickers(pia);
+	const owners = await pickers(owner);
+	// Pia holds 15 groups: the 10 put into the teams (she sees them, present in Pi) and 5 put nowhere (denied).
+	const nowhere: string[] = [];
+	for (let i = 0; i < 5; i++) nowhere.push(await side.group(`nowhere${i}`, { kind: "people" }, false));
+	const client = await clientOf(side.host, { kind: "person", id: pia, name: "Pia" });
+	const refs = [...groups, ...nowhere].map((group) => client.hold(side.groupContract, { group } as never, context));
+	for (const ref of refs) await until(ref.state, (state) => state.kind !== "loading", context);
+	const leaf = sessions[0]!;
+	const leafHolder = held.find(({ principal, thing }) => principal.kind === "worker" && thing === leaf.things[0])?.ref;
+	const plugin: Source = { kind: "plugin", plugin: side.boardPlugin };
+	const lasts: number[] = [];
+	const reads = counted("things.access.reads");
+	const rows = counted("things.access.rows");
+	for (let round = 0; round < 10; round++) {
+		const wanted = round % 2 === 0;
+		const t0 = performance.now();
+		await side.setTicks(plugin, [
+			{
+				workspace: leaf.id,
+				thing: leaf.things[0]!,
+				party: { kind: "agents" },
+				tick: "draw",
+				...(wanted ? { gives: true } : {}),
+			},
+		]);
+		if (leafHolder !== undefined)
+			await until(
+				leafHolder.state,
+				(state) => state.kind === "live" && (leafHolder.doDraw !== undefined) === wanted,
+				context,
+			);
+		lasts.push(performance.now() - t0);
+	}
+	const result = {
+		pickerPersonMs: person.ms,
+		pickerPersonOffered: person.offered,
+		pickerOwnerMs: owners.ms,
+		pickerOwnerOffered: owners.offered,
+		leafGroupViewsLastMs: median(lasts),
+		leafGroupViewsReads: (counted("things.access.reads") - reads) / 10,
+		leafGroupViewsRows: (counted("things.access.rows") - rows) / 10,
+	};
+	for (const ref of refs) ref.release();
+	await client.close(context);
 	return result;
 }
 

@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/p3/v1";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { Gives, ThingsStore } from "../../p3/plugins/things/contract.server.ts";
+import { Group } from "../../p3/plugins/things/contract.ts";
 import { BOARD, Board } from "../../p3/plugins/things/test/kinds.ts";
 import { RUNTIME, signInsStub, THINGS } from "../../p3/plugins/things/test/world.ts";
 import type { BenchSide } from "./things.ts";
@@ -57,6 +58,10 @@ export async function p3Side(telemetry: TelemetryContext): Promise<BenchSide> {
 			gives.release();
 			return boards;
 		},
+		owner: async () => (await things.machineOwner({}, context)).person,
+		picker: async (workspace, person) =>
+			(await things.picker({ workspace, caller: { kind: "person", person }, query: "" }, context)).length,
+		groupContract: Group as never,
 		reloadThings: async () => {
 			const report = await host.reload(
 				plugins.map((plugin) => (plugin === THINGS ? { ...plugin, facet: { ...plugin.facet } } : plugin)),
