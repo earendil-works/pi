@@ -14,7 +14,6 @@ import {
 	defineThing,
 	local,
 	obj,
-	type Reference,
 	until,
 	untilAborted,
 	type Writable,
@@ -34,6 +33,7 @@ import {
 	fauxToolCall,
 	type HarnessPart,
 	HarnessPlugins,
+	type HarnessSession,
 	HarnessSettings,
 	hook,
 	type OpenHarness,
@@ -45,7 +45,7 @@ import {
 	WorkerBusy,
 } from "@earendil-works/p4/v1/worker";
 import { ToolTask } from "@earendil-works/pi-durable";
-import { collected } from "../../../test/until.ts";
+import { collected, within } from "../../../test/until.ts";
 import runnerWorker from "../../runner/worker.ts";
 import { READY_MS } from "../runtime.ts";
 import {
@@ -820,13 +820,18 @@ describe("GC", () => {
 		});
 		await world.harness(context);
 		await world.host.get(Source, {}, context);
-		const refs: Reference<typeof Source>[] = [];
-		world.hold(holdingOf({ [Followed.name]: [LOGIN] }));
-		await waitFor(async () => held !== undefined);
-		refs.push(held!.deref() as Reference<typeof Source>);
+		await waitFor(async () => given.length > 0);
+		// Held from outside any of the host's calls, as a tool's code holds through the session it kept.
+		const session = given.at(-1)!.session.deref() as HarnessSession;
+		const ref = session.hold(Source, {}, context);
+		await until(ref.state, (state) => state.kind === "live", context);
 		await world.reload(HARNESS.name, context);
-		assert.equal(refs[0]!.state.value.kind, "ended");
-		held = undefined;
+		// The old harness's close runs after the reload answered (its Durable closes first); an ended reference's watch
+		// ends with it.
+		await until(ref.state, (state) => state.kind === "ended", within("the session's hold ends", context)).catch(
+			() => {},
+		);
+		assert.equal(ref.state.value.kind, "ended");
 	});
 
 	it("lets go of the harness, its session object and what the session held once the worker closes", async () => {
@@ -979,6 +984,16 @@ describe("the models", () => {
 		available = true;
 		refresh!();
 		await waitFor(async () => (await root.agent(context)).model?.provider === FAUX.provider.id);
+	});
+
+	it("lets a submit right after a login is held reach its model: readiness joins the settings drain", async () => {
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		const harness = await world.harness(context);
+		await waitFor(async () => (await scheduling(world!)) === "running");
+		world.hold(holdingOf({ [LoginKind.name]: [LOGIN] }));
+		FAUX.setResponses([fauxAssistantMessage("held")]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-join" }, context);
+		assert.equal(await settled(harness, id), "done");
 	});
 
 	it("leaves a running stream its Models when the providers change", async () => {

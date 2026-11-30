@@ -9,12 +9,14 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { Worker } from "node:worker_threads";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../../src/local-socket.ts";
 import { childrenOf, launch, PROBE } from "../support.ts";
@@ -55,6 +57,26 @@ describe("the installed release", () => {
 			"plugins ship as source only, no tests",
 		);
 		for (const plugin of ["control", "harness", "runner"]) assert.ok(plugins.includes(plugin), plugin);
+	});
+
+	it("starts the image processor's thread from the bundled node-worker.js beside the worker's bundle", async () => {
+		// The worker's bundle resolves its processor's thread next to itself (Durable's `images/node`): one name of it.
+		assert.ok((await readFile(join(PACKAGE, "dist", "worker.js"), "utf8")).includes("node-worker.js"));
+		const thread = new Worker(join(PACKAGE, "dist", "node-worker.js"));
+		try {
+			const replied = once(thread, "message");
+			// A 1x1 grey PNG.
+			const png = Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==",
+				"base64",
+			);
+			const limits = { maxWidth: 2000, maxHeight: 2000, maxBytes: 4_718_592 };
+			thread.postMessage({ id: 1, bytes: new Uint8Array(png), mimeType: "image/png", limits });
+			const [reply] = (await replied) as [{ kind: string; id: number }];
+			assert.deepEqual([reply.kind, reply.id], ["prepared", 1]);
+		} finally {
+			await thread.terminate();
+		}
 	});
 
 	it("starts in the background, says it runs, and stops", async () => {

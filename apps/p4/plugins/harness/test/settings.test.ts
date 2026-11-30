@@ -254,6 +254,47 @@ describe("the drain", () => {
 		assert.equal((await t.model(ROOT_CONVERSATION_ID)).model, undefined);
 	});
 
+	it("configures an own choice once its login's provider composes", async () => {
+		const t = await opened(settingsOf(null));
+		await t.durable.root(context);
+		t.state.settings = settingsOf(null, new Map([["1", { model: CHOICE }]]));
+		await t.settings.follow();
+		assert.equal((await t.model(ROOT_CONVERSATION_ID)).model, undefined);
+		t.compose();
+		await t.settings.follow();
+		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
+	});
+
+	it("reads the stored starts again only when the settings or the models changed", async () => {
+		const t = await opened(settingsOf(CHOICE));
+		await t.durable.root(context);
+		const real = t.durable;
+		let reads = 0;
+		const counting = new ConversationSettings(
+			{
+				settings: () => t.state.settings,
+				models: () => t.state.models,
+				providerOf: (login) => t.state.providers.get(login),
+				// The settings commit and read stored starts only.
+				durable: () =>
+					({
+						commit: real.commit.bind(real),
+						snapshot: (...args: Parameters<Harness["snapshot"]>) => {
+							reads++;
+							return real.snapshot(...args);
+						},
+					}) as unknown as Harness,
+			},
+			context,
+		);
+		await counting.follow();
+		await counting.follow();
+		assert.equal(reads, 1);
+		t.compose();
+		await counting.follow();
+		assert.deepEqual((await t.model(ROOT_CONVERSATION_ID)).model, { provider: "faux~1", modelId: "m1" });
+	});
+
 	it("walks nothing for the same conversations, session model and models", async () => {
 		let reads = 0;
 		class Counted<K, V> extends Map<K, V> {
