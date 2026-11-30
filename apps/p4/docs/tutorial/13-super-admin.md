@@ -16,7 +16,7 @@ chapter replays Family's setup that way. Leo opens the same page and sees only h
 - **The tree:** Super Admin built from the lists you know (`useRoots`, `useChildren` with its Archived fold,
   `useThings`, `useManagedThings`, `useWorkspacePeople`), deep links through `useLocate`, and the actions a node offers.
 - **Tabs in a pane grid:** one tab per target in `PaneLayout`, each hosting a view with its piece of the address
-  (`HostedView`, a tab key's `RouteShape`), and `HostProvider` so a view inside a tab opens other targets as tabs.
+  (`HostedView`, a tab key's `RouteShape`), and `ViewHostProvider` so a view inside a tab opens other targets as tabs.
 - **The developer's view:** the owner's Plugins tab over `control.plugins`.
 - **Setup agents:** a session's agent holding Manage people or Manage ticks (`people_manage`, `ticks_set`), and the
   Send footgun.
@@ -117,12 +117,16 @@ so your app's own admin pane is built the same way.
 must behave inside Super Admin as it really runs, its own panes included. **Rule:** the right side is `PaneLayout`, the
 pane grid every view uses (splits and tab groups when wide, chips when narrow), with **one tab per target**:
 - a click on a node opens its tab or focuses it; Ctrl/⌘-click opens it to the side; a tab closes only by hand;
-- each tab's header has **View | Settings** and a View menu when the target has more than one view; a workspace's tab
-  opens Opens with, else its own view, else Settings, and offers the app it inherits in that menu;
+- a tab is its target: View | Settings and the View menu change its face, never which tab it is, and each face keeps
+  the place Anna left it at;
+- each tab's header has **View | Settings** and a View menu when the target has more than one view or inherits an app;
+  a workspace's tab opens Opens with, else its own view, else Settings (with preferences, Anna's remembered choice comes
+  first, chapter 14), and offers the app it inherits in that menu. A choice in a tab's View menu changes that tab only;
+  with preferences, its "Use as my default" is the only way a tab remembers a view for the workspace;
 - an app view runs in its tab as it is, its rail and its own grid nested inside the tab: grids nest, and a drag never
   crosses into a hosted view's grid;
-- a tab hosts its view with `HostedView`, handing it its piece of the address; Super Admin also provides a host
-  (`HostProvider`), so a `SettingsButton` for session S inside Coding's tab opens S's own tab on Settings;
+- a tab hosts its view with `HostedView`, handing it its piece of the address; Super Admin also provides a view host
+  (`ViewHostProvider`), so a `SettingsButton` for session S inside Coding's tab opens S's own tab on Settings;
 - the grid's layout is Anna's, per device: which tabs are open and how they are split is never in the address.
 
 ### The address and Back
@@ -137,12 +141,14 @@ and a copied link opens the same screen for anyone let in:
 | home, the coding tools' tab on Who may (Settings) | `/t.<coding>.<tools>~settings` |
 | Super Admin opened on Family, Groceries' tab | `/w/<family>/t.<family>.<groceries>~v.notes.notes?view=things.admin` |
 
-The tab key (`w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`, `plugins`) is Super Admin's own segment,
-always with its view (`~v.<viewId>` or `~settings`); the rest is the hosted view's piece. Opening or focusing a tab,
-switching View and Settings, and every navigation inside a tab are Back steps; closing a tab isn't (the focus moves to
-the next one). A dialog or sheet is a Back step without an address: Back closes it first. A tab whose target goes or is
-revoked shows "Not available", naming nothing, and stays until closed. A deep-linked tab knows only ids: it finds its
-target with `useLocate`, which also gives the tree the path to open, without paging through any list.
+Super Admin's own segment is the focused tab's key (`w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`,
+`plugins`), always with its face (`~v.<viewId>` or `~settings`); the rest is the hosted view's piece. Opening or
+focusing a tab, switching View and Settings, and every navigation inside a tab are Back steps; closing a tab isn't (the
+focus moves to the next one). Opening a tree level on a phone (`w.<ws>~tree`) is a step too; such an address opened at
+desktop width is replaced with Super Admin's own, that node opened and selected. A dialog or sheet is a Back step
+without an address: Back closes it first. A tab whose target goes or is revoked shows "Not available", naming nothing,
+and stays until closed. A deep-linked tab knows only ids: it finds its target with `useLocate`, which also gives the
+tree the path to open, without paging through any list.
 
 ### The developer's view
 
@@ -159,8 +165,8 @@ last good view; the owner sees the error above it. A good apply of the coding pl
 agent doing management bypasses the person who would normally click. **Example,** replaying chapter 6's setup as if
 Family were new: Anna makes a private session "Set up Family" in Family. A session's agent is present only in its own
 session, so she first puts that named agent into Family (Manage people), then, in Family's own Who may, gives it Manage
-people and Manage ticks there. Leo already has an account on this Pi (a person, signed in before), so she types "invite Gran as a
-member, make a group Kids and put it in, add Leo to Kids, let Kids make notebooks in Family". The agent finds
+people and Manage ticks there. Leo already has an account on this Pi (a person, signed in before), so she types "invite
+Gran as a member, make a group Kids and put it in, add Leo to Kids, let Kids make notebooks in Family". The agent finds
 `people_manage` and `ticks_set` in code mode's `things` namespace; they call, as the agent and with its ticks, Family's
 `Workspace` (`invite`, `makeGroup`, `putIn`, `setTick`) and the new Kids `Group` (`addMember` for the existing Leo,
 under the group's manager check: Manage people in Family). Leo reaches Family through Kids only, as in chapter 6; no
@@ -217,9 +223,11 @@ one value per person and key, not things. Two of them shape navigation (they com
 - **Start in:** where a page load at `/` goes instead of home. Anna sets Coding: opening the bookmark `/` lands on
   Coding's own address, replaced in place so Back doesn't bounce to `/`. Inside the page, `/` stays home (the switcher's
   Home, closing the last tab at home). A Start in workspace the person is no longer present in is ignored: home shows.
-- **`views`:** per workspace, the view the person last chose in the View menu, the order's remembered choice
-  ([chapter 12](12-an-app.md#which-view-opens)). It only resolves an address that names no view; the address then names
-  it, so a link Anna copies still opens the same view for Leo. Entries of workspaces that are gone are dropped.
+- **`views`:** per workspace, the view the person last chose in the top bar's View menu, the order's remembered choice
+  ([chapter 12](12-an-app.md#which-view-opens)), in a Super Admin tab too (before Opens with). A tab's own View menu
+  changes that tab only; its "Use as my default" writes `views` for the tab's workspace. The preference only resolves an
+  address that names no view; the address then names it, so a link Anna copies still opens the same view for Leo.
+  Entries of workspaces that are gone are dropped.
 
 People change Start in in `/me` → Preferences, and `views` by using the menu. Chapter 14 shows how a plugin declares
 its own preference and its part in `/me`.
@@ -255,46 +263,50 @@ export default defineFacet((_host, self) => {
 
 ### A tab key's `RouteShape`
 
-Super Admin's piece of the address is the focused tab's key and its view; what follows is the tab's hosted view's
-piece. `parse` is a trust boundary (anything may be typed into an address): a key it can't read is `undefined`, and the
-host falls back to no tab focused, with a replace.
+Super Admin's piece of the address is the focused tab's segment: its **target key** (the tab's identity) and its face;
+what follows is the tab's hosted view's piece. `parse` is a trust boundary (anything may be typed into an address): a
+segment it can't read is `undefined`, and the host falls back to no tab focused, with a replace.
 
 ```ts
-// things/admin-route.ts: Super Admin's piece of the address: the focused tab (its target and view), then that view's piece.
+// things/admin-route.ts: Super Admin's piece of the address: the focused tab (its target and face), then that face's piece.
 import type { RouteShape, Target } from "@earendil-works/p4/v1/web";
 
 /** A tab's target: a workspace, a thing, person or group as seen from a workspace (the base's `Target`), or Plugins. */
 export type TabTarget = Target | { readonly kind: "plugins" };
 /** What the tab shows: a view by id, the Settings face, or nothing named yet (the order resolves it, in place). */
 export type TabFace = { kind: "view"; view: string } | { kind: "settings" } | { kind: "unnamed" };
-export type Tab = { readonly target: TabTarget; readonly face: TabFace };
+/** The address's tab segment: which tab, and which face of it. */
+export type Focus = { readonly target: TabTarget; readonly face: TabFace };
 
 /** The focused tab, or undefined when none is. No `opens`: the View menu stays the page's workspace's. */
-export const adminRoute: RouteShape<Tab | undefined> = {
+export const adminRoute: RouteShape<Focus | undefined> = {
   parse: (segments) => {
     if (segments.length === 0) return { value: undefined, inner: [] };
-    const tab = parseKey(segments[0]);
-    return tab === undefined ? undefined : { value: tab, inner: segments.slice(1) };
+    const focus = parseSegment(segments[0]);
+    return focus === undefined ? undefined : { value: focus, inner: segments.slice(1) };
   },
-  format: (tab) => (tab === undefined ? [] : [keyOf(tab)]),
+  format: (focus) => (focus === undefined ? [] : [targetKey(focus.target) + faceSuffix(focus.face)]),
 };
 
-/** `w.<ws>~v.coding.app`, `t.<ws>.<thing>~settings`, `plugins`. */
-export function keyOf({ target, face }: Tab): string {
-  const front =
-    target.kind === "workspace" ? `w.${target.workspace}`
+/** A tab's identity, and the grid's key and pane id: `w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`. Never a face. */
+export function targetKey(target: TabTarget): string {
+  return target.kind === "workspace" ? `w.${target.workspace}`
     : target.kind === "thing" ? `t.${target.workspace}.${target.thing}`
     : target.kind === "person" ? `p.${target.workspace}.${target.person}`
     : target.kind === "group" ? `g.${target.workspace}.${target.group}`
     : "plugins";
-  return face.kind === "view" ? `${front}~v.${face.view}` : face.kind === "settings" ? `${front}~settings` : front;
+}
+
+/** `~v.coding.app`, `~settings`, or nothing while unnamed. */
+export function faceSuffix(face: TabFace): string {
+  return face.kind === "view" ? `~v.${face.view}` : face.kind === "settings" ? "~settings" : "";
 }
 
 const ID = /^[^.~]+$/;                                    // ids never hold the key's separators
 const VIEW = /^[a-z0-9][a-z0-9._-]{0,63}$/;               // a view id's characters
 
-function parseKey(key: string): Tab | undefined {
-  const [front, suffix, ...extra] = key.split("~");
+function parseSegment(segment: string): Focus | undefined {
+  const [front, suffix, ...extra] = segment.split("~");
   if (extra.length > 0) return undefined;
   const face: TabFace | undefined =
     suffix === undefined ? { kind: "unnamed" }
@@ -314,11 +326,14 @@ function parseKey(key: string): Tab | undefined {
 }
 ```
 
-- **Every address names its view:** a key without one (`w.<coding>`, Go to's input, an old link) is resolved by the
-  order inside a tab (Opens with, its own view, Settings) and replaced in place with the id, so a copied address opens
-  the same view for anyone. A denied tab's key carries none.
+- **The target is the tab, the face is its state:** `w.<s>~v.transcript.session` and `w.<s>~settings` are the same tab
+  (`w.<s>`) on two faces. The grid, the pane ids and "one tab per target" use `targetKey` only.
+- **Every address names its view:** a segment without one (`w.<coding>`, Go to's input, an old link) is resolved by the
+  order inside a tab and replaced in place with the id, so a copied address opens the same view for anyone. A denied
+  tab's segment carries none.
 - **The phone's tree levels** (`w.<ws>~tree`, `~above`, `~people`, `~archived`) are further suffixes the real parser
-  reads; the sketch leaves them out.
+  reads; the sketch leaves them out. Opening one on a phone is a Back step; opened at desktop width, the address is
+  replaced with Super Admin's own, no tab focused, that node opened and selected in the tree.
 
 ### An open node
 
@@ -329,40 +344,65 @@ this, so it holds no list.
 // things/admin-tree.tsx (sketch): one open workspace node and its groups. The real tree writes these rows into one
 // tree store that Elanor's FileTree draws.
 import { type ReactNode, useState } from "react";
-import { partyKey } from "@earendil-works/p4/v1";
+import { type Context, partyKey, withGranted } from "@earendil-works/p4/v1";
 import {
-  useAction, useChildren, useManagedThings, useMessages, useThings, useWorkspacePeople,
+  useAction, useChildren, useManagedThings, useMessages, useThings, useWorkspace, useWorkspacePeople,
 } from "@earendil-works/p4/v1/web";
 import type { TabTarget } from "./admin-route.ts";
 import { messages } from "./messages.ts";
 
 type Open = (target: TabTarget) => void;
+type Paged = { readonly moreAfter: boolean; more(ctx: Context): Promise<null> };
 
 export function OpenNode({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
   const { t } = useMessages(messages);
+  const held = useWorkspace(workspace);
+  const ws = held.kind === "ready" ? held.ref : undefined;
+  // Hide, Link or Manage ticks here: the management listing (bare rows too); anyone else: what they are let in on.
+  const manager = ws !== undefined && (withGranted(ws, "hideThing") ?? withGranted(ws, "linkThing") ?? withGranted(ws, "setTick")) !== undefined;
+  const manageTicks = ws !== undefined && withGranted(ws, "setTick") !== undefined;
   const children = useChildren(workspace, { archived: false });
-  const things = useThings(workspace, { from: "here" });
-  const managed = useManagedThings(workspace, { from: "here" });     // denied unless Hide, Link or Manage ticks here
-  const list = managed.kind === "ready" ? managed : things.kind === "ready" ? things : undefined;
-  const action = useAction();
   return (
     <ul>
       {children.kind === "ready" && children.rows.map((row) => (
         <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} archived={row.archived.kind === "above"} onOpen={onOpen} />
       ))}
-      {children.kind === "ready" && children.moreAfter && <li><button onClick={() => action.run((ctx) => children.more(ctx))}>{t("more")}</button></li>}
+      {children.kind === "ready" && <More list={children} />}
       <Fold title={t("archived")}><ArchivedChildren workspace={workspace} onOpen={onOpen} /></Fold>
-      {list?.rows.map((row) => (
+      {ws !== undefined && (manager
+        ? <Things key="managed" list={useManagedThings} workspace={workspace} manageTicks={manageTicks} onOpen={onOpen} />
+        : <Things key="plain" list={useThings} workspace={workspace} manageTicks={false} onOpen={onOpen} />)}
+      <Fold title={t("people")}><People workspace={workspace} onOpen={onOpen} /></Fold>
+    </ul>
+  );
+}
+
+/** The things here, from one list: a bare row opens (Who may only) for a Manage ticks holder, else offers no Open. */
+function Things({ list, workspace, manageTicks, onOpen }: {
+  list: typeof useThings | typeof useManagedThings; workspace: string; manageTicks: boolean; onOpen: Open;
+}) {
+  const { t } = useMessages(messages);
+  const things = list(workspace, { from: "here" });
+  if (things.kind !== "ready") return null;
+  return (
+    <>
+      {things.rows.map((row) => (
         <li key={row.thing}>
-          <button disabled={!row.letIn} onClick={() => onOpen({ kind: "thing", workspace, thing: row.thing })}>
+          <button disabled={!row.letIn && !manageTicks} onClick={() => onOpen({ kind: "thing", workspace, thing: row.thing })}>
             {row.fixed && "🔒 "}{row.name} {row.letIn ? "" : t("bareRow")}
           </button>
         </li>
       ))}
-      {list?.moreAfter && <li><button onClick={() => action.run((ctx) => list.more(ctx))}>{t("more")}</button></li>}
-      <Fold title={t("people")}><People workspace={workspace} onOpen={onOpen} /></Fold>
-    </ul>
+      <More list={things} />
+    </>
   );
+}
+
+/** A list's "more": shown while a page follows. */
+function More({ list }: { list: Paged }) {
+  const { t } = useMessages(messages);
+  const action = useAction();
+  return list.moreAfter ? <li><button onClick={() => action.run((ctx) => list.more(ctx))}>{t("more")}</button></li> : null;
 }
 
 /** A folded group: its list is mounted, so read, only while it is open. */
@@ -375,10 +415,15 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 function ArchivedChildren({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
   const archived = useChildren(workspace, { archived: true });
   if (archived.kind !== "ready") return null;
-  return <ul>{archived.rows.map((row) => <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} archived onOpen={onOpen} />)}</ul>;
+  return (
+    <ul>
+      {archived.rows.map((row) => <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} archived onOpen={onOpen} />)}
+      <More list={archived} />
+    </ul>
+  );
 }
 
-/** Persons, groups and agents here and coming down, under the people rules. */
+/** Persons, groups and agents here and coming down, under the people rules; paged, no count. */
 function People({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
   const people = useWorkspacePeople(workspace);
   if (people.kind !== "ready") return null;
@@ -391,6 +436,7 @@ function People({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
             : row.label}
         </li>
       ))}
+      <More list={people} />
     </ul>
   );
 }
@@ -409,10 +455,12 @@ function WorkspaceNode({ workspace, name, archived, onOpen }: { workspace: strin
 ```
 
 - **One list each, held while open:** a node's lists exist only while it is open, each with its own "more" and no
-  count. From above and Hidden (left out here) are one more list, `useManagedThings(workspace, { from: "above" })` for
+  count. A manager follows only the management listing, everyone else only `useThings`: one live list per group.
+  From above and Hidden (left out here) are one more such list, `useManagedThings(workspace, { from: "above" })` for
   managers, else `useThings(workspace, { from: "above" })`.
-- **Bare rows and fixed rows:** a bare row opens only Who may, and only for Manage ticks holders; a fixed row (the
-  agent thing) carries a lock and offers no Move, Remove or Delete.
+- **Bare rows and fixed rows:** a bare row opens only Who may, and only for Manage ticks holders; for a Hide or Link
+  holder it offers its actions (Hide, Remove) and no Open. A fixed row (the agent thing) carries a lock and offers no
+  Move, Remove or Delete.
 - **A session's agent** in People is a party row, not a thing: it opens its session's tab when the reader is present
   in that session, and names the session only then (here it is just its label).
 - **Deep links:** a tab restored from the address whose node isn't loaded yet comes from `useLocate`, whose `path` opens
@@ -420,86 +468,115 @@ function WorkspaceNode({ workspace, name, archived, onOpen }: { workspace: strin
 
 ### Tabs: hosting a view in each
 
-Each tab hosts its view with `HostedView`, given its piece: the focused tab's from the address (`route.inner`), an
-unfocused one's from the stored grid. Super Admin is a host itself: its `HostProvider` turns a view's `openTarget` into
-a tab.
+A tab is its target; its face and the last piece of each face are its state, kept in the stored grid. Each tab hosts
+its face's view with `HostedView`, given its piece: the focused tab's from the address (`route.inner`), an unfocused
+one's from storage. Super Admin is a view host itself: its `ViewHostProvider` turns a view's `openTarget` into a tab.
 
 ```tsx
-// things/admin-tabs.tsx (sketch): the right side: one tab per target in the pane grid, each hosting its view.
+// things/admin-tabs.tsx (sketch): the right side: one tab per target in the pane grid, each hosting its face's view.
+import { withGranted } from "@earendil-works/p4/v1";
 import {
-  HostedView, HostProvider, type OnPiece, PaneLayout, type PaneNode, Settings, type Target, useComponent, useLocate,
-  useMessages, type ViewRoute,
+  HostedView, type OnPiece, PaneLayout, type PaneNode, Settings, ShareAndTicks, type Target, useComponent, useLocate,
+  useMessages, useWorkspace, ViewHostProvider, type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { keyOf, type Tab } from "./admin-route.ts";
+import { type Focus, faceSuffix, type TabFace, type TabTarget, targetKey } from "./admin-route.ts";
 import { PluginsTab } from "./plugins-tab.tsx";
 import { messages } from "./messages.ts";
 
-/** The grid's state: the pane tree and each tab with the piece it had last (kept per person and device). */
-export type Grid = { readonly tree: PaneNode; readonly tabs: ReadonlyMap<string, { tab: Tab; piece: readonly string[] }> };
+/** One tab's state: its target, its face, and the last piece of each face it showed. */
+export type TabState = { readonly target: TabTarget; readonly face: TabFace; readonly pieces: Readonly<Record<string, readonly string[]>> };
+/** The grid, per person and device: the pane tree and the tabs, keyed by target only. */
+export type Grid = { readonly tree: PaneNode; readonly tabs: ReadonlyMap<string, TabState> };
 
-export function AdminTabs({ grid, setGrid, route }: { grid: Grid; setGrid: (grid: Grid) => void; route: ViewRoute<Tab | undefined> }) {
-  const Layout = useComponent(PaneLayout);
-  const focused = route.value === undefined ? undefined : keyOf(route.value);
-  // Open or focus a target's tab, with a face: a history entry (Super Admin's openTarget, and a click in the tree).
-  const show = (tab: Tab) => route.go(tab, grid.tabs.get(keyOf(tab))?.piece ?? []);
-  const panes = [...grid.tabs.entries()].map(([key, { tab, piece }]) => ({
-    id: key,
-    title: tabTitle(tab),
-    closable: true,
-    header: <TabHeader tab={tab} onFace={(face) => route.go({ ...tab, face })} />,
-    render: () => {
-      const here = key === focused;
-      // The focused tab's piece lives in the address; an unfocused tab's in the grid, and only a push focuses it.
-      const onPiece: OnPiece = (next, how) =>
-        here ? (how === "push" ? route.go(tab, next) : route.replace(tab, next))
-        : how === "push" ? route.go(tab, next)
-        : setGrid({ ...grid, tabs: new Map(grid.tabs).set(key, { tab, piece: next }) });
-      return (
-        <HostProvider value={{ openTarget: (target, face) => show({ target, face: face === "settings" ? { kind: "settings" } : { kind: "unnamed" } }) }}>
-          <TabBody tab={tab} piece={here ? route.inner : piece} onPiece={onPiece} />
-        </HostProvider>
-      );
-    },
-  }));
-  return (
-    <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused}
-      onFocus={(key) => { const entry = grid.tabs.get(key); if (entry) route.go(entry.tab, entry.piece); }} />
-  );
+type Props = { grid: Grid; setGrid: (grid: Grid) => void; route: ViewRoute<Focus | undefined>; under: string | undefined };
+
+export function AdminTabs({ grid, setGrid, route, under }: Props) {
+  const Layout = useComponent(PaneLayout);                   // undefined until the layout plugin's component is there
+  const focused = route.value === undefined ? undefined : targetKey(route.value.target);
+  // Record a tab's state: its face now, and the piece that `pieceOf` face had last.
+  const store = (key: string, tab: TabState, face: TabFace, pieceOf: TabFace, piece: readonly string[]) =>
+    setGrid({ ...grid, tabs: new Map(grid.tabs).set(key, { ...tab, face, pieces: { ...tab.pieces, [faceSuffix(pieceOf)]: piece } }) });
+  // Open or focus a target's tab on a face (a click in the tree, openTarget): a history entry with that face's last piece.
+  const show = (target: TabTarget, face: TabFace) =>
+    route.go({ target, face }, grid.tabs.get(targetKey(target))?.pieces[faceSuffix(face)] ?? []);
+  if (Layout === undefined) return null;
+  const panes = [...grid.tabs.entries()].map(([key, tab]) => {
+    const here = key === focused;
+    const piece = here ? route.inner : tab.pieces[faceSuffix(tab.face)] ?? [];
+    // A face switch keeps the pane: the leaving face's piece is stored, the new face's remembered piece pushed.
+    const onFace = (face: TabFace) => { store(key, tab, face, tab.face, piece); show(tab.target, face); };
+    // Focused: address and stored piece together. Unfocused: a push focuses and pushes, a replace stays in storage.
+    const onPiece: OnPiece = (next, how) => {
+      store(key, tab, tab.face, tab.face, next);
+      if (how === "push") route.go({ target: tab.target, face: tab.face }, next);
+      else if (here) route.replace({ target: tab.target, face: tab.face }, next);
+    };
+    return {
+      id: key,
+      title: tabTitle(tab),
+      closable: true,
+      header: <TabHeader tab={tab} onFace={onFace} />,
+      render: () => (
+        <ViewHostProvider value={{ openTarget: (target, face) => show(target, face === "settings" ? { kind: "settings" } : { kind: "unnamed" }) }}>
+          <TabBody tab={tab} piece={piece} onPiece={onPiece} under={under} />
+        </ViewHostProvider>
+      ),
+    };
+  });
+  // Focusing a tab restores its face and that face's piece from storage (the address names them once it is focused).
+  const onFocus = (key: string) => {
+    const tab = grid.tabs.get(key);
+    if (tab !== undefined) route.go({ target: tab.target, face: tab.face }, tab.pieces[faceSuffix(tab.face)] ?? []);
+  };
+  return <Layout panes={panes} tree={grid.tree} onChange={(tree) => setGrid({ ...grid, tree })} focused={focused} onFocus={onFocus} />;
 }
 
 /** What a tab shows: the owner's Plugins tab, or a target's. */
-function TabBody({ tab, piece, onPiece }: { tab: Tab; piece: readonly string[]; onPiece: OnPiece }) {
+function TabBody({ tab, piece, onPiece, under }: { tab: TabState; piece: readonly string[]; onPiece: OnPiece; under: string | undefined }) {
   if (tab.target.kind === "plugins") return <PluginsTab />;
-  return <TargetBody target={tab.target} face={tab.face} piece={piece} onPiece={onPiece} />;
+  return <TargetBody target={tab.target} face={tab.face} piece={piece} onPiece={onPiece} under={under} />;
 }
 
-/** "Not available" naming nothing, the Settings face, or the target's view hosted with its piece. */
-function TargetBody({ target, face, piece, onPiece }: { target: Target; face: Tab["face"]; piece: readonly string[]; onPiece: OnPiece }) {
+/** "Not available" naming nothing, a bare row's Who may, the Settings face, or the target's view with its piece. */
+function TargetBody({ target, face, piece, onPiece, under }: {
+  target: Target; face: TabFace; piece: readonly string[]; onPiece: OnPiece; under: string | undefined;
+}) {
   const { t } = useMessages(messages);
-  const located = useLocate(locateArgs(target));            // keyed and live: a revoke turns it denied
+  const located = useLocate({ ...locateArgs(target), under });   // keyed and live: a revoke turns it denied
+  const held = useWorkspace(target.workspace);
+  const manageTicks = held.kind === "ready" && withGranted(held.ref, "setTick") !== undefined;
   if (located.kind === "loading") return null;
   if (located.kind === "denied") return <p>🔒 {t("notAvailable")}</p>;
+  if (target.kind === "thing" && !located.row.letIn) {
+    // A bare row: Who may only, and only for a Manage ticks holder; for anyone else the same neutral tab.
+    return manageTicks ? <ShareAndTicks workspace={target.workspace} thing={target.thing} /> : <p>🔒 {t("notAvailable")}</p>;
+  }
   if (face.kind === "view") return <HostedView target={target} view={face.view} piece={piece} onPiece={onPiece} />;
   if (face.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) return <Settings target={target} />;
   return null;   // unnamed: resolved by the order and replaced in place first; persons and groups have their views only
 }
 ```
 
-`tabTitle`, `TabHeader` (the target's name, View | Settings, the View menu) and `locateArgs` (a `Target` as
-`useLocate`'s `{ workspace, thing?, person?, group? }`) are small and left out; `PaneNode` comes with `PaneLayout` from
-the layout plugin's contract (re-exported by `/v1/web`). `PluginsTab` renders `control.plugins`.
+`tabTitle` (the target's name; "Not available" for a denied target, its close label "Close"), `TabHeader` (the name,
+View | Settings, the View menu) and `locateArgs` (a `Target` as `useLocate`'s `{ workspace, thing?, person?, group? }`)
+are small and left out; `PaneNode` comes with `PaneLayout` from the layout plugin's contract (re-exported by
+`/v1/web`). `PluginsTab` renders `control.plugins`. `under` is the workspace Super Admin is opened on (none at home),
+so a copied tab of something outside that tree is denied there.
 
+- **One tab per target:** the grid's map, the pane ids and `focused` all use `targetKey`, so View | Settings switches
+  the face of the same tab, and `show` for a target already open focuses it on the face asked for, with the piece that
+  face had. Tabs close only by hand, and a close replaces the history entry, so Back never reopens what Anna closed on
+  purpose, except by stepping back to an entry that named it.
 - **The host decides where a piece lives:** the hosted view only calls `onPiece`. For the focused tab both kinds go to
-  the address; for an unfocused one (two groups side by side) a push focuses it and writes the address, a replace (a
-  fallback inside it) updates its stored piece only, without taking the focus.
-- **One tab per target:** `show` focuses an open tab with the piece it had, or opens a new one; tabs close only by
-  hand, and a close replaces the history entry, so Back never reopens what Anna closed on purpose, except by stepping
-  back to an entry that named it.
+  the address and to storage, so coming back to the tab later restores exactly that piece; for an unfocused one (two
+  groups side by side) a push focuses it and writes the address, a replace (a fallback inside it) updates storage only,
+  without taking the focus.
 - **Nested grids:** a hosted view with panes of its own (the coding app, a session's view) puts its own `PaneLayout`
   inside the tab; drop targets belong to their own layout, so a drag never moves a session's pane into Super Admin's
   grid.
 - **"Not available" names nothing:** a denied tab's title is "Not available" too; no name, kind or icon of the target
-  reaches the page.
+  reaches the page. A bare row of a Manage ticks holder is the one exception that renders: its Who may, never its view
+  or Settings.
 
 ### The setup session
 
@@ -542,10 +619,10 @@ live, with no count anywhere; its tab, if open, shows an "Archived" chip. Restor
 
 **Leo opens `/`.** His tree starts at his topmost workspaces, Family (through Kids) and Coding (by name). In Family,
 `useChildren` lists Kids' corner and Weekly shop but not Birthday: he is hidden there, so he isn't present in it, and a
-child is listed only for whoever is present in it. In Family he holds none of Hide, Link and Manage ticks, so
-`useManagedThings` is denied and he sees the things he is let in on: Groceries, whose tab shows its view, and on
-Settings its order and the Who may table read-only. He has no Plugins node: it is the owner's. A link to Super Admin
-on Pi is denied for him: he isn't present there.
+child is listed only for whoever is present in it. In Family he holds none of Hide, Link and Manage ticks, so his open
+node follows only `useThings`: he sees the things he is let in on, Groceries among them, whose tab shows its view, and
+on Settings its notes order and the Who may table read-only. He has no Plugins node: it is the owner's. A link to Super
+Admin on Pi is denied for him: he isn't present there.
 
 **Anna applies a broken coding plugin.** The page build fails; the Plugins tab shows "failed" with the line
 `coding/rail.tsx:41:12: ...` and the chip says "apply failed". Coding's tab keeps its last good view, with the error
@@ -565,7 +642,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | `useRoots()`, `useChildren(ws, { archived })` | the caller's topmost workspaces; the workspaces below, and the Archived fold |
 | `useThings`, `useManagedThings`, `useWorkspacePeople` | one open node: things, bare rows for managers, people |
 | `useLocate({ workspace, thing?, person?, group? })` | where a deep-linked target sits, or one `denied` |
-| `PaneLayout`, `HostedView`, `HostProvider` | the pane grid; a tab hosting its view with its piece; a host's `openTarget` |
+| `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
 | `moveThing`, `unlinkThing({ thing, expect })`, `archiveThing` | Move to, Delete or Remove from here, Archive and Restore |
 | `control.plugins` | the owner's Plugins tab and chip |
