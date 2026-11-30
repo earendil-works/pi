@@ -125,6 +125,31 @@ async function explained(statement: { readonly sql: string; readonly params: rea
 	return steps.map(({ detail }) => detail).join("; ");
 }
 
+describe("bool index columns (ERNDL-1317)", () => {
+	const Children = defineTable("children", {
+		version: 1,
+		columns: { id: str(), parent: str(), showsPeople: bool(), name: str() },
+		key: ["id"],
+		indexes: { showing: ["parent", "showsPeople"] },
+	});
+
+	it("runs an equality on a bool index column through the index", async () => {
+		store = await memoryStore();
+		const handle = await tableIn(store, Children);
+		const staged: StagedWrite[] = [];
+		const changes = new TableChanges(handle, staged);
+		for (let at = 0; at < 20; at++)
+			changes.put({ id: `c${at}`, parent: "p", showsPeople: at % 5 === 0, name: `n${at}` });
+		await store.commit(staged, FENCE, context);
+		const q = query(Children).where((c) => and(eq(c.parent, "p"), eq(c.showsPeople, true)));
+		const plan = new ReadPlan(q, handle.sql.table, {}, "rows", store.reads);
+		expect(await explained(plan.select({ limit: 10 }))).toMatch(/USING (COVERING )?INDEX .*showing/);
+		const { sql, params } = plan.select({ limit: 10 });
+		const rows = await store.read((executor) => executor.all<StoredRead>(sql, ...params), context);
+		expect(rows.map((row) => row.id)).toEqual(["c0", "c10", "c15", "c5"]);
+	});
+});
+
 describe("exists", () => {
 	it("is true for a row with a matching row in the set's table, with and without an inner condition", async () => {
 		const all = await planned(query(Sessions).where((s) => exists(TeamSessions, { session: s.id })));
