@@ -93,7 +93,7 @@ describe("the cleanup of a source", () => {
 		);
 	});
 
-	it("takes a share's guest who only made things and wrote about themselves; the thing they made stays (Mario)", async () => {
+	it("takes a share's guest who only made things and wrote about themselves (a membership too); the thing they made stays (Mario)", async () => {
 		const guest = await store.createPerson({ name: "Guest", madeBy: share }, context);
 		await store.putParty({ workspace: pi, party: { kind: "person", person: guest }, source: share }, context);
 		// The guest made a notebook: they are its maker, with every tick of it as rows of their own.
@@ -102,9 +102,13 @@ describe("the cleanup of a source", () => {
 			context,
 		);
 		assert.ok(w.rows("ticks").some((row) => String(row.partyKey) === `person/${guest}`));
+		// And a member of a group as themselves (server code may record one so): no one else gave it.
+		const own = await store.makeGroup({ name: "own", managedBy: { kind: "people" }, outside: false }, context);
+		await store.addToGroup({ group: own, person: guest, source: { kind: "person", person: guest } }, context);
 		await store.deleteEverythingFrom({ source: share }, context);
 		assert.ok(!w.rows("persons").some(({ person }) => person === guest));
 		assert.ok(!w.rows("ticks").some((row) => String(row.partyKey) === `person/${guest}`));
+		assert.ok(!w.rows("group-members").some(({ person }) => person === guest));
 		assert.ok(w.rows("things").some(({ thing }) => thing === made));
 		await eventually(
 			() => ended,
