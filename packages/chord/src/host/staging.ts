@@ -303,13 +303,6 @@ const INERT_NAMED = inert();
 /** A reference's ordered member: what a list takes (ERNDL-1317). */
 const INERT_ORDERED = inert();
 
-/**
- * What a recording's `self.ordered` returns: an ordered member's implementation, one per recording (`RecordingSelf`,
- * made at its first `self.ordered`), so staging tells this factory's own from another's as the member check does. A
- * list refuses each (D232 6c; the activation refuses any `self.ordered` source). Weak: gone with its recording.
- */
-const OWN_ORDERED = new WeakSet<object>();
-
 /** A writable's handle: one source `self.follow(over, attach)` takes, as the registry values staging has. */
 const INERT_WRITABLE = inert(() => INERT);
 
@@ -327,7 +320,11 @@ class RecordingSelf {
 	readonly #listed = new Set<string>();
 	/** What its derive, reader and list handles read, for the list rule (`member-reads.ts`); gone with the staging. */
 	readonly #graph = new Map<unknown, ReadNode>();
-	/** What its `self.ordered` returns (`OWN_ORDERED`); made at the first call. */
+	/**
+	 * What its `self.ordered` returns: an ordered member's implementation, made at its first call, one per recording so
+	 * that staging tells this factory's own from another's as the member check does; a list refuses it (D232 6c), and
+	 * another recording's falls to `oneSource`'s refusal (the activation refuses any `self.ordered` source).
+	 */
 	#ownOrdered: object | undefined;
 
 	constructor(object: ChordObject, served: Served, context: Context) {
@@ -362,7 +359,7 @@ class RecordingSelf {
 		for (const member of members.ordered.keys()) {
 			const value = fields?.[member];
 			if (value === INERT_ORDERED) throw reexposedOrdered(member);
-			if (value === undefined || value !== this.#ownOrdered) throw notOwnOrdered(member);
+			if (this.#ownOrdered === undefined || value !== this.#ownOrdered) throw notOwnOrdered(member);
 		}
 	}
 
@@ -444,8 +441,7 @@ class RecordingSelf {
 		this.#assertDeclaring("list");
 		const { label } = this.#object;
 		firstOf(label, "list", options);
-		// A recording's handles are functions (`inert`): only one can be a `self.ordered` of a recording.
-		if (typeof sources === "function" && OWN_ORDERED.has(sources)) throw ownOrderedRefused(label);
+		if (this.#ownOrdered !== undefined && sources === this.#ownOrdered) throw ownOrderedRefused(label);
 		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
 		const listed = listName(label, name, this.#listed);
 		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
@@ -505,11 +501,7 @@ class RecordingSelf {
 
 	ordered(): never {
 		this.#assertDeclaring("ordered");
-		if (this.#ownOrdered === undefined) {
-			const own = inert();
-			OWN_ORDERED.add(own);
-			this.#ownOrdered = own;
-		}
+		this.#ownOrdered ??= inert();
 		// Its handle, typed as every recording handle is (`inert`).
 		return this.#ownOrdered as never;
 	}

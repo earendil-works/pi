@@ -7,9 +7,16 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { hostKind, listOf, local, method, ordered, remote, str } from "../../src/contracts/index.ts";
+import { hostKind, listOf, local, method, type OrderedRows, ordered, remote, str } from "../../src/contracts/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
-import { createHost, defineFacet, type Host, type HostError } from "../../src/host/index.ts";
+import {
+	createHost,
+	defineFacet,
+	type FollowAttach,
+	type FollowAttachment,
+	type Host,
+	type HostError,
+} from "../../src/host/index.ts";
 import { OrderedList } from "../../src/host/ordered-list.ts";
 import type { ReferenceOrdered } from "../../src/host/ordered-member.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -697,6 +704,37 @@ describe("refusals", () => {
 		await w.host.close(context);
 	});
 
+	it("refuses in a reload's staging a list over another factory's self.ordered source, keeping the old code", async () => {
+		const w = await orderedWorld(new Map([["g", new Runtime(rowsOf("abc"))]]), 2);
+		const held = await w.host.get(Screen, { view: "v", group: "g" }, context);
+		// The source's factory keeps its own source, which the screen's factory (recorded after it) then lists.
+		let kept: OrderedRows<Row> | undefined;
+		const source = defineFacet((h) =>
+			h.serve(Source, (_params, self) => {
+				kept = self.ordered<Row>(new Runtime().attach);
+				return { rows: kept, touch: async () => null };
+			}),
+		);
+		const screen = defineFacet((h) =>
+			h.serve(Screen, (_params, self) => {
+				self.get(Source, { group: "g" });
+				const list = self.list("rows", kept!, { first: 2 });
+				return { list: list.value, more: (ctx) => list.more(ctx) };
+			}),
+		);
+		const report = await w.host.reload(
+			[
+				{ name: "@test/source", facet: source },
+				{ name: "@test/screen", facet: screen },
+			],
+			context,
+		);
+		await flushed();
+		expect(report.failed.map(({ plugin }) => plugin)).toContain("@test/screen");
+		expect(held.state.value.kind).toBe("live");
+		await w.host.close(context);
+	});
+
 	it("refuses a list over its own source in a reload's staging, keeping the old code", async () => {
 		const w = await world("ab", 2);
 		await w.screen("v");
@@ -863,6 +901,43 @@ describe("memory", () => {
 		expect(w.runtime.attached).toEqual([]);
 		await expectCollected(list);
 		await w.host.close(context);
+	});
+
+	it("lets go of a provider's source superseded while its own attachment is still pending", async () => {
+		const host = createHost({ onError: () => {} });
+		const made: WeakRef<object>[] = [];
+		const screens = screenPlugin(2, { screens: 0, sources: 0 });
+		const provider = (attach: FollowAttach<Row[]>) => ({
+			name: "@test/source",
+			facet: defineFacet((h) =>
+				h.serve(Source, (_params, self) => {
+					const source = self.ordered<Row>(attach);
+					made.push(new WeakRef(source));
+					return { rows: source, touch: async () => null };
+				}),
+			),
+		});
+		const rowsNow =
+			(letters: string): FollowAttach<Row[]> =>
+			async () => ({ value: rowsOf(letters), detach: () => {} });
+		const gate = Promise.withResolvers<FollowAttachment<Row[]>>();
+		let detaches = 0;
+		await host.load([provider(rowsNow("abcd")), screens], context);
+		const screen = await following(await host.get(Screen, { group: "g", view: "v" }, context), "list");
+		// The second provider's attach answers a promise it settles later, keeping nothing of its observer.
+		await host.reload([provider(() => gate.promise), screens], context);
+		await flushed();
+		const superseded = made.at(-1)!;
+		await host.reload([provider(rowsNow("abce")), screens], context);
+		await flushed();
+		await screen.more(context);
+		expect(idsOf(screen.list.value)).toBe("abce");
+		// Its attachment has not settled: its settlement holds the attachment's token alone.
+		await expectCollected(superseded);
+		gate.resolve({ value: [], detach: () => void detaches++ });
+		await flushed();
+		expect(detaches).toBe(1);
+		await host.close(context);
 	});
 
 	it("lets go of a retired provider's source while its successor's attachment is still pending", async () => {
