@@ -11,8 +11,9 @@ export type OrchestrateCommand =
 			maxWorkers?: number;
 			maxRetries?: number;
 			keepWorktrees?: boolean;
+			init?: boolean;
 	  }
-	| { kind: "plan"; requirement: string; outPath?: string; stateDir?: string }
+	| { kind: "plan"; requirement: string; outPath?: string; stateDir?: string; init?: boolean }
 	| { kind: "validate"; planPath: string }
 	| { kind: "status"; stateDir?: string }
 	| { kind: "help" };
@@ -54,6 +55,7 @@ export function parseOrchestrateArgs(args: string[]): OrchestrateParseResult {
 					else if (flag === "--retries")
 						command.maxRetries = parseCount(requireValue(flags, ++index, flag), flag, 0);
 					else if (flag === "--keep-worktrees") command.keepWorktrees = true;
+					else if (flag === "--init") command.init = true;
 					else throw new Error(`unknown option ${flag}`);
 				}
 				return command;
@@ -65,6 +67,7 @@ export function parseOrchestrateArgs(args: string[]): OrchestrateParseResult {
 					if (flag === "--requirement" || flag === "-r") command.requirement = requireValue(flags, ++index, flag);
 					else if (flag === "--out") command.outPath = requireValue(flags, ++index, flag);
 					else if (flag === "--state") command.stateDir = requireValue(flags, ++index, flag);
+					else if (flag === "--init") command.init = true;
 					else throw new Error(`unknown option ${flag}`);
 				}
 				if (command.requirement.trim() === "") throw new Error("plan requires --requirement");

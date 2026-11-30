@@ -24,6 +24,7 @@ describe("parseOrchestrateArgs", () => {
 				"--retries",
 				"2",
 				"--keep-worktrees",
+				"--init",
 				"--offline",
 			]),
 		).toEqual({
@@ -33,6 +34,7 @@ describe("parseOrchestrateArgs", () => {
 			maxWorkers: 4,
 			maxRetries: 2,
 			keepWorktrees: true,
+			init: true,
 		});
 	});
 
@@ -47,10 +49,11 @@ describe("parseOrchestrateArgs", () => {
 	});
 
 	it("parses plan options", () => {
-		expect(parseOrchestrateArgs(["plan", "--requirement", "add users", "--out", "p.json"])).toEqual({
+		expect(parseOrchestrateArgs(["plan", "--requirement", "add users", "--out", "p.json", "--init"])).toEqual({
 			kind: "plan",
 			requirement: "add users",
 			outPath: "p.json",
+			init: true,
 		});
 	});
 

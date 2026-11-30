@@ -8,6 +8,12 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
 import { ArtifactStore } from "../../core/orchestrator/artifacts.ts";
 import { generatePlan } from "../../core/orchestrator/planner.ts";
+import {
+	createInitialCommit,
+	findRepositoryRoot,
+	hasCommits,
+	initializeRepository,
+} from "../../core/orchestrator/repository.ts";
 import { runPlan } from "../../core/orchestrator/scheduler.ts";
 import { createRepositoryVerifier } from "../../core/orchestrator/session-verifier.ts";
 import { createSessionWorker } from "../../core/orchestrator/session-worker.ts";
@@ -49,11 +55,42 @@ function summarize(snapshot: OrchestratorSnapshot): {
 }
 
 async function orchestrate(requirement: string, ctx: ExtensionCommandContext): Promise<void> {
+	ctx.ui.setStatus("orchestrator", "checking repository");
+	let repoRoot: string;
+	try {
+		repoRoot = (await findRepositoryRoot(ctx.cwd)) ?? "";
+		if (repoRoot === "") {
+			const initialize = await ctx.ui.confirm(
+				"Initialize git repository?",
+				`${ctx.cwd} is not a git repository.\n\nThe orchestrator needs git for isolated worktrees and exact verification commits. Initialize it here?`,
+			);
+			if (!initialize) {
+				ctx.ui.notify("Orchestration cancelled: no git repository", "info");
+				return;
+			}
+			repoRoot = await initializeRepository(ctx.cwd);
+		}
+		if (!(await hasCommits(repoRoot))) {
+			const create = await ctx.ui.confirm(
+				"Create the first commit?",
+				"The repository has no commits yet. Worktrees and verification need at least one commit. Create an empty initial commit?",
+			);
+			if (!create) {
+				ctx.ui.notify("Orchestration cancelled: repository has no commits", "info");
+				return;
+			}
+			await createInitialCommit(repoRoot);
+		}
+	} catch (error) {
+		ctx.ui.notify(`Repository setup failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+		return;
+	}
+
 	ctx.ui.setStatus("orchestrator", "planning");
 	let plan: Awaited<ReturnType<typeof generatePlan>>;
 	try {
 		plan = await generatePlan({
-			repoRoot: ctx.cwd,
+			repoRoot,
 			requirement,
 			model: ctx.model,
 			thinkingLevel: ctx.thinkingLevel,
@@ -72,7 +109,7 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 		return;
 	}
 
-	const stateDir = join(ctx.cwd, ".pi", "orchestrator");
+	const stateDir = join(repoRoot, ".pi", "orchestrator");
 	mkdirSync(stateDir, { recursive: true });
 	writeFileSync(join(stateDir, "plan.json"), `${JSON.stringify(plan, null, 2)}\n`);
 	const store = OrchestratorStore.open(join(stateDir, "state.jsonl"));
@@ -85,14 +122,14 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 			plan,
 			store,
 			worker: createSessionWorker({
-				repoRoot: ctx.cwd,
+				repoRoot,
 				worktreesDir,
 				baseCommit: plan.baseCommit,
 				model: ctx.model,
 				thinkingLevel: ctx.thinkingLevel,
 			}),
 			verifier: createRepositoryVerifier({
-				repoRoot: ctx.cwd,
+				repoRoot,
 				worktreesDir,
 				baseCommit: plan.baseCommit,
 				artifacts,

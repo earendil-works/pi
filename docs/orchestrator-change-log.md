@@ -83,3 +83,20 @@
   - `/orchestrate` 只支持交互模式；脚本仍用 `pi orchestrate`
   - 一次只能跑一个计划（同一个 `.pi/orchestrator`）
   - 没有取消按钮，Ctrl+C 的行为取决于当前命令执行
+
+## 2026-11-30 — feat(coding-agent): initialize git repositories for orchestrate
+
+- 分支：`feat/orchestrator-state`
+- 范围：首次使用体验
+- 新增：
+  - `core/orchestrator/repository.ts`：检测仓库根目录、判断是否有 commit、初始化仓库、创建空初始提交（用临时身份，不改全局 git 配置）
+  - `test/orchestrator/repository.test.ts`
+- 修改：
+  - `extensions/orchestrator/index.ts`：不是仓库时弹确认并初始化；没有 commit 时询问是否创建空初始提交
+  - `cli/orchestrate-args.ts` / `cli/orchestrate.ts`：新增 `--init`；没有它时不静默初始化，报错给出命令
+  - `validate` 也会先把工作目录解析到仓库根
+- 测试：总计 79 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+- 已知限制：
+  - 非 git 目录的 `run` 仍需要 `--init` 或先在交互模式初始化
+  - 真正无 git 的顺序执行模式未实现

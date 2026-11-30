@@ -12,6 +12,12 @@ import chalk from "chalk";
 import { ArtifactStore } from "../core/orchestrator/artifacts.ts";
 import { loadPlanFile } from "../core/orchestrator/plan-file.ts";
 import { generatePlan } from "../core/orchestrator/planner.ts";
+import {
+	createInitialCommit,
+	findRepositoryRoot,
+	hasCommits,
+	initializeRepository,
+} from "../core/orchestrator/repository.ts";
 import { runPlan } from "../core/orchestrator/scheduler.ts";
 import { createRepositoryVerifier } from "../core/orchestrator/session-verifier.ts";
 import { createSessionWorker } from "../core/orchestrator/session-worker.ts";
@@ -20,6 +26,19 @@ import { type OrchestrateCommand, parseOrchestrateArgs } from "./orchestrate-arg
 
 function defaultStateDir(repoRoot: string): string {
 	return join(repoRoot, ".pi", "orchestrator");
+}
+
+async function prepareRepository(dir: string, init: boolean): Promise<string> {
+	const root = await findRepositoryRoot(dir);
+	if (root === undefined) {
+		if (!init) throw new Error("not a git repository. Run `git init` and commit, or pass --init.");
+		return initializeRepository(dir);
+	}
+	if (!(await hasCommits(root))) {
+		if (!init) throw new Error("the git repository has no commits. Create one, or pass --init.");
+		await createInitialCommit(root);
+	}
+	return root;
 }
 
 function formatStatus(snapshot: OrchestratorSnapshot): string {
@@ -34,7 +53,7 @@ function formatStatus(snapshot: OrchestratorSnapshot): string {
 }
 
 async function planCommand(command: Extract<OrchestrateCommand, { kind: "plan" }>): Promise<void> {
-	const repoRoot = process.cwd();
+	const repoRoot = await prepareRepository(process.cwd(), command.init ?? false);
 	const plan = await generatePlan({ repoRoot, requirement: command.requirement });
 	const outPath = command.outPath ?? join(command.stateDir ?? defaultStateDir(repoRoot), "plan.json");
 	mkdirSync(dirname(outPath), { recursive: true });
@@ -43,7 +62,7 @@ async function planCommand(command: Extract<OrchestrateCommand, { kind: "plan" }
 }
 
 async function runCommand(command: Extract<OrchestrateCommand, { kind: "run" }>): Promise<void> {
-	const repoRoot = process.cwd();
+	const repoRoot = await prepareRepository(process.cwd(), command.init ?? false);
 	const stateDir = command.stateDir ?? defaultStateDir(repoRoot);
 	const planPath = command.planPath ?? join(stateDir, "plan.json");
 	const plan = await loadPlanFile(planPath, repoRoot);
@@ -95,7 +114,8 @@ export async function runOrchestrateCommand(args: string[]): Promise<boolean> {
 				printOrchestrateHelp();
 				return true;
 			case "validate": {
-				const plan = await loadPlanFile(parsed.planPath, process.cwd());
+				const repoRoot = await prepareRepository(process.cwd(), false);
+				const plan = await loadPlanFile(parsed.planPath, repoRoot);
 				console.log(`Plan ${plan.id} is valid: ${plan.tasks.length} tasks at ${plan.baseCommit}`);
 				return true;
 			}
@@ -125,8 +145,10 @@ export async function runOrchestrateCommand(args: string[]): Promise<boolean> {
 
 export function printOrchestrateHelp(): void {
 	console.log(`Usage:
-  pi orchestrate plan --requirement "<text>" [--out plan.json]
+  pi orchestrate plan --requirement "<text>" [--out plan.json] [--init]
   pi orchestrate validate <plan.json>
-  pi orchestrate run [--plan plan.json] [--state <dir>] [--workers N] [--retries N] [--keep-worktrees]
-  pi orchestrate status [--state <dir>]`);
+  pi orchestrate run [--plan plan.json] [--state <dir>] [--workers N] [--retries N] [--keep-worktrees] [--init]
+  pi orchestrate status [--state <dir>]
+
+--init initializes a git repository and an empty first commit when needed.`);
 }
