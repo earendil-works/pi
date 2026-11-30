@@ -2,22 +2,14 @@
 // subtree gives nothing from then on), the rest in background commits, one workspace each; every kind's and family
 // member's `workspaceGone` is told for each, retried until it succeeds, also after a restart of the store; a family
 // member uninstalled meanwhile is not told later (the hooks registered when a workspace goes run, then its gone row
-// drops); Pi is never removed; a removal waits for the store to serve before it touches anything.
+// drops); Pi is never removed.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	type Ctx,
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	type P4Principal,
-	type Reference,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { Removal } from "../removal.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
 import { DEVICES, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
@@ -61,7 +53,7 @@ describe("a workspace's removal", () => {
 			(left) => left.length === 1 && left[0] === pi,
 		);
 		await eventually(
-			() => w.rows("removing").length,
+			() => w.runs("things.remove"),
 			(count) => count === 0,
 		);
 		assert.ok(!w.rows("things").some((row) => row.thing === thing));
@@ -85,7 +77,7 @@ describe("a workspace's removal", () => {
 			5000,
 		);
 		await eventually(
-			() => w.rows("gone").length,
+			() => w.runs("things.gone"),
 			(count) => count === 0,
 			5000,
 		);
@@ -114,7 +106,7 @@ describe("a workspace's removal", () => {
 		const team = await space(pi, "Team");
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
-			() => w.rows("gone").length,
+			() => w.runs("things.gone"),
 			(count) => count === 0,
 		);
 		await w.reload(REMOTE.name, context, remote);
@@ -124,25 +116,5 @@ describe("a workspace's removal", () => {
 	it("refuses Pi", async () => {
 		await assert.rejects(store.removeWorkspace({ workspace: pi }, context), /Pi is never removed/);
 		assert.equal((await store.workspaces.one.page({ workspace: pi }, 1, context)).items.length, 1);
-	});
-});
-
-describe("waiting for the store to serve", () => {
-	it("a never-served removal's resume ends with its context", async () => {
-		const unreachable = () => {
-			throw new Error("the store was reached before it served");
-		};
-		const removal = new Removal({
-			removing: undefined as never,
-			gone: undefined as never,
-			read: unreachable,
-			under: unreachable,
-			clear: unreachable,
-			workspaceGones: () => new Map(),
-		});
-		const cancelled = withCancel(context);
-		const resuming = removal.resume(cancelled.context as Ctx<P4Principal>);
-		cancelled.cancel("closed");
-		await resuming;
 	});
 });

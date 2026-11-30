@@ -15,7 +15,7 @@ import { type Source, WORKSPACE_KIND } from "./contract.ts";
 import { type Declared, declaredOf, type FamilyMembersTable } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-import type { HookPart, PendingRow } from "./lifecycle.ts";
+import type { HookPart, RetireArgs } from "./lifecycle.ts";
 import type { Changes } from "./tables.ts";
 import type { Made, TreeWrites } from "./tree.ts";
 import type { Without, WorkspaceMemberData } from "./workspace.ts";
@@ -27,7 +27,7 @@ export type MakeStore = {
 	hooks(): ReadonlyMap<string, TableItem<ThingHook>>;
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	readonly tree: TreeWrites;
-	undo(row: PendingRow, ctx: Ctx<P4Principal>): Promise<void>;
+	undo(row: RetireArgs, ctx: Ctx<P4Principal>): Promise<void>;
 };
 
 /** What a make is asked for (target §8's `makeThing`, with names). */

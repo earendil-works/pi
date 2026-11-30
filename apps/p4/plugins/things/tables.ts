@@ -6,9 +6,8 @@
 import { arr, bool, defineColumns, defineTable, int, json, str, type TableOf, unknown } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
 import { Item, Party, Source as SourceSchema } from "./contract.ts";
-import type { Pending, PendingRow } from "./lifecycle.ts";
+import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
-import type { Gone, Removing } from "./removal.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its
@@ -136,6 +135,10 @@ export const TickRows = defineTable("things.ticks", {
 export type Changes = Touched & {
 	readonly retired: Retired[];
 	readonly signedOut: string[];
+	/** The workspaces whose lines the write cut, with their path texts: their subtrees are cleared after it. */
+	readonly cut: { readonly workspace: string; readonly pathText: string }[];
+	/** The workspaces the write cleared: their kinds are told they are gone after it. */
+	readonly cleared: string[];
 	readonly retiring: Retiring;
 };
 
@@ -152,7 +155,7 @@ export type Retiring = {
 };
 
 /** A thing removed: its kind and family member, and the parts whose `deleted` hooks run after the commit (both). */
-export type Retired = PendingRow;
+export type Retired = RetireArgs;
 
 /** The store's tables, as its factory declared them. */
 export type Tables = PeopleTables & {
@@ -162,11 +165,4 @@ export type Tables = PeopleTables & {
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
-};
-
-/** The tables the writes write: the store's, and the lifecycle's and the removal's. */
-export type WriteTables = Tables & {
-	readonly pending: TableOf<typeof Pending>;
-	readonly removing: TableOf<typeof Removing>;
-	readonly gone: TableOf<typeof Gone>;
 };

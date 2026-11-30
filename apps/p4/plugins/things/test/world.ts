@@ -62,12 +62,22 @@ export type World = {
 	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];
 	/**
+	 * How many runs of the things store's persisted job `job` (`things.retire`, `things.remove`, ...) are unsettled, as
+	 * the file has them: Chord's run records (`chord.jobs` documents) not retired yet.
+	 */
+	runs(job: string): number;
+	/**
 	 * Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. A reload
 	 * whose new code fails throws, and the plugin keeps its old code.
 	 */
 	reload(name: string, context: Context, facet?: Facet<P4Principal>): Promise<void>;
 	/** Closes the host and its store, keeping the file (a restart: a next world opens it with `at`). */
 	stop(context: Context): Promise<void>;
+	/**
+	 * Crashes it: the store closes under the live host, as when the process dies (a persisted job's running runs are
+	 * not written back, so the next start counts the crash); the host is closed after, its writes failing.
+	 */
+	crash(context: Context): Promise<void>;
 	/** Stops it (if it still runs) and removes its directory. */
 	close(context: Context): Promise<void>;
 };
@@ -140,6 +150,7 @@ export async function world(
 				.reduce((sum, metric) => sum + metric.value, 0);
 		},
 		rows: (table) => storedRows(path, table),
+		runs: (job) => storedRuns(path, job),
 		reload: async (name, ctx, facet) => {
 			const next = facets.map((plugin) =>
 				plugin.name === name ? { ...plugin, facet: facet ?? { ...plugin.facet } } : plugin,
@@ -150,6 +161,13 @@ export async function world(
 			facets = next;
 		},
 		stop,
+		crash: async (ctx) => {
+			stopped ??= store
+				.close(ctx)
+				.then(() => host.close(ctx))
+				.catch(() => {});
+			await stopped;
+		},
 		close: async (ctx) => {
 			await stop(ctx);
 			await rm(dir, { recursive: true, force: true });
@@ -162,6 +180,21 @@ export function storedRows(path: string, table: string): Record<string, SQLOutpu
 	const database = new DatabaseSync(path, { readOnly: true });
 	try {
 		return database.prepare(`SELECT * FROM "things.store:things.${table}"`).all();
+	} finally {
+		database.close();
+	}
+}
+
+/** The unsettled runs of the things store's job `job` in the store at `path` (see `World.runs`). */
+export function storedRuns(path: string, job: string): number {
+	const database = new DatabaseSync(path, { readOnly: true });
+	try {
+		const row = database
+			.prepare(
+				`SELECT COUNT(*) AS n FROM chord_documents WHERE owner = 'things.store' AND namespace = 'chord.jobs' AND kind = ? AND retired_at IS NULL`,
+			)
+			.get(job) as { n: number };
+		return row.n;
 	} finally {
 		database.close();
 	}

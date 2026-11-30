@@ -465,11 +465,11 @@ describe("another plugin's member of the same name", () => {
 		// The family's plugin reloaded (its hooks registered anew): the delete still waits for the thing's declaration.
 		await w.reload(DEVICES.name, context);
 		assert.deepEqual(DEVICE_HOOKS, []);
-		assert.equal(w.rows("pending").length, 1);
+		assert.equal(w.runs("things.retire"), 1);
 		await reloadMember(w, OTHER, EMPTY);
 		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		await eventually(
-			() => w.rows("pending").length,
+			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`, `family deleted ${box}`]);

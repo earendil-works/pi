@@ -163,6 +163,11 @@ describe("the make path", () => {
 			w.rows("things").filter(({ kind }) => kind === Board.name),
 			[],
 		);
+		// Its `deleted` runs after the refusal, in its job.
+		await eventually(
+			() => w.runs("things.retire"),
+			(count) => count === 0,
+		);
 		FAIL.making = false;
 		HOOKS.length = 0;
 		await assert.rejects(
@@ -175,7 +180,7 @@ describe("the make path", () => {
 			(hooks) => hooks.join() === [`making ${thing}`, `deleted ${thing}`].join(),
 		);
 		await eventually(
-			() => w.rows("pending").length,
+			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -331,7 +336,7 @@ describe("a refused make undoes only the parts whose `making` started", () => {
 		s.make({ kind: Family.name, familyMember: Member.name, workspace, name: "f", input: {}, by: BY }, context);
 	const settled = () =>
 		eventually(
-			() => f.rows("pending").length,
+			() => f.runs("things.retire"),
 			(count) => count === 0,
 		);
 

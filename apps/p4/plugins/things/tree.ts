@@ -27,11 +27,11 @@ import {
 	Links,
 	type Retired,
 	Switches,
+	type Tables,
 	Things,
 	TickRows,
 	WorkspaceMembers,
 	Workspaces,
-	type WriteTables,
 } from "./tables.ts";
 import { makerParty, type TickWrites } from "./ticks.ts";
 import { Pi, type Without, type WorkspaceMemberData } from "./workspace.ts";
@@ -73,12 +73,12 @@ const AGENT_MAKER_TICKS: ReadonlySet<string> = new Set(["link", "hide", "rename"
 
 /** The tree's writes of one store object. */
 export class TreeWrites {
-	readonly #t: WriteTables;
+	readonly #t: Tables;
 	readonly #kinds: TreeKinds;
 	readonly #grants: TickWrites;
 	readonly #cleanup: Cleanup;
 
-	constructor(t: WriteTables, kinds: TreeKinds, grants: TickWrites, cleanup: Cleanup) {
+	constructor(t: Tables, kinds: TreeKinds, grants: TickWrites, cleanup: Cleanup) {
 		this.#t = t;
 		this.#kinds = kinds;
 		this.#grants = grants;
@@ -177,25 +177,24 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Cuts workspace `workspace`'s line (not Pi's) and keeps its removal due (`Removing`): from this commit on its
-	 * subtree gives nothing; the rest is `clear`ed in the background. Answers its path text (`undefined`: no such
-	 * line).
+	 * Cuts workspace `workspace`'s line (not Pi's) and keeps its removal due (`touched.cut`: its job starts with this
+	 * commit): from this commit on its subtree gives nothing; the rest is `clear`ed in the background.
 	 */
-	async cut(tx: Tx, touched: Touched, workspace: string): Promise<string | undefined> {
+	async cut(tx: Tx, touched: Changes, workspace: string): Promise<null> {
 		const line = await tx.get(this.#t.workspaces, { workspace });
-		if (line === undefined) return undefined;
+		if (line === undefined) return null;
 		if (line.parent === "") throw invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
-		tx.put(this.#t.removing, { workspace, pathText: line.pathText });
+		touched.cut.push({ workspace, pathText: line.pathText });
 		touched.workspaces.add(workspace);
-		return line.pathText;
+		return null;
 	}
 
 	/**
 	 * Clears workspace `workspace` (cut, or below a cut line): its own groups, its links (a thing linked nowhere else
 	 * goes, with its `deleted` hooks; one linked elsewhere counts one link less), every grant, switch and member
 	 * written there, the entries naming a leaf's agent elsewhere, its line and its thing (a source too: its cleanup);
-	 * its `Gone` row put (its kinds are told). Safe to repeat.
+	 * its kinds told it is gone (`touched.cleared`: their job starts with this commit). Safe to repeat.
 	 */
 	async clear(tx: Tx, touched: Changes, workspace: string): Promise<void> {
 		const t = this.#t;
@@ -233,7 +232,7 @@ export class TreeWrites {
 		await deleteTold(tx, t.switches, Switches, (w) => eq(w.itemKey, agent), touched.workspaces, "workspace");
 		tx.delete(t.workspaces, { workspace });
 		if (row !== undefined) await this.removeThing(tx, touched, workspace);
-		tx.put(t.gone, { workspace });
+		touched.cleared.push(workspace);
 		touched.workspaces.add(workspace);
 	}
 
@@ -292,8 +291,8 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks are pending
-	 * (`lifecycle.ts`), and run after the commit. A thing is a source (a share, a bot): what it wrote, the groups it
+	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the
+	 * commit (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what it wrote, the groups it
 	 * manages and the persons it made go with it, in this commit (the cleanup).
 	 */
 	async removeThing(tx: Tx, touched: Changes, thing: string): Promise<null> {
@@ -315,7 +314,6 @@ export class TreeWrites {
 			memberFingerprint: row.fingerprint,
 			parts: ["kind", "member"],
 		};
-		tx.put(t.pending, retired);
 		touched.retired.push(retired);
 		return null;
 	}

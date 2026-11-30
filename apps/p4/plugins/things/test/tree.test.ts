@@ -183,7 +183,7 @@ describe("making and deleting a thing", () => {
 			(hooks) => hooks.includes(`deleted ${thing}`),
 		);
 		await eventually(
-			() => w.rows("pending").length,
+			() => w.runs("things.retire"),
 			(count) => count === 0,
 		);
 	});

@@ -79,13 +79,6 @@ export const GroupMembers = defineTable("things.group-members", {
 	indexes: { by_person: ["person"], by_source: ["sourceKey"] },
 });
 
-/** A removed person whose sign-ins have not ended yet: written in the commit that removed them, ended after it. */
-export const SignOuts = defineTable("things.sign-outs", {
-	version: 1,
-	columns: { person: str() },
-	key: ["person"],
-});
-
 /** The machine's owner (row `owner`): the person the store made at its first start, whom the owner link signs in as. */
 export const OwnerMark = defineTable("things.owner", {
 	version: 1,
@@ -98,7 +91,6 @@ export type PeopleTables = {
 	readonly persons: TableOf<typeof Persons>;
 	readonly groups: TableOf<typeof Groups>;
 	readonly groupMembers: TableOf<typeof GroupMembers>;
-	readonly signOuts: TableOf<typeof SignOuts>;
 	readonly owner: TableOf<typeof OwnerMark>;
 };
 
@@ -108,7 +100,6 @@ export function openPeopleTables(self: StoreSelf<P4Principal>): PeopleTables {
 		persons: self.table(Persons),
 		groups: self.table(Groups),
 		groupMembers: self.table(GroupMembers),
-		signOuts: self.table(SignOuts),
 		owner: self.table(OwnerMark),
 	};
 }

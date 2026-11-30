@@ -172,15 +172,14 @@ export class Cleanup {
 	}
 
 	/**
-	 * Drops `person`'s row and the switches that name them, and writes their sign-out (their sign-ins end after the
-	 * commit). The switches change nobody's answer: a person no longer present counts nowhere.
+	 * Drops `person`'s row and the switches that name them; their sign-ins end after the commit (`touched.signedOut`:
+	 * the job starts with it). The switches change nobody's answer: a person no longer present counts nowhere.
 	 */
 	#forget(tx: Tx, touched: Changes, person: string): void {
 		const t = this.#t;
 		const party = partyKey({ kind: "person", person });
 		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, party));
 		tx.delete(t.persons, { person });
-		tx.put(t.signOuts, { person });
 		touched.persons.add(person);
 		touched.signedOut.push(person);
 	}

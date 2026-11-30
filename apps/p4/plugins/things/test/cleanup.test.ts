@@ -86,7 +86,7 @@ describe("the cleanup of a source", () => {
 		);
 		assert.ok(!ended.includes(held));
 		await eventually(
-			() => w.rows("sign-outs").length,
+			() => w.runs("things.sign-out"),
 			(count) => count === 0,
 		);
 	});

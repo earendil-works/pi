@@ -34,8 +34,9 @@ import { type Caller, type Party, partyKey, sourceKey, WORKSPACE_KIND } from "./
 import { declaredOf, FamilyMemberRegistries, type FamilyMembersTable, fitOf } from "./family.ts";
 import { unreadableWhy } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
+import { incarnationOf } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
-import { Lifecycle, Pending, type PendingRow } from "./lifecycle.ts";
+import { type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
 import { OneSeeding } from "./one.ts";
@@ -50,8 +51,8 @@ import {
 } from "./people.ts";
 import { namesOf, offeredTo, offers } from "./picker.ts";
 import { type Kinds, lookupOf, readAll, readerOf } from "./reader.ts";
-import { Gone, Removal, Removing } from "./removal.ts";
-import { SignOutRuns } from "./sign-outs.ts";
+import { serveRemoval } from "./removal.ts";
+import { serveSignOuts } from "./sign-outs.ts";
 import {
 	type Changes,
 	Links,
@@ -84,9 +85,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			ticks: self.table(TickRows),
 			...openPeopleTables(self),
 		};
-		const pending = self.table(Pending);
-		const removing = self.table(Removing);
-		const gone = self.table(Gone);
 		const kinds = self.registry(ThingKinds);
 		const hooks = self.registry(ThingHooks);
 		const members = self.registry(FamilyMemberRegistries.server);
@@ -118,7 +116,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const cleanup = new Cleanup(t);
 		const grants = new TickWrites(t, kindOf);
 		const tree = new TreeWrites(
-			{ ...t, pending, removing, gone },
+			t,
 			{
 				kind: kindOf,
 				workspaceMember,
@@ -193,10 +191,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						groups: new Set(),
 						workspaces: new Set(),
 					};
-					const changes = { ...touched, retired, signedOut, retiring };
+					const changes: Changes = { ...touched, retired, signedOut, cut: [], cleared: [], retiring };
 					const result = await fn(tx, changes);
 					// The cleanup's last step, once all the write retires is known: the persons its sources made.
 					await cleanup.settle(tx, changes);
+					// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
+					// workspaces, the tellings of cleared ones, the removed persons' sign-outs.
+					for (const row of retired) lifecycle.retireIn(tx, row);
+					for (const cut of changes.cut) removal.removeIn(tx, cut);
+					for (const workspace of changes.cleared) removal.goneIn(tx, workspace);
+					if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
 					return result;
 				}, ctx);
 			// The store is live while it writes, so its index opened. A checked write is asked in the same operation.
@@ -204,10 +208,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				checked === undefined
 					? await index!.commit(transaction)
 					: await index!.commitIf(checked.allowed, transaction, checked.refused);
-			if (signedOut.length > 0 && live !== undefined) void signOuts.end(signedOut, live);
 			for (const row of retired) {
 				reportedUnreadable.delete(row.thing);
-				lifecycle.retire(row);
 				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds
 				// it).
 				if (kindTable().get(row.kind)?.value.one !== undefined && live !== undefined)
@@ -215,31 +217,26 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			}
 			return result;
 		};
-		const removal = new Removal({
-			removing,
-			gone,
-			read: (fn, ctx) => self.tx(fn, ctx),
+		// A job's finish runs on the live store (`live` set as it went live): the incarnation it chains with.
+		const incarnation = () => incarnationOf(live!);
+		const removal = serveRemoval(self, {
 			under: async (pathPrefix, ctx) => (await q.workspaces.under.page({ pathPrefix }, 1, ctx)).items[0]?.workspace,
-			clear: async (workspace, removed, ctx) => {
+			clear: async (workspace, ctx) => {
 				await write(async (tx, changes) => {
 					await tree.clear(tx, changes, workspace);
-					if (removed) tx.delete(removing, { workspace });
 					return null;
 				}, ctx);
 			},
+			hooks,
+			members,
 			workspaceGones: () => workspaceGones(hooks.value, members.value),
+			incarnation,
 		});
-		const lifecycle = new Lifecycle({
-			table: pending,
-			write: (fn, ctx) => write((tx) => fn(tx), ctx),
-			// The whole table: what waits for a delete hook is few rows, read at the start and when the hooks change.
-			pending: (ctx) =>
-				self.tx(async (tx) => {
-					const rows = [];
-					for await (const row of tx.rows(pending, query(Pending))) rows.push(row);
-					return rows;
-				}, ctx),
+		const lifecycle = serveLifecycle(self, {
+			hooks,
+			members,
 			deletes: (row) => deletesOf(kinds.value, hooks.value, members.value, row),
+			incarnation,
 		});
 		const makeStore: MakeStore = {
 			kinds: () => kinds.value,
@@ -247,21 +244,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hooks: () => hooks.value,
 			write: (fn, ctx) => write(fn, ctx),
 			tree,
-			undo: (row, ctx) => lifecycle.undo(row, ctx),
+			undo: (row, ctx) => lifecycle.retire(row, ctx),
 		};
 		const seeding = new OneSeeding({
 			kinds: () => kinds.value,
 			read: (fn, ctx) => self.tx(fn, ctx),
 			make: makeStore,
 		});
-		const signOuts = new SignOutRuns({
-			signOut: () => signOutsRegistry.value,
-			rows: t.signOuts,
-			tx: (fn, ctx) => self.tx(fn, ctx),
-		});
+		const signOuts = serveSignOuts(self, { signOuts: signOutsRegistry, incarnation });
 		self.onLive(async (ctx) => {
 			live = ctx;
-			await Promise.all([lifecycle.serve(ctx), removal.serve(ctx), seeding.all(ctx), signOuts.left(ctx)]);
+			await seeding.all(ctx);
 		});
 		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew,
 		// every loaded workspace read again; a kind's one thing made, its waiting deletes run.
@@ -275,18 +268,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			else await index.kindsChanged(install);
 			if (live !== undefined) await seeding.all(live);
 		});
-		const resume = async (_value: unknown, ctx: Ctx<P4Principal>) => {
-			await lifecycle.resume(ctx);
-			await removal.resume(ctx);
-		};
-		self.on(hooks, resume);
-		// A family member installed: its things' waiting deletes run, and a family's one thing of it is made.
-		self.on(members, async (value, ctx) => {
-			await resume(value, ctx);
+		// A family member installed: a family's one thing of it is made.
+		self.on(members, async () => {
 			if (live !== undefined) await seeding.all(live);
-		});
-		self.on(signOutsRegistry, async (_value, ctx) => {
-			if (live !== undefined) await signOuts.left(ctx);
 		});
 		return {
 			...q,
@@ -302,8 +286,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
 			setConfig: (args, ctx) => write((tx, touched) => tree.setConfig(tx, touched, args), ctx),
 			removeWorkspace: async ({ workspace }, ctx) => {
-				const pathText = await write((tx, touched) => tree.cut(tx, touched, workspace), ctx);
-				if (pathText !== undefined) removal.removed(workspace, pathText);
+				await write((tx, touched) => tree.cut(tx, touched, workspace), ctx);
 				return null;
 			},
 			setSwitch: (args, ctx) => write((tx, touched) => tree.setSwitch(tx, touched, args), ctx),
@@ -425,7 +408,7 @@ function deletesOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
-	{ kind, familyMember, memberVersion, memberFingerprint, parts }: PendingRow,
+	{ kind, familyMember, memberVersion, memberFingerprint, parts }: RetireArgs,
 ): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined {
 	const own = hooks.get(kind);
 	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
