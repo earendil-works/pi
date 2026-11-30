@@ -4,17 +4,24 @@
 // shapes as written here (the macOS app: `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app:
 // `apps/p3-windows/Pi.Core/HostBridge.cs`).
 //
-// - First values: the app defines `window.piHost = { safeAreas }` before any page script runs (one line of data), so
-//   the page applies them before its first render.
-// - Changes: the app sets `window.piHost.safeAreas` to the new value, then dispatches `HOST_EVENT` on `window` with a
-//   `HostMessage` as its `detail`. Page code that starts later (after an apply of this plugin, a reload) reads the
-//   current value from `window.piHost`.
-// - Every new document gets the current values: a load or a reload through the first values (the app keeps what it
-//   injects current with every change), and one restored from the back-forward cache through a change, sent again when
-//   it commits, after its `pageshow`; such a page says `hello` and reports its controls and `ready` only once that
-//   came.
-// - `ready`: the page's first frame with content is on screen, and the app may uncover it (no flash; it never uncovers
-//   after a timer). The page decides it from events only (`page-bridge.ts`, ERNDL-1202).
+// - The app numbers the values it sends (`sequence`, growing with each, and never starting again for one web view, also
+//   not at a sign-in: a number of the document before must never count for the next). The page's `ready` and
+//   `controls` say which values they reflect, so the app tells which document and which values a message belongs to by
+//   its number, never by when it came: the app learns of a commit on another channel than the page's messages, in no
+//   order with them. The page ignores values not newer than the ones it applied.
+// - First values: the app defines `window.piHost = { safeAreas, sequence: 0 }` before any page script runs (one line
+//   of data), so the page applies them before its first render. They are numbered 0, a number that never counts: a
+//   document starting gets them maybe before the app learned of its commit, while the document before still counts.
+// - Changes: the app sets `window.piHost` to the new values and their number, then dispatches `HOST_EVENT` on `window`
+//   with a `HostMessage` as its `detail`. The page's bridge reads `window.piHost` when it starts (p3 starts it with its
+//   plugins, after the document's first scripts), so values sent before it listens are not missed: it answers `ready`
+//   with their number.
+// - After a document committed (a load, a reload, a page restored from the back-forward cache), the app sends it the
+//   current values again, as a change with a new number, and shows that document only once it said `ready` with that
+//   number or a later one: only the new document can have it.
+// - `ready`: the values with that number are applied and a frame with them is on screen, so the app may uncover the
+//   page (no flash; it never uncovers after a timer). The page says it once its first frame with content is on screen,
+//   and again after each newer values message, once their frame is (`page-bridge.ts`, ERNDL-1202).
 // - Only the Pi's page: the app defines `window.piHost` in the top-level document on the Pi's origin only (frames inside
 //   the page get none) and takes messages only from there.
 // - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
@@ -22,11 +29,13 @@
 //
 // The app replaces a value, never changes one in place, and the page keeps the values it applied as they came. Objects
 // are closed: within a version neither side adds a field; a new message, field or meaning is a new version (`VERSION`).
-// Each side says the version it speaks: the app in `safeAreas.version`, the page in `hello`; the page ignores safe
-// areas of a version it does not know, and the app shows no page whose `hello` says another. Lengths are CSS pixels of
-// the layout viewport, which is the window's content area (page zoom 1).
+// Until p3's first release the format changes in place, at version 1: no app or page of an earlier form is supported.
+// Each side says the version it speaks: the app in `safeAreas.version`, the page in `hello` and `ready`; the page
+// ignores safe areas of a version it does not know, and the app shows no page whose `ready` says another, and covers
+// one whose `hello` does. Lengths are CSS pixels of the layout viewport, which is the window's content area (page zoom
+// 1).
 
-import { arr, lit, num, obj, type Static, str, union } from "@earendil-works/p3/v1";
+import { arr, int, lit, num, obj, type Static, str, union } from "@earendil-works/p3/v1";
 
 /** The bridge's version, which both sides say (the header says when it changes). */
 export const VERSION = 1;
@@ -69,8 +78,17 @@ export const SafeAreas = obj({
 /** Where the app's own controls cover the page. */
 export type SafeAreas = Static<typeof SafeAreas>;
 
-/** The app's message to the page: the safe areas changed. */
-export const HostMessage = obj({ kind: lit("safe-areas"), safeAreas: SafeAreas });
+/** The number of the values the app sent: it grows with each message, first values included. */
+const Sequence = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
+
+/** What the app keeps in `window.piHost`: the current values and their number. */
+export const HostValues = obj({ safeAreas: SafeAreas, sequence: Sequence });
+
+/** What the app keeps in `window.piHost`. */
+export type HostValues = Static<typeof HostValues>;
+
+/** The app's message to the page: the safe areas changed, or are sent again after a commit. */
+export const HostMessage = obj({ kind: lit("safe-areas"), sequence: Sequence, safeAreas: SafeAreas });
 
 /** The app's message to the page. */
 export type HostMessage = Static<typeof HostMessage>;
@@ -79,16 +97,15 @@ export type HostMessage = Static<typeof HostMessage>;
 export const MAX_CONTROLS = 200;
 
 /**
- * The page's message to the app: the bridge started in this document, in its version (first, before anything else,
- * and again right before `ready`);
- * `ready`, its first frame with content is on screen (the app shows the page from then on; again after a reload of the
- * page or of this plugin); or the rectangles of its controls in the titlebar area (the app drags the window from the
- * rest of it).
+ * The page's message to the app: the bridge started in this document, in its version (once, before anything else);
+ * `ready`: the values with `sequence` are applied and a frame with them is on screen (the app shows the page from
+ * then on); or the rectangles of its controls in the titlebar area, sampled with the values with `sequence` (the app
+ * drags the window from the rest of it).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION) }),
-	obj({ kind: lit("ready") }),
-	obj({ kind: lit("controls"), controls: arr(Rect, { max: MAX_CONTROLS }) }),
+	obj({ kind: lit("ready"), version: lit(VERSION), sequence: Sequence }),
+	obj({ kind: lit("controls"), sequence: Sequence, controls: arr(Rect, { max: MAX_CONTROLS }) }),
 ]);
 
 /** The page's message to the app. */

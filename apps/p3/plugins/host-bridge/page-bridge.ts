@@ -1,14 +1,13 @@
 // The page's side of the host bridge (`bridge.ts`), one per page while this plugin is loaded. In a browser (no
 // `window.piHost`) it does nothing and the page stays as it is. In an app it says `hello` at once, applies the first
-// safe areas before the page's first render (it starts with the page's host-lifetime objects, which the page renders
-// after), applies every change the app sends, tells the app where its controls are in the titlebar area, and, once the
-// page's first frame with content is on screen, `hello` again, its controls and then `ready` (the app uncovers the page
-// only then: no flash). A page that comes back from the back-forward cache is a new document for the app, which covers
-// it and sends it the current values again: once those came and the frame with them is on screen, the page says
-// `hello`, its controls and `ready`, so neither is old. A malformed value from the app is ignored and reported: the
-// page keeps the values it had. Known limit: an apply of this plugin between a restore's `pageshow` and the app's
-// values starts a bridge that knows nothing of the restore: it says `ready` without waiting for those values, so the
-// page may show one frame with the values it had (ERNDL-1202).
+// values before the page's first render (it starts with the page's host-lifetime objects, which the page renders
+// after), applies every change the app sends, and tells the app where its controls are in the titlebar area and when
+// the values it applied are on screen: `ready` with their number, once the page's first frame with content is on
+// screen, and again after each newer values message, once their frame is (the app uncovers the page only on a `ready`
+// with a number it sent after the document's commit: no flash). A page that comes back from the back-forward cache
+// needs nothing of its own: the app sends it the current values again, and it answers like any newer values. Its
+// controls carry the number of the values they were sampled with. A malformed value from the app is ignored and
+// reported: the page keeps the values it had.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -18,7 +17,7 @@ import {
 	type P3Principal,
 	reportError,
 } from "@earendil-works/p3/v1";
-import { HANDLER, HOST_EVENT, HostMessage, type PageMessage, SafeAreas, VERSION } from "./bridge.ts";
+import { HANDLER, HOST_EVENT, HostMessage, HostValues, type PageMessage, type SafeAreas, VERSION } from "./bridge.ts";
 import { TitlebarControls } from "./controls.ts";
 import { applySafeAreas, emulateOverlay, type Overlay } from "./safe-areas.ts";
 
@@ -37,32 +36,24 @@ function pageBridge(): PageBridge | undefined {
 	// A trust boundary: the app's global, or whatever else the page put there.
 	const global = (globalThis as { readonly piHost?: unknown }).piHost;
 	if (typeof global !== "object" || global === null) return undefined;
-	return new PageBridge((global as { readonly safeAreas?: unknown }).safeAreas);
+	return new PageBridge(global);
 }
 
-/**
- * Where a page restored from the back-forward cache is: none restored (or its `ready` sent), waiting for the app's
- * current values, or for the frames after them.
- */
-type Restore =
-	| { readonly kind: "none" }
-	| { readonly kind: "values" }
-	| { readonly kind: "frames"; readonly cancel: () => void };
-
-/** The page's bridge to its app: started with the app's first safe areas. */
+/** The page's bridge to its app: started with the app's first values. */
 class PageBridge {
 	readonly #overlay: Overlay | undefined;
 	readonly #controls: TitlebarControls;
 	readonly #cancelFirst: () => void;
 	/** Whether the page's first frame with content is on screen. */
 	#shown = false;
-	#restore: Restore = { kind: "none" };
-	readonly #restored = (event: PageTransitionEvent): void => {
-		if (!event.persisted) return;
-		// A restore supersedes one still waiting: only the latest may say `ready`, after its own values.
-		this.#cancelRestore();
-		this.#restore = { kind: "values" };
-	};
+	/** Whether the page said `ready` before: its controls were sampled for it and are followed since. */
+	#announced = false;
+	/** The number of the values applied last; 0 before any (the values a document starts with are numbered 0). */
+	#sequence = 0;
+	/** Whether the frame with the values applied last is on screen: it was painted and the next one began. */
+	#settled = false;
+	/** Cancels the wait for the frames after the values applied last. */
+	#cancelSettle = (): void => {};
 	readonly #received = (event: Event): void => {
 		const message = (event as CustomEvent<unknown>).detail;
 		const why = checkValue(HostMessage, message);
@@ -71,26 +62,28 @@ class PageBridge {
 			return;
 		}
 		// Checked against `HostMessage` just now.
-		this.#apply((message as HostMessage).safeAreas);
-		if (this.#restore.kind !== "values") return;
-		// The frame with the app's values painted, then the next one begun: that frame is on screen (see `whenShown`).
-		const cancel = afterFrames(2, () => {
-			this.#restore = { kind: "none" };
-			this.#announce();
-		});
-		this.#restore = { kind: "frames", cancel };
+		const { safeAreas, sequence } = message as HostMessage;
+		// Values the app sent before the ones applied (the first values read at the start can be newer than a message
+		// still on its way): the page keeps the newer ones.
+		if (sequence <= this.#sequence) return;
+		this.#apply(safeAreas, sequence);
 	};
 
 	constructor(first: unknown) {
 		send({ kind: "hello", version: VERSION });
 		this.#overlay = emulateOverlay();
-		this.#controls = new TitlebarControls((controls) => send({ kind: "controls", controls }));
+		this.#controls = new TitlebarControls((controls) =>
+			send({ kind: "controls", sequence: this.#sequence, controls }),
+		);
 		addEventListener(HOST_EVENT, this.#received);
-		addEventListener("pageshow", this.#restored);
-		const why = checkValue(SafeAreas, first);
-		// Checked against `SafeAreas` just now.
-		if (why === undefined) this.#apply(first as SafeAreas);
-		else reportError("host-bridge: malformed first safe areas from the app", why, BACKGROUND_CONTEXT);
+		const why = checkValue(HostValues, first);
+		if (why === undefined) {
+			// Checked against `HostValues` just now.
+			const { safeAreas, sequence } = first as HostValues;
+			this.#apply(safeAreas, sequence);
+		} else {
+			reportError("host-bridge: malformed first values from the app", why, BACKGROUND_CONTEXT);
+		}
 		this.#cancelFirst = whenShown(() => {
 			this.#shown = true;
 			this.#announce();
@@ -100,33 +93,43 @@ class PageBridge {
 	/** Stops following the app and the page. */
 	stop(): void {
 		removeEventListener(HOST_EVENT, this.#received);
-		removeEventListener("pageshow", this.#restored);
 		this.#controls.stop();
 		this.#cancelFirst();
-		this.#cancelRestore();
+		this.#cancelSettle();
 	}
 
 	/**
-	 * Tells the app the page is ready, `hello` and its controls first (reported even when unchanged: a restored page's
-	 * are not the ones the app had last), once both are true: the first frame with content is on screen, and a restored
-	 * page's frame with the app's current values is too. `hello` again: the app learns of a commit from a navigation
-	 * event it handles in a task of its own, and forgets a `hello` that reached it before (one sent as the document
-	 * started); a frame later the commit is behind it.
+	 * Tells the app the values applied last are on screen, once the page's first frame with content is and their own
+	 * frame is: `ready` with their number, its controls first, with that number (the app takes controls only with a
+	 * number it waits for): sampled for the first `ready`, the list found last for the next once it is current (the
+	 * controls follow the page's changes themselves; a sample waiting runs first).
 	 */
 	#announce(): void {
-		if (!this.#shown || this.#restore.kind !== "none") return;
-		send({ kind: "hello", version: VERSION });
-		this.#controls.report();
-		send({ kind: "ready" });
+		if (!this.#shown || !this.#settled) return;
+		if (!this.#announced) this.#controls.report();
+		else if (!this.#controls.current) {
+			// A sample is waiting (the area moved, the page changed): `ready` once it ran, with the list it found.
+			this.#controls.whenCurrent(() => this.#announce());
+			return;
+		} else this.#controls.again();
+		this.#announced = true;
+		send({ kind: "ready", version: VERSION, sequence: this.#sequence });
 	}
 
-	#cancelRestore(): void {
-		if (this.#restore.kind === "frames") this.#restore.cancel();
-	}
-
-	#apply(areas: SafeAreas): void {
+	/**
+	 * Applies values numbered `sequence`; `ready` follows once their frame was painted and the next one began (see
+	 * `whenShown`). Only the latest values' `ready` is sent: newer ones cancel the wait for the frames of these.
+	 */
+	#apply(areas: SafeAreas, sequence: number): void {
+		this.#sequence = sequence;
 		this.#controls.setArea(areas.titlebarArea);
 		applySafeAreas(areas, this.#overlay);
+		this.#settled = false;
+		this.#cancelSettle();
+		this.#cancelSettle = afterFrames(2, () => {
+			this.#settled = true;
+			this.#announce();
+		});
 	}
 }
 
