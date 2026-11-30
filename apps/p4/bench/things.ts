@@ -764,7 +764,8 @@ async function leafCommits(
 
 /**
  * The heap per holder of a family's thing (p4, ERNDL-1245): 1,000 session agents hold one remote device (Work: its
- * status and name), then, released, the same of the device family's plain twin; each against the heap before it.
+ * status and name), then, released, the same of the device family's plain twin; each against the heap before it, after
+ * a round of each to warm up.
  */
 async function familyHolds(
 	side: BenchSide,
@@ -819,6 +820,10 @@ async function familyHolds(
 		await Promise.all(roots);
 		return kib;
 	};
+	// Warmed first, each kind once: a process's first holds of a kind compile and size what later holds reuse, so the
+	// kind measured first would pay for both.
+	await perHolder(Device.contract, box);
+	await perHolder(DeviceTwin.contract, twin);
 	const familyHoldKiB = await perHolder(Device.contract, box);
 	const twinHoldKiB = await perHolder(DeviceTwin.contract, twin);
 	return { familyHoldKiB, twinHoldKiB, familyHoldOverTwinKiB: familyHoldKiB - twinHoldKiB };
