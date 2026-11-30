@@ -5,7 +5,7 @@
 // shares one wire hold among a host's references to one object; `location` is where a conversation works
 // (`settings.ts`).
 
-import type { Context, Contract, ParamsOf, Reference } from "@earendil-works/p4/v1";
+import type { Context, Contract, ParamsOf } from "@earendil-works/p4/v1";
 import type {
 	ConversationId,
 	HarnessLocation,
@@ -18,8 +18,10 @@ import type {
 /** A session object, and `release`, which lets go of every object it still holds (the harness closed). */
 export type OpenSession = { readonly session: HarnessSession; release(): void };
 
-/** The session object of the worker `runtime`: held things from `holding()` (the holding last applied), conversations'
- * locations from `location`. */
+/**
+ * The session object of the worker `runtime`: held things from `holding()` (the holding last applied), conversations'
+ * locations from `location`.
+ */
 export function openSession(
 	runtime: WorkerRuntime,
 	holding: () => Holding | undefined,
