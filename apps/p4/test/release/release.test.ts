@@ -79,13 +79,14 @@ describe("the installed release", () => {
 		}
 	});
 
-	it("starts in the background, says it runs, and stops", async () => {
+	it("starts in the background, says it runs with an owner link, and stops", async () => {
 		const home = join(root, "home");
 		await mkdir(home);
 		const p4 = (...args: string[]) =>
 			run(process.execPath, [...P4, ...args], { env: { ...process.env, HOME: home } });
 		const started = await p4("--port", "0");
-		assert.match(started.stdout, /^p4 on .*, port \d+$/m);
+		// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
+		assert.match(started.stdout, /^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
 		assert.match((await p4("status")).stdout, /running/);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
