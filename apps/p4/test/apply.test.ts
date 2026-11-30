@@ -4,7 +4,9 @@
 // needed" with the file (the workers' base, the page's, the server's own code with its start script; a file `/v1`
 // shares named once), nothing is restarted (the held worker keeps its pid), and a file removed counts as gone; a broken
 // server file is "base not compared" with its error until it is fixed; a plugin's edit applies live with no restart; a
-// restart takes the edit, after which it is no longer named. The answer's lines are what `p4 apply` prints.
+// restart takes the edit, after which it is no longer named. A page-base edit before the first apply is no change while
+// no page request built the page's base (that apply builds it from the edit), and a change once a page was served. The
+// answer's lines are what `p4 apply` prints.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -55,6 +57,15 @@ async function workers(server: Launched): Promise<readonly number[]> {
 	const reply = await askServer(server.dataDir, { kind: "status" }, 10_000);
 	assert.ok(reply.kind === "answered", JSON.stringify(reply));
 	return (reply.answer as ServerStatus).workers;
+}
+
+/** Serves the page's base as a page load does (`GET /_chord/web/base`, public): it builds the base unless built. */
+async function pageServed(server: Launched): Promise<void> {
+	const response = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`, {
+		signal: AbortSignal.timeout(60_000),
+	});
+	assert.equal(response.status, 200);
+	await response.text();
 }
 
 /** A file of the copy, by its path in `apps/p4`. */
@@ -110,6 +121,33 @@ describe("an apply after an edit of p4's own code", () => {
 			file("src/server.ts"),
 			file("src/web/page.tsx"),
 		]);
+	});
+
+	// Review round 6 (all four): the first apply takes the page's base from the surface, built once and shared, so the
+	// build a page request made is the one recorded, with the hashes of the bytes it read; it is not made again.
+	describe("a page-base edit before the first apply", () => {
+		for (const path of ["src/web/page.tsx", "src/api/v1/web.ts"])
+			it(`needs a restart once a page was served: ${path}`, async (t) => {
+				const server = await launched(t);
+				await pageServed(server);
+				await edit(t, path);
+				const answer = await apply(server);
+				assert.deepEqual(answer.restartNeeded, [file(path)]);
+				assert.deepEqual(answer.comparison, { kind: "compared" });
+			});
+
+		it("is no change while no page was served: that apply builds the page's base from it", async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/web/page.tsx");
+			assert.deepEqual((await apply(server)).restartNeeded, []);
+		});
+
+		it("is no change when a page was served after it: the page runs the edit", async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/web/page.tsx");
+			await pageServed(server);
+			assert.deepEqual((await apply(server)).restartNeeded, []);
+		});
 	});
 
 	it("names a file every base shares once", async (t) => {
