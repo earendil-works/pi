@@ -248,10 +248,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/collect.test.ts`],
 	},
 	{
-		rule: "a message's text falls back key by key",
+		rule: "a message's text is rendered in the reader's language (Chord's renderMessage)",
 		file: `${T}/texts.ts`,
-		find: "if (value === undefined) continue;",
-		replace: "if (value === undefined) return key;",
+		find: "language === undefined ? message.key : renderMessage(message, language)",
+		replace: "message.key",
 		tests: [`${T}/test/texts.test.ts`],
 	},
 	{

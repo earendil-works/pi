@@ -8,7 +8,8 @@ import { checkCatalog } from "../../things/test/catalog.ts";
 import { messages } from "../messages.ts";
 
 /** A language of `locale` with no catalog of its own (texts fall back to the first catalog, times follow the locale). */
-const language = (locale: string) => createLanguage(locale, { catalogs: new Map(), locales: [] }, () => {});
+const language = (locale: string) =>
+	createLanguage(locale, { catalogs: new Map(), own: new Map(), locales: [] }, () => {});
 
 describe("the notes plugin's messages", () => {
 	it("have a text for every key, and a second catalog renders in their place", () => {
