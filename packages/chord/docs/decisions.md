@@ -4621,16 +4621,16 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **The bound `t` over the declaration (D281 (b), D282 Q1 and its addendum, D286 must 1):** `renderMessage(message,
   language)` calls the bound `t.render`'s own function (`renderData`) with the declaration `defineMessages` made
   (`MessagesSource`: its own catalogs by canonical locale and its first). That object rides on the first entry of
-  `t.translations` (`Translation.declaration`, set by position, so one catalog object under two locales is marked once) and
-  the composed index keeps it per namespace (`TranslationIndex.own`, with its plugin; the first by plugin name, a
+  `t.translations` (`Translation.declaration`, set by position, so one catalog object under two locales is marked once)
+  and the composed index keeps it per namespace (`TranslationIndex.own`, with its plugin; the first by plugin name, a
   second reported `registry_conflict`), in the one pass over the table. Same function, same object: `renderMessage`
   renders as `t` does by construction. Rejected: fixing p4's copy (a hand-made version of a Chord primitive); English
   then the key; the first-inserted catalog; only the first catalog in the index (round 0: a partial override made
   `renderMessage` fall to English where `t` takes its own catalog of the locale); rebuilding the own catalogs from a
-  contribution's rows (round 1: an override in the plugin's own contribution replaced its own catalog, and a bundle of
-  N namespaces was walked N times); positional parts for the lookup (round 1: a larger change of the shared code than
-  passing the declaration). `Translations` stays version 1: the field is optional in contributions and only Chord
-  reads `own`.
+  contribution's rows (round 1: an override in the plugin's own contribution replaced its own catalog, and a bundle of N
+  namespaces was walked N times); positional parts for the lookup (round 1: a larger change of the shared code than
+  passing the declaration). `Translations` stays version 1: the field is optional in contributions and only Chord reads
+  `own`.
 - **A `Language` required (D282 Q2 (a)):** before a host follows a language the caller shows the key. A namespace the
   host has no declaration of shows the key, reported `unknown`: a plugin whose messages others show contributes its
   catalogs on every client kind that shows them (D286 should 5).
