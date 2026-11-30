@@ -1052,7 +1052,9 @@ problem and recommendation.
      person and group; sign-ins are kept in memory by id; the owner provider's route sits under `/_p4/sign-in/owner/`;
      `useNames().agent` is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion`
      are not carried; `Group.members` lists one row per source that put a person in; a group's presence is a view of the
-     access index widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing); the sign-in plugin's
+     access index widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing), which looks for the
+     group's presence only where its lines and the caller's meet (the picker check's rule: keyed reads of the lines,
+     never the caller's whole region); the sign-in plugin's
      link check judges a link by the token it carries (a token of its own shape whose sign-in is gone closes it; another
      authenticator's, a test server's, are left alone), so a reload between a link's authentication and its open changes
      nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code serving the person, which names its

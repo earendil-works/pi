@@ -1108,8 +1108,9 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   that put the person in, a page at a time) for those who may see them, and `addMember({ person })`,
   `removeMember({ person })` (the tick `change`) for its manager. No group removal in this rework, as on main: a group
   goes with its manager (a workspace-managed group with its workspace). Its admission follows the access index's group
-  view (`GroupAccess`): `change` for its manager, `see` for a member, an owner or one it is present for, else nothing,
-  live as people are put in and taken out, while the group's row exists; `info` is that row as the admission read it
+  view (`GroupAccess`): `change` for its manager, `see` for a member, an owner or one it is present for (looked for
+  only where the group's lines and the caller's meet, the deeper of each pair on one path), else nothing, live as
+  people are put in and taken out, while the group's row exists; `info` is that row as the admission read it
   (a group's name and manager never change), so a group removed while held denies its holders and fails nothing.
 - **Groups** are managed by `people` (the owners), a workspace, a share, a sign-in provider or a plugin. One manager
   check decides every change of members, direct or through an invite: for a workspace-managed group, Manage people in
@@ -1139,10 +1140,10 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   no cookie is ever set. `issue({ person: { id, name }, provider, subject, label, kind })` makes one. The page keeps
   its token in `localStorage` (origin-scoped) and shows itself signed out once `/_p4/signed-in` refuses it, forgetting
   the token only while it is still the one kept (another tab may have kept a new one). `rows.ofPerson` lists a
-  person's sign-ins by when they were made, then by id. A sign-in unused for 400 days ends: at its next use, when the
-  plugin starts (a reload keeps the base's links: they close), or while the server runs (the earliest one due read by
-  key, its links closed; one wait at a time: a timer until that end, or with no sign-in at all a wait the next issue
-  ends). The person principal carries its sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke
+  person's sign-ins by when they were made, then by id. A sign-in unused for 400 days ends: at its next use, or by the
+  plugin's idle routine, which reads the earliest one due by key and ends those due with their links closed, at once
+  when the plugin starts (a reload keeps the base's links) and then while the server runs (one wait at a time: a
+  timer until that end, or with no sign-in at all a wait the next issue ends). The person principal carries its sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke
   (`revoke`, `revokeOf`, a source's cleanup through `SignOuts`) closes exactly that sign-in's links; the plugin's link
   check judges a link by the token it carries, so a reload of the plugin between a link's authentication and its open
   changes nothing. Every host keys principals by `callerKey`, so one person is one caller on every device.

@@ -129,7 +129,7 @@ the harness, the coding tools and a subagent tool: never compare the two.
 - **The access index on p4** (ERNDL-1244, `apps/p4/bench/things.ts` at main's S2: 2,000 sessions, 4,250 holds of 100
   agents and 30 persons over in-memory links, each granted Read, asserted on every side; through `heavy.sh bench`,
   slayer, Node 26.11.1, medians of 3 alternated runs with no-op telemetry, counted work from one recorded run; p4
-  against main's p3 things plugin; run 7, T1a's round 3):
+  against main's p3 things plugin; run 7, T1a's round 3; the people rows from T1b's round 3):
 
   | | p4 | p3 |
   | --- | --- | --- |
@@ -143,18 +143,26 @@ the harness, the coding tools and a subagent tool: never compare the two.
   | a rename reaching 1,000 holders (`name` on every reference): reads, time to the last | 1 keyed read, 66 ms | (before the facts map: 6 reads, 114 ms) |
   | a link elsewhere: time, reads (the linked workspace read again, its link an access fact, its join bringing the count: no keyed read; only that workspace's views asked, since no answer carries a count) | 8.9 ms, 5 | – |
   | the facts map per thing (one entry shared by every workspace linking it; S2's 2,004 links in P's index) | 189 B | – |
-  | the picker of a person put into Pi (2,011 parties offered: every person, group and session's agent present) | 167 ms | 144 ms |
-  | the owner's picker (every person and group: 62) | 0.22 ms | 0.23 ms |
-  | a leaf commit reaching its holder while a person in Pi holds 15 groups (10 put into teams, 5 nowhere): time, index reads, rows | 0.62 ms, 5, 11.5 | 72 ms, 35, – |
+  | the picker of a person put into Pi (2,011 parties offered: every person, group and session's agent present) | 175 ms | 148 ms |
+  | the owner's picker (every person and group: 62) | 0.23 ms | 0.23 ms |
+  | a person in Pi holding 15 groups (10 put into teams, 5 nowhere): the 15 views attaching; time, index reads, rows | 13.2 ms, 72, 66 | 260 ms, 9,452, – |
+  | that person joining a group (her 15 views looked at anew): time, reads, rows | 1.4 ms, 87, 67 | 99 ms, 107, – |
+  | a leaf commit reaching its holder while she holds them: time, reads, rows | 0.60 ms, 5, 11.5 | 85 ms, 82, – |
+  | a leaf commit asking 30 group views that look at it (30 persons there, the group put into its project): time, reads, rows | 0.42 ms, 5, 44.5 | 85 ms, 202, – |
+  | a member added to a group of 1,000 while a page has every member loaded | 0.31 ms | 0.53 ms |
+  | a person's link (linking's check) of a thing linked in 1,000 workspaces: time, rows | 2.0 ms, 14 | – |
 
-  The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference, accepted as such;
-  over Chord's own it is 0.76 KiB, inside the 2 KiB budget. A link elsewhere asks no view outside the linked workspace,
-  and none at all in S2 (no view is held on that session's workspace): its time (5.9 to 10.0 ms across rounds 1-3) is
-  the re-read and the commit. The picker is carried from main: each call (each keystroke of a search) computes the
-  offered set anew, 167 ms for a person present in all of Pi; [ERNDL-1248 p4: Lists with paging through the access
-  index](https://linear.app/earendil/issue/ERNDL-1248) replaces it with a list. A group view follows a commit only where it
-  touched the workspaces where both its caller and the group may be: a leaf commit with 15 group views costs what one
-  without them does (0.61 ms), where p3's probes take 72 ms (T1b, round 2).
+  The p4 heap per hold is 0.15 KiB over p3's: `name` is a member of every reference, accepted as such; over Chord's own
+  it is 0.76 KiB, inside the 2 KiB budget. A link elsewhere asks no view outside the linked workspace, and none at all
+  in S2 (no view is held on that session's workspace): its time (5.9 to 10.0 ms across rounds 1-3) is the re-read and
+  the commit. The picker is carried from main: each call (each keystroke of a search) computes the offered set anew, 175
+  ms for a person present in all of Pi; [ERNDL-1248 p4: Lists with paging through the access
+  index](https://linear.app/earendil/issue/ERNDL-1248) replaces it with a list. A group view looks for the group only
+  where its lines and its caller's meet (keyed reads of the lines, never the caller's region) and follows a commit only
+  where it touched those, looking there again with no read: attaching 15 views reads 66 rows, where reading Pia's region
+  read 30,854 in the cost audit before (T1b, round 3); a leaf commit with 15 group views costs what one without them
+  does, and one asking 30 views that look at it reads the leaf once (65 reads before, measured by hand). Linking's check
+  reads the link of each workspace above (the line's depth), not the thing's links elsewhere.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
