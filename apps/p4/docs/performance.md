@@ -184,9 +184,10 @@ origin/main and puts its output in ready.md; a regression or an undecided row ne
 - **Allocation per call** (`allocatedPerCall`, recorded by `allocated`): the bytes the JS heap allocated per call of
   a function (what every collection freed plus the heap's growth, through V8's `GCProfiler`), after a warm-up
   measurement thrown away. It counts the synchronous JS heap only: off-heap bytes (a `Buffer`'s contents) and
-  allocations the optimizer removes are not counted. Give 10,000 calls or more. Throughput alone misses a small
-  allocation per call (measured on p3: one object per call moved ops/s by 23 %, within the noise; this read +32
-  bytes).
+  allocations the optimizer removes are not counted. Give 10,000 calls or more. One reading can be off by tens of
+  bytes per call either way, which is why `allocated` records the median of 5 readings (3 in a quick run). Throughput
+  alone misses a small allocation per call (measured on p3: one object per call moved ops/s by 23 %, within the noise;
+  this read +32 bytes).
 - **Heap:** read settled heap only with no-op telemetry (p4's default; never the in-memory recorder, below), after GC;
   `--no-flush-bytecode` when reading small growth per holder or per operation, and enough operations that a plateau
   shows (`bench/apply.ts --soak` records the heap and the growth per apply out to 1,000 applies).
@@ -245,9 +246,10 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   moved to a path whose scratch was removed by hand is refused, not moved; detached, not a sparse checkout, and with no
   change of any file, tracked or untracked; after the base's build it must still have none. It refuses anything else
   and discards nothing: look (`git -C <checkout>-bench-base status`), then `git worktree remove --force
-  <checkout>-bench-base` to have it made again, or move another checkout aside. One case comes from the repository: pi-ai's build regenerates its
-  model catalog from live data, and when that changes its committed `*.models.ts` files every compare against that
-  base exits 1 until main is regenerated ([ERNDL-1316 CI depends on live models.dev data](https://linear.app/earendil/issue/ERNDL-1316)).
+  <checkout>-bench-base` to have it made again, or move aside what occupies the path. One case comes from the
+  repository: pi-ai's build regenerates its model catalog from live data, and when that changes its committed
+  `*.models.ts` files every compare against that base exits 1 until main is regenerated
+  ([ERNDL-1316 CI depends on live models.dev data](https://linear.app/earendil/issue/ERNDL-1316)).
 - **Preparing.** `--prepare` builds what the compare needs and exits; the compare prepares too when something is not
   built, so it works on any machine. On slayer prepare under `heavy.sh test`, then time under `heavy.sh bench`: a
   build on the bench CPUs holds the bench lock for nothing.

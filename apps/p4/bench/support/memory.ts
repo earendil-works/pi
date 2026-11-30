@@ -91,7 +91,9 @@ export async function uss(pid: number): Promise<number> {
  * first use and `fn`'s feedback vectors and inline caches (measured on p3: 210 bytes per call over 100 calls of a call
  * allocating nothing, then 6). Counts the synchronous JS heap only: off-heap bytes (a `Buffer`'s or an
  * `ArrayBuffer`'s contents) and allocations the optimizer removes are not counted. Give 10,000 calls or more, so the
- * measurement's own few hundred bytes and an optimizing compile of `fn` spread thin.
+ * measurement's own few hundred bytes and an optimizing compile of `fn` spread thin. One reading can still be off by
+ * tens of bytes per call either way (a collection whose accounting straddles the window), which is why `allocated`
+ * records the median of 5 readings (3 in a quick run).
  */
 export function allocatedPerCall(fn: () => void, calls: number): number {
 	measureAllocation(fn, calls);

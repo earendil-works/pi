@@ -3,10 +3,11 @@
 // `packages/` and `apps/p4/`), each case with its own repository and temporary directory. The base's scratch worktree
 // is made beside the checkout and built; used again without a build; moved to a new commit and built, installed only
 // when the lockfile changed; made again and built when removed by hand; refused, and left as it is, when a file in it
-// changed (tracked or untracked), when the path holds an ordinary checkout, is an alias of another worktree, holds a
-// clone, another worktree moved or another repository's worktree made at the path a stale registration names (each
-// keeps its commit, nothing built) or became sparse, when the scratch has a branch, and when its build changed its
-// committed files; another worktree's registration whose path is missing survives (no prune). A side directory that is
+// changed (tracked or untracked), when the path holds a plain directory or an ordinary checkout, is an alias of
+// another worktree, holds a clone, another worktree moved or another repository's worktree made at the path a stale
+// registration names (each keeps its commit, nothing built) or became sparse, when the scratch has a branch, and when
+// its build changed its committed files; used again when its registration points back by a relative path, as Git 2.48
+// writes it; another worktree's registration whose path is missing survives (no prune). A side directory that is
 // a checkout's `apps/p4` maps to that checkout, any other to itself (one in another project's repository too). The head
 // is built when its commit or any file changed, the build script outside `packages/` included, and not otherwise. The
 // lock is the kernel's: refused while another process holds it, whatever that process's temporary directory or the
@@ -17,7 +18,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -191,9 +192,10 @@ describe("the base's scratch worktree", () => {
 		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /has changes made by someone/);
 	});
 
-	it("is refused when the path holds an ordinary checkout, or the scratch has a branch", async () => {
+	it("is refused when the path holds a plain directory or an ordinary checkout, or the scratch has a branch", async () => {
 		const repo = await fakeRepo();
 		await mkdir(scratchOf(repo));
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /is not this repository's scratch worktree/);
 		await git(scratchOf(repo), "init", "--quiet");
 		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /is not this repository's scratch worktree/);
 		await rm(scratchOf(repo), { recursive: true, force: true });
@@ -252,12 +254,28 @@ describe("the scratch's identity", () => {
 				await git(clone, "worktree", "add", "--quiet", "--detach", scratchOf(repo), first);
 			}
 			const built = (await builds()).length;
-			await assert.rejects(prepareBase(repo, "HEAD", logged().log), /another checkout is there\); move it aside/);
+			await assert.rejects(
+				prepareBase(repo, "HEAD", logged().log),
+				/not the worktree registered for this path\); move it aside/,
+			);
 			assert.equal(await git(scratchOf(repo), "rev-parse", "HEAD"), first, occupant);
 			assert.equal((await builds()).length, built, occupant);
 			await rm(parent, { recursive: true, force: true });
 			await mkdir(join(parent, "tmp"), { recursive: true });
 		}
+	});
+
+	it("is used again when its registration points back by a relative path", async () => {
+		// Git 2.48 and later with `worktree.useRelativePaths` write the registration's `gitdir` relative to its own
+		// directory. The host's git may be older, so the case writes that pointer as such a git would.
+		const repo = await fakeRepo();
+		await prepareBase(repo, "HEAD", logged().log);
+		const registration = await git(scratchOf(repo), "rev-parse", "--absolute-git-dir");
+		await writeFile(join(registration, "gitdir"), `${relative(registration, join(scratchOf(repo), ".git"))}\n`);
+		const { lines, log } = logged();
+		await prepareBase(repo, "HEAD", log);
+		assert.deepEqual(lines, []);
+		assert.equal((await builds()).length, 1);
 	});
 
 	it("is refused when it became a sparse checkout, a file of its commit missing on disk", async () => {

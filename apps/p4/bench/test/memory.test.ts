@@ -1,7 +1,8 @@
 // The benches' memory readings (`bench/support/memory.ts`): a process's USS in bytes, the same as `/proc` counts it in
 // KiB; `settled` answers once the USS stops moving, within its bound; `settledAll` reads several processes at once;
 // `allocatedPerCall`, in a fresh process (its first measurement would count the JIT's first use), reads a few bytes at
-// most for a call that allocates nothing and about 32 for a call that keeps one small object, already at 10,000 calls.
+// most for a call that allocates nothing and about 32 for a call that keeps one small object, already at 10,000 calls:
+// the median of 5 readings, as `allocated` records it, since one reading can be off by tens of bytes either way.
 
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -39,12 +40,14 @@ describe("USS", () => {
 
 describe("allocatedPerCall", () => {
 	it("reads a few bytes for no allocation and about 32 for one small object kept, in a fresh process", async () => {
+		// The median of 5 readings, as `allocated` records them: one reading can be off by tens of bytes either way.
 		const script = [
 			`import { allocatedPerCall } from ${JSON.stringify(MEMORY)};`,
 			"let sink = 0;",
 			"const kept = [];",
-			"const none = allocatedPerCall(() => { sink += 1; }, 10_000);",
-			"const one = allocatedPerCall(() => { kept[0] = { sink }; }, 10_000);",
+			"const median = (read) => Array.from({ length: 5 }, read).sort((a, b) => a - b)[2];",
+			"const none = median(() => allocatedPerCall(() => { sink += 1; }, 10_000));",
+			"const one = median(() => allocatedPerCall(() => { kept[0] = { sink }; }, 10_000));",
 			"console.log(JSON.stringify({ none, one }));",
 		].join("\n");
 		const { stdout } = await run(process.execPath, ["--input-type=module", "--conditions=source", "-e", script]);

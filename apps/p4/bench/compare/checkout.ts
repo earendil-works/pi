@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { type ProcessLock, processLock } from "@earendil-works/chord/workers/child";
 import { outputOf, runProcess } from "./process.ts";
@@ -138,8 +138,8 @@ async function ownScratch(repo: string, root: string): Promise<void> {
 	}
 	if (!(await occupiedByScratch(repo, root))) {
 		throw new Error(
-			`bench: ${root} is not this repository's scratch worktree (another checkout is there); move it aside, then ` +
-				`the compare makes the scratch again`,
+			`bench: ${root} is not this repository's scratch worktree (not the worktree registered for this path); move ` +
+				`it aside, then the compare makes the scratch again`,
 		);
 	}
 	const branch = await outputOf("git", ["symbolic-ref", "-q", "HEAD"], { cwd: root });
@@ -155,28 +155,27 @@ async function ownScratch(repo: string, root: string): Promise<void> {
 
 /**
  * Whether the checkout at the path `root` is the worktree of `repo` registered for that very path: its own git
- * directory is one of `repo`'s worktree directories, that registration points back to `root`'s `.git`, and `root` is
- * its top. A registration outlives a scratch removed by hand, so a path that a registration names may hold another
- * checkout (a clone, another worktree moved there); only the occupant's own git directory tells.
+ * directory is one of `repo`'s worktree directories, and that registration points back to `root`'s `.git`. A
+ * registration outlives a scratch removed by hand, so a path that a registration names may hold another checkout (a
+ * clone, another worktree moved there); only the occupant's own git directory tells. A directory inside another
+ * worktree finds that worktree's git directory, whose registration points back elsewhere.
  */
 async function occupiedByScratch(repo: string, root: string): Promise<boolean> {
-	const ask = async (cwd: string, args: readonly string[]) => {
-		const { finished, stdout } = await outputOf("git", args, { cwd, limitMs: STEP_LIMIT_MS });
-		return finished.kind === "exited" && finished.code === 0 ? stdout.trim() : undefined;
-	};
-	const gitDir = await ask(root, ["rev-parse", "--absolute-git-dir"]);
-	const top = await ask(root, ["rev-parse", "--show-toplevel"]);
-	if (gitDir === undefined || top === undefined) return false;
+	const asked = await outputOf("git", ["rev-parse", "--absolute-git-dir"], { cwd: root, limitMs: STEP_LIMIT_MS });
+	if (asked.finished.kind !== "exited" || asked.finished.code !== 0) return false;
+	const gitDir = await realpath(asked.stdout.trim());
 	const common = await realpath(
 		await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]).then((text) => text.trim()),
 	);
-	const path = await realpath(root);
-	// The registration's pointer back to its worktree's `.git` file, as git wrote it.
+	const inThisRepository = dirname(gitDir) === join(common, "worktrees");
+	// The registration's pointer back to its worktree's `.git` file, as git wrote it: absolute, or relative to the
+	// registration's directory (`worktree.useRelativePaths`, Git 2.48 and later).
 	const back = await readFile(join(gitDir, "gitdir"), "utf8").then(
-		(text) => realpath(text.trim()).catch(() => undefined),
+		(text) => realpath(resolve(gitDir, text.trim())).catch(() => undefined),
 		() => undefined,
 	);
-	return dirname(await realpath(gitDir)) === join(common, "worktrees") && back === join(path, ".git") && top === path;
+	const pointsBack = back === join(await realpath(root), ".git");
+	return inThisRepository && pointsBack;
 }
 
 /** Throws unless the checkout at `root` has no change of any file, tracked or untracked; `by` names the culprit. */
