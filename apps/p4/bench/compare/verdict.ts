@@ -3,8 +3,10 @@
 // median against the base's (a ratio for a relative threshold, a difference for an absolute one), so a load that hits
 // both runs of a round cancels out. A metric regressed when the median of its paired changes reaches its threshold the
 // worse way and the rounds agree: at most one round in five not worse. Past the threshold without that agreement it is
-// inconclusive (the compare reruns the bench, then says so). A cold row (one sample per round) is judged alike but
-// never decides. A head value over its budget fails whatever the base measured.
+// inconclusive (the compare reruns the bench, then says so). A row decides only on rounds in which both sides reported
+// it: a side that ran but did not report it in some rounds (and did in others) is an incomplete measurement, naming
+// those rounds. A cold row (one sample per round) is judged alike but never decides. A head value over its budget
+// fails whatever the base measured.
 
 import { type BenchResult, type Metric, summary, type Threshold, type Unit } from "../support/result.ts";
 
@@ -21,6 +23,8 @@ export type Verdict =
 	/** Past the threshold the better way, the rounds not agreeing. */
 	| { readonly kind: "noisy" }
 	| { readonly kind: "over budget"; readonly budget: number }
+	/** A side ran but did not report the metric in these rounds (1-based), though it did in others. */
+	| { readonly kind: "incomplete"; readonly base: readonly number[]; readonly head: readonly number[] }
 	/** Only the head measured it. */
 	| { readonly kind: "new" }
 	/** Only the base measured it. */
@@ -66,14 +70,18 @@ export function compareBench(bench: string, rounds: readonly Round[]): Row[] {
 		compareMetric(
 			bench,
 			metric,
-			indexed.map((round) => ({ base: round.base.get(key), head: round.head.get(key) })),
+			rounds.map((round, i) => ({
+				base: { ran: round.base !== undefined, metric: indexed[i]!.base.get(key) },
+				head: { ran: round.head !== undefined, metric: indexed[i]!.head.get(key) },
+			})),
 		),
 	);
 }
 
-/** Whether `row` fails the compare: a deciding row regressed or over its budget. */
+/** Whether `row` fails the compare: a deciding row regressed, over its budget, or incomplete. */
 export function fails(row: Row): boolean {
-	return row.decides && (row.verdict.kind === "regressed" || row.verdict.kind === "over budget");
+	const { kind } = row.verdict;
+	return row.decides && (kind === "regressed" || kind === "over budget" || kind === "incomplete");
 }
 
 /** Whether `row` leaves the compare undecided: a deciding row inconclusive, or gone from the head. */
@@ -91,35 +99,64 @@ function indexOf(result: BenchResult | undefined): Map<string, Metric> {
 	return new Map((result?.metrics ?? []).map((metric) => [`${metric.name}\u0000${metric.unit}`, metric]));
 }
 
+/** What one side's run of a round gave for a metric: whether the side ran, and the metric if it reported it. */
+type Reported = { readonly ran: boolean; readonly metric: Metric | undefined };
+
+/** One round of a metric: what each side's run gave for it. */
+type MetricRound = { readonly base: Reported; readonly head: Reported };
+
+/** One round's values of a row, on each side that reported it. */
+type Values = { readonly base: number | undefined; readonly head: number | undefined };
+
 /** The rows of one metric, as `declared` declares it: its own, and its cold run's when either side has one. */
-function compareMetric(
-	bench: string,
-	declared: Metric,
-	rounds: readonly { readonly base: Metric | undefined; readonly head: Metric | undefined }[],
-): Row[] {
-	const heads = rounds.flatMap((round) => round.head ?? []);
-	const worst = heads.length === 0 ? undefined : Math.max(...heads.map((metric) => metric.max));
-	const medians = rounds.map((round) => ({ base: round.base?.median, head: round.head?.median }));
-	const rows = [row(bench, declared.name, declared, medians, true, worst)];
-	const colds = rounds.map((round) => ({ base: round.base?.cold, head: round.head?.cold }));
+function compareMetric(bench: string, declared: Metric, rounds: readonly MetricRound[]): Row[] {
+	const rows = [decidingRow(bench, declared, rounds)];
+	const colds = rounds.map((round) => ({ base: round.base.metric?.cold, head: round.head.metric?.cold }));
 	if (colds.some((cold) => cold.base !== undefined || cold.head !== undefined)) {
-		rows.push(row(bench, `${declared.name}, cold`, declared, colds, false, undefined));
+		const shown = shownOf(bench, `${declared.name}, cold`, declared, colds, false);
+		rows.push({ ...shown, ...judgeValues(colds, declared) });
 	}
 	return rows;
 }
 
-/** One row over the rounds' `values`; `worst` is the head's highest value in any round, which its budget reads. */
-function row(
+/**
+ * The metric's own row: over its budget when the head's highest value in any round passes it; incomplete when a side
+ * that ran did not report it in some rounds but did in others; else judged on its medians.
+ */
+function decidingRow(bench: string, declared: Metric, rounds: readonly MetricRound[]): Row {
+	const values = rounds.map((round) => ({ base: round.base.metric?.median, head: round.head.metric?.median }));
+	const shown = shownOf(bench, declared.name, declared, values, true);
+	const heads = rounds.flatMap((round) => round.head.metric ?? []);
+	const worst = heads.length === 0 ? undefined : Math.max(...heads.map((metric) => metric.max));
+	if (declared.budget !== undefined && worst !== undefined && worst > declared.budget) {
+		return { ...shown, verdict: { kind: "over budget", budget: declared.budget } };
+	}
+	const base = missingRounds(rounds.map((round) => round.base));
+	const head = missingRounds(rounds.map((round) => round.head));
+	if (base.length > 0 || head.length > 0) return { ...shown, verdict: { kind: "incomplete", base, head } };
+	return { ...shown, ...judgeValues(values, declared) };
+}
+
+/**
+ * The rounds (1-based) in which a side ran but did not report the metric, when it reported it in another round; none
+ * when it reported it in every round it ran or in none (a metric the side does not have).
+ */
+function missingRounds(side: readonly Reported[]): number[] {
+	if (!side.some((round) => round.metric !== undefined)) return [];
+	return side.flatMap((round, i) => (round.ran && round.metric === undefined ? [i + 1] : []));
+}
+
+/** A row's bench, name, unit, whether it decides, and each side's values over the rounds. */
+function shownOf(
 	bench: string,
 	metric: string,
 	declared: Metric,
-	values: readonly { readonly base: number | undefined; readonly head: number | undefined }[],
+	values: readonly Values[],
 	decides: boolean,
-	worst: number | undefined,
-): Row {
+): Omit<Row, "verdict" | "change"> {
 	const bases = values.flatMap((value) => value.base ?? []);
 	const heads = values.flatMap((value) => value.head ?? []);
-	const shown = {
+	return {
 		bench,
 		metric,
 		unit: declared.unit,
@@ -127,14 +164,15 @@ function row(
 		...(bases.length === 0 ? {} : { base: spread(bases) }),
 		...(heads.length === 0 ? {} : { head: spread(heads) }),
 	};
-	if (decides && declared.budget !== undefined && worst !== undefined && worst > declared.budget) {
-		return { ...shown, verdict: { kind: "over budget", budget: declared.budget } };
-	}
-	if (heads.length === 0) return { ...shown, verdict: { kind: "gone" } };
+}
+
+/** The verdict of `values` (and the paired change it rests on): gone, new, or judged on the rounds both sides reported. */
+function judgeValues(values: readonly Values[], declared: Metric): Pick<Row, "verdict" | "change"> {
+	if (values.every((value) => value.head === undefined)) return { verdict: { kind: "gone" } };
 	const pairs = values.flatMap(({ base, head }) => (base === undefined || head === undefined ? [] : [{ base, head }]));
-	if (pairs.length === 0) return { ...shown, verdict: { kind: "new" } };
+	if (pairs.length === 0) return { verdict: { kind: "new" } };
 	const change = paired(pairs, declared);
-	return { ...shown, change, verdict: judge(change, declared) };
+	return { change, verdict: judge(change, declared) };
 }
 
 /** The paired change of `pairs` under `declared`'s threshold kind and direction. */
@@ -147,7 +185,7 @@ function paired(pairs: readonly { readonly base: number; readonly head: number }
 	const sign = declared.better === "lower" ? 1 : -1;
 	return {
 		kind: declared.threshold.kind,
-		median: summary(moves).median,
+		median: middle(moves),
 		worse: moves.filter((move) => sign * move > 0).length,
 		better: moves.filter((move) => sign * move < 0).length,
 		pairs: moves.length,
@@ -173,6 +211,16 @@ function judge(change: Change, declared: Metric): Verdict {
 		return change.better >= agreeing(change.pairs) ? { kind: "improved" } : { kind: "noisy" };
 	}
 	return { kind: "unchanged" };
+}
+
+/**
+ * The median of `moves`: the mean of the two middle ones for an even count, so the verdict does not depend on which
+ * way the metric gets better (the upper middle would judge a lower-is-better metric on the worse middle change).
+ */
+function middle(moves: readonly number[]): number {
+	const sorted = moves.toSorted((a, b) => a - b);
+	const half = Math.floor(sorted.length / 2);
+	return sorted.length % 2 === 1 ? sorted[half]! : (sorted[half - 1]! + sorted[half]!) / 2;
 }
 
 /** The median of `values` and their range. */

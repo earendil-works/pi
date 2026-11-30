@@ -1,5 +1,5 @@
 // One session worker as a forked process: a process group of its own (killed as one at its end; the tools' processes
-// get groups of their own, which the worker kills itself, with the harness core, ERNDL-855), its IPC link made at the
+// get groups of their own, which the worker kills itself, with the harness), its IPC link made at the
 // fork. It ships reloads one after another, knows what the worker runs from what the worker says (`PluginRuntime.runs`
 // with `ready` and each reload's answer), and counts its exit only once its link closed and the commits its calls
 // queued in the server's store settled, so nothing it reported lands after it. A worker whose link is gone, by either

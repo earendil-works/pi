@@ -118,7 +118,10 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
    your package makes in `apps/p4/src/` or the test harness is listed for Mario, each with its problem, example and
    smallest change, in your report and on the issue; a change it needs in Chord or Durable becomes an issue for Mario
    ("Base files and other packages' plugins").
-5. **Test and measure** as `testing.md` and `performance.md` say, before you report.
+5. **Test and measure** as `testing.md` and `performance.md` say, before you report: where the package could regress
+   performance, its benches in the result format and `npm run bench:compare` against origin/main once per review round
+   (`performance.md`, "Comparing": prepared under `heavy.sh test`, timed under `heavy.sh bench`, never beside the gates),
+   its table in the report; a regressed or undecided row says why.
 6. **Review, always by two models:** Opus and Astra, each a fresh agent. Prime each one: it first reads
    `README.md` and the guides it lists, in full, then the plan on the item issue, then the code. Opus checks the fit with
    Chord, p4 and the kind pattern and whether the code is clean and simple (readable, no needless parts, the code
@@ -128,9 +131,8 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
    after the rule it pins.
 7. **Gates:** the repository root's `npm run check` and `cd apps/p4 && npm run check` clean; `npm test` in `apps/p4`
    passes, serially and with four runs at once; for UI work the browser tests (`testing.md`, "UI tests"); the numbers
-   of `performance.md`, reported in the issue: where the package could regress performance, its benches in the result
-   format and `npm run bench:compare` against origin/main (`performance.md`, "Comparing"), whose table goes into the
-   report; a regressed or undecided row says why. If the rebase before the push moved your commits onto new ones of
+   of `performance.md`, reported in the issue, the report of the pushed head carrying the compare's table (step 5). If
+   the rebase before the push moved your commits onto new ones of
    main, run the gates again on that HEAD.
 8. **Push to main** (git rules below).
 

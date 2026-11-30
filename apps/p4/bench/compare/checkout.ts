@@ -1,76 +1,90 @@
 // The checkouts `bench:compare` runs (ERNDL-1288): the base ref in a scratch worktree beside the comparing checkout
-// (`<checkout>-bench-base`, visible and removed with the checkout's own worktree), moved to the ref's commit;
-// what a bench run needs built in a checkout (the packages' `dist`: p4 runs from source, but pi-ai has no source
-// exports), built only when what the build reads changed; and the lock that lets one compare at a time use a
-// checkout's scratch worktree and build its head.
+// (`<checkout>-bench-base`, visible and removed with the checkout's own worktree), moved to the ref's commit, which it
+// is used only while it is this repository's own detached worktree with no change of any file; what a bench run needs
+// built in a checkout (the packages' `dist`: p4 runs from source, but pi-ai has no source exports), built again only
+// when the checkout's commit or any of its files changed; and the locks that let one compare at a time use a checkout.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { onEnd, runProcess } from "./process.ts";
+import { basename, dirname, join } from "node:path";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
+import { type ProcessLock, processLock } from "@earendil-works/chord/workers/child";
+import { outputOf, runProcess } from "./process.ts";
 
 /** A checkout's commit and its `apps/p4` directory. */
 export type Checkout = { readonly sha: string; readonly dir: string };
+
+/**
+ * Takes the compare lock of each of `paths` (the checkouts and directories a compare uses), or throws naming the first
+ * another compare holds. A lock is the kernel's (Chord's `processLock`: an abstract socket on Linux), named by the
+ * path's canonical form, so neither the temporary directory nor how the path was spelled matters, and it ends with its
+ * holder. The returned function releases them.
+ */
+export async function lockCheckouts(paths: readonly string[]): Promise<() => Promise<void>> {
+	const held: ProcessLock[] = [];
+	const release = async () => {
+		for (const lock of held.splice(0)) await lock.release();
+	};
+	try {
+		for (const path of paths) {
+			const name = `p4-bench-compare:${await canonical(path)}`;
+			// A held lock is refused at once: a compare does not wait for another.
+			const refused = withAbortSignal(AbortSignal.timeout(1), BACKGROUND_CONTEXT);
+			held.push(
+				await processLock(name, refused).catch((error: unknown) => {
+					throw new Error(`bench: another compare uses ${path}; one at a time`, { cause: error });
+				}),
+			);
+		}
+	} catch (error) {
+		await release();
+		throw error;
+	}
+	return release;
+}
 
 /** `ref` of the repository at `repo` checked out in its scratch worktree and built; says what it does to `log`. */
 export async function prepareBase(repo: string, ref: string, log: (line: string) => void): Promise<Checkout> {
 	const sha = (await git(repo, ["rev-parse", "--verify", `${ref}^{commit}`])).trim();
 	const root = scratchOf(repo);
-	if (!(await exists(root))) {
+	if (await exists(root)) {
+		await ownScratch(repo, root);
+	} else {
 		log(`base: making the scratch worktree ${root}`);
 		// `--force` takes over this path's registration when the worktree was removed by hand; never `worktree prune`,
 		// which would drop every other checkout's registration whose path is missing too.
 		await git(repo, ["worktree", "add", "--force", "--detach", root, sha]);
 	}
 	await git(root, ["checkout", "--detach", "--quiet", sha]);
-	const state = await buildState(root);
-	if (state.kind === "stale") {
+	const was = await stampOf(root);
+	// The scratch has no change of any file (`ownScratch`): its commit and lockfile are all a build reads.
+	const now: Stamp = { key: sha, lock: await lockfileHash(root) };
+	if (was?.key !== now.key) {
 		const logFile = await startBuild(root, `base at ${sha.slice(0, 10)}`, log);
-		// A person's head installs itself; the scratch installs when its lockfile changed.
-		if (state.was?.lock !== state.now.lock) {
-			await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], root, logFile);
+		if (was?.lock !== now.lock) {
+			await runChecked("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], root, logFile);
 		}
-		await build(root, state.now, logFile);
+		await runChecked("npm", ["run", "build"], root, logFile);
+		await unchangedBy("its build", root);
+		await stamp(root, now);
 	}
 	return { sha, dir: join(root, "apps", "p4") };
 }
 
-/** Builds the repository at `repo` as it is, uncommitted changes included, when what its build reads changed. */
+/** Builds the repository at `repo` as it is, uncommitted changes included, when its commit or a file changed. */
 export async function prepareHead(repo: string, log: (line: string) => void): Promise<void> {
-	const state = await buildState(repo);
-	if (state.kind === "stale") await build(repo, state.now, await startBuild(repo, "head", log));
-}
-
-/**
- * Takes the compare lock of `key` (the checkout whose scratch worktree and build the compare uses, or the head
- * directory a compare of two directories runs), held until the returned function runs or the compare ends; throws when
- * a running compare holds it. The lock of a compare that died without releasing it (its pid gone) is taken over.
- */
-export function lockCompare(key: string): () => void {
-	const lock = join(stateOf(key), "lock");
-	mkdirSync(dirname(lock), { recursive: true });
-	for (;;) {
-		try {
-			writeFileSync(lock, String(process.pid), { flag: "wx" });
-			return onEnd(() => rmSync(lock, { force: true }));
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-		}
-		const holder = Number(readFileSync(lock, "utf8"));
-		// An empty file: a compare taking the lock this moment has not written its pid yet.
-		if (!Number.isInteger(holder) || holder <= 0 || alive(holder)) {
-			throw new Error(`bench: a compare of ${key} is running (pid ${holder}, lock ${lock}); one at a time`);
-		}
-		rmSync(lock, { force: true });
-	}
+	if ((await stampOf(repo))?.key === (await headKey(repo))) return;
+	const logFile = await startBuild(repo, "head", log);
+	await runChecked("npm", ["run", "build"], repo, logFile);
+	// What the build regenerated is part of the checkout it leaves: the key is taken after it.
+	await stamp(repo, { key: await headKey(repo), lock: await lockfileHash(repo) });
 }
 
 /** The commit checked out at `repo`, with ` + changes` when its working tree has changes (untracked files too). */
 export async function describeHead(repo: string): Promise<string> {
 	const sha = (await git(repo, ["rev-parse", "HEAD"])).trim();
-	const changed = (await git(repo, ["status", "--porcelain"])).trim();
+	const changed = (await git(repo, ["status", "--porcelain", "--untracked-files=all"])).trim();
 	return changed === "" ? sha : `${sha} + changes`;
 }
 
@@ -84,8 +98,13 @@ export function scratchOf(repo: string): string {
 	return `${repo}-bench-base`;
 }
 
+/** `path` with every symbolic link resolved; for a path not made yet, its parent's resolved and its own name. */
+async function canonical(path: string): Promise<string> {
+	return realpath(path).catch(async () => join(await realpath(dirname(path)), basename(path)));
+}
+
 /** Whether `path` exists. */
-export async function exists(path: string): Promise<boolean> {
+function exists(path: string): Promise<boolean> {
 	return access(path).then(
 		() => true,
 		() => false,
@@ -93,38 +112,83 @@ export async function exists(path: string): Promise<boolean> {
 }
 
 /**
- * Where the compares of `key` keep their lock and build logs: a directory of the temporary directory named after
- * `key` (none of it is code a bench runs, so the temporary directory's slower lookups, `performance.md`, do not matter).
+ * Throws unless the directory `root` is the repository `repo`'s own scratch: a worktree of it (not an ordinary
+ * checkout or another repository's), at its top, detached, and with no change of any file, tracked or untracked (a
+ * local edit would survive the checkout and be measured as the commit). Nothing is discarded: the error says how to
+ * look and how to have it made again.
  */
-function stateOf(key: string): string {
-	return join(tmpdir(), `p4-bench-compare-${createHash("sha256").update(key).digest("hex").slice(0, 12)}`);
+async function ownScratch(repo: string, root: string): Promise<void> {
+	const commonDir = async (dir: string) =>
+		realpath((await git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim());
+	const remake = `remove it (git -C ${repo} worktree remove --force ${root}) to have it made again`;
+	const own =
+		(await commonDir(root).catch(() => undefined)) === (await commonDir(repo)) &&
+		(await git(root, ["rev-parse", "--show-toplevel"])).trim() === (await realpath(root));
+	if (!own) throw new Error(`bench: ${root} is not this repository's scratch worktree; move it away or ${remake}`);
+	const branch = await outputOf("git", ["symbolic-ref", "-q", "HEAD"], { cwd: root });
+	if (branch.finished.kind === "exited" && branch.finished.code === 0) {
+		throw new Error(
+			`bench: ${root} has a branch checked out (${branch.stdout.trim()}), not a detached commit; ${remake}`,
+		);
+	}
+	await unchangedBy("someone", root);
 }
 
-/** What a checkout's last build was made from: the key of what the build reads, and the lockfile it installed. */
-type Stamp = { readonly key: string; readonly lock: string };
-
-/** Whether a checkout is built as it is now, or what its last build was made from and what it holds now. */
-type BuildState =
-	| { readonly kind: "built" }
-	| { readonly kind: "stale"; readonly was: Stamp | undefined; readonly now: Stamp };
+/** Throws unless the checkout at `root` has no change of any file, tracked or untracked; `by` names the culprit. */
+async function unchangedBy(by: string, root: string): Promise<void> {
+	const changed = (await git(root, ["status", "--porcelain", "--untracked-files=all"])).trim();
+	if (changed === "") return;
+	throw new Error(
+		`bench: the scratch worktree ${root} has changes made by ${by}, so it is no longer its commit; the compare never ` +
+			`discards them: look (git -C ${root} status), then remove it (git worktree remove --force ${root}) to have ` +
+			`it made again:\n${changed}`,
+	);
+}
 
 /**
- * The build state of the checkout at `root`, by its stamp. The stamp lives in `node_modules`, so `npm ci` and a
- * worktree removed by hand take it along.
+ * The key of the checkout at `repo` as it is now, for its head build: its commit, the diff of every tracked file
+ * against it, and every untracked file not ignored, with its contents. Any change of a file the build may read
+ * (sources, the root `package.json`, `tsconfig.base.json`, `scripts/`) changes it.
  */
-async function buildState(root: string): Promise<BuildState> {
-	const was = await readFile(stampFileOf(root), "utf8").then(
+async function headKey(repo: string): Promise<string> {
+	const hash = createHash("sha256").update(`${(await git(repo, ["rev-parse", "HEAD"])).trim()}\n`);
+	hash.update(await git(repo, ["diff", "HEAD", "--binary"]));
+	const untracked = (await git(repo, ["ls-files", "--others", "--exclude-standard", "-z"]))
+		.split("\0")
+		.filter((path) => path !== "")
+		.toSorted();
+	for (const path of untracked) hash.update(`\0${path}\0`).update(await readFile(join(repo, path)));
+	return hash.digest("hex");
+}
+
+/** What a checkout's last build was made from: the key of what it held, and the lockfile it was installed from. */
+type Stamp = { readonly key: string; readonly lock: string };
+
+/** Where the stamp of the checkout at `root` lives: in `node_modules`, which `npm ci` and a removed worktree take along. */
+function stampFileOf(root: string): string {
+	return join(root, "node_modules", ".bench", "built");
+}
+
+/** The stamp of the checkout at `root`'s last build, if it has one. */
+function stampOf(root: string): Promise<Stamp | undefined> {
+	return readFile(stampFileOf(root), "utf8").then(
 		// The stamp this module wrote.
 		(text) => JSON.parse(text) as Stamp,
 		() => undefined,
 	);
-	const now = await stampOf(root);
-	return was?.key === now.key ? { kind: "built" } : { kind: "stale", was, now };
 }
 
-/** Where the stamp of the checkout at `root` lives. */
-function stampFileOf(root: string): string {
-	return join(root, "node_modules", ".bench", "built");
+/** Stamps the checkout at `root` as built from `value`. */
+async function stamp(root: string, value: Stamp): Promise<void> {
+	await mkdir(dirname(stampFileOf(root)), { recursive: true });
+	await writeFile(stampFileOf(root), JSON.stringify(value));
+}
+
+/** The hash of the checkout at `root`'s lockfile. */
+async function lockfileHash(root: string): Promise<string> {
+	return createHash("sha256")
+		.update(await readFile(join(root, "package-lock.json")))
+		.digest("hex");
 }
 
 /**
@@ -132,70 +196,45 @@ function stampFileOf(root: string): string {
  * made again; answers the build's log file.
  */
 async function startBuild(root: string, name: string, log: (line: string) => void): Promise<string> {
-	const logFile = join(stateOf(root), "build.log");
-	await mkdir(dirname(logFile), { recursive: true });
+	const logFile = join(tmpdir(), `p4-bench-build-${createHash("sha256").update(root).digest("hex").slice(0, 12)}.log`);
 	log(`${name}: building ${root} (log: ${logFile})`);
 	await rm(stampFileOf(root), { force: true });
 	return logFile;
 }
 
-/** Builds the checkout at `root` (the packages' `dist`) and stamps it with `stamp`. */
-async function build(root: string, stamp: Stamp, logFile: string): Promise<void> {
-	await run("npm", ["run", "build"], root, logFile);
-	await mkdir(dirname(stampFileOf(root)), { recursive: true });
-	await writeFile(stampFileOf(root), JSON.stringify(stamp));
-}
-
-/**
- * The stamp of the checkout at `root` as it is now: the root build reads `packages/` and the lockfile, so the key
- * covers their committed trees, their uncommitted changes and the untracked files under `packages/` (with contents).
- */
-async function stampOf(root: string): Promise<Stamp> {
-	const [packages, lock] = (await git(root, ["rev-parse", "HEAD:packages", "HEAD:package-lock.json"]))
-		.trim()
-		.split("\n");
-	const hash = createHash("sha256").update(`${packages}\n${lock}\n`);
-	hash.update(await git(root, ["diff", "HEAD", "--binary", "--", "packages", "package-lock.json"]));
-	const untracked = (await git(root, ["ls-files", "--others", "--exclude-standard", "-z", "--", "packages"]))
-		.split("\0")
-		.filter((path) => path !== "")
-		.toSorted();
-	for (const path of untracked) hash.update(`\0${path}\0`).update(await readFile(join(root, path)));
-	const lockFile = await readFile(join(root, "package-lock.json"));
-	return { key: hash.digest("hex"), lock: createHash("sha256").update(lockFile).digest("hex") };
-}
-
-/** Whether a process `pid` runs (one of another user counts: signalling it is refused, not unknown). */
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "EPERM";
-	}
-}
-
 /** `git` with `args` in `cwd`: its standard output. */
-function git(cwd: string, args: readonly string[]): Promise<string> {
-	return run("git", args, cwd);
+async function git(cwd: string, args: readonly string[]): Promise<string> {
+	const { finished, stdout } = await outputOf("git", args, { cwd, env: withNode(), limitMs: STEP_LIMIT_MS });
+	checked("git", args, cwd, finished);
+	return stdout;
 }
 
 /** How long one step of a build (`npm ci`, `npm run build`, a git command) may take before it is stopped. */
 const STEP_LIMIT_MS = 20 * 60_000;
 
-/**
- * Runs `command` in `cwd` with this Node first on the `PATH` (`npm` included) and answers its standard output; with
- * `logFile`, both outputs are appended there. Throws with the output's tail when it fails or runs out of time.
- */
-async function run(command: string, args: readonly string[], cwd: string, logFile?: string): Promise<string> {
-	const env = { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}` };
-	const finished = await runProcess(command, args, {
+/** Runs `command` in `cwd` with its output appended to `logFile`; throws with its output's tail unless it succeeded. */
+async function runChecked(command: string, args: readonly string[], cwd: string, logFile: string): Promise<void> {
+	checked(
+		command,
+		args,
 		cwd,
-		env,
-		limitMs: STEP_LIMIT_MS,
-		...(logFile === undefined ? {} : { logFile }),
-	});
-	if (finished.kind === "exited" && finished.code === 0) return finished.stdout;
+		await runProcess(command, args, { cwd, env: withNode(), logFile, limitMs: STEP_LIMIT_MS }),
+	);
+}
+
+/** The environment with this Node first on the `PATH` (`npm` included). */
+function withNode(): NodeJS.ProcessEnv {
+	return { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ""}` };
+}
+
+/** Throws with the tail of `command`'s output unless it `finished` with exit code 0. */
+function checked(
+	command: string,
+	args: readonly string[],
+	cwd: string,
+	finished: Awaited<ReturnType<typeof runProcess>>,
+): void {
+	if (finished.kind === "exited" && finished.code === 0) return;
 	const how = finished.kind === "exited" ? `failed (${finished.code})` : "ran out of time";
 	throw new Error(`bench: ${command} ${args.join(" ")} in ${cwd} ${how}:\n${finished.tail}`);
 }

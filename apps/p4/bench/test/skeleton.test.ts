@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { SERVER_USS_THRESHOLD } from "../support/memory.ts";
 import { declared, quickRun } from "./quick-run.ts";
 
 describe("the skeleton bench", () => {
@@ -12,12 +13,12 @@ describe("the skeleton bench", () => {
 		assert.equal(result.bench, "skeleton");
 		assert.equal(result.quick, true);
 		assert.deepEqual(declared(result), [
-			["server: launch to ready", "ms", undefined, true, 10],
-			["apply after the start, no worker (builds)", "ms", undefined, true, 10],
-			["worker: start to its first object", "ms", undefined, true, 10],
-			["apply, nothing changed, the workers running", "ms", undefined, true, 10],
-			["server, settled", "MiB", undefined, false, 1],
-			["idle worker, settled (each worker)", "MiB", 55, false, 11],
+			["server: launch to ready", "ms", { kind: "relative", share: 0.1 }, undefined, true, 10],
+			["apply after the start, no worker (builds)", "ms", { kind: "relative", share: 0.1 }, undefined, true, 10],
+			["worker: start to its first object", "ms", { kind: "relative", share: 0.1 }, undefined, true, 10],
+			["apply, nothing changed, the workers running", "ms", { kind: "relative", share: 0.1 }, undefined, true, 10],
+			["server, settled", "MiB", SERVER_USS_THRESHOLD, undefined, false, 1],
+			["idle worker, settled (each worker)", "MiB", { kind: "absolute", amount: 0.5 }, 55, false, 11],
 		]);
 	});
 });

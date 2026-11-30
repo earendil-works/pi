@@ -1,29 +1,23 @@
 // The compare's checkouts (`bench/compare/checkout.ts`), on small real git repositories shaped as this one (a root
-// `package.json` whose `build` only notes where it ran, a lockfile, `packages/` and `apps/p4/`), each case with its
-// own repository and temporary directory: the base's scratch worktree is made beside the checkout and built; used
-// again without a build; moved to a commit that changed only `apps/` without a build, to one that changed `packages/`
-// with a build and no `npm ci`, to one that changed the lockfile with both; made again and built when removed by hand;
-// and another worktree's registration whose path is missing survives (no prune). The head is built when its packages
-// changed (tracked or untracked), not otherwise. The lock is refused while a compare holds it, taken over from a
-// compare that died, and released. `describeHead` marks a dirty tree.
+// `package.json` whose `build` runs a tracked `build.cjs` that notes where it ran and its version, a lockfile,
+// `packages/` and `apps/p4/`), each case with its own repository and temporary directory. The base's scratch worktree
+// is made beside the checkout and built; used again without a build; moved to a new commit and built, installed only
+// when the lockfile changed; made again and built when removed by hand; refused, and left as it is, when a file in it
+// changed (tracked or untracked), when the path holds an ordinary checkout or the scratch has a branch, and when its
+// build changed its committed files; another worktree's registration whose path is missing survives (no prune). The
+// head is built when its commit or any file changed, the build script outside `packages/` included, and not otherwise.
+// The lock is the kernel's: refused while another process holds it, whatever that process's temporary directory or
+// the path's spelling, and free once its holder died. `describeHead` marks a dirty tree.
 
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import {
-	describeHead,
-	exists,
-	lockCompare,
-	prepareBase,
-	prepareHead,
-	repositoryOf,
-	scratchOf,
-} from "../compare/checkout.ts";
+import { describeHead, lockCheckouts, prepareBase, prepareHead, repositoryOf, scratchOf } from "../compare/checkout.ts";
 
 const run = promisify(execFile);
 
@@ -45,7 +39,7 @@ const savedTmp = process.env.TMPDIR;
 
 beforeEach(async () => {
 	parent = await realpath(await mkdtemp(join(tmpdir(), "p4-bench-checkout-")));
-	// The compare's state (its lock and logs) goes to the temporary directory: the case's own.
+	// The builds' logs go to the temporary directory: the case's own.
 	process.env.TMPDIR = join(parent, "tmp");
 	await mkdir(process.env.TMPDIR);
 });
@@ -75,16 +69,24 @@ async function commit(repo: string, files: Record<string, string>): Promise<stri
 	return git(repo, "rev-parse", "HEAD");
 }
 
-/** A repository shaped as this one in the case's directory, with one commit. */
-async function fakeRepo(): Promise<string> {
+/**
+ * The build script of the repositories: notes the directory it ran in and its `version` in the case's directory, and,
+ * with `writes`, writes that tracked file as a generator would.
+ */
+function buildScript(version: string, writes?: string): string {
+	const note = `require("fs").appendFileSync(${JSON.stringify(join(parent, "builds"))}, process.cwd() + " ${version}\\n");`;
+	return writes === undefined ? note : `${note}\nrequire("fs").writeFileSync(${JSON.stringify(writes)}, "generated");`;
+}
+
+/** A repository shaped as this one in the case's directory, with one commit; its build runs `build.cjs`. */
+async function fakeRepo(build = buildScript("A")): Promise<string> {
 	const repo = join(parent, "repo");
 	await mkdir(repo);
 	await git(repo, "init", "--quiet");
-	// Each build notes the directory it ran in, in the case's directory.
-	const build = `node -e "require('fs').appendFileSync('${join(parent, "builds")}', process.cwd() + '\\n')"`;
 	await commit(repo, {
-		"package.json": JSON.stringify({ name: "fake", version: "1.0.0", scripts: { build } }),
+		"package.json": JSON.stringify({ name: "fake", version: "1.0.0", scripts: { build: "node build.cjs" } }),
 		"package-lock.json": JSON.stringify(LOCK),
+		"build.cjs": build,
 		".gitignore": "node_modules\n",
 		"packages/one/index.ts": "export const one = 1;\n",
 		"apps/p4/bench/skeleton.ts": "// a bench\n",
@@ -92,7 +94,15 @@ async function fakeRepo(): Promise<string> {
 	return repo;
 }
 
-/** The directories the builds ran in, in order. */
+/** Whether `path` exists. */
+function exists(path: string): Promise<boolean> {
+	return access(path).then(
+		() => true,
+		() => false,
+	);
+}
+
+/** The builds that ran, in order: the directory each ran in and its version. */
 async function builds(): Promise<string[]> {
 	const text = await readFile(join(parent, "builds"), "utf8").catch(() => "");
 	return text.split("\n").filter((line) => line !== "");
@@ -119,7 +129,7 @@ describe("the base's scratch worktree", () => {
 		const checkout = await prepareBase(repo, "HEAD", log);
 		assert.deepEqual(checkout, { sha, dir: join(`${repo}-bench-base`, "apps", "p4") });
 		assert.equal(scratchOf(repo), `${repo}-bench-base`);
-		assert.deepEqual(await builds(), [`${repo}-bench-base`]);
+		assert.deepEqual(await builds(), [`${repo}-bench-base A`]);
 		assert.ok(await exists(join(`${repo}-bench-base`, "node_modules")));
 		assert.ok(lines.some((line) => line.includes("making the scratch worktree")));
 	});
@@ -133,23 +143,14 @@ describe("the base's scratch worktree", () => {
 		assert.deepEqual(lines, []);
 	});
 
-	it("moves to a commit that changed only apps/ without a build", async () => {
-		const repo = await fakeRepo();
-		await prepareBase(repo, "HEAD", logged().log);
-		const sha = await commit(repo, { "apps/p4/bench/runner.ts": "// another bench\n" });
-		const checkout = await prepareBase(repo, "HEAD", logged().log);
-		assert.equal(checkout.sha, sha);
-		assert.ok(await exists(join(checkout.dir, "bench", "runner.ts")));
-		assert.equal((await builds()).length, 1);
-	});
-
-	it("builds a commit that changed packages/ without installing, and installs one that changed the lockfile", async () => {
+	it("moves to a new commit and builds it, installing only when the lockfile changed", async () => {
 		const repo = await fakeRepo();
 		await prepareBase(repo, "HEAD", logged().log);
 		const marker = await mark(scratchOf(repo));
-		await commit(repo, { "packages/one/index.ts": "export const one = 2;\n" });
-		await prepareBase(repo, "HEAD", logged().log);
-		assert.equal((await builds()).length, 2);
+		const sha = await commit(repo, { "build.cjs": buildScript("B") });
+		const checkout = await prepareBase(repo, "HEAD", logged().log);
+		assert.equal(checkout.sha, sha);
+		assert.equal((await builds()).at(-1), `${scratchOf(repo)} B`);
 		assert.ok(await exists(marker), "npm ci ran");
 		await commit(repo, { "package-lock.json": JSON.stringify({ ...LOCK, version: "1.0.1" }) });
 		await prepareBase(repo, "HEAD", logged().log);
@@ -166,7 +167,35 @@ describe("the base's scratch worktree", () => {
 		assert.equal((await builds()).length, 2);
 	});
 
-	it("leaves another worktree's registration whose path is missing alone (round 1's prune case)", async () => {
+	it("is refused, and left as it is, when a file in it changed, tracked or untracked", async () => {
+		const repo = await fakeRepo();
+		await prepareBase(repo, "HEAD", logged().log);
+		const bench = join(scratchOf(repo), "apps", "p4", "bench", "skeleton.ts");
+		await writeFile(bench, "// altered\n");
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /has changes made by someone/);
+		assert.equal(await readFile(bench, "utf8"), "// altered\n");
+		await git(scratchOf(repo), "checkout", "--", ".");
+		await writeFile(join(scratchOf(repo), "apps", "p4", "bench", "extra.ts"), "// untracked\n");
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /has changes made by someone/);
+	});
+
+	it("is refused when the path holds an ordinary checkout, or the scratch has a branch", async () => {
+		const repo = await fakeRepo();
+		await mkdir(scratchOf(repo));
+		await git(scratchOf(repo), "init", "--quiet");
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /is not this repository's scratch worktree/);
+		await rm(scratchOf(repo), { recursive: true, force: true });
+		await prepareBase(repo, "HEAD", logged().log);
+		await git(scratchOf(repo), "switch", "--quiet", "-c", "mine");
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /has a branch checked out/);
+	});
+
+	it("is refused when its build changed its committed files", async () => {
+		const repo = await fakeRepo(buildScript("A", "packages/one/index.ts"));
+		await assert.rejects(prepareBase(repo, "HEAD", logged().log), /has changes made by its build/);
+	});
+
+	it("leaves another worktree's registration whose path is missing alone (no prune)", async () => {
 		const repo = await fakeRepo();
 		const other = join(parent, "other");
 		await git(repo, "worktree", "add", "--quiet", "--detach", other, "HEAD");
@@ -177,24 +206,28 @@ describe("the base's scratch worktree", () => {
 });
 
 describe("the head", () => {
-	it("is built when its packages changed, tracked or untracked, and not otherwise", async () => {
+	it("is built when its commit or any file changed, the build script included, and not otherwise", async () => {
 		const repo = await fakeRepo();
 		await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: repo });
 		await prepareHead(repo, logged().log);
 		await prepareHead(repo, logged().log);
-		assert.equal((await builds()).length, 1);
-		await writeFile(join(repo, "apps", "p4", "bench", "skeleton.ts"), "// edited\n");
+		assert.deepEqual(await builds(), [`${repo} A`]);
+		// The build script, outside `packages/`, changed: the new one runs.
+		await writeFile(join(repo, "build.cjs"), buildScript("B"));
 		await prepareHead(repo, logged().log);
-		assert.equal((await builds()).length, 1);
-		await writeFile(join(repo, "packages", "one", "index.ts"), "export const one = 3;\n");
+		assert.equal((await builds()).at(-1), `${repo} B`);
 		await prepareHead(repo, logged().log);
 		assert.equal((await builds()).length, 2);
-		await writeFile(join(repo, "packages", "one", "new.ts"), "export const two = 2;\n");
+		await writeFile(join(repo, "apps", "p4", "bench", "new.ts"), "// untracked\n");
 		await prepareHead(repo, logged().log);
 		assert.equal((await builds()).length, 3);
-		await writeFile(join(repo, "packages", "one", "new.ts"), "export const two = 3;\n");
+		await writeFile(join(repo, "apps", "p4", "bench", "new.ts"), "// changed\n");
 		await prepareHead(repo, logged().log);
-		assert.deepEqual(await builds(), [repo, repo, repo, repo]);
+		assert.equal((await builds()).length, 4);
+		await git(repo, "add", ".");
+		await git(repo, "commit", "--quiet", "-m", "committed");
+		await prepareHead(repo, logged().log);
+		assert.equal((await builds()).length, 5);
 	});
 
 	it("is described with its commit, marked when its tree has changes", async () => {
@@ -208,24 +241,30 @@ describe("the head", () => {
 });
 
 describe("the lock", () => {
-	it("is refused while a compare holds it, taken over from one that died, and released", async () => {
-		const key = join(parent, "repo");
-		const script = `import { lockCompare } from ${JSON.stringify(CHECKOUT)}; lockCompare(${JSON.stringify(key)}); console.log("locked"); setInterval(() => {}, 1000);`;
+	it("is refused while another process holds it, whatever its temporary directory or the path's spelling", async () => {
+		const repo = await fakeRepo();
+		const script = `import { lockCheckouts } from ${JSON.stringify(CHECKOUT)}; await lockCheckouts([${JSON.stringify(repo)}]); console.log("locked"); setInterval(() => {}, 1000);`;
 		const holder = spawn(process.execPath, ["--input-type=module", "--conditions=source", "-e", script], {
+			env: { ...process.env, TMPDIR: tmpdir().replace(/tmp$/, "") },
 			stdio: ["ignore", "pipe", "inherit"],
 		});
 		try {
 			await new Promise<void>((resolve) => holder.stdout.on("data", () => resolve()));
-			assert.throws(() => lockCompare(key), new RegExp(`a compare of ${key} is running \\(pid ${holder.pid}`));
+			await assert.rejects(lockCheckouts([repo]), /another compare uses/);
+			const spelled = join(parent, "spelled");
+			await symlink(repo, spelled);
+			await assert.rejects(lockCheckouts([join(spelled, ".")]), /another compare uses/);
+			// The scratch is another checkout: its lock is free.
+			await (await lockCheckouts([scratchOf(repo)]))();
 		} finally {
 			const exited = new Promise((resolve) => holder.once("exit", resolve));
-			// SIGKILL: no cleanup runs, the lock stays with a dead pid in it.
+			// SIGKILL: the holder runs no cleanup; the kernel frees its lock.
 			holder.kill("SIGKILL");
 			await exited;
 		}
-		const release = lockCompare(key);
-		assert.throws(() => lockCompare(key), /is running/);
-		release();
-		lockCompare(key)();
+		const release = await lockCheckouts([repo]);
+		await assert.rejects(lockCheckouts([repo]), /another compare uses/);
+		await release();
+		await (await lockCheckouts([repo]))();
 	});
 });

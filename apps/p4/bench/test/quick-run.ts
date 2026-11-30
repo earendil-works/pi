@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { BenchResult } from "../support/result.ts";
+import type { BenchResult, Threshold } from "../support/result.ts";
 
 const run = promisify(execFile);
 
@@ -32,11 +32,12 @@ export async function quickRun(name: string, args: readonly string[] = []): Prom
 	}
 }
 
-/** The metrics of `result` as `[name, unit, budget, has a cold run, n]`. */
-export function declared(result: BenchResult): [string, string, number | undefined, boolean, number][] {
+/** The metrics of `result` as `[name, unit, threshold, budget, has a cold run, n]`. */
+export function declared(result: BenchResult): [string, string, Threshold, number | undefined, boolean, number][] {
 	return result.metrics.map((metric) => [
 		metric.name,
 		metric.unit,
+		metric.threshold,
 		metric.budget,
 		metric.cold !== undefined,
 		metric.n,

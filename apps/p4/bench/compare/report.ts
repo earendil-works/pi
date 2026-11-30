@@ -1,7 +1,7 @@
 // What `bench:compare` prints at its end (ERNDL-1288): the table of every metric (the base's and the head's medians
 // over the rounds with their ranges, the paired change and how many rounds were worse, the verdict) and the outcome
-// with its exit code: 1 when a metric regressed or passed its budget or a run failed, 2 when a metric stayed undecided
-// (inconclusive, gone) or nothing was compared at all, else 0.
+// with its exit code: 1 when a metric regressed, passed its budget or was measured incompletely, or a run failed, 2 when
+// a metric stayed undecided (inconclusive, gone) or nothing was compared at all, else 0.
 
 import type { Unit } from "../support/result.ts";
 import { type Change, fails, type Row, type Spread, undecided, type Verdict } from "./verdict.ts";
@@ -16,7 +16,9 @@ export function outcomeOf(rows: readonly Row[], failedRuns: readonly string[]): 
 	const compared = rows.some((row) => row.decides && row.change !== undefined);
 	const lines = [
 		...failedRuns.map((run) => `FAILED: ${run}`),
-		...failed.map((row) => `REGRESSED: ${row.bench} | ${row.metric} (${row.verdict.kind})`),
+		...failed.map(
+			(row) => `${row.verdict.kind.toUpperCase()}: ${row.bench} | ${row.metric}${detailOf(row.verdict, row.unit)}`,
+		),
 		...open.map((row) => `INCONCLUSIVE: ${row.bench} | ${row.metric} (${row.verdict.kind})`),
 		...(compared ? [] : ["INCONCLUSIVE: no metric was compared against the base"]),
 		`${failed.length} of ${rows.length} metrics failed, ${open.length} undecided, ${failedRuns.length} runs failed`,
@@ -35,29 +37,56 @@ export function formatRows(rows: readonly Row[]): string {
 		const base = row.base === undefined ? "" : formatSpread(row.base, row.unit);
 		const head = row.head === undefined ? "" : formatSpread(row.head, row.unit);
 		const change = row.change === undefined ? "" : formatChange(row.change, row.unit);
-		const verdict = row.decides ? formatVerdict(row.verdict) : `${row.verdict.kind} (cold: does not decide)`;
+		const verdict = row.decides ? formatVerdict(row) : `${verdictText(row)} (cold: does not decide)`;
 		lines.push(`| ${row.bench} | ${row.metric} | ${base} | ${head} | ${change} | ${verdict} |`);
 	}
 	return lines.join("\n");
 }
 
 /** A deciding row's verdict; a failed or open one in capitals, so it stands out. */
-function formatVerdict(verdict: Verdict): string {
-	switch (verdict.kind) {
+function formatVerdict(row: Row): string {
+	switch (row.verdict.kind) {
 		case "regressed":
-			return "**REGRESSED**";
 		case "over budget":
-			return `**OVER BUDGET** (${verdict.budget})`;
+		case "incomplete":
 		case "inconclusive":
-			return "**INCONCLUSIVE**";
 		case "gone":
-			return "**GONE**";
+			return `**${row.verdict.kind.toUpperCase()}**${detailOf(row.verdict, row.unit)}`;
 		case "noisy":
-			return "better, rounds disagree";
 		case "improved":
 		case "unchanged":
 		case "new":
-			return verdict.kind;
+			return verdictText(row);
+	}
+}
+
+/** `row`'s verdict in words: `over budget (55 MiB)`, `incomplete (head: no value in rounds 2, 3)`. */
+function verdictText(row: Row): string {
+	return row.verdict.kind === "noisy"
+		? "better, rounds disagree"
+		: `${row.verdict.kind}${detailOf(row.verdict, row.unit)}`;
+}
+
+/** What a verdict adds to its kind: the budget in the metric's unit, the rounds an incomplete row lacks. */
+function detailOf(verdict: Verdict, unit: Unit): string {
+	switch (verdict.kind) {
+		case "over budget":
+			return ` (${number(verdict.budget)}${unitText(unit)})`;
+		case "incomplete": {
+			const sides = [
+				verdict.base.length > 0 ? `base: no value in rounds ${verdict.base.join(", ")}` : "",
+				verdict.head.length > 0 ? `head: no value in rounds ${verdict.head.join(", ")}` : "",
+			];
+			return ` (${sides.filter((side) => side !== "").join("; ")})`;
+		}
+		case "regressed":
+		case "improved":
+		case "unchanged":
+		case "inconclusive":
+		case "noisy":
+		case "new":
+		case "gone":
+			return "";
 	}
 }
 

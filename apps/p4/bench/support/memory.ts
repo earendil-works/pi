@@ -1,11 +1,13 @@
 // The benches' memory readings (`performance.md`, "How to measure"), every one in bytes: a process's USS from `/proc`,
-// read once it settled (a session worker's; a server's once V8's heap reducer had its time), and the bytes the
-// JavaScript heap allocates per call of a function. And the session worker's budget and the server's threshold, in MiB
-// as memory metrics record them.
+// read once it settled (a session worker's; a server's after a full garbage collection, through the bench's `gc`
+// plugin), and the bytes the JavaScript heap allocates per call of a function. And the session worker's budget and the
+// server's threshold, in MiB as memory metrics record them.
 
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { GCProfiler, getHeapStatistics } from "node:v8";
+import { askServer } from "../../src/local-socket.ts";
 import type { Threshold } from "./result.ts";
 
 /** `performance.md`'s budget: no session worker's USS above 55 MiB, in any phase. */
@@ -38,25 +40,27 @@ export function settledAll(pids: readonly number[]): Promise<number[]> {
 }
 
 /**
- * How long a server stays idle before its USS is read: V8 starts shrinking a heap 30 s after work by default
- * (`--gc-memory-reducer-start-delay-ms`), and p4's server runs with V8's defaults (a session worker with 8 s,
- * `WORKER_V8_FLAGS` of `src/install.ts`). Read by `settled` alone, the same server measured 119 to 138 MiB from run to
- * run (`bench:compare --base HEAD`, slayer, 2026-11-30), as the reducer had run or not.
+ * The bench plugin a server whose USS is read must load (copied into its Pi's user root): its command `bench.gc` runs
+ * one full, memory-reducing garbage collection in the server.
  */
-const SERVER_REDUCER_MS = 32_000;
+export const GC_PLUGIN = fileURLToPath(new URL("../plugins/gc/", import.meta.url));
 
 /**
- * The threshold of a settled server's USS: after the reducer's wait the same server still moved by up to 4 MiB from
- * round to round (74.0 to 78.4 MiB, `bench:compare --base HEAD`, slayer, 2026-11-30), where a worker moves by under
- * 0.2 MiB (the default 0.5 MiB fits a worker).
+ * The settled USS in bytes of the server `pid` on the data directory `dataDir`, read as `settled` reads once the
+ * server ran a full, memory-reducing collection (`GC_PLUGIN`): left to V8's memory reducer, the same server read about
+ * 65 or about 95 MiB after the runner's rollouts, as the reducer had run or not, its V8 heap 22 or 51 MiB.
  */
-export const SERVER_USS_THRESHOLD: Threshold = { kind: "absolute", amount: 2 };
-
-/** The settled USS of the server `pid` in bytes: read as `settled` reads, once V8 had the time to shrink its heap. */
-export async function settledServer(pid: number): Promise<number> {
-	await sleep(SERVER_REDUCER_MS);
+export async function settledServer(dataDir: string, pid: number): Promise<number> {
+	const reply = await askServer(dataDir, { kind: "command", name: "bench.gc" }, 60_000);
+	if (reply.kind !== "answered" || reply.answer.kind !== "answer") throw new Error(`bench: ${JSON.stringify(reply)}`);
 	return settled(pid);
 }
+
+/**
+ * The threshold of a settled server's USS: 2 MiB, where a worker takes the 0.5 MiB default (a worker moves by under
+ * 0.2 MiB between runs of the same code, a server by more).
+ */
+export const SERVER_USS_THRESHOLD: Threshold = { kind: "absolute", amount: 2 };
 
 /** The USS of `pid` in bytes: `Private_Clean + Private_Dirty` of `/proc/<pid>/smaps_rollup` (which counts in KiB). */
 export async function uss(pid: number): Promise<number> {
@@ -68,8 +72,8 @@ export async function uss(pid: number): Promise<number> {
 /**
  * The bytes the JavaScript heap allocated per call over `calls` calls of `fn`: what every collection meanwhile freed
  * plus what the heap grew by. A first measurement is thrown away: the first in a process also counts the profiler's
- * first use and `fn`'s feedback vectors and inline caches (round 1's review on p3 read 210 bytes per call over 100
- * calls of a call allocating nothing, then 6). Counts the synchronous JS heap only: off-heap bytes (a `Buffer`'s or an
+ * first use and `fn`'s feedback vectors and inline caches (measured on p3: 210 bytes per call over 100 calls of a call
+ * allocating nothing, then 6). Counts the synchronous JS heap only: off-heap bytes (a `Buffer`'s or an
  * `ArrayBuffer`'s contents) and allocations the optimizer removes are not counted. Give 10,000 calls or more, so the
  * measurement's own few hundred bytes and an optimizing compile of `fn` spread thin.
  */

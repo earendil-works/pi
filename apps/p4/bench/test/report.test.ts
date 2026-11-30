@@ -1,7 +1,8 @@
 // What the compare prints at its end (`bench/compare/report.ts`): exit 0 when every deciding row is unchanged,
-// improved, noisy or new; 1 when one regressed or passed its budget, or a run failed; 2 when one is inconclusive or
-// gone, or nothing was compared at all (a failure wins over an open row); the table shows each side's median and
-// range, the paired change with the rounds worse, and the verdict (a cold row marked as not deciding).
+// improved, noisy or new; 1 when one regressed, passed its budget or was measured incompletely, or a run failed; 2 when
+// one is inconclusive or gone, or nothing was compared at all (a failure wins over an open row); the table shows each
+// side's median and range, the paired change with the rounds worse, and the verdict (a budget in the metric's unit,
+// an incomplete row's missing rounds, a cold row marked as not deciding).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -44,6 +45,15 @@ describe("the outcome", () => {
 		assert.equal(outcomeOf([row({ kind: "regressed" }), row({ kind: "inconclusive" })], []).code, 1);
 	});
 
+	it("is 1 for an incomplete row, which names the rounds a side left the metric out", () => {
+		const incomplete = outcomeOf([row({ kind: "incomplete", base: [], head: [2, 3] })], []);
+		assert.equal(incomplete.code, 1);
+		assert.ok(
+			incomplete.lines.includes("INCOMPLETE: planted | an operation (incomplete) (head: no value in rounds 2, 3)"),
+			incomplete.lines.join("\n"),
+		);
+	});
+
 	it("is 2 for an inconclusive or gone row, or when nothing was compared", () => {
 		const open = outcomeOf([row({ kind: "unchanged" }), row({ kind: "inconclusive" })], []);
 		assert.equal(open.code, 2);
@@ -77,6 +87,11 @@ describe("the table", () => {
 			table[3],
 			"| planted | an operation (unchanged) | 100 ms (95 to 105) | 100 ms (95 to 105) | +12.3 %, 5 of 5 worse | unchanged (cold: does not decide) |",
 		);
+	});
+
+	it("shows a budget in the metric's unit", () => {
+		const over: Row = { ...row({ kind: "over budget", budget: 55 }), unit: "MiB" };
+		assert.match(formatRows([over]).split("\n")[2]!, /\| \*\*OVER BUDGET\*\* \(55 MiB\) \|$/);
 	});
 
 	it("shows an absolute change in the metric's unit", () => {

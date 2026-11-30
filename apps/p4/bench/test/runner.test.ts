@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { SERVER_USS_THRESHOLD } from "../support/memory.ts";
 import { declared, quickRun } from "./quick-run.ts";
 
 describe("the runner bench", () => {
@@ -12,13 +13,13 @@ describe("the runner bench", () => {
 		const result = await quickRun("runner");
 		assert.equal(result.bench, "runner");
 		assert.deepEqual(declared(result), [
-			["worker: start to its object", "ms", undefined, true, 19],
-			["server, settled before the rollouts", "MiB", undefined, false, 1],
-			["worker, settled before the rollouts (each worker)", "MiB", 55, false, 20],
-			["apply, a worker plugin changed, 20 workers", "ms", undefined, true, 9],
-			["apply, nothing changed, 20 workers", "ms", undefined, false, 10],
-			["server, settled after the rollouts", "MiB", undefined, false, 1],
-			["worker, settled after the rollouts (each worker)", "MiB", 55, false, 20],
+			["worker: start to its object", "ms", { kind: "relative", share: 0.1 }, undefined, true, 19],
+			["server, settled before the rollouts", "MiB", SERVER_USS_THRESHOLD, undefined, false, 1],
+			["worker, settled before the rollouts (each worker)", "MiB", { kind: "absolute", amount: 0.5 }, 55, false, 20],
+			["apply, a worker plugin changed, 20 workers", "ms", { kind: "relative", share: 0.1 }, undefined, true, 9],
+			["apply, nothing changed, 20 workers", "ms", { kind: "relative", share: 0.1 }, undefined, false, 10],
+			["server, settled after the rollouts", "MiB", SERVER_USS_THRESHOLD, undefined, false, 1],
+			["worker, settled after the rollouts (each worker)", "MiB", { kind: "absolute", amount: 0.5 }, 55, false, 20],
 		]);
 	});
 });

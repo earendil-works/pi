@@ -1,0 +1,5 @@
+{
+	"name": "p4-bench-gc",
+	"private": true,
+	"type": "module"
+}

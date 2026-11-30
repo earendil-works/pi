@@ -12,7 +12,8 @@
 //   p4 it also records the bases, `performance.md`);
 // - an apply with nothing changed right after each, the 20 workers running (checked: no step stopped, nothing failed);
 // - memory before the rollouts and after them: the server's USS and each worker's, read settled (`performance.md`; the
-//   server once V8's heap reducer had its 30 s), each worker's with the budget's 55 MiB, so a rollout's growth shows.
+//   server after a full garbage collection, through the bench's `gc` plugin), each worker's with the budget's 55 MiB, so
+//   a rollout's growth shows.
 // Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 10
 // rollouts, with the same 20 workers (with 4, a run's median moved by 20 %: a same-commit quick compare called the
 // applies regressed, 2026-11-30). The metrics are named alike for p4 and p3, so `bench:compare --against p3` pairs
@@ -34,7 +35,7 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf } from "../test/support.ts";
 import { launchTracked } from "./support/launched.ts";
-import { SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { GC_PLUGIN, SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { forP3, P3_COMMAND, type P3Host, p3Driver, p3Reloaded } from "./support/p3-side.ts";
 import { benchResults } from "./support/result.ts";
 
@@ -59,7 +60,8 @@ try {
 	const dataDir = join(root, "pi");
 	const plugin = join(dataDir, "plugins", "worker-start");
 	await mkdir(dataDir, { mode: 0o700 });
-	await installPlugin(plugin);
+	await installPlugin(PLUGIN, plugin);
+	await installPlugin(GC_PLUGIN, join(dataDir, "plugins", "gc"));
 	// A checkout's `p4` has no compile cache, whatever this shell set.
 	const server = await launchTracked(app === "p4" ? COMMAND : P3_COMMAND, dataDir, {
 		...process.env,
@@ -70,7 +72,7 @@ try {
 		const starts: number[] = [];
 		for (let i = 0; i < WORKERS; i++) starts.push(await driver.start(i));
 		results.time("worker: start to its object", starts.slice(1), { cold: starts[0]! });
-		await memory(server.pid, "before the rollouts");
+		await memory(dataDir, server.pid, "before the rollouts");
 		const changed: number[] = [];
 		const unchanged: number[] = [];
 		for (let round = 1; round <= ROUNDS; round++) {
@@ -83,7 +85,7 @@ try {
 		}
 		results.time(`apply, a worker plugin changed, ${WORKERS} workers`, changed.slice(1), { cold: changed[0]! });
 		results.time(`apply, nothing changed, ${WORKERS} workers`, unchanged);
-		await memory(server.pid, "after the rollouts");
+		await memory(dataDir, server.pid, "after the rollouts");
 	} finally {
 		await driver.close();
 		await server.stop();
@@ -119,17 +121,20 @@ function p4Driver(dataDir: string): Driver {
 	};
 }
 
-/** Copies the bench's plugin to `dir`, importing p3's API instead of p4's when p3 runs. */
-async function installPlugin(dir: string): Promise<void> {
-	await cp(PLUGIN, dir, { recursive: true });
+/** Copies the bench plugin `source` to `dir`, importing p3's API instead of p4's when p3 runs. */
+async function installPlugin(source: string, dir: string): Promise<void> {
+	await cp(source, dir, { recursive: true });
 	if (app === "p3") await forP3(dir);
 }
 
-/** Records the settled USS of the server `pid` and of each of its workers, named `when`. */
-async function memory(pid: number, when: string): Promise<void> {
+/** Records the settled USS of the server `pid` on the data directory `dataDir` and of each of its workers, as `when`. */
+async function memory(dataDir: string, pid: number, when: string): Promise<void> {
 	const workers = (await childrenOf(pid)).filter(({ args }) => args.some((arg) => /[/\\]worker\.(js|ts)$/.test(arg)));
 	if (workers.length !== WORKERS) throw new Error(`bench: ${workers.length} workers run, not ${WORKERS}`);
-	const [server, uss] = await Promise.all([settledServer(pid), settledAll(workers.map((worker) => worker.pid))]);
+	const [server, uss] = await Promise.all([
+		settledServer(dataDir, pid),
+		settledAll(workers.map((worker) => worker.pid)),
+	]);
 	results.memory(`server, settled ${when}`, [server], { threshold: SERVER_USS_THRESHOLD });
 	results.memory(`worker, settled ${when} (each worker)`, uss, { budget: WORKER_BUDGET_MIB });
 }

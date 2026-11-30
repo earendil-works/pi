@@ -2,8 +2,11 @@
 // the rounds' pairs, so an outlier round does not hide it and a shift common to both sides cancels; 4 of 4 and 4 of 5
 // rounds worse regress, 3 of 5 is inconclusive, 8 of 10 after reruns regress; the threshold reached counts (+10 %
 // exactly, an absolute amount exactly), a zero change never; higher-is-better metrics are judged the other way;
-// improved and noisy; cold rows never decide; a metric only the head has is new, one only the base has is gone; the
-// budget reads the head's worst value of any round; a unit changed is another metric.
+// improved and noisy; the paired median of an even count is the mean of the two middle changes, so a metric and its
+// mirror (higher is better) get the same verdict; cold rows never decide; a metric only the head has is new, one only
+// the base has is gone; a side that ran but left the metric out in some rounds is incomplete (it fails, naming the
+// rounds), never a smaller experiment; the budget reads the head's worst value of any round; a unit changed is
+// another metric.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -84,7 +87,7 @@ describe("the paired rule", () => {
 		assert.ok(fails(row));
 	});
 
-	it("cancels a shift common to both sides of a round (round 1's drift case)", () => {
+	it("cancels a shift common to both sides of a round", () => {
 		// Alternating 1x and 1.5x load on both runs of a round, the head 11 % slower in each: regressed, not noise.
 		const row = deciding(
 			compareBench(
@@ -203,6 +206,38 @@ describe("the paired rule", () => {
 		assert.ok(!fails(noisy) && !undecided(noisy));
 	});
 
+	it("takes the mean of the two middle changes of an even count, the same verdict for a metric and its mirror", () => {
+		// Changes +12, +12, +9.5, +9.5 %: the middle is +10.75 % either way, regressed both ways.
+		const time = deciding(
+			compareBench(
+				"b",
+				rounds([
+					[100, 112],
+					[100, 112],
+					[100, 109.5],
+					[100, 109.5],
+				]),
+			),
+		);
+		const rate = deciding(
+			compareBench(
+				"b",
+				rounds(
+					[
+						[100, 88],
+						[100, 88],
+						[100, 90.5],
+						[100, 90.5],
+					],
+					{ unit: "ops/s", better: "higher" },
+				),
+			),
+		);
+		assert.equal(time.change?.median.toFixed(4), "0.1075");
+		assert.equal(rate.change?.median.toFixed(4), "-0.1075");
+		assert.deepEqual([time.verdict.kind, rate.verdict.kind], ["regressed", "regressed"]);
+	});
+
 	it("divides by a base of zero as no change for zero and an unbounded one else", () => {
 		const zero = deciding(
 			compareBench(
@@ -285,6 +320,33 @@ describe("metrics on one side only", () => {
 				["ms", "gone"],
 			],
 		);
+	});
+});
+
+describe("incomplete measurements", () => {
+	it("fail when a side that ran left the metric out in some rounds, naming them", () => {
+		// The head reports a regressed value once and then nothing in three more successful runs: not 1 of 1 worse.
+		const once = compareBench("b", [
+			{ base: result(metric(100)), head: result(metric(120)) },
+			{ base: result(metric(100)), head: result() },
+			{ base: result(metric(100)), head: result() },
+			{ base: result(metric(100)), head: result() },
+		]);
+		assert.deepEqual(deciding(once).verdict, { kind: "incomplete", base: [], head: [2, 3, 4] });
+		assert.ok(fails(deciding(once)));
+		const base = compareBench("b", [
+			{ base: result(), head: result(metric(100)) },
+			{ base: result(metric(100)), head: result(metric(100)) },
+		]);
+		assert.deepEqual(deciding(base).verdict, { kind: "incomplete", base: [1], head: [] });
+	});
+
+	it("are not incomplete for rounds in which the side did not run", () => {
+		const rows = compareBench("b", [
+			{ head: result(metric(100)) },
+			{ base: result(metric(100)), head: result(metric(100)) },
+		]);
+		assert.equal(deciding(rows).verdict.kind, "unchanged");
 	});
 });
 

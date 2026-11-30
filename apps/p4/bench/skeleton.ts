@@ -11,7 +11,7 @@
 //   its answer; one that is not a rollout to every host ends the bench): the first also records the bases (the page's
 //   build and the base scans) and is the cold run, the next build nothing;
 // - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`performance.md`; the
-//   server once V8's heap reducer had its 30 s).
+//   server after a full garbage collection, through the bench's `gc` plugin).
 // Times are medians of 20 runs (10 quick) with min and max, the first (cold) run apart. Every number is a metric of the
 // result format (`support/result.ts`), so `bench:compare` compares it.
 // Run from apps/p4, with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/skeleton.ts
@@ -27,7 +27,7 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, PROBE } from "../test/support.ts";
 import { launchTracked, withServer } from "./support/launched.ts";
-import { SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import { GC_PLUGIN, SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
 
 /** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
@@ -65,6 +65,7 @@ try {
 	const dataDir = join(root, "pi");
 	await mkdir(dataDir, { mode: 0o700 });
 	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+	await cp(GC_PLUGIN, join(dataDir, "plugins", "gc"), { recursive: true });
 	const server = await launchTracked(P4, dataDir, env);
 	try {
 		const starts: number[] = [];
@@ -86,7 +87,7 @@ try {
 			throw new Error(`bench: ${workers.length} workers run, not ${starts.length}`);
 		}
 		const [serverUss, idle] = await Promise.all([
-			settledServer(server.pid),
+			settledServer(server.dataDir, server.pid),
 			settledAll(workers.map(({ pid }) => pid)),
 		]);
 		results.memory("server, settled", [serverUss], { threshold: SERVER_USS_THRESHOLD });

@@ -1,10 +1,13 @@
 // The benches' common result format (ERNDL-1288): a bench records each number it measures as a metric (its name,
 // unit, which way is better, median, min, max, n, the cold first run apart, the threshold a change must reach to count,
 // an optional budget), which prints as a line of its table at once; at its end `write` puts every metric as JSON into
-// the file `P4_BENCH_JSON` names (`bench:compare` sets it; a person may too). `P4_BENCH_QUICK=1` asks for fewer runs.
+// the file `P4_BENCH_JSON` names (`bench:compare` sets it; a person may too). `P4_BENCH_QUICK=1` asks for fewer runs:
+// about 10 samples per metric (with 3 to 5, a run's median moved by 20 % on the same code). Every value and option is a
+// finite number and a metric's name and unit are unique in a run: a bench breaking that fails, naming the metric, and
+// `readResult` checks the same of a file a bench wrote.
 //
 //   const results = benchResults("skeleton");
-//   const RUNS = results.runs(20, 5);
+//   const RUNS = results.runs(20, 10);
 //   results.time("server: launch to ready", warm, { cold });
 //   results.memory("idle worker, settled (each worker)", bytes, { budget: WORKER_BUDGET_MIB });
 //   await results.write();
@@ -14,7 +17,10 @@ import { hostname, loadavg } from "node:os";
 import { allocatedPerCall } from "./memory.ts";
 
 /** What a metric counts in. */
-export type Unit = "ms" | "ops/s" | "MiB" | "bytes" | "bytes/op" | "count";
+export type Unit = (typeof UNITS)[number];
+
+/** Every unit a metric may count in. */
+const UNITS = ["ms", "ops/s", "MiB", "bytes", "bytes/op", "count"] as const;
 
 /** Which way a metric gets better. */
 export type Better = "lower" | "higher";
@@ -115,8 +121,16 @@ export function benchResults(bench: string): BenchResults {
 	const start = loadavg();
 	const metrics: Metric[] = [];
 	const runs = (full: number, few: number) => (quick ? few : full);
+	const keys = new Set<string>();
 	const record = (name: string, unit: Unit, better: Better, values: readonly number[], options: MetricOptions) => {
 		if (values.length === 0) throw new Error(`bench: ${name}: no values`);
+		const numbers = [...values, options.cold, options.budget, thresholdValue(options.threshold)];
+		if (!numbers.every((value) => value === undefined || Number.isFinite(value))) {
+			throw new Error(`bench: ${name}: a value or option is not a finite number`);
+		}
+		const key = `${name}\u0000${unit}`;
+		if (keys.has(key)) throw new Error(`bench: ${name} (${unit}) recorded twice`);
+		keys.add(key);
 		const metric: Metric = {
 			name,
 			unit,
@@ -159,6 +173,70 @@ export function benchResults(bench: string): BenchResults {
 			await writeFile(path, `${JSON.stringify(result, null, "\t")}\n`);
 		},
 	};
+}
+
+/** What reading a bench's result file found: the result, or why it is not one. */
+export type ReadResult =
+	| { readonly kind: "valid"; readonly result: BenchResult }
+	| { readonly kind: "invalid"; readonly reason: string };
+
+/**
+ * The result a bench wrote, as `text`, checked at the file boundary (another process wrote it): the format, every
+ * number finite (JSON writes `NaN` as `null`), every metric's name and unit unique.
+ */
+export function readResult(text: string): ReadResult {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch (error) {
+		return { kind: "invalid", reason: `not JSON: ${(error as Error).message}` };
+	}
+	const result = parsed as Partial<BenchResult>;
+	if (result.format !== 1 || !Array.isArray(result.metrics) || !isLoad(result.load)) {
+		return { kind: "invalid", reason: "not the result format" };
+	}
+	const keys = new Set<string>();
+	for (const metric of result.metrics as unknown[]) {
+		const problem = metricProblem(metric);
+		if (problem !== undefined) return { kind: "invalid", reason: problem };
+		const { name, unit } = metric as Metric;
+		const key = `${name}\u0000${unit}`;
+		if (keys.has(key)) return { kind: "invalid", reason: `${name} (${unit}) recorded twice` };
+		keys.add(key);
+	}
+	return { kind: "valid", result: result as BenchResult };
+}
+
+/** Why `value`, read from a file, is not a metric; `undefined` when it is one. */
+function metricProblem(value: unknown): string | undefined {
+	const metric = value as Partial<Record<keyof Metric, unknown>>;
+	if (typeof metric !== "object" || metric === null || typeof metric.name !== "string") return "a metric has no name";
+	const name = metric.name;
+	if (!UNITS.includes(metric.unit as Unit)) return `${name}: unknown unit ${String(metric.unit)}`;
+	if (metric.better !== "lower" && metric.better !== "higher") return `${name}: unknown direction`;
+	const threshold = metric.threshold as Partial<{ kind: string; share: unknown; amount: unknown }> | undefined;
+	const limit =
+		threshold?.kind === "relative" ? threshold.share : threshold?.kind === "absolute" ? threshold.amount : undefined;
+	const numbers = [metric.median, metric.min, metric.max, metric.n, limit];
+	const optional = [metric.cold, metric.budget].filter((number) => number !== undefined);
+	if (![...numbers, ...optional].every((number) => typeof number === "number" && Number.isFinite(number))) {
+		return `${name}: a value, the threshold or an option is not a finite number`;
+	}
+	return undefined;
+}
+
+/** Whether `value`, read from a file, is a run's load averages at its start and end. */
+function isLoad(value: unknown): boolean {
+	const load = value as Partial<Record<"start" | "end", unknown>> | undefined;
+	return [load?.start, load?.end].every(
+		(averages) => Array.isArray(averages) && averages.every((average) => Number.isFinite(average)),
+	);
+}
+
+/** The number a threshold carries, if one is given. */
+function thresholdValue(threshold: Threshold | undefined): number | undefined {
+	if (threshold === undefined) return undefined;
+	return threshold.kind === "relative" ? threshold.share : threshold.amount;
 }
 
 /** The median (the upper middle of an even count), min, max and n of `values`. */

@@ -2,14 +2,16 @@
 // its unit's default threshold; a declared threshold, budget and cold run are kept; memory read in bytes is recorded in
 // MiB; `allocated` records the median-ready readings of `allocatedPerCall` in bytes per operation; `runs` gives the
 // quick count when `P4_BENCH_QUICK=1`; `write` puts every metric with the run's facts into `P4_BENCH_JSON`, and nothing
-// when it is not set; each metric prints its table line at once; a metric with no values is refused.
+// when it is not set; each metric prints its table line at once; a metric with no values, a value or option that is
+// not a finite number, and a name and unit recorded twice are refused; `readResult` checks a written file the same way
+// (JSON writes `NaN` as `null`) and refuses what is not the format.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { type BenchResult, benchResults, summary } from "../support/result.ts";
+import { type BenchResult, benchResults, readResult, summary } from "../support/result.ts";
 
 /** The environment the recorder reads, kept around each case. */
 const saved = { json: process.env.P4_BENCH_JSON, quick: process.env.P4_BENCH_QUICK };
@@ -107,6 +109,29 @@ describe("metrics", () => {
 		assert.throws(() => benchResults("planted").time("nothing", []), /nothing: no values/);
 	});
 
+	it("refuse a value or an option that is not a finite number", () => {
+		// A worker read as NaN beside one at 60 MiB: the budget's maximum would become NaN and hide the 60.
+		const results = benchResults("planted");
+		assert.throws(
+			() => results.memory("a worker", [30, 60, Number.NaN]),
+			/a worker: a value or option is not a finite/,
+		);
+		assert.throws(() => results.time("a time", [1], { cold: Number.POSITIVE_INFINITY }), /a time: a value or option/);
+		assert.throws(() => results.memory("a server", [1], { budget: Number.NaN }), /a server: a value or option/);
+		assert.throws(
+			() => results.count("a count", [1], { threshold: { kind: "absolute", amount: Number.NaN } }),
+			/a count: a value or option/,
+		);
+	});
+
+	it("refuse a name and unit recorded twice in a run", (t) => {
+		printed(t);
+		const results = benchResults("planted");
+		results.count("cost", [0]);
+		assert.throws(() => results.count("cost", [5]), /cost \(count\) recorded twice/);
+		results.time("cost", [5]);
+	});
+
 	it("print their table line at once", (t) => {
 		const lines = printed(t);
 		const results = benchResults("planted");
@@ -144,6 +169,32 @@ describe("a run", () => {
 		results.count("a count", [1]);
 		await results.write();
 		assert.deepEqual(await readdir(dir), []);
+	});
+});
+
+describe("readResult", () => {
+	it("answers a result the recorder wrote", async (t) => {
+		printed(t);
+		const result = await written((results) => results.time("a time", [1, 2, 3], { cold: 4 }));
+		const read = readResult(JSON.stringify(result));
+		assert.deepEqual(read, { kind: "valid", result });
+	});
+
+	it("refuses a number JSON wrote as null, a name and unit twice, and what is not the format", async (t) => {
+		printed(t);
+		const result = await written((results) => results.memory("a worker", [30 * 1024 * 1024]));
+		const metric = result.metrics[0]!;
+		const withNull = JSON.stringify({ ...result, metrics: [{ ...metric, max: Number.NaN }] });
+		assert.deepEqual(readResult(withNull), {
+			kind: "invalid",
+			reason: "a worker: a value, the threshold or an option is not a finite number",
+		});
+		const twice = JSON.stringify({ ...result, metrics: [metric, metric] });
+		assert.deepEqual(readResult(twice), { kind: "invalid", reason: "a worker (MiB) recorded twice" });
+		assert.equal(readResult("{").kind, "invalid");
+		assert.deepEqual(readResult(JSON.stringify({ format: 2 })), { kind: "invalid", reason: "not the result format" });
+		const unit = JSON.stringify({ ...result, metrics: [{ ...metric, unit: "furlongs" }] });
+		assert.deepEqual(readResult(unit), { kind: "invalid", reason: "a worker: unknown unit furlongs" });
 	});
 });
 

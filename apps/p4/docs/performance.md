@@ -154,15 +154,19 @@ origin/main and puts its output in ready.md; a regression or an undecided row ne
 - **Memory:** USS = `Private_Clean + Private_Dirty` from `/proc/<pid>/smaps_rollup` (`uss` of
   `bench/support/memory.ts`, in bytes); PSS from the same file for several processes at once. Read **settled**
   (`settled`, `settledAll`): V8 shrinks the heap some seconds after work, so wait until the USS moves less than
-  0.25 MiB over 4 s (the memory test's rule) or 40 s. A server (`settledServer`) is read after 32 s idle first: it
-  runs with V8's default 30 s before the heap reducer starts (a worker with 8 s), and read without that wait the same
-  server measured 119 to 138 MiB from run to run.
+  0.25 MiB over 4 s (the memory test's rule) or 40 s. A server (`settledServer`) is read after one full,
+  memory-reducing garbage collection it runs on the bench's command (`bench/plugins/gc`, which the bench installs):
+  left to V8's memory reducer, the same server after the runner's rollouts read about 65 or about 95 MiB from run to
+  run (10 of 58 runs high, both sides; the skeleton's server 65 or 75 MiB, 11 of 34 base runs), and an idle minute
+  more did not shrink it. The breakdown at such a reading: the 30 MiB were V8's heap (`heapTotal` 51 against 22 MiB)
+  and its external memory, gone with one collection; nothing off the heap.
 - **Time:** medians of 20 or more runs, min and max beside them, the first (cold) run reported apart.
 - **Allocation per call** (`allocatedPerCall`, recorded by `allocated`): the bytes the JS heap allocated per call of
   a function (what every collection freed plus the heap's growth, through V8's `GCProfiler`), after a warm-up
   measurement thrown away. It counts the synchronous JS heap only: off-heap bytes (a `Buffer`'s contents) and
   allocations the optimizer removes are not counted. Give 10,000 calls or more. Throughput alone misses a small
-  allocation per call (round 1 on p3: one object per call moved ops/s by 23 %, within the noise; this read +32 bytes).
+  allocation per call (measured on p3: one object per call moved ops/s by 23 %, within the noise; this read +32
+  bytes).
 - **Heap:** read settled heap only with no-op telemetry (p4's default; never the in-memory recorder, below), after GC;
   `--no-flush-bytecode` when reading small growth per holder or per operation, and enough operations that a plateau
   shows (`bench/apply.ts --soak` records the heap and the growth per apply out to 1,000 applies).
@@ -179,7 +183,7 @@ JSON to the file `P4_BENCH_JSON` names:
 
 ```ts
 const results = benchResults("skeleton");
-const RUNS = results.runs(20, 5);                                  // full, quick (P4_BENCH_QUICK=1)
+const RUNS = results.runs(20, 10);                                 // full, quick (P4_BENCH_QUICK=1)
 results.time("server: launch to ready", launches.slice(1), { cold: launches[0]! });
 results.memory("idle worker, settled (each worker)", await settledAll(pids), { budget: WORKER_BUDGET_MIB });
 results.allocated("a lookup", () => index.get(key), 100_000);
@@ -190,6 +194,9 @@ await results.write();
   reach to count, and an optional budget. Units and their default thresholds: `ms` +10 %, `ops/s` -10 %, `bytes`
   +10 %, `MiB` +0.5 (read in bytes, recorded in MiB), `bytes/op` +8, `count` any increase. A bench declares its own
   where its noise needs it, with the same-commit numbers that show why.
+- Quick runs take about 10 samples per metric (`runs(20, 10)`): with 3 to 5, a run's median moved by 20 % on the
+  same code and a same-commit compare failed. Every value and option is a finite number, and a name and unit are
+  recorded once per run: the recorder refuses anything else, and the compare checks the same of the file it reads.
 - Names carry no counts (they must match between full and quick runs, and between p4 and p3); one value per process
   where there are several (each worker's USS: the median is the typical worker, the budget reads the worst).
 - A bench with a p3 side takes `--app p3` (`support/p3-side.ts`) and records the same names.
@@ -218,14 +225,23 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   move the scratch or rebuild the head under the first.
 - **Rounds.** 5 (`--quick`: 4, and each bench's quick counts); each round runs each bench once on each side, each run a
   process of its own, the side going first alternating from round to round, so both sides see the same machine. A run
-  is stopped after 20 minutes; a signal to the compare stops the running bench's process group.
+  is stopped after 20 minutes. A run is its process group: it ends when the whole group has (members its leader left
+  behind get SIGKILL; a timed-out group SIGTERM, then SIGKILL after 5 s), so nothing of one run is left beside the
+  next; work a member moved into a process group of its own is not reached (p4's session workers are, and the server
+  ends them). Each run has a temporary directory of its own (its `TMPDIR`), removed after it however it ended. A run
+  that fails is reported at once and its bench runs no more; the other benches complete. A signal to the compare ends
+  the running group and starts no more runs.
 - **The verdict**, per metric, through the rounds' pairs: per round the head's median against the base's
   (a ratio for a relative threshold, a difference for an absolute one), so a load that hits both runs of a round
   cancels. A metric is **past its threshold** when the median paired change reaches it the worse way (+10 % exactly
   counts, a zero change never). **The planned rounds flag, the reruns decide:** a bench with a metric past its
   threshold runs again, up to 5 more rounds, whether its rounds agreed or not, and the verdict is taken over all its
-  rounds. **Regressed:** past the threshold and all but one in five rounds worse (4 of 4, 4 of 5, 8 of 9, 8 of 10);
-  past it without that agreement: **inconclusive**. **Over budget:** the head's worst value in any round above the
+  rounds; a bench with a regressed metric runs all 5, so a regression is confirmed over all its rounds. **Regressed:**
+  past the threshold and all but one in five rounds worse (4 of 4, 4 of 5, 8 of 9, 8 of 10); past it without that
+  agreement: **inconclusive**. The median of an even count of paired changes is the mean of the two middle ones, so a
+  metric and its mirror (higher is better) get the same verdict. A row decides only on rounds in which both sides
+  reported it: a side that ran but left the metric out in some rounds (and reported it in others) is **incomplete**,
+  a failure naming those rounds, never a smaller experiment. **Over budget:** the head's worst value in any round above the
   budget, whatever the base. A cold row (one sample per round) is shown and judged but never decides. A metric only
   the head has is new; one only the base has is gone. A metric is its name and unit.
 - **Why the reruns confirm:** a few-ms metric moves by up to 15 % between runs of the same code, so 4 rounds all worse
@@ -240,8 +256,10 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   machine that slows only some runs: it stays inconclusive; rerun on a quiet one); a cold run's change; and a
   regression in a bench the base does not have (it runs alone). A row whose own noise stays above its threshold even
   after the reruns gets a threshold of its own, declared by its bench with the measured spread as the reason.
-- **Exit codes:** 0 nothing regressed; 1 a metric regressed or passed its budget, or a run failed; 2 undecided (a
-  metric inconclusive after the reruns, or gone, or nothing compared at all).
+- **Exit codes:** 0 nothing regressed; 1 a metric regressed, passed its budget or was measured incompletely, or a run
+  failed (it exited non-zero, ran out of time, wrote no results, or wrote numbers that are not finite or a metric
+  twice); 2 undecided (a metric inconclusive after the reruns, or gone, or nothing compared at all). `heavy.sh bench`
+  exits 3 when the machine's load passed 24 during the run: the compare's own exit code then says nothing, rerun it.
 - **Runtime** on slayer (`heavy.sh bench`, CPUs 0-7): full (5 rounds) about 34 minutes (2029 s, measured with 10
   rollouts in the runner bench, now 20: about 2 minutes more); quick (4 rounds) about 22 minutes (1320 s), 31 minutes
   with 3 rerun rounds of the runner bench (1867 s); a compare that confirms regressions runs up to 5 more rounds of

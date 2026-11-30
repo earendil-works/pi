@@ -1,11 +1,14 @@
 // `npm run bench:compare` as a person runs it (`bench/compare/compare.ts`), on fixture directories whose benches
 // record through the real result format: planted regressions (an allocation per call, a 5 ms delay, 2 MiB retained per
 // worker process) exit 1, confirmed over the reruns, and the same code exits 0; the side going first alternates;
-// `--quick` runs 4 rounds and gives the benches their quick counts; every run's JSON is kept; a failed run exits 1; a
-// metric gone from the head and a compare of nothing exit 2; a bench only the head has runs alone; a row whose rounds
-// disagree is rerun, then inconclusive (exit 2); a row regressed in the planned rounds is rerun to confirm it: not
-// confirmed it passes, left inconclusive it exits 2; `--against p3` runs the base with `--app p3`; a second compare of
-// the same head is refused; SIGTERM stops the running bench's group, removes its directory and releases the lock.
+// `--quick` runs 4 rounds and gives the benches their quick counts; every run's JSON is kept; a failed run exits 1, is
+// said at once and its bench runs no more while the others complete; a bench whose results are not finite numbers or
+// record a metric twice fails; a metric gone from the head and a compare of nothing exit 2; a bench only the head has
+// runs alone; a metric a side left out in some rounds fails as incomplete; a row whose rounds disagree is rerun, then
+// inconclusive (exit 2); a row regressed in the planned rounds is rerun to confirm it through all the reruns: a dip in
+// one rerun does not end the confirmation, not confirmed it passes, left inconclusive it exits 2; `--against p3` runs
+// the base with `--app p3`; a second compare of the same head is refused, whatever its temporary directory; SIGTERM
+// stops the running bench's group, removes its directory with what the bench wrote there, and frees the lock.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -44,13 +47,18 @@ afterEach(async () => {
 });
 
 /** Runs the compare with `args` from this checkout's `apps/p4`, bounded to 3 minutes. */
-async function compare(...args: string[]): Promise<Compared> {
+function compare(...args: string[]): Promise<Compared> {
+	return compareIn(env(), args);
+}
+
+/** Runs the compare with `args` in the environment `environment`, bounded to 3 minutes. */
+async function compareIn(environment: NodeJS.ProcessEnv, args: readonly string[]): Promise<Compared> {
 	const { code, out } = await new Promise<{ code: number | null; out: string }>((resolve) => {
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];
 		execFile(
 			process.execPath,
 			[...flags, join(APP, "bench", "compare", "compare.ts"), ...args],
-			{ cwd: APP, env: env(), timeout: 180_000 },
+			{ cwd: APP, env: environment, timeout: 180_000 },
 			(error, stdout, stderr) =>
 				resolve({ code: error === null ? 0 : (error.code as number), out: stdout + stderr }),
 		);
@@ -158,7 +166,7 @@ describe("planted regressions", () => {
 			["4/4", "head"],
 		]);
 		assert.match(rowOf(out, "runs"), /\| 3 \(3 to 3\) \| 3 \(3 to 3\) \|/, out);
-		assert.match(out, /^REGRESSED: planted \| an operation \(regressed\)$/m);
+		assert.match(out, /^REGRESSED: planted \| an operation$/m);
 	});
 
 	it("exit 0 when both sides run the same code, over 5 full rounds", async () => {
@@ -179,6 +187,50 @@ describe("runs and metrics the compare cannot judge", () => {
 		assert.equal(code, 1, out);
 		assert.match(out, /^FAILED: recording \(head, round 1\): exit 1:/m);
 		assert.match(out, /crash sentinel/);
+	});
+
+	it("a failed run is said at once and its bench runs no more, while the others complete", async () => {
+		const base = await side("base", { broken: recording([100]), recording: recording([100]) });
+		const head = await side("head", { broken: `throw new Error("crash sentinel");`, recording: recording([100]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 1, out);
+		assert.equal(order(out, "broken").length, 1);
+		assert.equal(order(out, "recording").length, 4);
+		assert.ok(out.indexOf("FAILED: broken") < out.indexOf("| bench |"), out);
+		assert.match(rowOf(out, "an operation"), /\| recording \| an operation \|.*\| unchanged \|$/);
+		assert.doesNotMatch(out, /\| broken \|/);
+	});
+
+	it("a bench whose results are not finite numbers, or record a metric twice, fails naming the metric", async () => {
+		const written = `
+import { writeFileSync } from "node:fs";
+const metric = { name: "an operation", unit: "ms", better: "lower", median: null, min: 1, max: 1, n: 1, threshold: { kind: "relative", share: 0.1 } };
+writeFileSync(process.env.P4_BENCH_JSON, JSON.stringify({ format: 1, bench: "written", args: [], node: "26", machine: "m", quick: true, startedAt: "", load: { start: [1, 1, 1], end: [1, 1, 1] }, metrics: [metric] }));
+`;
+		const base = await side("base", { written: recording([100]) });
+		const head = await side("head", { written });
+		const invalid = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(invalid.code, 1, invalid.out);
+		assert.match(invalid.out, /FAILED: written \(.*\): its results are invalid: an operation: a value/);
+		const twice = await side("twice", {
+			written: recording([100], `results.count("cost", [0]); results.count("cost", [5]);`),
+		});
+		const duplicate = await compare("--base", base, "--head", twice, "--quick");
+		assert.equal(duplicate.code, 1, duplicate.out);
+		assert.match(duplicate.out, /cost \(count\) recorded twice/);
+	});
+
+	it("a metric a side left out in some rounds fails as incomplete, naming the rounds", async () => {
+		// The head reports a slower value in its first run only: not a regression observed once.
+		const partial = recording([100]).replace(
+			'results.time("an operation", [values[count % values.length]]);',
+			'if (count === 0) results.time("an operation", [120]);',
+		);
+		const base = await side("base", { recording: recording([100]) });
+		const head = await side("head", { recording: partial });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 1, out);
+		assert.match(out, /^INCOMPLETE: recording \| an operation \(head: no value in rounds 2, 3, 4\)$/m);
 	});
 
 	it("a metric gone from the head exits 2", async () => {
@@ -225,6 +277,17 @@ describe("confirming a regression", () => {
 		assert.match(rowOf(out, "an operation"), /4 of 9 worse \| unchanged \|/, out);
 	});
 
+	it("runs a confirmation to its end: a dip in one rerun does not end it", async () => {
+		// +8 % in the first rerun, +20 % in every other round: regressed over all nine, though after the first rerun the
+		// median alone looked unchanged.
+		const base = await side("base", { recording: recording([100]) });
+		const head = await side("head", { recording: recording([108, 108, 120, 120, 108, 120, 120, 120, 120]) });
+		const { code, out } = await compare("--base", base, "--head", head, "--quick");
+		assert.equal(code, 1, out);
+		assert.match(out, /^round 9 \(rerun 5\/5\) recording: /m);
+		assert.match(rowOf(out, "an operation"), /9 of 9 worse \| \*\*REGRESSED\*\* \|/, out);
+	});
+
 	it("exits 2 when the reruns leave a flagged row inconclusive", async () => {
 		const base = await side("base", { recording: recording([100]) });
 		const head = await side("head", { recording: recording([150, 150, 150, 150, 100, 150, 100, 150, 100]) });
@@ -259,10 +322,15 @@ describe("--against p3", () => {
 });
 
 describe("one compare at a time", () => {
-	it("refuses a second compare of the same head; SIGTERM stops the running bench, removes its directory, releases the lock", async () => {
+	it("refuses a second compare of the same head; SIGTERM stops the bench, removes its directory and data, frees the lock", async () => {
+		// The bench writes data of its own in its temporary directory, as the apply bench copies the app there.
 		const hanging = `
-import { writeFileSync } from "node:fs";
-writeFileSync(new URL("./running", import.meta.url), JSON.stringify({ pid: process.pid, json: process.env.P4_BENCH_JSON }));
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const data = mkdtempSync(join(tmpdir(), "p4-copy-"));
+writeFileSync(join(data, "store.sqlite"), "data");
+writeFileSync(new URL("./running", import.meta.url), JSON.stringify({ pid: process.pid, json: process.env.P4_BENCH_JSON, data }));
 setInterval(() => {}, 1000);
 `;
 		const base = await side("base", { hanging });
@@ -276,13 +344,21 @@ setInterval(() => {}, 1000);
 		try {
 			const running = await eventually(
 				async () =>
-					JSON.parse(await readFile(join(base, "bench", "running"), "utf8")) as { pid: number; json: string },
+					JSON.parse(await readFile(join(base, "bench", "running"), "utf8")) as {
+						pid: number;
+						json: string;
+						data: string;
+					},
 				() => true,
 				30_000,
 			);
 			const second = await compare("--base", base, "--head", head, "--quick");
 			assert.equal(second.code, 1);
-			assert.match(second.out, /a compare of .* is running \(pid \d+/);
+			assert.match(second.out, /another compare uses .*; one at a time/);
+			// Another temporary directory does not make it another compare.
+			const elsewhere = await compareIn({ ...env(), TMPDIR: dir }, ["--base", base, "--head", head, "--quick"]);
+			assert.equal(elsewhere.code, 1);
+			assert.match(elsewhere.out, /another compare uses/);
 			const exited = new Promise<number | null>((resolve) => first.once("exit", resolve));
 			first.kill("SIGTERM");
 			assert.equal(await exited, 128 + 15);
@@ -297,12 +373,12 @@ setInterval(() => {}, 1000);
 				},
 				(alive) => !alive,
 			);
-			// The run's directory, which held its JSON.
+			// The run's directory, which held its JSON and what the bench wrote.
 			await assert.rejects(access(join(running.json, "..")), { code: "ENOENT" });
-			// The lock is released: its file is gone.
-			const lock = /, lock (\S+)\)/.exec(second.out)?.[1];
-			assert.ok(lock !== undefined, second.out);
-			await assert.rejects(access(lock), { code: "ENOENT" });
+			await assert.rejects(access(running.data), { code: "ENOENT" });
+			// The lock is free: the next compare of the head gets past it (to a bench the head does not have).
+			const next = await compare("--base", base, "--head", head, "--quick", "missing");
+			assert.match(next.out, /the head has no bench/);
 		} finally {
 			first.kill("SIGKILL");
 		}
