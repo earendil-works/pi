@@ -96,14 +96,27 @@ describe("a language's formatters", () => {
 		await expectCollected(ref);
 	});
 
-	it("are collected with their options object while the language lives", async () => {
-		const de = language("de");
-		const ref = (() => {
-			const options: Intl.DateTimeFormatOptions = { dateStyle: "long" };
-			inLanguage(de, () => formatTime(AT, options));
-			return new WeakRef(options);
-		})();
-		await expectCollected(ref);
-		expect(inLanguage(de, () => formatTime(AT))).toBe("14:05");
+	it("are collected, both kinds, with their options object under a live language and with their language", async () => {
+		const formatters: WeakRef<object>[] = [];
+		const tracked = <T extends object>(Format: T): T =>
+			new Proxy(Format, {
+				construct: (target, args, newTarget) => {
+					const format = Reflect.construct(target as new (...args: unknown[]) => object, args, newTarget);
+					formatters.push(new WeakRef(format));
+					return format;
+				},
+			});
+		Intl.DateTimeFormat = tracked(DateTimeFormat);
+		Intl.NumberFormat = tracked(NumberFormat);
+		const live = language("de");
+		const LIVE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short" };
+		const LIVE_NUMBER: Intl.NumberFormatOptions = { style: "percent" };
+		// Options that die under a live language; a language that dies under live options.
+		inLanguage(live, () => [formatTime(AT, { dateStyle: "long" }), formatNumber(0.5, { style: "percent" })]);
+		inLanguage(language("en"), () => [formatTime(AT, LIVE_TIME), formatNumber(0.5, LIVE_NUMBER)]);
+		expect(formatters).toHaveLength(4);
+		await expectCollected(...formatters);
+		expect(inLanguage(live, () => formatNumber(0.5, LIVE_NUMBER))).toBe("50\u00a0%");
+		expect(LIVE_TIME.dateStyle).toBe("short");
 	});
 });

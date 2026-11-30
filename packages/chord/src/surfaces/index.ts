@@ -33,6 +33,7 @@ export {
 	type MessageArgs,
 	type Messages,
 	type MessagesOf,
+	type MessagesSource,
 	type MessageValue,
 	renderMessage,
 	type Translator,
@@ -61,7 +62,6 @@ export {
 	themeVariables,
 } from "./themes.ts";
 export {
-	type OwnCatalogs,
 	type Translation,
 	type TranslationIndex,
 	Translations,

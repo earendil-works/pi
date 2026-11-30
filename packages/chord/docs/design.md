@@ -629,8 +629,9 @@ drops, folds or resets.
   and links": no guest kind; what a person may reach is data, read by admissions).
 - **Links stamp principals.** A caller's own data never sets its principal.
 - **The principal key** maps a principal to its object identity (`principalKey`, default canonical JSON; cached per
-  principal object; the same function on every host; a facet reads it as `host.principalKey`, §16). It should include connection provenance and grant revision, so
-  a revoked grant's objects are distinct from a new grant's **(carried over)**.
+  principal object; the same function on every host; a facet reads it as `host.principalKey`, §16). It should include
+  connection provenance and grant revision, so a revoked grant's objects are distinct from a new grant's **(carried
+  over)**.
 - **Principals on holds** (slice 4a; owner, 2026-10-23): a `hold` carries `principal?` and `incarnation?`. The receiver
   uses them **only on its parent link**; everywhere else they are ignored and the link's principal and peer
   incarnation apply (a tab cannot claim to be the owner; a relay overwrites what a client sent). Calls carry neither: a
@@ -2645,10 +2646,11 @@ export default defineFacet((host, self) => {         // `self` (contributions) a
   reads what it was granted. Nothing is checked at runtime: the principal a factory receives is the one the link stamped.
 - A plugin's per-host setup, **declarations only** (owner, 2026-10-26): `host.serve`, `self.contribute` (slice 8),
   `host.references`, `host.principalKey(principal, context)` (the host's key function, §4, for data kept per principal
-  as remote objects are: valid for the host's life, in factories too; ERNDL-1320); no natives, no documents (C16 accepted), no routines, no jobs. Everything a plugin does at runtime
-  is done through objects: shared or persisted state and standing behaviour live in a `local` store object with empty
-  params (host lifetime, its own failure domain; its dependents park while it is failed and go on when it recovers), as p2 does (its 63 facets take only
-  `host`). A facet cannot fail after `load`.
+  as remote objects are: valid for the host's life, in factories too; ERNDL-1320); no natives, no documents (C16
+  accepted), no routines, no jobs. Everything a plugin does at runtime is done through objects: shared or persisted
+  state and standing behaviour live in a `local` store object with empty params (host lifetime, its own failure domain;
+  its dependents park while it is failed and go on when it recovers), as p2 does (its 63 facets take only `host`). A
+  facet cannot fail after `load`.
 - `host.serve(Type, factory, { linger?, accepts?, admit? })` (`admit`: §6, "Admission"): `linger` (milliseconds, 0
   by default; slice 3b) keeps a live object with
   params alive that long after its last reference, so a new reference within that time reuses it with its documents
@@ -3840,9 +3842,9 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
 - **Looks and themes** (decision "Looks and themes", 2026-11-02; `src/surfaces/`): a theme is data in one registry,
   `Themes` (version 1; `Theme`: `{ id, name, mode, colors, web?, tui? }`), with the base roles `accent`, `bg`, `fg`,
   `muted`, `error`, `warning`, `success` (apps add roles; a later role is a version bump mapping old entries from the
-  fallback theme); plugins contribute themes, never the app's base CSS or components. A principal picks one dark and
-  one light theme (`ThemeChoice`, remote on the server, a preference kept per the host's principal key like the locale choice),
-  the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
+  fallback theme); plugins contribute themes, never the app's base CSS or components. A principal picks one dark and one
+  light theme (`ThemeChoice`, remote on the server, a preference kept per the host's principal key like the locale
+  choice), the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
   (`--<role>`, its `web` extras), a terminal looks a role up (`terminalColor`: true colour or the nearest of 256).
   Plugins scope their CSS with CSS modules.
 - `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry`, `useRefState`, `useEvents(member, listener)`
@@ -3891,12 +3893,13 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   types from it, and a missing key, an unknown one or a wrong argument is a type error (when only strings differ,
   TypeScript may report a missing key at the first catalog's line). Values are strings or functions; `formatTime(at,
   options?)` (a `Date`, milliseconds or an ISO string; `timeStyle: "short"` by default) and `formatNumber(value,
-  options?)` use `Intl` with the locale being rendered, the platform's outside a render. A language keeps one
-  formatter per options object (ERNDL-1320; a `WeakMap` by the options object inside the `WeakMap` by the language,
-  the defaults constants kept the same way): a formatter costs about 34 µs, a format about 1 µs, so callers declare
-  their options once as a constant (`const WRITTEN = { dateStyle: "medium", timeStyle: "short" }`); an inline literal
-  is a new formatter per call, collected with the literal. Outside a render nothing is kept (no hot path, and the
-  platform's default locale can change, a browser's).
+  options?)` use `Intl` with the locale being rendered, the platform's outside a render. A language keeps one formatter
+  per options object (ERNDL-1320; a `WeakMap` by the options object inside the `WeakMap` by the language, the defaults
+  constants kept the same way): a formatter costs about 34 µs, a format about 1 µs, so callers declare their options
+  once as a constant (`const WRITTEN = { dateStyle: "medium", timeStyle: "short" }`), and options that vary with a
+  message's params (a currency) as one constant per variant; an inline literal is a new formatter per call, collected
+  with the literal (about 7 µs more than before the cache: its `WeakMap` entry, accepted). Outside a render nothing is
+  kept (no hot path, and the platform's default locale can change, a browser's).
 - **`t` is per host** (refinement (3)): `useMessages(t)` returns `{ t, locale }` bound to the `HostProvider`'s host and
   its language; `scope.messages(t)` returns a `t` reading the host's language at each call, its change calling
   `changed`; `t.in(language)` binds to any `Language`. The plain `t(key, ...args)` renders in the language of the
@@ -3908,38 +3911,43 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   contributed message that throws is reported (`failed`, naming its plugin) and the chain goes on (use sites guard
   contributions, §17).
 - **A message of any namespace** (ERNDL-1320): a page renders other plugins' messages (a denial's, a tick's label, an
-  author line) with `renderMessage(message, language)`: the bound `t.render`'s lookup over the host's index, whose
-  `own` holds the namespace's own catalogs and its first catalog as its `defineMessages` contributed them, so it
+  author line) with `renderMessage(message, language)`: the bound `t.render` over the declaration the namespace's
+  `defineMessages` made (its own catalogs and its first, `MessagesSource`), which its first entry in `t.translations`
+  carries (`first`) and the host's index keeps (`TranslationIndex.own`). The same function with the same object, so it
   renders exactly as the plugin's `t.in(language).render` does (the chain, the fallbacks, own keys only, every function
-  inside the language's render scope, the reports). A namespace the host has no own catalogs of (its plugin
-  contributes nothing here) shows the key, reported `unknown`. It takes a `Language`: before its host follows one
-  (`hostLanguage` is `undefined` until the follower starts) the caller shows the key.
+  inside the language's render scope, the reports). A namespace the host has no declaration of shows the key, reported
+  `unknown`: a plugin whose messages others show (a denial, a tick's label, data in state) contributes `t.translations`
+  from a facet on every client kind that shows them, even one that renders nothing else there. `renderMessage` takes a
+  `Language`: before its host follows one (`hostLanguage` is `undefined` until the follower starts) the caller shows the
+  key.
 - **Translations** (refinements (1), (2)): a registry (`chord.translations`, version 1) whose contribution is a list of
-  `{ namespace, locale, messages, override? }` (a contributor contributes once per registry, and one translation
+  `{ namespace, locale, messages, override?, first? }` (a contributor contributes once per registry, and one translation
   plugin translates several namespaces). A plugin's own catalogs are its built-in contributions literally: each
-  rendering facet contributes `t.translations` (its first catalog marked `first: true`), so the registry knows every
-  locale offered (for the device default and a settings list) and each namespace's own catalogs; `t` still renders its
-  own catalogs if a facet forgot. The composed `TranslationIndex` keeps one
-  catalog per namespace and canonical locale: the first by plugin name wins and the other is reported
-  (`registry_conflict`), `override: true` wins over a catalog without it; an invalid locale is left out, reported;
-  `own` keeps each namespace's own catalogs by canonical locale and its first catalog, from the contribution that
-  marks a first catalog of it (the first by plugin name; a second is reported `registry_conflict`; an override never
-  touches them); `locales` lists every locale offered. Catalogs may be partial (`MessagesOf<typeof t>` is the full shape a translation
-  fills); contributions are per host, so a translation plugin keeps them in a shared file and contributes them from
-  each facet that renders. Catalogs never cross links.
+  rendering facet contributes `t.translations`, so the registry knows every locale offered (for the device default and a
+  settings list), and the first entry carries the namespace's declaration (`first`, set by `defineMessages` on the first
+  catalog's entry by position, never by a translation); `t` still renders its own catalogs if a facet forgot. The
+  composed `TranslationIndex` keeps one catalog per namespace and canonical locale: the first by plugin name wins and
+  the other is reported (`registry_conflict`), `override: true` wins over a catalog without it; an invalid locale is
+  left out, reported; `own` keeps each namespace's declaration with its plugin, as the entry carried it, in the one pass
+  over the table (the first by plugin name; a second is reported `registry_conflict`; an override, also one in the
+  plugin's own contribution, never touches it); `locales` lists every locale offered. Catalogs may be partial
+  (`MessagesOf<typeof t>` is the full shape a translation fills); contributions are per host, so a translation plugin
+  keeps them in a shared file and contributes them from each facet that renders. Catalogs never cross links.
 - **The locale:** `LocaleChoice` (remote on the server, params `{}`, per principal: `pick`, a language tag of at most 35
   characters or `null`, and `choose`), kept like the theme choice: both are a **preference** (`preferenceContract`,
-  `preferenceFacet`: one persisted document of picks by the serving host's principal key, `host.principalKey`, the
-  last 10,000 choosers; ERNDL-1320: an app whose key leaves a principal's sign-in out keeps one pick per person on all
-  their devices, in one slot). A client's
-  `followActiveLanguage(host, preferred, changed, report, ctx)` resolves the locale: the pick when a catalog offers it
-  (or a base or another region of its language), else the first of the device's languages offered (`navigator.languages`
-  on a page, followed on `languagechange`; the system locale in the terminal: the launcher's `locales`, by default
-  `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, then `Intl`'s, passed in the bridge's start), else English (the source
-  of truth), else the first offered. The result, a `Language` (`{ locale, dir, chain, translations, report }`; `dir`
-  from the locale's likely script), is the host's page state under `chord.language`, which `useMessages` and
-  `scope.messages` follow; it changes only when the locale or the index does, nothing reloads. A page writes `lang`
-  and `dir` on its root element. Reports go to the client's `onError` once each (`{ kind: "messages", report }`).
+  `preferenceFacet`: one persisted document of picks by the serving host's principal key, `host.principalKey`, the last
+  10,000 choosers; ERNDL-1320: an app whose key leaves a principal's sign-in out keeps one pick per person on all their
+  devices, in one slot). A pick is stored under the key as it is when it starts with `{` (canonical JSON, the default),
+  any other with `~` in front: no stored key is an array index, which an object would list first and so evict first
+  whatever its age (`"42"`). A client's `followActiveLanguage(host, preferred, changed, report, ctx)` resolves the
+  locale: the pick when a catalog offers it (or a base or another region of its language), else the first of the
+  device's languages offered (`navigator.languages` on a page, followed on `languagechange`; the system locale in the
+  terminal: the launcher's `locales`, by default `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, then `Intl`'s, passed in
+  the bridge's start), else English (the source of truth), else the first offered. The result, a `Language` (`{ locale,
+  dir, chain, translations, report }`; `dir` from the locale's likely script), is the host's page state under
+  `chord.language`, which `useMessages` and `scope.messages` follow; it changes only when the locale or the index does,
+  nothing reloads. A page writes `lang` and `dir` on its root element. Reports go to the client's `onError` once each
+  (`{ kind: "messages", report }`).
 - **Messages as data:** `t.message(key, ...args)` returns `MessageData<"notes", "saved">` (`{ namespace, key, params }`;
   `Message` is the link protocol's), only for keys whose arguments are JSON scalars (`MessageParam`), so a `Date`
   argument does not compile. A contract member uses `MessageSchema` (any namespace and key). Both live in the kernel's

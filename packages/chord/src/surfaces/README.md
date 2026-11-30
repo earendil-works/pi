@@ -50,14 +50,15 @@ from `@earendil-works/chord`.
   `followActiveTheme(host, mode, changed, ctx)`.
 - **Messages and languages** (`messages.ts`, `language.ts`, `format.ts`, `translations.ts`, `locale-choice.ts`,
   `active-language.ts`; design §23): `defineMessages(namespace, catalogs)` (a typed `t`; `t.message`, `t.render`,
-  `t.in(language)`, `t.translations`, its first catalog marked `first: true`), `renderMessage(message, language)` (a
-  message of any namespace, through the same lookup over the index's own catalogs), `MessagesOf`, `MessageData` and `MessageSchema` (defined in `data`, re-exported); `Language`
+  `t.in(language)`, `t.translations`, whose first entry carries the declaration, `MessagesSource`),
+  `renderMessage(message, language)` (a message of any namespace, through `t.render` over the declaration the host's
+  index keeps), `MessagesOf`, `MessageData` and `MessageSchema` (defined in `data`, re-exported); `Language`
   (`createLanguage(locale, translations, report)`; internally the render scope `inLanguage`, `matchLocale`,
   `resolveLocale`); `formatTime`, `formatNumber` (one formatter per language and options object); the `Translations`
-  registry (a list of `{ namespace, locale, messages, override?, first? }` per contributor; one catalog per namespace and
-  locale, and each namespace's own catalogs, `TranslationIndex.own`) with `translationsFacet`; `LocaleChoice` with
-  `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the host's language as
-  its page state (`hostLanguage`).
+  registry (a list of `{ namespace, locale, messages, override?, first? }` per contributor; one catalog per namespace
+  and locale, and each namespace's declaration, `TranslationIndex.own`) with `translationsFacet`; `LocaleChoice` with
+  `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the host's language as its
+  page state (`hostLanguage`).
 - **A reference read while live** (`live.ts`; slice 15 §1.5): `liveGrant(ref)`, the reference's `granted` while it is
   live or loads again after it last settled live (the reference's own history, `WAS_LIVE`), `undefined` otherwise;
   internal, what React's `useLive` and `TuiScope.live` compare, each with its own subscription to the reference's

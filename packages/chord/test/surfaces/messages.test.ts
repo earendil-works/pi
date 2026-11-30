@@ -221,12 +221,12 @@ describe("a message of any namespace (renderMessage)", () => {
 		en: {
 			written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
 			title: "Notes",
-			broken: (n: number) => `${n}`,
+			body: "Body",
 		},
 		de: {
 			written: (author, at) => `${author} · ${formatTime(at, WRITTEN)}`,
 			title: "Notizen",
-			broken: (n) => `${n}`,
+			body: "Inhalt",
 		},
 	});
 	const at = Date.UTC(2026, 10, 3, 14, 5);
@@ -294,6 +294,46 @@ describe("a message of any namespace (renderMessage)", () => {
 		expect(both.map((message) => renderMessage(message, de))).toEqual(["Notizen!", "Ada · 03.11.2026, 14:05"]);
 		expect(both.map((message) => stamped.in(de).render(message))).toEqual(["Notizen!", "Ada · 03.11.2026, 14:05"]);
 		expect(reports).toEqual([]);
+	});
+
+	it("keeps the plugin's own catalogs under an override in its own contribution, as `t` does", () => {
+		const reports: MessagesReport[] = [];
+		const error = new Error("broken override");
+		const override: Translation = {
+			namespace: "stamped",
+			locale: "de",
+			override: true,
+			messages: {
+				title: "Override",
+				written: () => {
+					throw error;
+				},
+			},
+		};
+		const de = page("de", { "@test/stamped": [...stamped.translations, override] }, reports);
+		const shown = [stamped.message("title"), stamped.message("body"), stamped.message("written", "Ada", at)];
+		const expected = ["Override", "Inhalt", "Ada · 03.11.2026, 14:05"];
+		expect(shown.map((message) => renderMessage(message, de))).toEqual(expected);
+		expect(shown.map((message) => stamped.in(de).render(message))).toEqual(expected);
+		const failed = {
+			kind: "failed",
+			namespace: "stamped",
+			locale: "de",
+			key: "written",
+			plugin: "@test/stamped",
+			error,
+		};
+		expect(reports).toEqual([failed, failed]);
+	});
+
+	it("shows the key where the message's plugin contributes nothing, while its own `t` renders it", () => {
+		const reports: MessagesReport[] = [];
+		const access = defineMessages("access", { en: { denied: "No access" }, de: { denied: "Kein Zugriff" } });
+		const de = page("de", { "@test/stamped": stamped.translations }, reports);
+		const denied = access.message("denied");
+		expect(access.in(de).render(denied)).toBe("Kein Zugriff");
+		expect(renderMessage(denied, de)).toBe("denied");
+		expect(reports).toEqual([{ kind: "unknown", namespace: "access", key: "denied", expected: "access" }]);
 	});
 
 	it("reads own keys only: an inherited name is an unknown key", () => {

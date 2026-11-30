@@ -7,9 +7,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { createHost, hostKind, int, memoryLinkPair, openStore, sqliteBackend } from "../../src/index.ts";
+import {
+	createHost,
+	hostKind,
+	importStore,
+	int,
+	LocaleChoice,
+	localeChoiceFacet,
+	memoryLinkPair,
+	openStore,
+	sqliteBackend,
+} from "../../src/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { preferenceContract, preferenceFacet } from "../../src/surfaces/preference.ts";
+import { exported } from "../support.ts";
 
 type TestPrincipal =
 	| { readonly kind: "server" }
@@ -119,5 +130,52 @@ describe("a preference per principal", () => {
 		expect(onPhone!.pick.value).toBe(100);
 		await close();
 		await rm(dir, { recursive: true, force: true });
+	});
+
+	it("keeps the last 10,000 choosers whatever their keys spell: a numeric key is no earliest chooser", async () => {
+		type Numbered = { readonly kind: "server" } | { readonly kind: "user"; readonly id: string };
+		const backend = async () => sqliteBackend(await openNodeSqliteDatabase(":memory:"));
+		const start = async (store: Awaited<ReturnType<typeof openStore>>) => {
+			const host = createHost<Numbered>({
+				address: hostKind("server")(),
+				principal: { kind: "server" },
+				principalKey: (principal) => (principal.kind === "user" ? principal.id : principal.kind),
+				store,
+				onError: () => {},
+			});
+			await host.load([{ name: "chord.locale.choice", facet: localeChoiceFacet<Numbered>() }], context);
+			return host;
+		};
+		const as = (id: string) => ({ principal: { kind: "user", id } as const });
+		const first = await openStore(await backend(), context);
+		const seeding = await start(first);
+		await seeding.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("de", ctx), context, as("seed"));
+		const archive = await exported(first);
+		await seeding.close(context);
+		await first.close(context);
+		// The full window in one fixture instead of 10,000 calls: 10,000 choosers, their keys written as the store wrote
+		// the seeding chooser's (whatever it puts around a principal key).
+		let seeded = "";
+		for (const part of archive) {
+			if (part.kind !== "document.revision" || part.content.kind !== "base") continue;
+			// The test's own document: `{ picks: { <stored key>: pick } }`.
+			seeded = Object.keys((part.content.value as { picks: Record<string, string> }).picks)[0]!;
+		}
+		const stored = (id: string) => seeded.replace("seed", id);
+		const picks = Object.fromEntries(Array.from({ length: 10_000 }, (_, n) => [stored(`id-${n}`), "de"]));
+		const full = archive.map((part) =>
+			part.kind === "document.revision" && part.content.kind === "base"
+				? { ...part, content: { ...part.content, value: { picks } } }
+				: part,
+		);
+		const store = await importStore(await backend(), full, context);
+		const server = await start(store);
+		const pickOf = (id: string) =>
+			server.root(async (ctx) => (await ctx.get(LocaleChoice, {})).pick.value, context, as(id));
+		expect(await pickOf("id-0")).toBe("de");
+		await server.root(async (ctx) => (await ctx.get(LocaleChoice, {})).choose("fr", ctx), context, as("42"));
+		expect([await pickOf("42"), await pickOf("id-0"), await pickOf("id-1")]).toEqual(["fr", null, "de"]);
+		await server.close(context);
+		await store.close(context);
 	});
 });

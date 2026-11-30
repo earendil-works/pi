@@ -64,53 +64,71 @@ describe("composing translations", () => {
 	});
 });
 
-describe("each namespace's own catalogs (ERNDL-1320)", () => {
+describe("each namespace's declaration (ERNDL-1320)", () => {
 	const notes = defineMessages("notes", { en: { newNote: "New note" }, fr: { newNote: "Nouvelle note" } });
+	const declaration = notes.translations[0]!.first!;
 
-	it("are the contribution whose first catalog `defineMessages` marks, whatever plugin sorts first", () => {
+	it("rides on the first entry `defineMessages` makes and is kept whatever plugin sorts first", () => {
 		const { index, conflicts } = compose({ "@a/pack": [fr("Note")], "@b/notes": notes.translations });
-		expect(notes.translations.map(({ locale, first }) => [locale, first])).toEqual([
+		expect(notes.translations.map(({ locale, first }) => [locale, first !== undefined])).toEqual([
 			["en", true],
-			["fr", undefined],
+			["fr", false],
 		]);
-		const own = index.own.get("notes");
-		expect(own?.plugin).toBe("@b/notes");
-		expect(own?.first).toBe(notes.translations[0]!.messages);
-		expect([...(own?.locales ?? [])]).toEqual([
-			["en", notes.translations[0]!.messages],
-			["fr", notes.translations[1]!.messages],
-		]);
+		expect(declaration.own.get("fr")).toBe(notes.translations[1]!.messages);
+		expect(index.own.get("notes")).toEqual({ value: declaration, plugin: "@b/notes" });
 		expect(index.catalogs.get("notes")?.get("fr")?.plugin).toBe("@a/pack");
 		expect(conflicts.map(({ message }) => message)).toEqual(["notes in fr is contributed twice"]);
 	});
 
-	it("stay the plugin's under an override of their locale", () => {
+	it("is marked once when one catalog object serves two locales, claiming nothing twice", () => {
+		const english = { newNote: "New note" };
+		const shared = defineMessages("notes", { en: english, "en-GB": english, de: { newNote: "Neue Notiz" } });
+		const { index, conflicts } = compose({ "@a/notes": shared.translations });
+		expect(shared.translations.filter(({ first }) => first !== undefined).map(({ locale }) => locale)).toEqual([
+			"en",
+		]);
+		expect(index.own.get("notes")?.value.own.get("en-GB")).toBe(english);
+		expect(conflicts).toEqual([]);
+	});
+
+	it("stays the plugin's under an override of a locale, also one in its own contribution", () => {
 		const better: Translation = { namespace: "notes", locale: "en", messages: { newNote: "A note" }, override: true };
-		const { index } = compose({ "@a/better": [better], "@b/notes": notes.translations });
-		expect(index.catalogs.get("notes")?.get("en")?.value).toBe(better);
-		expect(index.own.get("notes")?.locales.get("en")).toBe(notes.translations[0]!.messages);
-	});
-
-	it("keep only the namespace's catalogs of the contribution, by canonical locale", () => {
-		const regional = defineMessages("notes", { "pt-br": { newNote: "Nova nota" } });
 		const { index } = compose({
-			"@a/app": [...regional.translations, ...defineMessages("app", { en: { a: "A" } }).translations],
+			"@a/better": [better],
+			"@b/notes": [...notes.translations, { ...better, locale: "fr" }],
 		});
-		expect([...(index.own.get("notes")?.locales.keys() ?? [])]).toEqual(["pt-BR"]);
-		expect([...(index.own.get("app")?.locales.keys() ?? [])]).toEqual(["en"]);
+		expect(index.catalogs.get("notes")?.get("en")?.value).toBe(better);
+		expect(index.own.get("notes")?.value).toBe(declaration);
+		expect(declaration.own.get("fr")).toBe(notes.translations[1]!.messages);
 	});
 
-	it("are the first by plugin name when two mark a first catalog, the other reported", () => {
+	it("is the first by plugin name when two plugins give one, the other reported", () => {
 		const again = defineMessages("notes", { de: { newNote: "Neue Notiz" } });
 		const { index, conflicts } = compose({ "@a/notes": notes.translations, "@b/copy": again.translations });
 		expect(index.own.get("notes")?.plugin).toBe("@a/notes");
 		expect(conflicts).toEqual([
-			{ message: "notes's first catalog is contributed twice", plugins: ["@a/notes", "@b/copy"] },
+			{ message: "notes's declaration is contributed twice", plugins: ["@a/notes", "@b/copy"] },
 		]);
 	});
 
-	it("are absent for a namespace only translations cover", () => {
+	it("is absent for a namespace only translations cover", () => {
 		expect(compose({ "@a/pack": [fr("Note")] }).index.own.has("notes")).toBe(false);
+	});
+
+	it("is kept in one pass over a contribution of many namespaces", () => {
+		const rows = Array.from(
+			{ length: 64 },
+			(_, n) => defineMessages(`bundle.${n}`, { en: { hi: "hi" } }).translations[0]!,
+		);
+		let visits = 0;
+		const counted = new Proxy(rows, {
+			get: (target, key, receiver) => {
+				if (typeof key === "string" && /^\d+$/.test(key)) visits++;
+				return Reflect.get(target, key, receiver);
+			},
+		});
+		const index = composeTranslations([{ plugin: "@a/bundle", version: 1, value: counted }], { report: () => {} });
+		expect([index.own.size, visits]).toEqual([64, 64]);
 	});
 });
 

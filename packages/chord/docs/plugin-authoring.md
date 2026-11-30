@@ -357,17 +357,21 @@ export const messages = defineMessages("bob.stats", {
 - The namespace is the plugin's name; keys are names (`title`), never English text; the English catalog comes first and
   annotates its functions' parameters, the others take them from it. A missing key, an unknown one or a wrong argument
   is a type error. Plurals and word order are functions; dates, times and numbers go through `formatTime` and
-  `formatNumber` inside them (they follow the language being rendered); options are a constant declared once
-  (`const WRITTEN = { dateStyle: "medium" }`), so the language keeps one formatter for them.
+  `formatNumber` inside them (they follow the language being rendered); options are a constant declared once (`const
+  WRITTEN = { dateStyle: "medium" }`), one constant per variant where they vary with the params (a currency), so the
+  language keeps one formatter for each.
 - Every facet that renders contributes the plugin's own catalogs: `self.contribute(Translations, messages.translations)`
-  (registries are per host; the host learns the languages offered from them).
+  (registries are per host; the host learns the languages offered from them). A plugin whose messages others show (a
+  denial, a tick's label, a message in state) contributes them from a facet on every client kind that shows them (the
+  page, the terminal), even one that renders nothing else there: other plugins render them with `renderMessage`, which
+  shows the key of a namespace the host has no catalogs of.
 - Render in the host's language: `const { t } = useMessages(messages)` in a component, `const t =
   scope.messages(messages)` in a terminal facet. The plain `messages(key, ...)` has no language of its own (outside a
   render: the first catalog); never use it in UI code.
 - Objects never store sentences: a member typed `union([MessageSchema, nul()])` holds `messages.message("done", by)`
   (keys whose arguments are strings, numbers, booleans or `null`; a date as an ISO string), and each client renders it
-  with `t.render(message)`, which shows the key of a message it does not know. A message of another plugin (a
-  denial's, a tick's label) renders with `renderMessage(message, language)`, exactly as that plugin's `t` would.
+  with `t.render(message)`, which shows the key of a message it does not know. A message of another plugin (a denial's,
+  a tick's label) renders with `renderMessage(message, language)`, exactly as that plugin's `t` would.
 - A translation is a plugin: its catalogs typed `MessagesOf<typeof messages>` (a type-only import of the other plugin's
   `messages.ts`), partial allowed, in one shared file contributed as a list from each facet that renders:
   `self.contribute(Translations, [{ namespace: "bob.stats", locale: "fr", messages: statsFr }])`; `override: true`

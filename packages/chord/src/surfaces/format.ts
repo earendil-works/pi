@@ -41,6 +41,16 @@ type Formatters = {
 /** The formatters of each language, kept as long as it is. */
 const FORMATTERS = new WeakMap<Language, Formatters>();
 
+/** `language`'s formatters. */
+function formattersOf(language: Language): Formatters {
+	let formatters = FORMATTERS.get(language);
+	if (formatters === undefined) {
+		formatters = { times: new WeakMap(), numbers: new WeakMap() };
+		FORMATTERS.set(language, formatters);
+	}
+	return formatters;
+}
+
 /** The formatter of `made` for `options`, made with `Format` in `locale` at its first use. */
 function kept<O extends object, F>(
 	made: WeakMap<O, F>,
@@ -54,14 +64,4 @@ function kept<O extends object, F>(
 		made.set(options, format);
 	}
 	return format;
-}
-
-/** `language`'s formatters. */
-function formattersOf(language: Language): Formatters {
-	let formatters = FORMATTERS.get(language);
-	if (formatters === undefined) {
-		formatters = { times: new WeakMap(), numbers: new WeakMap() };
-		FORMATTERS.set(language, formatters);
-	}
-	return formatters;
 }
