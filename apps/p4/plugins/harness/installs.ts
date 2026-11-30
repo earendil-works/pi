@@ -1,4 +1,4 @@
-// What the harness installs into its one Durable registry (target §6; p3's agent parts, D343's order): the harness's
+// What the harness installs into its one Durable registry (target §6; p3's agent parts and their order): the harness's
 // own extensions (code mode, image fitting), the always-installed ones (`HarnessPlugins`) and one per kind, each under
 // its name. A name has one owner: the harness's own names are its for good, any other name is the first source's that
 // wants it, while it wants it, so a losing source never replaces or uninstalls the winner's extension. A change leaves

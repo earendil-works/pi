@@ -12,7 +12,9 @@ HTTPS stub and telemetry; idle, one streamed answer, a burst of 20 turns with to
 once. p4's port is the worker part of `bench/harness.ts` ([ERNDL-1265 p4: harness reimplemented (thingHarness host,
 HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)): ten workers with the harness and a bench plugin whose
 model provider is pi-ai's real Anthropic provider against a local HTTPS stub, idle, an answer, a burst of 20 turns with
-tool calls; its rows of those phases declare the budget in a release run. The coding tools and a subagent tool join it
+tool calls; its rows of those phases declare the budget in a release run, and a release run over it fails: only a
+release run checks the budget (`npm run release:p4:local -- --bench` runs the bench so; `bench:compare` runs from
+source, where a worker reads near twice a release's). The coding tools and a subagent tool join it
 with [ERNDL-1268 p4: tools reimplemented (the coding tools)](https://linear.app/earendil/issue/ERNDL-1268) and
 [ERNDL-1266 p4: subagents reimplemented (its own plugin)](https://linear.app/earendil/issue/ERNDL-1266).
 
@@ -378,8 +380,8 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   runner's server after the rollouts, read high in 3 of its first 4 head runs, before the forced collection) was
   withdrawn after 3 more rounds; in the planted compare an unplanted row's first-pass flag was withdrawn the same way
   (+9.3 % after 7 rounds), while every plant was confirmed in 8 or 9 of 9 rounds.
-- **A base from before the settling rule:** `settled` waits at least 12 s since commit f4af4e47f (the harness's bench,
-  ERNDL-1265); a compare whose base predates it reads the base's idle worker rows before the memory reducer ran, so
+- **A base from before the settling rule:** `settled` waits at least 12 s since the harness's bench landed
+  (ERNDL-1265); a compare whose base predates it reads the base's idle worker rows before the memory reducer ran, so
   those rows read lower on the head (the reducer's release in the reading) by a one-time difference, not a change of
   the head's own. Read them against a base that has the rule.
 - **What it cannot see:** a change smaller than its threshold, by design; one that shows in too few rounds (a loaded

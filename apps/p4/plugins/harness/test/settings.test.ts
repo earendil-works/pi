@@ -101,7 +101,7 @@ describe("a new conversation", () => {
 	});
 
 	it("waits, unconfigured, while the models don't have the session's model, and takes it once they do", async () => {
-		// Astra's must 2 (review round 4, D387): a model written before its provider offered it failed `no_model`.
+		// Astra's must 2 (review round 4): a model written before its provider offered it failed `no_model`.
 		const t = await opened(settingsOf(CHOICE));
 		const made = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		await t.settings.follow(context);

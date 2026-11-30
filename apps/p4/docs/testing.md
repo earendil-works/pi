@@ -24,7 +24,7 @@ repository, and slayer's `/tmp` has a `.git`: `TMPDIR=$(mktemp -d /var/tmp/x-XXX
 | `npm test` | every `test/*.test.ts`, `plugins/*/test/*.test.ts` and `bench/test/*.test.ts` (the compare's and each bench's, run quick), from source (with the terminals item, it builds the daemon first: `npm run build:daemon` in `apps/p3` today) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test <file>` | one test file |
 | `npm run bench:compare -- [--quick] [bench ...]` | the benches A/B against origin/main (`performance.md`, "Comparing"); on slayer `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench` |
-| `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` against it. The memory test is not ported yet: the old base's is in git at `753bc0bb2` (`apps/p3/old/test/release/`), ported with the harness ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)) |
+| `npm run release:p4:local -- --out /tmp/p4-release --force` (from the repository root) | builds and installs the release outside the repository and runs `test/release/*.test.ts` against it; `--bench` runs `bench/skeleton.ts` and `bench/harness.ts` against it: the latter's worker part is the memory test (p3's old base's, ported), and it fails when a worker passed the 55 MiB budget, which only a release run checks (`performance.md`) |
 
 Run the release command when your package changes what the release ships (its files, its dependencies) or what a
 worker loads.

@@ -1309,7 +1309,7 @@ describe("the models", () => {
 	});
 
 	it("changes a running conversation's model only once the models have it: its next request uses it", async () => {
-		// Astra's must 2 (review round 4, D387): an on-demand model configured before it existed failed `no_model`.
+		// Astra's must 2 (review round 4): an on-demand model configured before it existed failed `no_model`.
 		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
 		const paused = Promise.withResolvers<void>();
 		const resume = Promise.withResolvers<void>();
