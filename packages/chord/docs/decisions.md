@@ -4561,3 +4561,14 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **The reader generalized:** `query-reader.ts`'s `Reader` reads a `Given<T>` (a named query with its arguments, or an
   ordered member), so both kinds of list share one lifecycle; `list-ops.ts` holds the splice ops both lists send;
   `ListRequests`' `ReadKey` and the object's kept end are tagged by the read's kind.
+- **Review round 1 (D241):** both lists share one lifecycle piece in `list.ts` (`ListLifecycle`: requests, kept end,
+  the gap, failure, retirement, pause, the attempt's end, `more`'s wait), each keeping its windows and its `ask`; a
+  lifecycle fix is made once (D3, D96, D125 each touched these bodies). Staging refuses a facade re-exposing an ordered
+  member as the member check does. What a list reads is named when the member resolves (the reference bound), not at
+  the factory. A source reads a change's ops once (`splicesOf`) and each window walks the splices only until the first
+  past it; requests carried to a window's first value are read with one copy; a kept end is the window's end before
+  its first value. A failed call before the attachment resolved fails the member of an attachment that stays; the
+  attachment lets go of that call once resolved; a deferred attach starts only with a window still open; a list lets go
+  of a retired source's window at once (the gap keeps its value, end and requests; a pause ends the gap). The
+  own-source refusal (6c) stays a runtime check (declaration policy): two brands would need local references to map
+  ordered members apart from `Implementation<C>`, a second mapped type for one refusal.

@@ -283,7 +283,7 @@ background, as a tagged `HostError`: `listener_error` (a watch listener threw), 
 threw), `activation_failed { object, failure }`, `close_failed { object, native, error }`, `close_timeout { object,
 native }`, `drain_timeout { object }`, `protocol_error { error }`, `link_closed { reason: "heartbeat", role }` (slice 15
 §4), `resolve_failed { address, error }`; later routine
-errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
+errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member only a failure of its path, `query` the member's label), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
 (slice 6a), which every app must handle: Chord never ends the process,
 the app exits with its own code for its supervisor or reopens.
 
@@ -774,31 +774,31 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   provider returns a keyed document handle; a consumer on the same host takes `ref.notes.at(key)` in its factory (a
   counted pin: the key stays loaded while the consumer lives) or `ref.notes.watch(key, ctx)`/`get(key, ctx)` anywhere;
   an absent key reads `initial()`, a retirement arrives as the `retired` flag (a derive over it carries the flag on).
-  Across links, a view per entity (`NoteView { session, id }`) is held as an ordinary remote object.
-  **Named queries** (slice 14; `local` contracts only): `members: { sessions: queries(SessionRow, { visible:
-  argsSchema, one: argsSchema }) }`; the provider returns what `self.queries` gave, or, as a facade, a reference's
-  `queries` member (`persons: store.persons`, listing a subset with the owner's schemas: section 11); a consumer on the
-  same host reads one with `self.liveQuery`, `self.count` or `page` (section 11).
-  **Ordered members** (ERNDL-1317, D231, D232; `local` contracts only, refused in a remote one's state and events):
-  `members: { rows: ordered(ThingRow, { key: ["thing"], order: ["hidden", "name"] }) }` declares rows a provider
-  keeps in memory in a total order: the `order` fields, then the `key` fields not among them (as a query's order), one
-  `direction` (`"asc"` by default). Key and order fields are required fields of the row (an `obj(...)`) of `str()`,
-  `int()`, `num()`, `bool()` or `oneOf(...)` of one type; strings compare by UTF-16 code unit, numbers by value,
-  `false` before `true`. The declaration's `compare(a, b)` is that order, for providers to sort with. The member's
-  node in the normal form is `{ ordered: { item, key, order, direction } }` (contracts without one keep their
-  fingerprints); `evolve` carries it over unchanged (its edits and `accepts` mappings are deferred with the `queries`
-  members', [ERNDL-1318](https://linear.app/earendil/issue/ERNDL-1318), D232 6b). The provider returns what
-  `self.ordered(attach)` gave (section 11, "Lists over an ordered source"); a consumer on the same host reads it only
-  with `self.list(name, ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a,
-  6c): an ordered member is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's
-  ordered member is refused at the member check; and a list reads an ordered member through a reference, so
-  `self.list` over the object's own `self.ordered` source is refused (both also in a reload's staging).
-  **Host-keyed members** (decision "Documents and table rows can belong to a host", 2026-11-09; spec
-  `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by addresses of a host kind; its implementation is
-  a handle of a definition keyed by that kind (`keyed: Session`; another key kind fails the activation), the
-  reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and encoded to the canonical key), and
-  the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed members keep their fingerprints). A
-  changed key kind is a change `accepts` can only refuse (a value mapping cannot map keys).
+  Across links, a view per entity (`NoteView { session, id }`) is held as an ordinary remote object. **Named queries**
+  (slice 14; `local` contracts only): `members: { sessions: queries(SessionRow, { visible: argsSchema, one: argsSchema
+  }) }`; the provider returns what `self.queries` gave, or, as a facade, a reference's `queries` member (`persons:
+  store.persons`, listing a subset with the owner's schemas: section 11); a consumer on the same host reads one with
+  `self.liveQuery`, `self.count` or `page` (section 11). **Ordered members** (ERNDL-1317, D231, D232; `local` contracts
+  only, refused in a remote one's state and events): `members: { rows: ordered(ThingRow, { key: ["thing"], order:
+  ["hidden", "name"] }) }` declares rows a provider keeps in memory in a total order: the `order` fields, then the `key`
+  fields not among them (as a query's order), one `direction` (`"asc"` by default). Key and order fields are required
+  fields of the row (an `obj(...)`) of `str()`, `int()`, `num()`, `bool()` or `oneOf(...)` of one type; strings compare
+  by UTF-16 code unit, numbers by value, `false` before `true`. The declaration's `compare(a, b)` is that order, for
+  providers to sort with. The member's node in the normal form is `{ ordered: { item, key, order, direction } }`
+  (contracts without one keep their fingerprints); `evolve` carries it over unchanged (its edits and `accepts` mappings
+  are deferred with the `queries` members', [ERNDL-1318 Chord: evolve and accepts edits for ordered and queries
+  members](https://linear.app/earendil/issue/ERNDL-1318), D232 6b). The provider returns what `self.ordered(attach)`
+  gave (section 11, "Lists over an ordered source"); a consumer on the same host reads it only with `self.list(name,
+  ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a, 6c): an ordered member
+  is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
+  the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
+  `self.ordered` source is refused (both also in a reload's staging). **Host-keyed members** (decision "Documents and
+  table rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member
+  by addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`;
+  another key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`,
+  checked and encoded to the canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`;
+  string-keyed members keep their fingerprints). A changed key kind is a change `accepts` can only refuse (a value
+  mapping cannot map keys).
 - **Methods:** `method()` (no arguments, no result), `method(args)`, `method(args, result)`, `method(undefined,
   result)`. A method without arguments omits them in the API (`ref.bump(ctx)`, implemented as `bump: async (ctx) =>
   …`); `null` is their internal and wire form (owner, 2026-10-22).
@@ -806,12 +806,13 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a derive, a reference member, `constant(...)`), never a getter; a method is a function `(args, ctx)` or `(ctx)`; an
   event member is an `EventSource<T>` of the attempt's own (`self.events<T>()`) or a reference's `EventMember<T>`
   (re-exposed); a `queries` member is what `self.queries` returned or a reference's `queries` member (re-exposed: a
-  facade, section 11); an ordered member is what the attempt's own `self.ordered` returned. Activation checks what the factory returned (plugin code): exactly the members it exposes for what
-  was granted (the plain ones and the granted ones; a given state or event member is a builder `() => …` called
-  right after the factory, with declarations open, only if granted; slice 15 §1.3), methods as
-  functions, state members as JSON watchables (a `NativeWatchable` or anything else fails the object `broken` naming
-  the member, Q14), event members as one of those Chord-made values (anything else, another attempt's source included,
-  fails it `broken` naming the member), a re-exposed `queries` member against its source's schemas.
+  facade, section 11); an ordered member is what the attempt's own `self.ordered` returned. Activation checks what the
+  factory returned (plugin code): exactly the members it exposes for what was granted (the plain ones and the granted
+  ones; a given state or event member is a builder `() => …` called right after the factory, with declarations open,
+  only if granted; slice 15 §1.3), methods as functions, state members as JSON watchables (a `NativeWatchable` or
+  anything else fails the object `broken` naming the member, Q14), event members as one of those Chord-made values
+  (anything else, another attempt's source included, fails it `broken` naming the member), a re-exposed `queries` member
+  against its source's schemas.
 - **Event members** (decision "Events: fire-and-forget members", owner, 2026-11-11): the third member kind, a JSON value
   an object emits, delivered once to each reference that was bound to the object before the emit and still is when the
   event is sent, never folded, never kept, never sent to a later holder, dropped for a holder that cannot keep up. Over
@@ -837,11 +838,11 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   labels: a changed tick (added, removed, renamed, split, another `gives`) needs a new version, as a member change
   does. A consumer whose contract does not
   fit waits on its own request; the provider object and its other bindings are not affected.
-- **One kind per name:** a member name has one kind (state, keyed, method, event, `queries` or ordered) for the whole history, and a name
-  is a member or a tick, never both, across the whole history. Enforced at the type level in `remote(...)` and at
-  declaration at runtime. A remote factory returns every member; the reference has the plain ones always and the given
-  ones while granted (§7). A call to a given method not granted fails `forbidden` (the member exists), another unknown
-  one `invalid/member`.
+- **One kind per name:** a member name has one kind (state, keyed, method, event, `queries` or ordered) for the whole
+  history, and a name is a member or a tick, never both, across the whole history. Enforced at the type level in
+  `remote(...)` and at declaration at runtime. A remote factory returns every member; the reference has the plain ones
+  always and the given ones while granted (§7). A call to a given method not granted fails `forbidden` (the member
+  exists), another unknown one `invalid/member`.
 - **Params** (owner, 2026-10-21/22): a flat record of required fields, each `str()`, `int()`, `bool()` or `oneOf(...)`
   of string literals, constraints allowed (`str({ pattern })`, `int({ min: 0 })`); no defaults, optional, nested or
   unknown fields. Checked for every caller with one compiled closed-object pi-schema check (a missing or extra field
@@ -2046,7 +2047,9 @@ below. So Chord lists read an ordered member:
 export const ThingRows = ordered(ThingRow, { key: ["thing"], order: ["hidden", "name"] });
 export const ThingsSource = local("things.things-source", { version: 1, params: { workspace: str(), caller: str() },
   members: { rows: ThingRows } });
-host.serve(ThingsSource, (params, self) => ({ rows: self.ordered((observer, ctx) => index.source(params, observer, ctx)) }));
+host.serve(ThingsSource, (params, self) => ({
+  rows: self.ordered((observer, ctx) => index.source(params, observer, ctx)),
+}));
 // the index: after a change, the new sorted array and the ops on the one before
 observer.advance({ kind: "value", value: after, ops: sortedSplices(before, after, ThingRows), retired: false }, ctx);
 host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
@@ -2057,60 +2060,74 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
 
 - **The source** (`self.ordered(attach)`): `attach` has `self.follow`'s shape, a `FollowAttach` resolving with the
   attachment `{ value, detach }` (`undefined`: absent), its value every row in the member's order (immutable by
-  convention), each change a `WatchCall` whose ops are Chord ops on that array. **Demand** (as ERNDL-1242's readers):
-  it attaches when the first list's window opens (a list reads only while followed) and detaches a microtask after
-  the last window closed, if none opened meanwhile; detached it keeps no rows. Every list over the member of one
+  convention), each change a `WatchCall` whose ops are Chord ops on that array (its `retired` flag is ignored: an
+  ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
+  list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
+  when a window still reads it then (a window opened and closed in one turn attaches nothing), and detaches a microtask
+  after the last window closed, if none opened meanwhile; detached it keeps no rows. Every list over the member of one
   provider object (screens with equal params) shares one attachment; each list has its own window. A call inside a
   running batch (a provider adopting in the store's commit step) is applied there, a call outside one in one batch on
   the next microtask (as `self.follow`'s); applying it tells every window inside that batch's adopt phase, so each
   list's frame is in the commit. Calls of an attachment let go of count nothing; of the calls before the attachment
-  resolved only the last counts. **Failures:** a `failed` call fails the source (the windows' lists fail with their
-  last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure episode;
-  its next value heals it, taken whole. An attachment that rejects or answers `undefined`, and a runtime ending the
-  observer `failed`, fail it the same way and attach again after follow-over's backoff (1 s doubling to 60 s,
-  `nextDelay`) while a window is open; the object stays live (D232 4). `end({ kind: "ended" })` is final: the rows
-  stay, and so do the lists'. The attempt's end detaches it and retires its windows.
-- **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or
-  after the rows the one before put in) are the cheap path; any other ops (`["r", value]`, a move, `s` of a whole row,
-  in-row ops, splices out of order) make each window take its rows from the new value (the rows through its end: a
-  binary search and one slice, then the list's frame a diff of its rows: O(window)). Nothing checks the provider's
-  order: rows out of order are the provider's bug, as any value is its provider's. **`sortedSplices(before, after,
-  ordered)`** gives a provider that recomputes its rows whole those ops by a merge walk, O(before + after): a row of a
-  key at the same place equal to its row before (`sameJson`) is put back into `after` as `before`'s object (`after`
+  resolved only the last counts, and is let go of once the attachment resolved. **Failures:** a `failed` call fails the
+  source (the windows' lists fail with their last rows, the waiting `more` calls reject), reported `follow_failed {
+  object, error }` once per failure episode; its next value heals it, taken whole; a `failed` call made before the
+  attachment resolved is the same failure of an attachment that stays (its next value heals it). An attachment that
+  rejects or answers `undefined`, and a runtime ending the observer `failed`, fail it the same way and attach again
+  after follow-over's backoff (1 s doubling to 60 s, `nextDelay`) while a window is open; the object stays live (D232
+  4). `end({ kind: "ended" })` is final for that attachment: its rows stay while lists read them, and once none does the
+  source lets them go, and the next window attaches again. The attempt's end detaches it and retires its windows.
+- **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
+  the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
+  (`splicesOf`: one pass over the ops, whatever the number of windows); any other ops (`["r", value]`, a move, `s` of a
+  whole row, in-row ops, splices out of order) make each window take its rows from the new value (the rows through its
+  end: a binary search and one slice, then the list's frame a diff of its rows: O(window)). Nothing checks the
+  provider's order: rows out of order are the provider's bug, as any value is its provider's. **`sortedSplices(before,
+  after, ordered)`** gives a provider that recomputes its rows whole those ops by a merge walk, O(before + after): a row
+  of a key at the same place equal to its row before (`sameJson`) is put back into `after` as `before`'s object (`after`
   is the caller's new array, handed over), so it sends nothing; a changed one is a splice of one row out and one in. A
   provider that knows what changed (the index's incremental sources) writes the splices itself.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
-  is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end,
-  the rows through it exactly (a binary search); then a page per request carried over. **A change:** each splice is
-  clipped to the window (the rows it takes out before the window's length; the rows it puts in at or before the end,
-  a sorted run, so its front; a splice past the window stops the walk), and within a splice the rows of a key it takes
-  out and puts back that keep their order send their own diff at `["rows", i]` (the SQL list's rule, `list-ops.ts`);
-  the window's rows are one flat copy when a splice reached it (D70's one O(n) term), none otherwise: a change outside
-  the window walks no window row, copies nothing and sends nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter`
-  is exact:** rows follow the window's rows in the source now. **`more`** takes `first` rows behind the end from the
-  source's current rows at its call, in a batch of its own (`batch.within`), the end moved to the last of them or gone
-  when none follows (also with no row behind it: rows arriving later then join); there is no load, so its place among
-  the commits is its call (D77) by construction, and two calls in one turn are two pages.
+  is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
+  rows through it exactly (a binary search; the kept end is the window's end from the start, also while its first value
+  has not come or failed); then the pages of the requests carried over, all at once (the count through them, one slice:
+  one copy whatever the number of pages; each request served, also past the source's end). **A change:** the source's
+  splices are walked until the first one past the window's rows (they ascend: every later one is past them too), each
+  clipped to the window (the rows it takes out before the window's length; the rows it puts in at or before the end, a
+  sorted run, so its front), and within a splice the rows of a key it takes out and puts back that keep their order send
+  their own diff at `["rows", i]` (the SQL list's rule, `list-ops.ts`); the window's rows are one flat copy when a
+  splice reached it (D70's one O(n) term), none otherwise: a change outside the window walks no window row and one
+  splice, copies nothing and sends nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow
+  the window's rows in the source now. **`more`** takes `first` rows behind the end from the source's current rows at
+  its call, in a batch of its own (`batch.within`), the end moved to the last of them or gone when none follows (also
+  with no row behind it: rows arriving later then join); there is no load, so its place among the commits is its call
+  (D77) by construction, and two calls in one turn are two pages.
 - **The list** (`ordered-list.ts`) is read as a reader reads (`query-reader.ts`'s `Reader`, generic over what it reads:
   `GivenQuery` for a named query, `GivenOrdered` for an ordered member, no arguments): wanted at activation when
   something follows it, armed, paused and resumed as a named query's list, closed at its attempt's end. Its reference's
   member (`ReferenceOrdered`) resolves through the binding to the serving instance's source (`resolveOrdered`, D125's
   states: the source, a gap while nothing serves yet, a failure), and another live instance of its object (a provider's
-  restart) moves it: the list reads the successor's source. **Requests** (`ListRequests`, its `ReadKey` an
+  restart) moves it: the list reads the successor's source. What a list reads (the provider object, the member, its
+  order) is named when the member resolves, its reference bound. **The lifecycle** (a failure of what it reads, a
+  retirement, a pause, its attempt's end, the wait of a `more`, the kept end) is every list's, `list.ts`'s
+  `ListLifecycle`, shared with the SQL list (D241). When its source's attempt ends the list lets go of that window, and
+  so of the source and its provider, keeping its value, its kept end and its requests: a `more` asked in the gap is the
+  successor's; a pause ends the gap (its `more` answers `null`). **Requests** (`ListRequests`, its `ReadKey` an
   `OrderedRead`: provider, member, effective order): a `more` asked while no window can read it (the window's source
   attaching, a provider restart's gap) is the next window's of the same read, a page per request when it has rows.
   **Failure:** the list fails with its last rows; a `more` on it with an end rejects with the failure and its page is
-  read at the value that heals it, one without an end rejects at once and asks nothing; a paused list's `more`
-  answers `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged
-  `KeptEnd`); the list's object's successor, and the list reading a provider's successor, open through it exactly;
-  another provider, member or order opens a first page; a paused list drops it (D96 Q6). A provider's successor
-  attaches when the lists move to it, once it is live (no object-level pre-attach, D232 5): the lists show their rows
-  meanwhile and switch in one frame.
-- **Cost:** per change and list, the splices that reach its window (a comparison per row put in, to the end) and one
-  flat copy of its rows when one did; nothing for a change outside it; per `more` one copy of the window's rows and a
-  slice of the source's; per open list its window's rows (references to the source's rows, shared with the provider)
-  and its end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  read at the value that heals it, one without an end (or without a window: its path failed) rejects at once and asks
+  nothing, as the SQL list's; a paused list's `more` answers `null` (D3). **The kept end:** `ChordObject.listMemory`
+  keeps `{ read, end }` by the list's name (a tagged `KeptEnd`); the list's object's successor, and the list reading a
+  provider's successor, open through it exactly; another provider, member or order opens a first page; a paused list
+  drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
+  pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
+- **Cost:** per change one pass over its ops at the source; per list, the splices that reach its window (a comparison
+  per row put in, to the end) and the first one past it, and one flat copy of its rows when one did; nothing more for a
+  change outside it; per `more` one copy of the window's rows and a slice of the source's; per open list its window's
+  rows (references to the source's rows, shared with the provider) and its end. No store, no SQL, no index of keys.
+  Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 
@@ -4051,7 +4068,7 @@ Apps (p3), from the functionality map, decided per domain when p3 is designed:
 | native | none | the object restarts on reload |
 | column set (slice 14) | none | checked by column name and type when a read opens, and again when its binding changes |
 | named query (slice 14) | its contract's (the argument schemas are in the fingerprint) | as any member; edits and `accepts` for named queries are carry-over |
-| ordered member (ERNDL-1317) | its contract's (row schema, key, effective order and direction in the fingerprint) | as any member; edits and `accepts` deferred with the named queries' (ERNDL-1318) |
+| ordered member (ERNDL-1317) | its contract's (row schema, key, effective order and direction in the fingerprint) | as any member; edits and `accepts` deferred with the named queries' ([ERNDL-1318 Chord: evolve and accepts edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318)) |
 | admission (slice 14) | none on the wire | `evolve`'s `admission(schema)`; a reload's staging compares its fingerprint |
 | Durable tasks and documents | `version` | Durable's `migrate` |
 | link protocol | protocol version | refused; hosts update together |

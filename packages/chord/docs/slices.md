@@ -550,15 +550,16 @@ Left by the first part itself:
   edits for ordered and queries members](https://linear.app/earendil/issue/ERNDL-1318); ordered members since
   ERNDL-1317, D232 6b): the first released contract with a `queries` or ordered member that changes. Both are carried
   over unchanged by `evolve` today; nothing depends on the edits (p4's ordered sources change in place until its first
-  deploy). For an ordered member, an older consumer's list would read rows mapped to its version, in its order. With them, a facade's re-exposed member
-  (ERNDL-1290) resolves only the names its current contract lists: an older consumer's names would have to be checked
-  there (`Attempt.queryMember`), and its member check compare the source's schemas at the consumer's version.
+  deploy). For an ordered member, an older consumer's list would read rows mapped to its version, in its order. With
+  them, a facade's re-exposed member (ERNDL-1290) resolves only the names its current contract lists: an older
+  consumer's names would have to be checked there (`Attempt.queryMember`), and its member check compare the source's
+  schemas at the consumer's version.
 - **A partner's row type in `map`** is `{ [column: string]: unknown }`: typed from the joined set when a second
   user asks.
-- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the start, a live `moreAfter`
-  (settled for lists over an ordered source since ERNDL-1317: exact there; still the SQL list's),
-  sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left join,
-  aggregates, `matches`.
+- `self.list`'s carry-over of the spec's §12 (opening at a given position, the spec's "bookmark", `more` towards the
+  start, a live `moreAfter` (settled for lists over an ordered source since ERNDL-1317: exact there; still the SQL
+  list's), sources that follow a value, offsets), a probe for counts, an in-memory evaluator before the probe, a left
+  join, aggregates, `matches`.
 
 ### Later: live queries (when a case needs it)
 

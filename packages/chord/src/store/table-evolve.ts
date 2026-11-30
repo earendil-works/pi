@@ -28,7 +28,7 @@ import type { DataStep, TableEdit } from "./table-history.ts";
 export interface TableTailEditor<C extends Columns, K extends readonly string[]> {
 	/** Drops a non-key column; its indexes are dropped first, in the same commit. */
 	drop<N extends Exclude<keyof C & string, K[number]>>(name: N): TableTailEditor<Without<C, N>, K>;
-	/** Adds an index (`[a-z0-9_]+`) over non-`opt` `str` or `int` columns; it ends with the key. */
+	/** Adds an index (`[a-z0-9_]+`) over non-`opt` `str`, `int` or `bool` columns; it ends with the key. */
 	index(name: string, columns: readonly IndexColumn<C>[]): TableTailEditor<C, K>;
 	/** Drops an index. */
 	dropIndex(name: string): TableTailEditor<C, K>;

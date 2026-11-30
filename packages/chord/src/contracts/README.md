@@ -39,7 +39,8 @@ tickMapping(Notes, 1); // Map { export => ["export"], write => ["edit"] }
   `event(schema)` an event member, `queries(...)` named queries and `ordered(Row, { key, order?, direction? })` an
   ordered member (`ordered.ts`, ERNDL-1317: rows in a total order, the order then the key fields not in it, one
   direction; strings by code unit, `false` before `true`; `compare(a, b)` for providers; a fingerprint node of its
-  own; carried over unchanged by `evolve`, edits in ERNDL-1318); no ticks.
+  own; carried over unchanged by `evolve`, edits in [ERNDL-1318 Chord: evolve and accepts edits for ordered and
+  queries members](https://linear.app/earendil/issue/ERNDL-1318)); no ticks.
 - `admission: obj(...)` (remote only, optional; slice 14): the JSON data the type's admission hands its factory about
   a caller besides `granted` (`AdmittedOf<C>`: the data and `granted`, a set; `AllowedOf<C>` what `allow` takes, with
   `granted` a list; JSON only, no `bytes()`, no field `granted`). Never part of the fingerprint and never validated; it has a

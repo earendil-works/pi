@@ -159,7 +159,7 @@ describe("checks", () => {
 		["dropIndex of an unknown index", () => evolveTable(EditsV1, (t) => t.dropIndex("nope")), 'no index "nope"'],
 		[
 			"an index over an opt(...) column",
-			// @ts-expect-error: index columns are non-opt str() or int() columns
+			// @ts-expect-error: index columns are non-opt str(), int() or bool() columns
 			() => evolveTable(EditsV1, (t) => t.index("by_meta", ["meta"])),
 			"is not a non-opt str(), int() or bool() column",
 		],

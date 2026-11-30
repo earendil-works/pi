@@ -216,14 +216,18 @@ export type HostError =
 	/**
 	 * A live read's run failed after its object went live (a row its code cannot read, a set nobody serves), once per
 	 * failure episode (a good run ends it): the member is failed until then. `query` is the table's name for
-	 * `self.query`, the named query's label for `self.liveQuery`, `self.count` and `self.list`.
+	 * `self.query`, the named query's label for `self.liveQuery`, `self.count` and `self.list`. A list over an ordered
+	 * member reports here only a failure of its path (its provider failed or ended), `query` the member's label
+	 * (`app.source(g): ordered "rows"`); its source's own failures are `follow_failed`, once per source.
 	 */
 	| { readonly kind: "query_failed"; readonly object: string; readonly query: string; readonly error: unknown }
 	/**
 	 * A source followed over a changing source (`self.follow(over, attach)`) failed while live: the attach to the
 	 * value given rejected, or its runtime failed its observer. Once per failure episode (its next attachment ends
-	 * it): the member is failed until then, the object stays live. Also a runtime's detach of an observation that
-	 * threw (each time).
+	 * it): the member is failed until then, the object stays live. Also an ordered source (`self.ordered`, ERNDL-1317)
+	 * that failed: its runtime's failure, or an attachment that rejected, was absent or was ended `failed`; once per
+	 * episode for the source (its next value ends it), its lists failing quietly. Also a runtime's detach of an
+	 * observation that threw (each time).
 	 */
 	| { readonly kind: "follow_failed"; readonly object: string; readonly error: unknown }
 	/** A routine's call threw, or its source failed for good; `routine` is its kind and position. */
