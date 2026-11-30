@@ -26,7 +26,7 @@ import { type Links, type Things, TickRows } from "./tables.ts";
 import type { Without } from "./workspace.ts";
 
 /** The tables grants are written in, and the kinds as the write sees them. */
-export type GrantTables = {
+export type TickTables = {
 	readonly ticks: TableOf<typeof TickRows>;
 	readonly links: TableOf<typeof Links>;
 	readonly things: TableOf<typeof Things>;
@@ -46,11 +46,11 @@ export function makerParty(by: Source): Party | undefined {
 
 /** The grant writes of one store object. */
 export class TickWrites {
-	readonly #t: GrantTables;
+	readonly #t: TickTables;
 	readonly #kind: (kind: string) => TableItem<KindInfo>;
 
 	/** Writes in `t`; `kind` answers a registered kind (`invalid` for one no plugin registers). */
-	constructor(t: GrantTables, kind: (kind: string) => TableItem<KindInfo>) {
+	constructor(t: TickTables, kind: (kind: string) => TableItem<KindInfo>) {
 		this.#t = t;
 		this.#kind = kind;
 	}

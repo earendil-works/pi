@@ -56,7 +56,7 @@ export type World = {
 	readonly errors: readonly HostError[];
 	/** The sum of metric `name` so far (`things.access.reads`, `chord.query.runs`, ...); a host without the recorder throws. */
 	count(name: string): number;
-	/** Every row of the things store's table `table` (`grants`, `pending`, ...) as the file has it now. */
+	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];
 	/** Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. */
 	reload(name: string, context: Context, facet?: Facet<P4Principal>): Promise<void>;

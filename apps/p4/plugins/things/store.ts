@@ -5,7 +5,7 @@
 // caller's next admission sees it; the index and the writes see the kinds as one snapshot, installed in the index's
 // queue. Effects come after the commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the
 // persons it removed (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the
-// first start. The writes themselves are the tree's (`tree.ts`), the grants' (`grants.ts`), the people's
+// first start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`tick-rows.ts`), the people's
 // (`people.ts`), the cleanup's (`cleanup.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
 
 import {

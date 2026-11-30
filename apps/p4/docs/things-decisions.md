@@ -902,7 +902,7 @@ problem and recommendation.
        gives them with `set` / `setFolder`. Why: with Edit only, people other than the maker and the owner weren't let in
        on the instructions that shape their agents. Skills' method `read` (main's name) is renamed `readSkill`; the tool
        stays `skills_read`. Why: with a people tick `read` that doesn't give a method `read`, the one name meant two
-       things: `withTicks(ref, "read")` and `granted.has("read")` asked for the method, the Who may column "Read" for
+       things: the old member check and `granted.has("read")` asked for the method, the Who may column "Read" for
        the tick.
      - **(c) Project defaults:** projects keep seeding their own session defaults, prefilled from Coding's; a later change
        of Coding's model doesn't reach existing projects (as target §8 and §20 already say).

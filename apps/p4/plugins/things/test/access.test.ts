@@ -524,8 +524,8 @@ function rows(
 		links: new Map(ids.map((thing) => [thing, "board"])),
 		members: new Set<string>(),
 		switches: new Map<string, boolean>(),
-		grants: [],
-		ownGrants: [],
+		ticks: [],
+		ownTicks: [],
 		...more,
 	};
 }
@@ -580,7 +580,7 @@ describe("the index's own mechanics", () => {
 
 	it("a workspace asked about before it exists answers nothing, and what it gives once made under one not loaded", async () => {
 		const workspaces = new Map<string, WorkspaceEntries>([
-			["pi", rows("pi", "", ["sketch"], { grants: [everyoneA("sketch")] })],
+			["pi", rows("pi", "", ["sketch"], { ticks: [everyoneA("sketch")] })],
 			["team", rows("team", "pi", [])],
 		]);
 		const index = new AccessIndex(
@@ -608,7 +608,7 @@ describe("the index's own mechanics", () => {
 		let shown = true;
 		const workspaces = (id: string) =>
 			id === "pi"
-				? rows("pi", "", ["sketch"], { grants: [everyoneA("sketch")] })
+				? rows("pi", "", ["sketch"], { ticks: [everyoneA("sketch")] })
 				: rows("w", "pi", [], { switches: new Map([["thing/sketch", shown]]) });
 		const index = new AccessIndex(readerOver(workspaces), () => kinds, context);
 		const checked = Promise.withResolvers<void>();
@@ -651,8 +651,8 @@ describe("the index's own mechanics", () => {
 		]);
 		const reads = { workspaces: 0, facts: 0 };
 		const workspaces = new Map<string, WorkspaceEntries>([
-			["pi", rows("pi", "", ["sketch"], { grants: [everyoneA("sketch")], members: new Set(["person/p"]) })],
-			["other", rows("other", "", ["log"], { grants: [everyoneA("log")], members: new Set(["person/p"]) })],
+			["pi", rows("pi", "", ["sketch"], { ticks: [everyoneA("sketch")], members: new Set(["person/p"]) })],
+			["other", rows("other", "", ["log"], { ticks: [everyoneA("log")], members: new Set(["person/p"]) })],
 		]);
 		const reader: Reader = {
 			workspace: async (id) => {
@@ -841,7 +841,7 @@ describe("the index under races, failures and load", () => {
 				return id;
 			},
 		}));
-		accessHere(ABOVE_THE_ROOT, rows("w", "", ids, { grants }), kinds);
+		accessHere(ABOVE_THE_ROOT, rows("w", "", ids, { ticks: grants }), kinds);
 		assert.ok(visits <= 2 * n, `${visits} reads of a grant's thing for ${n} links and ${n} grants`);
 	});
 
@@ -873,7 +873,7 @@ describe("the index under races, failures and load", () => {
 		);
 		for (let i = 0; i < 8; i++) await index.answer(`w${i}`, `w${i}`, who, context);
 		assert.ok(index.loaded().workspaces <= 4, JSON.stringify(index.loaded()));
-		entries = rows("pi", "", ["new-board"], { grants: [everyoneA("new-board")], members: new Set(["person/p"]) });
+		entries = rows("pi", "", ["new-board"], { ticks: [everyoneA("new-board")], members: new Set(["person/p"]) });
 		await changed(index, { workspaces: new Set(["pi"]) });
 		assert.ok(heard.at(-1)?.["new-board"] !== undefined);
 	});
@@ -907,7 +907,7 @@ describe("the index under races, failures and load", () => {
 			return iterate.call(this);
 		};
 		try {
-			accessHere(ABOVE_THE_ROOT, rows("w", "", ["board"], { grants }), kinds);
+			accessHere(ABOVE_THE_ROOT, rows("w", "", ["board"], { ticks: grants }), kinds);
 		} finally {
 			Map.prototype[Symbol.iterator] = iterate;
 		}

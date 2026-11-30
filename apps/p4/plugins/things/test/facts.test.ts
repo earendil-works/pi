@@ -172,7 +172,7 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 			links: new Map(links[id]!.map((thing) => [thing, "board"])),
 			members: new Set(["person/p"]),
 			switches: new Map(),
-			grants: links[id]!.map((thing) => ({
+			ticks: links[id]!.map((thing) => ({
 				thing,
 				party: "everyone",
 				who: { kind: "everyone" } as const,
@@ -181,7 +181,7 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 				tick: "a",
 				gives: true,
 			})),
-			ownGrants: [],
+			ownTicks: [],
 		});
 		const reader: Reader = {
 			workspace: async (id) => ({

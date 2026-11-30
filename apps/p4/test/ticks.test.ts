@@ -37,6 +37,71 @@ const Notes = remote("test.notes", {
 	},
 });
 
+/** A chain of 55 ticks, each giving the one below, the last the member `effect` (Astra r6: a deep closure). */
+const Chain = remote("test.chain", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	methods: { effect: method() },
+	ticks: {
+		role0: { gives: ["effect"] },
+		role1: { gives: ["role0"] },
+		role2: { gives: ["role1"] },
+		role3: { gives: ["role2"] },
+		role4: { gives: ["role3"] },
+		role5: { gives: ["role4"] },
+		role6: { gives: ["role5"] },
+		role7: { gives: ["role6"] },
+		role8: { gives: ["role7"] },
+		role9: { gives: ["role8"] },
+		role10: { gives: ["role9"] },
+		role11: { gives: ["role10"] },
+		role12: { gives: ["role11"] },
+		role13: { gives: ["role12"] },
+		role14: { gives: ["role13"] },
+		role15: { gives: ["role14"] },
+		role16: { gives: ["role15"] },
+		role17: { gives: ["role16"] },
+		role18: { gives: ["role17"] },
+		role19: { gives: ["role18"] },
+		role20: { gives: ["role19"] },
+		role21: { gives: ["role20"] },
+		role22: { gives: ["role21"] },
+		role23: { gives: ["role22"] },
+		role24: { gives: ["role23"] },
+		role25: { gives: ["role24"] },
+		role26: { gives: ["role25"] },
+		role27: { gives: ["role26"] },
+		role28: { gives: ["role27"] },
+		role29: { gives: ["role28"] },
+		role30: { gives: ["role29"] },
+		role31: { gives: ["role30"] },
+		role32: { gives: ["role31"] },
+		role33: { gives: ["role32"] },
+		role34: { gives: ["role33"] },
+		role35: { gives: ["role34"] },
+		role36: { gives: ["role35"] },
+		role37: { gives: ["role36"] },
+		role38: { gives: ["role37"] },
+		role39: { gives: ["role38"] },
+		role40: { gives: ["role39"] },
+		role41: { gives: ["role40"] },
+		role42: { gives: ["role41"] },
+		role43: { gives: ["role42"] },
+		role44: { gives: ["role43"] },
+		role45: { gives: ["role44"] },
+		role46: { gives: ["role45"] },
+		role47: { gives: ["role46"] },
+		role48: { gives: ["role47"] },
+		role49: { gives: ["role48"] },
+		role50: { gives: ["role49"] },
+		role51: { gives: ["role50"] },
+		role52: { gives: ["role51"] },
+		role53: { gives: ["role52"] },
+		role54: { gives: ["role53"] },
+	},
+});
+
 type Tick = "read" | "write" | "moderate" | "export";
 
 /** A host serving `Notes` granting `granted`, and a reference of it. */
@@ -90,6 +155,33 @@ describe("withTicks", () => {
 			// Through the ticks a tick gives: Moderate gives Write.
 			const moderate = withTicks(ref, "moderate");
 			if (moderate !== undefined) moderate.add satisfies object;
+			// A tick chosen at runtime guarantees only what every tick it may be gives (Astra r6).
+			const chosen = (selected: "read" | "write") => {
+				const either = withTicks(ref, selected);
+				// @ts-expect-error Write's member: Read doesn't give it
+				if (either !== undefined) either.add satisfies object;
+			};
+			const covering = (selected: "write" | "moderate") => {
+				const either = withTicks(ref, selected);
+				// Both give Write's members (Moderate through Write).
+				if (either !== undefined) either.add satisfies object;
+			};
+			// A union of tuples: what every one of them guarantees.
+			const spread = (ticks: readonly ["read", "write"] | readonly ["moderate"]) => {
+				const either = withTicks(ref, ...ticks);
+				if (either !== undefined) {
+					either.add satisfies object;
+					// @ts-expect-error Read's member: the second tuple doesn't name Read
+					either.list satisfies object;
+				}
+			};
+			void [chosen, covering, spread];
+			// Through 55 ticks, within TypeScript's recursion limit.
+			const deep = (chained: Reference<typeof Chain> | undefined) => {
+				const effect = withTicks(chained, "role54");
+				if (effect !== undefined) effect.effect satisfies object;
+			};
+			void deep;
 			// @ts-expect-error a tick the contract lacks
 			withTicks(ref, "nope");
 			// @ts-expect-error a member's name, not a tick's

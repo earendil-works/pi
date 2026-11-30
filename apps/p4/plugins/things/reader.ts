@@ -20,7 +20,7 @@ import type { ThingsStore } from "./contract.server.ts";
 import { itemKey, partyKey, sourceKey } from "./contract.ts";
 import type { ThingFacts } from "./facts.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
-import { audienceOf, type GrantEntry, type KindsLookup, type PersonEntries, type WorkspaceEntries } from "./rules.ts";
+import { audienceOf, type KindsLookup, type PersonEntries, type TickEntry, type WorkspaceEntries } from "./rules.ts";
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
 export type Kinds = KindsLookup & { info(kind: string): KindInfo | undefined };
@@ -87,7 +87,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const links = await readAll(q.links.here, { workspace: id }, ctx);
 			const members = await readAll(q.workspaceMembers.here, { workspace: id }, ctx);
 			const switches = await readAll(q.switches.here, { workspace: id }, ctx);
-			const grants = grantEntries(await readAll(q.ticks.here, { workspace: id }, ctx), kinds(), reported, ctx);
+			const ticks = tickEntries(await readAll(q.ticks.here, { workspace: id }, ctx), kinds(), reported, ctx);
 			const entries: WorkspaceEntries = {
 				id,
 				familyMember: row.familyMember,
@@ -98,8 +98,8 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				links: new Map(links.map(({ thing, kind }) => [thing, kind])),
 				members: new Set(members.map(({ party }) => partyKey(party))),
 				switches: new Map(switches.map(({ item, shown }) => [itemKey(item), shown])),
-				grants: grants.filter((grant) => grant.thing !== id),
-				ownGrants: grants.filter((grant) => grant.thing === id),
+				ticks: ticks.filter((row) => row.thing !== id),
+				ownTicks: ticks.filter((row) => row.thing === id),
 			};
 			const facts = new Map(
 				links.map(({ thing, familyMember, name, linkCount }) => [thing, { name, familyMember, linkCount }]),
@@ -150,13 +150,8 @@ type TickItem = Awaited<ReturnType<Read["ticks"]["here"]["page"]>>["items"][numb
  * or of a kind no plugin registers (its ticks count for nothing, R3), reads as written; an older one through
  * `tickMapping`. One at a version the history lacks fails closed (decision 177), reported once.
  */
-function grantEntries(
-	grants: readonly TickItem[],
-	kinds: Kinds,
-	reported: Set<string>,
-	context: Context,
-): GrantEntry[] {
-	const entries: GrantEntry[] = [];
+function tickEntries(grants: readonly TickItem[], kinds: Kinds, reported: Set<string>, context: Context): TickEntry[] {
+	const entries: TickEntry[] = [];
 	for (const grant of grants) {
 		const info = kinds.info(grant.kind);
 		if (info === undefined || grant.version === info.contract.version) {
@@ -193,6 +188,6 @@ function unreadable(grant: TickItem, reported: Set<string>, context: Context): v
 }
 
 /** `grant`'s row read as `tick`. */
-function entryOf({ thing, party, source, gives }: TickItem, tick: string): GrantEntry {
+function entryOf({ thing, party, source, gives }: TickItem, tick: string): TickEntry {
 	return { thing, party: partyKey(party), who: party, source, audience: audienceOf(party.kind), tick, gives };
 }

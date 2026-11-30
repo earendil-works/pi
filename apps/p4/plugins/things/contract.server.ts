@@ -90,7 +90,7 @@ export const WorkspaceMemberRow = obj({ workspace: str(), party: Party, source: 
 export const SwitchRow = obj({ workspace: str(), item: Item, shown: bool() });
 
 /**
- * One row of a grant (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
+ * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
  * with the thing's kind and the version of the kind's contract it was written at.
  */
 export const TickRow = obj({
@@ -105,7 +105,7 @@ export const TickRow = obj({
 });
 
 /**
- * One row of a grant as a source writes it: `gives` the tick (where the thing is linked), withholds it (`false`: there
+ * A tick row as a source writes it: `gives` the tick (where the thing is linked), withholds it (`false`: there
  * and below, by every route for a person), or, left out, removes the source's row.
  */
 export const TickInput = obj({
@@ -116,7 +116,7 @@ export const TickInput = obj({
 	gives: opt(bool()),
 });
 
-/** One row of a grant as a source writes it (see `TickInput`). */
+/** A tick row as a source writes it (see `TickInput`). */
 export type TickInput = Static<typeof TickInput>;
 
 /** A person: their id, name, whether they have the owner flag, and who made them. */

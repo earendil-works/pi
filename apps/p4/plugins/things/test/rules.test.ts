@@ -21,9 +21,9 @@ import {
 	accessHere,
 	answerOf,
 	GONE,
-	type GrantEntry,
 	type KindsLookup,
 	personCounts,
+	type TickEntry,
 	type WorkspaceEntries,
 } from "../rules.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
@@ -375,14 +375,14 @@ describe("the rules alone", () => {
 		id: "w",
 		familyMember: "things.plain",
 		name: "w",
-		ownGrants: [],
+		ownTicks: [],
 		parent: "",
 		showsThings: true,
 		showsPeople: true,
 		links: new Map(),
 		members: new Set(),
 		switches: new Map(),
-		grants: [],
+		ticks: [],
 		...own,
 	});
 	const kindsOf = (tickFor: KindsLookup["tickFor"], names: string[]): KindsLookup => ({
@@ -393,7 +393,7 @@ describe("the rules alone", () => {
 		stackingOf: () => "all",
 	});
 	const lookup = kindsOf(() => "all", ["draw", "read"]);
-	const grantOf = (own: Partial<GrantEntry>): GrantEntry => ({
+	const grantOf = (own: Partial<TickEntry>): TickEntry => ({
 		thing: "sketch",
 		party: "everyone",
 		who: { kind: "everyone" } as const,
@@ -407,7 +407,7 @@ describe("the rules alone", () => {
 	it("below a gone workspace (its line cut by a removal) nothing counts, whatever is written there", () => {
 		const below = accessHere(
 			GONE,
-			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), grants: [grantOf({})] }),
+			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: [grantOf({})] }),
 			lookup,
 		);
 		assert.equal(below, GONE);
@@ -417,10 +417,10 @@ describe("the rules alone", () => {
 	it("a giving grant stored below the link anyway counts for nothing", () => {
 		const top = accessHere(
 			ABOVE_THE_ROOT,
-			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), grants: [grantOf({})] }),
+			entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: [grantOf({})] }),
 			lookup,
 		);
-		const below = accessHere(top, entries({ grants: [grantOf({ tick: "draw" })] }), lookup);
+		const below = accessHere(top, entries({ ticks: [grantOf({ tick: "draw" })] }), lookup);
 		const ada = personCounts(below, "person/ada", { owner: false, groups: [] });
 		assert.deepEqual(answerOf(below.things.get("sketch")!, ada, lookup, 1, "Sketch"), {
 			kind: "k",
@@ -433,10 +433,10 @@ describe("the rules alone", () => {
 
 	it("a row of a tick that counts lets its party in; one that counts for nothing, or withheld, lets nobody in (146)", () => {
 		const onlyRead = kindsOf((_kind, tick) => (tick === "read" ? "all" : undefined), ["read"]);
-		const answer = (...grants: GrantEntry[]) => {
+		const answer = (...grants: TickEntry[]) => {
 			const here = accessHere(
 				ABOVE_THE_ROOT,
-				entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), grants }),
+				entries({ links: new Map([["sketch", "k"]]), members: new Set(["person/ada"]), ticks: grants }),
 				onlyRead,
 			);
 			const ada = personCounts(here, "person/ada", { owner: false, groups: [] });

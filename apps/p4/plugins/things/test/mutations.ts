@@ -1,12 +1,13 @@
 // The mutation check (testing.md rule 9) for the things layer's rules and fixes and the notes kind: each mutation
-// undoes one rule in a copy of p4 (`copyApp`, rule 9's layout), runs the test files that pin it, and must make one of
-// them fail; the copy is restored before the next. Run by hand (through `heavy.sh test`), not by `npm test`:
+// undoes one rule in a copy of p4 (`copyApp`, rule 9's layout), runs the test files that pin it (type-checks them for a
+// rule of the types), and must make one of them fail; the copy is restored before the next. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/things/test/mutations.ts
 // It prints one line per mutation (`caught` or `SURVIVED`) and exits non-zero if any survived.
 
 import { spawn } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { copyApp } from "../../../test/copied.ts";
 
 /** One rule undone: in `file` (under `apps/p4`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
@@ -16,6 +17,8 @@ type Mutation = {
 	readonly find: string;
 	readonly replace: string;
 	readonly tests: readonly string[];
+	/** A rule of the types: the type check of `tests` must catch it (a `@ts-expect-error` left unused, an error). */
+	readonly types?: true;
 };
 
 const T = "plugins/things";
@@ -324,7 +327,60 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "ticks.some((tick) => granted.has(tick))",
 		tests: ["test/ticks.test.ts"],
 	},
+	{
+		rule: "a tick chosen at runtime guarantees only what every tick it may be gives",
+		file: "src/api/v1/ticks.ts",
+		find: "[P in keyof Ticks]: Common<C, Ticks[P] & TickName<C>>;",
+		replace: "[P in keyof Ticks]: MembersGivenBy<C, Ticks[P] & TickName<C>>;",
+		tests: ["test/ticks.test.ts"],
+		types: true,
+	},
+	{
+		rule: "a union of tick tuples guarantees only what every one of them guarantees",
+		file: "src/api/v1/ticks.ts",
+		find: "MissingFor<C, Ticks, Positions<C, Ticks>>",
+		replace: "never",
+		tests: ["test/ticks.test.ts"],
+		types: true,
+	},
+	{
+		rule: "a long chain of ticks giving ticks stays within the type checker's recursion limit (tail recursion)",
+		file: "src/api/v1/ticks.ts",
+		find: `	? Found
+	: MembersGivenBy<
+			C,
+			Exclude<Extract<GivenBy<C, T>, TickName<C>>, Seen | T>,
+			Seen | T,
+			Found | Exclude<GivenBy<C, T>, TickName<C>>
+		>;`,
+		replace: `	? Found
+	:
+			| Exclude<GivenBy<C, T>, TickName<C>>
+			| MembersGivenBy<C, Exclude<Extract<GivenBy<C, T>, TickName<C>>, Seen | T>, Seen | T>;`,
+		tests: ["test/ticks.test.ts"],
+		types: true,
+	},
 ];
+
+/**
+ * Type-checks `tests` in `app` (the copy's `apps/p4`) with the app's compiler options; answers whether they passed.
+ */
+async function typesPass(app: string, tests: readonly string[]): Promise<boolean> {
+	const config = join(app, "tsconfig.mutation.json");
+	await writeFile(config, JSON.stringify({ extends: "./tsconfig.json", include: [...tests, "src/api/v1/css.d.ts"] }));
+	return new Promise((resolve) => {
+		const child = spawn(
+			process.execPath,
+			[join(app, "../../node_modules/typescript/bin/tsc"), "--noEmit", "-p", config],
+			{
+				cwd: app,
+				stdio: "ignore",
+				timeout: 300_000,
+			},
+		);
+		child.on("exit", (code) => resolve(code === 0));
+	});
+}
 
 /** Runs `tests` in `app` (the copy's `apps/p4`); answers whether they all passed. */
 function passes(app: string, tests: readonly string[]): Promise<boolean> {
@@ -339,6 +395,11 @@ function passes(app: string, tests: readonly string[]): Promise<boolean> {
 }
 
 const copy = await copyApp("p4");
+// The type checks read the repository's compiler options too (the app's extend them).
+await cp(
+	fileURLToPath(new URL("../../../../../tsconfig.json", import.meta.url)),
+	join(copy.app, "../../tsconfig.json"),
+);
 let survived = 0;
 try {
 	for (const mutation of MUTATIONS) {
@@ -349,7 +410,7 @@ try {
 			throw new Error(`${mutation.rule}: not found once in ${mutation.file}`);
 		await writeFile(path, source.replace(mutation.find, mutation.replace));
 		try {
-			const caught = !(await passes(copy.app, mutation.tests));
+			const caught = !(await (mutation.types ? typesPass : passes)(copy.app, mutation.tests));
 			if (!caught) survived++;
 			console.log(`${caught ? "caught  " : "SURVIVED"} ${mutation.rule} (${mutation.file})`);
 		} finally {

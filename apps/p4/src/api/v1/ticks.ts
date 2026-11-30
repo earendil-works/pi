@@ -1,18 +1,11 @@
 // `withTicks`: a reference narrowed by ticks of its contract. A member a tick gives is on a reference exactly while its
 // binding is granted that tick (Chord's ticks: `granted` holds the granted ticks, the ticks they give and the members
 // those give), which TypeScript cannot see; `withTicks(ref, "write")` answers the reference typed with every member
-// Write gives (and the ticks it gives give), or `undefined` unless every tick named is granted. Browser-safe: the API
-// module exports it.
+// Write gives (and the ticks it gives give), or `undefined` unless every tick named is granted. Each argument is one
+// tick the call checks: a union-valued one (a tick chosen at runtime) guarantees only what every tick it may be gives.
+// Browser-safe: the API module exports it.
 
-import type { Contract, Reference, TickName } from "@earendil-works/chord";
-
-/** The ticks of contract `C`'s current version: what each gives (its history's last step). */
-type CurrentTicks<C extends Contract> = NonNullable<C["~shape"]>["history"] extends readonly [
-	...unknown[],
-	infer Last extends { readonly ticks: unknown },
-]
-	? Last["ticks"]
-	: never;
+import type { Contract, CurrentTicks, Reference, TickName } from "@earendil-works/chord";
 
 /** The names ticks `T` of `C` give directly. */
 type GivenBy<C extends Contract, T extends TickName<C>> = T extends keyof CurrentTicks<C>
@@ -23,26 +16,62 @@ type GivenBy<C extends Contract, T extends TickName<C>> = T extends keyof Curren
 
 /**
  * The members ticks `T` of `C` give, through the ticks they give too (Chord's closure; a contract's ticks give no
- * cycle, `Seen` stops one all the same).
+ * cycle, `Seen` stops one all the same). Tail-recursive (`Found` carries what is found so far), so a long chain of
+ * ticks giving ticks stays within TypeScript's recursion limit.
  */
-type MembersGivenBy<C extends Contract, T extends TickName<C>, Seen extends string = never> = [T] extends [never]
-	? never
-	:
-			| Exclude<GivenBy<C, T>, TickName<C>>
-			| MembersGivenBy<C, Exclude<Extract<GivenBy<C, T>, TickName<C>>, Seen | T>, Seen | T>;
+type MembersGivenBy<
+	C extends Contract,
+	T extends TickName<C>,
+	Seen extends string = never,
+	Found extends string = never,
+> = [T] extends [never]
+	? Found
+	: MembersGivenBy<
+			C,
+			Exclude<Extract<GivenBy<C, T>, TickName<C>>, Seen | T>,
+			Seen | T,
+			Found | Exclude<GivenBy<C, T>, TickName<C>>
+		>;
 
-/** Reference `R` of contract `C` with the members ticks `T` give there. */
-export type WithTicks<C extends Contract, T extends TickName<C>> = Reference<C> & {
-	readonly [M in MembersGivenBy<C, T> & keyof Reference<C>]-?: NonNullable<Reference<C>[M]>;
+/** The members of `All` some alternative of `T` (one tick each) does not give. */
+type MissingIn<C extends Contract, T extends TickName<C>, All extends string> = T extends TickName<C>
+	? Exclude<All, MembersGivenBy<C, T>>
+	: never;
+
+/** The members every alternative of `T` gives: what a check of one tick among `T` guarantees. */
+type Common<C extends Contract, T extends TickName<C>> = Exclude<
+	MembersGivenBy<C, T>,
+	MissingIn<C, T, MembersGivenBy<C, T>>
+>;
+
+/** What the ticks `Ticks` (one argument each) guarantee: each position's common members, for one tuple of them. */
+type Positions<C extends Contract, Ticks extends readonly TickName<C>[]> = {
+	[P in keyof Ticks]: Common<C, Ticks[P] & TickName<C>>;
+}[number];
+
+/** The members of `All` some alternative tuple of `Ticks` does not guarantee. */
+type MissingFor<C extends Contract, Ticks extends readonly TickName<C>[], All extends string> = Ticks extends unknown
+	? Exclude<All, Positions<C, Ticks>>
+	: never;
+
+/** The members a check of the ticks `Ticks` guarantees, whichever of its alternatives (a union of tuples) it is. */
+type Guaranteed<C extends Contract, Ticks extends readonly TickName<C>[]> = Exclude<
+	Positions<C, Ticks>,
+	MissingFor<C, Ticks, Positions<C, Ticks>>
+>;
+
+/** Reference `R` of contract `C` with the members a check of the ticks `Ticks` guarantees there. */
+export type WithTicks<C extends Contract, Ticks extends readonly TickName<C>[]> = Reference<C> & {
+	readonly [M in Guaranteed<C, Ticks> & keyof Reference<C>]-?: NonNullable<Reference<C>[M]>;
 };
 
 /** `ref` typed with the members `ticks` give if its binding is granted every one of them, else `undefined`. */
-export function withTicks<C extends Contract, const T extends TickName<C>>(
+export function withTicks<C extends Contract, const Ticks extends readonly [TickName<C>, ...TickName<C>[]]>(
 	ref: Reference<C> | undefined,
-	...ticks: readonly [T, ...T[]]
-): WithTicks<C, T> | undefined {
+	...ticks: Ticks
+): WithTicks<C, Ticks> | undefined {
 	// Every remote reference has `granted`, which TypeScript can't see of `Reference<C>` for a generic `C`; a granted
 	// tick's members are there (see above).
 	const granted = (ref as { readonly granted: ReadonlySet<string> } | undefined)?.granted;
-	return granted !== undefined && ticks.every((tick) => granted.has(tick)) ? (ref as WithTicks<C, T>) : undefined;
+	return granted !== undefined && ticks.every((tick) => granted.has(tick)) ? (ref as WithTicks<C, Ticks>) : undefined;
 }

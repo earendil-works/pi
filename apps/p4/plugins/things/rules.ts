@@ -29,7 +29,7 @@ export function audienceOf(kind: Party["kind"]): Audience {
  * through `tickMapping`) given to a party or withheld from it, as one source wrote it. Several sources' rows of one
  * party add up.
  */
-export type GrantEntry = {
+export type TickEntry = {
 	readonly thing: string;
 	readonly party: PartyKey;
 	/** Its party and source as written (what the Who may table shows of a row). */
@@ -60,9 +60,9 @@ export type WorkspaceEntries = {
 	/** By item key: whether that thing or party from above is shown here. */
 	readonly switches: ReadonlyMap<string, boolean>;
 	/** The tick rows written here on other things. */
-	readonly grants: readonly GrantEntry[];
+	readonly ticks: readonly TickEntry[];
 	/** The tick rows written here on the workspace's own thing (item 88). */
-	readonly ownGrants: readonly GrantEntry[];
+	readonly ownTicks: readonly TickEntry[];
 };
 
 /**
@@ -173,13 +173,13 @@ function thingsHere(
 	own: WorkspaceEntries,
 	kinds: KindsLookup,
 ): WorkspaceAccess["things"] {
-	if (own.showsThings && own.links.size === 0 && own.grants.length === 0 && own.switches.size === 0) return above;
+	if (own.showsThings && own.links.size === 0 && own.ticks.length === 0 && own.switches.size === 0) return above;
 	const here = new Map<string, ThingHere>();
 	for (const [thing, given] of above) {
 		if (own.switches.get(`thing/${thing}`) ?? own.showsThings) here.set(thing, given);
 	}
-	const giving = new Map<string, GrantEntry[]>();
-	for (const grant of own.grants) {
+	const giving = new Map<string, TickEntry[]>();
+	for (const grant of own.ticks) {
 		if (!grant.gives) continue;
 		const thing = grant.thing;
 		if (!own.links.has(thing)) continue;
@@ -190,8 +190,8 @@ function thingsHere(
 	for (const [thing, kind] of own.links) here.set(thing, linkedHere(kind, own.id, giving.get(thing) ?? [], kinds));
 	dropFarther(here, own, kinds);
 	// The withheld rows of each thing applied at once: one copy per thing, however many rows (a wide workspace).
-	const withholding = new Map<string, GrantEntry[]>();
-	for (const grant of own.grants) {
+	const withholding = new Map<string, TickEntry[]>();
+	for (const grant of own.ticks) {
 		if (grant.gives || !here.has(grant.thing)) continue;
 		const list = withholding.get(grant.thing);
 		if (list === undefined) withholding.set(grant.thing, [grant]);
@@ -216,7 +216,7 @@ function dropFarther(here: Map<string, ThingHere>, own: WorkspaceEntries, kinds:
  * here; its kind's ticks (the workspace ticks) count as for any thing.
  */
 function ownHere(own: WorkspaceEntries, kinds: KindsLookup): OwnHere {
-	const rows = own.ownGrants;
+	const rows = own.ownTicks;
 	const given = linkedHere(
 		WORKSPACE_KIND,
 		own.id,
@@ -229,10 +229,10 @@ function ownHere(own: WorkspaceEntries, kinds: KindsLookup): OwnHere {
 }
 
 /**
- * A thing linked here: the parties its giving rows written here (`grants`) let in, each with its ticks (nothing below
+ * A thing linked here: the parties its giving rows written here (`ticks`) let in, each with its ticks (nothing below
  * a link adds). A row counts when its tick is one of the kind's, for its party's audience (R2, R3).
  */
-function linkedHere(kind: string, at: string, grants: readonly GrantEntry[], kinds: KindsLookup): ThingHere {
+function linkedHere(kind: string, at: string, grants: readonly TickEntry[], kinds: KindsLookup): ThingHere {
 	const ticks = new Map<PartyKey, Set<string>>();
 	for (const grant of grants) {
 		if (!isFor(kinds.tickFor(kind, grant.tick), grant.audience)) continue;
@@ -252,7 +252,7 @@ export function isFor(forWhom: TickFor | undefined, audience: Audience): boolean
  * also by every route (`withheldFromNamed`); a new value whenever anything changes. The maps of `given` may be shared
  * with the workspace above, so they are copied once, never changed.
  */
-function withheld(given: ThingHere, rows: readonly GrantEntry[]): ThingHere {
+function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 	let ticks: Map<PartyKey, ReadonlySet<string>> | undefined;
 	let named: Map<PartyKey, ReadonlySet<string>> | undefined;
 	for (const { party, tick } of rows) {

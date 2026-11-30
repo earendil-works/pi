@@ -96,7 +96,7 @@ export const Switches = defineTable("things.switches", {
 });
 
 /**
- * One row of a grant (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
+ * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
  * at the version of the kind's contract it was written at (decision 172: read through `tickMapping`). By source (its cleanup), by party (a deleted group's), by
  * thing (a deleted thing's, wherever written).
  */

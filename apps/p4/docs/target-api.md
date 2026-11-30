@@ -389,7 +389,8 @@ view always has a held reference: nothing while it loads, the denial's message (
   `undefined`, so a member a caller isn't granted can be watched without a branch. Outside React, a watchable's
   current value is `.value` (`ref.name.value` in a tool).
 - **Narrow by tick, separately:** `withTicks(ref, "read", "write")` returns the reference typed with every member those
-  ticks give if all are granted, else `undefined`; an unknown tick or a member's name is refused in the types.
+  ticks give if all are granted, else `undefined`; an unknown tick or a member's name is refused in the types, and a
+  tick chosen at runtime (`withTicks(ref, selected)`, a union) guarantees only what every tick it may be gives.
   Narrowing Read and Write apart gives a write-only caller an add box and no list.
 - **Ticks:** `ref.granted.has("send")` (a tick that gives no member is read this way; any granted tick is in `granted`).
 - **Events:** `useEvents(ref.voted, ({ value, at }) => ...)` calls the latest listener for each event while the
