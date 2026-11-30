@@ -1,8 +1,8 @@
 // The stand-in for p3's command channel until p3 runs on Windows (ERNDL-1059; the owner's decision on ERNDL-1085): it
-// answers the stand-in page the app carries (`StandIn/`) as the Pi, served from the app's folder through WebView2 under a
-// host name of its own, and that page as the owner link. Its key is that folder's real path in upper case, as a Pi's is
-// its data directory's. It is not a test mode: it is the only Pi the skeleton has. p3's command channel (a named pipe) takes its
-// place in `PageHost` (its `channel`).
+// answers the stand-in page the app carries (`StandIn/`) as the Pi, served from the app's folder through WebView2 under
+// a host name of its own, and that page as the owner link. Its key is that folder's real path in upper case, as a Pi's
+// is its data directory's. It is not a test mode: it is the only Pi the skeleton has. p3's command channel (a named
+// pipe) takes its place in `PageHost` (its `channel`).
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 

@@ -2,8 +2,8 @@
 // marks these rectangles as the window's caption (`InputNonClientPointerSource`), so Windows itself drags the window
 // there, snaps it, opens its system menu and maximizes it on a double click; everywhere else, the page's controls
 // included, the pointer belongs to the page. The caption buttons stay the system's (and with them Snap Layouts).
-// Windows takes the rectangles in physical pixels of the client area: CSS pixels times the physical pixels per CSS pixel
-// (the window's rasterization scale times the text scale).
+// Windows takes the rectangles in physical pixels of the client area: CSS pixels times the physical pixels per CSS
+// pixel (the window's rasterization scale times the text scale).
 namespace Pi.Core;
 
 /// <summary>A rectangle in physical pixels of the window's client area.</summary>
@@ -12,19 +12,22 @@ public readonly record struct PhysicalRect(int X, int Y, int Width, int Height);
 /// <summary>The window's caption: the parts of the titlebar area the page leaves empty.</summary>
 public static class CaptionRegions
 {
-	/// <summary>The margin around each control that stays the page's, so a control's edge never drags (as on macOS).</summary>
+	/// <summary>
+	/// The margin around each control that stays the page's, so a control's edge never drags (as on macOS).
+	/// </summary>
 	public const double ControlMargin = 2;
 
 	/// <summary>
 	/// The titlebar area <paramref name="area"/> minus <paramref name="controls"/> (each grown by
-	/// <see cref="ControlMargin"/>), as rectangles that cover the rest: one horizontal band between every two edges of the
-	/// controls, and in each band the spans between the controls that cross it.
+	/// <see cref="ControlMargin"/>), as rectangles that cover the rest: one horizontal band between every two edges of
+	/// the controls, and in each band the spans between the controls that cross it.
 	/// </summary>
 	public static IReadOnlyList<Rect> Of(Rect area, IReadOnlyList<Rect> controls)
 	{
 		var holes = controls.Select(control => area.Intersect(control.Inflate(ControlMargin)))
 			.Where(hole => !hole.IsEmpty).OrderBy(hole => hole.X).ToList();
-		var edges = holes.SelectMany(hole => new[] { hole.Y, hole.Bottom }).Append(area.Y).Append(area.Bottom).Distinct().Order().ToList();
+		var edges = holes.SelectMany(hole => new[] { hole.Y, hole.Bottom })
+			.Append(area.Y).Append(area.Bottom).Distinct().Order().ToList();
 		var caption = new List<Rect>();
 		for (int i = 0; i + 1 < edges.Count; i++)
 		{

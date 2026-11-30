@@ -19,7 +19,8 @@ public sealed class TextScaleTests
 		using var app = PiApp.Launch();
 		app.WaitForPage();
 		double buttons = app.CaptionButtonsLeft(), width = app.ClientWidth;
-		Assert.AreEqual(width / text, Number(app.Value("viewport").Split(' ')[0]), 1, "the page's viewport in CSS pixels");
+		Assert.AreEqual(
+			width / text, Number(app.Value("viewport").Split(' ')[0]), 1, "the page's viewport in CSS pixels");
 		var area = app.Value("titlebar-area").Split(' ').Select(Number).ToArray();
 		Assert.AreEqual(buttons / text - SafeAreas.Gap, area[2], 1);
 		Assert.AreEqual(48 / text, area[3], 0.5);

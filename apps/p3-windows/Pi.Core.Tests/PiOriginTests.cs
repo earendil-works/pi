@@ -31,7 +31,8 @@ public sealed class PiOriginTests
 	public void APageWritesTheOriginAsLocationOriginDoes()
 	{
 		Assert.AreEqual("http://127.0.0.1:8789", PiOrigin.Text(Pi));
-		Assert.AreEqual("https://pi-stand-in.example", PiOrigin.Text(new Uri("https://pi-stand-in.example:443/index.html")));
+		Assert.AreEqual(
+			"https://pi-stand-in.example", PiOrigin.Text(new Uri("https://pi-stand-in.example:443/index.html")));
 		Assert.AreEqual("http://127.0.0.1:8789", PiOrigin.Text(new Uri("http://user:secret@127.0.0.1:8789/")));
 	}
 }

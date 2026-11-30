@@ -27,7 +27,9 @@ public abstract record WindowState
 	/// <summary>No Pi answered: the channel is asked again every second.</summary>
 	public sealed record WaitingForPi : WindowState;
 
-	/// <summary>Signed in to the Pi at <paramref name="Origin"/>; <paramref name="OwnerLink"/> loads once the window is measured.</summary>
+	/// <summary>
+	/// Signed in to the Pi at <paramref name="Origin"/>; <paramref name="OwnerLink"/> loads once the window is measured.
+	/// </summary>
 	public sealed record Measuring(Uri Origin, Uri OwnerLink) : WindowState;
 
 	/// <summary>A document of the Pi at <paramref name="Origin"/> loads, covered.</summary>
@@ -45,13 +47,17 @@ public abstract record WindowState
 		_ => null,
 	};
 
-	/// <summary>Whether the page's controls count: a document that said hello in the app's version, loading or shown.</summary>
+	/// <summary>
+	/// Whether the page's controls count: a document that said hello in the app's version, loading or shown.
+	/// </summary>
 	public bool TakesControls => this is Loading { Document: Document.Greeted } or Shown;
 
 	/// <summary>Whether the window shows a progress indicator under the cover.</summary>
 	public bool Loads => this is SigningIn or Measuring or Loading;
 
-	/// <summary>The state as a plain debug string, the same words as the macOS app's (the cover shows it; shown, it is gone).</summary>
+	/// <summary>
+	/// The state as a plain debug string, the same words as the macOS app's (the cover shows it; shown, it is gone).
+	/// </summary>
 	public string Describe() => this switch
 	{
 		SigningIn => "signing in",
@@ -105,7 +111,10 @@ public abstract record WindowEvent
 	/// <summary>No Pi answered the channel.</summary>
 	public sealed record NoPi : WindowEvent;
 
-	/// <summary>The Pi at <paramref name="Origin"/> answered with <paramref name="OwnerLink"/>; <paramref name="AlreadyMeasured"/>: the window already has its safe areas.</summary>
+	/// <summary>
+	/// The Pi at <paramref name="Origin"/> answered with <paramref name="OwnerLink"/>;
+	/// <paramref name="AlreadyMeasured"/>: the window already has its safe areas.
+	/// </summary>
 	public sealed record SignedIn(Uri Origin, Uri OwnerLink, bool AlreadyMeasured) : WindowEvent;
 
 	/// <summary>The window has its first safe areas.</summary>
@@ -114,10 +123,14 @@ public abstract record WindowEvent
 	/// <summary>A navigation of the top-level document started.</summary>
 	public sealed record NavigationStarted : WindowEvent;
 
-	/// <summary>A new document committed; <paramref name="Trusted"/>: by the latest navigation of this sign-in.</summary>
+	/// <summary>
+	/// A new document committed; <paramref name="Trusted"/>: by the latest navigation of this sign-in.
+	/// </summary>
 	public sealed record Committed(bool Trusted) : WindowEvent;
 
-	/// <summary>A navigation ended without a commit (cancelled, failed); <paramref name="Replaced"/>: a newer one had started.</summary>
+	/// <summary>
+	/// A navigation ended without a commit (cancelled, failed); <paramref name="Replaced"/>: a newer one had started.
+	/// </summary>
 	public sealed record NavigationEnded(bool Replaced) : WindowEvent;
 
 	/// <summary>The page's bridge said hello in <paramref name="Version"/>.</summary>
@@ -140,68 +153,81 @@ public abstract record WindowEffect
 /// <summary>The window's state machine.</summary>
 public static class WindowStates
 {
-	/// <summary>The state after <paramref name="event"/> in <paramref name="state"/>, and what the window does then.</summary>
-	public static (WindowState State, IReadOnlyList<WindowEffect> Effects) Next(WindowState state, WindowEvent @event) => @event switch
-	{
-		WindowEvent.SignInStarted => (new WindowState.SigningIn(), [new WindowEffect.ClearControls()]),
-		WindowEvent.NoPi => (new WindowState.WaitingForPi(), []),
-		WindowEvent.SignedIn signedIn => signedIn.AlreadyMeasured
-			? (Loads(signedIn.Origin), [new WindowEffect.Load(signedIn.OwnerLink)])
-			: (new WindowState.Measuring(signedIn.Origin, signedIn.OwnerLink), []),
-		WindowEvent.Measured => state is WindowState.Measuring measuring
-			? (Loads(measuring.Origin), [new WindowEffect.Load(measuring.OwnerLink)])
-			: (state, []),
-		WindowEvent.NavigationStarted => (state switch
+	/// <summary>
+	/// The state after <paramref name="event"/> in <paramref name="state"/>, and what the window does then.
+	/// </summary>
+	public static (WindowState State, IReadOnlyList<WindowEffect> Effects) Next(WindowState state, WindowEvent @event) =>
+		@event switch
 		{
-			// A ready kept stays kept: the document that said it is still there (only a commit or a foreign hello drops it).
-			WindowState.Loading loading => loading with
+			WindowEvent.SignInStarted => (new WindowState.SigningIn(), [new WindowEffect.ClearControls()]),
+			WindowEvent.NoPi => (new WindowState.WaitingForPi(), []),
+			WindowEvent.SignedIn signedIn => signedIn.AlreadyMeasured
+				? (Loads(signedIn.Origin), [new WindowEffect.Load(signedIn.OwnerLink)])
+				: (new WindowState.Measuring(signedIn.Origin, signedIn.OwnerLink), []),
+			WindowEvent.Measured => state is WindowState.Measuring measuring
+				? (Loads(measuring.Origin), [new WindowEffect.Load(measuring.OwnerLink)])
+				: (state, []),
+			WindowEvent.NavigationStarted => (state switch
 			{
-				Navigation = new NavigationState.UnderWay(loading.Navigation is NavigationState.UnderWay { ReadyMeanwhile: true }),
+				// A ready kept stays kept: the document that said it is still there (only a commit or a foreign hello drops
+				// it).
+				WindowState.Loading loading => loading with
+				{
+					Navigation = new NavigationState.UnderWay(
+						loading.Navigation is NavigationState.UnderWay { ReadyMeanwhile: true }),
+				},
+				WindowState.Shown shown => shown with { Navigating = true },
+				_ => state,
+			}, []),
+			WindowEvent.Committed committed => state switch
+			{
+				// A replaced navigation's commit is no trusted document, and the latest navigation is still under way.
+				WindowState.Loading or WindowState.Shown when !committed.Trusted => (
+					new WindowState.Loading(state.TrustedOrigin!, Document.NotCommitted,
+						state is WindowState.Loading { Navigation: NavigationState.UnderWay }
+							or WindowState.Shown { Navigating: true }
+							? new NavigationState.UnderWay(false)
+							: new NavigationState.None()),
+					[new WindowEffect.ClearControls()]),
+				WindowState.Loading or WindowState.Shown => (
+					new WindowState.Loading(state.TrustedOrigin!, Document.Committed, new NavigationState.None()),
+					[new WindowEffect.ClearControls()]),
+				_ => (state, [new WindowEffect.ClearControls()]),
 			},
-			WindowState.Shown shown => shown with { Navigating = true },
-			_ => state,
-		}, []),
-		WindowEvent.Committed committed => state switch
-		{
-			// A replaced navigation's commit is no trusted document, and the latest navigation is still under way.
-			WindowState.Loading or WindowState.Shown when !committed.Trusted => (
-				new WindowState.Loading(state.TrustedOrigin!, Document.NotCommitted,
-					state is WindowState.Loading { Navigation: NavigationState.UnderWay } or WindowState.Shown { Navigating: true }
-						? new NavigationState.UnderWay(false)
-						: new NavigationState.None()),
-				[new WindowEffect.ClearControls()]),
-			WindowState.Loading or WindowState.Shown => (
-				new WindowState.Loading(state.TrustedOrigin!, Document.Committed, new NavigationState.None()),
-				[new WindowEffect.ClearControls()]),
-			_ => (state, [new WindowEffect.ClearControls()]),
-		},
-		WindowEvent.NavigationEnded { Replaced: true } => (state, []),
-		WindowEvent.NavigationEnded => (state switch
-		{
-			WindowState.Loading { Navigation: NavigationState.UnderWay { ReadyMeanwhile: true } } loading => new WindowState.Shown(loading.Origin, false),
-			WindowState.Loading loading => loading with { Navigation = new NavigationState.None() },
-			WindowState.Shown shown => shown with { Navigating = false },
-			_ => state,
-		}, []),
-		WindowEvent.Hello hello => Greet(state, hello.Version),
-		WindowEvent.Ready => (state switch
-		{
-			WindowState.Loading { Document: Document.Greeted, Navigation: NavigationState.UnderWay } loading =>
-				loading with { Navigation = new NavigationState.UnderWay(true) },
-			WindowState.Loading { Document: Document.Greeted } loading => new WindowState.Shown(loading.Origin, false),
-			_ => state,
-		}, []),
-		_ => (state, []),
-	};
+			WindowEvent.NavigationEnded { Replaced: true } => (state, []),
+			WindowEvent.NavigationEnded => (state switch
+			{
+				WindowState.Loading { Navigation: NavigationState.UnderWay { ReadyMeanwhile: true } } loading =>
+					new WindowState.Shown(loading.Origin, false),
+				WindowState.Loading loading => loading with { Navigation = new NavigationState.None() },
+				WindowState.Shown shown => shown with { Navigating = false },
+				_ => state,
+			}, []),
+			WindowEvent.Hello hello => Greet(state, hello.Version),
+			WindowEvent.Ready => (state switch
+			{
+				WindowState.Loading { Document: Document.Greeted, Navigation: NavigationState.UnderWay } loading =>
+					loading with { Navigation = new NavigationState.UnderWay(true) },
+				WindowState.Loading { Document: Document.Greeted } loading => new WindowState.Shown(loading.Origin, false),
+				_ => state,
+			}, []),
+			_ => (state, []),
+		};
 
-	/// <summary>Loading the owner link of the Pi at <paramref name="origin"/>: nothing committed yet, its navigation under way.</summary>
-	static WindowState.Loading Loads(Uri origin) => new(origin, Document.NotCommitted, new NavigationState.UnderWay(false));
+	/// <summary>
+	/// Loading the owner link of the Pi at <paramref name="origin"/>: nothing committed yet, its navigation under way.
+	/// </summary>
+	static WindowState.Loading Loads(Uri origin) =>
+		new(origin, Document.NotCommitted, new NavigationState.UnderWay(false));
 
 	/// <summary>The navigation under way, if any, without a ready kept: the document that said it is gone.</summary>
 	static NavigationState Forgotten(NavigationState navigation) =>
 		navigation is NavigationState.UnderWay ? new NavigationState.UnderWay(false) : navigation;
 
-	/// <summary>A hello in <paramref name="version"/>: ours greets the loading document; another covers the page, its controls unknown.</summary>
+	/// <summary>
+	/// A hello in <paramref name="version"/>: ours greets the loading document; another covers the page, its controls
+	/// unknown.
+	/// </summary>
 	static (WindowState, IReadOnlyList<WindowEffect>) Greet(WindowState state, int version)
 	{
 		bool ours = version == HostBridge.Version;
@@ -209,7 +235,9 @@ public static class WindowStates
 		{
 			WindowState.Loading { Document: Document.Committed or Document.Greeted } loading => ours
 				? (loading with { Document = Document.Greeted }, [])
-				: (loading with { Document = Document.Committed, Navigation = Forgotten(loading.Navigation) }, [new WindowEffect.ClearControls()]),
+				: (
+					loading with { Document = Document.Committed, Navigation = Forgotten(loading.Navigation) },
+					[new WindowEffect.ClearControls()]),
 			WindowState.Shown shown when !ours => (
 				new WindowState.Loading(shown.Origin, Document.Committed,
 					shown.Navigating ? new NavigationState.UnderWay(false) : new NavigationState.None()),

@@ -25,11 +25,17 @@ static unsafe partial class PiDataDirectory
 	public static string RealPath(string directory)
 	{
 		var full = Plain(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
-		// No access asked for, only the final path; FILE_FLAG_BACKUP_SEMANTICS opens a directory. As an extended path, so a
-		// long one is not taken for one that does not exist.
+		// No access asked for, only the final path; FILE_FLAG_BACKUP_SEMANTICS opens a directory. As an extended path, so
+		// a long one is not taken for one that does not exist.
 		var extended = full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full[2..] : @"\\?\" + full;
-		using var handle = CreateFile(extended, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING,
-			FILE_FLAG_BACKUP_SEMANTICS, 0);
+		using var handle = CreateFile(
+			extended,
+			0,
+			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+			0,
+			OPEN_EXISTING,
+			FILE_FLAG_BACKUP_SEMANTICS,
+			0);
 		if (handle.IsInvalid)
 		{
 			int error = Marshal.GetLastPInvokeError();
@@ -63,7 +69,8 @@ static unsafe partial class PiDataDirectory
 	const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
 	const int ERROR_FILE_NOT_FOUND = 2, ERROR_PATH_NOT_FOUND = 3;
 
-	[LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+	[LibraryImport(
+		"kernel32.dll", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	private static partial SafeFileHandle CreateFile(
 		string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
 

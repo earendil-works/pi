@@ -73,8 +73,9 @@ public sealed partial class FlashTests
 		var behind = points.Select(before.Read).ToArray();
 		try
 		{
-			// Read from the moment it is on screen: shown and no longer cloaked (the app cloaks it until XAML's first frame;
-			// a slow test thread may find it uncloaked already, and then reads at once, said in the summary as late).
+			// Read from the moment it is on screen: shown and no longer cloaked (the app cloaks it until XAML's first
+			// frame; a slow test thread may find it uncloaked already, and then reads at once, said in the summary as
+			// late).
 			late = !Cloaked(window);
 			while (Cloaked(window))
 				if (clock.Elapsed > PiApp.Patience) Assert.Fail("the window never came on screen");
@@ -88,7 +89,8 @@ public sealed partial class FlashTests
 				var at = new PiApp.Win32Point { X = points[point].X, Y = points[point].Y };
 				if (GetAncestor(WindowFromPoint(at), GA_ROOT) != window) continue;
 				readings.Add((clock.Elapsed - onScreen, point, Read(screen, points[point])));
-				if (shownAt is null && Interlocked.Read(ref shownTicks) is > 0 and var ticks) shownAt = TimeSpan.FromTicks(ticks);
+				if (shownAt is null && Interlocked.Read(ref shownTicks) is > 0 and var ticks)
+					shownAt = TimeSpan.FromTicks(ticks);
 			}
 		}
 		finally
@@ -100,24 +102,36 @@ public sealed partial class FlashTests
 		int first = readings.FindIndex(reading => Near(reading.Color, background));
 		var early = readings.Take(Math.Max(first, 0)).ToList();
 		var other = readings.Skip(Math.Max(first, 0)).Where(reading => !Near(reading.Color, background)).ToList();
-		Console.WriteLine($"{readings.Count} readings of {points.Length} points in {rounds} rounds, {early.Count} before " +
-			$"the window was composed, the page shown at {(shownAt - onScreen)?.TotalMilliseconds:F0} ms" +
-			(late ? "; late: the window was on screen when found" : ""));
+		Console.WriteLine(
+			$"{readings.Count} readings of {points.Length} points in {rounds} rounds, {early.Count} before " +
+				$"the window was composed, the page shown at {(shownAt - onScreen)?.TotalMilliseconds:F0} ms" +
+				(late ? "; late: the window was on screen when found" : ""));
 		Assert.IsTrue(first >= 0, "the page's background never showed");
 		Assert.IsTrue(readings.Count >= 20, $"only {readings.Count} readings: another window covered this one");
 		Assert.IsTrue(early.All(reading => Near(reading.Color, behind[reading.Point])),
-			$"before the window's background showed, a reading that is not what was behind it: {early.FirstOrDefault(reading => !Near(reading.Color, behind[reading.Point]))}");
-		Assert.AreEqual(0, other.Count, $"{other.Count} readings in another colour ({string.Join(", ", other.Take(5))}), of {readings.Count}");
+			$"before the window's background showed, a reading that is not what was behind it: " +
+				$"{early.FirstOrDefault(reading => !Near(reading.Color, behind[reading.Point]))}");
+		Assert.AreEqual(
+			0,
+			other.Count,
+			$"{other.Count} readings in another colour ({string.Join(", ", other.Take(5))}), of {readings.Count}");
 	}
 
-	/// <summary>Points of the client area where the stand-in page draws nothing (it writes in a column at the left), on the screen.</summary>
+	/// <summary>
+	/// Points of the client area where the stand-in page draws nothing (it writes in a column at the left), on the
+	/// screen.
+	/// </summary>
 	static Point[] BlankPoints(nint window)
 	{
 		PiApp.GetClientRect(window, out var client);
 		var points = new[] { (0.75, 0.55), (0.6, 0.9), (0.9, 0.35) };
 		return [.. points.Select(point =>
 		{
-			var at = new PiApp.Win32Point { X = (int)(client.Right * point.Item1), Y = (int)(client.Bottom * point.Item2) };
+			var at = new PiApp.Win32Point
+			{
+				X = (int)(client.Right * point.Item1),
+				Y = (int)(client.Bottom * point.Item2),
+			};
 			PiApp.ClientToScreen(window, ref at);
 			return new Point(at.X, at.Y);
 		})];
@@ -226,7 +240,8 @@ public sealed partial class FlashTests
 
 	[LibraryImport("gdi32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool BitBlt(nint target, int x, int y, int width, int height, nint source, int sourceX, int sourceY, uint operation);
+	private static partial bool BitBlt(
+		nint target, int x, int y, int width, int height, nint source, int sourceX, int sourceY, uint operation);
 
 	[LibraryImport("gdi32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]

@@ -1,9 +1,9 @@
 // F11 puts the window in full screen and back, also while the page has the keyboard. WebView2 keeps the keys the page
-// does not handle away from XAML (measured: with the web view focused, F11 raised no KeyDown and no KeyboardAccelerator,
-// on the element or its parents), so the window registers F11 as a hot key, only while it is the active window: no
-// other app loses F11, and this one gets it wherever its focus is. The hot key arrives as WM_HOTKEY at the window, which
-// this subclasses (comctl32's SetWindowSubclass) to see it. Another app holding F11 as its own hot key keeps it: then F11
-// does nothing here.
+// does not handle away from XAML (measured: with the web view focused, F11 raised no KeyDown and no
+// KeyboardAccelerator, on the element or its parents), so the window registers F11 as a hot key, only while it is the
+// active window: no other app loses F11, and this one gets it wherever its focus is. The hot key arrives as WM_HOTKEY
+// at the window, which this subclasses (comctl32's SetWindowSubclass) to see it. Another app holding F11 as its own hot
+// key keeps it: then F11 does nothing here.
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
@@ -20,7 +20,9 @@ static unsafe partial class FullScreenKey
 	/// <summary>This subclass's id among the window's subclasses (FirstFrame's is another).</summary>
 	const nuint Subclass = 1;
 
-	/// <summary>F11 runs <paramref name="toggle"/> (on the UI thread) while <paramref name="window"/> is active, until it closes.</summary>
+	/// <summary>
+	/// F11 runs <paramref name="toggle"/> (on the UI thread) while <paramref name="window"/> is active, until it closes.
+	/// </summary>
 	public static void Attach(Window window, Action toggle)
 	{
 		var hwnd = Win32Interop.GetWindowFromWindowId(window.AppWindow.Id);

@@ -39,9 +39,13 @@ public sealed class CaptionRegionsTests
 	[TestMethod]
 	public void OverlappingControlsAndControlsReachingOutsideTheAreaLeaveNoCaptionOutsideIt()
 	{
-		var caption = CaptionRegions.Of(Area, [new Rect(100, 0, 60, 100), new Rect(140, 0, 60, 100), new Rect(940, -10, 100, 20)]);
+		var caption = CaptionRegions.Of(
+			Area, [new Rect(100, 0, 60, 100), new Rect(140, 0, 60, 100), new Rect(940, -10, 100, 20)]);
 		CollectionAssert.AreEqual(
-			new[] { new Rect(0, 0, 98, 12), new Rect(202, 0, 736, 12), new Rect(0, 12, 98, 36), new Rect(202, 12, 752, 36) },
+			new[]
+			{
+				new Rect(0, 0, 98, 12), new Rect(202, 0, 736, 12), new Rect(0, 12, 98, 36), new Rect(202, 12, 752, 36),
+			},
 			caption.ToArray());
 		foreach (var rect in caption) Assert.AreEqual(rect, Area.Intersect(rect));
 	}
@@ -49,7 +53,8 @@ public sealed class CaptionRegionsTests
 	[TestMethod]
 	public void InPhysicalPixelsNeighbouringRectanglesStillMeet()
 	{
-		var caption = CaptionRegions.Physical([new Rect(0, 0, 98.25, 6), new Rect(98.25, 0, 100, 6), new Rect(5, 5, 0.1, 0.1)], 1.5);
+		var caption = CaptionRegions.Physical(
+			[new Rect(0, 0, 98.25, 6), new Rect(98.25, 0, 100, 6), new Rect(5, 5, 0.1, 0.1)], 1.5);
 		CollectionAssert.AreEqual(new[] { new PhysicalRect(0, 0, 147, 9), new PhysicalRect(147, 0, 150, 9) }, caption);
 	}
 }

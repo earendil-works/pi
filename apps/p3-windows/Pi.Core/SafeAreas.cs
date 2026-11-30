@@ -31,7 +31,9 @@ public readonly record struct Rect(double X, double Y, double Width, double Heig
 	/// <summary>Grown by <paramref name="margin"/> on every side.</summary>
 	public Rect Inflate(double margin) => new(X - margin, Y - margin, Width + 2 * margin, Height + 2 * margin);
 
-	/// <summary>Rounded to quarter pixels: stable across a resize's frames, precise enough for layout (as on macOS).</summary>
+	/// <summary>
+	/// Rounded to quarter pixels: stable across a resize's frames, precise enough for layout (as on macOS).
+	/// </summary>
 	public Rect Quantized() => new(Quarter(X), Quarter(Y), Quarter(Width), Quarter(Height));
 
 	static double Quarter(double value) => Math.Round(value * 4) / 4;
@@ -57,16 +59,18 @@ public sealed record SafeAreas(Insets Insets, Rect TitlebarArea, IReadOnlyList<R
 
 	/// <summary>
 	/// The safe areas of a viewport <paramref name="width"/> wide under <paramref name="bar"/>, the page keeping its top
-	/// bar in the bar's row beside the caption buttons. With no bar (full screen) the whole top edge is the page's, as the
-	/// Window Controls Overlay has it for a window without an overlay: full width, no height.
+	/// bar in the bar's row beside the caption buttons. With no bar (full screen) the whole top edge is the page's, as
+	/// the Window Controls Overlay has it for a window without an overlay: full width, no height.
 	/// </summary>
 	public static SafeAreas Measure(double width, CaptionBar? bar)
 	{
 		if (bar is not { Height: > 0 } shown) return new(default, new Rect(0, 0, width, 0).Quantized(), []);
 		var regions = new List<Region>();
-		if (shown.Leading > 0) regions.Add(new("window-controls", new Rect(0, 0, shown.Leading, shown.Height).Quantized()));
+		if (shown.Leading > 0)
+			regions.Add(new("window-controls", new Rect(0, 0, shown.Leading, shown.Height).Quantized()));
 		if (shown.Trailing > 0)
-			regions.Add(new("window-controls", new Rect(width - shown.Trailing, 0, shown.Trailing, shown.Height).Quantized()));
+			regions.Add(
+				new("window-controls", new Rect(width - shown.Trailing, 0, shown.Trailing, shown.Height).Quantized()));
 		double left = shown.Leading > 0 ? shown.Leading + Gap : 0;
 		double right = shown.Trailing > 0 ? width - shown.Trailing - Gap : width;
 		var area = new Rect(left, 0, Math.Max(0, right - left), shown.Height).Quantized();
@@ -106,7 +110,8 @@ public sealed record SafeAreas(Insets Insets, Rect TitlebarArea, IReadOnlyList<R
 
 	/// <summary>Equal when every value is: the regions compared element by element, not as lists.</summary>
 	public bool Equals(SafeAreas? other) =>
-		other is not null && Insets == other.Insets && TitlebarArea == other.TitlebarArea && Regions.SequenceEqual(other.Regions);
+		other is not null && Insets == other.Insets && TitlebarArea == other.TitlebarArea
+			&& Regions.SequenceEqual(other.Regions);
 
 	/// <inheritdoc/>
 	public override int GetHashCode() => HashCode.Combine(Insets, TitlebarArea, Regions.Count);

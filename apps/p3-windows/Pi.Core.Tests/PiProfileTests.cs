@@ -14,7 +14,9 @@ public sealed class PiProfileTests
 	public void TheNameIsTheHexSha256OfTheKeyWithItsPrefix()
 	{
 		// SHA-256 of "p3:C:\Users\ck\.pi\p3\default", computed apart from the app (shasum -a 256 on the Mac).
-		Assert.AreEqual("c73d3f588018445d8c3eb66d9c75ab7756272124fe3f51971f093248a6ce4948", PiProfile.Name(@"C:\Users\ck\.pi\p3\default"));
+		Assert.AreEqual(
+			"c73d3f588018445d8c3eb66d9c75ab7756272124fe3f51971f093248a6ce4948",
+			PiProfile.Name(@"C:\Users\ck\.pi\p3\default"));
 	}
 
 	[TestMethod]

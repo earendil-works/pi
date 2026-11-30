@@ -66,8 +66,11 @@ public sealed class WindowTests
 	{
 		double buttons = app.CaptionButtonsLeft();
 		var three = app.Element("tab-three");
-		Assert.IsTrue(three.Right <= buttons - SafeAreas.Gap + 1, $"the bar's trailing control {three} reaches the caption buttons at {buttons}");
-		Assert.IsTrue(three.Right >= buttons - SafeAreas.Gap - 24, $"the bar's trailing control {three} is not at the bar's end");
+		Assert.IsTrue(
+			three.Right <= buttons - SafeAreas.Gap + 1,
+			$"the bar's trailing control {three} reaches the caption buttons at {buttons}");
+		Assert.IsTrue(
+			three.Right >= buttons - SafeAreas.Gap - 24, $"the bar's trailing control {three} is not at the bar's end");
 		foreach (var id in new[] { "tab-one", "tab-two", "tab-three" })
 			Assert.IsTrue(app.Element(id).Bottom <= Bar, $"{id} is in the bar's row");
 	}
@@ -142,7 +145,8 @@ public sealed class WindowTests
 		// The page has the keyboard: F11 still reaches the window.
 		app.Click(app.Element("tab-one"));
 		app.Press(VirtualKeyShort.F11);
-		app.ValueUntil("titlebar-area", value => Numbers(value)[3] == 0 && Math.Abs(Numbers(value)[2] - app.ClientWidth) <= 1);
+		app.ValueUntil(
+			"titlebar-area", value => Numbers(value)[3] == 0 && Math.Abs(Numbers(value)[2] - app.ClientWidth) <= 1);
 		Assert.AreEqual("0 0 0 0", app.Value("insets"));
 		Assert.AreEqual("none", app.Value("regions-shown"));
 		Assert.AreEqual("client", app.HitTest(app.ClientWidth / 2, Bar / 2), "no caption in full screen");
@@ -182,13 +186,17 @@ public sealed class WindowTests
 		app.Click(app.Element("tab-one"));
 		app.ValueUntil("clicks", value => value == "1, last tab-one");
 		int browser = Kill("browser");
-		PiApp.Until(() => "a new browser process", () => app.WebViewProcesses().Any(process => process.Kind == "browser" && process.Id != browser));
+		PiApp.Until(
+			() => "a new browser process",
+			() => app.WebViewProcesses().Any(process => process.Kind == "browser" && process.Id != browser));
 		app.ValueUntil("clicks", value => value == "none");
 		app.WaitForPage();
 		AssertControlsAreClient();
 	}
 
-	/// <summary>Waits until the page's values match the window: the titlebar area up to the caption buttons, the viewport.</summary>
+	/// <summary>
+	/// Waits until the page's values match the window: the titlebar area up to the caption buttons, the viewport.
+	/// </summary>
 	void AssertValuesMatchTheWindow() =>
 		app.ValueUntil("titlebar-area", value =>
 			Math.Abs(Numbers(value)[2] - (app.CaptionButtonsLeft() - SafeAreas.Gap)) <= 1 &&
@@ -199,7 +207,8 @@ public sealed class WindowTests
 	{
 		foreach (var id in new[] { "tab-one", "tab-two", "tab-three" })
 			PiApp.Until(
-				() => $"{id} is client (line {line}: Windows answers {app.HitTest(app.Element(id))} at {app.Element(id)}, the page shows {app.Value("titlebar-area")}, the window {app.ClientWidth} wide)",
+				() => $"{id} is client (line {line}: Windows answers {app.HitTest(app.Element(id))} " +
+					$"at {app.Element(id)}, the page shows {app.Value("titlebar-area")}, the window {app.ClientWidth} wide)",
 				() => app.HitTest(app.Element(id)) == "client");
 	}
 
@@ -207,10 +216,13 @@ public sealed class WindowTests
 	string[] CaptionButtons()
 	{
 		double buttons = app.CaptionButtonsLeft(), width = app.ClientWidth;
-		return [.. new[] { 0.5, 1.5, 2.5 }.Select(third => app.HitTest(buttons + (width - buttons) * third / 3, Bar / 2))];
+		return [.. new[] { 0.5, 1.5, 2.5 }
+			.Select(third => app.HitTest(buttons + (width - buttons) * third / 3, Bar / 2))];
 	}
 
-	/// <summary>Ends the app's WebView2 process of <paramref name="kind"/> (<c>browser</c>, <c>renderer</c>); its id.</summary>
+	/// <summary>
+	/// Ends the app's WebView2 process of <paramref name="kind"/> (<c>browser</c>, <c>renderer</c>); its id.
+	/// </summary>
 	int Kill(string kind)
 	{
 		var process = app.WebViewProcesses().First(process => process.Kind == kind);

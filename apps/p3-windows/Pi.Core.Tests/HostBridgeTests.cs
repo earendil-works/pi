@@ -23,7 +23,8 @@ public sealed class HostBridgeTests
 			Rects("""{"kind":"controls","controls":[{"x":1000,"y":4,"width":120.5,"height":24}]}"""));
 		CollectionAssert.AreEqual(Array.Empty<Rect>(), Rects("""{"controls":[],"kind":"controls"}"""));
 		var most = string.Join(",", Enumerable.Repeat("""{"x":1,"y":2,"width":3,"height":4}""", PageMessage.MaxControls));
-		Assert.IsInstanceOfType<PageMessage.Controls>(PageMessage.Parse($$"""{"kind":"controls","controls":[{{most}}]}"""));
+		Assert.IsInstanceOfType<PageMessage.Controls>(
+			PageMessage.Parse($$"""{"kind":"controls","controls":[{{most}}]}"""));
 	}
 
 	[TestMethod]
@@ -67,11 +68,13 @@ public sealed class HostBridgeTests
 	public void TheFirstValuesGoOnlyToTheTopLevelDocumentOnThePisOrigin()
 	{
 		var areas = SafeAreas.Measure(1100, new CaptionBar(48, 0, 138));
-		Assert.AreEqual(
-			$$"""if (window === window.top && location.origin === "http://127.0.0.1:8789") window.piHost = { safeAreas: {{areas.ToJson()}} };""",
-			HostBridge.FirstValues(areas, Pi));
+		var expected = $$"""if (window === window.top && location.origin === "http://127.0.0.1:8789") """ +
+			$$"""window.piHost = { safeAreas: {{areas.ToJson()}} };""";
+		Assert.AreEqual(expected, HostBridge.FirstValues(areas, Pi));
 		// location.origin leaves out a default port.
-		StringAssert.Contains(HostBridge.FirstValues(areas, new Uri("https://pi-stand-in.example:443/")), "=== \"https://pi-stand-in.example\")");
+		StringAssert.Contains(
+			HostBridge.FirstValues(areas, new Uri("https://pi-stand-in.example:443/")),
+			"=== \"https://pi-stand-in.example\")");
 	}
 
 	[TestMethod]
@@ -82,7 +85,8 @@ public sealed class HostBridgeTests
 		StringAssert.Contains(change, "if (location.origin !== \"http://127.0.0.1:8789\") return;");
 		StringAssert.Contains(change, $"const safeAreas = {areas.ToJson()};");
 		StringAssert.Contains(change, "window.piHost.safeAreas = safeAreas;");
-		StringAssert.Contains(change, """dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", safeAreas } }));""");
+		StringAssert.Contains(
+			change, """dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", safeAreas } }));""");
 	}
 
 	static Rect[] Rects(string json) => [.. ((PageMessage.Controls)PageMessage.Parse(json)!).Rects];

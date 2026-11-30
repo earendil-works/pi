@@ -5,12 +5,12 @@
 // the window in full screen: no caption buttons, the whole top edge the page's.
 //
 // Lengths: the page's CSS pixels are DIPs divided by the text scale (Settings, Accessibility, Text size: WebView2 in
-// WinUI zooms the page by it, measured), and Windows takes the caption in physical pixels, CSS pixels times the window's
-// rasterization scale and the text scale. Both are followed live.
+// WinUI zooms the page by it, measured), and Windows takes the caption in physical pixels, CSS pixels times the
+// window's rasterization scale and the text scale. Both are followed live.
 //
 // Nothing flashes: the window's own surface, XAML's background, the cover and WebView2's own background are the page's
-// background colour, the window is cloaked until XAML drew its first frame (FirstFrame.cs), and the cover stays over the
-// page until the page said it is ready (a frame of it on screen), again for each new document. Under the cover the
+// background colour, the window is cloaked until XAML drew its first frame (FirstFrame.cs), and the cover stays over
+// the page until the page said it is ready (a frame of it on screen), again for each new document. Under the cover the
 // window says what it waits for: the state of the window's state machine (WindowState in Pi.Core) as a debug string.
 using System.Runtime.InteropServices;
 using Microsoft.UI;
@@ -33,7 +33,9 @@ public sealed partial class PiWindow : Window
 	readonly OverlappedPresenter windowed = OverlappedPresenter.Create();
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
-	/// <summary>WebView2's environment (its browser process), started with the window so it starts while XAML loads.</summary>
+	/// <summary>
+	/// WebView2's environment (its browser process), started with the window so it starts while XAML loads.
+	/// </summary>
 	Task<CoreWebView2Environment> environment = CreateEnvironment();
 	PageHost? page;
 	/// <summary>The safe areas measured last; none before the window's first layout.</summary>
@@ -90,19 +92,26 @@ public sealed partial class PiWindow : Window
 		// Before its first layout the window has no XamlRoot: its scale is its monitor's DPI over 96.
 		double scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
 		var size = new SizeInt32(
-			Math.Min((int)Math.Round(1100 * scale), work.Width * 9 / 10), Math.Min((int)Math.Round(720 * scale), work.Height * 9 / 10));
+			Math.Min((int)Math.Round(1100 * scale), work.Width * 9 / 10),
+			Math.Min((int)Math.Round(720 * scale), work.Height * 9 / 10));
 		AppWindow.MoveAndResize(
-			new RectInt32(work.X + (work.Width - size.Width) / 2, work.Y + (work.Height - size.Height) / 2, size.Width, size.Height));
+			new RectInt32(
+				work.X + (work.Width - size.Width) / 2, work.Y + (work.Height - size.Height) / 2, size.Width, size.Height));
 	}
 
 	[LibraryImport("user32.dll")]
 	private static partial uint GetDpiForWindow(nint window);
 
-	/// <summary>WebView2's environment with the app's own data folder: never one beside the app, where it may not write.</summary>
+	/// <summary>
+	/// WebView2's environment with the app's own data folder: never one beside the app, where it may not write.
+	/// </summary>
 	static Task<CoreWebView2Environment> CreateEnvironment()
 	{
-		var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), App.DataName, "WebView2");
-		return CoreWebView2Environment.CreateWithOptionsAsync(null, folder, new CoreWebView2EnvironmentOptions()).AsTask();
+		var folder = Path.Combine(
+			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), App.DataName, "WebView2");
+		return CoreWebView2Environment
+			.CreateWithOptionsAsync(null, folder, new CoreWebView2EnvironmentOptions())
+			.AsTask();
 	}
 
 	/// <summary>Puts a new web view under the cover and starts it; a browser process that ends makes the next.</summary>
@@ -117,7 +126,9 @@ public sealed partial class PiWindow : Window
 		await started.StartAsync(environment);
 	}
 
-	/// <summary>The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again.</summary>
+	/// <summary>
+	/// The browser process of <paramref name="gone"/> ended: a new environment, a new web view, signed in again.
+	/// </summary>
 	void ReplacePage(PageHost gone)
 	{
 		if (closed || page != gone) return;
@@ -129,7 +140,9 @@ public sealed partial class PiWindow : Window
 		Run.Unawaited(StartPageAsync());
 	}
 
-	/// <summary>Measures the caption bar in the page's CSS pixels; gives the page and Windows' caption what changed.</summary>
+	/// <summary>
+	/// Measures the caption bar in the page's CSS pixels; gives the page and Windows' caption what changed.
+	/// </summary>
 	void Measure()
 	{
 		if (Root.XamlRoot is null || Root.ActualWidth == 0) return;
@@ -157,7 +170,9 @@ public sealed partial class PiWindow : Window
 		MarkCaption();
 	}
 
-	/// <summary>The titlebar area less the page's controls is the window's caption; given to Windows when it changed.</summary>
+	/// <summary>
+	/// The titlebar area less the page's controls is the window's caption; given to Windows when it changed.
+	/// </summary>
 	void MarkCaption()
 	{
 		if (measured is null) return;
@@ -165,13 +180,14 @@ public sealed partial class PiWindow : Window
 		if (rects.SequenceEqual(caption)) return;
 		caption = rects;
 		InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(
-			NonClientRegionKind.Caption, [.. rects.Select(rect => new RectInt32(rect.X, rect.Y, rect.Width, rect.Height))]);
+			NonClientRegionKind.Caption,
+			[.. rects.Select(rect => new RectInt32(rect.X, rect.Y, rect.Width, rect.Height))]);
 	}
 
 	/// <summary>
-	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after its
-	/// first contentful paint, which Chromium reports when the frame was presented, and one more frame); else the cover,
-	/// with the state's debug string and, while it loads, a progress ring.
+	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after
+	/// its first contentful paint, which Chromium reports when the frame was presented, and one more frame); else the
+	/// cover, with the state's debug string and, while it loads, a progress ring.
 	/// </summary>
 	void Show(WindowState state)
 	{
@@ -184,8 +200,10 @@ public sealed partial class PiWindow : Window
 		Progress.Visibility = state.Loads ? Visibility.Visible : Visibility.Collapsed;
 	}
 
-	/// <summary>The page's colour behind everything (the window, the cover, WebView2's own background) and caption glyphs
-	/// that show on it.</summary>
+	/// <summary>
+	/// The page's colour behind everything (the window, the cover, WebView2's own background) and caption glyphs that
+	/// show on it.
+	/// </summary>
 	void ApplyTheme()
 	{
 		var background = Background();

@@ -23,7 +23,9 @@ public sealed class ProfileTests
 {
 	string temporary = null!;
 
-	/// <summary>A folder of the test's own, by its real path: %TEMP% may be spelled otherwise (a short name, a link).</summary>
+	/// <summary>
+	/// A folder of the test's own, by its real path: %TEMP% may be spelled otherwise (a short name, a link).
+	/// </summary>
 	[TestInitialize]
 	public void MakeFolder() =>
 		temporary = PiDataDirectory.RealPath(Directory.CreateTempSubdirectory("p3-windows-profiles-").FullName);
@@ -77,7 +79,8 @@ public sealed class ProfileTests
 		{
 			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", inherited);
 		}
-		CollectionAssert.AreEqual(new[] { "", "p3-one", "p3-one" }, one.Carried, "Pi one's requests: its own sign-in, also in the later run");
+		CollectionAssert.AreEqual(
+			new[] { "", "p3-one", "p3-one" }, one.Carried, "Pi one's requests: its own sign-in, also in the later run");
 		CollectionAssert.AreEqual(new[] { "", "p3-two" }, two.Carried, "Pi two's requests: its own sign-in only");
 	}
 
@@ -97,8 +100,8 @@ public sealed class ProfileTests
 		Assert.AreEqual(before, PiKey(later.ToLowerInvariant() + @"\"), "not made yet, another case and a separator");
 		Directory.CreateDirectory(later);
 		Assert.AreEqual(before, PiKey(later), "once made");
-		// A `..` after a junction is taken by its spelling, as Windows takes it: deep leads to pi\sub, and deep\..\beside is
-		// temporary\beside (made), not pi\beside.
+		// A `..` after a junction is taken by its spelling, as Windows takes it: deep leads to pi\sub, and deep\..\beside
+		// is temporary\beside (made), not pi\beside.
 		var deep = Junction(Path.Combine(temporary, "deep"), sub);
 		var throughDeep = Path.Combine(deep, "..", "beside");
 		var notYet = PiKey(throughDeep);
@@ -125,10 +128,13 @@ public sealed class ProfileTests
 		// WebView2 keeps a named profile in EBWebView\WV2Profile_<name>.
 		var profiles = Path.Combine(data, "EBWebView");
 		Assert.IsTrue(Directory.Exists(Path.Combine(profiles, $"WV2Profile_{expected}")),
-			$"no profile {expected} in {profiles}: {string.Join(", ", Directory.GetDirectories(profiles).Select(Path.GetFileName))}");
+			$"no profile {expected} in {profiles}: " +
+				$"{string.Join(", ", Directory.GetDirectories(profiles).Select(Path.GetFileName))}");
 	}
 
-	/// <summary>A controller in <paramref name="environment"/> on the profile of the Pi with <paramref name="key"/>.</summary>
+	/// <summary>
+	/// A controller in <paramref name="environment"/> on the profile of the Pi with <paramref name="key"/>.
+	/// </summary>
 	static async Task<CoreWebView2Controller> Open(CoreWebView2Environment environment, nint window, string key)
 	{
 		var options = environment.CreateCoreWebView2ControllerOptions();
@@ -143,14 +149,17 @@ public sealed class ProfileTests
 	static async Task Load(CoreWebView2Controller controller, string address)
 	{
 		var done = new TaskCompletionSource<bool>();
-		void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs args) => done.TrySetResult(args.IsSuccess);
+		void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs args) =>
+			done.TrySetResult(args.IsSuccess);
 		controller.CoreWebView2.NavigationCompleted += Completed;
 		controller.CoreWebView2.Navigate(address);
 		Assert.IsTrue(await done.Task.WaitAsync(PiApp.Patience), $"{address} loaded");
 		controller.CoreWebView2.NavigationCompleted -= Completed;
 	}
 
-	/// <summary>Closes <paramref name="controllers"/> and waits until <paramref name="environment"/>'s browser process ended.</summary>
+	/// <summary>
+	/// Closes <paramref name="controllers"/> and waits until <paramref name="environment"/>'s browser process ended.
+	/// </summary>
 	static async Task CloseAll(CoreWebView2Environment environment, params CoreWebView2Controller[] controllers)
 	{
 		var exited = new TaskCompletionSource();
@@ -159,7 +168,9 @@ public sealed class ProfileTests
 		await exited.Task.WaitAsync(PiApp.Patience);
 	}
 
-	/// <summary>A junction at <paramref name="link"/> to <paramref name="target"/> (no administrator needed, as for a link).</summary>
+	/// <summary>
+	/// A junction at <paramref name="link"/> to <paramref name="target"/> (no administrator needed, as for a link).
+	/// </summary>
 	static string Junction(string link, string target)
 	{
 		using var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
@@ -232,11 +243,16 @@ public sealed class ProfileTests
 				using var reader = new StreamReader(stream, leaveOpen: true);
 				var request = await reader.ReadLineAsync() ?? "";
 				var cookies = "";
-				for (var line = await reader.ReadLineAsync(); !string.IsNullOrEmpty(line); line = await reader.ReadLineAsync())
+				for (
+					var line = await reader.ReadLineAsync();
+					!string.IsNullOrEmpty(line);
+					line = await reader.ReadLineAsync())
 				{
 					if (!line.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase)) continue;
 					cookies = string.Join(",", line["Cookie:".Length..].Split(';')
-						.Select(cookie => cookie.Split('=')[0].Trim()).Where(name => name.StartsWith("p3-", StringComparison.Ordinal)).Order());
+						.Select(cookie => cookie.Split('=')[0].Trim())
+						.Where(name => name.StartsWith("p3-", StringComparison.Ordinal))
+						.Order());
 				}
 				// The page's requests only (Chromium asks for a favicon too).
 				if (request.StartsWith("GET / ", StringComparison.Ordinal))
@@ -255,7 +271,9 @@ public sealed class ProfileTests
 		public void Dispose() => listener.Stop();
 	}
 
-	/// <summary>Removes <paramref name="folder"/> once WebView2's processes let go of it (a moment after they ended).</summary>
+	/// <summary>
+	/// Removes <paramref name="folder"/> once WebView2's processes let go of it (a moment after they ended).
+	/// </summary>
 	static void Remove(string folder)
 	{
 		var clock = Stopwatch.StartNew();
@@ -274,7 +292,9 @@ public sealed class ProfileTests
 		}
 	}
 
-	/// <summary>Runs <paramref name="body"/> on a thread of its own with a message loop and a window, as WebView2 needs.</summary>
+	/// <summary>
+	/// Runs <paramref name="body"/> on a thread of its own with a message loop and a window, as WebView2 needs.
+	/// </summary>
 	static void OnUiThread(Func<nint, Task> body)
 	{
 		ExceptionDispatchInfo? failure = null;

@@ -34,15 +34,18 @@ sealed partial class PiApp : IDisposable
 	PiApp(Application app)
 	{
 		this.app = app;
-		Window = app.GetMainWindow(automation, Patience) ?? throw new InvalidOperationException("the app showed no window");
+		Window = app.GetMainWindow(automation, Patience)
+			?? throw new InvalidOperationException("the app showed no window");
 		Handle = Window.Properties.NativeWindowHandle.Value;
 	}
 
 	/// <summary>The app at <c>PI_APP</c>, launched; its window found.</summary>
 	public static PiApp Launch() => new(Application.Launch(Executable));
 
-	/// <summary>The app at <c>PI_APP</c>, launched with WebView2's user data in <paramref name="folder"/> (WebView2's own
-	/// variable, which overrides the app's folder); its window found.</summary>
+	/// <summary>
+	/// The app at <c>PI_APP</c>, launched with WebView2's user data in <paramref name="folder"/> (WebView2's own
+	/// variable, which overrides the app's folder); its window found.
+	/// </summary>
 	public static PiApp LaunchWithWebViewData(string folder)
 	{
 		var start = new ProcessStartInfo(Executable) { UseShellExecute = false };
@@ -53,14 +56,19 @@ sealed partial class PiApp : IDisposable
 	/// <summary>The app running as <paramref name="process"/>, once it has a window.</summary>
 	public static PiApp Attach(Process process) => new(Application.Attach(process));
 
-	/// <summary>The app's executable: <c>PI_APP</c> (a trust boundary: the environment `tools/vm ui-test` sets).</summary>
+	/// <summary>
+	/// The app's executable: <c>PI_APP</c> (a trust boundary: the environment `tools/vm ui-test` sets).
+	/// </summary>
 	public static string Executable =>
-		Environment.GetEnvironmentVariable("PI_APP") ?? throw new InvalidOperationException("PI_APP names no app: run tools/vm ui-test");
+		Environment.GetEnvironmentVariable("PI_APP")
+			?? throw new InvalidOperationException("PI_APP names no app: run tools/vm ui-test");
 
 	/// <summary>Waits until the cover went and the page shows its values, both in one look.</summary>
 	public void WaitForPage() => Until(() => "the page shown", () => Shown);
 
-	/// <summary>Whether the cover is down and the page shows its values (not yet, while UI Automation times out).</summary>
+	/// <summary>
+	/// Whether the cover is down and the page shows its values (not yet, while UI Automation times out).
+	/// </summary>
 	public bool Shown
 	{
 		get
@@ -82,11 +90,15 @@ sealed partial class PiApp : IDisposable
 	public string Value(string id)
 	{
 		string? value = null;
-		Until(() => $"the page's {id}", () => (value = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))?.Name) is { Length: > 0 });
+		Until(
+			() => $"the page's {id}",
+			() => (value = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))?.Name) is { Length: > 0 });
 		return value!;
 	}
 
-	/// <summary>Waits until the page shows in <paramref name="id"/> what <paramref name="done"/> accepts; returns it.</summary>
+	/// <summary>
+	/// Waits until the page shows in <paramref name="id"/> what <paramref name="done"/> accepts; returns it.
+	/// </summary>
 	public string ValueUntil(string id, Func<string, bool> done)
 	{
 		string value = "";
@@ -98,7 +110,9 @@ sealed partial class PiApp : IDisposable
 	public Rect Element(string id)
 	{
 		AutomationElement? element = null;
-		Until(() => $"the page's element {id}", () => (element = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))) is not null);
+		Until(
+			() => $"the page's element {id}",
+			() => (element = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))) is not null);
 		var box = element!.BoundingRectangle;
 		var origin = ToScreen(0, 0);
 		return new Rect((box.X - origin.X) / Scale, (box.Y - origin.Y) / Scale, box.Width / Scale, box.Height / Scale);
@@ -110,7 +124,9 @@ sealed partial class PiApp : IDisposable
 	/// <summary>The window's scale: its monitor's DPI over 96.</summary>
 	public double Scale => GetDpiForWindow(Handle) / 96.0;
 
-	/// <summary>The client point (<paramref name="x"/>, <paramref name="y"/>) in DIPs, on the screen in physical pixels.</summary>
+	/// <summary>
+	/// The client point (<paramref name="x"/>, <paramref name="y"/>) in DIPs, on the screen in physical pixels.
+	/// </summary>
 	public Point ToScreen(double x, double y)
 	{
 		var point = new Win32Point { X = (int)Math.Round(x * Scale), Y = (int)Math.Round(y * Scale) };
@@ -138,7 +154,9 @@ sealed partial class PiApp : IDisposable
 		}
 	}
 
-	/// <summary>What Windows' hit test answers at the client point (the name of its HT code: caption, client, maximize...).</summary>
+	/// <summary>
+	/// What Windows' hit test answers at the client point (the name of its HT code: caption, client, maximize...).
+	/// </summary>
 	public string HitTest(double x, double y)
 	{
 		var point = ToScreen(x, y);
@@ -186,7 +204,9 @@ sealed partial class PiApp : IDisposable
 		Mouse.Click(ToScreen(x, y));
 	}
 
-	/// <summary>Presses at the client point, moves by (<paramref name="dx"/>, <paramref name="dy"/>) DIPs, releases.</summary>
+	/// <summary>
+	/// Presses at the client point, moves by (<paramref name="dx"/>, <paramref name="dy"/>) DIPs, releases.
+	/// </summary>
 	public void Drag(double x, double y, double dx, double dy)
 	{
 		Window.SetForeground();
@@ -237,8 +257,10 @@ sealed partial class PiApp : IDisposable
 	/// <summary>Whether the window is minimized.</summary>
 	public bool Minimized => IsIconic(Handle);
 
-	/// <summary>The app's WebView2 processes: its browser (a child of the app) and the browser's children, each with its
-	/// kind (<c>browser</c>, or its <c>--type</c>: renderer, gpu-process, utility...).</summary>
+	/// <summary>
+	/// The app's WebView2 processes: its browser (a child of the app) and the browser's children, each with its kind
+	/// (<c>browser</c>, or its <c>--type</c>: renderer, gpu-process, utility...).
+	/// </summary>
 	public List<(int Id, string Kind)> WebViewProcesses()
 	{
 		using var query = new ManagementObjectSearcher(
@@ -250,11 +272,14 @@ sealed partial class PiApp : IDisposable
 				Line: process["CommandLine"] as string ?? ""))
 			.ToList();
 		var browsers = all.Where(process => process.Parent == app.ProcessId).Select(process => process.Id).ToHashSet();
-		return [.. all.Where(process => browsers.Contains(process.Id) || browsers.Contains(process.Parent)).Select(process =>
-		{
-			var type = process.Line.Split(' ').FirstOrDefault(part => part.StartsWith("--type=", StringComparison.Ordinal));
-			return (process.Id, type?["--type=".Length..] ?? "browser");
-		})];
+		return [.. all
+			.Where(process => browsers.Contains(process.Id) || browsers.Contains(process.Parent))
+			.Select(process =>
+			{
+				var type = process.Line.Split(' ')
+					.FirstOrDefault(part => part.StartsWith("--type=", StringComparison.Ordinal));
+				return (process.Id, type?["--type=".Length..] ?? "browser");
+			})];
 	}
 
 	/// <summary>Closes the app (killed if it does not close).</summary>
@@ -266,13 +291,16 @@ sealed partial class PiApp : IDisposable
 		automation.Dispose();
 	}
 
-	/// <summary>Polls <paramref name="done"/> until it holds, failing after <see cref="Patience"/> with <paramref name="what"/>.</summary>
+	/// <summary>
+	/// Polls <paramref name="done"/> until it holds, failing after <see cref="Patience"/> with <paramref name="what"/>.
+	/// </summary>
 	public static void Until(Func<string> what, Func<bool> done)
 	{
 		var clock = Stopwatch.StartNew();
 		while (!done())
 		{
-			if (clock.Elapsed > Patience) throw new AssertFailedException($"not within {Patience.TotalSeconds} s: {what()}");
+			if (clock.Elapsed > Patience)
+				throw new AssertFailedException($"not within {Patience.TotalSeconds} s: {what()}");
 			Thread.Sleep(50);
 		}
 	}

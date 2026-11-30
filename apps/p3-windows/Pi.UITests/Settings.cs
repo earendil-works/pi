@@ -1,5 +1,6 @@
 // Windows settings a UI test changes for its run and puts back afterwards, also when it fails: the apps' light or dark
-// mode, Windows' animation effects, the text size. They are the signed-in person's, so each change is undone on dispose.
+// mode, Windows' animation effects, the text size. They are the signed-in person's, so each change is undone on
+// dispose.
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -16,16 +17,23 @@ static partial class Settings
 	public static IDisposable NoWindowAnimation()
 	{
 		int before = 0;
-		if (!SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, ref before, 0)) Assert.Fail("Windows' animation setting unreadable");
-		if (!SystemParametersInfo(SPI_SETCLIENTAREAANIMATION, 0, 0, SPIF_SENDCHANGE)) Assert.Fail("Windows' animation setting unchanged");
+		if (!SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, ref before, 0))
+			Assert.Fail("Windows' animation setting unreadable");
+		if (!SystemParametersInfo(SPI_SETCLIENTAREAANIMATION, 0, 0, SPIF_SENDCHANGE))
+			Assert.Fail("Windows' animation setting unchanged");
 		return new Restore(() => SystemParametersInfo(SPI_SETCLIENTAREAANIMATION, 0, before, SPIF_SENDCHANGE));
 	}
 
-	/// <summary>Text size (Settings, Accessibility) at <paramref name="percent"/> until disposed, then as before.</summary>
-	public static IDisposable TextScale(int percent) => Value(@"Software\Microsoft\Accessibility", "TextScaleFactor", percent);
+	/// <summary>
+	/// Text size (Settings, Accessibility) at <paramref name="percent"/> until disposed, then as before.
+	/// </summary>
+	public static IDisposable TextScale(int percent) =>
+		Value(@"Software\Microsoft\Accessibility", "TextScaleFactor", percent);
 
-	/// <summary>The person's registry value <paramref name="name"/> under <paramref name="key"/> set to <paramref name="value"/>
-	/// until disposed, then as before (removed if there was none).</summary>
+	/// <summary>
+	/// The person's registry value <paramref name="name"/> under <paramref name="key"/> set to <paramref name="value"/>
+	/// until disposed, then as before (removed if there was none).
+	/// </summary>
 	static IDisposable Value(string key, string name, int value)
 	{
 		using var opened = Registry.CurrentUser.CreateSubKey(key);

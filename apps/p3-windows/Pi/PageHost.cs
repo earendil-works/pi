@@ -1,16 +1,16 @@
 // One web view showing the Pi's page, and everything that lives and dies with it: the host bridge into it, the channel
-// to the Pi, the sign-in, what the window shows (WindowState in Pi.Core) and its navigation, message and process events. The
-// window (PiWindow.xaml.cs) measures, draws the cover and marks the caption; it makes a new PageHost when WebView2's
-// browser process ended. A host that is closed (the window closed, or its browser process ended) changes nothing more:
-// its late events are dropped and its unfinished work ends quietly.
+// to the Pi, the sign-in, what the window shows (WindowState in Pi.Core) and its navigation, message and process
+// events. The window (PiWindow.xaml.cs) measures, draws the cover and marks the caption; it makes a new PageHost when
+// WebView2's browser process ended. A host that is closed (the window closed, or its browser process ended) changes
+// nothing more: its late events are dropped and its unfinished work ends quietly.
 //
 // It signs in: it asks the channel for the Pi's address and an owner link (again every second while no Pi answers: the
 // app never starts one) and loads the link once the window's safe areas are in place for the first document, so the
 // page's first layout has them. Every event goes through the window's state machine, which says what the window shows
 // and what to do next (load the owner link, forget the page's controls): it shows a document once its bridge said
 // `hello` in the app's version and that it is `ready` (a frame of it is on screen), and takes its controls only after
-// that hello. When the page's process ends or the Pi goes away it signs in again with a fresh owner link (the one before
-// is used up). One sign-in at a time.
+// that hello. When the page's process ends or the Pi goes away it signs in again with a fresh owner link (the one
+// before is used up). One sign-in at a time.
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
@@ -22,7 +22,9 @@ namespace Pi;
 
 /// <summary>What the window hears from its page: what it shows, the page's controls, the web view gone.</summary>
 /// <param name="State">What the window shows now (the cover in every state but shown).</param>
-/// <param name="Controls">The page's controls in the titlebar area (none while no greeted document reported any).</param>
+/// <param name="Controls">
+/// The page's controls in the titlebar area (none while no greeted document reported any).
+/// </param>
 /// <param name="Gone">WebView2's browser process ended: this web view is closed and shows nothing more.</param>
 sealed record PageEvents(Action<WindowState> State, Action<IReadOnlyList<Rect>> Controls, Action<PageHost> Gone);
 
@@ -34,7 +36,9 @@ sealed class PageHost
 	readonly NavigationIds navigations = new();
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	WindowState state = new WindowState.SigningIn();
-	/// <summary>The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.</summary>
+	/// <summary>
+	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel.
+	/// </summary>
 	readonly StandInChannel channel = new();
 	CoreWebView2? core;
 	WebViewBridge? bridge;
@@ -103,7 +107,9 @@ sealed class PageHost
 		if (first) Handle(new WindowEvent.Measured());
 	}
 
-	/// <summary>Takes <paramref name="event"/> through the window's state machine, tells the window, and does the effects.</summary>
+	/// <summary>
+	/// Takes <paramref name="event"/> through the window's state machine, tells the window, and does the effects.
+	/// </summary>
 	void Handle(WindowEvent @event)
 	{
 		var (next, effects) = WindowStates.Next(state, @event);
@@ -176,7 +182,9 @@ sealed class PageHost
 		Handle(new WindowEvent.SignedIn(found.Origin, found.OwnerLink, areas is not null));
 	}
 
-	/// <summary>Loads the owner link <paramref name="link"/> once the first document's safe areas are in place.</summary>
+	/// <summary>
+	/// Loads the owner link <paramref name="link"/> once the first document's safe areas are in place.
+	/// </summary>
 	async Task LoadAsync(Uri link)
 	{
 		int signIn = signIns;
@@ -226,7 +234,9 @@ sealed class PageHost
 		if (PageNavigation.DecideNewWindow(args.Uri) == Navigation.OpenOutside) OpenOutside(args.Uri);
 	}
 
-	/// <summary>Opens <paramref name="uri"/> in the person's default app for it; one that fails to open changes nothing here.</summary>
+	/// <summary>
+	/// Opens <paramref name="uri"/> in the person's default app for it; one that fails to open changes nothing here.
+	/// </summary>
 	static void OpenOutside(string uri) => _ = Launcher.LaunchUriAsync(new Uri(uri));
 
 	/// <summary>A new document committed: cover it until it is ready, and give it the current values again.</summary>
@@ -249,7 +259,9 @@ sealed class PageHost
 		if (latest && !args.IsSuccess && Unreachable(args.WebErrorStatus) && !state.TakesControls) SignIn();
 	}
 
-	/// <summary>Whether a failed load means the Pi is gone (not a load the page or the app cancelled, not an HTTP error).</summary>
+	/// <summary>
+	/// Whether a failed load means the Pi is gone (not a load the page or the app cancelled, not an HTTP error).
+	/// </summary>
 	static bool Unreachable(CoreWebView2WebErrorStatus status) => status is CoreWebView2WebErrorStatus.CannotConnect
 		or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset
 		or CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.HostNameNotResolved
@@ -276,7 +288,9 @@ sealed class PageHost
 		}
 	}
 
-	/// <summary>The page's process ended: sign in again with a fresh owner link. The browser's ended: this view is gone.</summary>
+	/// <summary>
+	/// The page's process ended: sign in again with a fresh owner link. The browser's ended: this view is gone.
+	/// </summary>
 	void OnProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
 	{
 		if (closed.IsCancellationRequested) return;
