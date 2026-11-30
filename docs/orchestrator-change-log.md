@@ -215,6 +215,18 @@
 - 理由：Verifier 本来就会执行 worker 的测试命令，跳过安装脚本并不能提供实际隔离
 - 测试：104 个通过；`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): show verification progress
+
+- 分支：`feat/orchestrator-state`
+- 问题：验证阶段安装原生依赖（better-sqlite3）可能几分钟，期间没有任何进度，看起来像卡死
+- 修改：
+  - `VerifierRunner.verify` 新增 `onProgress`；验证器在检查写集、安装依赖、每个验收命令前上报
+  - `session-verifier` 转发，调度器通过 `onWorkerProgress` 送出
+  - `/orchestrate` footer 显示 `installing dependencies`、`check: test` 和已用秒数；verifying 状态也会更新标签
+  - CLI `orchestrate run` 把任务状态和进度打印到 stderr，不再全程静默
+- 测试：新增验证进度转发用例，总计 105 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

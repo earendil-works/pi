@@ -26,6 +26,8 @@ export interface VerifyAttemptOptions {
 	artifacts: ArtifactStore;
 	/** Shell used for acceptance commands. Defaults to the local shell. */
 	shell?: BashOperations;
+	/** Progress line for the UI, such as the current check. */
+	onProgress?: (message: string) => void;
 }
 
 function normalizePath(path: string): string {
@@ -122,6 +124,8 @@ async function ensureDependencies(
 	if (!existsSync(join(options.checkoutDir, "package.json"))) return { failed: false };
 	if (existsSync(join(options.checkoutDir, "node_modules"))) return { failed: false };
 
+	options.onProgress?.("installing dependencies");
+
 	const hasLockfile = existsSync(join(options.checkoutDir, "package-lock.json"));
 	// Native dependencies such as better-sqlite3 need their install scripts to
 	// fetch or build bindings. The verifier already runs the worker's commands,
@@ -172,6 +176,8 @@ export async function verifyAttempt(options: VerifyAttemptOptions): Promise<Verd
 	const shell = options.shell ?? createLocalBashOperations();
 	const evidence: EvidenceId[] = [];
 
+	options.onProgress?.("checking changed files");
+
 	const changed = await changedPaths(options.repoRoot, options.baseCommit, options.commit);
 	const protectedPaths = options.task.acceptance.protectedPaths.map(normalizePath);
 	const violations = changed.filter(
@@ -209,6 +215,7 @@ export async function verifyAttempt(options: VerifyAttemptOptions): Promise<Verd
 	const failedChecks: string[] = [];
 	const failureDetails: string[] = [];
 	for (const check of options.task.acceptance.commands) {
+		options.onProgress?.(`check: ${check.name}`);
 		const result = await runWithReruns(
 			check,
 			options.checkoutDir,

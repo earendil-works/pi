@@ -21,7 +21,7 @@ export interface RepositoryVerifierOptions {
 /** Create the production verifier runner. */
 export function createRepositoryVerifier(options: RepositoryVerifierOptions): VerifierRunner {
 	return {
-		async verify({ task, attemptId, commit }) {
+		async verify({ task, attemptId, commit, onProgress }) {
 			const worktree = await createVerifierWorktree({
 				repoRoot: options.repoRoot,
 				worktreesDir: options.worktreesDir,
@@ -36,6 +36,7 @@ export function createRepositoryVerifier(options: RepositoryVerifierOptions): Ve
 					commit,
 					task,
 					artifacts: options.artifacts,
+					onProgress,
 				});
 			} finally {
 				if (!options.keepWorktrees) {

@@ -229,6 +229,26 @@ describe("runPlan", () => {
 		expect(seen).toEqual(["read"]);
 	});
 
+	it("forwards verifier progress", async () => {
+		const store = tempStore();
+		const plan = makePlan([makeTask("t1")]);
+		const seen: string[] = [];
+		const verifier: VerifierRunner = {
+			async verify({ onProgress }) {
+				onProgress?.("installing dependencies");
+				return passVerdict;
+			},
+		};
+		await runPlan({
+			plan,
+			store,
+			worker: reportingWorker(readyReport(plan.tasks[0] as TaskSpec)),
+			verifier,
+			onWorkerProgress: (_taskId, message) => seen.push(message),
+		});
+		expect(seen).toContain("installing dependencies");
+	});
+
 	it("retries failed tasks when retryFailed is set", async () => {
 		const store = tempStore();
 		const plan = makePlan([makeTask("t1")]);

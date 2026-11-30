@@ -118,6 +118,8 @@ async function runCommand(command: Extract<OrchestrateCommand, { kind: "run" }>)
 		maxWorkers: command.maxWorkers,
 		maxRetries: command.maxRetries,
 		retryFailed: command.retryFailed,
+		onTaskStatus: (taskId, status) => console.error(`[${taskId}] ${status.kind}`),
+		onWorkerProgress: (taskId, message) => console.error(`[${taskId}] ${message}`),
 	});
 
 	const snapshot = store.store.snapshot();

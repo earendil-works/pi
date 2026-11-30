@@ -44,7 +44,12 @@ export interface WorkerRunner {
 
 /** Verifies one attempt at an exact commit. */
 export interface VerifierRunner {
-	verify(input: { task: TaskSpec; attemptId: AttemptId; commit: CommitSha }): Promise<Verdict>;
+	verify(input: {
+		task: TaskSpec;
+		attemptId: AttemptId;
+		commit: CommitSha;
+		onProgress?: (message: string) => void;
+	}): Promise<Verdict>;
 }
 
 export interface SchedulerOptions {
@@ -285,6 +290,7 @@ async function verifyReport(
 		store: OrchestratorStore;
 		verifier: VerifierRunner;
 		onTaskStatus: TaskStatusListener;
+		onWorkerProgress: ((taskId: TaskId, message: string) => void) | undefined;
 	},
 	commit: CommitSha,
 ): Promise<AttemptResult> {
@@ -293,7 +299,12 @@ async function verifyReport(
 
 	let verdict: Verdict;
 	try {
-		verdict = await options.verifier.verify({ task, attemptId, commit });
+		verdict = await options.verifier.verify({
+			task,
+			attemptId,
+			commit,
+			onProgress: (message) => options.onWorkerProgress?.(task.id, message),
+		});
 	} catch (error) {
 		verdict = {
 			kind: "fail",

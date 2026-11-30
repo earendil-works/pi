@@ -160,6 +160,8 @@ async function orchestrate(requirement: string, explore: boolean, ctx: Extension
 						activeTaskId = taskId;
 						activeSince = Date.now();
 						lastAction = status.kind;
+					} else if (status.kind === "verifying") {
+						lastAction = "verifying";
 					}
 					updateActiveStatus();
 					return;
