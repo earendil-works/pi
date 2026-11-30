@@ -13,8 +13,8 @@ fix she switches the skills from above off for that session only.
 
 - **Workspace family members:** your own kinds of workspace with `WorkspaceKind.familyMember` (`leaf`, `madeIn`,
   `input`, `defaultGrants`), seeds made in `made` with `makeThing(..., { seed })`, `info.seeds`.
-- **An app view:** a family member declaring its app view as data (`app: "coding.app"`), the app's own registry of
-  the workspaces it shows (`shows`), its route (`FamilyMemberViewProps`: `{ workspace, route }`), and which view opens (the
+- **An app view:** a family member declaring its app view as data (`app: "coding.app"`), the app's own registry of the
+  workspaces it shows (`shows`), its route (`FamilyMemberViewProps`: `{ workspace, route }`), and which view opens (the
   View menu).
 - **The rail:** `useChildren`, `useSessionRows` with its shells, `SessionMark`; and a third-party sidebar, "Active
   sessions", built from the same public API.
@@ -551,8 +551,10 @@ present in on the path from Coding down to what is open: Coding for Anna; for Ki
 above it. `route.value` is what the app opens, the first segment of its piece of the address: a workspace's id, or
 `undefined` at the app's start. That segment is the base's for every app view: the base reads it and checks it (the
 workspace inherits this app, and the app shows it and every workspace between) before the view renders, and keeps
-following it, so `route.value` names a workspace the app may show; an invalid one gives the app's start, with the
-address replaced. The view takes `open` as given and never checks it itself.
+following it, so `route.value` names a workspace the app may show. An invalid one (the app no longer shows it) is
+replaced before anything renders: a reader present in Coding gets the app's start; anyone else gets that workspace's own
+address, by the order (a session opens its transcript), so Kim keeps Deploy fix even if the app stopped showing it. The
+view takes `open` as given and never checks it itself.
 
 **The rail follows the registry.** It lists only what the app shows: at each level the workspaces right below whose
 family member the registry lists (sessions aside), expanding those whose entry has `children: true`, and the sessions
@@ -572,6 +574,7 @@ import {
 import { type CodingWorkspace, CodingWorkspaces } from "./contract.web.tsx";
 import { messages } from "./messages.ts";
 import { NewSessionForm } from "./new-session.tsx";
+import { SheetFrame } from "./sheet-frame.tsx";
 
 /** What the app opens: a workspace's id, or undefined at its start. */
 type Open = string | undefined;
@@ -688,10 +691,52 @@ function NewSession({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }
     <>
       <button aria-label={t("newSession")} onClick={() => sheet.open("new-session")}>+</button>
       {sheet.isOpen("new-session") && (
-        <NewSessionForm project={workspace} onMade={(session) => sheet.finish(() => onOpen(session))} />
+        <SheetFrame title={t("newSession")} onClose={() => sheet.close()}>
+          <NewSessionForm project={workspace} onMade={(session) => sheet.finish(() => onOpen(session))} />
+        </SheetFrame>
       )}
     </>
   );
+}
+```
+
+The form sits in a sheet's frame, a small component of the coding plugin: Elanor's `Modal` from 48rem, a full-screen
+`Drawer` below. Its close button, Escape and a click on the backdrop all call `onClose`, which closes the sheet through
+`useSheet`, so the history entry goes with it.
+
+```tsx
+// coding/sheet-frame.tsx: a sheet's frame: a modal from 48rem, a full-screen drawer below; every way to dismiss it
+// calls onClose (the owner's sheet.close()).
+import { type ReactNode, useSyncExternalStore } from "react";
+import { Drawer, Modal } from "@earendil-works/elanor-react";
+
+export function SheetFrame({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const wide = useSyncExternalStore(subscribeWide, () => matchMedia(WIDE).matches, () => true);
+  const onOpenChange = (open: boolean) => { if (!open) onClose(); };   // Escape, the backdrop, the close button
+  return wide ? (
+    <Modal.Root open onOpenChange={onOpenChange}>
+      <Modal.Portal>
+        <Modal.Backdrop />
+        <Modal.Popup><Modal.Title>{title}</Modal.Title><Modal.Body>{children}</Modal.Body><Modal.Close>×</Modal.Close></Modal.Popup>
+      </Modal.Portal>
+    </Modal.Root>
+  ) : (
+    <Drawer.Root open onOpenChange={onOpenChange}>
+      <Drawer.Portal>
+        <Drawer.Backdrop />
+        <Drawer.Popup><Drawer.Title>{title}</Drawer.Title>{children}<Drawer.Close>×</Drawer.Close></Drawer.Popup>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+const WIDE = "(min-width: 48rem)";
+
+/** Calls `changed` when the window crosses `WIDE`. */
+function subscribeWide(changed: () => void): () => void {
+  const query = matchMedia(WIDE);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
 }
 ```
 
@@ -705,15 +750,18 @@ function NewSession({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }
   `route.replace` with `open` in front.
 - **The start is an empty state,** "Pick a project or a session", with New session where `makes` offers one and the
   `SettingsButton` for the app's workspace. It is never a settings screen: `/w/<coding>?view=coding.app` always means
-  this screen, and only a reader present in Coding reaches it (a project-only reader's links always name what they open).
+  this screen, and only a reader present in Coding reaches it (a project-only reader's links always name what they
+  open).
 - **`useChildren(level, { familyMembers, archived: false })`** lists the workspaces right below whose family member the
   registry shows, for whoever is present in them: rows `{ workspace, familyMember, name, archived, seeds }`, paged.
 - **`useSessionRows(workspace, { archived, depth, since })`** gives `rows`, `shells`, `count`, `moreAfter` (one end flag
   per list: `{ list, shells }`), `more(list, ctx)` and `markRead(session, conversation, through, ctx)`. One per level,
   `depth: 1`, each with its own paging.
-- **The new-session form is a sheet** (`useSheet`, chapter 13): a modal on desktop, a full-screen sheet on a phone, Back
-  or Escape closes it. `sheet.finish(() => onOpen(session))` pops the sheet's history entry before the push, so Back
-  from the new session lands where Anna was, never on a dead form.
+- **The new-session form is a sheet** (`useSheet`, target §18 and §21): a modal on desktop, a full-screen sheet on a
+  phone; Back, Escape, the backdrop and the close button close it (`sheet.close()`). Each `useSheet()` keys its sheets
+  apart, so the start's New session and every level's "+" can all use the id `"new-session"`. `sheet.finish(() =>
+  onOpen(session))` pops the sheet's history entry before the push, so Back from the new session lands where Anna was,
+  never on a dead form.
 - **Pins and Archive are left out to stay short:** the coding app keeps pins in its `coding.sidebar` preference
   (`pinned`, chapter 14) and shows them with `useSessionRowsOf(coding, pinned)`, a paged list of exactly those sessions,
   whatever their age. Its Archive group lists `useSessionRows(coding, { archived: true, depth: 0 })`, kept on the page
@@ -1002,11 +1050,11 @@ without activity, and isn't counted. Nothing he reads starts a worker.
 **Anna clicks Deploy fix in the rail, then its checklist.** The rail calls `route.go(deploy-fix)`; the page host writes
 the address `/w/<coding>/<deploy-fix>?view=coding.app` (a history entry). The base reads `deploy-fix` as the opened
 workspace, checks it (it inherits `coding.app` from Coding, and the registry lists `sessions.session`), and the app
-renders the session entry's `Pane` with the rest of the piece, empty: the transcript. Anna opens the checklist beside it;
-the session view reports its focused pane through `onPiece`, and the address becomes
+renders the session entry's `Pane` with the rest of the piece, empty: the transcript. Anna opens the checklist beside
+it; the session view reports its focused pane through `onPiece`, and the address becomes
 `/w/<coding>/<deploy-fix>/<checklist>?view=coding.app`. Back focuses the transcript again, then returns to the app's
-start. In a Super Admin tab the same clicks write the tab's address instead (`/w.<coding>~v.coding.app/<deploy-fix>/...`,
-chapter 13): the app doesn't know which host it has.
+start. In a Super Admin tab the same clicks write the tab's address instead
+(`/w.<coding>~v.coding.app/<deploy-fix>/...`, chapter 13): the app doesn't know which host it has.
 
 **Anna lets pi-mono follow Coding, then overrides it again.** pi-mono's Defaults came from its own seed, so its row read
 "set here" and edits called `set`. "Use inherited" unlinks them (Anna has Link in pi-mono); the seed key remembers the
