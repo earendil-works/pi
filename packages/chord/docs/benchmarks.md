@@ -2065,10 +2065,14 @@ alternating the modes (min-max over the runs); rounds 3, 2 and 1's medians in br
 | heap one more list object adds (150 rows loaded) | 24.9 KiB [24.9, 24.9, 24.8] | 106.8 KiB (105.6-106.8) [106.8, 105.6, 106.8] |
 
 x-lists' estimate for this mechanism (`/tmp/rework/lists-q1/report.md` §4.1: about 0.18 ms per affected screen with the
-frame's encode and link delivery, `more` about 0.1 ms) is met by a wide margin on the list's own work. A change behind
-every window copies no row and sends no frame. The cost guards in `ordered-list.test.ts`, `ordered-window.test.ts` and
-`ordered-source.test.ts` count:
-- `chord.ordered.rows_copied`: 0 for a change behind every window, 30 × 51 for a row in front of 30 windows of 50;
+frame's encode and link delivery, `more` about 0.1 ms) is met by a wide margin on the list's own work. The timed change
+behind every window (one op) copies no row in any window and sends no frame; a change whose rows a run of several ops
+brought adds one slice of those rows at the source, shared by every window, and none when it falls back to whole rows
+(D263). The cost guards in `ordered-list.test.ts`, `ordered-window.test.ts` and `ordered-source.test.ts` count:
+- `chord.ordered.rows_copied` (the windows' copies): 0 for a change behind every window, 30 × 51 for a row in front of
+  30 windows of 50;
+- the source's slices of the new rows: one per run several ops brought, whatever the lists (8 lists, two such runs:
+  two slices), none for one op's rows, none for a change that falls back to whole rows;
 - the op visits: the source reads a change's ops once;
 - the splices a window visits, of a change a real source read, for ten windows: a run of 62 single-row removals behind
   them, 1 each (620 in round 3); 62 no-op splices, none (620); 62 single-row inserts past the end before a removal, at

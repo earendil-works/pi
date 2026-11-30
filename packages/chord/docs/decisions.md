@@ -4588,3 +4588,8 @@ Everything else from earlier lists is decided (see the entries above and `packag
   form with one pass per change. An attachment's observer and settlement reach the source through its token, cut when
   the source lets the attachment go, so neither keeps a source let go of. Staging compares with this recording's own
   `self.ordered` handle; another's falls to `oneSource`'s refusal (no module set).
+- **Review round 4 (D263):** the token the runtime's observer keeps holds neither the source nor anything of the host:
+  the report a late attachment's detach needs is the settlement's alone, until it settled. The slices of the runs
+  several ops brought are made once the whole change read as splices, so a change that falls back to whole rows copies
+  none. Every change of the source's state goes through one setter, which cuts the token of an attachment the next
+  state does not hold.

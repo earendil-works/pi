@@ -2087,16 +2087,17 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
   (`ascendingSplices`: one pass over the ops, whatever the number of windows): splices that touch (one starting where
   the one before stopped in the rows before) are read as one, whose rows put in are the op's own array when one op
-  brought them, else one slice of the new rows (they stand together there), and a splice that changes nothing is
-  dropped; so two splices a window sees have an unchanged row between them, and a run of single-row ops costs it one
-  splice. Any other ops (`["r", value]`, a move, `s` of a whole row, in-row ops, splices out of order) make each window
-  take its rows from the new value (the rows through its end: a binary search and one slice, then the list's frame a
-  diff of its rows: O(window)). Nothing checks the provider's order: rows out of order are the provider's bug, as any
-  value is its provider's. **`sortedSplices(before, after, ordered)`** gives a provider that recomputes its rows whole
-  those ops by a merge walk, O(before + after): a row of a key at the same place equal to its row before (`sameJson`) is
-  put back into `after` as `before`'s object (`after` is the caller's new array, handed over), so it sends nothing; a
-  changed one is a splice of one row out and one in. A provider that knows what changed (the index's incremental
-  sources) writes the splices itself.
+  brought them, else one slice of the new rows (they stand together there; made once the whole change read as splices,
+  so a change that falls back to whole rows copies none), and a splice that changes nothing is dropped; so two splices a
+  window sees have an unchanged row between them, and a run of single-row ops costs it one splice. Any other ops (`["r",
+  value]`, a move, `s` of a whole row, in-row ops, splices out of order) make each window take its rows from the new
+  value (the rows through its end: a binary search and one slice, then the list's frame a diff of its rows: O(window)).
+  Nothing checks the provider's order: rows out of order are the provider's bug, as any value is its provider's.
+  **`sortedSplices(before, after, ordered)`** gives a provider that recomputes its rows whole those ops by a merge walk,
+  O(before + after): a row of a key at the same place equal to its row before (`sameJson`) is put back into `after` as
+  `before`'s object (`after` is the caller's new array, handed over), so it sends nothing; a changed one is a splice of
+  one row out and one in. A provider that knows what changed (the index's incremental sources) writes the splices
+  itself.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2137,11 +2138,13 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   provider's successor, open through it exactly; another provider, member or order opens a first page; a paused list
   drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
   pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
-- **Cost:** per change one pass over its ops at the source; per list, the splices that reach its window and the first
-  past it (a comparison per row put in, to the end, and one for the first row past it), and one flat copy of its rows
-  when one did; nothing more for a change outside it; per `more` one copy of the window's rows and a slice of the
-  source's; per open list its window's rows (references to the source's rows, shared with the provider) and its end. No
-  store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+- **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
+  (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
+  per list, the splices that reach its window and the first past it (a comparison per row put in, to the end, and one
+  for the first row past it), and one flat copy of its rows when one did; for a change outside it, one splice visited
+  and at most one comparison; per `more` one copy of the window's rows and a slice of the source's; per open list its
+  window's rows (references to the source's rows, shared with the provider) and its end. No store, no SQL, no index of
+  keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 
@@ -4391,7 +4394,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table nothing reads live | one map lookup per written table |
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
-| a change of an ordered source (ERNDL-1317) | one pass over its ops at the source; per list over it, the splices that reach its window (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; nothing for a change outside its window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
+| a change of an ordered source (ERNDL-1317) | one pass over its ops at the source and one slice of the new rows per run several ops brought (none when the change falls back to whole rows); per list over it, the splices that reach its window and the first past it (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; for a change outside its window, one splice visited and at most one comparison; any other ops: a binary search and one slice of the new rows, then a diff of the window |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |
