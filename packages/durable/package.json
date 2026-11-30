@@ -186,7 +186,7 @@
 		"@earendil-works/chord": "1.7.0",
 		"@earendil-works/pi-ai": "1.7.0",
 		"@earendil-works/pi-codemode": "1.7.0",
-		"@earendil-works/pi-images": "file:../../../pi-images/earendil-works-pi-images-0.1.0.tgz",
+		"@earendil-works/pi-images": "0.1.1",
 		"@earendil-works/pi-schema": "1.7.0",
 		"@earendil-works/pi-telemetry": "1.7.0",
 		"@silvia-odwyer/photon": "0.3.3",
