@@ -120,6 +120,19 @@ describe("`implement`'s config", () => {
 		});
 	});
 
+	it("turns the thing not installed for its holders when a config newer than the member's code is written", async () => {
+		const box = await remote("box.local");
+		await asAda(async (ctx) => {
+			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
+			await until(ref.status, (status) => status === "ready", ctx);
+			await store.setConfig(
+				{ thing: box, familyMember: "test.remote", version: 3, config: { host: "new" } },
+				context,
+			);
+			await until(ref.status, (status) => status === "unavailable", ctx);
+		});
+	});
+
 	it("is the thing not installed while its config is newer than the member's code; reported once", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		const reports = () =>

@@ -59,9 +59,7 @@ export function admitThing(contract: Contract) {
 	): Watchable<Decision> => {
 		if (principal.kind === "server") {
 			return self.derive([serverRow(thing, self)], ([found]) =>
-				found === undefined || found.kind !== contract.name
-					? DENIED
-					: allow({ granted: all, caller: SERVER, name: found.name }),
+				serverDecision(found, contract, ({ name }) => allow({ granted: all, caller: SERVER, name })),
 			);
 		}
 		const caller = callerOfPrincipal(principal);
@@ -90,12 +88,12 @@ export function admitFamilyThing(contract: Contract) {
 	): Watchable<Admission<FamilyAdmitted>> => {
 		const members = self.registry(FamilyMemberRegistries.server);
 		if (principal.kind === "server") {
-			return self.derive([serverRow(thing, self), members], ([found, table]) => {
-				if (found === undefined || found.kind !== contract.name) return DENIED;
-				const { familyMember, version: memberVersion } = found;
-				const installed = installedNow(table, contract.name, familyMember, memberVersion);
-				return allow({ granted: all, caller: SERVER, name: found.name, familyMember, installed });
-			});
+			return self.derive([serverRow(thing, self), members], ([found, table]) =>
+				serverDecision(found, contract, ({ name, familyMember, version }) => {
+					const installed = installedNow(table, contract.name, familyMember, version);
+					return allow({ granted: all, caller: SERVER, name, familyMember, installed });
+				}),
+			);
 		}
 		const caller = callerOfPrincipal(principal);
 		return self.derive([givesOf(workspace, principal, self), members], ([answers, table]) => {
@@ -120,6 +118,16 @@ export function admitFamilyThing(contract: Contract) {
 function serverRow(thing: string, self: AdmitSelf): Watchable<Static<typeof ThingRow> | undefined> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).things.one, { thing }, { first: 1 });
 	return self.derive([row], ([{ rows }]) => rows[0]);
+}
+
+/** The server's decision on a thing whose row is `found`: denied once it is gone, or of another kind; else `allowed`. */
+function serverDecision<A>(
+	found: Static<typeof ThingRow> | undefined,
+	contract: Contract,
+	allowed: (found: Static<typeof ThingRow>) => Admission<A>,
+): Admission<A> {
+	if (found === undefined || found.kind !== contract.name) return DENIED;
+	return allowed(found);
 }
 
 /** What `principal` (a person or an agent) gets in `workspace`, live. */
