@@ -182,7 +182,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   missing static import gone, `editedSince`; exported from `chord/surfaces`); the surfaces' context and `close()` (the
   kit ends their context before the HTTP drain); the scripts objects' tagged state (`src/surfaces/scripts.ts` version
   2) followed by `self.follow` (`node/surfaces/current.ts`, `surface-build.ts`); `published.ts` encoding a plugin's
-  files once; example 85; `test/bench/surfaces.ts`.
+  files once; example 86; `test/bench/surfaces.ts`.
 - **Chord's shared code** (upstream pi): `src/watch.ts` (`Watch`, `NativeWatch`, `WatchHandle`, `WatchEnd`,
   `NativeWatchable`), Delta (`track`, `diffRevisions`, `applyImmutable`, encoders, `PendingOps`, `appendText`),
   context, JSON, output, SQLite drivers.
