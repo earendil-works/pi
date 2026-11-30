@@ -1557,6 +1557,26 @@ bar`,
 			assert.ok(!barLine?.includes("\x1b[35m"), `bar line should NOT have magenta color: ${barLine}`);
 		});
 
+		// Regression test for https://github.com/earendil-works/pi/issues/12663
+		it("should not apply the default message color to HTML and LaTeX blocks inside blockquotes", () => {
+			const markdown = new Markdown(
+				"> <div>html</div>\n\n> $$\n> latex\n> $$",
+				0,
+				0,
+				defaultMarkdownTheme,
+				{ color: (text) => chalk.magenta(text) },
+				{ renderLatex: false },
+			);
+
+			const lines = markdown.render(80);
+			for (const word of ["html", "latex"]) {
+				const line = lines.find((candidate) => candidate.includes(word));
+				assert.ok(line, `Missing ${word} line: ${JSON.stringify(lines)}`);
+				assert.ok(line.includes("\x1b[3m"), `${word} line should have the quote italic: ${line}`);
+				assert.ok(!line.includes("\x1b[35m"), `${word} line should NOT have magenta color: ${line}`);
+			}
+		});
+
 		it("should apply consistent styling to explicit multiline blockquote", () => {
 			const markdown = new Markdown(
 				`>Foo
