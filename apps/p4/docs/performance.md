@@ -251,8 +251,7 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   and discards nothing: look (`git -C <checkout>-bench-base status`), then `git worktree remove --force
   <checkout>-bench-base` to have it made again, or move aside what occupies the path. One case comes from the
   repository: pi-ai's build regenerates its model catalog from live data, and when that changes its committed
-  `*.models.ts` files every compare against that base exits 1 until main is regenerated
-  ([ERNDL-1316 CI depends on live models.dev data](https://linear.app/earendil/issue/ERNDL-1316)).
+  `*.models.ts` files every compare against that base exits 1 until main's catalog is regenerated.
 - **Preparing.** `--prepare` builds what the compare needs and exits; the compare prepares too when something is not
   built, so it works on any machine. On slayer prepare under `heavy.sh test`, then time under `heavy.sh bench`: a
   build on the bench CPUs holds the bench lock for nothing.

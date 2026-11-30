@@ -120,8 +120,8 @@ Label `Implementation`. The stage ends with the push to main; whoever pushed the
    ("Base files and other packages' plugins").
 5. **Test and measure** as `testing.md` and `performance.md` say, before you report: where the package could regress
    performance, its benches in the result format and `npm run bench:compare` against origin/main once per review round
-   (`performance.md`, "Comparing": prepared under `heavy.sh test`, timed under `heavy.sh bench`, never beside the gates),
-   its table in the report; a regressed or undecided row says why.
+   (`performance.md`, "Comparing": prepared under `heavy.sh test`, timed under `heavy.sh bench`, never beside the
+   gates), its table in the report; a regressed or undecided row says why.
 6. **Review, always by two models:** Opus and Astra, each a fresh agent. Prime each one: it first reads
    `README.md` and the guides it lists, in full, then the plan on the item issue, then the code. Opus checks the fit with
    Chord, p4 and the kind pattern and whether the code is clean and simple (readable, no needless parts, the code
