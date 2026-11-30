@@ -49,7 +49,7 @@ async function page(principal: P4Principal): Promise<Host<P4Principal>> {
 }
 
 /** A person put into `workspace`; their principal. */
-async function person(name: string, workspace: string): Promise<P4Principal> {
+async function person(name: string, workspace: string): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
 	return { kind: "person", id, name };
@@ -88,6 +88,12 @@ describe("a page's named agents", () => {
 		);
 		// Leo is present in a sibling only: the session's `Workspace` denies him, and he reads no name.
 		assert.equal(leos.name(session), undefined);
+		// Anna taken out of the session: her name of it goes.
+		await store.removeParty({ workspace: session, party: { kind: "person", person: anna.id } }, context);
+		await eventually(
+			() => annas.name(session),
+			(name) => name === undefined,
+		);
 	});
 
 	it("share one hold per session among the components naming it, released after the last; versions change with names", async () => {

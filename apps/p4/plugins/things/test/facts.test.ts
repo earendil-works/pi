@@ -85,10 +85,11 @@ describe("a rename (the patch rule)", () => {
 			}),
 		);
 		const [team0, club0] = [views[1]!.answers.value, views[2]!.answers.value];
-		const reads = w.count("things.access.reads");
+		const [reads, asked] = [w.count("things.access.reads"), w.count("things.access.asked")];
 		await store.rename({ thing: plan, name: "Plan B" }, context);
-		// One keyed read of the thing's facts; neither workspace that links it read again.
-		assert.equal(w.count("things.access.reads") - reads, 1);
+		// One keyed read of the thing's facts; neither workspace that links it read again; only the two views at the
+		// workspaces linking it asked (Pi's not).
+		assert.deepEqual([w.count("things.access.reads") - reads, w.count("things.access.asked") - asked], [1, 2]);
 		await until(views[1]!.answers, (answers) => answers[plan]?.name === "Plan B", within("Team's view", context));
 		await until(views[2]!.answers, (answers) => answers[plan]?.name === "Plan B", within("Club's view", context));
 		// Pi's view shows nothing of it (Ada is not present in Pi): not told. Club's Log keeps its answer object.

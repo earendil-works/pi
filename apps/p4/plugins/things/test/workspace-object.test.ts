@@ -136,6 +136,20 @@ describe("linking", () => {
 		assert.ok(w.rows("links").some((row) => row.workspace === team && row.thing === thing));
 	});
 
+	it("refuses a thing available from above when the caller's Link is only where it is linked in a sibling", async () => {
+		const team = await plain(pi, "Team");
+		const club = await plain(pi, "Club");
+		const ada = await person("Ada", pi);
+		await give(team, ada.party, ["link"]);
+		await give(club, ada.party, ["link"]);
+		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		await store.link({ workspace: club, thing: plan }, context);
+		await holding(ada.principal, team, async (ref, ctx) => {
+			// It comes to Team from Pi, where Ada has no Link; her Link in Club, a sibling, counts for nothing (B1).
+			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
+		});
+	});
+
 	it("refuses a thing hidden between where it comes from and here, and one from a sibling (not from above)", async () => {
 		const team = await plain(pi, "Team");
 		const inner = await plain(team, "Inner");

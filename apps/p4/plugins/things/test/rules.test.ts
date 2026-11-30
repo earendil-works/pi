@@ -11,9 +11,11 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, method, obj, type Reference, str } from "@earendil-works/p4/v1";
+import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { defineThing } from "../kind.ts";
 import {
 	ABOVE_THE_ROOT,
 	accessHere,
@@ -24,13 +26,14 @@ import {
 	personCounts,
 	type WorkspaceEntries,
 } from "../rules.ts";
-import { BOARD_PLUGIN, Board, Tools } from "./kinds.ts";
+import { BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const MARIO: Source = { kind: "person", person: "mario" };
 const KIND_PLUGIN: Source = { kind: "plugin", plugin: BOARD_PLUGIN };
 const BY: Source = { kind: "plugin", plugin: "test" };
 const everyone: Party = { kind: "everyone" };
+const tickLabel = (key: string) => ({ namespace: "test", key, params: [] });
 const agents: Party = { kind: "agents" };
 
 /** The stories' world: ids of its workspaces, persons, groups and things. */
@@ -328,6 +331,41 @@ describe("ticks and kinds", () => {
 			context,
 		);
 		assert.deepEqual(await ticks(c.fix, byAgent, `worker:${c.fix}`), ["bash", "draw", "moderate", "read", "write"]);
+	});
+});
+
+describe("a tick's audience", () => {
+	it("a tick whose `for` narrowed after rows were written counts for nobody it is no longer for (R2)", async () => {
+		await store.putParty({ workspace: c.team, party: { kind: "agent", session: "setup" }, source: MARIO }, context);
+		assert.deepEqual(await ticks(c.team, c.sketch, "worker:setup"), ["draw"]);
+		// The board's plugin again at version 1, Draw for people only now (things data, no new version).
+		const narrowed = defineThing(Board.name, {
+			version: 1,
+			state: { title: str(), notes: obj({ text: str() }) },
+			methods: {
+				doRead: method(undefined, str()),
+				doWrite: method(),
+				doDraw: method(),
+				doModerate: method(),
+				doBash: method(),
+				doLook: method(),
+			},
+			ticks: {
+				read: { label: tickLabel("read"), gives: ["doRead"] },
+				write: { label: tickLabel("write"), gives: ["doWrite"] },
+				draw: { label: tickLabel("draw"), for: "people", gives: ["doDraw"] },
+				moderate: { label: tickLabel("moderate"), gives: ["doModerate", "notes"] },
+				bash: { label: tickLabel("bash"), for: "agents", gives: ["doBash"] },
+				look: { label: tickLabel("look"), for: "people", gives: ["doLook"] },
+			},
+			defaultGrants: { everyone: ["read"], agents: ["read"] },
+		});
+		await w.reload(BOARD_PLUGIN, context, boardFacetOf(narrowed));
+		await eventually(
+			() => ticks(c.team, c.sketch, "worker:setup"),
+			(got) => got === undefined,
+		);
+		assert.deepEqual(await ticks(c.fix, c.sketch, `person:${c.ada}`), ["draw"]);
 	});
 });
 

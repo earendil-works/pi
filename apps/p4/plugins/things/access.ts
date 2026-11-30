@@ -400,6 +400,8 @@ export class AccessIndex {
 	#ask(views: ReadonlySet<View>): void {
 		for (const view of [...views]) {
 			if (!this.#views.has(view)) continue;
+			// Each view asked computes its whole answers: counted, so a change that asks too many shows.
+			this.#context.telemetry.metrics?.counter("things.access.asked").add(1);
 			const answers = this.#answers(view, this.#context);
 			if (answers === view.last) continue;
 			const ops = opsBetween(view.last, answers);

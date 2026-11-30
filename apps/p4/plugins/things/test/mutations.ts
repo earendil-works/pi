@@ -1,0 +1,236 @@
+// The mutation check (testing.md rule 9) for the things layer's rules and fixes and the notes kind: each mutation
+// undoes one rule in a copy of p4 (`copyApp`, rule 9's layout), runs the test files that pin it, and must make one of
+// them fail; the copy is restored before the next. Run by hand (through `heavy.sh test`), not by `npm test`:
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/things/test/mutations.ts
+// It prints one line per mutation (`caught` or `SURVIVED`) and exits non-zero if any survived.
+
+import { spawn } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { copyApp } from "../../../test/copied.ts";
+
+/** One rule undone: in `file` (under `apps/p4`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
+type Mutation = {
+	readonly rule: string;
+	readonly file: string;
+	readonly find: string;
+	readonly replace: string;
+	readonly tests: readonly string[];
+};
+
+const T = "plugins/things";
+
+/** The mutations, one per rule or fix the design names. */
+const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "D237: a withheld row at a version the history lacks withholds every tick",
+		file: `${T}/reader.ts`,
+		find: "if (!grant.gives) for (const tick of kinds.ticksOf(grant.kind)) entries.push(entryOf(grant, tick));",
+		replace: "",
+		tests: [`${T}/test/reader.test.ts`],
+	},
+	{
+		rule: "a removed tick's row is reported once",
+		file: `${T}/reader.ts`,
+		find: "if (now.length === 0) unreadable(grant, reported, context);",
+		replace: "",
+		tests: [`${T}/test/reader.test.ts`],
+	},
+	{
+		rule: "item 106: a tick withheld from a named party by every route",
+		file: `${T}/rules.ts`,
+		find: "const taken = counted.named === undefined ? undefined : given.takenFromNamed.get(counted.named);",
+		replace: "const taken = undefined as ReadonlySet<string> | undefined;",
+		tests: [`${T}/test/rules.test.ts`],
+	},
+	{
+		rule: "R2: a tick counts only for whom it is for",
+		file: `${T}/rules.ts`,
+		find: 'return forWhom === "all" || forWhom === audience;',
+		replace: "return forWhom !== undefined;",
+		tests: [`${T}/test/rules.test.ts`, `${T}/test/access.test.ts`],
+	},
+	{
+		rule: "decision 146: an answer needs one tick",
+		file: `${T}/rules.ts`,
+		find: "if (union.size === 0) return undefined;",
+		replace: "",
+		tests: [`${T}/test/rules.test.ts`],
+	},
+	{
+		rule: "target §3: the owner gets nothing of a kind with no people tick",
+		file: `${T}/rules.ts`,
+		find: "return ticks.length === 0 ? undefined : { kind, version: kinds.versionOf(kind), ticks, depth, name };",
+		replace: "return { kind, version: kinds.versionOf(kind), ticks, depth, name };",
+		tests: [`${T}/test/rules.test.ts`],
+	},
+	{
+		rule: "decision 75: a nearest kind's farther things drop",
+		file: `${T}/rules.ts`,
+		find: "if (nearest.size === 0) return;",
+		replace: "return;",
+		tests: [`${T}/test/access.test.ts`],
+	},
+	{
+		rule: "presence lets into a workspace: zero ticks on its own thing",
+		file: `${T}/rules.ts`,
+		find: "if (counted.parties.length === 0) return undefined;",
+		replace: "if (counted.parties.length === 0 || own.ticks.size === 0) return undefined;",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "D231: a rename is patched into the facts map",
+		file: `${T}/access.ts`,
+		find: "const patched = await this.#patch(touched.facts);",
+		replace: "const patched = new Set<string>();",
+		tests: [`${T}/test/facts.test.ts`, `${T}/test/admission.test.ts`],
+	},
+	{
+		rule: "D231: only views showing a patched thing are asked",
+		file: `${T}/access.ts`,
+		find: "if (dropped || this.#isAtOrBelow(id, patched)) for",
+		replace: "if (dropped || patched.size > 0) for",
+		tests: [`${T}/test/facts.test.ts`, `${T}/test/access.test.ts`],
+	},
+	{
+		rule: "linkCount: a link counts up",
+		file: `${T}/tree.ts`,
+		find: "await this.#countLinks(tx, touched, thing, 1);",
+		replace: "",
+		tests: [`${T}/test/facts.test.ts`, `${T}/test/tree.test.ts`],
+	},
+	{
+		rule: "linkCount: a workspace's clear counts down what stays linked elsewhere",
+		file: `${T}/tree.ts`,
+		find: "for (const thing of staying) await this.#countLinks(tx, touched, thing, -1);",
+		replace: "",
+		tests: [`${T}/test/facts.test.ts`],
+	},
+	{
+		rule: "target §8: linking checks where the thing comes from above",
+		file: `${T}/store.ts`,
+		find: "if (!above.has(at)) continue;",
+		replace: "",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "target §8: linking refuses a thing hidden between",
+		file: `${T}/store.ts`,
+		find: "if (line === undefined || !(await asks.available(workspace, thing, ctx))) return false;",
+		replace: "if (line === undefined) return false;",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "decision 96: the parent named only where the caller is present",
+		file: `${T}/workspace-object.ts`,
+		find: "if (parent !== undefined && answer?.above?.includes(parent.workspace) === true) {",
+		replace: "if (parent !== undefined) {",
+		tests: [`${T}/test/workspace-object.test.ts`],
+	},
+	{
+		rule: "target §22: the server is denied a thing that is gone",
+		file: `${T}/admission.ts`,
+		find: "if (found === undefined || found.kind !== contract.name) return DENIED;",
+		replace: 'if (found === undefined) return allow({ granted: all, caller: SERVER, name: "" });',
+		tests: [`${T}/test/admission.test.ts`],
+	},
+	{
+		rule: "a thing held under another kind's contract is denied",
+		file: `${T}/admission.ts`,
+		find: "if (mine === undefined || mine.kind !== contract.name) return DENIED;",
+		replace: "if (mine === undefined) return DENIED;",
+		tests: [`${T}/test/admission.test.ts`],
+	},
+	{
+		rule: "D165: a make's input is checked against the kind's schema",
+		file: `${T}/make.ts`,
+		find: "if (failed !== undefined) throw",
+		replace: "if (failed === 'never') throw",
+		tests: [`${T}/test/thing-server.test.ts`, "plugins/notes/test/server.test.ts"],
+	},
+	{
+		rule: "a commit refused after `making` runs `deleted`",
+		file: `${T}/make.ts`,
+		find: "if (started) await store.undo(pending, ctx);\n\t\tthrow error;",
+		replace: "throw error;",
+		tests: [`${T}/test/thing-server.test.ts`],
+	},
+	{
+		rule: "declaration policy: audience over the closure",
+		file: `${T}/kind.ts`,
+		find: 'if (!covers(info.for[given] ?? "all", own)) {',
+		replace: "if (false) {",
+		tests: [`${T}/test/kind.test.ts`],
+	},
+	{
+		rule: "Kind.evolve carries a renamed tick's `for`",
+		file: `${T}/kind.ts`,
+		find: "for (const image of images?.get(tick) ?? [tick]) next[image] = of;",
+		replace: "next[tick] = of;",
+		tests: [`${T}/test/kind.test.ts`],
+	},
+	{
+		rule: "B4: an agent's name gone once the reader is denied",
+		file: `${T}/agent-names.ts`,
+		find: 'now?.kind === "loading" ? entry.shown : undefined;',
+		replace: 'now?.kind === "loading" ? entry.shown : entry.shown;',
+		tests: [`${T}/test/agent-names.test.ts`],
+	},
+	{
+		rule: "target §24: at most 1,000 authors named",
+		file: "plugins/notes/server.ts",
+		find: "const AUTHORS = 1_000;",
+		replace: "const AUTHORS = 2_000;",
+		tests: ["plugins/notes/test/server.test.ts"],
+	},
+	{
+		rule: "target §24: a cursor of another order is refused",
+		file: "plugins/notes/server.ts",
+		find: "if (after !== undefined && !after.startsWith(prefix)) {",
+		replace: 'if (after !== undefined && after.startsWith("sideways")) {',
+		tests: ["plugins/notes/test/server.test.ts", "plugins/notes/test/worker.test.ts"],
+	},
+	{
+		rule: "notes: a tool offered only with its tick",
+		file: "plugins/notes/worker.ts",
+		find: "...(readable.length > 0 ? [notesRead(readable)] : []),",
+		replace: "notesRead(things),",
+		tests: ["plugins/notes/test/worker.test.ts"],
+	},
+];
+
+/** Runs `tests` in `app` (the copy's `apps/p4`); answers whether they all passed. */
+function passes(app: string, tests: readonly string[]): Promise<boolean> {
+	return new Promise((resolve) => {
+		const child = spawn(
+			process.execPath,
+			["--conditions=source", "--disable-warning=ExperimentalWarning", "--test", "--test-reporter=dot", ...tests],
+			{ cwd: app, stdio: "ignore", timeout: 300_000 },
+		);
+		child.on("exit", (code) => resolve(code === 0));
+	});
+}
+
+const copy = await copyApp("p4");
+let survived = 0;
+try {
+	for (const mutation of MUTATIONS) {
+		const path = join(copy.app, mutation.file);
+		const source = await readFile(path, "utf8");
+		const at = source.indexOf(mutation.find);
+		if (at === -1 || source.indexOf(mutation.find, at + 1) !== -1)
+			throw new Error(`${mutation.rule}: not found once in ${mutation.file}`);
+		await writeFile(path, source.replace(mutation.find, mutation.replace));
+		try {
+			const caught = !(await passes(copy.app, mutation.tests));
+			if (!caught) survived++;
+			console.log(`${caught ? "caught  " : "SURVIVED"} ${mutation.rule} (${mutation.file})`);
+		} finally {
+			await writeFile(path, source);
+		}
+	}
+} finally {
+	await copy.remove();
+}
+console.log(`${MUTATIONS.length - survived} of ${MUTATIONS.length} mutations caught`);
+process.exitCode = survived === 0 ? 0 : 1;
