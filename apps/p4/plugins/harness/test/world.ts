@@ -56,11 +56,14 @@ export const SESSION = "s1";
 /** The harness plugin as a worker loads it. */
 export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
 
-/** The fixture login kind: its part gives one provider per held login (the test's faux one). */
+/** The fixture login kind: its part gives the faux provider for the held login `login-1`. */
 export const LoginKind = defineThing("test.login", { version: 1, ticks: {}, input: obj({}) });
 
-/** The fixture's faux provider: the login `login-1` gives it, under the provider id `faux~login-1`. */
-export const FAUX = fauxProvider({ provider: "faux~login-1", models: [{ id: "m1", input: ["text", "image"] }] });
+/** The fixture's faux provider: the login `login-1` gives it, under the login's id. */
+export const FAUX = fauxProvider({
+	provider: "login-1",
+	models: [{ id: "m1", input: ["text", "image"] }, { id: "m2" }],
+});
 
 /** The model choice naming the faux provider's model. */
 export const CHOICE = { login: "login-1", model: "m1", thinking: "off" } as const;
@@ -147,7 +150,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 			self,
 			LoginKind,
 			(things): HarnessPart => ({
-				providers: things.map(({ thing }) => ({ thing, provider: FAUX.provider })),
+				providers: things.some(({ thing }) => thing === FAUX.provider.id) ? [FAUX.provider] : [],
 			}),
 		);
 		if (options.session === false) return;

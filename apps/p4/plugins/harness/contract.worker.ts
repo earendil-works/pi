@@ -7,7 +7,13 @@
 
 import { type Context, defineRegistry, type NativeWatchable, type TableItem } from "@earendil-works/p4/v1";
 import type { HeldThing } from "@earendil-works/p4/v1/worker";
-import type { HarnessSettings as DurableSettings, Extension, Harness, SubmissionId } from "@earendil-works/pi-durable";
+import type {
+	CompactionSettings,
+	HarnessSettings as DurableSettings,
+	Extension,
+	Harness,
+	SubmissionId,
+} from "@earendil-works/pi-durable";
 import type { ConversationKey, Location, ModelChoice } from "./contract.ts";
 
 /**
@@ -48,16 +54,23 @@ export const HeldThings = defineRegistry<Holding | undefined, Holding | undefine
 });
 
 /**
- * What the session's people and agents chose, as the sessions plugin follows it from the server: the model and the
- * location new top-level conversations start with, and each conversation's own choices (`location: null` there: it
- * works nowhere; `archived`: an archived subagent, which the subagents plugin stops; the harness ignores it).
+ * What the session's people and agents chose, as the sessions plugin follows it from the server's agent row: the model
+ * new top-level conversations are made with and the location they work at, and each conversation's own choices, which
+ * the harness writes into its agent when they change (its model with its thinking level, its compaction; `null` or
+ * absent: none of its own, the agent left as it is; `location: null`: it works nowhere; `archived`: an archived
+ * subagent, which the subagents plugin stops; the harness ignores it). An unchanged entry keeps its objects.
  */
 export type SessionSettings = {
 	readonly model: ModelChoice | null;
 	readonly location: Location | null;
 	readonly conversations: ReadonlyMap<
 		ConversationKey,
-		{ readonly model?: ModelChoice | null; readonly location?: Location | null; readonly archived?: true }
+		{
+			readonly model?: ModelChoice | null;
+			readonly compaction?: CompactionSettings | null;
+			readonly location?: Location | null;
+			readonly archived?: true;
+		}
 	>;
 };
 

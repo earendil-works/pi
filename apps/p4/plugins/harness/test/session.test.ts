@@ -1,6 +1,6 @@
-// The session object the parts get (`session.ts`, target §6): the holding's things of a kind, `hold` once per contract
-// (its declaration, placement included) and params for the harness's life, shared by every part, released and let go
-// of when the harness closes.
+// The session object the parts get (`session.ts`, target §6): the holding's things of a kind, `hold` once per placed
+// object (Chord's `placedKey`: name, version, fingerprint, params and placement; a declaration evaluated again names
+// the same object) for the harness's life, shared by every part, released and let go of when the harness closes.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -95,6 +95,43 @@ describe("the session object", () => {
 		const here = session.hold(AtServer, {}, context);
 		assert.notEqual(session.hold(Elsewhere, {}, context), here);
 		assert.equal(session.hold(AtServer, {}, context), here);
+		release();
+	});
+
+	it("shares one reference for a declaration evaluated again: its declaring plugin reloaded", async () => {
+		// Opus's repro G (review round 3): the declaring module evaluated again gives a new, equal declaration.
+		const declare = () => local("test.probe", { version: 1, params: { name: str() }, members: {} });
+		const runtime = await worker();
+		const { session, release } = openSession(
+			runtime,
+			() => undefined,
+			async () => undefined,
+			context,
+		);
+		const old = session.hold(declare(), { name: "a" }, context);
+		await until(old.state, (state) => state.kind === "live", context);
+		assert.equal(session.hold(declare(), { name: "a" }, context), old);
+		release();
+	});
+
+	it("holds one reference for 24 independently loaded copies of one placed contract", async () => {
+		// Astra's repro (review round 3): each copy a module of its own, as plugins loaded apart.
+		const runtime = await worker();
+		const { session, release } = openSession(
+			runtime,
+			() => undefined,
+			async () => undefined,
+			context,
+		);
+		const refs = new Set<object>();
+		for (let i = 0; i < 24; i++) {
+			const code = `export const declare = (remote, Server) => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} }); // copy ${i}`;
+			const copy = (await import(`data:text/javascript,${encodeURIComponent(code)}`)) as {
+				declare: (make: typeof remote, at: typeof Server) => ReturnType<typeof remote>;
+			};
+			refs.add(session.hold(copy.declare(remote, Server), {}, context));
+		}
+		assert.equal(refs.size, 1);
 		release();
 	});
 

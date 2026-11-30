@@ -84,6 +84,20 @@ export async function ussByMapping(pid: number): Promise<{ arena: number; anonym
 	return sums;
 }
 
+/** One phase's peak USS of each worker (KiB), by pid. */
+export type PhasePeaks = { readonly phase: string; readonly pids: readonly number[]; readonly kib: readonly number[] };
+
+/**
+ * Throws when a worker's USS went above `budgetMiB` in one of `phases`, naming each such worker, phase and peak (p3's
+ * memory test's `withinBudget`): the memory test fails, after it printed its rows.
+ */
+export function withinBudget(phases: readonly PhasePeaks[], budgetMiB: number): void {
+	const over = phases.flatMap(({ phase, pids, kib }) =>
+		pids.flatMap((pid, i) => (kib[i]! / 1024 > budgetMiB ? [`worker ${pid}: ${mib(kib[i]!)} in ${phase}`] : [])),
+	);
+	if (over.length > 0) throw new Error(`USS above ${budgetMiB} MiB: ${over.join("; ")}`);
+}
+
 /** The median of `values`. */
 export function median(values: readonly number[]): number {
 	const sorted = [...values].sort((a, b) => a - b);

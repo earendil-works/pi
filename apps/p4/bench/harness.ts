@@ -11,10 +11,11 @@
 //   then with the provider loaded on its first request (`lazyStream`, as the providers plugin's): a worker's start until
 //   its harness resumed (the first cold), idle, a streamed answer, a burst of 20 turns (two in three with a tool call),
 //   V8's heap against the rest after it, and an image through the worker's processor (Photon's thread alive, then
-//   gone). Each worker's USS is sampled every 250 ms for its whole run and read settled by p3's memory test's rule
-//   (`measure.ts`): the memory test of performance.md (p3's old base, `753bc0bb2:apps/p3/old/test/release/memory.test.ts`),
-//   ported, with its 55 MiB budget checked over every phase; the coding tools and a subagent tool join it with
-//   ERNDL-1268 and ERNDL-1266.
+//   gone). Each worker's USS is sampled every 250 ms once its fleet's workers all started, until its run ends, and read
+//   settled by p3's memory test's rule (`measure.ts`): the memory test of performance.md (p3's old base,
+//   `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: it fails when a worker passes its 55 MiB budget in
+//   idle, the answer or the burst (the image's peak a row of its own); the coding tools and a subagent tool join it
+//   with ERNDL-1268 and ERNDL-1266.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
 
@@ -42,7 +43,19 @@ import { askServer } from "../src/local-socket.ts";
 import { childrenOf, type Launched, PROBE } from "../test/support.ts";
 import { p3Side } from "./harness-p3-side.ts";
 import { launchTracked } from "./launched.ts";
-import { isSettled, line, median, mib, SAMPLE_MS, type Sample, settled, stats, uss, ussByMapping } from "./measure.ts";
+import {
+	isSettled,
+	line,
+	median,
+	mib,
+	SAMPLE_MS,
+	type Sample,
+	settled,
+	stats,
+	uss,
+	ussByMapping,
+	withinBudget,
+} from "./measure.ts";
 import { startStub } from "./stub.ts";
 
 /** One side of the apply rows: a holding applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the others unchanged. */
@@ -95,15 +108,7 @@ function p4Side(kinds: number): ApplySide {
 	registry.subscribe(() => publications++);
 	const session = { session: "s1", workspace: "s1" } as unknown as HarnessSession;
 	// The parts here give no effect: nothing reads the effects' harness.
-	const parts = new AgentParts(
-		registry,
-		session,
-		{ before: [], after: [] },
-		new Map(),
-		{} as HarnessEffects,
-		() => {},
-		context,
-	);
+	const parts = new AgentParts(registry, session, { before: [], after: [] }, new Map(), {} as HarnessEffects, context);
 	const table = new Map(
 		Array.from({ length: kinds }, (_, i): [string, TableItem<ThingHarness>] => {
 			const kind = `bench.k${i}`;
@@ -177,7 +182,8 @@ const BUDGET_MIB = 55;
  * skeleton's worker), with the harness and nothing held (the probe plugin only), with the bench plugin's provider
  * loaded at start; then the full run with the provider loaded on its first request: idle, a streamed answer, a burst,
  * what V8 holds against the rest after it, an image (Photon's thread alive, then gone). Every worker's USS is sampled
- * every 250 ms from its start to its run's end: the peaks cover every phase, the stream's included.
+ * every 250 ms from the moment its fleet's workers all started (after their starts) to its run's end: the peaks cover
+ * idle, the stream, the burst and the image, not the starts.
  */
 async function workers(): Promise<void> {
 	const root = await mkdtemp(join(tmpdir(), "p4-bench-harness-"));
@@ -228,16 +234,19 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	line("worker: start to harness resumed, warm", stats(fleet.starts.slice(1)));
 	row("idle, the bench plugin, its provider loaded on the first request", await fleet.settled());
 	const answering = Date.now();
+	const idle = fleet.peaks(0, answering);
 	await command(fleet.dataDir, "hbench.answer");
 	line(`streamed answer, ${WORKERS} workers at once (stub ~15 s)`, seconds(answering));
 	const answered = await fleet.settled();
-	row("peak in the answer and until settled after it", fleet.peaks(answering));
-	row("after the answer", answered);
 	const bursting = Date.now();
+	const answer = fleet.peaks(answering, bursting);
+	row("peak in the answer and until settled after it", answer);
+	row("after the answer", answered);
 	await command(fleet.dataDir, "hbench.burst");
 	line(`burst of 20 turns, ${WORKERS} workers at once`, seconds(bursting));
 	const bursted = await fleet.settled();
-	row("peak in the burst and until settled after it", fleet.peaks(bursting));
+	const burst = fleet.peaks(bursting);
+	row("peak in the burst and until settled after it", burst);
 	row("after the burst", bursted);
 	await heapAndNative(fleet, "after the burst", bursted);
 	// The memory test's phases end here (p3's: idle, an answer, a burst); the image comes on top.
@@ -258,6 +267,16 @@ async function memoryTest(fleet: Fleet): Promise<void> {
 	const within = (kib: readonly number[]) => (Math.max(...kib) / 1024 > BUDGET_MIB ? "EXCEEDED" : "within");
 	line(`the ${BUDGET_MIB} MiB budget, the memory test's phases`, within(tested));
 	line(`the ${BUDGET_MIB} MiB budget, with an image`, within(peaks));
+	// The memory test fails over the budget in its phases; the image's row stays a measurement (its policy is open).
+	const { pids } = fleet;
+	withinBudget(
+		[
+			{ phase: "idle", pids, kib: idle },
+			{ phase: "the answer", pids, kib: answer },
+			{ phase: "the burst", pids, kib: burst },
+		],
+		BUDGET_MIB,
+	);
 }
 
 /**
@@ -343,7 +362,10 @@ function run(command: string, args: readonly string[]): Promise<void> {
 	);
 }
 
-/** One launched server with `WORKERS` session workers, each worker's USS sampled every 250 ms until its run ends. */
+/**
+ * One launched server with `WORKERS` session workers, each worker's USS sampled every 250 ms from when all started until
+ * its run ends.
+ */
 class Fleet {
 	readonly dataDir: string;
 	readonly pids: readonly number[];
@@ -422,10 +444,10 @@ class Fleet {
 		}
 	}
 
-	/** Each worker's highest sample (KiB) from `from` on. */
-	peaks(from: number): number[] {
+	/** Each worker's highest sample (KiB) from `from` until `to` (on, without it). */
+	peaks(from: number, to = Number.POSITIVE_INFINITY): number[] {
 		return this.pids.map((pid) =>
-			this.#samples.get(pid)!.reduce((peak, { t, kib }) => (t >= from ? Math.max(peak, kib) : peak), 0),
+			this.#samples.get(pid)!.reduce((peak, { t, kib }) => (t >= from && t < to ? Math.max(peak, kib) : peak), 0),
 		);
 	}
 

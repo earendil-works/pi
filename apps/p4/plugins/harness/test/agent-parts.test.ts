@@ -22,7 +22,6 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
-	type Models,
 	type Registry,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
@@ -89,7 +88,6 @@ beforeEach(async () => {
 	durable = await Harness.open(new MemoryStorage(), { models: createModels(), registry }, context);
 	publications = 0;
 	registry.subscribe(() => publications++);
-	composed = [];
 	errors = [];
 	mock.method(console, "error", (...args: unknown[]) => errors.push(args.join(" ")));
 });
@@ -99,9 +97,6 @@ afterEach(async () => {
 	await durable.close(context);
 });
 
-/** Each `Models` the parts composed, in order. */
-let composed: Models[];
-
 /** Agent parts over the test's registry: the harness's own `before` and `after` the always-installed `plugins`. */
 const agentParts = (own: Partial<Own> = {}, plugins: Plugins = new Map()) =>
 	new AgentParts(
@@ -110,7 +105,6 @@ const agentParts = (own: Partial<Own> = {}, plugins: Plugins = new Map()) =>
 		{ before: own.before ?? [], after: own.after ?? [] },
 		plugins,
 		effectsOf(durable),
-		(models) => composed.push(models),
 		context,
 	);
 
@@ -359,29 +353,22 @@ describe("providers, environments, readiness", () => {
 		const first = parts.models;
 		parts.apply(
 			holdingOf({}),
-			partsOf({
-				a: () => ({ providers: [{ thing: "login-a", provider: one.provider }] }),
-				b: () => ({ providers: [{ thing: "login-b", provider: two.provider }] }),
-			}),
+			partsOf({ a: () => ({ providers: [one.provider] }), b: () => ({ providers: [two.provider] }) }),
 		);
 		assert.notEqual(parts.models, first);
 		assert.equal(parts.models.getProvider("one"), one.provider);
-		assert.equal(parts.providerOf("login-a"), "one");
-		// The losing login resolves to nothing, never to the winner's account.
-		assert.equal(parts.providerOf("login-b"), undefined);
 		assert.ok(errors.some((line) => String(line).includes("provider one")));
 		const before = parts.models;
 		parts.apply(holdingOf({ c: [] }), partsOf({ a: () => ({ providers: [] }) }));
 		assert.notEqual(parts.models, before);
 		assert.equal(before.getProvider("one"), one.provider, "a running stream keeps the Models it took");
-		assert.equal(parts.providerOf("login-a"), undefined);
-		assert.equal(composed.length, 2);
+		assert.deepEqual(parts.models.getProviders(), []);
 	});
 
 	it("composes a new Models only when the installed kinds' providers change", () => {
 		const parts = agentParts();
 		const one = fauxProvider({ provider: "one" });
-		const providers = [{ thing: "login-a", provider: one.provider }];
+		const providers = [one.provider];
 		const table = partsOf({
 			a: () => ({ providers }),
 			b: (things) => ({ tools: things.map(({ thing }) => tool(thing)) }),
@@ -390,23 +377,21 @@ describe("providers, environments, readiness", () => {
 		const models = parts.models;
 		parts.apply(holdingOf({ b: [held("x")] }), table);
 		assert.equal(parts.models, models);
-		assert.equal(composed.length, 1);
 	});
 
 	it("takes no provider from a kind left out: a refused install, a losing name", () => {
 		const parts = agentParts({}, pluginsOf(defineExtension({ name: "taken" })));
-		const provider = (thing: string, id: string) => [{ thing, provider: fauxProvider({ provider: id }).provider }];
+		const provider = (id: string) => [fauxProvider({ provider: id }).provider];
 		parts.apply(
 			holdingOf({}),
 			partsOf({
 				refused: () => ({
 					prompt: [{ key: "Bad Key", render: () => "" }] as never,
-					providers: provider("l1", "p1"),
+					providers: provider("l1"),
 				}),
-				taken: () => ({ providers: provider("l2", "p2") }),
+				taken: () => ({ providers: provider("l2") }),
 			}),
 		);
-		assert.deepEqual([parts.providerOf("l1"), parts.providerOf("l2")], [undefined, undefined]);
 		assert.deepEqual(parts.models.getProviders(), []);
 	});
 
@@ -547,20 +532,98 @@ describe("providers, environments, readiness", () => {
 		await waiting;
 	});
 
-	it("keeps nothing of the callers that left a wait on an effect that hangs", async () => {
+	for (const hang of ["effect", "ready"] as const)
+		it(`keeps nothing of the callers that left a wait on ${hang === "effect" ? "an effect" : "a part's shared ready"} that hangs`, async () => {
+			// Astra's repros (review rounds 2 and 3): `ready: () => loading`, one promise every caller waited on.
+			const loading = new Promise<void>(() => {});
+			const parts = agentParts();
+			parts.apply(
+				holdingOf({}),
+				partsOf({ a: () => (hang === "effect" ? { effect: () => loading } : { ready: () => loading }) }),
+			);
+			const left = async () => {
+				const { context: own, cancel } = withCancel(context);
+				const waiting = parts.ready(own);
+				cancel(new Error("left"));
+				await assert.rejects(waiting, /left/);
+				// A caller's context's signal: what a waiter still registered on the effect would keep.
+				return new WeakRef(own.abortSignal!);
+			};
+			const refs: WeakRef<object>[] = [];
+			for (let i = 0; i < 12; i++) refs.push(await left());
+			assert.ok(
+				await collected(refs),
+				`${refs.filter((ref) => ref.deref() !== undefined).length} of 12 callers kept`,
+			);
+		});
+
+	it("stops waiting for a part whose ready is parked once its give ends: the holding withdrawn", async () => {
+		// Astra's repro (review round 3): a new caller was ready at once while the old one waited for the gone part.
 		const parts = agentParts();
-		parts.apply(holdingOf({}), partsOf({ a: () => ({ effect: () => new Promise<void>(() => {}) }) }));
-		const left = async () => {
-			const { context: own, cancel } = withCancel(context);
-			const waiting = parts.ready(own);
-			cancel(new Error("left"));
-			await assert.rejects(waiting, /left/);
-			// A caller's context's signal: what a waiter still registered on the effect would keep.
-			return new WeakRef(own.abortSignal!);
-		};
-		const refs: WeakRef<object>[] = [];
-		for (let i = 0; i < 12; i++) refs.push(await left());
-		assert.ok(await collected(refs), `${refs.filter((ref) => ref.deref() !== undefined).length} of 12 callers kept`);
+		const loading = Promise.withResolvers<void>();
+		parts.apply(holdingOf({}), partsOf({ login: () => ({ ready: () => loading.promise }) }));
+		const old = parts.ready(context);
+		parts.withdraw();
+		await parts.ready(context);
+		await old;
+		loading.resolve();
+	});
+
+	it("asks no removed part for an environment: the second kind replaced while the first answers", async () => {
+		// Astra's repro (review round 3): the walk read the old gives and called the removed part after its replacement.
+		const parts = agentParts();
+		const gate = Promise.withResolvers<void>();
+		let old = 0;
+		const first = () => ({
+			env: async () => {
+				await gate.promise;
+				return undefined;
+			},
+		});
+		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => void old++ as never }) }));
+		const resolving = parts.env({ machine: "m", folder: "/" }, context);
+		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => ({ cwd: "new" }) as never }) }));
+		gate.resolve();
+		assert.deepEqual(await resolving, { cwd: "new" });
+		assert.equal(old, 0);
+	});
+
+	it("takes no late answer of a part replaced while it answered: its kind's current part is asked", async () => {
+		const parts = agentParts();
+		const gate = Promise.withResolvers<void>();
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					env: async () => {
+						await gate.promise;
+						return { cwd: "old" } as never;
+					},
+				}),
+			}),
+		);
+		const resolving = parts.env({ machine: "m", folder: "/" }, context);
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ env: () => ({ cwd: "new" }) as never }) }));
+		gate.resolve();
+		assert.deepEqual(await resolving, { cwd: "new" });
+	});
+
+	it("calls a give's ready once, shared by every caller", async () => {
+		const parts = agentParts();
+		let calls = 0;
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					ready: async () => {
+						calls++;
+					},
+				}),
+			}),
+		);
+		await Promise.all([parts.ready(context), parts.ready(context)]);
+		await parts.ready(context);
+		assert.equal(calls, 1);
 	});
 
 	it("answers the first kind's environment at a location, and waits for every kind's readiness", async () => {
@@ -863,7 +926,7 @@ describe("a withdrawn holding", () => {
 			holdingOf({}),
 			partsOf({
 				a: () => ({
-					providers: [{ thing: "login-a", provider: fauxProvider({ provider: "one" }).provider }],
+					providers: [fauxProvider({ provider: "login-a" }).provider],
 					again: () => () => void stops++,
 					effect: async (_h, ctx) => {
 						await untilAborted(ctx);
@@ -876,7 +939,6 @@ describe("a withdrawn holding", () => {
 		await settled();
 		assert.deepEqual(names(), ["fit-images"]);
 		assert.deepEqual([stops, effectAborted], [1, true]);
-		assert.equal(parts.providerOf("login-a"), undefined);
 		assert.deepEqual(parts.models.getProviders(), []);
 	});
 });

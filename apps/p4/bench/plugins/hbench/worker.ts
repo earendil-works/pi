@@ -40,6 +40,9 @@ function text(bytes: number): string {
 	return "the quick brown fox jumps over a lazy dog while the compiler checks every branch. ".repeat(bytes / 80);
 }
 
+/** The bench's one login: its provider is registered under its id (a model choice names the login). */
+const LOGIN = "login-1";
+
 /** The request code's file (`bench/harness.ts` bundles pi-ai's Anthropic provider into it). */
 const REQUEST_CODE = "request-code.cjs";
 
@@ -64,7 +67,7 @@ export default defineFacet((host, facet) => {
 		id: "claude-sonnet-4-5",
 		name: "Claude Sonnet 4.5",
 		api: "anthropic-messages",
-		provider: "anthropic",
+		provider: LOGIN,
 		baseUrl: stub,
 		reasoning: true,
 		input: ["text", "image"],
@@ -72,8 +75,10 @@ export default defineFacet((host, facet) => {
 		contextWindow: 200_000,
 		maxTokens: 64_000,
 	};
+	// pi-ai's request code checks the model's own provider id: a request goes out as Anthropic's.
+	const anthropicModel = (requested: Model<"anthropic-messages">) => ({ ...requested, provider: "anthropic" });
 	const provider: Provider<"anthropic-messages"> = {
-		id: "anthropic",
+		id: LOGIN,
 		name: "Anthropic",
 		auth: {
 			apiKey: {
@@ -85,19 +90,21 @@ export default defineFacet((host, facet) => {
 		stream: (requested, context, options) =>
 			lazyStream(
 				requested,
-				async () => (await code()).stream(requested, context, options),
+				async () => (await code()).stream(anthropicModel(requested), context, options),
 				undefined,
 				options?.signal,
 			),
 		streamSimple: (requested, context, options) =>
 			lazyStream(
 				requested,
-				async () => (await code()).streamSimple(requested, context, options),
+				async () => (await code()).streamSimple(anthropicModel(requested), context, options),
 				undefined,
 				options?.signal,
 			),
 	};
-	thingHarness(facet, Login, (things) => ({ providers: things.map(({ thing }) => ({ thing, provider })) }));
+	thingHarness(facet, Login, (things) => ({
+		providers: things.some(({ thing }) => thing === LOGIN) ? [provider] : [],
+	}));
 	const tools = [
 		defineTool({
 			name: "read",
@@ -115,7 +122,7 @@ export default defineFacet((host, facet) => {
 	thingHarness(facet, Tools, () => ({ tools }));
 	contribute(host, "hbench.session", (self) => {
 		// The parts read only a held thing's id.
-		const login = { thing: "login-1" } as unknown as HeldThing;
+		const login = { thing: LOGIN } as unknown as HeldThing;
 		self.contribute(HeldThings, {
 			workspace: "hbench",
 			things: new Map([
@@ -124,7 +131,7 @@ export default defineFacet((host, facet) => {
 			]),
 		});
 		self.contribute(SessionSettings, {
-			model: { login: "login-1", model: model.id, thinking: "off" },
+			model: { login: LOGIN, model: model.id, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});

@@ -21,12 +21,12 @@ import {
 	type Holding,
 	type Models,
 	type PromptSection,
+	type Provider,
 	type Registry,
 	type ThingHarness,
-	type ThingProvider,
 } from "@earendil-works/p4/v1/worker";
 import { Installs } from "./installs.ts";
-import { bounded, Completion } from "./waits.ts";
+import { Completion } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
 export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
@@ -49,7 +49,12 @@ type Given = {
 	full: Extension | undefined;
 	/** Stops following what the part asked to follow (`again`). */
 	stop: (() => void) | undefined;
+	/** Its `ready`, called once for the give when first waited for; ends with the give. */
+	readiness: Readiness | undefined;
 };
+
+/** One give's `ready` under way or done, in a context of its own that ends with the give. */
+type Readiness = { readonly done: Completion; readonly cancel: () => void };
 
 /** One kind's effect, run once per part function: running (its new tasks held back) or ran. */
 type Effect = {
@@ -78,8 +83,6 @@ export class AgentParts {
 	/** The harness's context: effects run in a child of it, and it is aborted when the harness closes. */
 	readonly #context: Context;
 	#models: Models = createModels();
-	/** Told each new `Models`. */
-	readonly #composed: (models: Models) => void;
 	/** What each kind gives, by kind name, in the order of first install; a new map per apply that changed it. */
 	#given: ReadonlyMap<string, Given> = new Map();
 	/** The names of the `HarnessPlugins` extensions given last. */
@@ -99,15 +102,13 @@ export class AgentParts {
 	/** Gives whose effect starts once their extension is installed. */
 	readonly #starting = new Set<Given>();
 	/** The providers the current `Models` was composed from: each installed kind that gives some, in order. */
-	#providers: readonly (readonly [string, readonly ThingProvider[]])[] = [];
-	/** Each held thing's accepted provider id (a login's), as composed. */
-	#logins: ReadonlyMap<string, string> = new Map();
+	#providers: readonly (readonly [string, readonly Provider[]])[] = [];
 	/** What was reported already (`<key>:<why>`), so a kind that stays broken is reported once. */
 	readonly #reported = new Set<string>();
 
 	/**
 	 * The agent's parts for `session`, kept in `registry` (the one Durable opened with), with `own` and `plugins`
-	 * installed at once, each new `Models` told to `composed`; effects run with `effects` in a child of `context`.
+	 * installed at once; effects run with `effects` in a child of `context`.
 	 */
 	constructor(
 		registry: Registry,
@@ -115,12 +116,10 @@ export class AgentParts {
 		own: Own,
 		plugins: Plugins,
 		effects: HarnessEffects,
-		composed: (models: Models) => void,
 		context: Context,
 	) {
 		this.#session = session;
 		this.#effects = effects;
-		this.#composed = composed;
 		this.#context = context;
 		this.#installs = new Installs(registry, [...own.before, ...own.after], (source, name, why, error) =>
 			this.#report(source === "kind" ? name : `${source} ${name}`, why, error),
@@ -136,23 +135,21 @@ export class AgentParts {
 	}
 
 	/**
-	 * Counts each new set of gives and each effect started: a wait that read it before and finds it changed after has
-	 * more to wait for (`ready`, the harness's barrier).
-	 */
-	get generation(): number {
-		return this.#generation;
-	}
-
-	/**
 	 * The environment at `location`: the first installed kind's that gives one there (a kind left out, refused or
-	 * losing its name, gives none, as it gives no providers); `undefined`: none does.
+	 * losing its name, gives none, as it gives no providers); `undefined`: none does. Each next kind is read from the
+	 * gives current then, and an answer counts only while its give still is: a part replaced or withdrawn while another
+	 * kind answered is never asked, and its late answer directs nothing (its kind's current give is asked instead).
 	 */
 	async env(location: HarnessLocation, context: Context): Promise<ExecutionEnv | undefined> {
-		for (const [kind, { result }] of this.#given) {
-			if (this.#installs.installed("kind", kind) === undefined) continue;
+		const asked = new Set<string>();
+		for (let next = this.#nextEnv(asked); next !== undefined; next = this.#nextEnv(asked)) {
+			const [kind, given] = next;
+			asked.add(kind);
 			try {
-				const env = await result.env?.(location, context);
-				if (env !== undefined) return env;
+				// `#nextEnv` answers only gives with an `env`.
+				const env = await given.result.env!(location, context);
+				if (this.#given.get(kind) !== given) asked.delete(kind);
+				else if (env !== undefined) return env;
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
 				this.#report(kind, "env", error);
@@ -193,22 +190,20 @@ export class AgentParts {
 	/**
 	 * Resolves once every kind's contribution is complete (`ready`: a login's models) and every effect under way ran,
 	 * for what the parts were given last when it resolves (a give or an effect started during the wait is waited for
-	 * too). A part whose `ready` fails is reported and counts as ready; rejects when `context` is cancelled, keeping
-	 * nothing of the caller in the effects and `ready`s it waited on (`bounded`).
+	 * too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once, in the
+	 * give's own context, and shared by every caller; one that fails is reported and counts as ready. Rejects when
+	 * `context` is cancelled, keeping nothing of the caller in what it waited on (`Completion`).
 	 */
 	async ready(context: Context): Promise<void> {
 		for (;;) {
 			const generation = this.#generation;
-			const waits = [...this.#given].map(([kind, { result }]) => this.#ready(kind, result, context));
+			const waits: Promise<void>[] = [];
+			for (const [kind, given] of this.#given)
+				if (given.result.ready !== undefined) waits.push(this.#readiness(kind, given).wait(context));
 			for (const effect of this.#running.values()) if (!effect.ran) waits.push(effect.done.wait(context));
 			await Promise.all(waits);
 			if (this.#generation === generation) return;
 		}
-	}
-
-	/** The id of the provider held thing `thing` gives (a login's), as composed into the models; `undefined`: none. */
-	providerOf(thing: string): string | undefined {
-		return this.#logins.get(thing);
 	}
 
 	/**
@@ -217,7 +212,7 @@ export class AgentParts {
 	 */
 	close(): void {
 		this.#closed = true;
-		for (const [kind, given] of this.#given) this.#stop(kind, given);
+		for (const [kind, given] of this.#given) this.#leave(kind, given);
 		for (const kind of [...this.#running.keys()]) this.#end(kind);
 	}
 
@@ -251,7 +246,7 @@ export class AgentParts {
 		const changes = new Map<string, Extension | undefined>();
 		for (const [kind, given] of before) {
 			if (next.get(kind) === given) continue;
-			this.#stop(kind, given);
+			this.#leave(kind, given);
 			this.#starting.delete(given);
 			if (next.has(kind)) continue;
 			changes.set(kind, undefined);
@@ -276,7 +271,15 @@ export class AgentParts {
 	 * that kind nothing, reported.
 	 */
 	#give(kind: string, things: readonly HeldThing[], part: ThingHarness["part"], old: Given | undefined): Given {
-		const given: Given = { things, part, result: NO_RESULT, extension: undefined, full: undefined, stop: undefined };
+		const given: Given = {
+			things,
+			part,
+			result: NO_RESULT,
+			extension: undefined,
+			full: undefined,
+			stop: undefined,
+			readiness: undefined,
+		};
 		try {
 			const result = part(things, this.#session);
 			// Attached before the give is current: a refresh it asks for at once is taken by the apply's next round.
@@ -371,34 +374,57 @@ export class AgentParts {
 		this.#settle();
 	}
 
-	/** Waits for `kind`'s `ready`; a failure other than `context`'s cancellation is reported and counts as ready. */
-	async #ready(kind: string, result: HarnessPart, context: Context): Promise<void> {
-		if (result.ready === undefined) return;
-		try {
-			// A part's `ready` may ignore `context`: the caller leaves it at its cancellation all the same.
-			await bounded(result.ready(context), context);
-		} catch (error) {
-			if (context.abortSignal?.aborted === true) throw error;
-			this.#report(kind, "ready", error);
-		}
+	/**
+	 * `given`'s readiness: its part's `ready` called the first time it is waited for, in a child of the harness's
+	 * context that ends with the give; a failure is reported and counts as ready (also a synchronous throw).
+	 */
+	#readiness(kind: string, given: Given): Completion {
+		if (given.readiness !== undefined) return given.readiness.done;
+		const { context, cancel } = withCancel(this.#context);
+		const done = new Completion();
+		given.readiness = { done, cancel };
+		// Called inside the async function, so a synchronous throw is a rejection like any other; only gives with a
+		// `ready` are waited for.
+		(async () => given.result.ready!(context))().then(
+			() => done.complete(),
+			(error: unknown) => {
+				if (context.abortSignal?.aborted !== true) this.#report(kind, "ready", error);
+				done.complete();
+			},
+		);
+		return done;
 	}
 
-	/** Stops what `given` follows; a throwing stop is reported. */
-	#stop(kind: string, given: Given): void {
+	/**
+	 * `given` is no longer what `kind` gives: what it follows stops (a throwing stop reported), and its readiness ends,
+	 * so no caller waits for a give that no longer counts.
+	 */
+	#leave(kind: string, given: Given): void {
 		try {
 			given.stop?.();
 		} catch (error) {
 			this.#report(kind, "stop", error);
 		}
+		given.readiness?.cancel();
+		given.readiness?.done.complete();
+	}
+
+	/** The first current give, in order, of an installed kind not `asked` yet that gives environments. */
+	#nextEnv(asked: ReadonlySet<string>): readonly [string, Given] | undefined {
+		for (const entry of this.#given) {
+			const [kind, { result }] = entry;
+			if (result.env !== undefined && !asked.has(kind) && this.#installs.installed("kind", kind) !== undefined)
+				return entry;
+		}
+		return undefined;
 	}
 
 	/** A new `Models` with `composed`'s providers in order; a provider id given twice: the first wins, reported. */
-	#compose(composed: readonly (readonly [string, readonly ThingProvider[]])[]): void {
+	#compose(composed: readonly (readonly [string, readonly Provider[]])[]): void {
 		const models = createModels();
-		const logins = new Map<string, string>();
 		const taken = new Map<string, string>();
 		for (const [kind, providers] of composed) {
-			for (const { thing, provider } of providers) {
+			for (const provider of providers) {
 				const first = taken.get(provider.id);
 				if (first !== undefined) {
 					this.#report(
@@ -409,14 +435,11 @@ export class AgentParts {
 					continue;
 				}
 				taken.set(provider.id, kind);
-				logins.set(thing, provider.id);
 				models.setProvider(provider);
 			}
 		}
 		this.#providers = composed;
-		this.#logins = logins;
 		this.#models = models;
-		this.#composed(models);
 	}
 
 	/** Reports `error` about `key` once per `why`. */
@@ -492,8 +515,8 @@ function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): 
 
 /** Whether two compositions name the same kinds with the same providers arrays, in order. */
 function sameComposition(
-	a: readonly (readonly [string, readonly ThingProvider[]])[],
-	b: readonly (readonly [string, readonly ThingProvider[]])[],
+	a: readonly (readonly [string, readonly Provider[]])[],
+	b: readonly (readonly [string, readonly Provider[]])[],
 ): boolean {
 	return a.length === b.length && a.every(([kind, providers], i) => b[i]?.[0] === kind && b[i]?.[1] === providers);
 }

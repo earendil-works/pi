@@ -87,9 +87,6 @@ export type HarnessEffects = Pick<Harness, "commit" | "snapshot" | "inspect"> & 
 	agent(id: ConversationId, context: Context): Promise<Agent | undefined>;
 };
 
-/** A model provider a held thing gives, with that thing (a login's provider: a model choice names the login). */
-export type ThingProvider = { readonly thing: string; readonly provider: Provider };
-
 export type { PromptSection };
 
 /** What the things of one kind give the agent together (target §6, every field optional). */
@@ -110,8 +107,11 @@ export type HarnessPart = {
 		location: HarnessLocation,
 		context: Context,
 	) => ExecutionEnv | undefined | Promise<ExecutionEnv | undefined>;
-	/** Model providers, one per thing. */
-	readonly providers?: readonly ThingProvider[];
+	/**
+	 * Model providers, one per thing, each registered under its thing's id (`provider.id` is the login's id): a model
+	 * choice names the login, and its `ModelRef` is `{ provider: login, modelId }` whether or not the provider is there.
+	 */
+	readonly providers?: readonly Provider[];
 	/** Resolves once what it gives is complete (the session's models); cancelled by `context`. */
 	readonly ready?: (context: Context) => Promise<void>;
 };

@@ -1,4 +1,4 @@
-// The benches' settling rule (`bench/measure.ts`, p3's memory test's): an idle process counts as settled once 12 s
+// The benches' settling rule and budget (`bench/measure.ts`, p3's memory test's): an idle process counts as settled once 12 s
 // passed and its USS held still for 4 s, or 40 s passed, so a release the memory reducer makes 8 s after the last work
 // is in the reading.
 
@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { isSettled, type Sample, type settled } from "../bench/measure.ts";
+import { isSettled, type Sample, type settled, withinBudget } from "../bench/measure.ts";
 
 /** Samples every 250 ms from `from` to `to` (ms), each `kib(t)`. */
 const samples = (from: number, to: number, kib: (t: number) => number): Sample[] =>
@@ -73,5 +73,16 @@ describe("settling", () => {
 			Date.now = now;
 			delete virtual.virtualMs;
 		}
+	});
+
+	it("fails the memory test above the budget in one of its phases, naming the worker, the phase and the peak", () => {
+		// Astra's repro (review round 3): a 60 MiB peak outside the image printed EXCEEDED and the run passed.
+		const pids = [11, 12];
+		const phases = [
+			{ phase: "idle", pids, kib: [20 * 1024, 21 * 1024] },
+			{ phase: "the burst", pids, kib: [44 * 1024, 60 * 1024] },
+		];
+		assert.throws(() => withinBudget(phases, 55), /USS above 55 MiB: worker 12: 60\.0 MiB in the burst$/);
+		withinBudget([{ phase: "the burst", pids, kib: [55 * 1024, 44 * 1024] }], 55);
 	});
 });
