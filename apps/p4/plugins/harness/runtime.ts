@@ -78,6 +78,12 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const settings = self.registry(SessionSettings);
 	const run = self.registry(HarnessSettings);
 	const active = self.writable(false);
+	/**
+	 * Counts the changes the settings follower takes, of the settings or of the composed models (a model a choice
+	 * waits for offered): one routine over it, so two follows never run at once.
+	 */
+	const changes = self.writable(0);
+	const changed = (): void => changes.set(changes.value + 1);
 	const deadline = self.writable<Deadline>({ at: undefined });
 	/** The last deadline publication the server acknowledged while it was the current one. */
 	const acknowledged = self.writable<Deadline | undefined>(undefined);
@@ -85,7 +91,12 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	/** What the session object answers: the holding last applied; withdrawn, its workspace only (no things kept). */
 	let held: Holding | undefined;
 	const opened = self.open(
-		(opening) => open(runtime.value, { holding: () => held, settings, run, plugins, woken: wakeups.woken }, opening),
+		(opening) =>
+			open(
+				runtime.value,
+				{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
+				opening,
+			),
 		async ({ durable, parts, session, cancel }, _reason, context) => {
 			wakeups.close();
 			parts.close();
@@ -108,11 +119,15 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			opened.value.parts.apply(now, parts.value);
 		}
 	};
+	/** Whether the startup's settings wait is done (it runs until it once succeeds). */
+	let started = false;
 	/**
 	 * Waits, all of it within `READY_MS`, until the holding's first value is known (when a plugin gives one) and applied,
-	 * and the parts are ready with their effects run (a give or an effect started meanwhile waited for too). Past the
-	 * bound, or on a failure, it goes on, reported; the caller's own cancellation stays one and lets go of the caller at
-	 * once (each shared wait, a give's `ready` or an effect, a `Completion` the caller leaves).
+	 * the parts are ready with their effects run (a give or an effect started meanwhile waited for too), and, once at
+	 * startup, the follower has written what the first settings and the models allow (the settings and the holding come
+	 * apart, and a worker's first input must run on the row's model; known as none, they don't delay). Past the bound, or on a failure, it goes on, reported;
+	 * the caller's own cancellation stays one and lets go of the caller at once (each shared wait a `Completion` the
+	 * caller leaves).
 	 */
 	const ready = async (context: Context): Promise<void> => {
 		const { context: bound, cancel } = withCancel(context);
@@ -123,6 +138,11 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			apply();
 			waiting = "the parts";
 			await opened.value.parts.ready(bound);
+			if (!started) {
+				waiting = "the first settings";
+				await opened.value.settings.applied(bound);
+				started = true;
+			}
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;
 			const why = bound.abortSignal?.aborted === true ? `not ready in ${READY_MS} ms` : "failed";
@@ -141,8 +161,9 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	self.on(holding, apply);
 	self.on(parts, apply);
 	self.on(plugins, ({ value }) => opened.value.parts.plugins(value));
-	// The conversations' own choices are written into their agents when they change, never at a submit.
-	self.on(settings, (_value, ctx) => opened.value.settings.follow(ctx));
+	// The settings are written into the conversations' agents when they or the models change, never at a submit.
+	self.on(settings, changed);
+	self.on(changes, (_value, ctx) => opened.value.settings.follow(ctx));
 	// The work the last worker left resumes once what the agent holds is applied and ready.
 	self.onLive(async (ctx) => {
 		await ready(ctx);
@@ -179,6 +200,8 @@ type Sources = {
 	readonly settings: RegistryValue<SessionSettings | undefined | null>;
 	readonly run: RegistryValue<RunSettings>;
 	readonly plugins: RegistryValue<Plugins>;
+	/** Told each new `Models` the parts compose. */
+	readonly composed: () => void;
 	/** Durable's `onWake`. */
 	readonly woken: (wake: Wake) => void;
 };
@@ -226,14 +249,22 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			},
 			context,
 		);
-		const session = openSession(runtime, sources.holding, settings.location, context);
+		const session = openSession(runtime, sources.holding, settings.location);
 		close = async () => {
 			await durable.close(context);
 			session.release();
 			cancel();
 		};
 		const own = { before: [], after: [createFitImagesExtension(runtime.images)] };
-		parts = new AgentParts(registry, session.session, own, sources.plugins.value, effectsOf(durable), context);
+		parts = new AgentParts(
+			registry,
+			session.session,
+			own,
+			sources.plugins.value,
+			effectsOf(durable),
+			sources.composed,
+			context,
+		);
 		// The root conversation exists from the first open on: the transcript and the reporter follow it.
 		await durable.root(context);
 		return { durable, parts, session, settings, cancel };

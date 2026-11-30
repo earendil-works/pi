@@ -57,8 +57,9 @@ export type HarnessLocation = { readonly machine: string; readonly folder: strin
  * What a kind's part has of the session, built once per session outside any tool call (a tool's `ToolExecutionApi` is
  * the per-call side): the session's id and the workspace its agent holds its things in (today the same id; a part
  * never relies on it); the held things of another kind as of the last published list; a session-scoped object held
- * as the session's worker for the worker's life (once per contract and params, shared by every part); where a
- * conversation works.
+ * as the session's worker for as long as `context` lasts (a give's `ready` or `effect` context ends with the give; a
+ * plain reference each time, Chord sharing one wire hold among a host's references to one object; a tool needing an
+ * object for one call uses `chord()`'s call scope instead); where a conversation works.
  */
 export type HarnessSession = {
 	readonly session: string;

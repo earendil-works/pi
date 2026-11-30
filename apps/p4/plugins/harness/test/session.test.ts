@@ -1,6 +1,6 @@
-// The session object the parts get (`session.ts`, target §6): the holding's things of a kind, `hold` once per placed
-// object (Chord's `placedKey`: name, version, fingerprint, params and placement; a declaration evaluated again names
-// the same object) for the harness's life, shared by every part, released and let go of when the harness closes.
+// The session object the parts get (`session.ts`, target §6): the holding's things of a kind; `hold` a plain reference
+// each time, held as long as the context it is given lasts (a give's `ready` or `effect` context) or until the harness
+// closes, two parts' references to one object sharing one wire hold (Chord's), nothing accumulating per declaration.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,140 +10,123 @@ import {
 	defineFacet,
 	defineThing,
 	type Host,
-	local,
+	memoryLinkPair,
 	obj,
 	type P4Principal,
 	remote,
 	Server,
 	Session,
-	str,
 	until,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import type { HeldThing, Holding, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { SERVER } from "../../../src/app.ts";
 import { collected } from "../../../test/until.ts";
 import { openSession } from "../session.ts";
 
-const Probe = local("test.probe", { version: 1, params: { name: str() }, members: {} });
-const ProbeV2 = local("test.probe", { version: 2, params: { name: str() }, members: {} });
+/** A remote object on the server, as a part holds one (the declaration evaluated anew: a reload, a copy). */
+const declare = () => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} });
+const Placed = declare();
 const Kind = defineThing("test.kind", { version: 1, ticks: {}, input: obj({}) });
 
-let host: Host<P4Principal> | undefined;
+let hosts: Host<P4Principal>[] = [];
 
 afterEach(async () => {
-	await host?.close(context);
-	host = undefined;
+	for (const host of hosts.reverse()) await host.close(context);
+	hosts = [];
 });
 
-/** A worker host serving the probe; the runtime the session object reads (its session and host). */
-async function worker(): Promise<WorkerRuntime> {
-	host = createHost<P4Principal>({ onError: (error) => assert.fail(JSON.stringify(error)) });
-	await host.load([{ name: "test", facet: defineFacet((h) => h.serve(Probe, () => ({}))) }], context);
+/** A server serving `Placed` and a session's worker linked to it; the runtime the session object reads. */
+async function linked(): Promise<{ server: Host<P4Principal>; runtime: WorkerRuntime }> {
+	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, onError: () => {} });
+	await server.load([{ name: "test", facet: defineFacet((h) => h.serve(Placed, () => ({}))) }], context);
+	const worker = createHost<P4Principal>({
+		address: Session({ id: "s1" }),
+		principal: { kind: "worker", session: "s1" },
+		onError: () => {},
+	});
+	await worker.load([], context);
+	hosts.push(server, worker);
+	const [up, down] = memoryLinkPair();
+	worker.connect(up, { principal: SERVER, trusted: true }, context);
+	server.accept(down, { principal: { kind: "worker", session: "s1" }, trusted: true }, context);
 	// The session object reads only the runtime's session id and host.
-	return { session: "s1", host } as unknown as WorkerRuntime;
+	return { server, runtime: { session: "s1", host: worker } as unknown as WorkerRuntime };
 }
 
+/** The session object of `runtime`, holding nothing. */
+const sessionOf = (runtime: WorkerRuntime) =>
+	openSession(
+		runtime,
+		() => undefined,
+		async () => undefined,
+	);
+
+/** The holds the server serves `Placed` for (its presence entries: one per wire hold). */
+const wireHolds = (server: Host<P4Principal>) => server.references(Placed).value.length;
+
 describe("the session object", () => {
-	it("holds a contract once per params, shares it, and releases every hold when the harness closes", async () => {
-		const runtime = await worker();
-		const { session, release } = openSession(
-			runtime,
-			() => undefined,
-			async () => undefined,
-			context,
-		);
-		const a = session.hold(Probe, { name: "a" }, context);
-		assert.equal(session.hold(Probe, { name: "a" }, context), a);
-		const b = session.hold(Probe, { name: "b" }, context);
-		assert.notEqual(b, a);
-		await until(b.state, (state) => state.kind === "live", context);
+	it("gives each part a reference of its own; two parts' references to one object share one wire hold", async () => {
+		const { server, runtime } = await linked();
+		const { session, release } = sessionOf(runtime);
+		const one = session.hold(Placed, {}, context);
+		const two = session.hold(declare(), {}, context);
+		assert.notEqual(two, one);
+		await until(one.state, (state) => state.kind === "live", context);
+		await until(two.state, (state) => state.kind === "live", context);
+		assert.equal(wireHolds(server), 1);
 		release();
-		assert.deepEqual([a.state.value.kind, b.state.value.kind], ["ended", "ended"]);
+		await until(server.references(Placed), (presence) => presence.length === 0, context);
 	});
 
-	it("holds another version of a contract apart, and lets go of every hold once released", async () => {
-		const runtime = await worker();
-		const { session, release } = openSession(
-			runtime,
-			() => undefined,
-			async () => undefined,
-			context,
-		);
-		// The references live only in this function: once released, nothing but the session object held them.
-		const refs = (() => {
-			const v1 = session.hold(Probe, { name: "a" }, context);
-			const v2 = session.hold(ProbeV2, { name: "a" }, context);
-			assert.notEqual(v2, v1);
-			assert.equal(session.hold(ProbeV2, { name: "a" }, context), v2);
-			return [new WeakRef(v1), new WeakRef(v2)];
-		})();
+	it("lets a hold go with the give's context it was made with, and every hold at the harness's close", async () => {
+		const { server, runtime } = await linked();
+		const { session, release } = sessionOf(runtime);
+		const { context: give, cancel } = withCancel(context);
+		const kept = session.hold(Placed, {}, give);
+		const other = session.hold(Placed, {}, context);
+		await until(kept.state, (state) => state.kind === "live", context);
+		// The give ends (a reload, a withdrawn holding, the part replaced): its hold goes, the other stays.
+		cancel(new Error("the give ended"));
+		assert.equal(kept.state.value.kind, "ended");
+		assert.equal(other.state.value.kind !== "ended", true);
 		release();
-		assert.ok(await collected(refs));
+		assert.equal(other.state.value.kind, "ended");
+		await until(server.references(Placed), (presence) => presence.length === 0, context);
 	});
 
-	it("holds two declarations placed apart under one name, version and fingerprint apart", async () => {
-		const runtime = await worker();
-		const fields = { version: 1, params: {}, state: {} };
-		const AtServer = remote("test.placed", { ...fields, hostAddress: () => Server() });
-		const Elsewhere = remote("test.placed", { ...fields, hostAddress: () => Session({ id: "other" }) });
-		assert.equal(AtServer.fingerprint, Elsewhere.fingerprint);
-		const { session, release } = openSession(
-			runtime,
-			() => undefined,
-			async () => undefined,
-			context,
-		);
-		const here = session.hold(AtServer, {}, context);
-		assert.notEqual(session.hold(Elsewhere, {}, context), here);
-		assert.equal(session.hold(AtServer, {}, context), here);
-		release();
-	});
-
-	it("shares one reference for a declaration evaluated again: its declaring plugin reloaded", async () => {
-		// Opus's repro G (review round 3): the declaring module evaluated again gives a new, equal declaration.
-		const declare = () => local("test.probe", { version: 1, params: { name: str() }, members: {} });
-		const runtime = await worker();
-		const { session, release } = openSession(
-			runtime,
-			() => undefined,
-			async () => undefined,
-			context,
-		);
-		const old = session.hold(declare(), { name: "a" }, context);
-		await until(old.state, (state) => state.kind === "live", context);
-		assert.equal(session.hold(declare(), { name: "a" }, context), old);
-		release();
-	});
-
-	it("holds one reference for 24 independently loaded copies of one placed contract", async () => {
-		// Astra's repro (review round 3): each copy a module of its own, as plugins loaded apart.
-		const runtime = await worker();
-		const { session, release } = openSession(
-			runtime,
-			() => undefined,
-			async () => undefined,
-			context,
-		);
-		const refs = new Set<object>();
-		for (let i = 0; i < 24; i++) {
+	it("keeps nothing of a reloaded declaration, nor of 24 copies, once their gives ended", async () => {
+		// Opus's G and Astra's 24 copies (review rounds 3 and 4): each copy a module of its own, held by a give that ends.
+		const { server, runtime } = await linked();
+		const { session, release } = sessionOf(runtime);
+		const held = async (i: number) => {
 			const code = `export const declare = (remote, Server) => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} }); // copy ${i}`;
 			const copy = (await import(`data:text/javascript,${encodeURIComponent(code)}`)) as {
 				declare: (make: typeof remote, at: typeof Server) => ReturnType<typeof remote>;
 			};
-			refs.add(session.hold(copy.declare(remote, Server), {}, context));
-		}
-		assert.equal(refs.size, 1);
+			const { context: give, cancel } = withCancel(context);
+			const declared = copy.declare(remote, Server);
+			const ref = session.hold(declared, {}, give);
+			await until(ref.state, (state) => state.kind === "live", context);
+			assert.equal(wireHolds(server), 1);
+			cancel(new Error("the give ended"));
+			// The module stays in the loader's cache; its declaration and the reference must not stay with the session.
+			return [new WeakRef(ref), new WeakRef(declared)];
+		};
+		const refs: WeakRef<object>[] = [];
+		for (let i = 0; i < 24; i++) refs.push(...(await held(i)));
+		assert.ok(await collected(refs), `${refs.filter((ref) => ref.deref() !== undefined).length} of 48 kept`);
 		release();
 	});
 
 	it("answers the holding's things of a kind, none for a kind it doesn't hold", async () => {
-		const runtime = await worker();
+		const { runtime } = await linked();
 		const thing = { thing: "n1" } as unknown as HeldThing;
 		const holding: Holding = { workspace: "w1", things: new Map([[Kind.name, [thing]]]) };
 		const { session } = openSession(
 			runtime,
 			() => holding,
 			async () => undefined,
-			context,
 		);
 		assert.deepEqual(session.things(Kind), [thing]);
 		assert.equal(session.workspace, "w1");

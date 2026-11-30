@@ -108,7 +108,15 @@ function p4Side(kinds: number): ApplySide {
 	registry.subscribe(() => publications++);
 	const session = { session: "s1", workspace: "s1" } as unknown as HarnessSession;
 	// The parts here give no effect: nothing reads the effects' harness.
-	const parts = new AgentParts(registry, session, { before: [], after: [] }, new Map(), {} as HarnessEffects, context);
+	const parts = new AgentParts(
+		registry,
+		session,
+		{ before: [], after: [] },
+		new Map(),
+		{} as HarnessEffects,
+		() => {},
+		context,
+	);
 	const table = new Map(
 		Array.from({ length: kinds }, (_, i): [string, TableItem<ThingHarness>] => {
 			const kind = `bench.k${i}`;

@@ -83,6 +83,8 @@ export class AgentParts {
 	/** The harness's context: effects run in a child of it, and it is aborted when the harness closes. */
 	readonly #context: Context;
 	#models: Models = createModels();
+	/** Told each new `Models` (the settings follower writes a model only once the models have it). */
+	readonly #composed: () => void;
 	/** What each kind gives, by kind name, in the order of first install; a new map per apply that changed it. */
 	#given: ReadonlyMap<string, Given> = new Map();
 	/** The names of the `HarnessPlugins` extensions given last. */
@@ -108,7 +110,7 @@ export class AgentParts {
 
 	/**
 	 * The agent's parts for `session`, kept in `registry` (the one Durable opened with), with `own` and `plugins`
-	 * installed at once; effects run with `effects` in a child of `context`.
+	 * installed at once, `composed` told of each new `Models`; effects run with `effects` in a child of `context`.
 	 */
 	constructor(
 		registry: Registry,
@@ -116,10 +118,12 @@ export class AgentParts {
 		own: Own,
 		plugins: Plugins,
 		effects: HarnessEffects,
+		composed: () => void,
 		context: Context,
 	) {
 		this.#session = session;
 		this.#effects = effects;
+		this.#composed = composed;
 		this.#context = context;
 		this.#installs = new Installs(registry, [...own.before, ...own.after], (source, name, why, error) =>
 			this.#report(source === "kind" ? name : `${source} ${name}`, why, error),
@@ -136,23 +140,22 @@ export class AgentParts {
 
 	/**
 	 * The environment at `location`: the first installed kind's that gives one there (a kind left out, refused or
-	 * losing its name, gives none, as it gives no providers); `undefined`: none does. Each next kind is read from the
-	 * gives current then, and an answer counts only while its give still is: a part replaced or withdrawn while another
-	 * kind answered is never asked, and its late answer directs nothing (its kind's current give is asked instead).
+	 * losing its name, gives none, as it gives no providers); `undefined`: none does. The gives are those of the call's
+	 * start: one replaced or withdrawn meanwhile is skipped before it is asked, and its answer, a failure included,
+	 * counts for nothing (the next kind is asked).
 	 */
 	async env(location: HarnessLocation, context: Context): Promise<ExecutionEnv | undefined> {
-		const asked = new Set<string>();
-		for (let next = this.#nextEnv(asked); next !== undefined; next = this.#nextEnv(asked)) {
-			const [kind, given] = next;
-			asked.add(kind);
+		// The map of the call's start: an apply makes a new one, never changes it.
+		for (const [kind, given] of this.#given) {
+			const current = () => this.#given.get(kind) === given;
+			if (given.result.env === undefined || !current() || this.#installs.installed("kind", kind) === undefined)
+				continue;
 			try {
-				// `#nextEnv` answers only gives with an `env`.
-				const env = await given.result.env!(location, context);
-				if (this.#given.get(kind) !== given) asked.delete(kind);
-				else if (env !== undefined) return env;
+				const env = await given.result.env(location, context);
+				if (env !== undefined && current()) return env;
 			} catch (error) {
 				if (context.abortSignal?.aborted === true) throw error;
-				this.#report(kind, "env", error);
+				if (current()) this.#report(kind, "env", error);
 			}
 		}
 		return undefined;
@@ -409,16 +412,6 @@ export class AgentParts {
 		given.readiness?.done.complete();
 	}
 
-	/** The first current give, in order, of an installed kind not `asked` yet that gives environments. */
-	#nextEnv(asked: ReadonlySet<string>): readonly [string, Given] | undefined {
-		for (const entry of this.#given) {
-			const [kind, { result }] = entry;
-			if (result.env !== undefined && !asked.has(kind) && this.#installs.installed("kind", kind) !== undefined)
-				return entry;
-		}
-		return undefined;
-	}
-
 	/** A new `Models` with `composed`'s providers in order; a provider id given twice: the first wins, reported. */
 	#compose(composed: readonly (readonly [string, readonly Provider[]])[]): void {
 		const models = createModels();
@@ -440,6 +433,7 @@ export class AgentParts {
 		}
 		this.#providers = composed;
 		this.#models = models;
+		this.#composed();
 	}
 
 	/** Reports `error` about `key` once per `why`. */

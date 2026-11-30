@@ -87,6 +87,7 @@ beforeEach(async () => {
 	registry = createRegistry();
 	durable = await Harness.open(new MemoryStorage(), { models: createModels(), registry }, context);
 	publications = 0;
+	composed = 0;
 	registry.subscribe(() => publications++);
 	errors = [];
 	mock.method(console, "error", (...args: unknown[]) => errors.push(args.join(" ")));
@@ -97,6 +98,9 @@ afterEach(async () => {
 	await durable.close(context);
 });
 
+/** How many `Models` the parts composed. */
+let composed = 0;
+
 /** Agent parts over the test's registry: the harness's own `before` and `after` the always-installed `plugins`. */
 const agentParts = (own: Partial<Own> = {}, plugins: Plugins = new Map()) =>
 	new AgentParts(
@@ -105,6 +109,7 @@ const agentParts = (own: Partial<Own> = {}, plugins: Plugins = new Map()) =>
 		{ before: own.before ?? [], after: own.after ?? [] },
 		plugins,
 		effectsOf(durable),
+		() => composed++,
 		context,
 	);
 
@@ -377,6 +382,8 @@ describe("providers, environments, readiness", () => {
 		const models = parts.models;
 		parts.apply(holdingOf({ b: [held("x")] }), table);
 		assert.equal(parts.models, models);
+		// Each new Models is told (the settings follower writes a model once the models have it).
+		assert.equal(composed, 1);
 	});
 
 	it("takes no provider from a kind left out: a refused install, a losing name", () => {
@@ -569,7 +576,7 @@ describe("providers, environments, readiness", () => {
 		loading.resolve();
 	});
 
-	it("asks no removed part for an environment: the second kind replaced while the first answers", async () => {
+	it("asks no part replaced before its turn for an environment: the second kind replaced while the first answers", async () => {
 		// Astra's repro (review round 3): the walk read the old gives and called the removed part after its replacement.
 		const parts = agentParts();
 		const gate = Promise.withResolvers<void>();
@@ -580,33 +587,36 @@ describe("providers, environments, readiness", () => {
 				return undefined;
 			},
 		});
-		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => void old++ as never }) }));
+		const third = () => ({ env: () => ({ cwd: "third" }) as never });
+		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => void old++ as never }), third }));
 		const resolving = parts.env({ machine: "m", folder: "/" }, context);
-		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => ({ cwd: "new" }) as never }) }));
+		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => ({ cwd: "new" }) as never }), third }));
 		gate.resolve();
-		assert.deepEqual(await resolving, { cwd: "new" });
+		// The gives of the call's start: the replaced one is skipped, the next kind answers.
+		assert.deepEqual(await resolving, { cwd: "third" });
 		assert.equal(old, 0);
 	});
 
-	it("takes no late answer of a part replaced while it answered: its kind's current part is asked", async () => {
-		const parts = agentParts();
-		const gate = Promise.withResolvers<void>();
-		parts.apply(
-			holdingOf({}),
-			partsOf({
-				a: () => ({
-					env: async () => {
-						await gate.promise;
-						return { cwd: "old" } as never;
-					},
-				}),
-			}),
-		);
-		const resolving = parts.env({ machine: "m", folder: "/" }, context);
-		parts.apply(holdingOf({}), partsOf({ a: () => ({ env: () => ({ cwd: "new" }) as never }) }));
-		gate.resolve();
-		assert.deepEqual(await resolving, { cwd: "new" });
-	});
+	for (const answer of ["resolves", "rejects"] as const)
+		it(`takes no answer of a part replaced while it answered (it ${answer}): the next kind is asked`, async () => {
+			// Astra's backlog probe (review round 4): a rejected old lookup moved on to nothing.
+			const parts = agentParts();
+			const gate = Promise.withResolvers<void>();
+			const slow = () => ({
+				env: async () => {
+					await gate.promise;
+					if (answer === "rejects") throw new Error("the old environment went");
+					return { cwd: "old" } as never;
+				},
+			});
+			const next = () => ({ env: () => ({ cwd: "next" }) as never });
+			parts.apply(holdingOf({}), partsOf({ a: slow, b: next }));
+			const resolving = parts.env({ machine: "m", folder: "/" }, context);
+			parts.apply(holdingOf({}), partsOf({ a: () => ({ env: () => ({ cwd: "new" }) as never }), b: next }));
+			gate.resolve();
+			assert.deepEqual(await resolving, { cwd: "next" });
+			assert.ok(!errors.some((line) => String(line).includes("the old environment went")));
+		});
 
 	it("calls a give's ready once, shared by every caller", async () => {
 		const parts = agentParts();

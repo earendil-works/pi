@@ -15,6 +15,7 @@ import {
 	defineThing,
 	local,
 	obj,
+	type Reference,
 	until,
 	untilAborted,
 	type Writable,
@@ -30,6 +31,7 @@ import {
 	defineTool,
 	type Extension,
 	fauxAssistantMessage,
+	fauxProvider,
 	fauxText,
 	fauxToolCall,
 	type HarnessPart,
@@ -84,13 +86,85 @@ describe("opening and resuming", () => {
 		await waitFor(async () => (await scheduling(world!)) === "running");
 	});
 
-	it("resumes only once the holding published, whatever the session's settings", async () => {
-		world = await harnessWorld(context);
-		await world.harness(context);
-		await settledFor(30);
-		assert.equal(await scheduling(world), "paused");
-		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
-		await waitFor(async () => (await scheduling(world!)) === "running");
+	it("resumes only once the holding published and the first settings applied, in either order", async () => {
+		for (const holdingFirst of [true, false]) {
+			world = await harnessWorld(context);
+			await world.harness(context);
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused");
+			if (holdingFirst) world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			else world.settle(SETTINGS);
+			await settledFor(30);
+			assert.equal(await scheduling(world), "paused");
+			if (holdingFirst) world.settle(SETTINGS);
+			else world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			await waitFor(async () => (await scheduling(world!)) === "running");
+			await world.close(context);
+			world = undefined;
+		}
+	});
+});
+
+describe("a worker's first input", () => {
+	for (const order of [
+		"settings first",
+		"holding first",
+		"settings a turn later",
+		"settings after the submit",
+	] as const)
+		it(`runs on the session's model whatever order the holding and the settings come in: ${order}`, async () => {
+			// Opus's H and Astra's must 1 (review round 4): the first message ended `unanswered/no_model`.
+			world = await harnessWorld(context);
+			const harness = await world.harness(context);
+			const held = holdingOf({ [ModelProviderKind.name]: [PROVIDER] });
+			FAUX.setResponses([fauxAssistantMessage("hello")]);
+			let submitting: Promise<SubmissionId> | undefined;
+			if (order === "settings after the submit") {
+				world.hold(held);
+				submitting = harness.submit(undefined, { text: "hi", requestId: "r-first" }, context);
+				await settledFor(0);
+				world.settle(SETTINGS);
+			} else if (order === "settings first") {
+				world.settle(SETTINGS);
+				world.hold(held);
+			} else {
+				world.hold(held);
+				if (order === "settings a turn later") await settledFor(0);
+				world.settle(SETTINGS);
+			}
+			submitting ??= harness.submit(undefined, { text: "hi", requestId: "r-first" }, context);
+			assert.equal(await settled(harness, await submitting), "done");
+		});
+
+	it("after a restart, runs on a model changed while the worker was down", async () => {
+		// Astra's repro (review round 4): the first answer came from the old model.
+		const first = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		world = first;
+		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
+		await first.stop(context);
+		world = await harnessWorld(context, { at: first.path });
+		try {
+			const harness = await world.harness(context);
+			const seen: string[] = [];
+			FAUX.setResponses([
+				(_context, _options, _state, model) => {
+					seen.push(model.id);
+					return fauxAssistantMessage("ok");
+				},
+			]);
+			const submitting = harness.submit(undefined, { text: "after", requestId: "r-restart" }, context);
+			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			await settledFor(0);
+			world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
+			assert.equal(await settled(harness, await submitting), "done");
+			assert.deepEqual(seen, ["m2"]);
+		} finally {
+			await first.close(context);
+		}
 	});
 });
 
@@ -907,6 +981,30 @@ describe("GC", () => {
 		assert.equal(ref.state.value.kind, "ended");
 	});
 
+	it("ends a hold a part made with its give's ready context once that give ends (the part given again)", async () => {
+		const Keeper = defineThing("test.keeper", { version: 1, ticks: {}, input: obj({}) });
+		const holds: Reference<typeof Source>[] = [];
+		const keeper = {
+			name: "test.keeper",
+			facet: defineFacet((host, self) => {
+				host.serve(Source, () => ({}));
+				thingHarness(self, Keeper, (_things, session) => ({
+					ready: async (ctx) => void holds.push(session.hold(Source, {}, ctx)),
+				}));
+			}),
+		};
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Keeper.name]: [] }),
+			settings: SETTINGS,
+			facets: [keeper],
+		});
+		await world.harness(context);
+		await waitFor(async () => holds.length === 1);
+		await until(holds[0]!.state, (state) => state.kind === "live", context);
+		world.hold(holdingOf({ [Keeper.name]: [PROVIDER] }));
+		await waitFor(async () => holds[0]!.state.value.kind === "ended");
+	});
+
 	it("lets go of the harness, its session object and what the session held once the worker closes", async () => {
 		given = [];
 		world = await harnessWorld(context, {
@@ -1081,11 +1179,71 @@ describe("a withdrawn holding", () => {
 });
 
 describe("the models", () => {
-	it("makes the root with the session's model by name, before its provider is there", async () => {
+	it("gives the root the session's model once its provider offers it, not before", async () => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		const harness = await world.harness(context);
+		await waitFor(async () => (await scheduling(world!)) === "running");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		assert.equal((await root.agent(context)).model, undefined);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		await waitFor(async () => (await root.agent(context)).model?.provider === FAUX.provider.id);
+	});
+
+	it("changes a running conversation's model only once the models have it: its next request uses it", async () => {
+		// Astra's must 2 (review round 4, D387): an on-demand model configured before it existed failed `no_model`.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const paused = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const pause = defineTool({
+			name: "late_pause",
+			description: "Pauses.",
+			parameters: obj({}),
+			execute: async () => {
+				paused.resolve();
+				await resume.promise;
+				return { output: [{ type: "text", text: "ok" }] };
+			},
+		});
+		const late = fauxProvider({ provider: "late-1", models: [{ id: "m9" }] });
+		let offered = false;
+		let refresh: (() => void) | undefined;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Late.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.late", Late, () => ({
+					tools: [pause],
+					providers: offered ? [late.provider] : [],
+					again: (asked) => {
+						refresh = asked;
+						return () => {};
+					},
+				})),
+			],
+		});
+		try {
+			const harness = await world.harness(context);
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+			FAUX.setResponses([fauxAssistantMessage([fauxToolCall("late_pause", {})], { stopReason: "toolUse" })]);
+			late.setResponses([fauxAssistantMessage("from m9")]);
+			const id = await harness.submit(undefined, { text: "go", requestId: "r-late" }, context);
+			await paused.promise;
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([["1", { model: { ...CHOICE, provider: "late-1", model: "m9" } }]]),
+			});
+			await settledFor(20);
+			// The models don't have it yet: the conversation keeps its model.
+			assert.equal((await root.agent(context)).model?.modelId, "m1");
+			offered = true;
+			refresh!();
+			await waitFor(async () => (await root.agent(context)).model?.modelId === "m9");
+			resume.resolve();
+			assert.equal(await settled(harness, id), "done");
+			assert.equal((await transcript(harness)).answers.at(-1), "from m9");
+		} finally {
+			resume.resolve();
+		}
 	});
 
 	it("lets a submit right after a model provider is held reach the model the root has", async () => {
