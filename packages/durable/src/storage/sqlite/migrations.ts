@@ -110,9 +110,16 @@ export function createSqliteMigrations(schema: SqliteSchema): readonly SqliteMig
 		`CREATE INDEX ${indexes.tasksByAbortRequested} ON ${tables.tasks} (abort_requested, id)`,
 		`CREATE INDEX ${indexes.tasksByBackground} ON ${tables.tasks} (background, id)`,
 	];
+	// Version 3 stores indexed strings as plain text: versions 1 and 2 kept each as its JSON string literal.
+	const plainIndexedStrings: readonly string[] = [
+		`UPDATE ${tables.tasks} SET kind = json_extract(kind, '$')`,
+		`UPDATE ${tables.submissions} SET request_id = json_extract(request_id, '$') WHERE request_id IS NOT NULL`,
+		`UPDATE ${tables.documents} SET kind = json_extract(kind, '$'), key_value = json_extract(key_value, '$')`,
+	];
 	return [
 		{ version: 1, statements: initialSchema },
 		{ version: 2, statements: sleepingStatus },
+		{ version: 3, statements: plainIndexedStrings },
 	];
 }
 

@@ -1,9 +1,10 @@
 // Durable's documents in the store's documents engine (slice 6b §1.5, R1): a Durable address as an engine address
-// under the storage's owner name (its scope as the namespace, its kind and key JSON-encoded as Durable's indexed
-// strings), a Durable record as an engine record and back (the Durable record in `meta`), and a document read at a
-// point.
+// under the storage's owner name (its scope as the namespace, its kind and key as they are), the normalization of
+// addresses older versions JSON-encoded, a Durable record as an engine record and back (the Durable record in `meta`),
+// and a document read at a point.
 
 import {
+	type ChordStore,
 	type DocumentEntry,
 	type DocumentHistory,
 	type DocumentAddress as EngineAddress,
@@ -11,7 +12,9 @@ import {
 	type DocumentRecord as EngineRecord,
 	loadContent,
 	readDocumentEntry,
+	type StagedWrite,
 } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { SqliteExecutor } from "@earendil-works/chord/sqlite";
 import { seqFromNumber } from "../../ids.ts";
 import type {
@@ -23,7 +26,6 @@ import type {
 	JsonObject,
 	StoredDocument,
 } from "../../types.ts";
-import { encodeIndexed } from "./tables.ts";
 
 /** The namespaces a storage claims under its owner: Durable's scopes (Chord's namespaces never contain a `:`). */
 export const SCOPE_NAMESPACES = ["session", "conversation:", "task:"] as const;
@@ -42,8 +44,36 @@ export function namespaceOf(scope: DocumentRecord["scope"]): string {
 
 /** The engine address of a Durable address under `owner`. */
 export function addressOf(address: DocumentAddress | DocumentCreate, owner: string): EngineAddress {
-	const at = { owner, namespace: namespaceOf(address.scope), kind: encodeIndexed(address.kind) };
-	return address.key === undefined ? at : { ...at, key: encodeIndexed(address.key) };
+	const at = { owner, namespace: namespaceOf(address.scope), kind: address.kind };
+	return address.key === undefined ? at : { ...at, key: address.key };
+}
+
+// Older versions stored a kind and a key as JSON string literals (a singleton's key as the engine's `""`); the Session
+// never lets a kind or a key start with `"`, so a kind that does marks such a record. Both use the owner's prefix of the
+// engine's address index.
+const OWNED = `owner = ? AND (namespace = 'session' OR namespace GLOB 'conversation:*' OR namespace GLOB 'task:*')`;
+const FIND_ENCODED = `SELECT id FROM chord_documents WHERE ${OWNED} AND kind GLOB '"*' LIMIT 1`;
+const DECODE = `UPDATE chord_documents
+	SET kind = json_extract(kind, '$'), key = CASE key WHEN '' THEN '' ELSE json_extract(key, '$') END
+	WHERE ${OWNED} AND kind GLOB '"*'`;
+
+/**
+ * Rewrites the JSON-encoded addresses of `owner`'s documents as plain text, when it has any. A layout change like the
+ * store's own schema migrations, it is not a recorded write: the outbox and archives never carry it. That is safe
+ * because every copy fixes itself here when it is opened (a restored backup, an imported archive), so no marker says
+ * whether it ran; one read finds nothing to do once it has.
+ */
+export async function decodeAddresses(store: ChordStore, owner: string, context: Context): Promise<void> {
+	const found = await store.read((executor) => executor.get<{ readonly id: number }>(FIND_ENCODED, owner), context);
+	if (found === undefined) return;
+	const decode: StagedWrite = {
+		order: "write",
+		apply: async (step) => {
+			await step.run(DECODE, owner);
+			return [];
+		},
+	};
+	await store.commit([decode], { admit: () => true, adopt: () => {} }, context);
 }
 
 /** What a record of `scope` keeps: session and task documents and latest conversation ones their latest state. */

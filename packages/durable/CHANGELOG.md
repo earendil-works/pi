@@ -5,6 +5,7 @@
 ### Breaking Changes
 
 - `FileSystem` has a required `flushDir(path, context)`: it flushes one directory's list of names to disk, so a file created or renamed in it (the rename of a temporary file into place, a new sidecar) survives a power loss or an OS crash; `flushFile` flushes a file's content only. Migration: implement `flushDir` on every `FileSystem`. On POSIX, open the directory read-only with `O_DIRECTORY` and fsync it; on Windows, open it with write access and flush it (CI showed this succeeds; whether a rename then survives a power loss cannot be tested there). Fail a path that is no directory with `not_directory`. A `JsonlStorage` with `fsync: true` over a pi-env `RemoteExecutionEnv` needs a daemon with `flushDir`: with an older one its open fails with `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
+- Indexed strings (task kinds, submission request IDs, document kinds and keys) are stored as plain text instead of JSON string literals, so hand-written queries say `kind = 'pi.tool'`. `SqliteStorage` migrates existing rows with schema version 3. `StoreStorage` migrates its `tasks` and `submissions` tables to version 2, and rewrites its document addresses in `chord_documents` each time it opens a store that still has encoded ones. A Session commit is rejected when it writes a kind, request ID or document key containing a lone surrogate or NUL, an empty request ID or document key, or a kind or document key starting with `"`.
 
 ### Added
 

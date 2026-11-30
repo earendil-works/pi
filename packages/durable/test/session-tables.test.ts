@@ -330,6 +330,39 @@ describe("Session transaction tables", () => {
 		expect(storage.commits.length).toBe(commits);
 	});
 
+	it("rejects indexed strings Storage cannot keep as plain text, failing only that commit", async () => {
+		const { session, storage } = openTestSession();
+		const conversationId = await createConversation(session);
+		const task = (name: string) => defineTask({ ...WorkTask.definition, name });
+		const cache = (kind: string) =>
+			defineDocFamily<Progress, null>({ ...StepDoc.definition, kind, scope: "session", family: true });
+		const commits = storage.commits.length;
+		const rejects = (change: Parameters<typeof session.commit>[0], message: string): Promise<void> =>
+			expect(session.commit(change, context)).rejects.toThrow(message);
+		const created = { ownership: { kind: "conversation" }, conversationId } as const;
+		await rejects((tx) => tx.createTask(task("lone.\ud800"), { path: "a" }, created), "Task kind");
+		await rejects((tx) => tx.createTask(task("nul.\0"), { path: "a" }, created), "Task kind");
+		await rejects((tx) => tx.createTask(task('"quoted"'), { path: "a" }, created), "Task kind");
+		for (const requestId of ["", "lone.\udc00", "nul.\0"]) {
+			await rejects(
+				(tx) => tx.createSubmission({ conversationId, type: "input", status: "queued", requestId }),
+				"Submission request ID",
+			);
+		}
+		await rejects((tx) => tx.doc(cache("lone.\ud800"), "key", null).then(() => undefined), "Document kind");
+		await rejects((tx) => tx.doc(cache('"quoted"'), "key", null).then(() => undefined), "Document kind");
+		for (const key of ["", "lone.\ud800", "nul.\0", '"quoted"']) {
+			await rejects((tx) => tx.doc(cache("test.cache"), key, null).then(() => undefined), "Document key");
+		}
+		expect(storage.commits.length).toBe(commits);
+		// A well-formed pair of surrogates is text like any other; the Session is not failed.
+		await session.commit(
+			(tx) => tx.doc(cache("test.cache"), "pair.\ud83d\ude00", null).then(() => undefined),
+			context,
+		);
+		expect(storage.commits.length).toBe(commits + 1);
+	});
+
 	it("replaces task records completely", async () => {
 		const { session, storage } = openTestSession();
 		const conversationId = await createConversation(session);
