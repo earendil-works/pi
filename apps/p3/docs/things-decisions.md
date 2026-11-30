@@ -929,12 +929,14 @@ problem and recommendation.
        default grants, makers, workspaces, stacking, input and `one` are its own data, read live from the registered
        kind.
      - **Files and sharing:** a kind lives in its plugin's `contract.ts` (main session, reversible), per-host pieces in
-       `contract.<host>.ts(x)`. `/v1` promises every built-in kind (Mario: "all of them, we can remove later"), so
-       other plugins import built-in kinds only from there; a third-party kind is a dependency of its importer, pinned
-       to a version (`@acme/p3-polls/contract`), served at older versions through `accepts`. Chord's shared entries
-       go ([ERNDL-1292 Chord: `<package>/kind` resolves to the loaded plugin across roots](https://linear.app/earendil/issue/ERNDL-1292) reversed in part by
-       [ERNDL-1305 Chord: remove shared entries](https://linear.app/earendil/issue/ERNDL-1305)). Cost: a built-in kind re-exported by `/v1` is a
-       base input, so editing its `contract.ts` needs a restart.
+       `contract.<host>.ts(x)`. `/v1` promises every built-in kind (Mario: "all of them, we can remove later"), so other
+       plugins import built-in kinds only from there; a third-party kind is a dependency of its importer, pinned to a
+       version (`@acme/p3-polls/contract`), served at older versions through `accepts`: the provider computes an older
+       version's granted set from the current grant (its ticks read back through the history), and the consumer expands
+       nothing (D153 Q1). Chord's shared entries go ([ERNDL-1292 Chord: `<package>/kind` resolves to the loaded plugin
+       across roots](https://linear.app/earendil/issue/ERNDL-1292) reversed in part by [ERNDL-1305 Chord: remove shared
+       entries](https://linear.app/earendil/issue/ERNDL-1305)). Cost: a built-in kind re-exported by `/v1` is a base
+       input, so editing its `contract.ts` needs a restart.
      - **Make naming:** `input` and `resolved` (was `create.input`, `create.resolved`), the hook `making` (was
        `created`), `makeThing` (was `createThing`), the page part `Make` with `MakeProps` and `FamilyMemberMake`,
        `Things.make`, the pending make's phase `making`; agent tools keep `<kind>_create` (149, model-facing English).
