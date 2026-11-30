@@ -1075,30 +1075,45 @@ problem and recommendation.
        offered) is built with `makes` (ERNDL-1246), not here: there is no `makes` to cap before it.
      - **A removed member's things** keep `implement` running for their holders with `familyMember: undefined` (the
        family shows a status); none of the member's code runs: its make is refused, a deleted thing's `deleted` hooks
-       (the member's and the family's) wait whole until a member at the thing's version or newer registers (the
-       pending row keeps that version: a downgrade's older code never clears what a newer one made). Rejected: denying
+       (the member's and the family's) wait whole until a member that reads the thing's declaration registers (the
+       pending row keeps it: a downgrade's older code, or another plugin's declaration, never clears what this one
+       made). Rejected: denying
        the holders while it is out. A family's `one` thing waits, unreported, for its member; its make's failure is
-       reported once per registration of the kind and of the member, and an attempt failing while either changed is
-       made again with the new ones (rejected: one report per kind's registration, which an absent member used up). Its `workspaceGone` follows the rule for kinds (the hooks registered when a workspace goes run); remembering
-       gone workspaces for every member ever seen would grow without bound.
+       reported once per registration of the kind (its hooks' contribution, made anew whenever a facet registers the kind:
+       its declaration alone stays the same across a reload of its facet) and of the member, and an attempt failing while
+       either changed is made again with the new ones (rejected: one report per kind's declaration, which an absent
+       member, or a reload with the same declaration, used up). Its `workspaceGone` follows the rule for kinds (the
+       hooks registered when a workspace goes run); remembering gone workspaces for every member ever seen would grow
+       without bound.
      - **Config** is a reserved field of a member's make input: its schema is the member's `config` itself, required,
        in an input that is an object schema (a union could carry a `config` the rule can't pin, so the declaration
        refuses it); without it a thing starts with `{}`, which the member's schema must accept (else the server reports
        the member and doesn't install it); a present `null` is stored as `null`. The first config is checked against
        the schema before any `making`. `writeConfig` is checked in the store's write against the member registered
-       then (installed, the stored config no newer than its code, the schema accepting it): a check made before the
-       write could pass for code that changed while the write queued, and a downgrade's write would overwrite a newer
-       config. Rejected: config passed beside the input.
+       then (installed, the stored config one its code reads, the schema accepting it): a check made before the write
+       could pass for code that changed while the write queued, and a downgrade's write would overwrite a newer config.
+       Rejected: config passed beside the input.
+     - **A member's identity is its name, version and declaration:** the declaration's fingerprint (Chord's normal-form
+       hash of its config and input schemas) is recorded with each thing beside its version, as Chord matches a contract
+       by name, version and fingerprint. Two plugins declaring a name at one version with other schemas declare two
+       members: a thing written under the losing one's declaration counts as not installed under the winner (as a newer
+       version does), its config never handed to code that reads it otherwise; `get(Member)` finds only a member of the
+       token's declaration; an equal declaration from another plugin is the same member. Options were also: recording
+       the declaring plugin with the thing (breaks a plugin renamed or moved with the same code), and requiring every
+       plugin reusing a name to keep one schema and migration contract, unchecked (breaks silently); both rejected.
      - **A config across versions:** a member declares `migrate(old, from)` with its config's first change of meaning
-       (as a preference does); an older config reads through it, a newer one (a downgrade) fails closed: the thing counts
-       as not installed, reported where a holder's admission finds it, once per thing and version across holders,
-       forgotten at the thing's deletion. Rejected: reporting from the workspace reads (a downgrade under a holder reads
-       no workspace) and a new member name per schema change. A worker's or page's part follows it per thing: the
-       holding passes the answer's member version, and a thing newer than the installed member has no part.
+       (as a preference does); an older config reads through it, a newer one (a downgrade), or one of its version under
+       another declaration, fails closed: the thing counts as not installed, reported where a holder's admission finds
+       it, once per thing and declaration across holders, forgotten at the thing's deletion. Rejected: reporting from
+       the workspace reads (a downgrade under a holder reads no workspace) and a new member name per schema change. A
+       worker's or page's part follows it per thing: the holding passes the thing's answer (its member's version and
+       fingerprint), and a thing the installed member can't read has no part.
      - **Server code outside `implement`** binds a thing's member through `familyMembersOf`'s rows (`part(thing)`, each
        call reading the thing's config by key); a family's own calls with no thing yet use the row's `server`, the part
        as contributed, passing the config themselves (by name its config is `unknown`; `get(Member)`, by the member's
-       token, types it, and finds only that member of the family at the token's version). `get` and `all` read the
+       token, types it, and finds only that member of the family with the token's declaration; over a union of tokens
+       it answers a union of rows, so a config only one of them takes is refused until the token is narrowed, while a
+       part contributed for a union must fit every one). `get` and `all` read the
        registry at each call (their rows hold functions, which no Chord derive carries; a part is read at each use, as
        Chord's registry entries are, so a same-version reload of a member needs no notice); `installed` is the JSON
        derive of the same registry value, rows without parts, which a consumer follows to start and stop its work per
@@ -1107,7 +1122,7 @@ problem and recommendation.
        first and previews the second); server rows carry no `installed` field (every one is), page rows do.
      - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
        the server's registry beside the caller's answer (which carries the thing's family member and the member's
-       version its config was written at), one decision per answer and installedness. So only an install or an
+       declaration its config was written under), one decision per answer and installedness. So only an install or an
        uninstall re-admits a member's holders; the member's own reload re-admits nobody, its bound part calling the
        code registered at each call. Rejected: the access index computing it (every loaded workspace read again on any
        registry change).
@@ -1115,6 +1130,7 @@ problem and recommendation.
        the part of the plugin the server installed the member from (`ThingKindsView` carries the server's members),
        so a host's own first-by-plugin choice never differs from the server's.
      - **A family's server functions** answer a promise and take a context last, with nothing after it (checked in
-       `defineThingFamily`'s types): the binding reads the thing's config with that context. It binds them wherever the
-       part defines them (its own properties or a class's prototype), the part as `this`.
+       `defineThingFamily`'s types): the binding reads the thing's config with that context. It binds them by name
+       wherever the part defines them (its own properties, a class's method, or a getter answering one, read only at a
+       call), the part as `this`.
 
