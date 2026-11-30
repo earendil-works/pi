@@ -93,7 +93,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | schema builders (`obj`, `str`, `int`, `bool`, `arr`, `opt`, `oneOf`, `lit`, `union`, `nul`, `unknown`, `listOf`) | state, method and input types | [1](01-hello-thing.md) |
 | `defineThing(name, { version, state, methods, events, ticks, defaultGrants, makers, workspaces, stacking, input, one })`, `Kind.evolve(editor, data?)` | a kind; its next version | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [8](08-contributions.md), [15](15-under-the-hood.md) |
 | `defineThingFamily(name, { ..., familyMembers: familyMemberParts<...>() })`, `Family.familyMember(name, { version, makers, config, input })` | a family and its family members | [9](09-families-machines.md) |
-| `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultGrants, showsPeople, showsThings })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
+| `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultGrants, showsPeople, showsThings, app })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
 | `defineFacet`, `local`, `queries`, `defineTable`, `method`, `event` | facets, the plugin's store object, tables, members | [1](01-hello-thing.md), [13b](13b-polls.md) (`event`) |
 | `defineMessages`, `Translations` | the plugin's texts, every language | [1](01-hello-thing.md) |
 | `withGranted(ref, ...members)`, `ref.granted.has(tick)` | narrow a reference by the members ticks give; ask for a tick (`granted` holds the ticks granted and the members they give) | [3](03-read-and-write.md) |
@@ -130,17 +130,20 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
-| `Family.familyMembers.page`, `member.page({ title, Icon, Make?, views? })`, `FamilyMemberViewProps` | family member page parts and views | [9](09-families-machines.md), [12](12-an-app.md) |
-| `workspaceView(self, { view, title, View })` | a view on every workspace | [12](12-an-app.md), [13](13-super-admin.md) |
+| `Family.familyMembers.page`, `member.page({ title, Icon, Make?, views? })`, `FamilyMemberViewProps` (`{ workspace, route }`) | family member page parts and views; an app view's `shows` names the app's registry | [9](09-families-machines.md), [12](12-an-app.md) |
+| `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { View, route })` | a view on every workspace; the view `/` shows (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
+| `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useHost` (`openTarget`), `HostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
+| `useSheet`\*, `TopBarSlot`\*, `AppEntry` | sheets in the history (Back closes them first); a top view's own controls in the top bar; an app registry's entries | [12](12-an-app.md), [13](13-super-admin.md) |
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
-| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useFamilyMembers`, `useNearest`, `useHere`, `useMakeIn` | references and lists | [5](05-workspaces.md), [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
+| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `useLocate`, `useFamilyMembers`, `useNearest`, `useHere`, `useMakeIn` | references and lists | [5](05-workspaces.md), [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`\*, `useGroup`, `useMe`\*, `usePreference` | Who may, people, preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
 | `useSessionRows` (with `markRead`), `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail, an app's pins, pickers | [9](09-families-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
-| `useRegistry`\*, `useOpenWorkspace`, `useScreenId`\* | a registry's value, open a workspace in its app, the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
+| `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `FamilyMemberMake`\*, `AddThing`, `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`) | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
 | `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript`, `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`\*, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `PaneLayout` | the pane grid every view uses, nested | [13](13-super-admin.md) |
 | `defineComponent`\*, `Components`\* | replaceable components | |
 
 ## Worker (`/v1/worker`)
@@ -162,10 +165,10 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 
 | Member | Needs | Ch. |
 |---|---|---|
-| `info` (`{ workspace, name, familyMember, parent, seeds }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
+| `info` (`{ workspace, name, familyMember, parent, seeds, archived, app }`), `makes` | presence | [5](05-workspaces.md), [12](12-an-app.md) |
 | `requestThing({ kind, familyMember?, why })` | presence, not a guest (the internal tick `request`) | [10](10-logins-and-secrets.md) |
 | `makeThing({ kind, familyMember?, name, input, without? })` | Make (the internal tick `make`, granted while `makes` is not empty) | [4](04-making-things.md) |
-| `linkThing({ thing, without? })`, `unlinkThing({ thing })` | Link | [5](05-workspaces.md) |
+| `linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` (answers `removed` or `deleted`), `moveThing({ thing, from, without? })`, `archiveThing({ thing, archived })` | Link | [5](05-workspaces.md), [13](13-super-admin.md) |
 | `hideThing({ thing, shown })`, `setShowsThings` | Hide | [5](05-workspaces.md) |
 | `renameThing({ thing, name })`, `setView({ thing, view })` | Rename | [5](05-workspaces.md), [13](13-super-admin.md) |
 | `picker`\*, `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup` | Manage people | [6](06-people.md) |
@@ -180,7 +183,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 Registries a facet contributes to (one value per registry, an array for several entries): `thingServer`,
 `Family.familyMembers.server`, `Preferences`, `Http`, `MachineHosts`, `TerminalHosts`, the CLI and runner registries
 (server); `Translations` (server, page); `thingPage`, `personView`, `groupView`, `Family.familyMembers.page`,
-`workspaceView`, `pluginTitle`, `preferenceView`, `Components`, `toolCard` (page); `thingHarness`, `HarnessPlugins`,
+`workspaceView`, `homeView`, `pluginTitle`, `preferenceView`, `Components`, `toolCard` (page); `thingHarness`, `HarnessPlugins`,
 `Family.familyMembers.worker` (worker); an app's own `defineRegistry`.
 
 ## Fine print: bounds and exact rules
@@ -241,6 +244,8 @@ What the tables leave out, with the target API's section:
 | queued subagent messages withdrawn on a withhold | delivered for now; losing Use only stops offering the tool |
 | relative imports into other plugins | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | no requests, approvals, vault, preferences | chapters 10 and 14 |
+| the navigator; `/` opening the first topmost workspace | home: Super Admin over the person's topmost workspaces, a tree and a nested pane grid; Start in only on a page load at `/` |
+| a view reading the route's `rest` and calling `navigate` | each view's piece of the address through its host, every address naming its view; an app view declared as data (`app`, `info.app`, `shows`) |
 
 ## Open points
 
@@ -271,7 +276,7 @@ flowchart TB
   S0["0 · Chord<br/><small>listOf, ticks in contracts, restart needed</small>"]
   S1["1 · things layer<br/><small>families, agent thing, ticks, lists</small>"]
   S2["2 · plugins<br/><small>notes … people pages</small>"]
-  S3["3 · Super Admin<br/><small>launcher, admin view</small>"]
+  S3["3 · Super Admin<br/><small>home, tree, pane grid</small>"]
   S4["4 · coding app<br/><small>coding, project, rail, cards</small>"]
   S5["5 · inbox, vault, preferences<br/><small>requests, gates, file vault</small>"]
   EX["export and import<br/><small>ERNDL-1238, no step yet</small>"]
@@ -297,14 +302,15 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
    `thing-practices.md`.
 2. **The plugins** onto the new API: notes, checklist, canvas, prompt, providers, environments, files, terminals,
    sessions, harness, subagents, transcript, tools, backup, layout, chrome, sign-in, people pages.
-3. **Super Admin:** the launcher and the admin view.
+3. **Super Admin:** home and the admin view, with its tree and nested pane grid, the routes and the View menu.
 4. **The coding app:** the two family members, flat settings screens, `SessionRows`, the rail, tool cards.
 5. **The inbox** (requests, approval gates), **the vault** (logins move their credentials into it), **preferences**
    (replacing `MeSections`; the rail's arrangement becomes `coding.sidebar`).
 
-Between steps: before step 5 the View menu switches through `?view=`, the rail uses fixed defaults, logins keep their
-credentials in the providers store and `/me` keeps `MeSections`. Until p4's first deploy (p3-base switching from p3 to
-p4) any step may change tables and contracts in place at version 1; from then every change bumps its version.
+Between steps: before step 5 the View menu writes only `?view=` (it remembers nothing), Start in waits, the rail uses
+fixed defaults, logins keep their credentials in the providers store and `/me` keeps `MeSections`. Until p4's first
+deploy (p3-base switching from p3 to p4) any step may change tables and contracts in place at version 1; from then every
+change bumps its version.
 
 ## Recap
 
@@ -322,7 +328,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | admission | the server's check that lets a caller in on a thing and fixes what their reference has | [5](05-workspaces.md), [15](15-under-the-hood.md) |
 | agent thing | the one thing in each session (`harness.agent`) that holds its agents; its ticks are the rights over them | [11](11-sessions.md) |
 | agents (the party), Agents row | the agents of every session here and below; a ✕ on its row vetoes every agent route | [2](02-agents-use-it.md), [7](07-who-may.md) |
-| app view | a workspace family member's view with `app: true`: it opens for every workspace below too | [12](12-an-app.md) |
+| app view | the view a workspace family member declares as its app (`app: "coding.app"`): it opens for the workspaces below that the app shows too | [12](12-an-app.md) |
 | approval gate | a harness part's rule that parks a tool call until a person says yes or no | [14](14-approvals-and-more.md) |
 | bare row | a row of the management listing for a thing the reader isn't let in on: name and place, no members | [12](12-an-app.md) |
 | cell | one party's one tick on one thing in one workspace: none, given or withheld | [7](07-who-may.md) |
@@ -341,8 +347,10 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | harness | the loop on the worker that prompts the model and runs its tools | [2](02-agents-use-it.md) |
 | harness part | a kind's function (`thingHarness`) that turns the held things of the kind into tools, prompt sections and more | [2](02-agents-use-it.md) |
 | held thing | a thing a session's agent is let in on where the session is, with its live reference | [2](02-agents-use-it.md) |
-| hidden-names rule | a person never sees the name of a workspace they aren't present in (`Origin`) | [5](05-workspaces.md) |
+| hidden-names rule | a person never sees the name of a workspace they aren't present in (`Origin`); ids aren't hidden | [5](05-workspaces.md) |
+| home | what `/` shows: Super Admin over the person's topmost workspaces | [13](13-super-admin.md) |
 | host | where code runs: the server, a page (one person's browser tab), a worker (one session) | [1](01-hello-thing.md) |
+| hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
 | inbox | where requests and approvals reach the people who may answer them | [10](10-logins-and-secrets.md) |
 | kind | what a thing is, declared once: state, methods, events, ticks (`defineThing`); its members and ticks are one Chord contract with one version | [1](01-hello-thing.md) |
 | leaf | a workspace that holds things and people but no workspaces (a session) | [5](05-workspaces.md) |
@@ -359,8 +367,10 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | message | a text a person reads, in their language (`defineMessages`) | [1](01-hello-thing.md) |
 | named query | a store's declared read (`queries`), read live or a page at a time | [1](01-hello-thing.md) |
 | owner | the person who owns a Pi: every people tick on everything; their Manage ticks can't be withheld | [4](04-making-things.md), [7](07-who-may.md) |
+| pane grid | `PaneLayout`: splits and tabs when wide, chips when narrow; grids nest, each the person's per device | [13](13-super-admin.md) |
 | party | whoever ticks are given to: a person, a group, Everyone here, the agents, one session's agents | [1](01-hello-thing.md), [6](06-people.md) |
 | permission | a tick that guards something (may see, may change) | [3](03-read-and-write.md), [8](08-contributions.md) |
+| piece (of the address) | the part of the address a view owns, after its host's: Super Admin's focused tab, an app's opened workspace | [12](12-an-app.md), [13](13-super-admin.md) |
 | Pi | a p4 installation, and its top workspace | [1](01-hello-thing.md) |
 | preference | one value per person and key, shown in `/me`; no ticks | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | presence | being in a workspace (put in, from above, or through a group); it lets you in with zero ticks | [5](05-workspaces.md), [6](06-people.md) |
@@ -377,7 +387,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | source | who caused a change: a person, an agent, a thing, a sign-in provider or a plugin | [4](04-making-things.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
-| Super Admin | p4's admin view of every workspace the reader is present in | [13](13-super-admin.md) |
+| Super Admin | home and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
 | thing | anything people and agents use: a notebook, a login, a machine, a workspace | [1](01-hello-thing.md) |
 | tick | one thing a kind gives a party in a workspace: members and other ticks, or no member at all (a yes the kind checks with `granted.has`); a permission or a contribution | [1](01-hello-thing.md), [3](03-read-and-write.md) |
 | tool card | how a tool call shows in the transcript (`toolCard`) | [11](11-sessions.md) |

@@ -203,8 +203,10 @@ is now (she holds Link in Kids' corner) and may link here. After the link, Wish 
   and the thing not hidden in any workspace between.
 - **A new link starts with the kind's default grants there:** notebooks give Everyone here Read and Write in Birthday
   too. `linkThing` takes `without` like `makeThing` does, to leave some of them out.
-- **`unlinkThing({ thing })`** removes one link and the ticks written there. The last link deletes the thing, and the
-  kind's `deleted` hook clears its data (chapter 1).
+- **`unlinkThing({ thing })`** removes one link and the ticks written there, and answers `{ kind: "removed" }` or
+  `{ kind: "deleted" }`: the last link deletes the thing, and the kind's `deleted` hook clears its data (chapter 1). A
+  page that asked the person to confirm passes what they confirmed, `expect: "remove"` or `"delete"`, so a link that
+  went meanwhile can't turn a confirmed Remove into a Delete (chapter 13).
 - **A thing from above can't be unlinked below;** hide it instead.
 
 ## Hidden names: `Origin`
@@ -377,7 +379,7 @@ she is let in on there (chapter 6 says which); none of them names Family.
 | `things.workspace`, `things.plain`, `sessions.session` | one family of workspaces; a family member decides the kind of place ([reference](16-reference.md)) |
 | `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, familyMember, parent, seeds }` |
 | `useThings(workspace, { from, kind, familyMember })` | things here and from above that the person is let in on, live and paged |
-| `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing })` | one thing in several workspaces; the last unlink deletes it (Link) |
+| `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })` | one thing in several workspaces; the last unlink deletes it, the answer says which (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |
 | `Workspace.hideThing({ thing, shown })`, `setShowsThings({ shown })`, `showsThings` | take away what comes from above, one thing or by default (Hide) |
 | `Workspace.renameThing({ thing, name })`, `setView` | rename things here and workspaces right below (Rename) |
