@@ -26,7 +26,7 @@ import {
 	type ThingProvider,
 } from "@earendil-works/p4/v1/worker";
 import { Installs } from "./installs.ts";
-import { bounded } from "./waits.ts";
+import { bounded, Completion } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
 export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
@@ -55,7 +55,8 @@ type Given = {
 type Effect = {
 	readonly part: ThingHarness["part"];
 	ran: boolean;
-	readonly done: Promise<void>;
+	/** Comes once it ran, failed or ended: what readiness waits for (each waiter detachable). */
+	readonly done: Completion;
 	/** Ends it: its kind is gone, its part replaced, the holding withdrawn, or the harness closed. */
 	readonly cancel: () => void;
 };
@@ -199,7 +200,7 @@ export class AgentParts {
 		for (;;) {
 			const generation = this.#generation;
 			const waits = [...this.#given].map(([kind, { result }]) => this.#ready(kind, result, context));
-			for (const effect of this.#running.values()) if (!effect.ran) waits.push(bounded(effect.done, context));
+			for (const effect of this.#running.values()) if (!effect.ran) waits.push(effect.done.wait(context));
 			await Promise.all(waits);
 			if (this.#generation === generation) return;
 		}
@@ -212,14 +213,12 @@ export class AgentParts {
 
 	/**
 	 * Ends what the parts follow (`again`) and their effects: the harness these parts were given to closed. An effect
-	 * leaves `#running` before it is cancelled, so one that returns after its abort installs nothing.
+	 * leaves `#running` before it is cancelled (`#end`), so one that returns after its abort installs nothing.
 	 */
 	close(): void {
 		this.#closed = true;
 		for (const [kind, given] of this.#given) this.#stop(kind, given);
-		const running = [...this.#running.values()];
-		this.#running.clear();
-		for (const effect of running) effect.cancel();
+		for (const kind of [...this.#running.keys()]) this.#end(kind);
 	}
 
 	/** Applies until the parts were given what they are to be given and no kind asks again. */
@@ -328,12 +327,11 @@ export class AgentParts {
 		this.#end(kind);
 		this.#generation++;
 		const { context, cancel } = withCancel(this.#context);
-		const effect: Effect = {
-			part,
-			ran: false,
-			cancel,
-			// Called inside the async function, so a synchronous throw is a rejection like any other.
-			done: (async () => run(this.#effects, context))().then(
+		const effect: Effect = { part, ran: false, cancel, done: new Completion() };
+		this.#running.set(kind, effect);
+		// Called inside the async function, so a synchronous throw is a rejection like any other.
+		(async () => run(this.#effects, context))()
+			.then(
 				() => {
 					if (this.#running.get(kind) !== effect) return;
 					effect.ran = true;
@@ -351,16 +349,19 @@ export class AgentParts {
 					this.#running.delete(kind);
 					this.#report(kind, "effect", error);
 				},
-			),
-		};
-		this.#running.set(kind, effect);
+			)
+			.finally(() => effect.done.complete());
 	}
 
-	/** Ends `kind`'s effect, if one runs: it leaves `#running` first, so its late outcome changes nothing. */
+	/**
+	 * Ends `kind`'s effect, if one runs: it leaves `#running` first, so its late outcome changes nothing, and its
+	 * waiters stop waiting for it (readiness waits for the effects that still count).
+	 */
 	#end(kind: string): void {
 		const effect = this.#running.get(kind);
 		this.#running.delete(kind);
 		effect?.cancel();
+		effect?.done.complete();
 	}
 
 	/** Gives `kind` again (its part asked: `again`), if `given` is still what it gives. */

@@ -143,8 +143,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: an effect's synchronous throw is caught at its call",
 		file: `${H}/agent-parts.ts`,
-		find: "done: (async () => run(this.#effects, context))().then(",
-		replace: "done: Promise.resolve(run(this.#effects, context)).then(",
+		find: "(async () => run(this.#effects, context))()",
+		replace: "Promise.resolve(run(this.#effects, context))",
 		tests: PARTS,
 	},
 	{
@@ -227,8 +227,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: an effect that returns after the harness closed installs nothing",
 		file: `${H}/agent-parts.ts`,
-		find: "this.#running.clear();",
-		replace: "",
+		find: "for (const kind of [...this.#running.keys()]) this.#end(kind);",
+		replace: "for (const effect of this.#running.values()) effect.cancel();",
 		tests: PARTS,
 	},
 	{
@@ -333,16 +333,23 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§7: the ready bound holds when a part's ready ignores its context",
 		file: `${H}/waits.ts`,
-		find: "forward(wait, cell);\n\tif (signal.aborted) leave();",
-		replace: "return wait;",
+		find: 'if (signal.aborted) leave();\n\telse signal.addEventListener("abort", leave, { once: true });',
+		replace: "",
 		tests: RUNTIME,
 	},
 	{
-		rule: "§7: a caller that leaves a wait is let go at once",
+		rule: "§7: a caller that leaves an effect's wait leaves nothing on it",
 		file: `${H}/waits.ts`,
-		find: "cell.resolve = undefined;\n\t\tcell.reject = undefined;\n\t\tcell.settled = undefined;",
+		find: "this.#waiters.delete(came);",
 		replace: "",
-		tests: RUNTIME,
+		tests: PARTS,
+	},
+	{
+		rule: "§7: readiness stops waiting for an effect that ended (its kind gone)",
+		file: `${H}/agent-parts.ts`,
+		find: "effect?.cancel();\n\t\teffect?.done.complete();",
+		replace: "effect?.cancel();",
+		tests: PARTS,
 	},
 	{
 		rule: "§7: the caller's own cancellation stays one",

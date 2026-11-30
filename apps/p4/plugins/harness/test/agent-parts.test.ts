@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
+import { collected } from "../../../test/until.ts";
 import { AgentParts, type Own, type Parts, type Plugins } from "../agent-parts.ts";
 import { effectsOf } from "../effects.ts";
 
@@ -527,6 +528,30 @@ describe("providers, environments, readiness", () => {
 		assert.equal(done, false);
 		effect.resolve();
 		await waiting;
+	});
+
+	it("stops waiting for an effect that ended: its kind left while it hangs", async () => {
+		const parts = agentParts();
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ effect: () => new Promise<void>(() => {}) }) }));
+		const waiting = parts.ready(context);
+		parts.apply(holdingOf({}), partsOf({}));
+		await waiting;
+	});
+
+	it("keeps nothing of the callers that left a wait on an effect that hangs", async () => {
+		const parts = agentParts();
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ effect: () => new Promise<void>(() => {}) }) }));
+		const left = async () => {
+			const { context: own, cancel } = withCancel(context);
+			const waiting = parts.ready(own);
+			cancel(new Error("left"));
+			await assert.rejects(waiting, /left/);
+			// A caller's context's signal: what a waiter still registered on the effect would keep.
+			return new WeakRef(own.abortSignal!);
+		};
+		const refs: WeakRef<object>[] = [];
+		for (let i = 0; i < 12; i++) refs.push(await left());
+		assert.ok(await collected(refs), `${refs.filter((ref) => ref.deref() !== undefined).length} of 12 callers kept`);
 	});
 
 	it("answers the first kind's environment at a location, and waits for every kind's readiness", async () => {

@@ -210,6 +210,10 @@ describe("busy", () => {
 		assert.equal(busy.value, 1, "an older publication's acknowledgement counts for nothing");
 		harness.acknowledged(next);
 		await waitFor(async () => busy.value === 0);
+		// A late reply for the older publication never takes the current one's acknowledgement back.
+		harness.acknowledged(published);
+		await settledFor(20);
+		assert.equal(busy.value, 0, "an older reply regressed the current acknowledgement");
 		await harness.durable.abortTask(early, context);
 	});
 });
