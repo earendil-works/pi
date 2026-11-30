@@ -8,9 +8,11 @@ import { threadedImages } from "../src/images/thread.ts";
 import { DEFAULT_IMAGE_LIMITS, type ImageProcessor } from "../src/tools/image-processor.ts";
 
 const terminate = Worker.prototype.terminate;
+const postMessage = Worker.prototype.postMessage;
 
 afterEach(() => {
 	Worker.prototype.terminate = terminate;
+	Worker.prototype.postMessage = postMessage;
 });
 
 const prepare = (images: ImageProcessor) => images.prepare(new Uint8Array(1), "image/png", DEFAULT_IMAGE_LIMITS);
@@ -51,6 +53,22 @@ describe("threadedImages", () => {
 		// Had the request stayed pending, the thread would never go idle and the next image would reuse it.
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect((await prepare(images))!.data).not.toBe(first);
+	});
+
+	it("lets a new thread whose first image cannot be sent exit after its idle time", async () => {
+		let started: Worker | undefined;
+		Worker.prototype.postMessage = function (this: Worker) {
+			started = this;
+			throw new Error("the image cannot be sent");
+		};
+		const images = threadedImages(new URL("./image-thread-id-worker.ts", import.meta.url), 25, async () => {
+			throw new Error("a worker is required");
+		});
+		await expect(prepare(images)).rejects.toThrow("the image cannot be sent");
+		Worker.prototype.postMessage = postMessage;
+		// Ten idle times later the thread has exited: its threadId is -1 then.
+		await new Promise((resolve) => setTimeout(resolve, 250));
+		expect(started!.threadId).toBe(-1);
 	});
 
 	it("keeps the thread a new burst started while the idle one still terminated", async () => {

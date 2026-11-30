@@ -1,8 +1,7 @@
 // The worker thread of `createNodePiImages()`: pi-images prepares images here, off the caller's event loop. The
-// thread keeps its instance as long as it lives itself (its `idleMs`): a shorter time of its own would only drop and
-// recompile the instance between images the thread is kept for.
-import { workerData } from "node:worker_threads";
-import { type ImageThreadData, serveImages } from "../thread.ts";
-import { createNodePiImages } from "./node.ts";
+// instance stays as long as the thread: the host's idle exit is the one clock, so no timer of the thread's own drops
+// it between images the host still sends.
+import { serveImages } from "../thread.ts";
+import { installedPiImages } from "./installed.ts";
 
-serveImages(await createNodePiImages({ worker: false, idleMs: (workerData as ImageThreadData).idleMs }));
+serveImages(installedPiImages({ kind: "thread" }));

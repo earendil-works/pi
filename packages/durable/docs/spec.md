@@ -4727,7 +4727,9 @@ diagnostic says when its format changed or it was resized, with the factor that
 maps coordinates back. Two processors come with the package, and both follow
 one policy (`src/images/encode.ts`): they decode every image, return it as it
 is when it is upright, inline, of the type it is declared as (read from its
-bytes), and within the limits, and otherwise re-encode
+bytes, so an animated PNG or a JPEG-LS file is never returned as it is: an
+animated PNG reaches the model as a static PNG of its first frame, without a
+note; JPEG-LS neither decoder reads), and within the limits, and otherwise re-encode
 it at the largest size within the limits as PNG or JPEG at qualities 80, 70,
 55, 40 (JPEG first for JPEG sources), then 3/4 smaller at a time down to 1x1,
 until the base64 fits. `@earendil-works/pi-durable/images` provides
@@ -4739,7 +4741,7 @@ reads the format from the bytes, streams PNG rows and decodes JPEG at a
 reduced size into an area filter, turns the image upright as it writes it, and
 keeps one library instance per burst of images, dropped `idleMs` after the
 last (default 1 s, an unreferenced timer; in a worker thread, as long as the
-thread lives); a trap of the instance (its 512 MiB memory ceiling, a panic)
+thread lives, whose idle exit is the one clock); a trap of the instance (its 512 MiB memory ceiling, a panic)
 answers `undefined`, any other error rejects, and either loses only that
 instance.
 Each has a `/node` entry, which reads the wasm from the installed package and

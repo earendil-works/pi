@@ -2,11 +2,8 @@
 // WebAssembly image library that streams PNG rows and decodes JPEG at a reduced size into an area filter, so a
 // 12-megapixel photo fits into 2000x2000 with an 18 MiB peak; its memory goes with the instance, which is kept for a
 // burst of images and dropped after it.
-import { type ImageJob, openImageJob } from "@earendil-works/pi-images";
-import { imageDimensions } from "../../tools/image.ts";
-import { type ImageLimits, type ImageProcessor, type PreparedImage, toBase64 } from "../../tools/image-processor.ts";
-import { encodeToFit, mayReturnAsIs, withinLimits } from "../encode.ts";
-import { exifOrientation } from "../exif.ts";
+import type { ImageProcessor } from "../../tools/image-processor.ts";
+import { PiImages } from "./processor.ts";
 
 /** How `createPiImages` keeps its instance. */
 export type PiImagesOptions = {
@@ -40,91 +37,5 @@ export function createPiImages(
 	module: WebAssembly.Module | Promise<WebAssembly.Module>,
 	options: PiImagesOptions = {},
 ): ImageProcessor {
-	return new PiImages(module, options.idleMs ?? 1000);
-}
-
-/** The processor: one job (instance) per burst of images. */
-class PiImages implements ImageProcessor {
-	readonly #module: WebAssembly.Module | Promise<WebAssembly.Module>;
-	readonly #idleMs: number;
-	/** The burst's job, while images are prepared and for `idleMs` after the last one. */
-	#job: Promise<ImageJob> | undefined;
-	/** Images in progress. */
-	#active = 0;
-	/** The timer that drops the job after the last image. */
-	#drop: ReturnType<typeof setTimeout> | undefined;
-
-	constructor(module: WebAssembly.Module | Promise<WebAssembly.Module>, idleMs: number) {
-		this.#module = module;
-		this.#idleMs = idleMs;
-	}
-
-	async prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Promise<PreparedImage | undefined> {
-		this.#active++;
-		clearTimeout(this.#drop);
-		try {
-			let job: ImageJob;
-			for (;;) {
-				this.#job ??= (async () => openImageJob(await this.#module))();
-				const opening = this.#job;
-				job = await this.#opened(opening);
-				// Another image's trap dropped this job while it opened: take the next one.
-				if (this.#job === opening) break;
-			}
-			try {
-				return prepare(job, bytes, mimeType, limits);
-			} catch (error) {
-				// The job closed itself on the error: the next image, also one waiting, opens a new one. A trap (out of
-				// memory, a panic) is the image's: it cannot be prepared. Anything else is a bug, not an image.
-				this.#job = undefined;
-				if (error instanceof WebAssembly.RuntimeError) return undefined;
-				throw error;
-			}
-		} finally {
-			this.#active--;
-			if (this.#active === 0) this.#scheduleDrop();
-		}
-	}
-
-	/** The job `opening` gives; a failed open is forgotten, so the next image tries again. */
-	async #opened(opening: Promise<ImageJob>): Promise<ImageJob> {
-		try {
-			return await opening;
-		} catch (error) {
-			if (this.#job === opening) this.#job = undefined;
-			throw error;
-		}
-	}
-
-	/** Drops the job `idleMs` from now; the next image clears the timer first, so a job in use is never dropped. */
-	#scheduleDrop(): void {
-		const job = this.#job;
-		if (job === undefined) return;
-		this.#drop = setTimeout(() => {
-			this.#job = undefined;
-			void job.then((dropped) => dropped.close());
-		}, this.#idleMs);
-		// It only frees memory, so it never keeps a Node process alive. Feature detection: browsers' timers are numbers.
-		(this.#drop as { unref?: () => void }).unref?.();
-	}
-}
-
-/** `bytes` prepared with `job`, as `createPiImages` describes. */
-function prepare(job: ImageJob, bytes: Uint8Array, mimeType: string, limits: ImageLimits): PreparedImage | undefined {
-	const orientation = exifOrientation(bytes);
-	if (mayReturnAsIs(bytes, mimeType, orientation, limits)) {
-		// The header's size, read without decoding: an image it puts past the limits needs fitting, so it decodes once,
-		// in `fit`, instead of a check first.
-		const declared = imageDimensions(bytes, mimeType);
-		if (declared === undefined || withinLimits(declared, limits)) {
-			// Decoded even when it is returned as it is: a damaged file is an error, not an image the provider rejects.
-			const stored = job.check(bytes);
-			if (stored === undefined) return undefined;
-			if (withinLimits(stored, limits)) return { data: toBase64(bytes), mimeType };
-		}
-	}
-	const fitted = job.fit(bytes, limits.maxWidth, limits.maxHeight, orientation);
-	if (fitted === undefined) return undefined;
-	const size = { width: fitted.width, height: fitted.height };
-	return encodeToFit(job, fitted.from, size, mimeType, limits.maxBytes);
+	return new PiImages(module, { kind: "idle", ms: options.idleMs ?? 1000 });
 }

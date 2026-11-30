@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { compileImages } from "@earendil-works/pi-images";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createNodePhotonImages } from "../src/images/node.ts";
@@ -78,6 +79,17 @@ describe("one instance per burst", () => {
 		expect(made.length).toBe(1);
 	});
 
+	it("on the Node entry's calling thread, drops the instance idleMs after the last image too", async () => {
+		const { made } = instances();
+		const images = await createNodePiImages({ worker: false, idleMs: 20 });
+		await images.prepare(png(), "image/png", LIMITS);
+		await images.prepare(png(), "image/png", LIMITS);
+		expect(made.length).toBe(1);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		await images.prepare(png(), "image/png", LIMITS);
+		expect(made.length).toBe(2);
+	});
+
 	it("with idleMs 0, shares it between images prepared one after another, and drops it at the next macrotask", async () => {
 		const { made } = instances();
 		const images = createPiImages(module, { idleMs: 0 });
@@ -94,6 +106,7 @@ describe("one instance per burst", () => {
 			import { readFileSync } from "node:fs";
 			import { compileImages } from "@earendil-works/pi-images";
 			import { createPiImages } from "@earendil-works/pi-durable/images/pi-images";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 			const wasm = readFileSync(${JSON.stringify(createRequire(import.meta.url).resolve("@earendil-works/pi-images/pi-images.wasm"))});
 			const images = createPiImages(compileImages(wasm), { idleMs: 3_600_000 });
 			const gif = Uint8Array.from(Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"));
@@ -203,6 +216,20 @@ describe("in a thread", () => {
 		await new Promise((resolve) => setTimeout(resolve, 1200));
 		const second = await images.prepare(png(), "image/png", LIMITS);
 		expect([first?.data, second?.data]).toEqual(["1", "1"]);
+	}, 30_000);
+});
+
+describe("one idle clock for a thread", () => {
+	it("keeps the thread's instance while the host still sends images, however long it takes to send the next", async () => {
+		// Thread idleMs 100; the host is busy 350 ms between two requests it sends without waiting for the first.
+		const images = threadedImages(new URL("./image-counting-worker.ts", import.meta.url), 100, async () => {
+			throw new Error("a worker is required");
+		});
+		expect((await images.prepare(png(), "image/png", LIMITS))?.data).toBe("1");
+		const first = images.prepare(png(), "image/png", LIMITS);
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 350);
+		const second = images.prepare(png(), "image/png", LIMITS);
+		expect([(await first)?.data, (await second)?.data]).toEqual(["1", "1"]);
 	}, 30_000);
 });
 

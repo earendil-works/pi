@@ -17,12 +17,6 @@ export type PrepareReply =
 	| { readonly kind: "prepared"; readonly id: number; readonly result: PreparedImage | undefined }
 	| { readonly kind: "failed"; readonly id: number; readonly error: string };
 
-/** What a worker file gets as its `workerData`. */
-export type ImageThreadData = {
-	/** How long the thread lives after its last image: what it holds for images may stay that long, not longer. */
-	readonly idleMs: number;
-};
-
 /**
  * A processor that prepares images in a worker thread running `file` (which calls `serveImages`), started on the first
  * image and kept alive only while it prepares one; it exits `idleMs` after its last image, and the next starts a new
@@ -86,7 +80,7 @@ class ImageThread {
 		this.#idleMs = idleMs;
 		this.#onExit = onExit;
 		try {
-			this.#worker = new Worker(file, { workerData: { idleMs } satisfies ImageThreadData });
+			this.#worker = new Worker(file);
 		} catch (error) {
 			throw new WorkerUnavailable("The image worker cannot start", { cause: error });
 		}
@@ -110,6 +104,9 @@ class ImageThread {
 		};
 		this.#worker.on("error", fail);
 		this.#worker.on("exit", (code) => fail(new Error(`The image worker exited with code ${code}`)));
+		// A new thread starts idle: its first image cancels the deadline, so one that cannot be sent leaves a thread
+		// that still exits.
+		this.#settled();
 	}
 
 	prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Promise<PreparedImage | undefined> {
