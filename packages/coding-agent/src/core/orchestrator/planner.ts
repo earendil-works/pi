@@ -62,6 +62,7 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 		"- Use dependencies when one task needs another task's changes.",
 		"- Keep the graph small; prefer 2-6 tasks.",
 		"- Keep the JSON compact; avoid long prose in titles and summaries.",
+		'- Set "contracts" to [] always; external contract checks are not supported yet.',
 	].join("\n");
 }
 
@@ -79,7 +80,7 @@ export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> 
 		await session.prompt(plannerPrompt(options.requirement, baseCommit));
 		const first = session.getLastAssistantText() ?? "";
 		try {
-			return { ...parsePlanJson(parsePlannerOutput(first)), baseCommit };
+			return { ...parsePlanJson(parsePlannerOutput(first), { allowContracts: false }), baseCommit };
 		} catch (firstError) {
 			const detail = firstError instanceof Error ? firstError.message : String(firstError);
 			await session.prompt(
@@ -87,7 +88,7 @@ export async function generatePlan(options: GeneratePlanOptions): Promise<Plan> 
 			);
 			const second = session.getLastAssistantText() ?? "";
 			try {
-				return { ...parsePlanJson(parsePlannerOutput(second)), baseCommit };
+				return { ...parsePlanJson(parsePlannerOutput(second), { allowContracts: false }), baseCommit };
 			} catch (secondError) {
 				throw new Error(
 					`planner output was invalid after one retry: ${secondError instanceof Error ? secondError.message : String(secondError)}`,

@@ -112,3 +112,14 @@
 - 测试：总计 87 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 - 已知限制：输出被模型截断时仍会失败；第二次失败会报“after one retry”，需要重新发起或缩短需求
+
+## 2026-11-30 — fix(coding-agent): ignore planner contract entries
+
+- 分支：`feat/orchestrator-state`
+- 问题：planner 在 `acceptance.contracts` 里放非对象值，导致整个计划解析失败，而契约检查本来就未实现
+- 修改：
+  - `parsePlanJson` 新增 `allowContracts` 选项；planner 生成时忽略 contracts，手写计划仍校验
+  - planner 提示词明确要求 `contracts` 始终为 `[]`
+  - 缺少 `acceptance` 时默认为空验收
+- 测试：新增 2 个；总计 89 个通过
+- 验证：`npm run check` 通过（EXIT=0）

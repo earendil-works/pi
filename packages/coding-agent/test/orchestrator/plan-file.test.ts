@@ -82,6 +82,21 @@ describe("parsePlanJson", () => {
 		expect(() => parsePlanJson(value)).toThrow("kind is not a task kind");
 	});
 
+	it("ignores contract entries when contracts are not allowed", () => {
+		const value = makePlanValue();
+		const acceptance = (value.tasks[0] as Record<string, unknown>).acceptance as Record<string, unknown>;
+		acceptance.contracts = [null];
+		const plan = parsePlanJson(value, { allowContracts: false });
+		expect(plan.tasks[0]?.acceptance.contracts).toEqual([]);
+	});
+
+	it("defaults a missing acceptance block", () => {
+		const value = makePlanValue();
+		delete (value.tasks[0] as Record<string, unknown>).acceptance;
+		const plan = parsePlanJson(value);
+		expect(plan.tasks[0]?.acceptance).toEqual({ commands: [], contracts: [], protectedPaths: [], flakyReruns: 0 });
+	});
+
 	it("rejects a plan with a dependency cycle", () => {
 		const value = makePlanValue();
 		value.tasks = [

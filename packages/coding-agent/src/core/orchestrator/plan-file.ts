@@ -100,15 +100,26 @@ function parseContractCheck(value: unknown, field: string): ContractCheck {
 	};
 }
 
-function parseAcceptance(value: unknown, field: string): Acceptance {
+export interface ParsePlanJsonOptions {
+	/** Hand-written plans may declare contract checks; the planner may not, until they are implemented. */
+	allowContracts?: boolean;
+}
+
+function parseAcceptance(value: unknown, field: string, options: ParsePlanJsonOptions): Acceptance {
+	if (value === undefined) {
+		return { commands: [], contracts: [], protectedPaths: [], flakyReruns: 0 };
+	}
 	if (!isRecord(value)) throw new Error(`${field} must be an object`);
 	const commands = value.commands;
-	const contracts = value.contracts;
+	const contracts = options.allowContracts === false ? undefined : value.contracts;
 	if (commands !== undefined && !Array.isArray(commands)) throw new Error(`${field}.commands must be an array`);
 	if (contracts !== undefined && !Array.isArray(contracts)) throw new Error(`${field}.contracts must be an array`);
 	return {
 		commands: (commands ?? []).map((item, index) => parseCommandCheck(item, `${field}.commands[${index}]`)),
-		contracts: (contracts ?? []).map((item, index) => parseContractCheck(item, `${field}.contracts[${index}]`)),
+		contracts:
+			options.allowContracts === false
+				? []
+				: (contracts ?? []).map((item, index) => parseContractCheck(item, `${field}.contracts[${index}]`)),
 		protectedPaths: optionalStringArray(value.protectedPaths, `${field}.protectedPaths`),
 		flakyReruns: value.flakyReruns === undefined ? 0 : requireNumber(value.flakyReruns, `${field}.flakyReruns`),
 	};
@@ -123,7 +134,7 @@ function parseBudget(value: unknown, field: string): Budget {
 	};
 }
 
-function parseTask(value: unknown, index: number): TaskSpec {
+function parseTask(value: unknown, index: number, options: ParsePlanJsonOptions): TaskSpec {
 	const field = `tasks[${index}]`;
 	if (!isRecord(value)) throw new Error(`${field} must be an object`);
 	const kind = requireString(value.kind, `${field}.kind`);
@@ -134,13 +145,13 @@ function parseTask(value: unknown, index: number): TaskSpec {
 		title: requireString(value.title, `${field}.title`),
 		dependsOn: optionalStringArray(value.dependsOn, `${field}.dependsOn`),
 		writeScope: optionalStringArray(value.writeScope, `${field}.writeScope`),
-		acceptance: parseAcceptance(value.acceptance, `${field}.acceptance`),
+		acceptance: parseAcceptance(value.acceptance, `${field}.acceptance`, options),
 		budget: parseBudget(value.budget, `${field}.budget`),
 	};
 }
 
 /** Parse a plan value, throwing one readable error on the first invalid field. */
-export function parsePlanJson(value: unknown): Plan {
+export function parsePlanJson(value: unknown, options: ParsePlanJsonOptions = {}): Plan {
 	if (!isRecord(value)) throw new Error("plan must be an object");
 	const tasks = value.tasks;
 	if (!Array.isArray(tasks)) throw new Error("plan.tasks must be an array");
@@ -149,7 +160,7 @@ export function parsePlanJson(value: unknown): Plan {
 		requirement: requireString(value.requirement, "plan.requirement"),
 		baseCommit: typeof value.baseCommit === "string" && value.baseCommit !== "" ? value.baseCommit : "HEAD",
 		policyVersion: value.policyVersion === undefined ? 1 : requireNumber(value.policyVersion, "plan.policyVersion"),
-		tasks: tasks.map(parseTask),
+		tasks: tasks.map((task, index) => parseTask(task, index, options)),
 	};
 	const issues = validatePlan(plan);
 	if (issues.length > 0) throw new Error(`plan is invalid: ${issues.map((issue) => issue.message).join("; ")}`);
