@@ -11,7 +11,8 @@
 //   its answer; one that is not a rollout to every host ends the bench): the first also records the bases (the page's
 //   build and the base scans) and is the cold run, the next build nothing;
 // - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`performance.md`; the
-//   server after a full garbage collection, through the bench's `gc` plugin).
+//   server after a full garbage collection, through the bench's `gc` plugin), and the server's V8 heap and external
+//   memory right after that collection.
 // Times are medians of 20 runs (10 quick) with min and max, the first (cold) run apart. Every number is a metric of the
 // result format (`support/result.ts`), so `bench:compare` compares it.
 // Run from apps/p4, with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/skeleton.ts
@@ -27,7 +28,14 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf, PROBE } from "../test/support.ts";
 import { launchTracked, withServer } from "./support/launched.ts";
-import { GC_PLUGIN, SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import {
+	GC_PLUGIN,
+	SERVER_HEAP_THRESHOLD,
+	SERVER_USS_THRESHOLD,
+	settledAll,
+	settledServer,
+	WORKER_BUDGET_MIB,
+} from "./support/memory.ts";
 import { benchResults } from "./support/result.ts";
 
 /** Node's arguments that run the `p4` command: the release installed in `--release`, else this checkout's source. */
@@ -86,11 +94,12 @@ try {
 		if (workers.length !== starts.length) {
 			throw new Error(`bench: ${workers.length} workers run, not ${starts.length}`);
 		}
-		const [serverUss, idle] = await Promise.all([
+		const [serverMemory, idle] = await Promise.all([
 			settledServer(server.dataDir, server.pid),
 			settledAll(workers.map(({ pid }) => pid)),
 		]);
-		results.memory("server, settled", [serverUss], { threshold: SERVER_USS_THRESHOLD });
+		results.memory("server, settled", [serverMemory.uss], { threshold: SERVER_USS_THRESHOLD });
+		results.memory("server heap after a full GC", [serverMemory.heap], { threshold: SERVER_HEAP_THRESHOLD });
 		results.memory("idle worker, settled (each worker)", idle, { budget: WORKER_BUDGET_MIB });
 	} finally {
 		await server.stop();

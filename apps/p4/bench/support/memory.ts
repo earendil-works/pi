@@ -45,22 +45,37 @@ export function settledAll(pids: readonly number[]): Promise<number[]> {
  */
 export const GC_PLUGIN = fileURLToPath(new URL("../plugins/gc/", import.meta.url));
 
+/** A server's memory once it ran a full collection: its settled USS and what its V8 heap and external memory hold. */
+export type ServerMemory = { readonly uss: number; readonly heap: number };
+
 /**
- * The settled USS in bytes of the server `pid` on the data directory `dataDir`, read as `settled` reads once the
- * server ran a full, memory-reducing collection (`GC_PLUGIN`): left to V8's memory reducer, the same server read about
- * 65 or about 95 MiB after the runner's rollouts, as the reducer had run or not, its V8 heap 22 or 51 MiB.
+ * The memory in bytes of the server `pid` on the data directory `dataDir` once it ran a full, memory-reducing
+ * collection (`GC_PLUGIN`): its USS read as `settled` reads, and V8's `heapUsed` plus `external` right after the
+ * collection. Left to V8's memory reducer, the same server read about 65 or about 95 MiB after the runner's rollouts,
+ * as the reducer had run or not (its V8 heap 22 or 51 MiB).
  */
-export async function settledServer(dataDir: string, pid: number): Promise<number> {
+export async function settledServer(dataDir: string, pid: number): Promise<ServerMemory> {
 	const reply = await askServer(dataDir, { kind: "command", name: "bench.gc" }, 60_000);
 	if (reply.kind !== "answered" || reply.answer.kind !== "answer") throw new Error(`bench: ${JSON.stringify(reply)}`);
-	return settled(pid);
+	// The answer of the bench's own `gc` plugin.
+	const { heapUsed, external } = reply.answer.value as { heapUsed: number; external: number };
+	return { uss: await settled(pid), heap: heapUsed + external };
 }
 
 /**
- * The threshold of a settled server's USS: 2 MiB, where a worker takes the 0.5 MiB default (a worker moves by under
- * 0.2 MiB between runs of the same code, a server by more).
+ * The threshold of a server's heap after a full collection (V8's `heapUsed` plus `external`): 2 MiB, the deciding row
+ * for growth in JavaScript and V8: after a collection the same server read 31.6 to 32.3 MiB over 12 runs on two
+ * checkouts (the skeleton's, 2026-11-30), the runner's after its rollouts 32.0 to 32.2 MiB over 5.
  */
-export const SERVER_USS_THRESHOLD: Threshold = { kind: "absolute", amount: 2 };
+export const SERVER_HEAP_THRESHOLD: Threshold = { kind: "absolute", amount: 2 };
+
+/**
+ * The threshold of a server's settled USS, even after a full collection: glibc arena retention, measured +5 to +10 MiB,
+ * independent of side and order (12 runs of the skeleton's server on two checkouts, 2026-11-30: its `[heap]` mapping
+ * 19.6 or 24.6 to 30.0 MiB, the V8 heap 22 MiB in all). 12 MiB lets the row catch a native leak beyond that noise; the
+ * heap row catches the finer growth.
+ */
+export const SERVER_USS_THRESHOLD: Threshold = { kind: "absolute", amount: 12 };
 
 /** The USS of `pid` in bytes: `Private_Clean + Private_Dirty` of `/proc/<pid>/smaps_rollup` (which counts in KiB). */
 export async function uss(pid: number): Promise<number> {

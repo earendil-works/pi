@@ -155,11 +155,21 @@ origin/main and puts its output in ready.md; a regression or an undecided row ne
   `bench/support/memory.ts`, in bytes); PSS from the same file for several processes at once. Read **settled**
   (`settled`, `settledAll`): V8 shrinks the heap some seconds after work, so wait until the USS moves less than
   0.25 MiB over 4 s (the memory test's rule) or 40 s. A server (`settledServer`) is read after one full,
-  memory-reducing garbage collection it runs on the bench's command (`bench/plugins/gc`, which the bench installs):
-  left to V8's memory reducer, the same server after the runner's rollouts read about 65 or about 95 MiB from run to
-  run (10 of 58 runs high, both sides; the skeleton's server 65 or 75 MiB, 11 of 34 base runs), and an idle minute
-  more did not shrink it. The breakdown at such a reading: the 30 MiB were V8's heap (`heapTotal` 51 against 22 MiB)
-  and its external memory, gone with one collection; nothing off the heap.
+  memory-reducing garbage collection it runs on the bench's command (`bench/plugins/gc`, which the bench installs), and
+  gives two rows:
+  - **its heap after a full GC** (V8's `heapUsed` plus `external`, answered by the command), threshold 2 MiB: the
+    deciding row for growth in JavaScript and V8 (it moved by 0.7 MiB over 12 runs of the same code on two
+    checkouts). Left to V8's memory reducer instead, the same server after the
+    runner's rollouts read about 65 or about 95 MiB USS from run to run (10 of 58 runs high, both sides), its V8 heap
+    51 against 22 MiB, unchanged over an idle minute, gone with one collection;
+  - **its settled USS**, threshold 12 MiB: what the machine pays, deciding only past glibc arena retention, measured
+    +5 to +10 MiB, independent of side and order (12 runs of the skeleton's server on two checkouts, after the
+    collection: the process's `[heap]` mapping 19.6 or 24.6 to 30.0 MiB, the V8 heap 22 MiB in every run, unchanged
+    over an idle minute and a second collection). It catches a native leak beyond that noise; the heap row catches the
+    finer growth.
+
+  A session worker's USS stays its row (with the 55 MiB budget): it moves by under 0.2 MiB between runs of the same
+  code.
 - **Time:** medians of 20 or more runs, min and max beside them, the first (cold) run reported apart.
 - **Allocation per call** (`allocatedPerCall`, recorded by `allocated`): the bytes the JS heap allocated per call of
   a function (what every collection freed plus the heap's growth, through V8's `GCProfiler`), after a warm-up
@@ -241,17 +251,17 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   agreement: **inconclusive**. The median of an even count of paired changes is the mean of the two middle ones, so a
   metric and its mirror (higher is better) get the same verdict. A row decides only on rounds in which both sides
   reported it: a side that ran but left the metric out in some rounds (and reported it in others) is **incomplete**,
-  a failure naming those rounds, never a smaller experiment. **Over budget:** the head's worst value in any round above the
-  budget, whatever the base. A cold row (one sample per round) is shown and judged but never decides. A metric only
-  the head has is new; one only the base has is gone. A metric is its name and unit.
+  a failure naming those rounds, never a smaller experiment. **Over budget:** the head's worst value in any round above
+  the budget, whatever the base. A cold row (one sample per round) is shown and judged but never decides. A metric
+  only the head has is new; one only the base has is gone. A metric is its name and unit.
 - **Why the reruns confirm:** a few-ms metric moves by up to 15 % between runs of the same code, so 4 rounds all worse
-  past 10 % happens by chance (1 in 16 per metric for the sign alone). Measured on the same commit (2026-11-30):
-  the paired rule alone failed 1 of the 2 valid same-commit compares (the quick one: `apply`'s nothing-changed apply,
-  +12.3 % with 4 of 4 rounds worse), and a loaded one with 3 to 5 samples per run flagged 2 rows (quick runs take 10
-  samples since). With the reruns confirming, the valid same-commit quick compare exited 0: its one first-pass flag
-  (the runner's server after the rollouts, which reads about 30 MiB high in about 1 run in 8, likely before V8's
-  reducer ran) was withdrawn after 3 more rounds; in the planted compare an unplanted row's first-pass flag was withdrawn
-  the same way (+9.3 % after 7 rounds), while every plant was confirmed in 8 or 9 of 9 rounds.
+  past 10 % happens by chance (1 in 16 per metric for the sign alone). Measured on the same commit (2026-11-30): the
+  paired rule alone failed 1 of 2 valid same-commit compares (the quick one: `apply`'s nothing-changed apply, +12.3 %
+  with 4 of 4 rounds worse), and a loaded one with 3 to 5 samples per run flagged 2 rows (quick runs take 10 samples
+  since). With the reruns confirming, three valid same-commit quick compares exited 0; one first-pass flag (the
+  runner's server after the rollouts, read high in 3 of its first 4 head runs, before the forced collection) was
+  withdrawn after 3 more rounds; in the planted compare an unplanted row's first-pass flag was withdrawn the same way
+  (+9.3 % after 7 rounds), while every plant was confirmed in 8 or 9 of 9 rounds.
 - **What it cannot see:** a change smaller than its threshold, by design; one that shows in too few rounds (a loaded
   machine that slows only some runs: it stays inconclusive; rerun on a quiet one); a cold run's change; and a
   regression in a bench the base does not have (it runs alone). A row whose own noise stays above its threshold even
@@ -260,11 +270,12 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   failed (it exited non-zero, ran out of time, wrote no results, or wrote numbers that are not finite or a metric
   twice); 2 undecided (a metric inconclusive after the reruns, or gone, or nothing compared at all). `heavy.sh bench`
   exits 3 when the machine's load passed 24 during the run: the compare's own exit code then says nothing, rerun it.
-- **Runtime** on slayer (`heavy.sh bench`, CPUs 0-7): full (5 rounds) about 34 minutes (2029 s, measured with 10
-  rollouts in the runner bench, now 20: about 2 minutes more); quick (4 rounds) about 22 minutes (1320 s), 31 minutes
-  with 3 rerun rounds of the runner bench (1867 s); a compare that confirms regressions runs up to 5 more rounds of
-  those benches (the planted quick compare: 2915 s). Preparing takes about 20 s when the lockfile changed (install and
-  build), about 1 s when only `apps/` did.
+- **Runtime** on slayer (`heavy.sh bench`, CPUs 0-7), with the server read after a forced collection: quick (4 rounds)
+  about 9 minutes (544 s, no reruns); full (5 rounds) about 20 minutes (estimated, not run since: 2029 s measured with
+  the 32 s waits, which took about 16 minutes of it, and 10 runner rollouts, now 20); a compare that confirms a
+  regression runs up to 5 more rounds of that bench (the planted quick compare, with the waits: 2915 s against 1867 s
+  for a same-commit one). Preparing takes about 12 to 20 s when the commit changed (install only when the lockfile
+  did, then the build).
 
 ## Rules
 

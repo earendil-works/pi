@@ -12,8 +12,8 @@
 //   p4 it also records the bases, `performance.md`);
 // - an apply with nothing changed right after each, the 20 workers running (checked: no step stopped, nothing failed);
 // - memory before the rollouts and after them: the server's USS and each worker's, read settled (`performance.md`; the
-//   server after a full garbage collection, through the bench's `gc` plugin), each worker's with the budget's 55 MiB, so
-//   a rollout's growth shows.
+//   server after a full garbage collection, through the bench's `gc` plugin, with its V8 heap and external memory right
+//   after it), each worker's with the budget's 55 MiB, so a rollout's growth shows.
 // Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 10
 // rollouts, with the same 20 workers (with 4, a run's median moved by 20 %: a same-commit quick compare called the
 // applies regressed, 2026-11-30). The metrics are named alike for p4 and p3, so `bench:compare --against p3` pairs
@@ -35,7 +35,14 @@ import { COMMAND } from "../src/install.ts";
 import { askServer, type Reply, type ServerAnswer } from "../src/local-socket.ts";
 import { childrenOf } from "../test/support.ts";
 import { launchTracked } from "./support/launched.ts";
-import { GC_PLUGIN, SERVER_USS_THRESHOLD, settledAll, settledServer, WORKER_BUDGET_MIB } from "./support/memory.ts";
+import {
+	GC_PLUGIN,
+	SERVER_HEAP_THRESHOLD,
+	SERVER_USS_THRESHOLD,
+	settledAll,
+	settledServer,
+	WORKER_BUDGET_MIB,
+} from "./support/memory.ts";
 import { forP3, P3_COMMAND, type P3Host, p3Driver, p3Reloaded } from "./support/p3-side.ts";
 import { benchResults } from "./support/result.ts";
 
@@ -135,7 +142,8 @@ async function memory(dataDir: string, pid: number, when: string): Promise<void>
 		settledServer(dataDir, pid),
 		settledAll(workers.map((worker) => worker.pid)),
 	]);
-	results.memory(`server, settled ${when}`, [server], { threshold: SERVER_USS_THRESHOLD });
+	results.memory(`server, settled ${when}`, [server.uss], { threshold: SERVER_USS_THRESHOLD });
+	results.memory(`server heap after a full GC ${when}`, [server.heap], { threshold: SERVER_HEAP_THRESHOLD });
 	results.memory(`worker, settled ${when} (each worker)`, uss, { budget: WORKER_BUDGET_MIB });
 }
 
