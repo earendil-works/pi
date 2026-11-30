@@ -1,7 +1,7 @@
 // A message as data (decision "Messages and languages in the app kit" (4)): a message's namespace, key and parameters,
 // which each client renders in its own language, its schema, and the check of one plugin code hands Chord. Declared
-// here, below the data layer, because a contract holds messages too: a flag's label is one (decision "Flag labels are
-// messages"); a denial carries one (slice 15 §2).
+// here, below the data layer, because a contract holds messages too: a tick's label is one (decisions "Flag labels are
+// messages", D149); a denial carries one (slice 15 §2).
 
 import { arr, bool, nul, num, obj, str, union } from "./schema.ts";
 
@@ -28,7 +28,7 @@ export const MessageSchema = obj({
 
 /**
  * Whether `value` is a message as data, as `MessageSchema` checks it, and stricter: its fields are its own data, not
- * inherited or accessors. For one plugin code hands Chord, unchecked by types (a flag's label, a denial's message).
+ * inherited or accessors. For one plugin code hands Chord, unchecked by types (a tick's label, a denial's message).
  * Shape first: a plain object (no list, no bytes: JSON would send them as a list) of three own fields, then the
  * parameters, each an own slot holding a string, a finite number, a boolean or null: an object of other fields is
  * refused unread. Needs no context: nothing is compiled.

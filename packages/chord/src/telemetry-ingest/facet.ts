@@ -79,7 +79,7 @@ export function telemetryIngestFacet<P extends Principal>(options: TelemetryInge
 			{
 				untraced: true,
 				admit: (_params, principal) =>
-					constant(options.workerHost(principal) === undefined ? allow({}) : allow({ granted: ["ingest"] })),
+					constant(options.workerHost(principal) === undefined ? allow({}) : allow({ granted: ["worker"] })),
 			},
 		);
 	});

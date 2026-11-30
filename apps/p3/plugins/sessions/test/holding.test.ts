@@ -43,12 +43,12 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 const Pad = defineThing("test.pad", {
 	version: 1,
 	makers: "anyone",
-	methods: { write: method() },
-	ticks: { write: { label: { namespace: "test", key: "write", params: [] }, gives: ["write"] } },
+	methods: { doWrite: method() },
+	ticks: { write: { label: { namespace: "test", key: "write", params: [] }, gives: ["doWrite"] } },
 	defaultGrants: { agents: ["write"] },
 });
 
-const padFacet = defineFacet((host) => serveThing(host, Pad, { implement: () => ({ write: async () => null }) }));
+const padFacet = defineFacet((host) => serveThing(host, Pad, { implement: () => ({ doWrite: async () => null }) }));
 
 /** The sessions plugin's server part under test: `AgentThings` only. */
 const agentThingsFacet = defineFacet((host) => serveAgentThings(host));
@@ -160,7 +160,7 @@ function gatedPad(gate: Promise<void>, entered: () => void) {
 					},
 					() => {},
 				);
-				return { write: async () => null };
+				return { doWrite: async () => null };
 			},
 		}),
 	);
@@ -204,10 +204,10 @@ describe("the holding", () => {
 		assert.equal(heldBoard!.thing, board);
 		assert.equal(heldBoard!.workspace, session);
 		// The kind's default grant for the agents: Read only.
-		assert.deepEqual([...heldBoard!.ref.granted], ["read"]);
+		assert.deepEqual([...heldBoard!.ref.granted].sort(), ["doRead", "read"]);
 		// Held as a board: the part's kind.
 		const ref = heldBoard!.ref as unknown as Reference<typeof Board.contract>;
-		assert.equal(await ref.read!(context), "agent");
+		assert.equal(await ref.doRead!(context), "agent");
 		assert.equal(value.get(Pad.name)![0]!.thing, pad);
 	});
 
@@ -271,7 +271,7 @@ describe("the holding", () => {
 		const after = await held((v) => v.get(Board.name) !== before.get(Board.name) && v.has(Board.name), "re-held");
 		assert.deepEqual(ids(after, Board.name), [board]);
 		assert.equal(
-			await (after.get(Board.name)![0]!.ref as unknown as Reference<typeof Board.contract>).read!(context),
+			await (after.get(Board.name)![0]!.ref as unknown as Reference<typeof Board.contract>).doRead!(context),
 			"agent",
 		);
 	});
@@ -487,7 +487,7 @@ describe("the holding's readiness and batches", () => {
 						},
 						() => {},
 					);
-					return { write: async () => null };
+					return { doWrite: async () => null };
 				},
 			}),
 		);
@@ -534,7 +534,7 @@ describe("the holding's calls under way", () => {
 				defineFacet((host) =>
 					serveThing(host, Pad, {
 						implement: () => ({
-							write: async () => {
+							doWrite: async () => {
 								entered.resolve();
 								await finish.promise;
 								return null;
@@ -546,7 +546,7 @@ describe("the holding's calls under way", () => {
 			await make(Pad.name);
 			const first = await held((v) => v.has(Pad.name), "the pad held");
 			const old = first.get(Pad.name)![0]!.ref as unknown as Reference<typeof Pad.contract>;
-			const settled = old.write!(context).then(
+			const settled = old.doWrite!(context).then(
 				() => "finished",
 				(error: Error & { code?: string }) => `failed: ${error.code}`,
 			);
@@ -577,7 +577,7 @@ describe("the holding's calls under way", () => {
 				defineFacet((host) =>
 					serveThing(host, Pad, {
 						implement: () => ({
-							write: async () => {
+							doWrite: async () => {
 								entered.resolve();
 								await finish.promise;
 								return null;
@@ -591,7 +591,7 @@ describe("the holding's calls under way", () => {
 			await grant(pad, ["@open"]);
 			const first = await held((v) => v.has(Pad.name), "the pad held");
 			const old = first.get(Pad.name)![0]!.ref as unknown as Reference<typeof Pad.contract>;
-			const settled = old.write!(context).then(
+			const settled = old.doWrite!(context).then(
 				() => "finished",
 				(error: Error & { code?: string }) => `failed: ${error.code}`,
 			);

@@ -1,21 +1,24 @@
 // The type-level history of a contract: every version's members and the changes that produced it.
 
-import type { Grantable, Method, QueriesMember, Schema } from "./schema.ts";
+import type { Followed, Method, QueriesMember, Schema } from "./schema.ts";
 
 /**
- * A contract's members at one version: state schemas, method signatures and event schemas; a remote contract's may be
- * `grantable(...)` (slice 15 §1).
+ * A contract's members at one version: state schemas (a state member possibly followed: `listOf`, `whileFollowed`),
+ * method signatures and event schemas.
  */
 export type MembersShape = {
-	readonly state: { readonly [member: string]: Schema | Grantable<Schema> };
-	readonly methods: { readonly [member: string]: Method | Grantable<Method> };
+	readonly state: { readonly [member: string]: StateDeclaration };
+	readonly methods: { readonly [member: string]: Method };
 	/** A local contract's keyed state members (slice 6a §12). */
 	readonly keyed?: { readonly [member: string]: Schema };
 	/** Event members: the schemas of the values the object emits (decision "Events: fire-and-forget members"). */
-	readonly events?: { readonly [member: string]: Schema | Grantable<Schema> };
+	readonly events?: { readonly [member: string]: Schema };
 	/** A local contract's `queries` members (slice 14 §3.1). */
 	readonly queries?: { readonly [member: string]: QueriesMember };
 };
+
+/** A state member's declaration: a schema, possibly followed. */
+export type StateDeclaration = Schema | Followed;
 
 /**
  * What one edit changed: one side of one member; `keyed` for a local contract's keyed member (slice 7b), `event` for an
@@ -23,8 +26,21 @@ export type MembersShape = {
  */
 export type Change = readonly [member: string, side: "state" | "args" | "result" | "keyed" | "event"];
 
-/** One version: its number as digits, its members, and the changes that produced it (`never` for a base). */
-type Step = { readonly version: string; readonly members: MembersShape; readonly changes: Change };
+/**
+ * A remote contract's ticks at one version, by name: the members and ticks each gives (a local contract has none). A
+ * member some tick gives is there for a caller only if a granted tick gives it.
+ */
+export type TicksShape = { readonly [tick: string]: { readonly gives: readonly string[] } };
+
+/**
+ * One version: its number as digits, its members, its ticks, and the changes that produced it (`never` for a base).
+ */
+type Step = {
+	readonly version: string;
+	readonly members: MembersShape;
+	readonly ticks: TicksShape;
+	readonly changes: Change;
+};
 
 /** Every version from the base, oldest first. */
 export type History = readonly Step[];

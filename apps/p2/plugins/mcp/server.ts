@@ -44,7 +44,7 @@ import { EnvManagers, EnvService } from "../envs/contract.ts";
 import { Catalog, type Session, SessionLocks } from "../sessions/contract.ts";
 import { type Child, ChildStore } from "../subagents/contract.ts";
 import { type OwnerConfig, OwnerConfigFile, type OwnerConfigState, type OwnerServer } from "./config.ts";
-import { type Instance, InstanceSchema, MCP_OWNER, MCP_WORKER, Mcp, McpManager, type ProjectFile } from "./contract.ts";
+import { type Instance, InstanceSchema, Mcp, McpManager, type ProjectFile } from "./contract.ts";
 import { McpCredentials } from "./credentials.ts";
 import type { ConnectEnv } from "./environments.ts";
 import { type ClientInfo, Instances, RECONNECT } from "./instances.ts";
@@ -87,7 +87,7 @@ export function mcpServerFacet(viewLingerMs: number, connector: EnvConnector): F
 		host.serve(McpManager, managerFactory(connector));
 		host.serve(Mcp, view, {
 			linger: viewLingerMs,
-			admit: grantBy((principal) => (isOwner(principal) ? MCP_OWNER : isWorker(principal) ? MCP_WORKER : [])),
+			admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : isWorker(principal) ? ["worker"] : [])),
 		});
 		contribute(host, "p2.mcp-routes", signInRoutes);
 	});

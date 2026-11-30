@@ -123,9 +123,13 @@ When closing issues via commit:
 
 Before writing or reviewing plugin code in `apps/p2` (server and worker facets, contracts, stores), read [apps/p2/docs/plugin-practices.md](apps/p2/docs/plugin-practices.md) in full and follow it.
 
+## Working on p4
+
+Work on p4 (`apps/p4`: its base, its plugins, its docs) starts by reading [apps/p4/docs/README.md](apps/p4/docs/README.md), then the guides it lists, in its order, in full, and the target API it names. Follow them.
+
 ## Working on p3 (Pi Roam) packages
 
-Work on a p3 (Pi Roam) package in `apps/p3` starts by reading [apps/p3/docs/README.md](apps/p3/docs/README.md), then the guides it lists, in its order, in full. Follow them.
+Work on a p3 (Pi Roam) package in `apps/p3` starts by reading [apps/p3/docs/README.md](apps/p3/docs/README.md), then the guides it lists, in its order, in full. Follow them. p3's guides moved to `apps/p4/docs/` with the target API; its README points there.
 
 ## Building p2's web UI
 

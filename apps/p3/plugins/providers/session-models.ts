@@ -67,11 +67,11 @@ export function serveSessionModels(host: FacetHost<P3Principal>): void {
 	);
 }
 
-/** What a caller of `SessionModels` is granted: the worker's flag or nothing. */
-type Granted = { granted: "catalog"[] };
+/** What a caller of `SessionModels` is granted: the worker's tick (it gives `catalog`) or nothing. */
+type Granted = { granted: "worker"[] };
 
-/** The admission of a session's caller with its worker's flag, of any other one without, and the denial. */
-const WORKER: Admission<Granted> = allow({ granted: ["catalog"] });
+/** The admission of a session's caller with its worker's tick, of any other one without, and the denial. */
+const WORKER: Admission<Granted> = allow({ granted: ["worker"] });
 const ANYONE: Admission<Granted> = allow({ granted: [] });
 const NOT_IN_SESSION = deny("providers: nothing given in this session", messages.message("notInSession"));
 

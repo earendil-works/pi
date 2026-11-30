@@ -17,10 +17,12 @@ import {
 	type MethodData,
 	memberOrder,
 	NO_GRANTS,
+	sortedState,
 	type VersionData,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, isChordError } from "../data/index.ts";
 import { asChordError, invalid, stackless } from "../data/internal.ts";
+import type { Op } from "../delta/index.ts";
 import {
 	type AnyHost,
 	type Attachable,
@@ -43,6 +45,7 @@ import type { JsonValue } from "../json.ts";
 import {
 	type BoundEntry,
 	errorFromWire,
+	type FollowSet,
 	jsonPart,
 	type Message,
 	type Part,
@@ -50,6 +53,7 @@ import {
 	type StateEntry,
 	type WireAddress,
 } from "../link/internal.ts";
+import { NO_ITEMS } from "../lists.ts";
 import type { DeriveSource } from "../state/internal.ts";
 import { capped, carrierOf, chordSpans, ended, OpenSpan, parentOf, spanFailed, untraced } from "../telemetry.ts";
 import { Bindings } from "./bindings.ts";
@@ -57,7 +61,7 @@ import type { ConsumerSide } from "./consumer.ts";
 import type { HoldRequest } from "./hold.ts";
 import type { HostLink } from "./host-link.ts";
 import type { Path } from "./path.ts";
-import { type MemberSnapshot, Replica } from "./replica.ts";
+import { type MemberSnapshot, NO_SNAPSHOT, Replica } from "./replica.ts";
 
 /**
  * The last binding: what it was granted, its methods, their names (the wire's indexes), a replica per member, and a
@@ -87,6 +91,48 @@ const NO_EVENT_NODES = (): undefined => undefined;
 
 /** Up to this many members a state entry scans for a member listed twice; more keep a set (the measured crossover). */
 const SCANNED = 32;
+
+/** Whether two ascending lists of indexes are the same. */
+function sameIndexes(a: readonly number[], b: readonly number[]): boolean {
+	if (a.length !== b.length) return false;
+	// A loop, no closure: every hold asks it, most with two empty sets.
+	for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return false;
+	return true;
+}
+
+/**
+ * What a remote object's references follow (ERNDL-1242): how many follow each followed member now, by name (only
+ * members some reference follows have an entry); the followed members its provider was last told it follows (`hold.
+ * follows`, `follow`), as indexes, ascending, and that set's number (one more per set, 0 before the first); per
+ * followed member it was told, the number of the set that started it (the fence, design §22: a fresh start or a
+ * `bound` snapshot of the member made for an older set is not its); and whether a `follow` is queued (a microtask
+ * after the first change). One field per remote object, made by its first follow.
+ */
+type ConsumerFollows = {
+	readonly counts: Map<string, number>;
+	told: readonly number[];
+	n: number;
+	readonly startedAt: Map<string, number>;
+	telling: boolean;
+};
+
+/** A state entry's fresh starts by member index, with their follow sets' numbers; `undefined` for an entry with none. */
+export type FreshIndex = ReadonlyMap<number, number> | undefined;
+
+/**
+ * Indexes `entry`'s fresh starts once (ERNDL-1242), so a wide entry costs O(members), not O(members × fresh starts);
+ * an entry without any (the usual one) allocates nothing. A member started twice in one entry is a protocol error.
+ */
+export function freshIndex(entry: StateEntry): FreshIndex {
+	const { fresh } = entry;
+	if (fresh.length === 0) return undefined;
+	const index = new Map<number, number>();
+	for (const { member, n } of fresh) {
+		if (index.has(member)) throw new Error(`hold ${entry.hold}: member ${member} fresh twice in one state`);
+		index.set(member, n);
+	}
+	return index;
+}
 
 /** The replica of state member `index` of binding `bound`; throws on one outside it (a protocol error of hold `id`). */
 function replicaAt(bound: Bound, id: number, index: number): Replica {
@@ -180,6 +226,8 @@ export class RemoteObject implements Target {
 	#firstHold: TelemetryCarrier | undefined;
 	/** How many times it was held (on the links of its path). */
 	#holds = 0;
+	/** What its references follow (ERNDL-1242, `ConsumerFollows`); made by the first follow (most never follow). */
+	#follows: ConsumerFollows | undefined;
 
 	/**
 	 * Made for its first reference (its getter's `trigger`), on `path`; `unindex` takes it out of its path's sharing
@@ -264,8 +312,13 @@ export class RemoteObject implements Target {
 		return this.#bound?.granted ?? NO_GRANTS;
 	}
 
+	/** `granted`: its binding is at its own contract's version, which every reference sharing it has. */
+	grantedFor(_version: number): ReadonlySet<string> {
+		return this.granted;
+	}
+
 	/** Whether its state members have values: bound once. */
-	get hydrated(): boolean {
+	hydratedFor(): boolean {
 		return this.#bound !== undefined;
 	}
 
@@ -284,6 +337,102 @@ export class RemoteObject implements Target {
 		const bound = this.#bound;
 		if (bound !== undefined && this.#bindings.size > 0) binding.joined(this.#unseen(bound));
 		this.#bindings.add(binding);
+		this.#countFollows(binding, true);
+	}
+
+	/** Counts what `binding` follows (`followed`), or no longer: a binding joining it or leaving it. */
+	#countFollows(binding: Binding, followed: boolean): void {
+		const members = binding.followedMembers();
+		// Indexed: most bindings follow none, and a loop over the shared empty list allocates nothing.
+		for (let at = 0; at < members.length; at++) this.memberFollowed(members[at]!, followed);
+	}
+
+	/**
+	 * One of its references follows followed member `member` now, or no longer (ERNDL-1242): its provider is told the
+	 * whole set a microtask later, when it changed (unfollowing and following again in one turn tells nothing).
+	 */
+	memberFollowed(member: string, followed: boolean): void {
+		this.#follows ??= { counts: new Map(), told: NO_ITEMS, n: 0, startedAt: new Map(), telling: false };
+		const follows = this.#follows;
+		const count = (follows.counts.get(member) ?? 0) + (followed ? 1 : -1);
+		if (count === 0) follows.counts.delete(member);
+		else follows.counts.set(member, count);
+		if ((count === 1 && followed) || count === 0) this.#queueFollow(follows);
+	}
+
+	/** Tells its provider its follows a microtask later, once however often they changed meanwhile. */
+	#queueFollow(follows: ConsumerFollows): void {
+		if (follows.telling) return;
+		follows.telling = true;
+		queueMicrotask(() => {
+			follows.telling = false;
+			const side = this.#side;
+			if (side === undefined) return;
+			const now = this.#followsNow(follows);
+			if (sameIndexes(now, follows.told)) return;
+			this.#tell(follows, now);
+			side.follow(this.#holdId, now, follows.n);
+		});
+	}
+
+	/** The followed members its references follow now, as indexes into its version's sorted state members, ascending. */
+	#followsNow(follows: ConsumerFollows): readonly number[] {
+		if (follows.counts.size === 0) return NO_ITEMS;
+		const names = sortedState(currentVersion(this.contract));
+		const indexes: number[] = [];
+		for (let index = 0; index < names.length; index++) if (follows.counts.has(names[index]!)) indexes.push(index);
+		return indexes;
+	}
+
+	/**
+	 * Its provider is told `follows` now, as the next numbered set: a member it follows now and did not starts with this
+	 * set's number (its fresh start waits); a replica of a member it no longer follows lets go of its value (and drops
+	 * what still arrives for it).
+	 */
+	#tell(follows: ConsumerFollows, now: readonly number[]): void {
+		const before = follows.told;
+		const n = ++follows.n;
+		follows.told = now;
+		const names = sortedState(currentVersion(this.contract));
+		// Both ascending: one merge walk finds the members started and gone, O(both), no search per member.
+		const gone: number[] = [];
+		let at = 0;
+		for (const index of now) {
+			while (at < before.length && before[at]! < index) gone.push(before[at++]!);
+			if (at < before.length && before[at] === index) at++;
+			else follows.startedAt.set(names[index]!, n);
+		}
+		while (at < before.length) gone.push(before[at++]!);
+		if (gone.length === 0) return;
+		for (const index of gone) follows.startedAt.delete(names[index]!);
+		const replicas = this.#bound?.replicas;
+		if (replicas === undefined) return;
+		this.#host.batch.within(() => {
+			for (const index of gone) replicas.get(names[index]!)?.vacate();
+		}, BACKGROUND_CONTEXT);
+	}
+
+	/**
+	 * The follow set its next hold names (a first hold, a re-hold on a new link): the set told last, or the one its
+	 * references follow now when that changed (told from then on, the next number); `undefined` before it followed any.
+	 */
+	holdFollows(): FollowSet | undefined {
+		const follows = this.#follows;
+		if (follows === undefined) return undefined;
+		const now = this.#followsNow(follows);
+		if (!sameIndexes(now, follows.told)) this.#tell(follows, now);
+		// A message's lists are typed mutable; this one is never written.
+		return follows.n === 0 ? undefined : { members: follows.told as number[], n: follows.n };
+	}
+
+	/**
+	 * Whether what its provider made of followed member `member` for follow set `n` (a fresh start, a snapshot) is its:
+	 * it follows the member since a set no later than `n` (the provider had applied the set that started it; ERNDL-1242,
+	 * design §22's fence). A start a relay's re-hold made carries that hold's set, a later one.
+	 */
+	#startsAt(member: string, n: number): boolean {
+		const started = this.#follows?.startedAt.get(member);
+		return started !== undefined && n >= started;
 	}
 
 	/**
@@ -293,9 +442,11 @@ export class RemoteObject implements Target {
 	#unseen(bound: Bound): ReadonlyMap<string, number> {
 		const live = this.#state.kind === "live";
 		const unseen = new Map<string, number>();
+		// Indexed once per join: a search of the binding's names per member made a join O(members²).
+		const granted = new Set(bound.names.state);
 		for (const member of currentMembers(this.contract).state.keys()) {
 			const replica = bound.replicas.get(member);
-			const good = live && bound.names.state.includes(member) && replica?.start().kind === "value";
+			const good = live && granted.has(member) && replica?.start().kind === "value";
 			if (!good) unseen.set(member, replica?.generation ?? 0);
 		}
 		return unseen;
@@ -312,6 +463,7 @@ export class RemoteObject implements Target {
 	 */
 	unhold(binding: Binding): void {
 		if (!this.#bindings.delete(binding)) return;
+		this.#countFollows(binding, false);
 		if (this.#bindings.size > 0) {
 			this.#side?.cancelCalls(this.#holdId, binding, this.label);
 			return;
@@ -490,7 +642,7 @@ export class RemoteObject implements Target {
 	}
 
 	/** `queries` members are only in local contracts, as keyed ones (slice 14 §3.1). */
-	queryMember(member: string): never {
+	resolveQuery(member: string): never {
 		throw invalid("member", `${this.label} has no queries member "${member}": named queries are local`);
 	}
 
@@ -549,6 +701,7 @@ export class RemoteObject implements Target {
 		}
 		unplaced.attach(own);
 		this.#bindings.delete(binding);
+		this.#countFollows(binding, false);
 		binding.transfer(own);
 		if (this.#bindings.size === 0) this.#end(stackless({ code: "released", message: `${this.label}: released` }));
 		own.#place();
@@ -618,13 +771,67 @@ export class RemoteObject implements Target {
 			snapshots[index] = state;
 			order[added++] = index;
 		};
-		// Fresh JSON from the link: state is JSON and never validated (§30).
+		// Fresh JSON from the link: state is JSON and never validated (§30). A followed member's snapshot made for a follow
+		// set it does not follow under (sent before its provider applied the set that started it, or after it stopped)
+		// is not its: none, its part never opened (ERNDL-1242; its fresh start comes later, or nothing does).
+		const follows = entry.follows ?? 0;
 		for (const { member, value } of entry.members) {
-			add(member, { kind: "value", value: parsePart(link.openPart(value, link.limits, link.context)) as JsonValue });
+			if (!this.takesSnapshot(names.state[member], follows)) add(member, NO_SNAPSHOT);
+			else
+				add(member, {
+					kind: "value",
+					value: parsePart(link.openPart(value, link.limits, link.context)) as JsonValue,
+				});
 		}
-		for (const { member, error } of entry.failed) add(member, { kind: "failed", error: errorFromWire(error) });
-		if (added !== names.state.length) throw new Error(`hold ${entry.hold}: the snapshot misses a member`);
+		for (const { member, error } of entry.failed) {
+			if (!this.takesSnapshot(names.state[member], follows)) add(member, NO_SNAPSHOT);
+			else add(member, { kind: "failed", error: errorFromWire(error) });
+		}
+		if (added !== names.state.length) {
+			// Only a followed member may be missing (ERNDL-1242: not followed, or no value yet: it starts fresh later).
+			const { followed } = currentVersion(this.contract);
+			for (let index = 0; index < names.state.length; index++) {
+				if (snapshots[index] !== undefined) continue;
+				if (!followed.has(names.state[index]!)) throw new Error(`hold ${entry.hold}: the snapshot misses a member`);
+				snapshots[index] = NO_SNAPSHOT;
+				order[added++] = index;
+			}
+		}
 		return () => this.#adoptBound(granted, data.methods, names, snapshots, order);
+	}
+
+	/**
+	 * Whether a `bound` snapshot of state member `member` (`undefined`: an index outside the binding, which its prepare
+	 * refuses) made after follow set `follows` is its: a plain member's always, a followed member's while it follows it
+	 * since that set or an earlier one. The consumer asks before it inflates a part.
+	 */
+	takesSnapshot(member: string | undefined, follows: number): boolean {
+		return (
+			member === undefined || !currentVersion(this.contract).followed.has(member) || this.#startsAt(member, follows)
+		);
+	}
+
+	/** The state member names a `bound` entry's indexes point into: its grants' (the consumer's choice of parts to inflate). */
+	boundNames(entry: BoundEntry): readonly string[] {
+		return memberOrder(grantedMembers(currentVersion(this.contract), this.#grantedFrom(entry))).state;
+	}
+
+	/** Whether a state entry's part of member `index` is taken (`takes`) by a live binding; the consumer asks before it inflates. */
+	takesPart(entry: StateEntry, index: number, fresh: FreshIndex): boolean {
+		const bound = this.#bound;
+		if (this.#state.kind !== "live" || bound === undefined) return false;
+		return this.#takes(replicaAt(bound, entry.hold, index), index, fresh);
+	}
+
+	/**
+	 * Whether a state entry's ops or failure of member `index` (replica `target`) are this object's (it is bound): a
+	 * member the entry starts fresh (`fresh`, its entry's index), when its follow set is one the member is followed
+	 * under (`#startsAt`); any other, when it has a value or a failure here. Others are dropped unopened (ERNDL-1242: a
+	 * followed member it does not follow, or whose fresh start it waits for).
+	 */
+	#takes(target: Replica, index: number, fresh: FreshIndex): boolean {
+		const n = fresh?.get(index);
+		return n === undefined ? !target.empty : this.#startsAt(this.#bound!.names.state[index]!, n);
 	}
 
 	/**
@@ -726,13 +933,24 @@ export class RemoteObject implements Target {
 	 * anything yet: returns what adopts it into the replicas, run inside the batch that applies the whole message.
 	 * Throws on an entry that does not fit (a protocol error), and `too_large/part` for ops past the link's limits.
 	 */
-	prepare({ hold: id, members, failed, retired }: StateEntry, link: HostLink): () => void {
+	prepare(entry: StateEntry, link: HostLink): () => void {
+		const { hold: id, members, failed, retired } = entry;
 		const bound = this.#bound;
 		if (this.#state.kind !== "live" || bound === undefined) throw new Error(`hold ${id}: state before bound`);
+		// Indexed once per entry (none for the usual entry without fresh starts): each member asks it in O(1).
+		const fresh = freshIndex(entry);
+		// Fresh starts first (ERNDL-1242): a followed member started for its set decodes anew from here (`#takes`).
+		if (fresh !== undefined) {
+			for (const member of fresh.keys()) {
+				const target = replicaAt(bound, id, member);
+				if (this.#takes(target, member, fresh)) target.restart();
+			}
+		}
 		// Made by the first retirement (rare): no allocation per message otherwise.
 		let retirements: Set<Replica> | undefined;
 		for (const member of retired) {
 			const target = replicaAt(bound, id, member);
+			if (!this.#takes(target, member, fresh)) continue;
 			retirements ??= new Set();
 			if (retirements.has(target)) throw new Error(`hold ${id}: member ${member} retired twice in one state`);
 			retirements.add(target);
@@ -740,20 +958,25 @@ export class RemoteObject implements Target {
 		// A frame of a few members (the usual one) scans the earlier ones for a member listed twice; a wider one keeps a
 		// set of the changed replicas, so a frame of n members costs O(n), not O(n²).
 		const changed = members.length > SCANNED ? new Set<Replica>() : undefined;
-		const updates = members.map(({ member, ops }, at) => {
+		const updates: { readonly target: Replica; readonly value: JsonValue; readonly ops: readonly Op[] }[] = [];
+		for (let at = 0; at < members.length; at++) {
+			const { member, ops } = members[at]!;
 			const target = replicaAt(bound, id, member);
 			let twice = changed?.has(target) === true;
 			for (let earlier = 0; changed === undefined && earlier < at; earlier++)
 				twice ||= members[earlier]!.member === member;
 			if (twice) throw new Error(`hold ${id}: member ${member} twice in one state`);
 			changed?.add(target);
+			// Not followed here: dropped unopened, as an event nobody listens to.
+			if (!this.#takes(target, member, fresh)) continue;
 			const { value, ops: decoded } = target.decode(parsePart(link.openPart(ops, link.limits, link.context)));
-			return { target, value, ops: decoded };
-		});
-		const failures = failed.map(({ member, error }) => ({
-			target: replicaAt(bound, id, member),
-			error: errorFromWire(error),
-		}));
+			updates.push({ target, value, ops: decoded });
+		}
+		const failures: { readonly target: Replica; readonly error: unknown }[] = [];
+		for (const { member, error } of failed) {
+			const target = replicaAt(bound, id, member);
+			if (this.#takes(target, member, fresh)) failures.push({ target, error: errorFromWire(error) });
+		}
 		return () => {
 			for (const { target, value, ops } of updates) target.adopt(value, ops, retirements?.has(target) === true);
 			for (const { target, error } of failures) target.fail(error);

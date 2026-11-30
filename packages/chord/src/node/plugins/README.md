@@ -21,6 +21,9 @@ const plugins = createPlugins({
 }, ctx);
 await plugins.load(server, { kind: "server", core: [{ name: "@acme/core", facet: coreServerFacet }], modules }, ctx);
 plugins.state                                         // { dirty, install, set, base }, a JSON watchable
+// onError gets PluginsError: a build's or reload's (BatchError), watch_failed, compare_failed (paths unread for descriptors)
+await plugins.watchBase(baseBundle.inputs);           // a base bundle's record: what it read, compared with the files
+const restartNeeded = await plugins.changedBase(ctx); // the base files that set `base` now, in order
 const built = await plugins.build(plugins.state.value.dirty, ctx);
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
 ```
@@ -40,35 +43,38 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   folders, or by convention; a directory without a `package.json` holding plugin subfolders is a checkout of several),
   their plugins within the root; single-file plugins grouped by name. The first root wins a duplicate name, a
   directory plugin a single-file one of its root. `{ plugins, problems }`: a directory without a valid `package.json`
-  or name, an invalid manifest, two files of one kind, an invalid single-file name, a later duplicate, or a required
+  or name, an invalid manifest, two files of one kind, an invalid single-file name, a later duplicate, a plugin inside
+  or around an earlier root's plugin directory (plugins never overlap: every path has one owner), or a required
   root that does not exist is a problem (with its `root` and `required`), not a plugin. Each `Plugin` records its
   `root` and whether that root is `required`.
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, kinds?, plugins?, publicPath? }, ctx)`: one esbuild build
   from cold. Inlined: the plugin's own files, files of other directory plugins of its root imported by relative path
-  (`../notes/contract.ts`: copies, listed in `copied`; they may import only host packages and files of their own
-  plugin: contracts and side-effect-free modules; decision "Contracts come from where the plugin's code came from"),
-  packages of its `dependencies` resolved through their `exports` (`@bob/notes` → its `contract.ts`). A relative path
-  leaving the root or into a directory that is no plugin, and a package outside its `dependencies`, are build errors
-  naming the file; a package file must lie, by its real path, in the plugin's own `node_modules` (a `file:` link out,
-  a package's relative import or link leaving it: refused), and a facet file linked elsewhere must be its plugin's and
-  of its kind. With `api` (slice 12 §1): an API import at a version the app does not list, a module the kind's
-  `hostPackages` lack, two versions in one facet, and Chord itself (`@earendil-works/chord`, but `/next/plugins`) are
-  refused. With `kinds`: a plugin file named `<name>.<kind>.<ext>` (compared without case), or a facet file
-  `<kind>.<ext>` at a plugin's top, is of that kind, and reaching it from a facet of another kind (directly, through
-  other files, copied files, or a package that is plugin code: a `chord` field in its `package.json` or one above
-  it; an ordinary library names files as it likes) is refused naming the chain. A plugin's root may lie under a
-  `node_modules` (an app installed from npm with its plugins): only the path below a plugin's directory counts. A copied file imports host packages and its own plugin's files only, no builtins. A single-file plugin
-  imports host packages only. External: host packages, `@earendil-works/chord/plugins`, `chord.external`
-  packages and Node builtins (Node builds; a browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a `*.module.css` file scoped to its
-  plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import esbuild's mapping, `composes` and
-  escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an `@import`ed file plain CSS) and
-  assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files (`assets`) under `publicPath`.
-  Refused, with the file and line: `import.meta`, `__dirname`, `__filename` (each use, found through the script's
-  source map), a literal dynamic `import("x")` and top-level `await` (pointing to `pluginFile`; a computed `import(x)`
-  cannot be seen at build: it runs through the facet's `require`, which names the facet when it does not answer), a
-  relative path out of the plugin (base code is a host package), a package outside its `dependencies`. The result is plain data: `{ kind: "script", source, digest, inputs, copied, css?, assets }` (a
-  wrapped CommonJS script, minified, with an inline source map of positions only, relative to the plugin, so the
-  digest is the same on every checkout; `inputs` hashed as esbuild read them) or `{ kind: "failed", errors }`, never a throw.
+  (`../notes/contract.ts`: copies, listed in `copied`; they may import only host packages and files of their own plugin:
+  contracts and side-effect-free modules; decision "Contracts come from where the plugin's code came from"), packages of
+  its `dependencies` resolved through their `exports` (`@bob/notes` → its `contract.ts`). A relative path leaving the
+  root or into a directory that is no plugin, and a package outside its `dependencies`, are build errors naming the
+  file; a package file must lie, by its real path, in the plugin's own `node_modules` (a `file:` link out, a package's
+  relative import or link leaving it: refused), and a facet file linked elsewhere must be its plugin's and of its kind.
+  With `api` (slice 12 §1): an API import at a version the app does not list, a module the kind's `hostPackages` lack,
+  two versions in one facet, and Chord itself (`@earendil-works/chord`, but `/next/plugins`) are refused. With `kinds`:
+  a plugin file named `<name>.<kind>.<ext>` (compared without case), or a facet file `<kind>.<ext>` at a plugin's top,
+  is of that kind, and reaching it from a facet of another kind (directly, through other files, copied files, or a
+  package that is plugin code: a `chord` field in its `package.json` or one above it; an ordinary library names files as
+  it likes) is refused naming the chain. A plugin's root may lie under a `node_modules` (an app installed from npm with
+  its plugins): only the path below a plugin's directory counts. A copied file imports host packages and its own
+  plugin's files only, no builtins. A single-file plugin imports host packages only. External: host packages,
+  `@earendil-works/chord/plugins`, `chord.external` packages and Node builtins (Node builds; a browser build refuses
+  both). Browser builds collect CSS into one stylesheet (`css`; a `*.module.css` file scoped to its plugin and file: its
+  classes renamed `chord_<hash>_<file>_<class>`, its import esbuild's mapping, `composes` and escaped names included,
+  `css-modules.ts`; a stylesheet's `url()` is an asset, an `@import`ed file plain CSS) and assets
+  (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files (`assets`) under `publicPath`. Refused, with
+  the file and line: `import.meta`, `__dirname`, `__filename` (each use, found through the script's source map), a
+  literal dynamic `import("x")` and top-level `await` (pointing to `pluginFile`; a computed `import(x)` cannot be seen
+  at build: it runs through the facet's `require`, which names the facet when it does not answer), a relative path out
+  of the plugin (base code is a host package), a package outside its `dependencies`. The result is plain data:
+  `{ kind: "script", source, digest, inputs, copied, css?, assets }` (a wrapped CommonJS script, minified, with an
+  inline source map of positions only, relative to the plugin, so the digest is the same on every checkout; `inputs`
+  hashed as esbuild read them) or `{ kind: "failed", errors }`, never a throw.
 - `evaluateFacet(built, { hostPackages, plugin })`: `vm.Script` in this context under a stable filename per (plugin,
   kind, digest), the default export checked to be a facet. Its `require` answers the host packages (a CommonJS
   package's exports as they are, an ESM namespace wrapped once with `__esModule` so default and named imports both
@@ -97,11 +103,11 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
 - `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
   plugin (a directory, or a single-file plugin's file; in a checkout of several, its root is the checkout's parent)
   built as production builds it (`kinds` by default `kind` and every kind its root's file names name, test and
-  declaration files aside; `api` required
-  when `modules` hold versioned API modules) and evaluated with `modules`, loaded on a new host with a `:memory:` store
-  beside `stubs`; every registry with contributions and no provider after the load is served by a collecting facet,
-  again until no new one appears (`t.contributions(R)`: its entries). `t.unserved()` lists the names requests wait for unbound that nobody serves,
-  `t.root(fn, ctx, { principal })` runs as any principal, `t.errors` holds what the host reported, `t.close(ctx)`.
+  declaration files aside; `api` required when `modules` hold versioned API modules) and evaluated with `modules`,
+  loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
+  the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
+  `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
+  any principal, `t.errors` holds what the host reported, `t.close(ctx)`.
 - `createPluginRuntime()` (`runtime.ts`, slice 10 D11): loads and reloads hosts with shipped scripts, never builds.
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
@@ -113,19 +119,38 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   same objects, new scripts evaluated, loaded plugins not in `scripts` left out; a plugin whose build or evaluation
   failed is passed as its loaded facet (an added one left out) and named to `host.reload`'s `failed` option, so the
   host's closure rule sees it and its report lists it. What the host committed becomes the loaded set, also when the
-  reload rejects `aborted` after its commit (`details.committed`). Turns V8's compilation cache off (once per process).
+  reload rejects `aborted` after its commit (`details.committed`). `runs(host)` is each loaded plugin's name and its
+  script's digest as of the runtime's last settled load or reload (a failed plugin keeps its loaded digest, one never
+  loaded has none, a reload aborted past its commit gives what it applied; while a reload is pending, also after its
+  commit published, the earlier settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296).
+  Turns V8's compilation cache off (once per process).
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
-  host packages they keep external (by specifier; the modules are given where scripts are evaluated). It starts the
-  watcher and uses a plugin runtime.
+  host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
+  roots in order, each a path or `{ path, required?, installed? }`: a root marked `installed` (the app ships it; it
+  changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply; Chord infers
+  this from no path (D26, D210), and every other root is source. It starts the watcher and uses a plugin runtime.
   - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
   - `load(host, { kind, core, modules }, ctx)`: `kind`'s current set loaded with the runtime.
-  - `build(names, ctx)`: discovers again when the plugin set or a plugin's `package.json` changed, or when a named
-    plugin is unknown to discovery or a file discovery found for it is gone (the watcher's events can lag behind the
-    files: a plugin deleted or written just before a build of it is removed or added all the same), builds every facet
-    of `names` and of plugins discovered since: `{ facets, plugins, removed }`, plain data (`plugins`: the built
-    plugins as discovered, by name; a clone reloads the same).
+  - `build(names, ctx)`: discovers again first, in full but over installed roots (each listed once, its first complete
+    listing kept; D191: whatever discovery would find, a build finds, whatever events came; a plugin deleted or written
+    just before is removed or added all the same), with the sweep's rules (D207): each discovery call takes a
+    descriptor of the watcher's limiter under the caller's context and the close (none starts after it, and the caller
+    stops waiting at once); a call that finds no descriptor is no answer: its root keeps its last complete listing whole
+    (reported once, `compare_failed`; `set` stays until a discovery reads every root), and without one yet the discovery
+    fails (the next use tries again); first uses at once share one first discovery. It builds every facet of `names`, of
+    plugins discovered since, and of plugins that build otherwise now (`samePlugin`: their files moved, or another root
+    wins them with the same files: its import rules and requiredness): `{ facets, plugins, removed }`, plain data
+    (`plugins`: the built plugins as discovered, by name; a clone reloads the same). After a discovery, the plugins
+    whose last build copied a file of a plugin directory no longer discovered are marked dirty and built too
+    (`PluginWatcher.markReaders`). A plugin whose build fails keeps its loaded facet and stays dirty until an apply
+    ships a successful build (its first build too); `apply` never ships a facet of its build that a newer build replaced
+    meanwhile (the newer one stays current, the plugin dirty, with a retry mark if it had none), and builds and their
+    records are retired per facet when discovery no longer has it. Only the latest build started of a facet publishes
+    what it used (its cache entry, the watcher's record): a late, older one, or one of a plugin discovery forgot
+    meanwhile, only returns its result; one made against a discovery that changed meanwhile is checked against the new
+    one for the plugin directories that went.
   - `reload(host, built, ctx)`: applies `built` to the current set of the host's kind (its removed plugins and those
     rebuilt without a facet of the kind leave it, its facets replace theirs; applied and read in one step, so two
     reloads started together each pass their own) and reloads the host with that complete set.
@@ -133,31 +158,65 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     `{ hosts: [{ kind: "reloaded", host, report } | { kind: "stopped", host } | { kind: "failed", host, error }] }` (D12). `rollout(steps, built, ctx)`
     applies `built` to the current set of each step's kinds right before that step, runs the steps in order and stops
     at one that rejects (`stopped`); failed plugins and hosts do not stop it. It clears the dirty marks of the built
-    plugins applied on every host of every step and unchanged since the build: a plugin failed on any host, or of a
-    step's kinds on a host listed with an error, or with a built kind no step shipped, stays dirty. Given a copy of a
-    build (not the object `build` returned), it clears no marks.
+    plugins applied on every host of every step and unchanged since the build: a plugin whose build failed (whether or
+    not a host reported it), failed on any host, or of a step's kinds on a host listed with an error, or with a built
+    kind no step shipped, stays dirty. Given a copy of a build (not the object `build` returned), it clears no marks.
   - `installDependencies(name, ctx)` (the install mark clears, the plugin turns dirty), `installPlugin(source, root,
     ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
-- **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from
-  outside the roots, never on `node_modules` or `.git`; a directory appearing later under a watched one gets its watch,
-  a root missing at `createPlugins` is not watched: the app builds on demand) marks, never applies: a changed file
-  dirties every plugin whose facets read it (a copied contract every user) and the plugin whose directory holds it (a
-  discovery whose record of a plugin moved, a single file become a directory or a facet file added, dirties it and the
-  next build rebuilds it; a plugin no longer discovered loses its builds and the files they read); a
-  `package.json` sets `install` (and the next build reads the plugin's metadata again; a plugin the next discovery no
-  longer has loses its install mark); a directory under a root, a facet file at a plugin's top, or a file at a root's
-  top (a single-file plugin's appearing or disappearing) sets `set`; a single-file plugin's file dirties that plugin;
-  `base` (the app restarts its hosts) is computed, not latched: true exactly while a file differs from what a running
-  base artifact read (`base`, the server's own files and directories, hashed when the component is created; each
-  `watchBase(inputs)`, a base bundle's record of the bytes it read), is gone, or is a source file new in a base
-  directory; compared once when its watch starts (an edit since the build has no later event) and at each event, the
-  reads of one path in order (the latest decides); a file two records read with different bytes stays marked, as does
-one whose record holds a hash no bytes have (the kit's latched post-start-edit rule, `src/node/app/README.md`). Every
-  ancestor of a base directory or of a recorded file's directory is watched alone too: an entry on that way created,
-  removed, moved or replaced (an ancestor renamed, a directory made again) renews every base watch under it and
-  compares its files. Each plugin mark records the generation of its latest
-  change (generations only increase): a change during a build keeps the mark, however late an older rollout ends. A watcher
-  that cannot watch reports `watch_failed` once; the app builds on demand.
+- **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from outside
+  the roots, never on `node_modules` or `.git`; a root marked `installed` is discovered once and built but never
+  watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root
+  missing at `createPlugins` is not watched: the app builds on demand) marks, never applies: a changed file dirties
+  every plugin whose facets read it (a copied contract every user; a change during a build is kept until that build says
+  what it read; a directory removed or replaced in place dirties every plugin that used a file beneath it) and the
+  plugin whose directory holds it (a discovery whose record of a plugin moved, a single file become a directory or a
+  facet file added, dirties it and the next build rebuilds it; a plugin no longer discovered loses its builds and the
+  files they read); a `package.json` sets `install` (and the next build reads the plugin's metadata again; a plugin the
+  next discovery no longer has, or finds a single-file plugin, loses its install mark); a directory under a root, a
+  facet file at a plugin's top, or a file at a root's top (a single-file plugin's appearing or disappearing) sets `set`;
+  a single-file plugin's file dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: true
+  exactly while a file differs from what a running base artifact read (`base`, the server's own files and directories,
+  hashed when the component is
+  created; each `watchBase(inputs)`, a base bundle's record of the bytes it read), is gone, or is a source file new in a
+  base directory (one the component's start inventory of the directory lacks, whatever a base bundle's record names);
+  `changedBase(ctx)` names those files in order, after a sweep of the base paths and the comparisons it and events
+  started, what an app answers as "restart needed" (a base change is applied by a restart, never live); a file a base
+  read and a plugin uses (or holds) marks both: the plugin is dirty and the base compared; compared once when its watch
+  starts (an edit since the build has no later event) and at each event,
+  the reads of one path in order (the latest decides); a file two records read with different bytes stays marked, as
+  does one whose record holds a hash no bytes have (the kit's latched post-start-edit rule, `src/node/app/README.md`).
+  Every ancestor of a base directory or of a recorded file's directory is watched alone too: an entry on that way
+  created, removed, moved or replaced (an ancestor renamed, a directory made again) renews every base watch under it and
+  compares its files. Each plugin mark records the generation of its latest change (generations only increase): a change
+  during a build keeps the mark, however late an older rollout ends. A watcher that cannot watch reports `watch_failed`
+  once; its watches stop, its sweeps go on.
+- **The sweep** (`fingerprints.ts`, `content-reads.ts`; D136, D154, D172, D179): events alone would miss a save whose
+  event is not delivered when an apply starts (or never is), and no timestamp is trusted. The watcher keeps what each
+  reader read of every file it tracks: each file a facet's last build used (each facet's hash), the recorded base files
+  (each record's hash), and what it last saw of each directory of its trees (missing, not listed yet, or listed: its
+  identity, inode and birth time, and its entries with their kind, a link entry with its target; a tree's own directory
+  kept while missing; never listed through a link: a link where a tracked directory was is that directory gone). A
+  reader's hash goes with that reader, a file with its last; nothing under `node_modules` or `.git` is tracked, listed
+  or read (also a plugin's files linked there, or base paths given there); an installed root's plugins are not tracked
+  (D26, D210), and what a facet held goes once another root's win makes its plugin an installed root's (D207). What
+  discovery reads is not tracked: every build runs discovery again in full but over installed roots (listed once) and
+  takes its result (D191; about 2 to 8 ms for 19 to 100 plugins), a directory plugin whose `package.json` has other
+  bytes asking for an install. `apply` first reads and hashes every tracked file (in 64 KiB steps) and lists every
+  tracked directory (`sweep`; the cost in `docs/benchmarks.md`), one read per path, and marks what changed as its event
+  would have: a directory's entries that came, went, are another kind or another link, a directory gone or replaced, a
+  file whose bytes are not what one of its readers got (a same-bytes save rebuilds nothing; a reader on older bytes is
+  rebuilt, also after a save during its build); a base file's read is its comparison (a revert clears; an addition is
+  rechecked every sweep). A directory new to the watcher is listed in the same sweep through the limiter, recursively,
+  and tracked with that listing (one it could not list is tracked unlisted, reported, and listed by the next sweep; one
+  its own listing finds gone while its parent's names it, tracked or new, is left out of its parent's listing). What a
+  sweep saw is what was last seen only after its marks (an aborted or closed sweep consumes nothing). Reads go at most 8
+  at once (libuv's threadpool runs 4: more adds no throughput, only descriptors), a read still waiting when its context
+  or the watcher ends dropped, without blocking, a regular file checked on the descriptor (a pipe there differs);
+  nothing there, or something that cannot be what ran, differs; no descriptor free (the process is out of them) is no
+  answer: read again by the next sweep (a new base file too) and reported, every such path of a sweep in one
+  `compare_failed`. `apply` answers the base files changed after its sweep (`restartNeeded`) and, closed before its
+  rollout, runs no step; `changedBase` sweeps the base paths. The close ends a sweep and a wait for comparisons and lets
+  go of everything tracked (a build or discovery ending later holds nothing; a closed watcher answers what it knew).
 
 ## Examples
 
@@ -178,6 +237,8 @@ per-kind files, roots, and input capture), `evaluate.ts` (evaluation, the `requi
 `stack.ts` (the source maps of evaluated scripts while their facets live, `mapStack`), `install.ts` (dependencies,
 git folder packages, plugins from git and npm), `watcher.ts` (the watcher and its marks, a JSON watchable),
 `base-inputs.ts` (what a base build read: each file's bytes hashed as esbuild's loader gets them),
+`fingerprints.ts` (what each reader read of the tracked files, the tracked directories' listings), `content-reads.ts`
+(the watcher's bounded, non-blocking reads of file contents and listings),
 `css-modules.ts` (CSS modules scoped per plugin and file), `runtime.ts` (evaluated scripts as complete sets for the
 portable `LoadedFacets` of `src/surfaces`, required roots, no esbuild), `plugins.ts` (the
 component: kinds, current sets, `build`, `load`, `reload`, `step`, `rollout`, installs), `testing.ts` (`testPlugin`).

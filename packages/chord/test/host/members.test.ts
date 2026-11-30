@@ -14,6 +14,7 @@ import {
 } from "../../src/contracts/index.ts";
 import { NO_GRANTS } from "../../src/contracts/internal.ts";
 import { defineState } from "../../src/documents/index.ts";
+import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { checkImplementation } from "../../src/host/members.ts";
 import { constant } from "../../src/state/index.ts";
 import { expectCollected, linked, loaded, rejection, Server, Session } from "../support.ts";
@@ -42,6 +43,39 @@ describe("the member check (Q14)", () => {
 		await expect(host.get(Named, { n: 2 }, context)).rejects.toThrow(
 			"app.named(2): derive #1: source 0 is not a Chord watchable",
 		);
+	});
+});
+
+// Found by the review of round 2 (Astra; D183): a provider the types accepted failed its member check at activation.
+describe("a provider typed by its contract's ticks binds (D183)", () => {
+	it("returns a plain member's watchable for a tick without gives, a builder for one a tick gives", async () => {
+		const Plain = remote("app.plain", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { photo: str() },
+			ticks: { show: { gives: undefined }, other: {} },
+		});
+		const Given = remote("app.given", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { photo: str() },
+			ticks: { show: { gives: ["photo"] } },
+		});
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const facet = defineFacet((h) => {
+			h.serve(Plain, () => ({ photo: constant("plain") }), { admit: () => constant(allow({ granted: ["show"] })) });
+			h.serve(Given, () => ({ photo: () => constant("given") }), {
+				admit: () => constant(allow({ granted: ["show"] })),
+			});
+		});
+		expect((await host.load([{ name: "@test/photos", facet }], context)).failed).toEqual([]);
+		const [plain, given] = [await host.get(Plain, {}, context), await host.get(Given, {}, context)];
+		expect([plain.photo.value, given.photo?.value]).toEqual(["plain", "given"]);
+		plain.release();
+		given.release();
+		await host.close(context);
 	});
 });
 

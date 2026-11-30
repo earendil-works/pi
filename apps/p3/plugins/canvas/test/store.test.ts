@@ -137,13 +137,13 @@ describe("a store version 1 wrote (decision 125)", () => {
 		const dir = await mkdtemp(join(tmpdir(), "p3-canvas-"));
 		const path = join(dir, "old.sqlite");
 		try {
-			const old = await world(context, [{ name: PLUGIN, facet: older }], path);
+			const old = await world(context, [{ name: PLUGIN, facet: older }], { at: path });
 			await (await old.host.get(OldStore, {}, context)).put(
 				{ canvas: "b1", authors: ["person:ann", "agent:s1", "server", "test"] },
 				context,
 			);
 			await old.close(context);
-			const now = await world(context, [{ name: PLUGIN, facet: canvasServer }], path);
+			const now = await world(context, [{ name: PLUGIN, facet: canvasServer }], { at: path });
 			try {
 				const store = await now.host.get(CanvasStore, {}, context);
 				const read = async () => (await store.shapes.of.page({ canvas: "b1" }, 10, context)).items;
@@ -177,14 +177,14 @@ describe("a store version 1 wrote (decision 125)", () => {
 		const dir = await mkdtemp(join(tmpdir(), "p3-canvas-"));
 		const path = join(dir, "old.sqlite");
 		try {
-			const old = await world(context, [{ name: PLUGIN, facet: older }], path);
+			const old = await world(context, [{ name: PLUGIN, facet: older }], { at: path });
 			const put = await old.host.get(OldStore, {}, context);
 			for (let i = 0; i < 101; i++) {
 				// 10,100 shapes of 101 authors' keys, each batch its own ids.
 				await put.put({ canvas: "big", authors: Array(100).fill(`person:p${i}`), from: i * 100 }, context);
 			}
 			await old.close(context);
-			const now = await world(context, [{ name: PLUGIN, facet: canvasServer }], path);
+			const now = await world(context, [{ name: PLUGIN, facet: canvasServer }], { at: path });
 			try {
 				const store = await now.host.get(CanvasStore, {}, context);
 				const add = () => store.add({ canvas: "big", author: ANN, shapes: [BOX] }, context);

@@ -1,0 +1,34 @@
+// Every source file of p4 starts with a comment that says what it is for (`chord-practices.md`, Code): a file read
+// alone is understandable from its first line. Package manifests and stylesheets are not source in this sense.
+
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+/** p4's root. */
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/** Every `.ts` and `.tsx` file under p4's sources, tests and benches, outside `node_modules` and `dist`. */
+async function sources(): Promise<string[]> {
+	const found: string[] = [];
+	for (const top of ["src", "plugins", "test", "bench", "scripts"]) {
+		for (const path of await readdir(join(ROOT, top), { recursive: true })) {
+			if (/(^|[/\\])(node_modules|dist)([/\\]|$)/.test(path)) continue;
+			if (/\.tsx?$/.test(path) && !path.endsWith(".d.ts")) found.push(join(top, path));
+		}
+	}
+	return found;
+}
+
+describe("the source files", () => {
+	it("each start with a comment saying what the file is for", async () => {
+		const bare: string[] = [];
+		for (const file of await sources()) {
+			const text = await readFile(join(ROOT, file), "utf8");
+			if (!text.startsWith("//") && !text.startsWith("/**")) bare.push(file);
+		}
+		assert.deepEqual(bare, []);
+	});
+});

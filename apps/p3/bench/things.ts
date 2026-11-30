@@ -409,7 +409,7 @@ async function changes(
 				plugin,
 				grant,
 				affected.map(({ ref }) => ref),
-				(ref) => (ref.draw !== undefined) === wanted,
+				(ref) => (ref.doDraw !== undefined) === wanted,
 			),
 		);
 	}
@@ -434,7 +434,7 @@ async function changes(
 				bench,
 				grant,
 				leafHolder === undefined ? [] : [leafHolder.ref],
-				(ref) => (ref.read !== undefined) === wanted,
+				(ref) => (ref.doRead !== undefined) === wanted,
 			),
 		);
 	}

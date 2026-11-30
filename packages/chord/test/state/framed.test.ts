@@ -1,12 +1,19 @@
 // Tests of framed sources (design §11): one frame per batch however often the batch set the source, of the state the
-// batch left, diffed from the value its watches had before the batch; failures and recoveries within one batch; its
-// dependents marked by every change; nothing listed while unwatched.
+// batch left, diffed from the value its watches had before the batch, or made of the ops its changes said (`update`);
+// failures and recoveries within one batch; its dependents marked by every change; nothing listed while unwatched.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { applyImmutable } from "../../src/delta/index.ts";
+import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import type { JsonValue } from "../../src/json.ts";
-import { Batch, Derive, type FramedOwner, FramedSource, type Subscriber } from "../../src/state/internal.ts";
+import {
+	Batch,
+	Derive,
+	type FramedOwner,
+	FramedSource,
+	NONE_START,
+	type Subscriber,
+} from "../../src/state/internal.ts";
 import type { WatchCall } from "../../src/watch.ts";
 import { expectCollected } from "../support.ts";
 
@@ -18,12 +25,20 @@ class Fed extends FramedSource {
 		this.set(value);
 	}
 
+	change(value: JsonValue, ops: readonly Op[]): void {
+		this.update(value, ops);
+	}
+
 	fail(error: unknown): void {
 		this.failWith(error);
 	}
 
 	finish(): void {
 		this.end(new Error("ended"));
+	}
+
+	vacated(): void {
+		this.vacate();
 	}
 
 	override deliver(...args: Parameters<FramedSource["deliver"]>): void {
@@ -233,5 +248,172 @@ describe("sources handed the same values (a shared read's subscribers)", () => {
 		await expectCollected(later);
 		expect(held).toEqual({ step: 0 });
 		expect(batch.diffs.size).toBe(0);
+	});
+});
+
+describe("a framed source changed with its ops (D61)", () => {
+	const opsOf = (call: WatchCall<JsonValue> | undefined) => (call?.kind === "value" ? call.ops : undefined);
+
+	it("sends the ops its changes said, every change of the batch in order, and diffs nothing", () => {
+		const before = { rows: [1, 2], more: true };
+		const { source, batch, calls, subscribe } = fed(before);
+		subscribe();
+		// Ops that are not what a diff makes (it would set `rows[1]`): the frame is what the changes said.
+		batch.commit(() => {
+			source.change({ rows: [1, 3], more: true }, [["p", ["rows"], 1, 1, [3]]]);
+			source.change({ rows: [1, 3, 4], more: false }, [
+				["p", ["rows"], 2, 0, [4]],
+				["s", ["more"], false],
+			]);
+		}, context);
+		expect(calls).toHaveLength(1);
+		const [call] = calls;
+		if (call?.kind !== "value") throw new Error("no value call");
+		expect(call.ops).toEqual([
+			["p", ["rows"], 1, 1, [3]],
+			["p", ["rows"], 2, 0, [4]],
+			["s", ["more"], false],
+		]);
+		expect(applyImmutable(before, call.ops)).toEqual(call.value);
+	});
+
+	it("diffs the batch when a whole value was set in it, and replaces whole after a failure", () => {
+		const { source, batch, calls, subscribe } = fed({ rows: [1] });
+		subscribe();
+		batch.commit(() => {
+			source.change({ rows: [1, 2] }, [["p", ["rows"], 1, 0, [2]]]);
+			source.put({ rows: [3] });
+			source.change({ rows: [3, 4] }, [["p", ["rows"], 1, 0, [4]]]);
+		}, context);
+		expect(calls[0]).toMatchObject({ kind: "value", value: { rows: [3, 4] } });
+		expect(applyImmutable({ rows: [1] }, opsOf(calls[0])!)).toEqual({ rows: [3, 4] });
+		batch.commit(() => source.fail(new Error("broken")), context);
+		batch.commit(() => source.change({ rows: [3, 4, 5] }, [["p", ["rows"], 2, 0, [5]]]), context);
+		expect(calls.at(-1)).toMatchObject({ kind: "value", ops: [["r", { rows: [3, 4, 5] }]] });
+	});
+
+	it("keeps no ops while unwatched", () => {
+		const { source, batch, calls, subscribe } = fed({ rows: [1] });
+		batch.commit(() => source.change({ rows: [1, 2] }, [["p", ["rows"], 1, 0, [2]]]), context);
+		subscribe();
+		batch.commit(() => source.change({ rows: [1, 2, 3] }, [["p", ["rows"], 2, 0, [3]]]), context);
+		expect(calls.map(opsOf)).toEqual([[["p", ["rows"], 2, 0, [3]]]]);
+	});
+});
+
+/** A fed source that records its demand's calls: a reader's `resume` and `pause` (ERNDL-1242). */
+function demanded(initial?: JsonValue) {
+	const it = fed(initial);
+	const calls: string[] = [];
+	it.source.arm({
+		resume: () => void calls.push("resume"),
+		pause: () => {
+			calls.push("pause");
+			it.source.vacated();
+		},
+	});
+	return { ...it, calls };
+}
+
+/** Lets queued microtasks run. */
+const microtasks = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe("a framed source's demand (ERNDL-1242)", () => {
+	it("checks its followers a microtask after it is armed: paused when nothing follows it, resumed when something does", async () => {
+		const unfollowed = demanded({ n: 1 });
+		await microtasks();
+		expect(unfollowed.calls).toEqual(["pause"]);
+		const followed = fed({ n: 1 });
+		followed.source.follow();
+		const calls: string[] = [];
+		followed.source.arm({ resume: () => void calls.push("resume"), pause: () => void calls.push("pause") });
+		await microtasks();
+		expect(calls).toEqual(["resume"]);
+	});
+
+	it("resumes for its first follower, pauses a microtask after its last, and does neither for a flip in one turn", async () => {
+		const { source, calls } = demanded();
+		await microtasks();
+		calls.length = 0;
+		source.follow();
+		await microtasks();
+		source.unfollow();
+		source.follow();
+		source.unfollow();
+		source.follow();
+		await microtasks();
+		source.unfollow();
+		await microtasks();
+		expect(calls).toEqual(["resume", "resume", "pause"]);
+	});
+
+	it("counts watches and subscribers as followers, each once", async () => {
+		const { source } = demanded({ n: 1 });
+		const subscriber: Subscriber = { advance: () => {}, end: () => {}, endAfterDelivery: () => {} };
+		source.subscribe(subscriber);
+		source.subscribe(subscriber);
+		expect(source.followers).toBe(1);
+		const watch = source.openWatch(context);
+		expect(source.followers).toBe(2);
+		await watch.stop();
+		source.unsubscribe(subscriber);
+		source.unsubscribe(subscriber);
+		expect(source.followers).toBe(0);
+	});
+
+	it("lets go of its value when its reader pauses: reads throw not_ready, the derives over it are marked", async () => {
+		const { source, batch } = demanded({ n: 1 });
+		const derive = new Derive([source], ([value]) => value as JsonValue, batch);
+		derive.attach(
+			(each) => each as Fed,
+			() => {},
+		);
+		expect(derive.value).toEqual({ n: 1 });
+		await microtasks();
+		expect(() => source.value).toThrow("read before its first value");
+		expect(() => derive.value).toThrow("read before its first value");
+	});
+
+	it("checks nothing once detached", async () => {
+		const { source, calls } = demanded({ n: 1 });
+		source.finish();
+		await microtasks();
+		expect(calls).toEqual([]);
+	});
+});
+
+describe("a framed source's availability (ERNDL-1242)", () => {
+	it("starts at none before its first value and once its reader paused, at its failure while failed", () => {
+		const { source, batch } = fed();
+		// The shared start: nothing is built to say it has none (the not_ready is built only where a read throws it).
+		expect(source.start()).toBe(NONE_START);
+		const error = new Error("first run failed");
+		batch.commit(() => source.fail(error), context);
+		expect(source.start()).toEqual({ kind: "failed", error, last: undefined });
+		batch.commit(() => source.put({ n: 1 }), context);
+		expect(source.start()).toEqual({ kind: "value", value: { n: 1 } });
+		batch.commit(() => source.vacated(), context);
+		expect(source.start()).toMatchObject({ kind: "none" });
+	});
+
+	it("tells a first failure to a subscriber waiting for its first outcome, once per episode; the next value is whole", () => {
+		const { source, batch, calls, subscribe } = fed();
+		subscribe();
+		const error = new Error("first run failed");
+		batch.commit(() => source.fail(error), context);
+		expect(calls).toEqual([{ kind: "failed", error }]);
+		batch.commit(() => source.fail(new Error("again")), context);
+		expect(calls).toHaveLength(1);
+		batch.commit(() => source.put({ n: 1 }), context);
+		expect(calls[1]).toMatchObject({ kind: "value", ops: [["r", { n: 1 }]] });
+	});
+
+	it("rejects a watch waiting for its first value with its first failure", async () => {
+		const { source, batch } = fed();
+		const watching = source.watch(context);
+		const error = new Error("first run failed");
+		batch.commit(() => source.fail(error), context);
+		await expect(watching).rejects.toBe(error);
+		expect(source.followers).toBe(0);
 	});
 });

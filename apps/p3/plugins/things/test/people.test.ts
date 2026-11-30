@@ -396,7 +396,9 @@ describe("a group's own tick (scenario 18, decision 68)", () => {
 	it("Leo, a member of parents, sees it but cannot add himself; Anna, its manager, adds a person present", async () => {
 		const leo = await as(f.leo, async (ctx) => {
 			const held = await ctx.get(Group, { group: f.parents });
-			return { add: held.addMember, members: held.members.value.rows.map(({ name }) => name).sort() };
+			// A `listOf` member has rows while followed (ERNDL-1242), as on a screen showing it.
+			const members = (await held.members.watch(ctx)).value;
+			return { add: held.addMember, members: members.rows.map(({ name }) => name).sort() };
 		});
 		assert.equal(leo.add, undefined);
 		assert.deepEqual(leo.members, ["Anna", "Leo"]);
@@ -419,7 +421,9 @@ describe("a group's own tick (scenario 18, decision 68)", () => {
 		// Kim is in Family, where parents is put in: she sees the group and its members.
 		const kim = await as(f.kim, async (ctx) => {
 			const held = await ctx.get(Group, { group: f.parents });
-			return { add: held.addMember, members: held.members.value.rows.map(({ name }) => name).sort() };
+			// A `listOf` member has rows while followed (ERNDL-1242), as on a screen showing it.
+			const members = (await held.members.watch(ctx)).value;
+			return { add: held.addMember, members: members.rows.map(({ name }) => name).sort() };
 		});
 		assert.deepEqual(kim, { add: undefined, members: ["Anna", "Leo"] });
 		const stranger = await store.createPerson({ name: "Stranger", madeBy: ADMIN }, context);
@@ -735,6 +739,8 @@ describe("round 1's reproductions (Opus, Astra, Fable)", () => {
 		await store.setGroupManagers({ group: f.kids, parties: [group(f.parents)] }, context);
 		await as(f.leo, async (ctx) => {
 			const held = await ctx.get(Group, { group: f.kids });
+			// A `listOf` member has rows while followed (ERNDL-1242), as on a screen showing it.
+			(await held.members.watch(ctx)).start(async () => {});
 			assert.ok(held.addMember !== undefined);
 			assert.deepEqual([held.members.value.rows.length, held.members.value.moreAfter], [100, true]);
 			await held.more(ctx);

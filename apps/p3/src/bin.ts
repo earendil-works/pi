@@ -5,7 +5,7 @@
 // First: a Node too old for p3 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -162,7 +162,8 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 		{
 			dataDir,
 			roots: [
-				{ path: PLUGINS, required: true },
+				// Installed by npm, the release's own plugins change only by an upgrade, which restarts (D26, D210).
+				{ path: PLUGINS, required: true, installed: PLUGINS.split(sep).includes("node_modules") },
 				{ path: join(dataDir, "plugins"), required: false },
 			],
 			port: port ?? kept.port,

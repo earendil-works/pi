@@ -15,7 +15,19 @@
 import { performance } from "node:perf_hooks";
 import type { TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT, withTelemetry } from "../../src/context/index.ts";
-import { arr, bool, hostKind, int, local, method, obj, queries, remote, str } from "../../src/contracts/index.ts";
+import {
+	arr,
+	bool,
+	hostKind,
+	int,
+	listOf,
+	local,
+	method,
+	obj,
+	queries,
+	remote,
+	str,
+} from "../../src/contracts/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
@@ -84,7 +96,7 @@ const ListReader = remote("bench.list-reader", {
 	version: 1,
 	params: { caller: str() },
 	hostAddress: () => Server(),
-	state: { items: obj({ rows: arr(Note), moreAfter: bool() }) },
+	state: { items: listOf(Note) },
 	methods: { more: method() },
 });
 const BOOK = "book-1";

@@ -2,7 +2,6 @@ import { arr, bool, int, nul, num, obj, opt, type Static, str, union, unknown } 
 import {
 	type Ctx,
 	evolve,
-	grantable,
 	keyedRegistry,
 	literal,
 	local,
@@ -233,79 +232,6 @@ export const Catalog = evolve(CatalogV4, (e) =>
 		),
 );
 
-/**
- * Sessions as a principal sees them. The owner lists and manages all (`SESSIONS_OWNER`); a guest sees its own sessions
- * (`sessions`); a worker sees and reports only its own session (`SESSIONS_WORKER`, its principal names it). 3: `clone`
- * and `fork`. 4: rows carry `main` and `branches`; the worker's `treeSelf`. 5: a branch's label may be null. 6:
- * client-chosen IDs and lifecycle operations as jobs. 7: a branch's `parent`. 8: a new base (grantable members
- * replaced variants; older versions are refused, their pages and TUIs reload).
- *
- * `create` takes the new session's `id`, `clone` and `fork` the copy's (`copy`), so a page navigates at once. `clone`,
- * `fork`, `relocate` and `archive` answer once their effect is visible (the copy's row, the archived row) or started (a
- * move), and their long part runs as a job, shown in `operations` (running, then gone or failed with its error) until
- * `dismissOperation`. A `relocate` the worker refuses (busy) is a failed operation.
- */
-export const Sessions = remote("p2.sessions", {
-	version: 8,
-	params: {},
-	hostAddress: serverHost,
-	state: {
-		sessions: grantable(arr(SessionSchema)),
-		/** Working directory suggested for a new session: the most recently active one, or the home directory. */
-		defaultCwd: grantable(str()),
-		defaultEnv: grantable(union([str(), nul()])),
-		operations: grantable(arr(OperationSchema)),
-		/** The worker's own row. */
-		session: grantable(union([SessionSchema, nul()])),
-	},
-	methods: {
-		create: grantable(method(CreateArgsSchema, SessionSchema)),
-		relocate: grantable(
-			method(
-				obj({
-					id: str(),
-					cwd: str({ minLength: 1 }),
-					env: union([str(), nul()]),
-				}),
-			),
-		),
-		rename: grantable(method(obj({ id: str(), title: Title }))),
-		pin: grantable(method(obj({ id: str(), pinned: bool() }))),
-		archive: grantable(method(Id)),
-		restore: grantable(method(Id)),
-		/**
-		 * A copy of the session as it is now (pi's `/clone`): its store with every conversation, and its artifacts,
-		 * downloads and uploads, under a new ID. Refused while the session's worker has work running.
-		 */
-		clone: grantable(method(obj({ id: str(), copy: opt(SessionIdSchema) }), SessionSchema)),
-		/**
-		 * A new session holding the active context of `conversation` before the entry `before` (pi's `/fork` from a
-		 * user message: that message is not part of it). The main conversation or one of its `/tree` branches.
-		 */
-		fork: grantable(
-			method(
-				obj({
-					id: str(),
-					conversation: int({ minimum: 1 }),
-					before: int({ minimum: 1 }),
-					copy: opt(SessionIdSchema),
-				}),
-				SessionSchema,
-			),
-		),
-		dismissOperation: grantable(method(obj({ operation: str() }), nul())),
-		/** The worker's. */
-		renameSelf: grantable(method(obj({ title: Title }), obj({ previous: str() }))),
-		/** The root conversation's configuration changed (either field alone): the catalog entry follows. */
-		configureSelf: grantable(method(obj({ model: opt(ModelRefSchema), thinkingLevel: opt(ThinkingLevelSchema) }))),
-		/**
-		 * The session's main conversation or its branches changed (a `/tree` switch or fork, a branch renamed), or the
-		 * worker started; the catalog entry follows, so clients open the main one and list the branches.
-		 */
-		treeSelf: grantable(method(obj({ main: int({ minimum: 1 }), branches: arr(BranchSchema) }), nul())),
-	},
-});
-
 /** What the owner is granted on `Sessions`: the whole catalog and its lifecycle. */
 export const SESSIONS_OWNER = [
 	"sessions",
@@ -325,6 +251,76 @@ export const SESSIONS_OWNER = [
 
 /** What a session's worker is granted on `Sessions`: its own row, and reports about itself. */
 export const SESSIONS_WORKER = ["session", "renameSelf", "configureSelf", "treeSelf"] as const;
+
+/**
+ * Sessions as a principal sees them. The owner lists and manages all (`SESSIONS_OWNER`); a guest sees its own sessions
+ * (`sessions`); a worker sees and reports only its own session (`SESSIONS_WORKER`, its principal names it). 3: `clone`
+ * and `fork`. 4: rows carry `main` and `branches`; the worker's `treeSelf`. 5: a branch's label may be null. 6:
+ * client-chosen IDs and lifecycle operations as jobs. 7: a branch's `parent`. 8: a new base (grantable members
+ * replaced variants; older versions are refused, their pages and TUIs reload).
+ *
+ * `create` takes the new session's `id`, `clone` and `fork` the copy's (`copy`), so a page navigates at once. `clone`,
+ * `fork`, `relocate` and `archive` answer once their effect is visible (the copy's row, the archived row) or started (a
+ * move), and their long part runs as a job, shown in `operations` (running, then gone or failed with its error) until
+ * `dismissOperation`. A `relocate` the worker refuses (busy) is a failed operation.
+ */
+export const Sessions = remote("p2.sessions", {
+	version: 8,
+	params: {},
+	hostAddress: serverHost,
+	state: {
+		sessions: arr(SessionSchema),
+		/** Working directory suggested for a new session: the most recently active one, or the home directory. */
+		defaultCwd: str(),
+		defaultEnv: union([str(), nul()]),
+		operations: arr(OperationSchema),
+		/** The worker's own row. */
+		session: union([SessionSchema, nul()]),
+	},
+	methods: {
+		create: method(CreateArgsSchema, SessionSchema),
+		relocate: method(
+			obj({
+				id: str(),
+				cwd: str({ minLength: 1 }),
+				env: union([str(), nul()]),
+			}),
+		),
+		rename: method(obj({ id: str(), title: Title })),
+		pin: method(obj({ id: str(), pinned: bool() })),
+		archive: method(Id),
+		restore: method(Id),
+		/**
+		 * A copy of the session as it is now (pi's `/clone`): its store with every conversation, and its artifacts,
+		 * downloads and uploads, under a new ID. Refused while the session's worker has work running.
+		 */
+		clone: method(obj({ id: str(), copy: opt(SessionIdSchema) }), SessionSchema),
+		/**
+		 * A new session holding the active context of `conversation` before the entry `before` (pi's `/fork` from a
+		 * user message: that message is not part of it). The main conversation or one of its `/tree` branches.
+		 */
+		fork: method(
+			obj({
+				id: str(),
+				conversation: int({ minimum: 1 }),
+				before: int({ minimum: 1 }),
+				copy: opt(SessionIdSchema),
+			}),
+			SessionSchema,
+		),
+		dismissOperation: method(obj({ operation: str() }), nul()),
+		/** The worker's. */
+		renameSelf: method(obj({ title: Title }), obj({ previous: str() })),
+		/** The root conversation's configuration changed (either field alone): the catalog entry follows. */
+		configureSelf: method(obj({ model: opt(ModelRefSchema), thinkingLevel: opt(ThinkingLevelSchema) })),
+		/**
+		 * The session's main conversation or its branches changed (a `/tree` switch or fork, a branch renamed), or the
+		 * worker started; the catalog entry follows, so clients open the main one and list the branches.
+		 */
+		treeSelf: method(obj({ main: int({ minimum: 1 }), branches: arr(BranchSchema) }), nul()),
+	},
+	ticks: { owner: { gives: SESSIONS_OWNER }, guest: { gives: ["sessions"] }, worker: { gives: SESSIONS_WORKER } },
+});
 
 /** The owner's reference to the session catalog. */
 export type SessionsOwner = RefWith<typeof Sessions, (typeof SESSIONS_OWNER)[number]>;
@@ -429,12 +425,13 @@ export const SessionLock = remote("p2.session-lock", {
 	hostAddress: serverHost,
 	state: {
 		/** The owner's. */
-		locks: grantable(record(SessionLockSchema)),
+		locks: record(SessionLockSchema),
 		/** A worker's. */
-		lock: grantable(LockOrNone),
+		lock: LockOrNone,
 	},
 	/** The owner's. */
-	methods: { set: grantable(method(obj({ session: str(), lock: LockOrNone }))) },
+	methods: { set: method(obj({ session: str(), lock: LockOrNone })) },
+	ticks: { worker: { gives: ["lock"] }, owner: { gives: ["locks", "set"] } },
 });
 
 /**

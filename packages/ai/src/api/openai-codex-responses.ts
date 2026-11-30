@@ -1442,8 +1442,15 @@ async function* parseWebSocket(
 	}
 }
 
+// max_output_tokens only limits the new response: the clamp to the context window changes it as the input grows,
+// and OpenAI applies a changed limit to a continued response (#12444).
 function requestBodyWithoutInput(body: RequestBody): RequestBody {
-	const { input: _input, previous_response_id: _previousResponseId, ...rest } = body;
+	const {
+		input: _input,
+		previous_response_id: _previousResponseId,
+		max_output_tokens: _maxOutputTokens,
+		...rest
+	} = body;
 	return rest;
 }
 

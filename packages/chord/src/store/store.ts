@@ -180,6 +180,12 @@ export type Replayed = {
 	readonly tables: ReadonlyMap<string, TableRecord>;
 };
 
+/**
+ * Work queued in the commit queue by `ChordStore.inLine`: what it resolves with, and whether it is still the last thing
+ * queued (work asked now would come at the same point of the queue: no commit, export or other work is between).
+ */
+export type QueuedWork<T> = { readonly done: Promise<T>; readonly last: boolean };
+
 /** Where a store stands: open, stopped by a backend error, or closed. */
 type StoreState =
 	| { readonly kind: "open" }
@@ -217,6 +223,8 @@ export class ChordStore implements Store {
 	#tail: Promise<void> = Promise.resolve();
 	/** The group the next commit joins: queued last, its turn not yet come; `undefined` once anything queued after it. */
 	#open: QueuedCommit[] | undefined;
+	/** The work `inLine` queued last, until anything is queued after it (one field write per enqueue). */
+	#lastWork: QueuedWork<unknown> | undefined;
 	/** Reads and maintenance writes underway, which `close` waits for. */
 	#underway = 0;
 	/** Resolves `close`'s wait once no read is underway. */
@@ -258,7 +266,7 @@ export class ChordStore implements Store {
 			return Promise.reject(error);
 		}
 		// Nothing joins a group queued before the switch: its commits are recorded as the outbox was.
-		this.#open = undefined;
+		this.#queued(undefined);
 		const turn = this.#tail.then(() => this.#switchOutbox(on));
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return awaitWithContext(turn, context);
@@ -343,7 +351,7 @@ export class ChordStore implements Store {
 			held.resolve();
 		};
 		this.#held.add(end);
-		this.#open = undefined;
+		this.#queued(undefined);
 		const taken = this.#tail.then(() => {
 			// A store closed meanwhile (also before the export's first `next()`) holds nothing: the export ends.
 			if (this.#state.kind === "closed") {
@@ -438,6 +446,7 @@ export class ChordStore implements Store {
 			.catch((error: unknown) => {
 				for (const each of group) each.reject(error);
 			});
+		this.#queued(undefined);
 		this.#open = writes.length > 0 ? group : undefined;
 		return promise;
 	}
@@ -462,7 +471,7 @@ export class ChordStore implements Store {
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		this.#open = undefined;
+		this.#queued(undefined);
 		const series = this.#tail.then(() => this.#series(commits, receive, context));
 		this.#tail = series.then(NOTHING, NOTHING);
 		return series;
@@ -476,6 +485,38 @@ export class ChordStore implements Store {
 	 */
 	read<T>(read: (executor: SqliteExecutor) => Promise<T>, context: Context): Promise<T> {
 		return this.#guarded(() => read(this.#db), context);
+	}
+
+	/**
+	 * Runs `work` in the commit queue, between commits: after every commit queued before it was adopted, before any
+	 * queued after it starts (nothing joins a group queued before it). A list's `more`, whose rows must be those its
+	 * window's adopted ones extend. What it throws rejects it; the queue goes on. It waits as a commit does: behind an
+	 * export holding the queue too. The queued work says while it is the last thing queued (a list's load takes the
+	 * requests asked until then, design §11).
+	 */
+	inLine<T>(work: () => Promise<T>): QueuedWork<T> {
+		const done = this.#tail.then(work);
+		this.#tail = done.then(NOTHING, NOTHING);
+		const store = this;
+		const queued: QueuedWork<T> = {
+			done,
+			get last() {
+				return store.#lastWork === queued;
+			},
+		};
+		// A commit queued after it must not run before it by joining a group queued before it.
+		this.#queued(queued);
+		return queued;
+	}
+
+	/**
+	 * Something is queued now: nothing joins the commit group or the work in line queued before it (one field write each,
+	 * at every enqueue: a commit opening a group, a series, an export, a replay, an outbox switch, a turn in line);
+	 * `last`: the work in line it is, else `undefined`.
+	 */
+	#queued(last: QueuedWork<unknown> | undefined): void {
+		this.#open = undefined;
+		this.#lastWork = last;
 	}
 
 	/**
@@ -937,7 +978,7 @@ export class ChordStore implements Store {
 		} catch (error) {
 			return Promise.reject(error);
 		}
-		this.#open = undefined;
+		this.#queued(undefined);
 		const turn = this.#tail.then(() => this.#replay(apply, isDivergence));
 		this.#tail = turn.then(NOTHING, NOTHING);
 		return turn;

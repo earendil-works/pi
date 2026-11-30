@@ -5,11 +5,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ConversationView, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
-import { CHAT_PARTICIPANT, Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
+import { Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
 import chatTui from "../../plugins/chat/tui.ts";
 import { Envs } from "../../plugins/envs/contract.ts";
 import { type Project, Projects } from "../../plugins/projects/contract.ts";
-import { SESSIONS_OWNER, type Session, Sessions } from "../../plugins/sessions/contract.ts";
+import { type Session, Sessions } from "../../plugins/sessions/contract.ts";
 import sessionsTui, { SessionsSurface } from "../../plugins/sessions/tui.ts";
 import { placeFailure } from "../../plugins/sessions/tui-projects.ts";
 import statusTui from "../../plugins/status/tui.ts";
@@ -126,7 +126,7 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 					fork: unused,
 				};
 			},
-			SESSIONS_OWNER,
+			["owner"],
 		],
 		[
 			Envs,
@@ -211,7 +211,7 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 					"dequeueOwn",
 				]),
 			}),
-			CHAT_PARTICIPANT,
+			["participant"],
 		],
 	];
 	return { server, worker, calls, members: () => members!, projects: () => projects! };

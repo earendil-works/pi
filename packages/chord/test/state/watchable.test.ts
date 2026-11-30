@@ -3,8 +3,16 @@ import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/ind
 import { int, local, method, obj } from "../../src/contracts/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
+import type { JsonValue } from "../../src/json.ts";
 import { constant } from "../../src/state/index.ts";
-import type { Source, Subscriber } from "../../src/state/internal.ts";
+import {
+	Batch,
+	FramedSource,
+	openWhenValued,
+	type Source,
+	type Subscriber,
+	valueless,
+} from "../../src/state/internal.ts";
 import { delivered, expectCollected, framesOf, loaded } from "../support.ts";
 
 const Num = defineState("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
@@ -132,3 +140,60 @@ describe("subscribers", () => {
 		expect(frames).toHaveLength(1);
 	});
 });
+
+/** A framed source whose reader gives it `value` when resumed (in a batch, a microtask later) and lets go when paused. */
+class Reading extends FramedSource {
+	resumes = 0;
+
+	constructor(batch: Batch, value: () => JsonValue) {
+		super(batch, { label: "reading", report: () => {} });
+		this.arm({
+			resume: () => {
+				this.resumes++;
+				queueMicrotask(() => batch.commit(() => this.set(value()), context));
+			},
+			pause: () => this.vacate(),
+		});
+	}
+}
+
+describe("a watch of a source nothing followed (ERNDL-1242)", () => {
+	it("follows it until its first value, then starts at that value; the follow is never let go in between", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let n = 0;
+		const source = new Reading(batch, () => ({ n: ++n }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(valueless(source)).toBe(true);
+		const watch = await source.watch(context);
+		expect([watch.value, source.resumes, source.followers]).toEqual([{ n: 1 }, 1, 1]);
+		await watch.stop();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(valueless(source)).toBe(true);
+	});
+
+	it("starts at once on a source that has a value, with no turn of its own", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Reading(batch, () => 1);
+		const opened = openWhenValued(source, () => "opened", context);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(await opened).toBe("opened");
+		expect(source.followers).toBe(0);
+	});
+
+	it("rejects when its context aborts while it waits, and lets go", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new FramedSourceOf(batch);
+		const cancelled = withCancel(context);
+		const waiting = source.watch(cancelled.context);
+		cancelled.cancel(new Error("gone"));
+		await expect(waiting).rejects.toThrow("gone");
+		expect(source.followers).toBe(0);
+	});
+});
+
+/** A framed source that never gets a value. */
+class FramedSourceOf extends FramedSource {
+	constructor(batch: Batch) {
+		super(batch, { label: "never", report: () => {} });
+	}
+}

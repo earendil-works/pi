@@ -2,17 +2,7 @@
 // when someone mentions it. Served by each session worker.
 
 import { arr, bool, compile, int, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
-import {
-	grantable,
-	literal,
-	local,
-	MessageDataSchema,
-	method,
-	param,
-	propertiesOf,
-	remote,
-	sessionHost,
-} from "@p2/app/v1";
+import { literal, local, MessageDataSchema, method, param, propertiesOf, remote, sessionHost } from "@p2/app/v1";
 
 /** Entry kind of a chat message: display-only, it carries no model message. */
 export const CHAT_ENTRY = "chat.message";
@@ -138,7 +128,8 @@ export const ChatMode = remote("p2.chat-mode", {
 	hostAddress: sessionHost,
 	state: { enabled: bool(), waiting: num(), name: AgentNameSchema },
 	methods: {
-		set: grantable(method(obj({ enabled: bool() }))),
-		rename: grantable(method(obj({ name: AgentNameSchema }))),
+		set: method(obj({ enabled: bool() })),
+		rename: method(obj({ name: AgentNameSchema })),
 	},
+	ticks: { owner: { gives: ["set", "rename"] } },
 });

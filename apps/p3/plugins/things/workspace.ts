@@ -7,8 +7,8 @@
 import {
 	arr,
 	bool,
-	grantable,
 	int,
+	listOf,
 	lit,
 	MessageSchema,
 	map,
@@ -71,60 +71,68 @@ export const InviteUses = oneOf("one", "several");
 
 /**
  * A workspace, held by anyone present there: its info and what the caller may make here (`makes`, from its Make ticks),
- * and every change one of its ticks allows: Make, Link, Hide, Configure, Manage people, Manage access.
+ * and every change one of its ticks allows: Make, Link, Hide, Configure, Manage people, Manage access. Its Chord ticks
+ * are named apart from its methods (a name is a member or a tick, D153): the admission maps the workspace ticks to them
+ * (`workspace-object.ts`).
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
 	params: { workspace: str() },
 	hostAddress: () => Server(),
 	admission: obj({ makes: arr(str()) }),
-	state: { info: WorkspaceInfo, makes: grantable(arr(str())) },
+	state: { info: WorkspaceInfo, makes: arr(str()) },
 	methods: {
 		/**
 		 * Make: a thing of `kind` here (`kind` one of `makes`). For a workspace kind, `private` makes it with people
 		 * from above hidden in the same commit (its maker is put in); private wins over its kind's create hook.
 		 */
-		make: grantable(
-			method(
-				obj({
-					kind: str(),
-					name: opt(str()),
-					input: opt(unknown()),
-					defaults: opt(DefaultsChoice),
-					private: opt(bool()),
-				}),
-				str(),
-			),
+		make: method(
+			obj({
+				kind: str(),
+				name: opt(str()),
+				input: opt(unknown()),
+				defaults: opt(DefaultsChoice),
+				private: opt(bool()),
+			}),
+			str(),
 		),
-		link: grantable(method(obj({ thing: str(), defaults: opt(DefaultsChoice) }))),
-		unlink: grantable(method(obj({ thing: str() }))),
-		hide: grantable(method(obj({ thing: str(), shown: bool() }))),
-		setShowsThings: grantable(method(obj({ shown: bool() }))),
-		configure: grantable(method(obj({ thing: str(), name: opt(str()), view: opt(str()), settings: opt(unknown()) }))),
-		picker: grantable(method(obj({ query: str() }), arr(PartyInfo))),
+		link: method(obj({ thing: str(), defaults: opt(DefaultsChoice) })),
+		unlink: method(obj({ thing: str() })),
+		hide: method(obj({ thing: str(), shown: bool() })),
+		setShowsThings: method(obj({ shown: bool() })),
+		configure: method(obj({ thing: str(), name: opt(str()), view: opt(str()), settings: opt(unknown()) })),
+		picker: method(obj({ query: str() }), arr(PartyInfo)),
 		/**
 		 * Manage people: an invite link to this workspace, as a member or a guest; valid for `expires` milliseconds
 		 * (7 days when left out), for one use or several, joining `group` too if given (slice 3).
 		 */
-		inviteLink: grantable(
-			method(
-				obj({
-					name: str(),
-					as: oneOf("member", "guest"),
-					expires: opt(int()),
-					uses: opt(InviteUses),
-					group: opt(str()),
-				}),
-				obj({ url: str() }),
-			),
+		inviteLink: method(
+			obj({
+				name: str(),
+				as: oneOf("member", "guest"),
+				expires: opt(int()),
+				uses: opt(InviteUses),
+				group: opt(str()),
+			}),
+			obj({ url: str() }),
 		),
-		putParty: grantable(method(obj({ party: Party }))),
-		removeParty: grantable(method(obj({ party: Party }))),
-		makeGroup: grantable(method(obj({ name: str() }), str())),
-		hideParty: grantable(method(obj({ party: Party, shown: bool() }))),
-		setShowsPeople: grantable(method(obj({ shown: bool() }))),
+		putParty: method(obj({ party: Party })),
+		removeParty: method(obj({ party: Party })),
+		makeGroup: method(obj({ name: str() }), str()),
+		hideParty: method(obj({ party: Party, shown: bool() })),
+		setShowsPeople: method(obj({ shown: bool() })),
 		/** One checkbox, one grant row (item 112): `gives` true gives, false withholds, absent resets the cell. */
-		setTick: grantable(method(obj({ thing: str(), party: Party, tick: str(), gives: opt(bool()) }))),
+		setTick: method(obj({ thing: str(), party: Party, tick: str(), gives: opt(bool()) })),
+	},
+	ticks: {
+		making: { gives: ["makes", "make"] },
+		linking: { gives: ["link", "unlink"] },
+		hiding: { gives: ["hide", "setShowsThings"] },
+		configuring: { gives: ["configure"] },
+		managePeople: {
+			gives: ["picker", "inviteLink", "putParty", "removeParty", "makeGroup", "hideParty", "setShowsPeople"],
+		},
+		manageAccess: { gives: ["setTick"] },
 	},
 });
 
@@ -133,7 +141,7 @@ export const Roots = remote("things.roots", {
 	version: 1,
 	params: { view: str() },
 	hostAddress: () => Server(),
-	state: { list: obj({ rows: arr(obj({ workspace: str(), kind: str(), name: str() })), moreAfter: bool() }) },
+	state: { list: listOf(obj({ workspace: str(), kind: str(), name: str() })) },
 	methods: { more: method() },
 });
 
@@ -143,7 +151,7 @@ export const WorkspaceChildren = remote("things.children", {
 	params: { workspace: str(), view: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { list: obj({ rows: arr(obj({ workspace: str(), kind: str(), name: str() })), moreAfter: bool() }) },
+	state: { list: listOf(obj({ workspace: str(), kind: str(), name: str() })) },
 	methods: { more: method() },
 });
 
@@ -157,10 +165,7 @@ export const WorkspaceContents = remote("things.contents", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
-		list: obj({
-			rows: arr(obj({ thing: str(), kind: str(), name: str(), from: Origin, hidden: bool() })),
-			moreAfter: bool(),
-		}),
+		list: listOf(obj({ thing: str(), kind: str(), name: str(), from: Origin, hidden: bool() })),
 	},
 	methods: { more: method() },
 });
@@ -172,10 +177,7 @@ export const WorkspacePeople = remote("things.people", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
-		list: obj({
-			rows: arr(obj({ party: Party, name: str(), from: Origin, hidden: bool(), outside: bool() })),
-			moreAfter: bool(),
-		}),
+		list: listOf(obj({ party: Party, name: str(), from: Origin, hidden: bool(), outside: bool() })),
 	},
 	methods: { more: method() },
 });
@@ -190,7 +192,7 @@ export const Linkable = remote("things.linkable", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
-		list: obj({ rows: arr(obj({ thing: str(), kind: str(), name: str(), from: Origin })), moreAfter: bool() }),
+		list: listOf(obj({ thing: str(), kind: str(), name: str(), from: Origin })),
 	},
 	methods: { more: method() },
 });

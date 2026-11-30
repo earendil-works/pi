@@ -4,8 +4,10 @@ The workers component (slice 10 §3, §4, design §23, decision "Slice 10's poin
 of one host kind, started on demand by the route it owns, stopped when idle, never restarted by itself; forked from the
 kind's worker base, bundled once by `build` (a start waits for it); its plugins are built by the server and shipped.
 `workerMain` is the worker's side. Node-only. Exported as `@earendil-works/chord/workers`; the worker's side alone
-(`workerMain`, `processLock`) as `@earendil-works/chord/workers/child`, which loads no esbuild: a worker entry imports
-that.
+(`workerMain`, `processLock`, and for an app's own runner the crossing of errors and reports, `crossed`, `uncrossed`,
+`crossedReport`, `uncrossedReport`, and the comparison of what a worker runs with a rollout's set, `startSetOf`,
+`sameStart`, `runsAll`) as `@earendil-works/chord/workers/child`, which loads no esbuild: a worker entry imports that.
+A runner's process link that tells who closed it is the root's `TellingLink`.
 
 ## For apps (`index.ts`)
 
@@ -75,10 +77,10 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   `compileCache` every fork gets `NODE_COMPILE_CACHE` (unless `env` sets it): Node keeps the compiled code of the bundle and the packages it loads between forks and, with
   a `baseDir` that stays the same, between starts (about 18 ms of the first fork's start in example 53). A built
   base's `inputs` maps the files it was built from to the hashes of the bytes esbuild read (the module-location loader
-  is the one reader of the source files it handles): the kit marks `base` while one differs.
-  `nodeBaseInputs(entry, conditions)` records the same for a Node entry's static graph without writing or running
-  anything, best effort (the kit's record of the server's own code): literal imports, lazy ones included; an import
-  that does not resolve is left out; resolved as Node does (no `tsconfig.json` `paths`); other esbuild failures reject.
+  is the one reader of the source files it handles): the kit marks `base` while one differs, and an apply answers it as
+  "restart needed" (no worker is restarted by an apply: a restart of the server applies it).
+  The same record for a Node entry's static graph (the kit's record of the server's own code) is `nodeBaseInputs` in
+  `chord/surfaces`, scanned in the surfaces' base child.
 - **Per address:** a child's events (`started`, `ready`, `idle`, `fatal`, its exit, its link closed by this side) are
   recorded on that child as they happen (a late event of an old child changes nothing); starts and stops run one after
   another. A start waits until the previous child's exit was published and rejects with a crash recorded meanwhile; a stop records its
@@ -90,7 +92,8 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   without `onOutput`), its IPC link made at once, the start message `{ address, start, scripts, lock }` (`scripts`:
   the kind's current set, `plugins.scripts(kind)`). The child takes the lock (waiting for an old holder without
   polling), makes its parent link and sends `started` when the app's host connects; `resolve` returns the link then.
-  The start timer (60 s) covers fork, lock and connect only. `ready` (after the app's function returned, with the idle
+  The start timer (60 s) covers the app's `start` hook, fork, lock and connect (ERNDL-1296; a hook or a child that has
+  not started by then fails the start), never the load after `started`. `ready` (after the app's function returned, with the idle
   state and the load report) makes the worker `running`.
 - **An exit is published after its link's work ended** (decision "A worker's exit is published after its link's work
   ended"). When a worker process exits (a stop, a crash, a kill), in this order: (1) its link is closed
@@ -128,18 +131,39 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   `lock`, `principal`) is inside that boundary; a throwing `authorize` refuses the hold (`forbidden`) and is reported
   `authorize_failed`, its error private too.
 - **`stop(address, ctx)`:** `RouteHandle.suspend`, then the stop: holders see `failed { waiting }` ("suspended") until
-  their last release; a later hold starts it on demand; `retry` lifts it at once.
+  their last release; a later hold starts it on demand; `retry` lifts it at once. A stop asked while a start runs is
+  that start's (ERNDL-1293): the route refuses the link the start returns while the address is still suspended, and a
+  child that closes its link before it returned one is reaped after the grace (5 s, not the 60 s start timer; the
+  grace reads the stop when it ends, so a stop asked after the close counts too) while its start's rejection serves
+  nobody; either ends as the stop, no failure (no `worker_failed`, no `resolve_failed`). A suspension lifted during
+  that start for a holder (a `retry`, the last release followed by a new hold) drops the stop when the route takes
+  the start's link and clears its mark (D120, D131); a child that dies before its link is followed by a new start
+  (the route resolves again). The last release alone keeps the stop (the route refuses the link). A stop of an
+  address nobody holds suspends nothing, marks no starting child and stops the worker the start makes.
 - **`close(ctx)`:** starts waiting in `start(address)` are aborted, the worker base's file removed, every child
   stopped, new starts reject `released/closed`; the host's close (the route's context) closes it too, and no exit
   after that is a failure.
-- **`step(name)`** (§4): clears the failures from before it and retries the held ones (listed `{ kind: "reloaded", host, report }` with
-  their load report once ready, or `{ kind: "failed", host, error }`), then ships the kind's current set to every worker whose last
-  set is older, in parallel, one reload outstanding per child: `{ kind: "reloaded", host, report }`, `{ kind: "stopped", host }` (stopped
-  cleanly meanwhile) or `{ kind: "failed", host, error }` (a crash, a failed reload). The step's context bounds only its wait (an abort
-  lists the waiting ones with the abort's error; a late reply still frees the child's slot).
+- **`step(name)`** (§4): clears the failures from before it and recovers the held ones (`RouteHandle.recover`: an
+  address stopped after it failed stays stopped until `retry`; their starts load this step's set; listed
+  `{ kind: "reloaded", host, report }` with their load report once ready, or `{ kind: "failed", host, error }`), then
+  ships the kind's current set, in parallel,
+  to every worker that does not run it, one reload outstanding per child: `{ kind: "reloaded", host, report }`,
+  `{ kind: "stopped", host }` (stopped cleanly meanwhile) or `{ kind: "failed", host, error }` (a crash, a failed
+  reload, the link lost). Each address's steps take turns in the order they arrived (a turn is reserved on arrival,
+  whatever the start's phase). Whether a worker runs the set is decided at its turn from what it runs (`runs`, sent
+  with `ready`, `reloaded` and `reload_failed`; before `ready`, its start message's builds, so no rollout waits for a
+  starting worker's `ready`; ERNDL-1296, D144, D164): the same plugins at the same digests ship nothing and are not
+  listed; after `ready` a set it runs only in part (a plugin that failed at a reload or its start, or whose build
+  failed) ships again; before it an unchanged start set ships nothing, a failed build in it too. A worker whose start
+  has not recorded its set yet, and a start another step recovered, are decided once they started, within the 60 s
+  start timer; any other start before its fork reads the newest set itself. A failure whose start still unwinds is
+  recovered once that start settled; a new hold's resolve of a failed address throws its failure synchronously (D176). The step's
+  context bounds only its wait (an abort lists the waiting ones with the abort's error; a late reply still frees the
+  child's slot).
 - **The child** (`workerMain`): reads the start message, takes the lock, makes its parent link (`started` on the app's
   `connect`), gives the app `plugins` (`WorkerPlugins.load(host, { kind, core })` over the shipped scripts, with the
-  child's own `hostPackages`), applies `reload` messages once the app's function returned (none while shutting down).
+  child's own `hostPackages`), applies `reload` messages once the app's function returned (none while shutting down),
+  and sends what its runtime runs (`PluginRuntime.runs`) with `ready`, `reloaded` and `reload_failed`.
   `shutdown`, the parent's disconnect, `SIGTERM` and `SIGINT` abort its context and run the closers registered so far,
   also during startup. An uncaught error or a throwing function sends `fatal` with `redact(error)` and exits 1.
 - `processLock(name, ctx)`: the lock (an abstract socket on Linux, a named pipe on Windows, a socket file elsewhere).
@@ -158,5 +182,6 @@ is tagged with the incarnation).
 
 `base.ts` (the worker base: the entry bundled once), `child.ts` (the worker's side as its own entry point),
 `control.ts` (control messages and errors as they cross),
-`lock.ts` (process locks), `process.ts` (one forked worker as the server sees it), `workers.ts` (the component: the
-route, per-address records, idle stops, the rollout step, the state), `main.ts` (`workerMain`).
+`lock.ts` (process locks), `process.ts` (one forked worker as the server sees it), `runs.ts` (what a worker runs
+compared with a rollout's set), `workers.ts` (the component: the route, per-address records, idle stops, the rollout
+step, the state), `main.ts` (`workerMain`).

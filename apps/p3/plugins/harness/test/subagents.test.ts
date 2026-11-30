@@ -1092,7 +1092,7 @@ describe("the subagents' part", () => {
 					// pi-ai's definitions are JSON: the catalog as the member types it.
 					catalog: () => constant(catalog as unknown as JsonValue) as unknown as Watchable<LoginDefinitions[]>,
 				}),
-				{ admit: () => constant(allow({ granted: ["catalog" as const] })) },
+				{ admit: () => constant(allow({ granted: ["worker" as const] })) },
 			),
 		);
 		const harness = await harnessed(sessionRow("s1", folder), held, context, [], {

@@ -786,13 +786,7 @@ export default defineFacet((host) => {
 		},
 		{
 			admit: grantBy((principal) =>
-				isOwner(principal)
-					? SESSIONS_OWNER
-					: isGuest(principal)
-						? ["sessions"]
-						: isWorker(principal)
-							? SESSIONS_WORKER
-							: [],
+				isOwner(principal) ? ["owner"] : isGuest(principal) ? ["guest"] : isWorker(principal) ? ["worker"] : [],
 			),
 		},
 	);

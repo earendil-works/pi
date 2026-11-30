@@ -34,14 +34,20 @@ export type ToWorker =
 	| { readonly kind: "shutdown" }
 	| { readonly kind: "reload"; readonly scripts: readonly PluginScript[] };
 
-/** What a worker sends the server. */
+/**
+ * What a worker runs (`PluginRuntime.runs`): each loaded plugin's name and its script's digest. A `Map` crosses the
+ * IPC channel as it is (V8 serialization).
+ */
+export type Runs = ReadonlyMap<string, string>;
+
+/** What a worker sends the server. `ready`, `reloaded` and `reload_failed` carry what it runs then. */
 export type FromWorker =
 	| { readonly kind: "started" }
-	| { readonly kind: "ready"; readonly idle: boolean; readonly report: CrossedReport }
+	| { readonly kind: "ready"; readonly idle: boolean; readonly report: CrossedReport; readonly runs: Runs }
 	| { readonly kind: "idle"; readonly idle: boolean }
 	| { readonly kind: "fatal"; readonly error: CrossedError }
-	| { readonly kind: "reloaded"; readonly report: CrossedReport }
-	| { readonly kind: "reload_failed"; readonly error: CrossedError };
+	| { readonly kind: "reloaded"; readonly report: CrossedReport; readonly runs: Runs }
+	| { readonly kind: "reload_failed"; readonly error: CrossedError; readonly runs: Runs };
 
 /** `message` in its envelope, as it goes over the IPC channel. */
 export function envelope(message: ToWorker | FromWorker): { readonly [ENVELOPE]: ToWorker | FromWorker } {

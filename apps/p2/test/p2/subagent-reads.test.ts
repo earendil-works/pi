@@ -150,7 +150,7 @@ describe("the subagents worker's reads", () => {
 							return null;
 						},
 					}),
-					["report"],
+					["worker"],
 				],
 			],
 		});

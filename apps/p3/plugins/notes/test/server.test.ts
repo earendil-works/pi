@@ -99,7 +99,7 @@ describe("who may do what in a notebook", () => {
 		const s1 = await n.workspace("s1");
 		const ann = await n.person("Ann", s1);
 		const notebook = await n.thingIn(s1);
-		const writes = [...NOTES_WRITES].sort();
+		const writes = [...NOTES_WRITES, "write"].sort();
 		assert.deepEqual(await n.granted(ann, s1, notebook), writes);
 		assert.deepEqual(await n.granted(AGENT, s1, notebook), writes);
 		await refused(n.granted({ kind: "worker", session: "s2" }, s1, notebook));
@@ -137,7 +137,10 @@ describe("who may do what in a notebook", () => {
 		await n.things.setOwner({ person: id, owner: true }, context);
 		const notebook = await n.thingIn(n.pi);
 		await n.tick(n.pi, notebook, { kind: "everyone" }, "write", false);
-		assert.deepEqual(await n.granted({ kind: "person", id, name: "Olga" }, n.pi, notebook), [...NOTES_WRITES].sort());
+		assert.deepEqual(
+			await n.granted({ kind: "person", id, name: "Olga" }, n.pi, notebook),
+			[...NOTES_WRITES, "write"].sort(),
+		);
 	});
 
 	it("follows the grants live, on the same hold: Write withheld leaves a reader, removed from Pi denied", async () => {
@@ -404,24 +407,17 @@ describe("a notebook's order", () => {
 		}
 	});
 
-	it("shows the order its rows are in, never a new order over rows in the old one (Astra, round 5)", async () => {
+	it("shows the stored order at once, an ordinary live member beside the list; the list follows with its rows (D60)", async () => {
 		const ann = await n.person("Ann");
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 120);
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
 			await notes.more(ctx);
-			const seen: [string, string | undefined][] = [];
-			const watch = await notes.order.watch(ctx);
-			watch.start(async (call) => {
-				if (call.kind === "value") seen.push([call.value, notes.list.value.rows[0]?.text]);
-			});
 			await configure(notebook, { order: "oldest" });
-			await until(notes.list, (list) => list.rows[0]?.text === "n0", within("flipped", ctx));
-			await until(notes.order, (order) => order === "oldest", within("the shown order", ctx));
-			assert.ok(
-				seen.every(([order, first]) => (order === "oldest" ? first === "n0" : first === "n119")),
-				JSON.stringify(seen),
-			);
+			// The order is the stored row (target §24): it reads its own source, the list's rows play no part in it.
+			await until(notes.order, (order) => order === "oldest", within("the stored order", ctx));
+			await until(notes.list, (list) => list.rows[0]?.text === "n0", within("the list in the new order", ctx));
+			assert.equal(notes.order.value, "oldest");
 		});
 	});
 
@@ -479,26 +475,31 @@ describe("a notebook's order", () => {
 
 describe("the cost of a notebook's read", () => {
 	// Identical live reads share one source in Chord (ERNDL-1176): the authors' names, the same for callers at the same
-	// pages, are one read. Lists do not share their pages yet (Chord's carry-over): one run per holder.
-	it("is one list run per holder per note; a note by a new author adds one shared read of names", async () => {
+	// pages, are one read. A list follows a note by key (Chord's decision "A list is its query's rows through one end"):
+	// no run, one keyed lookup per holder (a probe); lists do not share their windows yet (Chord's carry-over).
+	it("is one keyed lookup per holder per note, no run; a note by a new author adds one shared read of names", async () => {
 		const persons = [await n.person("Ann"), await n.person("Ben"), await n.person("Cy")];
 		const notebook = await n.thingIn(n.pi);
 		const holders = await n.holders(persons, n.pi, notebook);
 		try {
 			const [ann, ben] = holders.held;
 			const added = async (by: NonNullable<typeof ann>, text: string) => {
-				const before = n.count("chord.query.runs");
+				const before = [n.count("chord.query.runs"), n.count("chord.query.probes")];
 				await by.ref.add!({ text }, by.ctx);
 				await Promise.all(
 					holders.held.map(({ ref, ctx }) =>
 						until(ref.list, (list) => list.rows[0]?.text === text, within(text, ctx)),
 					),
 				);
-				return n.count("chord.query.runs") - before;
+				return [n.count("chord.query.runs") - before[0]!, n.count("chord.query.probes") - before[1]!];
 			};
 			await added(ann!, "first");
-			assert.equal(await added(ann!, "second"), 3, "each holder's list, no names");
-			assert.equal(await added(ben!, "Ben's"), 4, "each holder's list, and the names of its new author once");
+			assert.deepEqual(await added(ann!, "second"), [0, 3], "each holder's list by key, no names");
+			assert.deepEqual(
+				await added(ben!, "Ben's"),
+				[1, 3],
+				"each holder's list by key, and the names of its new author once",
+			);
 		} finally {
 			await holders.release();
 		}

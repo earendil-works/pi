@@ -55,9 +55,19 @@ function as<T>(principal: P3Principal, fn: (ctx: Ctx<P3Principal>) => Promise<T>
 	return w.host.root(fn, context, { principal });
 }
 
-/** The members a reference has now, of the test kind's grantable ones. */
+/** The test kind's method each of its ticks gives. */
+const METHODS = {
+	read: "doRead",
+	write: "doWrite",
+	draw: "doDraw",
+	moderate: "doModerate",
+	bash: "doBash",
+	look: "doLook",
+} as const;
+
+/** The ticks whose methods a reference has now. */
 const members = (ref: Reference<typeof Board.contract>) =>
-	(["read", "write", "draw", "moderate", "bash", "look"] as const).filter((name) => ref[name] !== undefined);
+	(Object.keys(METHODS) as (keyof typeof METHODS)[]).filter((tick) => ref[METHODS[tick]] !== undefined);
 
 beforeEach(async () => {
 	w = await world(context);
@@ -78,15 +88,15 @@ describe("a thing held by a person or an agent", () => {
 		await as(ada, async (ctx) => {
 			const mine = await ctx.get(Board.contract, { workspace: pi, thing });
 			assert.deepEqual(members(mine), ["read"]);
-			assert.equal(await mine.read!(ctx), "person");
+			assert.equal(await mine.doRead!(ctx), "person");
 			await as(kim, async (kctx) => {
 				const hers = await kctx.get(Board.contract, { workspace: pi, thing });
 				await as({ kind: "worker", session: "s1" }, async (actx) => {
 					const agent = await actx.get(Board.contract, { workspace: pi, thing });
-					assert.equal(await agent.read!(actx), "agent");
+					assert.equal(await agent.doRead!(actx), "agent");
 					assert.deepEqual(BUILDS.toSorted(), [ada.id, kim.id, "s1"].toSorted());
 					await grant(pi, thing, { kind: "person", person: ada.id }, ["draw", "moderate"]);
-					await until(mine.state, () => mine.draw !== undefined, within("Ada's rebind", context));
+					await until(mine.state, () => mine.doDraw !== undefined, within("Ada's rebind", context));
 					// Her own grant adds to everyone's Read (item 106).
 					assert.deepEqual(members(mine), ["read", "draw", "moderate"]);
 					assert.deepEqual(members(hers), ["read"]);
@@ -94,7 +104,7 @@ describe("a thing held by a person or an agent", () => {
 					// Ada's object was built again, once; Kim's and the agent's not.
 					assert.deepEqual(BUILDS.filter((id) => id === ada.id).length, 2);
 					assert.deepEqual(BUILDS.length, 4);
-					assert.equal(agent.bash, undefined);
+					assert.equal(agent.doBash, undefined);
 				});
 			});
 		});
@@ -134,9 +144,9 @@ describe("a thing held by a person or an agent", () => {
 			await until(ref.state, (state) => state.kind === "live", within("held over the link", context));
 			assert.deepEqual(members(ref), ["read"]);
 			await grant(pi, thing, { kind: "person", person: ada.id }, ["draw"]);
-			await until(ref.state, () => ref.draw !== undefined, within("the rebind over the link", context));
+			await until(ref.state, () => ref.doDraw !== undefined, within("the rebind over the link", context));
 			assert.deepEqual(members(ref), ["read", "draw"]);
-			assert.equal(await ref.read!(context), "person");
+			assert.equal(await ref.doRead!(context), "person");
 			ref.release();
 		} finally {
 			await client.close(context);
@@ -147,15 +157,15 @@ describe("a thing held by a person or an agent", () => {
 		const label = (key: string) => ({ namespace: "test", key, params: [] });
 		const Other = defineThing("test.other", {
 			version: 1,
-			methods: { draw: method() },
-			ticks: { draw: { label: label("draw"), gives: ["draw"] } },
+			methods: { doDraw: method() },
+			ticks: { draw: { label: label("draw"), gives: ["doDraw"] } },
 			defaultGrants: { everyone: ["draw"] },
 		});
 		await w.close(context);
 		w = await world(context, [
 			{
 				name: "p3-test-other",
-				facet: defineFacet((host) => serveThing(host, Other, { implement: () => ({ draw: async () => null }) })),
+				facet: defineFacet((host) => serveThing(host, Other, { implement: () => ({ doDraw: async () => null }) })),
 			},
 		]);
 		store = await w.host.get(ThingsStore, {}, context);
@@ -169,7 +179,7 @@ describe("a thing held by a person or an agent", () => {
 		gives.release();
 		await as(ada, async (ctx) => {
 			// As its own kind it is admitted, with Draw.
-			assert.ok((await ctx.get(Other.contract, { workspace: pi, thing: other })).draw !== undefined);
+			assert.ok((await ctx.get(Other.contract, { workspace: pi, thing: other })).doDraw !== undefined);
 			await assert.rejects(
 				ctx.get(Board.contract, { workspace: pi, thing: other }, { readyTimeout: 500 }),
 				/nothing given here/,
@@ -181,7 +191,7 @@ describe("a thing held by a person or an agent", () => {
 		const thing = await board(pi);
 		const ref = await w.host.get(Board.contract, { workspace: pi, thing }, context);
 		assert.deepEqual(members(ref), ["read", "write", "draw", "moderate", "bash", "look"]);
-		assert.equal(await ref.read!(context), "server");
+		assert.equal(await ref.doRead!(context), "server");
 		ref.release();
 	});
 });
@@ -282,7 +292,7 @@ describe("reloads while things are held", () => {
 				},
 				context,
 			);
-			await until(ref.state, () => ref.write !== undefined, within("the change after the reloads", context));
+			await until(ref.state, () => ref.doWrite !== undefined, within("the change after the reloads", context));
 			assert.deepEqual(members(ref), ["write"]);
 			assert.ok(!states.includes("failed"), `states: ${states.join(", ")}`);
 			await watching.stop();
@@ -322,7 +332,7 @@ describe("caches and handles", () => {
 			gives.release();
 			// A new answer replaces it: the old one, and its decision, are no one's any more.
 			await grant(pi, thing, { kind: "person", person: ada.id }, ["draw"]);
-			await until(held.state, () => held.draw !== undefined, within("the rebind", context));
+			await until(held.state, () => held.doDraw !== undefined, within("the rebind", context));
 			return answer;
 		});
 		assert.ok(await collected([gone]));

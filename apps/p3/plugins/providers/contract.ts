@@ -7,7 +7,6 @@
 import {
 	arr,
 	bool,
-	grantable,
 	int,
 	lit,
 	MessageSchema,
@@ -161,7 +160,8 @@ export const SessionModels = remote("providers.session-models", {
 	params: { session: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { complete: bool(), models: arr(LoginModels), catalog: grantable(arr(LoginDefinitions)) },
+	state: { complete: bool(), models: arr(LoginModels), catalog: arr(LoginDefinitions) },
+	ticks: { worker: { gives: ["catalog"] } },
 });
 
 /** The separator of a login's provider id on a session's worker (`loginProviderId`). */

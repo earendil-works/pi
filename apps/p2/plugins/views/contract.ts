@@ -6,7 +6,6 @@
 import { arr, nul, nullable, num, obj, oneOf, opt, type Static, str, union, unknown } from "@earendil-works/pi-schema";
 import {
 	type Ctx,
-	grantable,
 	type JsonValue,
 	keyedRegistry,
 	literal,
@@ -158,6 +157,9 @@ export const OpenSchema = obj({
 });
 export type OpenInput = Static<typeof OpenSchema>;
 
+/** The editing methods of `Views`, granted together to people who may send in the session. */
+export const VIEWS_EDITING = ["open", "close", "select", "selectInline", "annotate", "unannotate", "discard"] as const;
+
 /**
  * A session's views and annotations as anyone who may view the session sees them; people who may send there also open,
  * close and select in views, annotate, and drop what their next message would carry (`VIEWS_EDITING`). 2: a view's
@@ -176,23 +178,21 @@ export const Views = remote("p2.views", {
 		inline: arr(InlineSelectionSchema),
 	},
 	methods: {
-		open: grantable(method(OpenSchema, obj({ id: Id }))),
+		open: method(OpenSchema, obj({ id: Id })),
 		/** Removes the view, its state and its annotations. */
-		close: grantable(method(obj({ id: Id }))),
+		close: method(obj({ id: Id })),
 		/** Sets (or with `null` clears) the person's selection in a view. */
-		select: grantable(method(obj({ id: Id, selection: nullable(SelectionSchema) }))),
+		select: method(obj({ id: Id, selection: nullable(SelectionSchema) })),
 		/** Sets (or with `null` clears) the person's selection in an item shown in the transcript. */
-		selectInline: grantable(method(SelectInlineSchema, nul())),
-		annotate: grantable(method(AnnotationInputSchema, obj({ id: str() }))),
+		selectInline: method(SelectInlineSchema, nul()),
+		annotate: method(AnnotationInputSchema, obj({ id: str() })),
 		/** Removes annotations: these, or every one without `ids`. */
-		unannotate: grantable(method(obj({ ids: opt(arr(str(), { maxItems: MAX_ANNOTATIONS })) }))),
+		unannotate: method(obj({ ids: opt(arr(str(), { maxItems: MAX_ANNOTATIONS })) })),
 		/** Drops what the next message would carry: unsent annotations go, selections count as sent. */
-		discard: grantable(method()),
+		discard: method(),
 	},
+	ticks: { editor: { gives: VIEWS_EDITING } },
 });
-
-/** The editing methods of `Views`, granted together to people who may send in the session. */
-export const VIEWS_EDITING = ["open", "close", "select", "selectInline", "annotate", "unannotate", "discard"] as const;
 
 /** A reference to a session's views that may edit them. */
 export type ViewsEditor = RefWith<typeof Views, (typeof VIEWS_EDITING)[number]>;

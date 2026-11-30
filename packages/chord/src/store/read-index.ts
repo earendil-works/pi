@@ -6,10 +6,17 @@
 // after is one the skip test would skip.
 
 import type { SqliteValue } from "../sqlite/index.ts";
-import { identity, identityOf, type KeptKeysWatcher, type Read } from "./read.ts";
+import type { KeptKeysWatcher, Read } from "./read.ts";
+import { identity, identityOf } from "./read-plan.ts";
 import type { KeyedChange } from "./skip.ts";
 import { quote } from "./sql.ts";
 import type { Step } from "./step.ts";
+
+/**
+ * Keys a read is filed by: a run's key set, or a live view of a list window's keys (its rows by key, a group's changed
+ * keys), which changes by key and says what entered it (`keysEntered`).
+ */
+export type KeyView = { has(key: unknown): boolean; keys(): Iterable<unknown> };
 
 /**
  * The reads filed under one value: the read itself while it is the only one, a set of them from the second on. Most
@@ -27,7 +34,7 @@ type Filing = {
 	readonly group: Group;
 	readonly identities: readonly unknown[];
 	/** `undefined`: no result to rule a write out by; the read is unindexed until it has one. */
-	kept: readonly ReadonlySet<unknown>[] | undefined;
+	kept: readonly KeyView[] | undefined;
 };
 
 /**
@@ -76,9 +83,10 @@ export class ReadIndex implements KeptKeysWatcher {
 
 	/**
 	 * Re-files `read` by the keys it keeps now, unless they are the same sets (a run adopted after its group's step).
-	 * Only the sets that changed are walked: a set it kept and keeps (the same object) is filed already, a key of a set
-	 * it no longer keeps leaves unless another set keeps it, a key of a new set is added. Under a key several reads
-	 * keep, they stay candidates in the order they came to keep it.
+	 * Only the sets that changed are walked: a set it kept and keeps (the same object) is filed already (a window's
+	 * live view tells the keys that entered it, `keysEntered`), a key of a set it no longer keeps leaves unless another set keeps
+	 * it, a key of a new set is added. Under a key several reads keep, they stay candidates in the order they came to
+	 * keep it.
 	 */
 	kept(read: Read): void {
 		const filing = this.#filings.get(read)!;
@@ -88,18 +96,38 @@ export class ReadIndex implements KeptKeysWatcher {
 		filing.kept = kept;
 		const { index } = filing;
 		if (kept === undefined) {
-			for (const keys of before ?? NO_KEYS) for (const key of keys) removeFrom(index.kept, key, read);
+			for (const keys of before ?? NO_KEYS) for (const key of keys.keys()) removeFrom(index.kept, key, read);
 			index.unindexed.add(read);
 			return;
 		}
 		index.unindexed.delete(read);
 		for (const keys of before ?? NO_KEYS) {
 			if (kept.includes(keys)) continue;
-			for (const key of keys) if (!keepsKey(kept, key)) removeFrom(index.kept, key, read);
+			for (const key of keys.keys()) if (!keepsKey(kept, key)) removeFrom(index.kept, key, read);
 		}
 		// Keys a set filed before already has are filed: adding them again changes nothing.
 		for (const keys of kept)
-			if (before === undefined || !before.includes(keys)) for (const key of keys) addTo(index.kept, key, read);
+			if (before === undefined || !before.includes(keys))
+				for (const key of keys.keys()) addTo(index.kept, key, read);
+	}
+
+	/** Keys entered a view `read` keeps (a list window's, changed by key): each is filed, only they are visited. */
+	keysEntered(read: Read, keys: readonly unknown[]): void {
+		const filing = this.#filings.get(read)!;
+		// Unindexed meanwhile (no rows, a failed run): it is filed by no key.
+		if (filing.kept === undefined) return;
+		for (const key of keys) addTo(filing.index.kept, key, read);
+	}
+
+	/**
+	 * Keys left a view `read` keeps (a list window's adopted rows, changed in place): each is unfiled unless another of
+	 * its views has it (a group's not adopted yet). Only they are visited.
+	 */
+	keysLeft(read: Read, keys: readonly unknown[]): void {
+		const filing = this.#filings.get(read)!;
+		const { kept } = filing;
+		if (kept === undefined) return;
+		for (const key of keys) if (!keepsKey(kept, key)) removeFrom(filing.index.kept, key, read);
 	}
 
 	/**
@@ -141,7 +169,8 @@ export class ReadIndex implements KeptKeysWatcher {
 	}
 
 	#unkeep(read: Read, filing: Filing): void {
-		for (const keys of filing.kept ?? NO_KEYS) for (const key of keys) removeFrom(filing.index.kept, key, read);
+		for (const keys of filing.kept ?? NO_KEYS)
+			for (const key of keys.keys()) removeFrom(filing.index.kept, key, read);
 	}
 
 	#index(table: string): TableIndex {
@@ -153,7 +182,7 @@ export class ReadIndex implements KeptKeysWatcher {
 type RowValues = { readonly [column: string]: SqliteValue };
 
 const NO_READS: ReadonlySet<Read> = new Set();
-const NO_KEYS: readonly ReadonlySet<unknown>[] = [];
+const NO_KEYS: readonly KeyView[] = [];
 
 /** The index of one table: its unindexed reads, its buckets by shape, and the reads by the keys they keep. */
 class TableIndex {
@@ -262,7 +291,7 @@ function addTo<K>(map: Map<K, Filed>, key: K, read: Read): void {
 }
 
 /** Whether one of the key sets `kept` holds `key`. */
-function keepsKey(kept: readonly ReadonlySet<unknown>[], key: unknown): boolean {
+function keepsKey(kept: readonly KeyView[], key: unknown): boolean {
 	for (const keys of kept) if (keys.has(key)) return true;
 	return false;
 }

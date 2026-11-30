@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ConversationView, type EntryId, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
-import { CHAT_PARTICIPANT, Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
+import { Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
 import chatTui, { ChatSurface } from "../../plugins/chat/tui.ts";
-import { SESSIONS_OWNER, type Session, Sessions } from "../../plugins/sessions/contract.ts";
+import { type Session, Sessions } from "../../plugins/sessions/contract.ts";
 import type { Ctx } from "../../src/runtime/chord.ts";
 import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
 import { poll } from "./helpers.ts";
@@ -80,7 +80,7 @@ test("/fork picks a message and opens the fork with it in the editor; /clone; do
 						},
 					};
 				},
-				SESSIONS_OWNER,
+				["owner"],
 			],
 		],
 		worker: [
@@ -106,7 +106,7 @@ test("/fork picks a message and opens the fork with it in the editor; /clone; do
 					shell: () => ({ shellId: "x" }),
 					abortShell: () => ({ aborted: false }),
 				}),
-				CHAT_PARTICIPANT,
+				["participant"],
 			],
 		],
 		facets: [tuiCoreFacet, chatTui],

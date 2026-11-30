@@ -13,6 +13,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type JsonValue,
 	local,
 	memoryLinkPair,
 	type P3Principal,
@@ -20,6 +21,7 @@ import {
 	type Reference,
 	str,
 	until,
+	type Watchable,
 } from "@earendil-works/p3/v1";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
@@ -557,6 +559,12 @@ describe("configure (86)", () => {
 	});
 });
 
+/** `ref` with its list followed while it is held, as a screen showing it does (ERNDL-1242: a `listOf` member). */
+async function shown<R extends { readonly list: Watchable<JsonValue> }>(ref: R, ctx: Ctx<P3Principal>): Promise<R> {
+	(await ref.list.watch(ctx)).start(async () => {});
+	return ref;
+}
+
 describe("the lists (R34 to R38)", () => {
 	/** The rows of list `List` for `principal`, held for `fn`. */
 	const listOf = async <T>(principal: P3Principal, fn: (ctx: Ctx<P3Principal>) => Promise<T>) => as(principal, fn);
@@ -566,14 +574,14 @@ describe("the lists (R34 to R38)", () => {
 		const owner = await person("Mario");
 		await store.setOwner({ person: owner.id, owner: true }, context);
 		await listOf(owner, async (ctx) => {
-			const roots = await ctx.get(Roots, { view: "v" });
+			const roots = await shown(await ctx.get(Roots, { view: "v" }), ctx);
 			assert.deepEqual(
 				roots.list.value.rows.map((row) => row.workspace),
 				[pi],
 			);
 		});
 		await listOf(leo, async (ctx) => {
-			const roots = await ctx.get(Roots, { view: "v" });
+			const roots = await shown(await ctx.get(Roots, { view: "v" }), ctx);
 			assert.deepEqual(roots.list.value.rows, [{ workspace: fam, kind: WorkspaceKind.name, name: "Family" }]);
 			await put(pi, leo);
 			await until(roots.list, (list) => list.rows[0]?.workspace === pi, within("Leo's root moves up", context));
@@ -584,7 +592,7 @@ describe("the lists (R34 to R38)", () => {
 	it("children: those the caller is present in, live", async () => {
 		const { anna, leo, fam, robot } = await family();
 		await listOf(anna, async (ctx) => {
-			const children = await ctx.get(WorkspaceChildren, { workspace: fam, view: "v" });
+			const children = await shown(await ctx.get(WorkspaceChildren, { workspace: fam, view: "v" }), ctx);
 			assert.deepEqual(
 				children.list.value.rows.map((row) => row.workspace),
 				[robot],
@@ -613,7 +621,7 @@ describe("the lists (R34 to R38)", () => {
 		const sketch = await store.create({ kind: Board.name, name: "sketch", workspace: fam, by: BY }, context);
 		await own(fam, party(anna), ["hide"]);
 		await listOf(anna, async (ctx) => {
-			const contents = await ctx.get(WorkspaceContents, { workspace: fam, view: "v" });
+			const contents = await shown(await ctx.get(WorkspaceContents, { workspace: fam, view: "v" }), ctx);
 			const rows = () => Object.fromEntries(contents.list.value.rows.map((row) => [row.name, row]));
 			assert.deepEqual(rows().tools, {
 				thing: tools,
@@ -629,7 +637,8 @@ describe("the lists (R34 to R38)", () => {
 			// Hidden things are listed only for whoever may show them again (Hide here).
 			const leos = await as(
 				leo,
-				async (lctx) => (await lctx.get(WorkspaceContents, { workspace: fam, view: "v" })).list.value.rows,
+				async (lctx) =>
+					(await shown(await lctx.get(WorkspaceContents, { workspace: fam, view: "v" }), lctx)).list.value.rows,
 			);
 			assert.equal(
 				leos.some((row) => row.thing === tools),
@@ -644,7 +653,7 @@ describe("the lists (R34 to R38)", () => {
 		});
 		await put(pi, anna);
 		await listOf(anna, async (ctx) => {
-			const contents = await ctx.get(WorkspaceContents, { workspace: fam, view: "v" });
+			const contents = await shown(await ctx.get(WorkspaceContents, { workspace: fam, view: "v" }), ctx);
 			assert.deepEqual(contents.list.value.rows.find((row) => row.thing === tools)?.from, {
 				kind: "above",
 				workspace: pi,
@@ -656,7 +665,7 @@ describe("the lists (R34 to R38)", () => {
 	it("people: who is here and from where; a person not present is denied the list", async () => {
 		const { anna, leo, fam, robot } = await family();
 		await listOf(leo, async (ctx) => {
-			const people = await ctx.get(WorkspacePeople, { workspace: robot, view: "v" });
+			const people = await shown(await ctx.get(WorkspacePeople, { workspace: robot, view: "v" }), ctx);
 			const rows = Object.fromEntries(people.list.value.rows.map((row) => [partyKeyOf(row.party), row]));
 			assert.deepEqual(rows[`person/${anna.id}`], {
 				party: party(anna),
@@ -681,7 +690,7 @@ describe("the lists (R34 to R38)", () => {
 		await put(pi, leo);
 		await own(pi, party(leo), ["link"]);
 		await listOf(leo, async (ctx) => {
-			const linkable = await ctx.get(Linkable, { workspace: robot, query: "to", view: "v" });
+			const linkable = await shown(await ctx.get(Linkable, { workspace: robot, query: "to", view: "v" }), ctx);
 			assert.deepEqual(linkable.list.value.rows, [
 				{ thing: tools, kind: Board.name, name: "tools", from: { kind: "above", workspace: pi, name: "Pi" } },
 			]);
@@ -782,7 +791,7 @@ describe("reloads, failures and caches", () => {
 		await own(fam, party(anna), ["hide", makeTick(Board)]);
 		await as(anna, async (ctx) => {
 			const ref = await ctx.get(Workspace, { workspace: fam });
-			const contents = await ctx.get(WorkspaceContents, { workspace: fam, view: "v" });
+			const contents = await shown(await ctx.get(WorkspaceContents, { workspace: fam, view: "v" }), ctx);
 			await w.reload("@earendil-works/p3-things", context);
 			const made = await ref.make!({ kind: Board.name, name: "after" }, ctx);
 			await until(contents.list, (list) => list.rows.some((row) => row.thing === made), within("listed", context));
@@ -840,7 +849,7 @@ describe("reloads, failures and caches", () => {
 	it("a released list keeps no probe: the index drops it", async () => {
 		const { anna, fam } = await family();
 		const ref = await as(anna, async (ctx) => {
-			const contents = await ctx.get(WorkspaceContents, { workspace: fam, view: "v" });
+			const contents = await shown(await ctx.get(WorkspaceContents, { workspace: fam, view: "v" }), ctx);
 			const value = new WeakRef(contents.list.value);
 			return value;
 		});
@@ -954,7 +963,7 @@ describe("round 1: Astra's cases", () => {
 		await store.create({ workspace: robot, by: BY, name: "local", kind: Board.name }, context);
 		await as(leo, async (ctx) => {
 			const ws = await ctx.get(Workspace, { workspace: robot });
-			const list = await ctx.get(WorkspaceContents, { workspace: robot, view: "v" });
+			const list = await shown(await ctx.get(WorkspaceContents, { workspace: robot, view: "v" }), ctx);
 			assert.equal(list.list.value.rows.length, 1);
 			await store.removeWorkspace({ workspace: fam }, context);
 			for (const ref of [ws, list])
@@ -1128,7 +1137,7 @@ describe("round 1: Opus's cases and the decisions", () => {
 			await store.create({ kind: Board.name, name: `b${i}`, workspace: big, by: BY }, context);
 		const gives = await w.host.get(Gives, { workspace: fam, caller: `person:${leo.id}` }, context);
 		await as(leo, async (ctx) => {
-			const contents = await ctx.get(WorkspaceContents, { workspace: big, view: "v" });
+			const contents = await shown(await ctx.get(WorkspaceContents, { workspace: big, view: "v" }), ctx);
 			assert.equal(contents.list.value.rows.length, 5000);
 			await store.create({ kind: Board.name, name: "one more", workspace: big, by: BY }, context);
 			await until(contents.state, (state) => state.kind !== "live", within("the list failed closed", context));
@@ -1199,7 +1208,7 @@ describe("round 1: Opus's cases and the decisions", () => {
 				ref.setTick!({ thing: comic, party: party(kim), tick: "moderate", gives: true }, actx),
 			);
 			await until(held.state, () => held.notes !== undefined, within("Kim's history", context));
-			assert.ok(held.moderate);
+			assert.ok(held.doModerate);
 		});
 	});
 });
@@ -1211,7 +1220,7 @@ describe("round 1: what open lists cost a commit", () => {
 		const elsewhere = await store.create({ kind: Board.name, name: "x", workspace: other, by: BY }, context);
 		const mine = await store.create({ kind: Board.name, name: "mine", workspace: fam, by: BY }, context);
 		await as(anna, async (ctx) => {
-			const contents = await ctx.get(WorkspaceContents, { workspace: fam, view: "v" });
+			const contents = await shown(await ctx.get(WorkspaceContents, { workspace: fam, view: "v" }), ctx);
 			const reads = w.count("things.access.reads");
 			await store.rename({ thing: elsewhere, name: "y" }, context);
 			await store.setTick(
@@ -1272,10 +1281,10 @@ describe("round 2: Astra's cases", () => {
 		const p = await person("P");
 		const parent = await space(pi, "parent");
 		await as(p, async (ctx) => {
-			const roots = await ctx.get(Roots, { view: "held" });
+			const roots = await shown(await ctx.get(Roots, { view: "held" }), ctx);
 			assert.deepEqual(roots.list.value.rows, []);
 			const made = await space(parent, "child", source(p));
-			const fresh = await ctx.get(Roots, { view: "new" });
+			const fresh = await shown(await ctx.get(Roots, { view: "new" }), ctx);
 			assert.deepEqual(
 				fresh.list.value.rows.map((r) => r.workspace),
 				[made],
@@ -1288,9 +1297,9 @@ describe("round 2: Astra's cases", () => {
 		await own(fam, party(anna), ["@open"], false);
 		await as(leo, async (ctx) => {
 			for (const workspace of [fam, robot]) {
-				const people = await ctx.get(WorkspacePeople, { workspace, view: "v" });
-				const shown = people.list.value.rows.filter((r) => !r.hidden).map((r) => r.name);
-				assert.ok(!shown.includes("Anna"), JSON.stringify(shown));
+				const people = await shown(await ctx.get(WorkspacePeople, { workspace, view: "v" }), ctx);
+				const listed = people.list.value.rows.filter((r) => !r.hidden).map((r) => r.name);
+				assert.ok(!listed.includes("Anna"), JSON.stringify(listed));
 			}
 		});
 	});
@@ -1383,8 +1392,8 @@ describe("round 2: Opus's cases and the decisions", () => {
 	it("People and Children are not asked again after a commit that changed no presence (a board made)", async () => {
 		const { anna, fam } = await family();
 		await as(anna, async (ctx) => {
-			await ctx.get(WorkspacePeople, { workspace: fam, view: "v" });
-			await ctx.get(WorkspaceChildren, { workspace: fam, view: "v" });
+			await shown(await ctx.get(WorkspacePeople, { workspace: fam, view: "v" }), ctx);
+			await shown(await ctx.get(WorkspaceChildren, { workspace: fam, view: "v" }), ctx);
 			const reads = w.count("things.access.reads");
 			await store.create({ kind: Board.name, name: "b", workspace: fam, by: BY }, context);
 			// Only the index's own re-read of Family (its five entry reads): neither list read anything.
@@ -1398,9 +1407,9 @@ describe("round 3: Astra's cases", () => {
 		const p = await person("Owner");
 		await store.setOwner({ person: p.id, owner: true }, context);
 		await as(p, async (ctx) => {
-			const held = await ctx.get(Roots, { view: "held" });
+			const held = await shown(await ctx.get(Roots, { view: "held" }), ctx);
 			await store.rename({ thing: pi, name: "My Pi" }, context);
-			const fresh = await ctx.get(Roots, { view: "fresh" });
+			const fresh = await shown(await ctx.get(Roots, { view: "fresh" }), ctx);
 			assert.equal(fresh.list.value.rows[0]?.name, "My Pi");
 			assert.deepEqual(held.list.value.rows, fresh.list.value.rows);
 		});
@@ -1408,9 +1417,9 @@ describe("round 3: Astra's cases", () => {
 	it("astra3: People follows the displayed name of the workspace where someone joined", async () => {
 		const { leo, fam, robot } = await family();
 		await as(leo, async (ctx) => {
-			const held = await ctx.get(WorkspacePeople, { workspace: robot, view: "held" });
+			const held = await shown(await ctx.get(WorkspacePeople, { workspace: robot, view: "held" }), ctx);
 			await store.rename({ thing: fam, name: "Renamed Family" }, context);
-			const fresh = await ctx.get(WorkspacePeople, { workspace: robot, view: "fresh" });
+			const fresh = await shown(await ctx.get(WorkspacePeople, { workspace: robot, view: "fresh" }), ctx);
 			assert.ok(fresh.list.value.rows.some((r) => r.from.kind === "above" && r.from.name === "Renamed Family"));
 			assert.deepEqual(held.list.value.rows, fresh.list.value.rows);
 		});
@@ -1421,14 +1430,14 @@ describe("round 3: Astra's cases", () => {
 		await put(other, leo);
 		await store.putParty({ workspace: other, party: { kind: "agent", session: robot }, source: BY }, context);
 		await as(leo, async (ctx) => {
-			const held = await ctx.get(WorkspacePeople, { workspace: other, view: "held" });
+			const held = await shown(await ctx.get(WorkspacePeople, { workspace: other, view: "held" }), ctx);
 			assert.ok(held.list.value.rows.some((r) => r.party.kind === "agent"));
 			await store.removeWorkspace({ workspace: robot }, context);
 			await eventually(
 				() => w.rows("removing").length,
 				(left) => left === 0,
 			);
-			const fresh = await ctx.get(WorkspacePeople, { workspace: other, view: "fresh" });
+			const fresh = await shown(await ctx.get(WorkspacePeople, { workspace: other, view: "fresh" }), ctx);
 			assert.ok(!fresh.list.value.rows.some((r) => r.party.kind === "agent"));
 			assert.deepEqual(held.list.value.rows, fresh.list.value.rows);
 		});

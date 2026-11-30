@@ -8,21 +8,23 @@ import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import type {
 	Contract,
 	EventSubscription,
-	GrantableName,
+	GrantedName,
 	Implementation,
 	KindShape,
 	ParamsOf,
 } from "../contracts/index.ts";
 import {
 	type CurrentMembers,
+	type CurrentTicks,
 	currentVersion,
-	type GrantableIn,
+	type GivenIn,
 	grantedMembers,
 	keyOfAddress,
 	type MembersImplementation,
 	type MembersShape,
 	NO_GRANTS,
 	type ShapeOf,
+	type TicksShape,
 	takesNoArgs,
 } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal } from "../data/index.ts";
@@ -32,14 +34,20 @@ import type { JsonValue } from "../json.ts";
 import { RETRY_HOPS } from "../link/internal.ts";
 import { appended, NO_ITEMS } from "../lists.ts";
 import { SmallSet } from "../small-set.ts";
-import { type Batch, Constant, type DeriveSource, Source } from "../state/internal.ts";
+import { type Batch, Constant, type DeriveSource, openWhenValued, Source, valueless } from "../state/internal.ts";
 import { storedText } from "../store/text.ts";
 import type { NativeWatchable, Watch, Watchable } from "../watch.ts";
 import type { PinnedKey } from "./attempt.ts";
 import { type Caller, withLinkedAbortSignal } from "./ctx.ts";
 import { type EventListener, type EventNode, type HostEvents, subscribe } from "./events.ts";
 import type { KeyedBinding } from "./members.ts";
-import { type OwnQuery, referenceQueries } from "./named-query.ts";
+import {
+	type QueriesChange,
+	type QueryFollower,
+	type ResolvedQuery,
+	referenceQueries,
+	type Unserved,
+} from "./named-query.ts";
 import type { ChordObject, Holder, Removal } from "./object.ts";
 import { ParkedCalls } from "./parked.ts";
 import { type Ended, type Failed, LOADING, ReferenceState, type RefState } from "./ref-state.ts";
@@ -49,18 +57,18 @@ import { ReferenceSource } from "./reference-source.ts";
 import type { UnboundRequest } from "./unbound.ts";
 
 /**
- * A reference: a local contract's members, or a remote contract's plain members, its grantable members while its
- * binding granted them (`undefined` otherwise, slice 15 §1.4) and `granted`, the names granted (grantable members and
- * flags); and its state, `retry()` and `release()`. Every use after release throws.
+ * A reference: a local contract's members, or a remote contract's plain members, the members its ticks give while its
+ * binding granted them (`undefined` otherwise, slice 15 §1.4) and `granted`, the names granted (the ticks and the
+ * members they give, D149); and its state, `retry()` and `release()`. Every use after release throws.
  */
 export type Reference<C extends Contract> = ShapeOf<C>["kind"] extends "local"
 	? Implementation<C> & Lifecycle
-	: RemoteMembers<CurrentMembers<C>> & { readonly granted: ReadonlySet<GrantableName<C>> } & Lifecycle;
+	: RemoteMembers<CurrentMembers<C>, CurrentTicks<C>> & { readonly granted: ReadonlySet<GrantedName<C>> } & Lifecycle;
 
-/** A remote reference's members: the plain ones always, the grantable ones optional. */
-type RemoteMembers<V extends MembersShape> = {
-	readonly [M in Exclude<keyof MembersImplementation<V>, GrantableIn<V>>]: MembersImplementation<V>[M];
-} & { readonly [M in GrantableIn<V> & keyof MembersImplementation<V>]?: MembersImplementation<V>[M] };
+/** A remote reference's members: the plain ones always, the ones its ticks give optional. */
+type RemoteMembers<V extends MembersShape, T extends TicksShape> = {
+	readonly [M in Exclude<keyof MembersImplementation<V>, GivenIn<T>>]: MembersImplementation<V>[M];
+} & { readonly [M in GivenIn<T> & keyof MembersImplementation<V>]?: MembersImplementation<V>[M] };
 
 /** What every reference has besides its members. */
 type Lifecycle = {
@@ -90,13 +98,22 @@ export interface Target {
 	 * old attempt binds that version (decision "Reload restarts every affected object", rule 5); `state` over a link.
 	 */
 	stateFor(version: number, fingerprint: string): RefState;
-	/** Whether its state members have values: live once, for a remote object bound once. */
-	readonly hydrated: boolean;
+	/**
+	 * Whether its state members have values for a reference of `version`: live once (and, on this host, a member its
+	 * version has plain that the instance's has followed has its first outcome, ERNDL-1242), for a remote object bound
+	 * once.
+	 */
+	hydratedFor(version: number): boolean;
 	/**
 	 * The names its binding was granted last (slice 15 §1.4): kept while it loads or failed; none for a local object,
 	 * before the first binding and while denied.
 	 */
 	readonly granted: ReadonlySet<string>;
+	/**
+	 * `granted` as a binding of `version` has it (D153 Q1): the same set at the version that granted it; an older
+	 * version's names (`grantedAt`) for an older consumer on this host.
+	 */
+	grantedFor(version: number): ReadonlySet<string>;
 	/** The error of its last failure (an attempt's, or the dependencies it is parked on) while none went live since. */
 	readonly lastFailure: ChordError | undefined;
 	/** Its instance id while it activates on this host (Q5); `undefined` otherwise and over a link. */
@@ -110,6 +127,11 @@ export interface Target {
 	hold(binding: Binding): void;
 	/** `binding` was released. */
 	unhold(binding: Binding): void;
+	/**
+	 * Followed member `member` is followed through one of its references now (`followed`), or no longer (ERNDL-1242):
+	 * over a link it asks the provider for the member, or stops; on this host the member's source is followed directly.
+	 */
+	memberFollowed(member: string, followed: boolean): void;
 	/**
 	 * Calls a method of the live object for `binding` (its caller, at its contract's version: an older one is mapped,
 	 * Q10); over a link the call is the binding's own, cancelled with its release.
@@ -128,10 +150,10 @@ export interface Target {
 	/** The keyed member `member` of the live object: its ultimate slot (slice 6a §12; only local objects have any). */
 	keyedMember(member: string): KeyedSlot;
 	/**
-	 * The named query `name` of `queries` member `member` of the live object, as a consumer of `contract` sees it (slice
-	 * 14 §3.1; local objects only).
+	 * Where the named query `name` of `queries` member `member` stands for a consumer of `contract` (slice 14 §3.1;
+	 * local objects only): the live object's declaration (through every facade), or why there is none, by state.
 	 */
-	queryMember(member: string, name: string, contract: Contract): OwnQuery;
+	resolveQuery(member: string, name: string, contract: Contract): ResolvedQuery;
 	/**
 	 * How a consumer of `version` reads keyed member `member`'s documents: mapped back to its version when older
 	 * (slice 7b §7), `undefined` when as they are; `contract_mismatch` when the provider refuses it.
@@ -265,6 +287,12 @@ const DONE: Decision = { kind: "done" };
 /** A wait for a state: checked at every change, rejected with the reference's end. */
 type Waiter = { readonly check: () => void; readonly end: (error: ChordError) => void };
 
+/** Where a binding stands for its member reads (`Binding.#bound`): its bound object, or why none serves. */
+type Bound = { readonly kind: "bound"; readonly target: Target } | Unserved;
+
+/** What a reference tells its named queries' readers when its object has another live instance: shared, never written. */
+const ANOTHER_INSTANCE: QueriesChange = { kind: "instance" };
+
 /** A remote reference's key to whether the last state it settled in was live (`useLive`, `TuiScope.live`). */
 export const WAS_LIVE = Symbol("chord.wasLive");
 
@@ -325,8 +353,8 @@ export class Binding implements Holder, UnboundRequest {
 	#wasLive = false;
 	/** Its grant at its version (`to`), by its target's it was read from: made when seen live, dropped by a denial. */
 	#projection: { readonly from: ReadonlySet<string>; readonly to: ReadonlySet<string> } | undefined;
-	/** Who reads its object's named queries: each told when another instance is live (`followInstance`). */
-	#instanceFollowers: SmallSet<() => void> | undefined;
+	/** Who reads its object's named queries: each told what they read changed (`followQueries`). */
+	#queryFollowers: SmallSet<QueryFollower> | undefined;
 	/** The instance its followers were told of last, held weakly: an ended instance is kept by nothing here. */
 	#followedInstance: WeakRef<object> | undefined;
 
@@ -401,7 +429,10 @@ export class Binding implements Holder, UnboundRequest {
 		if (state.kind === "bound") {
 			// A bound reference keeps its contract until it is released.
 			const { version, fingerprint } = this.#contract!;
-			return state.target.stateFor(version, fingerprint);
+			const shown = state.target.stateFor(version, fingerprint);
+			// Live once its members have values (ERNDL-1242: a member its version has plain that its object's version
+			// has followed has its first outcome): its getters, dependents and `ref.state` wait until then.
+			return shown.kind === "live" && !state.target.hydratedFor(version) ? LOADING : shown;
 		}
 		if (state.kind === "waiting") return state.failure ?? LOADING;
 		if (state.kind === "refused") return state.failure;
@@ -499,30 +530,46 @@ export class Binding implements Holder, UnboundRequest {
 		this.#toldOfInstance(target.instance);
 	}
 
-	/** Tells the readers of its object's named queries of another live instance (not of none: they keep their rows). */
+	/**
+	 * Tells the readers of its object's named queries of another live instance (not of none: a provider's own reads
+	 * retire with its attempt, a facade's readers are told at its seal).
+	 */
 	#toldOfInstance(instance: unknown): void {
-		const followers = this.#instanceFollowers;
+		const followers = this.#queryFollowers;
 		if (followers === undefined || followers.size === 0) return;
 		// A live instance is an object (an attempt, a remote object's binding).
 		if (typeof instance !== "object" || instance === null || instance === this.#followedInstance?.deref()) return;
 		this.#followedInstance = new WeakRef(instance);
-		for (const moved of followers.snapshot()) moved();
+		this.queriesChanged(ANOTHER_INSTANCE);
 	}
 
 	/**
-	 * Calls `moved` whenever its object has another live instance than the one it was told of last (a restart's
-	 * successor: the readers of its named queries read that one's, slice 14 §3.2), until the returned release.
+	 * Tells the readers of its object's named queries what they read changed: its object has another live instance,
+	 * or (a facade) some of its `queries` members moved or stopped serving (`ChordObject.queriesChanged`).
 	 */
-	followInstance(moved: () => void): () => void {
+	queriesChanged(change: QueriesChange): void {
+		const followers = this.#queryFollowers;
+		if (followers === undefined || followers.size === 0) return;
+		for (const follower of followers.snapshot()) follower.queriesChanged(change);
+	}
+
+	/**
+	 * Tells `follower` of what its object's named queries read from now on (a restart's successor: the readers read
+	 * that one's, slice 14 §3.2; a facade's members moving or stopping), until `unfollowQueries`.
+	 */
+	followQueries(follower: QueryFollower): void {
 		// Most references have one reader of its named queries: no `Set` for it (184 B for as long as it reads).
-		this.#instanceFollowers ??= new SmallSet();
-		const followers = this.#instanceFollowers;
-		followers.add(moved);
+		this.#queryFollowers ??= new SmallSet();
+		this.#queryFollowers.add(follower);
 		const instance: unknown = this.target?.instance;
 		if (this.#followedInstance === undefined && typeof instance === "object" && instance !== null) {
 			this.#followedInstance = new WeakRef(instance);
 		}
-		return () => void followers.delete(moved);
+	}
+
+	/** Stops telling `follower`. */
+	unfollowQueries(follower: QueryFollower): void {
+		this.#queryFollowers?.delete(follower);
 	}
 
 	/**
@@ -571,8 +618,10 @@ export class Binding implements Holder, UnboundRequest {
 	 * source, read or not, so each keeps a last value while it points at nothing (no-op for one already made).
 	 */
 	#keepAll(attached: Attachable): void {
-		const { state } = grantedMembers(currentVersion(this.contract), attached.granted);
-		for (const member of state.keys()) this.#memberSource(member);
+		const version = currentVersion(this.contract);
+		const { state } = grantedMembers(version, attached.granted);
+		// A followed member keeps a value only while followed (ERNDL-1242): only one with a source can be.
+		for (const member of state.keys()) if (!version.followed.has(member)) this.#memberSource(member);
 	}
 
 	/**
@@ -623,6 +672,11 @@ export class Binding implements Holder, UnboundRequest {
 	 */
 	moved(): void {
 		this.#refState?.moved();
+		const bound = this.#state;
+		// Its events follow what it shows: an older version's reference goes live once its implied members have their
+		// first outcome (ERNDL-1242), which no retarget tells; its taps start there, from the counter then.
+		if (this.#events !== undefined && bound.kind === "bound")
+			this.#retargetEvents(this.#events, bound.target.attachable);
 		const state = this.refState;
 		this.#settled(state);
 		if (state.kind === "live") {
@@ -650,7 +704,7 @@ export class Binding implements Holder, UnboundRequest {
 	/** Whether its members have values now: bound to an object that shows it live and has them. */
 	#hydratedNow(): boolean {
 		const state = this.#state;
-		return state.kind === "bound" && state.target.hydrated && this.refState.kind === "live";
+		return state.kind === "bound" && state.target.hydratedFor(this.contract.version) && this.refState.kind === "live";
 	}
 
 	/** Resolves once `done(state)` holds, checked now and at every change; rejects at its end or `context`'s abort. */
@@ -675,8 +729,8 @@ export class Binding implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * Resolves when the reference is live; rejects with a broken or denied failure's error (neither heals by waiting),
-	 * or its end. Getters wait for it.
+	 * Resolves when the reference is live (its members have values: `refState`); rejects with a broken or denied
+	 * failure's error (neither heals by waiting), or its end. Getters wait for it.
 	 */
 	live(context: Context): Promise<void> {
 		return this.#until((state) => {
@@ -704,7 +758,8 @@ export class Binding implements Holder, UnboundRequest {
 		const state = this.#state;
 		// A released reference throws its end (`#target`): it makes no source.
 		if (state.kind === "released") throw state.state.error;
-		source = new ReferenceSource(state.batch, this);
+		const followed = currentVersion(this.contract).followed.has(member) ? { member, reference: this } : undefined;
+		source = new ReferenceSource(state.batch, this, followed);
 		this.#sources.set(member, source);
 		if (this.#unseen?.has(member) === true) source.unseen(() => this.#seen(member));
 		// New, nothing follows it yet: placing it needs no batch.
@@ -723,6 +778,24 @@ export class Binding implements Holder, UnboundRequest {
 		if (generation === undefined || generation <= count) return false;
 		this.#unseen!.delete(member);
 		return true;
+	}
+
+	/** Followed member `member` is followed through it now, or no longer: its object is told (a remote one asks for it). */
+	memberFollowed(member: string, followed: boolean): void {
+		const state = this.#state;
+		if (state.kind === "bound") state.target.memberFollowed(member, followed);
+	}
+
+	/** The followed members followed through it now, each once (its object counts them while it holds it). */
+	followedMembers(): readonly string[] {
+		const sources = this.#sources;
+		const { followed } = currentVersion(this.contract);
+		if (sources === undefined || followed.size === 0) return NO_ITEMS;
+		let members: readonly string[] = NO_ITEMS;
+		for (const member of followed) {
+			if ((sources.get(member)?.followers ?? 0) > 0) members = appended(members, member);
+		}
+		return members;
 	}
 
 	/** What a read of a member that never had a value throws: `released`, the failure's error, or `not_ready`. */
@@ -780,9 +853,13 @@ export class Binding implements Holder, UnboundRequest {
 		return this.#target().keyedMember(member);
 	}
 
-	/** The named query `name` of `queries` member `member` of the live object, as `keyedSlot` resolves a keyed one. */
-	queryMember(member: string, name: string): OwnQuery {
-		return this.#target().queryMember(member, name, this.contract);
+	/**
+	 * Where the named query `name` of `queries` member `member` stands (`ResolvedQuery`): its object's, while bound and
+	 * not failed; else this reference's own state says it: loading before its binding, failed with its cause.
+	 */
+	resolveQuery(member: string, name: string): ResolvedQuery {
+		const bound = this.#bound();
+		return bound.kind === "bound" ? bound.target.resolveQuery(member, name, this.contract) : bound;
 	}
 
 	/** How this reference reads keyed member `member`'s documents (`Target.keyedMapping`), as `keyedSlot` resolves. */
@@ -808,25 +885,37 @@ export class Binding implements Holder, UnboundRequest {
 
 	/** The bound object unless it failed: throws `released`, the failure's error, `not_ready` before the binding. */
 	#target(): Target {
+		const bound = this.#bound();
+		if (bound.kind === "bound") return bound.target;
+		throw bound.error;
+	}
+
+	/**
+	 * The bound object unless it failed, by its state: `loading` before the binding (unbound, or waiting with no
+	 * failure yet), `failed` with the error of its failure or release.
+	 */
+	#bound(): Bound {
 		const state = this.#state;
 		switch (state.kind) {
 			case "bound": {
 				const current = this.refState;
-				if (current.kind === "failed") throw current.cause.error;
-				return state.target;
+				// Its own state, no copy (the binding's state carries its target).
+				return current.kind === "failed" ? { kind: "failed", error: current.cause.error } : state;
 			}
 			case "unbound":
-				throw new ChordError({ code: "not_ready", message: `${this.#name}: not live yet` });
+				return { kind: "loading", error: this.#notLiveYet() };
 			case "waiting":
-				if (state.failure === undefined) {
-					throw new ChordError({ code: "not_ready", message: `${this.#name}: not live yet` });
-				}
-				throw state.failure.cause.error;
+				if (state.failure === undefined) return { kind: "loading", error: this.#notLiveYet() };
+				return { kind: "failed", error: state.failure.cause.error };
 			case "refused":
-				throw state.failure.cause.error;
+				return { kind: "failed", error: state.failure.cause.error };
 			case "released":
-				throw state.state.error;
+				return { kind: "failed", error: state.state.error };
 		}
+	}
+
+	#notLiveYet(): ChordError {
+		return new ChordError({ code: "not_ready", message: `${this.#name}: not live yet` });
 	}
 
 	/**
@@ -840,6 +929,8 @@ export class Binding implements Holder, UnboundRequest {
 		const source = this.#memberSource(member);
 		// Never had a value: it waits for its object's, as before the first binding.
 		if (source.unbound) await this.firstValues(context);
+		// A followed member has a value once followed (ERNDL-1242): it waits for it.
+		if (valueless(source)) return this.follow(await openWhenValued(source, () => source.openWatch(context), context));
 		return this.follow(source.openWatch(context));
 	}
 
@@ -1083,30 +1174,12 @@ export class Binding implements Holder, UnboundRequest {
 			if (state.cause.kind === "denied") [this.#decided, this.#projection] = [true, undefined];
 		}
 		if (state.kind !== "live") return;
-		// At its own version (an older consumer has only its version's names), the same set while its target's is.
-		const granted = this.#state.kind === "bound" ? this.#state.target.granted : NO_GRANTS;
+		// At its own version (an older consumer has its version's names), read again only when its target's set changed.
+		const target = this.#state.kind === "bound" ? this.#state.target : undefined;
+		const granted = target?.granted ?? NO_GRANTS;
 		if (this.#projection?.from !== granted) {
-			const { grants } = currentVersion(this.contract);
-			// One pass, each name tested once. Most bindings are of the target's version: every name is theirs, the
-			// target's set is handed on and no list is made; an older one's set starts at its first missing name.
-			let kept: Set<string> | undefined;
-			let seen = 0;
-			for (const name of granted) {
-				if (grants.includes(name)) {
-					if (kept !== undefined) kept.add(name);
-					else seen++;
-					continue;
-				}
-				if (kept !== undefined) continue;
-				kept = new Set();
-				// The names before the first missing one were all kept.
-				let at = 0;
-				for (const before of granted) {
-					if (at++ === seen) break;
-					kept.add(before);
-				}
-			}
-			this.#projection = { from: granted, to: kept ?? granted };
+			const to = target === undefined ? NO_GRANTS : target.grantedFor(this.contract.version);
+			this.#projection = { from: granted, to };
 		}
 		this.#wasLive = this.#decided = true;
 	}

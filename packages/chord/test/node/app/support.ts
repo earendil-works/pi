@@ -69,7 +69,11 @@ export async function tempDir(): Promise<string> {
  * What a test app takes: `AppOptions` but its principals (the test app's), and plugins (directory name to files)
  * written into its root first.
  */
-type TestAppOptions<P extends Principal> = Partial<Omit<AppOptions<P>, "principal">> & {
+type TestAppOptions<P extends Principal> = Partial<Omit<AppOptions<P>, "principal" | "root">> & {
+	/** The built-in plugins root: a temporary one by default. */
+	readonly root?: string;
+	/** Whether the app marks its built-in root installed (`AppOptions.root`'s `installed`, D210). */
+	readonly rootInstalled?: boolean;
 	readonly plugins?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 	readonly withWorkers?: boolean;
 	/** Whether the app is handed out before its bases are built (`basesBuilt`): after by default. */
@@ -115,7 +119,6 @@ export async function startTestApp<P extends Principal>(
 		{
 			name: "chord-test",
 			dataDir,
-			root,
 			listen: { host: "127.0.0.1", port: 0 },
 			api: API,
 			kinds: { server: { platform: "node" }, worker: { platform: "node" } },
@@ -135,6 +138,7 @@ export async function startTestApp<P extends Principal>(
 					: [],
 			onError: (error) => errors.push(error),
 			...options,
+			root: options.rootInstalled === true ? { path: root, installed: true } : root,
 		} as AppOptions<P>,
 		context,
 	);

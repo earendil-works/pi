@@ -245,7 +245,10 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 	 * plugins' web facets as scripts that apply in place; served by `web.ts` with p2's own access rules (no routes).
 	 */
 	const surface = serveWeb
-		? webSurface(host, { plugins: chordPlugins, entry: WEB_ENTRY, ...WEB_RESOLUTION, routes: false })
+		? webSurface<P2Principal>(
+				{ plugins: chordPlugins, entry: WEB_ENTRY, ...WEB_RESOLUTION, routes: false },
+				BACKGROUND_CONTEXT,
+			)
 		: undefined;
 	// Listen first so plugins see the actual port, but capture requests/upgrades BEFORE listening.
 	// A reconnect can arrive while plugins load: without an upgrade listener Node treats it as
@@ -455,6 +458,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 		await host.close(BACKGROUND_CONTEXT).catch(() => {});
 		await telemetry?.close().catch(() => {});
 		await store.close(BACKGROUND_CONTEXT).catch(() => {});
+		surface?.close();
 		p2Plugins.close();
 		stopLogs();
 		await new Promise<void>((resolve) => http.close(() => resolve()));
@@ -969,6 +973,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 				await host.close(BACKGROUND_CONTEXT);
 				await telemetry?.close();
 				await store.close(BACKGROUND_CONTEXT);
+				surface?.close();
 				p2Plugins.close();
 				stopLogs();
 				http.closeAllConnections();

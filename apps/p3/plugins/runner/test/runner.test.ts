@@ -199,7 +199,7 @@ function stateOf(runner: LocalRunner, id: string, done: (status: string | undefi
 
 /** A stand-in started and ready for session `id`: what it reported first, and the link to it. */
 async function ready(t: Rig, id = "a"): Promise<{ readonly worker: StandIn; readonly link: Link }> {
-	const link = await t.runner.start(Session({ id }), context);
+	const { link } = await t.runner.start(Session({ id }), context);
 	const worker = await t.standIn();
 	await worker.next();
 	worker.say("ready");
@@ -480,6 +480,18 @@ describe("the local runner's stops and exits", () => {
 		assert.deepEqual(t.route, ["suspend a: running", "retry a: none"]);
 	});
 
+	// ERNDL-1293: the route refuses the link of a session stopped while its worker started (still suspended when the
+	// start returned), and tells the runner before it closes the link.
+	it("a refused link stops its worker cleanly: no crash, no failure", async () => {
+		const started = await t.runner.start(Session({ id: "a" }), context);
+		await t.standIn();
+		assert.equal(t.runner.state().a?.status, "starting");
+		started.refused();
+		started.link.close();
+		await stateOf(t.runner, "a", (status) => status === undefined);
+		assert.deepEqual(t.runner.state(), {});
+	});
+
 	// Opus S3 and Fable S1, review round 3: the case waited for the link's close, which the IPC disconnect brings before
 	// the exit: under load the stop came before the exit was seen and armed the kill.
 	it("a stop after the worker exited, while its exit has not counted, arms no kill (Astra S3)", async () => {
@@ -538,7 +550,7 @@ describe("the local runner's stops and exits", () => {
 	});
 
 	it("a worker that exited by itself leaves nothing of it behind", async () => {
-		const link = new WeakRef(await t.runner.start(Session({ id: "a" }), context));
+		const link = new WeakRef((await t.runner.start(Session({ id: "a" }), context)).link);
 		const worker = await t.standIn();
 		worker.say("ready");
 		worker.say("idle");

@@ -4,18 +4,7 @@
 
 import type { CallToolResult, ToolAnnotations } from "@earendil-works/pi-mcp";
 import { arr, int, nul, obj, oneOf, opt, type Static, str, union, unknown } from "@earendil-works/pi-schema";
-import {
-	grantable,
-	LocationSchema,
-	literal,
-	local,
-	method,
-	type RefWith,
-	record,
-	remote,
-	serverHost,
-	unsafe,
-} from "@p2/app/v1";
+import { LocationSchema, literal, local, method, type RefWith, record, remote, serverHost, unsafe } from "@p2/app/v1";
 
 /** An MCP tool as its server lists it (`tools/list`). */
 const ToolSchema = obj({
@@ -178,6 +167,12 @@ const SessionLeaseSchema = obj({ location: LocationSchema, instances: arr(str())
 /** A lease of the worker's session: where, and the IDs of the instances it uses (one per server). */
 export type SessionLease = Static<typeof SessionLeaseSchema>;
 
+/** What a session's worker is granted on `Mcp`. */
+export const MCP_WORKER = ["servers", "leases", "setLocations", "call"] as const;
+
+/** What the owner is granted on `Mcp`. */
+export const MCP_OWNER = ["instances", "signIns", "restart", "signIn", "paste", "cancelSignIn", "signOut"] as const;
+
 /**
  * MCP servers as a principal sees them: a session worker sets its locations and calls tools (its session, generation
  * and incarnation from the link; `MCP_WORKER`), the owner sees every instance with its errors and sign-ins, restarts
@@ -197,40 +192,33 @@ export const Mcp = remote("p2.mcp", {
 		 */
 		errors: arr(str()),
 		/** The worker's: the instances the session's leases use, shared ones included; `error` is the owner's only. */
-		servers: grantable(arr(InstanceSchema)),
+		servers: arr(InstanceSchema),
 		/** The worker's: which instances each of its session's leases uses. */
-		leases: grantable(arr(SessionLeaseSchema)),
+		leases: arr(SessionLeaseSchema),
 		/** The owner's from here on. */
-		instances: grantable(arr(InstanceSchema)),
-		signIns: grantable(arr(SignInSchema)),
+		instances: arr(InstanceSchema),
+		signIns: arr(SignInSchema),
 	},
 	methods: {
 		/**
 		 * The worker's: where the session's conversations work now, with the project files there: its servers are leased
 		 * there, and only there.
 		 */
-		setLocations: grantable(method(obj(Locations))),
-		call: grantable(
-			method(obj({ location: LocationSchema, server: str(), tool: str(), args: ArgsSchema }), CallResultSchema),
-		),
+		setLocations: method(obj(Locations)),
+		call: method(obj({ location: LocationSchema, server: str(), tool: str(), args: ArgsSchema }), CallResultSchema),
 		/** The owner's from here on. */
-		restart: grantable(method(obj({ instance: str() }))),
+		restart: method(obj({ instance: str() })),
 		/**
 		 * Begins a sign-in returning to a loopback callback on the p2 host (pasting its final URL works from anywhere).
 		 * Browsers open `/mcp/sign-in/<server>` instead, which also finds out where the browser runs.
 		 */
-		signIn: grantable(method(obj({ server: str() }), SignInStartSchema)),
-		paste: grantable(method(PasteSchema)),
-		cancelSignIn: grantable(method(obj({ id: str() }))),
-		signOut: grantable(method(obj({ server: str() }))),
+		signIn: method(obj({ server: str() }), SignInStartSchema),
+		paste: method(PasteSchema),
+		cancelSignIn: method(obj({ id: str() })),
+		signOut: method(obj({ server: str() })),
 	},
+	ticks: { worker: { gives: MCP_WORKER }, owner: { gives: MCP_OWNER } },
 });
-
-/** What a session's worker is granted on `Mcp`. */
-export const MCP_WORKER = ["servers", "leases", "setLocations", "call"] as const;
-
-/** What the owner is granted on `Mcp`. */
-export const MCP_OWNER = ["instances", "signIns", "restart", "signIn", "paste", "cancelSignIn", "signOut"] as const;
 
 /** The owner's view of the MCP servers. */
 export type McpOwnerView = RefWith<typeof Mcp, (typeof MCP_OWNER)[number]>;

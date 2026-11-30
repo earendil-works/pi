@@ -1,13 +1,15 @@
-// Benchmark of what a list keeps and what a commit costs it (the hot-path pass, 2026-11-26): the heap one list object
-// adds with 20 pages of 50 rows loaded (a session's subagents by last touch, two columns read; `test/bench/slice-14.ts`'s
-// list), measured over 30 lists after a warm-up of 5; then the median time of a message that moves the 500th loaded
-// child to the top with all 35 lists open (in each the page it left and the first page run; every loaded row is
-// decoded or reused in the frame),
-// without slice-14's in-memory telemetry. On a SQLite `:memory:` store.
+// Benchmark of what a list keeps and what a commit costs it (the hot-path pass, 2026-11-26; ERNDL-1177, D61, D70): a
+// session's subagents by last touch (two columns read; `test/bench/slice-14.ts`'s list), `first` 50, each list loaded
+// to `loaded` rows by `more` and watched by a listener that takes every frame. The heap one list object adds, measured
+// over `lists - 5` lists after a warm-up of 5; then the time of a message that moves the middle loaded child to the
+// top with all `lists` lists open (the write's own time: the store refreshes every list before the commit returns):
+// median, min and max of 1,000 after 100 warm ones, and messages per second. Without telemetry (no recorder). On a
+// SQLite `:memory:` store. A heap reading settles first: six GCs, 20 ms apart, so finalizers and pending callbacks run
+// (a measurement method, not a wait for an event). Run A/B: copy this file into a worktree of the base and alternate.
 // Run by hand from packages/chord (not in CI):
-//   node --conditions=source --experimental-strip-types --expose-gc test/bench/list-heap.ts
+//   node --conditions=source --experimental-strip-types --expose-gc test/bench/list-heap.ts [loaded] [lists]
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, local, method, obj, queries, str } from "../../src/contracts/index.ts";
+import { int, listOf, local, method, obj, queries, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { defineTable, eq, openStore, query, sqliteBackend } from "../../src/store/index.ts";
@@ -31,7 +33,7 @@ const Children = local("bench.children", {
 const Subagents = local("bench.subagents", {
 	version: 1,
 	params: { view: str() },
-	members: { list: obj({ rows: arr(Child), moreAfter: bool() }), more: method() },
+	members: { list: listOf(Child), more: method() },
 });
 const facet = defineFacet((h) => {
 	h.serve(Children, (_, self) => {
@@ -70,7 +72,9 @@ const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memor
 const host = createHost({ store, onError: (e) => console.error(e) });
 await host.load([{ name: "@bench/lists", facet }], context);
 const children = await host.get(Children, {}, context);
-await children.spawn(5_000, context);
+const loaded = Number(process.argv[2] ?? 1000);
+const lists = Number(process.argv[3] ?? 35);
+await children.spawn(loaded + 1000, context);
 const heap = async () => {
 	for (let r = 0; r < 6; r++) {
 		await new Promise((resolve) => setTimeout(resolve, 20));
@@ -78,27 +82,44 @@ const heap = async () => {
 	}
 	return process.memoryUsage().heapUsed;
 };
-const kept: unknown[] = [];
+const kept: { list: { value: { rows: { id: number }[] } } }[] = [];
+let frames = 0;
 const open = async (from: number, count: number) => {
 	for (let i = from; i < from + count; i++) {
 		const screen = await host.get(Subagents, { view: `v${i}` }, context);
-		for (let page = 1; page < 20; page++) await screen.more(context);
+		while (screen.list.value.rows.length < loaded) await screen.more(context);
+		(await screen.list.watch(context)).start(async () => {
+			frames++;
+		});
 		kept.push(screen);
 	}
 };
-await open(0, 5);
+const warm = Math.min(5, lists - 1);
+await open(0, warm);
 const before = await heap();
-await open(5, 30);
-console.log(`a list of 20 pages of 50 rows (2 columns): ${(((await heap()) - before) / 30 / 1024).toFixed(1)} KiB`);
-const screen = kept[0] as { list: { value: { rows: { id: number }[] } } };
-let at = 10_000;
+await open(warm, lists - warm);
+const perList = ((await heap()) - before) / (lists - warm) / 1024;
+const [screen] = kept;
+let at = 10_000_000;
 const times: number[] = [];
+const started = performance.now();
 for (let message = -100; message < 1_000; message++) {
-	const id = screen.list.value.rows[500]!.id;
+	const id = screen!.list.value.rows[loaded >> 1]!.id;
 	const start = performance.now();
 	await children.message({ id, at: ++at }, context);
 	if (message >= 0) times.push(performance.now() - start);
 }
+const perSecond = Math.round(1_100 / ((performance.now() - started) / 1000));
 times.sort((a, b) => a - b);
-console.log(`a message, 35 lists of 20 pages open: ${(times[times.length >> 1]! * 1000).toFixed(0)} us median`);
+const us = (ms: number) => Math.round(ms * 1000);
+console.log(
+	JSON.stringify({
+		loaded,
+		lists,
+		perListKiB: +perList.toFixed(1),
+		messageUs: { median: us(times[times.length >> 1]!), min: us(times[0]!), max: us(times.at(-1)!) },
+		perSecond,
+		frames,
+	}),
+);
 await host.close(context);

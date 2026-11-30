@@ -69,9 +69,9 @@ const holding = <T>(
 describe("Terminals and its ticks", () => {
 	it("is made in Pi once; Who may's Watch lists and attaches, the agents' Use does all; Watch is for people", async () => {
 		const ann = await person("Ann");
-		assert.deepEqual(await holding(ann, async (r) => [...r.granted].sort()), ["attach", "terminals"]);
+		assert.deepEqual(await holding(ann, async (r) => [...r.granted].sort()), ["attach", "terminals", "watch"]);
 		const worker = await agent("s1");
-		const use = ["attach", "backlog", "close", "open", "terminals", "type"];
+		const use = ["attach", "backlog", "close", "open", "terminals", "type", "use"];
 		assert.deepEqual(await holding(worker, async (r) => [...r.granted].sort()), use);
 		await grant(pi, terminals, { kind: "person", person: ann.id }, ["use"]);
 		await grant(pi, terminals, { kind: "person", person: ann.id }, ["watch"], false);
@@ -111,6 +111,8 @@ describe("the owner, guests and the one thing (slice 1's rules)", () => {
 			"open",
 			"terminals",
 			"type",
+			"use",
+			"watch",
 		]);
 	});
 

@@ -12,7 +12,8 @@ import { defineTable } from "../../src/store/table.ts";
 import { TableChanges } from "../../src/store/table-changes.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import type { TableHandle } from "../../src/store/table-handle.ts";
-import { holdNextCommit, memoryStore, rejection, tableIn, tableOwner } from "../support.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import { compileCountingStore, holdNextCommit, memoryStore, rejection, tableIn, tableOwner } from "../support.ts";
 
 const Edits = defineTable("edits", {
 	version: 1,
@@ -33,9 +34,9 @@ afterEach(async () => {
 	await store?.close(context);
 });
 
-/** A table with `count` rows e0..e(count-1): path `p/<i % 3>`, at `i`. */
-async function filled(count: number, owner = tableOwner()): Promise<TableHandle> {
-	store = await memoryStore();
+/** A table with `count` rows e0..e(count-1): path `p/<i % 3>`, at `i`; on `on`, or a new store. */
+async function filled(count: number, owner = tableOwner(), on?: ChordStore): Promise<TableHandle> {
+	store = on ?? (await memoryStore());
 	const edits = await tableIn(store, Edits, owner);
 	const staged: StagedWrite[] = [];
 	const changes = new TableChanges(edits, staged);
@@ -81,6 +82,24 @@ describe("reads outside a transaction", () => {
 		expect((await edits.page(q, 4, context)).next).toBeDefined();
 		expect((await edits.page(query(Edits), 10, context)).next).toBeUndefined();
 	});
+
+	// D83: a bound `LIMIT ?` made SQLite compile a page's statement at every page.
+	it.skipIf(!COUNTS_COMPILES)(
+		"pages of other sizes compile nothing once their statements are prepared (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const counting = await compileCountingStore();
+			const edits = await filled(10, tableOwner(), counting.store);
+			const q = query(Edits).orderBy((e) => e.at, "desc");
+			const first = await edits.page(q, 2, context);
+			await edits.page(q, 2, context, { after: first.next! });
+			const before = counting.compiles();
+			const sizes = [
+				(await edits.page(q, 7, context)).items.length,
+				(await edits.page(q, 3, context, { after: first.next! })).items.length,
+			];
+			expect([sizes, counting.compiles() - before]).toEqual([[7, 3], 0]);
+		},
+	);
 
 	it("rows reads every page; count counts", async () => {
 		const edits = await filled(250);

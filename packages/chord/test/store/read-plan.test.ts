@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { bool, hostKind, int, num, opt, str } from "../../src/contracts/index.ts";
+import { BOUND_LIMIT } from "../../src/sqlite/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { defineColumns } from "../../src/store/column-set.ts";
 import {
@@ -25,7 +26,7 @@ import { host } from "../../src/store/host-column.ts";
 import { OpenQuery } from "../../src/store/open-query.ts";
 import { type Query, query } from "../../src/store/query.ts";
 import type { ReadRun } from "../../src/store/read.ts";
-import { type Range, ReadPlan, type ShapeSlot, type StoredRead } from "../../src/store/read-plan.ts";
+import { PAIRED_ROWS, type Range, ReadPlan, type ShapeSlot, type StoredRead } from "../../src/store/read-plan.ts";
 import { ReadRefresh } from "../../src/store/reads.ts";
 import type { StagedWrite } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -344,6 +345,54 @@ describe("uses and the probe", () => {
 		expect([use.pairedBy, use.pairs, use.keyed, use.stable]).toEqual([["session"], ["id"], true, true]);
 	});
 
+	// D61: a window's keyed lookup asks for a constant number of rows, so its limit is in the text (as the probe's), and
+	// orders no rows: the window places them itself.
+	it("pairs a written row by one keyed lookup with its limit in the text and no order", async () => {
+		const tables = await seeded();
+		const q = query(Sessions)
+			.where((s) => eq(s.app, "club"))
+			.orderBy((s) => s.lastTouch, "desc");
+		const plan = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads);
+		const paired = plan.paired({ through: [10, "s1"] }, ["id"], ["s1"]);
+		expect(paired.sql).toMatch(new RegExp(`t\\."id" = \\? LIMIT ${PAIRED_ROWS}$`));
+		expect(paired.sql).not.toMatch(/ORDER BY/);
+		expect(paired.params).toEqual(["club", 10, "s1", "s1"]);
+		expect(await explained(paired)).toMatch(/^SEARCH t USING PRIMARY KEY \(id=\?\)/);
+	});
+
+	// D83: a bare `LIMIT ?` makes SQLite compile the statement at every run; `BOUND_LIMIT` keeps one prepared statement.
+	it("selects a range with its limit bound as BOUND_LIMIT, the last parameter: one text for every limit", async () => {
+		const tables = await seeded();
+		const q = query(Sessions)
+			.where((s) => eq(s.app, "club"))
+			.orderBy((s) => s.lastTouch, "desc");
+		const plan = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads);
+		const [one, many, all] = [1, 51, -1].map((limit) => plan.select({ limit }));
+		expect(one!.sql.endsWith(` ${BOUND_LIMIT}`)).toBe(true);
+		expect([many!.sql, all!.sql]).toEqual([one!.sql, one!.sql]);
+		expect([one!.params, all!.params]).toEqual([
+			["club", 1],
+			["club", -1],
+		]);
+		const behind = plan.select({ after: [10, "s1"], limit: 3 });
+		expect(behind.sql.endsWith(` ${BOUND_LIMIT}`)).toBe(true);
+		expect(behind.params).toEqual(["club", 10, "s1", 3]);
+	});
+
+	it("probes with `LIMIT 1` in the text: no limit parameter", async () => {
+		const tables = await seeded();
+		const q = query(Sessions)
+			.where((s) => eq(s.app, "club"))
+			.orderBy((s) => s.lastTouch, "desc");
+		const probe = new ReadPlan(q, tables.get(Sessions)!, {}, "rows", store.reads).probe(
+			{ through: [10, "s1"], limit: 1 },
+			["id"],
+			["s1"],
+		);
+		expect(probe.sql).toMatch(/t\."id" = \? LIMIT 1$/);
+		expect(probe.params).toEqual(["club", 10, "s1", "s1"]);
+	});
+
 	it("has no keyed probe where the own table has no index for the match", async () => {
 		const tables = await seeded();
 		const q = query(Notes).join(SessionColumns, (n) => ({ id: n.session }));
@@ -509,7 +558,12 @@ describe("a named query's shape, shared (hot-path pass)", () => {
 		});
 		try {
 			for (let page = 0; page < 20; page++) {
-				open.readKnown({ after: [String(page)], through: [String(page + 1)], limit: 1 }, [], { adopt: () => {} });
+				open.read(
+					{ kind: "rows", range: { after: [String(page)], through: [String(page + 1)], limit: 1 } },
+					{
+						adopt: () => {},
+					},
+				);
 			}
 		} finally {
 			spy.mockRestore();

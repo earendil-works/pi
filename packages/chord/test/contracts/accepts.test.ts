@@ -4,7 +4,6 @@ import {
 	arr,
 	event,
 	evolve,
-	grantable,
 	hostKind,
 	int,
 	keyed,
@@ -26,8 +25,9 @@ const NotesV1 = remote("notes", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: () => Server(),
-	state: { notes: arr(Note), count: grantable(int()) },
-	methods: { add: method(Note, str()), clear: grantable(method()) },
+	state: { notes: arr(Note), count: int() },
+	methods: { add: method(Note, str()), clear: method() },
+	ticks: { owner: { gives: ["count", "clear"] } },
 });
 
 /** Calls `checkAccepts` through an untyped door, as a JavaScript caller would. */
@@ -51,7 +51,7 @@ describe("state mappings", () => {
 		checkAccepts(v2, { 1: { state: { notes: (current) => current.map((note) => note.tag) } } });
 	});
 
-	it("a removed member maps the whole current state, or refuses; a grantable one like any", () => {
+	it("a removed member maps the whole current state, or refuses; a given one like any", () => {
 		const v3 = evolve(v2, (e) => e.removeState("count"));
 		const accepts: AcceptsTable<typeof v3> = {
 			1: { state: { notes: (current) => current.map(toV1), count: (state) => state.notes.length } },
@@ -90,7 +90,12 @@ describe("state mappings", () => {
 		expect(() => checkAccepts(noop, { 1: { state: { notes: (current) => current } } })).not.toThrow();
 		const reverted = evolve(v2, (e) => e.state("notes", arr(Note)));
 		expect(() => checkAccepts(reverted, { 1: { state: { notes: (current) => current } } })).not.toThrow();
-		const readded = evolve(NotesV1, (e) => e.removeState("count").addState("count", grantable(int())));
+		const readded = evolve(NotesV1, (e) =>
+			e
+				.removeState("count")
+				.addState("count", int())
+				.changeTick("owner", { gives: ["count", "clear"] }),
+		);
 		expect(() => checkAccepts(readded, { 1: { state: { count: (current) => current } } })).not.toThrow();
 	});
 });
@@ -161,8 +166,13 @@ describe("method mappings", () => {
 		checkAccepts(v2, { 1: { methods: { add: { call: async () => 1 } } } });
 	});
 
-	it("added methods need nothing, grantable ones too", () => {
-		const v2 = evolve(NotesV1, (e) => e.addMethod("reset", nul(), nul()).addMethod("lock", grantable(method())));
+	it("added methods need nothing, given ones too", () => {
+		const v2 = evolve(NotesV1, (e) =>
+			e
+				.addMethod("reset", nul(), nul())
+				.addMethod("lock", nul(), nul())
+				.addTick("locker", { gives: ["lock"] }),
+		);
 		expect(checkAccepts(v2, { 1: {} }).versions).toHaveLength(1);
 		// @ts-expect-error: unnecessary mapping
 		expect(() => checkAccepts(v2, { 1: { methods: { reset: "refuse" } } })).toThrow(
@@ -285,7 +295,8 @@ describe('event mappings (decision "Events: fire-and-forget members")', () => {
 		version: 1,
 		params: {},
 		hostAddress: () => Server(),
-		events: { paddle: Sample, ball: grantable(Sample) },
+		events: { paddle: Sample, ball: Sample },
+		ticks: { catcher: { gives: ["ball"] } },
 	});
 
 	it("need a function or refuse for a changed event member", () => {
@@ -310,7 +321,7 @@ describe('event mappings (decision "Events: fire-and-forget members")', () => {
 		expect(() => checkUntyped(removed, { 1: { events: { ball: () => null } } })).toThrow(
 			"match accepts[1].events.ball: unnecessary mapping",
 		);
-		const readded = evolve(removed, (e) => e.addEvent("ball", grantable(Timed)));
+		const readded = evolve(removed, (e) => e.addEvent("ball", Timed).changeTick("catcher", { gives: ["ball"] }));
 		expect(() => checkUntyped(readded, { 1: {} })).toThrow("match accepts[1].events.ball: missing mapping");
 		expect(checkAccepts(readded, { 1: { events: { ball: ({ y }) => ({ y }) } } }).versions).toHaveLength(1);
 	});

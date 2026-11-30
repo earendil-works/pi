@@ -1,12 +1,12 @@
-// Kinds (`defineThing`, `expand`): the contract a kind declares (params `{ workspace, thing }` on the server, the
-// things admission; a member no tick gives plain, the others grantable; flags with their labels), its data with the
-// defaults, the declaration checked by its types and again at run time (for JavaScript callers), and tick names turned
-// into members and flags, unknown ones giving nothing (R3).
+// Kinds (`defineThing`, `ownTicks`): the contract a kind declares (params `{ workspace, thing }` on the server, the
+// things admission; the kind's ticks as the contract's, Chord D149: a member no tick gives plain, the others given),
+// its data with the defaults, the declaration checked by its types and again at run time (for JavaScript callers), and
+// the tick names an admission grants, unknown ones giving nothing (R3).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type defineFacet, memberNames, method, str } from "@earendil-works/p3/v1";
-import { defineThing, expand } from "../kind.ts";
+import { type defineFacet, memberNames, method, str, ticksOf } from "@earendil-works/p3/v1";
+import { defineThing, ownTicks } from "../kind.ts";
 import { serveThing } from "../serve.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -25,12 +25,20 @@ const Kind = defineThing("test.kind", {
 });
 
 describe("a kind", () => {
-	it("declares a remote contract of its members (those no tick gives plain, the others grantable), its flag ticks flags", () => {
+	it("declares a remote contract of its members and its ticks (with their labels and what they give)", () => {
 		assert.equal(Kind.contract.name, "test.kind");
 		assert.equal(Kind.contract.version, 3);
 		const { state, methods, events } = memberNames(Kind.contract);
 		assert.deepEqual([state.toSorted(), methods.toSorted(), events], [["secret", "title"], ["change", "look"], []]);
-		assert.deepEqual([...Kind.all].sort(), ["change", "export", "secret"]);
+		assert.deepEqual(
+			ticksOf(Kind.contract).map(({ name, label: tickLabel, gives }) => [name, tickLabel, gives]),
+			[
+				["edit", label("edit"), ["change", "export"]],
+				["export", label("export"), []],
+				["see", label("see"), ["secret"]],
+			],
+		);
+		assert.deepEqual([...Kind.all].sort(), ["edit", "export", "see"]);
 	});
 
 	it("carries its data with the defaults: many workspaces, made by its plugin, all stacking, ticks for all", () => {
@@ -105,10 +113,10 @@ describe("a kind", () => {
 				f: { label: label("f") },
 			},
 		});
-		assert.deepEqual(both.all.toSorted(), ["f", "look"]);
-		// A member in two ticks is lost only when both are gone.
-		assert.deepEqual(expand(both, ["b"]).toSorted(), ["f", "look"]);
-		assert.deepEqual(expand(both, []), []);
+		assert.deepEqual(both.all.toSorted(), ["a", "b", "f"]);
+		// An admission grants the kind's ticks among an answer's; unknown ones give nothing (R3).
+		assert.deepEqual(ownTicks(both, ["b", "gone", "f"]), ["b", "f"]);
+		assert.deepEqual(ownTicks(both, []), []);
 	});
 
 	it("types its declaration: what a tick gives, what a default grant names, which names are grantable", () => {
@@ -166,17 +174,15 @@ describe("a kind", () => {
 				},
 			});
 		assert.equal(typeof facet, "function");
-		const grantable: readonly ("change" | "export" | "secret")[] = Kind.all;
-		assert.equal(grantable.length, 3);
-		// @ts-expect-error: `title` no tick gives: it is plain, never granted.
-		const plain: (typeof Kind.all)[number] = "title";
-		assert.equal(plain, "title");
+		const ticks: readonly ("edit" | "export" | "see")[] = Kind.all;
+		assert.equal(ticks.length, 3);
+		// @ts-expect-error: `secret` is a member, granted through the tick that gives it.
+		const member: (typeof Kind.all)[number] = "secret";
+		assert.equal(member, "secret");
 	});
 
-	it("expands tick names into the members and flags they give, each once; an unknown tick gives nothing", () => {
-		assert.deepEqual(expand(Kind, ["edit", "see", "edit"]).sort(), ["change", "export", "secret"]);
-		// A flag tick gives itself.
-		assert.deepEqual(expand(Kind, ["export"]), ["export"]);
-		assert.deepEqual(expand(Kind, ["fly"]), []);
+	it("keeps the kind's ticks among the names an admission is to grant; an unknown tick gives nothing", () => {
+		assert.deepEqual(ownTicks(Kind, ["edit", "see", "fly"]), ["edit", "see"]);
+		assert.deepEqual(ownTicks(Kind, ["fly"]), []);
 	});
 });

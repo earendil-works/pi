@@ -5,6 +5,7 @@ import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { afterEach } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { remote, str } from "../../../src/contracts/index.ts";
@@ -20,7 +21,7 @@ import {
 } from "../../../src/node/workers/index.ts";
 import type { Store } from "../../../src/store/index.ts";
 import { Server, Session, type WorkerBehaviour } from "../fixtures/workers/control.ts";
-import { settleFileEvents } from "../plugins/support.ts";
+import { settleFileEvents, writePlugin } from "../plugins/support.ts";
 
 /** The fixture plugin's notes at a worker. */
 export const Notes = remote("test.notes", {
@@ -73,6 +74,8 @@ export type Fleet = {
 export async function fleet(
 	options: {
 		readonly entry?: string;
+		/** The workers' `baseDir` (none by default: a temporary directory). */
+		readonly baseDir?: string;
 		readonly idleMs?: number;
 		readonly heartbeat?: { readonly ping?: number; readonly close?: number };
 		readonly start?: (address: { readonly key: string }, context: Context) => Promise<JsonValue>;
@@ -86,10 +89,16 @@ export async function fleet(
 		readonly store?: Store;
 		/** Called with each error of the component as it is reported (also collected in `errors`). */
 		readonly onError?: (error: WorkersError) => void;
+		/** The server host's telemetry (its spans: the route's resolves among them). */
+		readonly telemetry?: TelemetryContext;
+		/** More worker plugins in the root, by directory: each file's source (its `package.json` is written). */
+		readonly plugins?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 	} = {},
 ): Promise<Fleet> {
 	const root = await mkdtemp(join(tmpdir(), "chord-workers-"));
 	await cp(PLUGINS, root, { recursive: true });
+	for (const [dir, files] of Object.entries(options.plugins ?? {}))
+		await writePlugin(root, dir, `@test/${dir}`, files);
 	await settleFileEvents();
 	const errors: WorkersError[] = [];
 	const hostErrors: HostError[] = [];
@@ -107,6 +116,7 @@ export async function fleet(
 		onError: (error) => hostErrors.push(error),
 		...(options.heartbeat === undefined ? {} : { heartbeat: options.heartbeat }),
 		...(options.store === undefined ? {} : { store: options.store }),
+		...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
 	});
 	const workers = createWorkers(
 		server,
@@ -114,6 +124,7 @@ export async function fleet(
 		{
 			kind: "worker",
 			entry: options.entry ?? ENTRY,
+			...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
 			execArgv: ["--conditions=source", "--experimental-strip-types", "--no-warnings"],
 			authorize: options.authorize ?? (() => true),
 			...(options.admit === undefined ? {} : { admit: options.admit }),

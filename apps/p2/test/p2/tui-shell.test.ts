@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ConversationView, type EntryId, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
-import { CHAT_PARTICIPANT, Chat, type ModelMeta, SHELL_BUSY, type ShellState } from "../../plugins/chat/contract.ts";
+import { Chat, type ModelMeta, SHELL_BUSY, type ShellState } from "../../plugins/chat/contract.ts";
 import chatTui, { ChatSurface } from "../../plugins/chat/tui.ts";
 import statusTui from "../../plugins/status/tui.ts";
 import type { Ctx } from "../../src/runtime/chord.ts";
@@ -103,7 +103,7 @@ test("`!` and `!!` run commands; the live one shows at the end; Escape cancels; 
 						},
 					};
 				},
-				CHAT_PARTICIPANT,
+				["participant"],
 			],
 		],
 		facets: [tuiCoreFacet, chatTui, statusTui],

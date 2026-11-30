@@ -15,7 +15,7 @@ import { type ConnectionState, keepConnected, type LoopEnvironment, type SocketE
 import type { MessagesReport } from "./language.ts";
 import { LoadedFacets, type SetEntry } from "./loaded.ts";
 import { type ClientModules, evaluateRegistered, type RegisteredScript } from "./registered.ts";
-import type { ScriptEntry, ScriptSet, ScriptsContract } from "./scripts.ts";
+import type { ScriptEntry, ScriptSet, ScriptsContract, ScriptsState } from "./scripts.ts";
 
 /**
  * What a client reports: its host's errors, plugins left out at a load or kept old at a reload, a failed update, a
@@ -263,15 +263,22 @@ class Updates<P extends Principal> {
 		for (const script of options.initial) if (!left.has(script.plugin)) this.#scripts.set(script.plugin, script);
 	}
 
-	/** Holds the scripts object and applies every set it shows, the first included (a reconnect's snapshot too). */
+	/**
+	 * Holds the scripts object and applies every set it shows, the first included (a reconnect's snapshot too). While
+	 * the server's surface still builds (a client reconnecting to a restarted server holds that first) there is nothing
+	 * to apply; its first set follows as a frame.
+	 */
 	async follow(context: Context): Promise<void> {
 		const held = this.#host.hold(this.#options.scripts, {}, context);
 		this.#release = () => held.release();
-		const watch = await held.set.watch(withAbortSignal(this.#abort.signal, context));
-		// The set shown when the watch began (a set published before it, while the client started, is no frame).
-		void this.#take(watch.value as ScriptSet, context);
+		const watch = await held.scripts.watch(withAbortSignal(this.#abort.signal, context));
+		// What was shown when the watch began (a set published before it, while the client started, is no frame).
+		const first = watch.value as ScriptsState;
+		if (first.kind === "built") void this.#take(first.set, context);
 		watch.start(async (call, ctx) => {
-			if (call.kind === "value") await this.#take(call.value as ScriptSet, ctx);
+			if (call.kind !== "value") return;
+			const state = call.value as ScriptsState;
+			if (state.kind === "built") await this.#take(state.set, ctx);
 		});
 	}
 
@@ -323,15 +330,12 @@ class Updates<P extends Principal> {
 	}
 
 	/**
-	 * Applies `set`: a set with no base (a surface still building) is skipped, a new base calls `outdated`; else the changed scripts fetched, their new stylesheets loaded, the
+	 * Applies `set`: a new base calls `outdated`; else the changed scripts fetched, their new stylesheets loaded, the
 	 * host reloaded with all and the stylesheets settled. `false` when it failed (reported `update_failed`): it is tried
 	 * again.
 	 */
 	async #apply(set: ScriptSet, context: Context): Promise<boolean> {
 		const options = this.#options;
-		// A server whose surface is still building shows a set with no base (a page reconnecting to a restarted server
-		// holds it first): nothing to apply, and no other base; its first set follows as a frame.
-		if (set.base === "") return true;
 		if (set.base !== options.base) {
 			options.outdated();
 			return true;

@@ -7,7 +7,7 @@ import {
 	type Ctx,
 	contribute,
 	type FacetHost,
-	type GrantableName,
+	type GrantedName,
 	type Implementation,
 	type P3Principal,
 	type Self,
@@ -17,10 +17,10 @@ import { type CreateAnswer, type Made, type ThingHook, ThingHooks } from "./cont
 import type { Caller } from "./contract.ts";
 import { type ThingKind, ThingKinds } from "./kind.ts";
 
-/** What `implement` gets about its caller: who calls, and the members and flags granted. */
+/** What `implement` gets about its caller: who calls, and what was granted (its ticks and the members they give). */
 export type ThingCaller<C extends Contract> = {
 	readonly caller: Caller;
-	readonly granted: ReadonlySet<GrantableName<C>>;
+	readonly granted: ReadonlySet<GrantedName<C>>;
 };
 
 /**
@@ -28,7 +28,7 @@ export type ThingCaller<C extends Contract> = {
  * `configure` some of its settings `St`).
  */
 export type ThingImplementation<C extends Contract, St extends string = string, I = unknown> = {
-	/** The members of thing `thing` held in `workspace` for one caller; grantable state and events as builders. */
+	/** The members of thing `thing` held in `workspace` for one caller; given state and events as builders. */
 	readonly implement: (
 		params: { readonly workspace: string; readonly thing: string },
 		admitted: ThingCaller<C>,

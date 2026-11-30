@@ -1,6 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import { arr, bool, nul, num, obj, opt, type Static, str, union, unknown } from "@earendil-works/pi-schema";
-import { grantable, literal, local, method, param, record, remote, serverHost, unsafe } from "@p2/app/v1";
+import { literal, local, method, param, record, remote, serverHost, unsafe } from "@p2/app/v1";
 
 /**
  * What a busy conversation does now: the model answers (`thinking`), tools of its current round run (their names, in
@@ -75,8 +75,9 @@ export const SessionStatus = remote("p2.session-status", {
 	version: 4,
 	params: {},
 	hostAddress: serverHost,
-	state: { statuses: grantable(StatusesSchema) },
-	methods: { report: grantable(method(ReportSchema)) },
+	state: { statuses: StatusesSchema },
+	methods: { report: method(ReportSchema) },
+	ticks: { worker: { gives: ["report"] }, viewer: { gives: ["statuses"] } },
 });
 
 /**

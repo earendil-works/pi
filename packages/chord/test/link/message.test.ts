@@ -63,6 +63,31 @@ const EVERY_KIND: Message[] = [
 		address: server,
 		incarnation,
 	},
+	// A hold naming the followed members its consumer follows, alone and after other optional fields (ERNDL-1242).
+	{
+		kind: "hold",
+		hold: 3,
+		type: "app.notes",
+		version: 1,
+		fingerprint: "0123456789abcdef",
+		params: "{}",
+		address: server,
+		follows: { members: [0, 2], n: 1 },
+	},
+	{
+		kind: "hold",
+		hold: 4,
+		type: "app.notes",
+		version: 1,
+		fingerprint: "0123456789abcdef",
+		params: "{}",
+		address: server,
+		incarnation,
+		limit: 9,
+		follows: { members: [1], n: 300 },
+	},
+	{ kind: "follow", hold: 3, members: [0, 1], n: 2 },
+	{ kind: "follow", hold: 3, members: [], n: 3 },
 	{ kind: "release", hold: 0 },
 	{ kind: "call", call: 3, hold: 0, method: 1, args: '{"text":"x"}' },
 	{ kind: "call", call: 4, hold: 0, method: 0 },
@@ -76,16 +101,36 @@ const EVERY_KIND: Message[] = [
 		holds: [
 			{ hold: 0, granted: [], members: [], failed: [] },
 			{ hold: 5, granted: [2], members: [{ member: 1, value: "null" }], failed: [] },
+			// The follow set the provider applied before the snapshot (ERNDL-1242): with and without failures.
+			{ hold: 6, granted: [], members: [{ member: 0, value: "1" }], failed: [], follows: 4 },
+			{ hold: 7, granted: [], members: [], failed: [{ member: 1, error }], follows: 200 },
 		],
 	},
 	{
 		kind: "state",
 		holds: [
-			{ hold: 0, members: [{ member: 2, ops: '[["s",["n"],1]]' }], failed: [], retired: [] },
-			{ hold: 1, members: [], failed: [{ member: 0, error }], retired: [] },
+			{ hold: 0, members: [{ member: 2, ops: '[["s",["n"],1]]' }], failed: [], retired: [], fresh: [] },
+			{ hold: 1, members: [], failed: [{ member: 0, error }], retired: [], fresh: [] },
 			// Retired members (decision "One retirement mechanism"), alone and with a failure.
-			{ hold: 2, members: [{ member: 1, ops: '[["r",{}]]' }], failed: [], retired: [1, 3] },
-			{ hold: 3, members: [], failed: [{ member: 0, error }], retired: [2] },
+			{ hold: 2, members: [{ member: 1, ops: '[["r",{}]]' }], failed: [], retired: [1, 3], fresh: [] },
+			{ hold: 3, members: [], failed: [{ member: 0, error }], retired: [2], fresh: [] },
+			// Fresh starts of followed members with their follow sets' numbers (ERNDL-1242): alone, with a failure, beside
+			// a retirement.
+			{
+				hold: 4,
+				members: [{ member: 1, ops: '[["r",[]]]' }],
+				failed: [],
+				retired: [],
+				fresh: [{ member: 1, n: 1 }],
+			},
+			{ hold: 5, members: [], failed: [{ member: 0, error }], retired: [], fresh: [{ member: 0, n: 130 }] },
+			{
+				hold: 6,
+				members: [{ member: 1, ops: '[["r",{}]]' }],
+				failed: [],
+				retired: [1],
+				fresh: [{ member: 1, n: 2 }],
+			},
 		],
 	},
 	{
@@ -291,7 +336,10 @@ forEachCodec(() => {
 					kind: "bound",
 					holds: [{ hold: 0, granted: [], members: [{ member: 0, value: deflated() }], failed: [] }],
 				},
-				{ kind: "state", holds: [{ hold: 0, members: [{ member: 0, ops: deflated() }], failed: [], retired: [] }] },
+				{
+					kind: "state",
+					holds: [{ hold: 0, members: [{ member: 0, ops: deflated() }], failed: [], retired: [], fresh: [] }],
+				},
 				{ kind: "event", origin: 2, events: [{ hold: 0, member: 1, at: 5, value: deflated() }] },
 			];
 			for (const message of messages) {
@@ -478,20 +526,26 @@ describe("the binary codec", () => {
 		expect(() => binaryCodec.decode(unknown)).toThrow("an unknown failure kind");
 	});
 
-	it("costs a state entry without retirements no byte: the failure count is doubled, plus one when they follow", () => {
-		const state = (retired: number[]): Message => ({
+	it("costs a state entry without retirements or fresh members no byte: the failure count times four, plus one and two when they follow", () => {
+		const state = (retired: number[], fresh: { member: number; n: number }[] = []): Message => ({
 			kind: "state",
-			holds: [{ hold: 0, members: [], failed: [], retired }],
+			holds: [{ hold: 0, members: [], failed: [], retired, fresh }],
 		});
-		// kind, entry count, hold, member count, failures (0 doubled)
+		// kind, entry count, hold, member count, failures (0 times four)
 		expect([...binaryCodec.encode(state([]))]).toEqual([6, 1, 0, 0, 0]);
 		// the low bit set, then the retired count and member
 		expect([...binaryCodec.encode(state([3]))]).toEqual([6, 1, 0, 0, 1, 1, 3]);
+		// the next bit set, then the fresh count, member and follow set number (ERNDL-1242); both: retired first
+		const fresh = [{ member: 2, n: 5 }];
+		expect([...binaryCodec.encode(state([], fresh))]).toEqual([6, 1, 0, 0, 2, 1, 2, 5]);
+		expect([...binaryCodec.encode(state([3], fresh))]).toEqual([6, 1, 0, 0, 3, 1, 3, 1, 2, 5]);
+		expect(binaryCodec.decode(binaryCodec.encode(state([3], fresh)))).toEqual(state([3], fresh));
 		const first = binaryCodec.decode(binaryCodec.encode(state([])));
 		const second = binaryCodec.decode(binaryCodec.encode(state([])));
-		const retired = (message: Message) => (message as Extract<Message, { kind: "state" }>).holds[0]!.retired;
-		// No allocation per message: decoded entries without retirements share one empty list.
-		expect(retired(first)).toBe(retired(second));
+		const entry = (message: Message) => (message as Extract<Message, { kind: "state" }>).holds[0]!;
+		// No allocation per message: decoded entries without retirements or fresh members share one empty list each.
+		expect(entry(first).retired).toBe(entry(second).retired);
+		expect(entry(first).fresh).toBe(entry(second).fresh);
 	});
 
 	it("prefixes a part with its length doubled, plus one when it is deflated", () => {
@@ -667,6 +721,7 @@ describe("the binary codec", () => {
 						{ member: 1, error },
 					],
 					retired: [],
+					fresh: [],
 				},
 			],
 		};
@@ -767,7 +822,7 @@ describe("the binary codec", () => {
 				details: { reason: `failed to parse schema at ${"segment/".repeat(120)}${member}` },
 			},
 		}));
-		const frame: Message = { kind: "state", holds: [{ hold: 1, members: [], retired: [], failed }] };
+		const frame: Message = { kind: "state", holds: [{ hold: 1, members: [], retired: [], fresh: [], failed }] };
 		const length = binaryCodec.encode(frame).byteLength;
 		gc();
 		const before = process.memoryUsage().arrayBuffers;
@@ -786,11 +841,12 @@ describe("the binary codec", () => {
 					hold: 1,
 					members: ops === "" ? [] : [{ member: 1, ops }],
 					retired: [],
+					fresh: [],
 					failed: [{ member: 0, error: error as never }],
 				},
 			],
 		});
-		const nullError = [6, 1, 1, 0, 2, 0, 29, ...new TextEncoder().encode('{"kind":"chord","error":null}')];
+		const nullError = [6, 1, 1, 0, 4, 0, 29, ...new TextEncoder().encode('{"kind":"chord","error":null}')];
 		expect([...binaryCodec.encode(state({ kind: "chord", error: null }, ""))]).toEqual(nullError);
 		expect(binaryCodec.decode(binaryCodec.encode(state({ kind: "chord" }, "")))).toEqual(
 			state({ kind: "chord" }, ""),
@@ -877,7 +933,7 @@ describe("the text codec", () => {
 		const part = new DeflatedPart(new Uint8Array([9, 8, 7]));
 		const message: Message = {
 			kind: "state",
-			holds: [{ hold: 0, members: [{ member: 0, ops: part }], failed: [], retired: [] }],
+			holds: [{ hold: 0, members: [{ member: 0, ops: part }], failed: [], retired: [], fresh: [] }],
 		};
 		const overText = textCodec.decode(textCodec.encode(binaryCodec.decode(binaryCodec.encode(message))));
 		expect(binaryCodec.decode(binaryCodec.encode(overText))).toEqual(message);
@@ -932,8 +988,8 @@ describe("the text codec", () => {
 
 	it("refuses a tuple of the wrong arity and segments without a payload carrying them", () => {
 		expect(() => textCodec.decode(new TextEncoder().encode('["R",1,2]'))).toThrow('a "R" message with 2 fields');
-		expect(() => textCodec.decode(new TextEncoder().encode('["s",[[0,[],[],[],9]]]'))).toThrow(
-			"a state entry with 5 fields",
+		expect(() => textCodec.decode(new TextEncoder().encode('["s",[[0,[],[],[],[],9]]]'))).toThrow(
+			"a state entry with 6 fields",
 		);
 		expect(() => textCodec.decode(new TextEncoder().encode('["s",[[0]]]'))).toThrow("a state entry with 1 fields");
 		expect(() => textCodec.decode(new Uint8Array([...new TextEncoder().encode('["R",1]\n'), 1]))).toThrow(

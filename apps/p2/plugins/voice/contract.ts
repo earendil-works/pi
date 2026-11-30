@@ -4,7 +4,7 @@
 // messages) and sees the owner's choice; it never changes what the owner set.
 
 import { bool, nul, num, obj, opt, str, union } from "@earendil-works/pi-schema";
-import { grantable, local, method, param, remote, serverHost, sessionHost } from "@p2/app/v1";
+import { local, method, param, remote, serverHost, sessionHost } from "@p2/app/v1";
 import { LanguageSchema, VoicesSchema } from "./protocol.ts";
 
 const Id = str({ pattern: "^[A-Za-z0-9_-]{1,64}$" });
@@ -38,8 +38,9 @@ export const VoiceMode = remote("p2.voice-mode", {
 	methods: {
 		set: method(obj({ enabled: bool() })),
 		/** The owner's. */
-		choose: grantable(method(VoiceChoiceSchema)),
+		choose: method(VoiceChoiceSchema),
 	},
+	ticks: { owner: { gives: ["choose"] } },
 });
 
 const service = {

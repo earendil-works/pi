@@ -1,8 +1,8 @@
 // Declarations: `remote(...)` and `local(...)`, the checks every declared version passes, and the reading of
-// untyped declaration input. A member is state, a method, a keyed member (local only) or an event; a remote contract's
-// may be grantable, and it may declare flags (slice 15 §1).
+// untyped declaration input. A member is state, a method, a keyed member (local only) or an event; a remote contract
+// declares ticks (D149), which give its members and other ticks.
 
-import type { AdmissionData, HostKeyed, KeyedSnapshot, MembersData, QueriesData } from "./contract.ts";
+import type { AdmissionData, HostKeyed, KeyedSnapshot, MembersData, NameKind, QueriesData } from "./contract.ts";
 import {
 	type Contract,
 	createContract,
@@ -10,32 +10,137 @@ import {
 	type Kind,
 	type MemberKind,
 	type MethodData,
-	NO_GRANTS,
 } from "./contract.ts";
 import { fingerprintOf, materialize } from "./fingerprint.ts";
+import type { StateDeclaration } from "./history.ts";
 import { type Address, type KindShape, kindParams } from "./host-kind.ts";
 import { isMessageData, type MessageData } from "./message.ts";
 import { checkName } from "./names.ts";
 import { type Params, type RequiredFields, readParams } from "./params.ts";
-import { EventDeclaration, Grantable, KeyedMember, Method, QueriesMember, type Schema, type Static } from "./schema.ts";
+import { EventDeclaration, Followed, KeyedMember, Method, QueriesMember, type Schema, type Static } from "./schema.ts";
 import { type Snapshot, snapshotArguments, snapshotSchema } from "./snapshot.ts";
+import { type DeclaredTick, recordGiven, versionTicks } from "./ticks.ts";
 
-type StateDeclarations = { readonly [member: string]: Schema | Grantable<Schema> };
+type StateDeclarations = { readonly [member: string]: StateDeclaration };
 
-type MethodDeclarations = { readonly [member: string]: Method | Grantable<Method> };
+type MethodDeclarations = { readonly [member: string]: Method };
 
-type FlagDeclarations = { readonly [flag: string]: MessageData };
+type EventDeclarations = { readonly [member: string]: Schema };
+
+/**
+ * A tick as a contract declares it (D149): its label, a message the access UI renders (optional in Chord), and the
+ * members and ticks it gives, named from `G`; without `gives` it is a tick of its own (a right that is no member).
+ */
+export type TickDeclaration<G extends string = string> = {
+	readonly label?: MessageData;
+	readonly gives?: readonly G[];
+};
+
+type TickDeclarations = { readonly [tick: string]: TickDeclaration };
+
+/** The ticks of a declaration as a contract's history has them: what each gives (checked by `CheckedTick`). */
+export type TicksOf<T extends TickDeclarations> = {
+	readonly [K in keyof T]: { readonly gives: readonly GivenBy<T[K]>[] };
+};
+
+/** The names tick declaration `D` gives: its `gives` list's, none without one (or with `undefined`). */
+export type GivenBy<D> = D extends { readonly gives: readonly (infer G extends string)[] } ? G : never;
+
+/**
+ * Ticks `T` checked in the types: each named unlike every member, giving only members (`Members`) and ticks; a union
+ * of tick tables is refused (D183).
+ */
+type CheckedTicks<T, Members> = IsUnion<T> extends true
+	? AmbiguousTicks<GivesAsLiteral>
+	: {
+			readonly [K in keyof T]: K extends keyof Members
+				? never
+				: CheckedTick<T[K], (keyof Members | keyof T) & string>;
+		};
+
+/**
+ * What a union of tick tables is checked against (D183): each table may give other members, and a check per table
+ * (a mapped type distributes over the union) would accept each; every tick's `gives` is `Hint`, the fix (a type
+ * parameter, so TypeScript prints the guidance in the error instead of the alias's name).
+ */
+export type AmbiguousTicks<Hint extends string> = {
+	readonly [tick: string]: { readonly label?: MessageData; readonly gives: Hint };
+};
+
+/**
+ * Tick declaration `D` checked in the types (D183): a `TickDeclaration` over the names it may give when the types know
+ * exactly what it gives (no `gives`, `undefined`, or a literal tuple), else a `gives` that names the fix. An optional or
+ * widened `gives` could hold any of its names at runtime, and a provider must return a builder exactly for the members
+ * a tick gives.
+ */
+export type CheckedTick<D, Givable extends string> = GivesKnown<D> extends true
+	? TickDeclaration<Givable>
+	: { readonly label?: MessageData; readonly gives: GivesAsLiteral };
+
+/**
+ * Whether the types know exactly what tick declaration `D` gives: no `gives`, `undefined`, or a literal tuple; never a
+ * union of declarations, whose alternatives may give different members.
+ */
+type GivesKnown<D> = IsUnion<D> extends true
+	? false
+	: "gives" extends keyof D
+		? D extends { readonly gives: infer L extends readonly string[] }
+			? Known<L>
+			: D extends { readonly gives?: undefined }
+				? true
+				: false
+		: true;
+
+/**
+ * Whether list type `L` says exactly which names it holds: a tuple each of whose slots is one name, or a list of none;
+ * not a union of tuples, nor a slot that may be one of several names (`[choose(flag)] as const`).
+ */
+type Known<L extends readonly string[]> = IsUnion<L> extends true
+	? false
+	: number extends L["length"]
+		? [L[number]] extends [never]
+			? true
+			: false
+		: true extends { [K in keyof L]: IsUnion<L[K]> }[number]
+			? false
+			: true;
+
+/** Whether `T` is a union of two or more types, also when one alternative is assignable to another. */
+export type IsUnion<T> = true extends Alternatives<T> ? true : false;
+
+/** For each alternative of `T`, whether `T` holds more than it: `true` for some alternative of every union. */
+type Alternatives<T, All = T> = [T] extends [never]
+	? false
+	: T extends unknown
+		? [All] extends [T]
+			? false
+			: true
+		: never;
+
+/** What a `gives` the types cannot read is told (D183). */
+export type GivesAsLiteral =
+	"declare gives as a literal tuple: inline, as const, or as const satisfies TickDeclaration<...>";
 
 type LocalMembers<M extends { readonly [member: string]: LocalMember }> = {
-	state: { [K in keyof M as M[K] extends Marker ? never : K]: Exclude<M[K], Marker> };
+	// A followed member is told apart first: its declaration wraps a schema as `event(...)`'s does.
+	state: {
+		[K in keyof M as M[K] extends Followed ? K : M[K] extends Marker ? never : K]: M[K] extends Followed
+			? M[K]
+			: Exclude<M[K], Marker>;
+	};
 	methods: { [K in keyof M as M[K] extends Method ? K : never]: Extract<M[K], Method> };
 	keyed: { [K in keyof M as M[K] extends KeyedMember ? K : never]: SchemaOf<M[K]> };
-	events: { [K in keyof M as M[K] extends EventDeclaration ? K : never]: EventSchemaOf<M[K]> };
+	events: {
+		[K in keyof M as M[K] extends Followed ? never : M[K] extends EventDeclaration ? K : never]: EventSchemaOf<M[K]>;
+	};
 	queries: { [K in keyof M as M[K] extends QueriesMember ? K : never]: Extract<M[K], QueriesMember> };
 };
 
-/** A local contract's member: a state schema, `method(...)`, `keyed(schema)` or `event(schema)`. */
-type LocalMember = Schema | Marker;
+/**
+ * A local contract's member: a state schema (possibly `listOf`/`whileFollowed`), `method(...)`, `keyed(schema)` or
+ * `event(schema)`.
+ */
+type LocalMember = Schema | Followed | Marker;
 
 /** The local members that are no state schema. */
 type Marker = Method | KeyedMember | EventDeclaration | QueriesMember;
@@ -45,15 +150,16 @@ type EventSchemaOf<M> = M extends EventDeclaration<infer S> ? S : never;
 type SchemaOf<M> = M extends KeyedMember<infer S, infer K> ? (K extends KindShape ? HostKeyed<S, K> : S) : never;
 
 /**
- * D11, slice 15 §1.1: a name is one member or one flag of a remote contract, never two; state and event members are
- * schemas (keyed, `queries` and `event(...)` members are only in local contracts).
+ * D11, D149: a name is one member or one tick of a remote contract, never two; state and event members are schemas
+ * (keyed, `queries` and `event(...)` members are only in local contracts).
  */
 type Distinct<D, Others> = { [M in keyof D]: M extends keyof Others ? never : D[M] };
 
 /**
- * Declares a remote contract: one shape for every caller (slice 15 §1). Its state, methods and events; a member marked
- * `grantable(...)` exists for a caller only if its admission granted it, and `flags` are rights that are no member.
- * Optionally its `admission`: the schema of the data its provider reads about a caller before the factory runs.
+ * Declares a remote contract: one shape for every caller (slice 15 §1). Its state, methods and events, and its `ticks`
+ * (D149): what an admission may grant, each giving members and other ticks; a member some tick gives exists for a
+ * caller only if a granted tick gives it, a member no tick gives is there for everyone admitted. Optionally its
+ * `admission`: the schema of the data its provider reads about a caller before the factory runs.
  */
 export function remote<
 	const N extends string,
@@ -61,8 +167,8 @@ export function remote<
 	const V extends number,
 	const S extends StateDeclarations = Record<never, never>,
 	const M extends MethodDeclarations = Record<never, never>,
-	const E extends StateDeclarations = Record<never, never>,
-	const F extends FlagDeclarations = Record<never, never>,
+	const E extends EventDeclarations = Record<never, never>,
+	const T extends TickDeclarations = Record<never, never>,
 	A extends Schema = never,
 >(
 	name: N,
@@ -76,74 +182,87 @@ export function remote<
 		 * the caller (a mode, a role). Never part of the fingerprint, never validated at runtime.
 		 */
 		readonly admission?: A;
-		readonly state?: S & NoInfer<Distinct<S, M & E & F>>;
-		readonly methods?: M & NoInfer<Distinct<M, S & E & F>>;
-		readonly events?: E & NoInfer<Distinct<E, S & M & F>>;
+		readonly state?: S & NoInfer<Distinct<S, M & E & T>>;
+		readonly methods?: M & NoInfer<Distinct<M, S & E & T>>;
+		readonly events?: E & NoInfer<Distinct<E, S & M & T>>;
 		/**
-		 * Rights that are no member, each with its label: a message (`messages.message("flagExport")` of the plugin's
-		 * `defineMessages`), which the access UI renders in the viewer's language; never part of the fingerprint.
+		 * What an admission may grant: per tick its `label` (a message, `messages.message("tickWrite")` of the plugin's
+		 * `defineMessages`, which the access UI renders in the viewer's language; never part of the fingerprint) and
+		 * `gives`, the members and ticks it gives (none: a tick of its own).
 		 */
-		readonly flags?: F & NoInfer<Distinct<F, S & M & E>>;
+		readonly ticks?: T & NoInfer<CheckedTicks<T, S & M & E>>;
 	},
 ): Contract<
 	{
 		kind: "remote";
 		name: N;
 		params: P;
-		history: [{ version: `${V}`; members: { state: S; methods: M; events: E }; changes: never }];
-	} & ([A] extends [never] ? unknown : { admission: A }) &
-		([keyof F] extends [never] ? unknown : { flags: F })
+		history: [{ version: `${V}`; members: { state: S; methods: M; events: E }; ticks: TicksOf<T>; changes: never }];
+	} & ([A] extends [never] ? unknown : { admission: A })
 > {
 	// Declaration policy: JavaScript callers reach every check below.
 	checkName(name, "A contract name");
 	checkKeys(declaration, REMOTE_KEYS, name);
 	const { hostAddress } = declaration;
 	if (typeof hostAddress !== "function") throw new Error(`${name}.hostAddress: expected a function of the params`);
-	const { members, grantable } = readRemoteMembers(declaration, name);
-	const flags = new Map(
-		entriesOf(declaration.flags ?? {}, `${name}.flags`).map(([flag, label]) => {
-			if (!isMessageData(label)) {
-				throw new Error(`${name}.flags.${flag}: expected its label as a message ({ namespace, key, params })`);
-			}
-			return [flag, label] as const;
-		}),
+	const { members, followed } = readRemoteMembers(declaration, name);
+	const ticks = new Map(
+		entriesOf(declaration.ticks ?? {}, `${name}.ticks`).map(
+			([tick, value]) => [tick, readTick(value, `${name}.ticks.${tick}`)] as const,
+		),
 	);
 	const { admission } = declaration;
 	const admitted = admission === undefined ? undefined : admissionData(admission, `${name}.admission`);
 	// The host address gets the checked params of this contract.
-	const base = { kind: "remote", name, hostAddress: hostAddress as HostAddress, admission: admitted, flags } as const;
-	return declare(base, declaration, members, grantable);
+	const base = { kind: "remote", name, hostAddress: hostAddress as HostAddress, admission: admitted } as const;
+	return declare(base, declaration, members, followed, ticks);
 }
 
-const REMOTE_KEYS = ["version", "params", "hostAddress", "admission", "state", "methods", "events", "flags"];
+const REMOTE_KEYS = ["version", "params", "hostAddress", "admission", "state", "methods", "events", "ticks"];
 
-/** A remote declaration's members as Chord-owned snapshots, and which of them are grantable. */
+/**
+ * One tick's declaration (declaration policy): `label` absent or a message as data, `gives` absent or a list of names,
+ * each once; `gives` sorted (the normal form's order).
+ */
+export function readTick(value: unknown, path: string): DeclaredTick {
+	checkKeys(value, ["label", "gives"], path);
+	const { label, gives } = value as { readonly label?: unknown; readonly gives?: unknown };
+	if (label !== undefined && !isMessageData(label)) {
+		throw new Error(`${path}.label: expected a message ({ namespace, key, params })`);
+	}
+	if (gives === undefined) return { label, gives: NO_NAMES };
+	if (!Array.isArray(gives) || gives.some((name) => typeof name !== "string")) {
+		throw new Error(`${path}.gives: expected a list of member and tick names`);
+	}
+	const names: string[] = [...gives].sort();
+	for (let index = 1; index < names.length; index++) {
+		if (names[index] === names[index - 1]) throw new Error(`${path}.gives: "${names[index]}" is named twice`);
+	}
+	return { label, gives: names };
+}
+
+const NO_NAMES: readonly string[] = [];
+
+/** A remote declaration's members as Chord-owned snapshots, and which state members are followed. */
 function readRemoteMembers(
 	declaration: { readonly state?: unknown; readonly methods?: unknown; readonly events?: unknown },
 	name: string,
-): { readonly members: MembersData; readonly grantable: ReadonlySet<string> } {
-	const grantable = new Set<string>();
-	const unmarked = (member: string, value: unknown): unknown => {
-		if (!(value instanceof Grantable)) return value;
-		grantable.add(member);
-		return value.member;
-	};
+): { readonly members: MembersData; readonly followed: ReadonlySet<string> } {
+	const followed = new Set<string>();
 	const state = entriesOf(declaration.state ?? {}, `${name}.state`).map(([member, value]) => {
-		const schema = unmarked(member, value);
 		const path = `${name}.state.${member}`;
+		const schema = unfollowed(value, member, followed);
 		if (schema instanceof Method) throw new Error(`${path}: a method belongs in methods`);
 		if (schema instanceof KeyedMember) throw new Error(`${path}: keyed members are only in local contracts`);
 		if (schema instanceof EventDeclaration) throw new Error(`${path}: an event belongs in events`);
 		if (schema instanceof QueriesMember) throw new Error(`${path}: queries members are only in local contracts`);
 		return [member, snapshotSchema(schema, path)] as const;
 	});
-	const methods = entriesOf(declaration.methods ?? {}, `${name}.methods`).map(([member, value]) => {
-		const method = unmarked(member, value);
+	const methods = entriesOf(declaration.methods ?? {}, `${name}.methods`).map(([member, method]) => {
 		if (!(method instanceof Method)) throw new Error(`${name}.methods.${member}: expected method(...)`);
 		return [member, readMethod(method, `${name}.methods.${member}`)] as const;
 	});
-	const events = entriesOf(declaration.events ?? {}, `${name}.events`).map(([member, value]) => {
-		const schema = unmarked(member, value);
+	const events = entriesOf(declaration.events ?? {}, `${name}.events`).map(([member, schema]) => {
 		if (schema instanceof Method || schema instanceof KeyedMember || schema instanceof EventDeclaration) {
 			throw new Error(`${name}.events.${member}: expected the schema of the event's values`);
 		}
@@ -156,7 +275,14 @@ function readRemoteMembers(
 		events: new Map(events),
 		queries: new Map(),
 	};
-	return { members, grantable };
+	return { members, followed };
+}
+
+/** A state member's schema without its `listOf`/`whileFollowed` mark, which `followed` records. */
+function unfollowed(value: unknown, member: string, followed: Set<string>): unknown {
+	if (!(value instanceof Followed)) return value;
+	followed.add(member);
+	return value.schema;
 }
 
 /**
@@ -194,7 +320,7 @@ export function local<
 	kind: "local";
 	name: N;
 	params: P;
-	history: [{ version: `${V}`; members: LocalMembers<M>; changes: never }];
+	history: [{ version: `${V}`; members: LocalMembers<M>; ticks: Record<never, never>; changes: never }];
 }> {
 	// Declaration policy: JavaScript callers reach every check below.
 	checkName(name, "A contract name");
@@ -204,20 +330,20 @@ export function local<
 	const keyed = new Map<string, KeyedSnapshot>();
 	const events = new Map<string, Snapshot>();
 	const queries = new Map<string, QueriesData>();
+	const followed = new Set<string>();
 	for (const [member, value] of entriesOf(declaration.members, `${name}.members`)) {
 		const path = `${name}.members.${member}`;
-		if (value instanceof Grantable) throw new Error(`${path}: only a remote contract has grantable members`);
 		if (value instanceof Method) methods.set(member, readMethod(value, path));
 		else if (value instanceof QueriesMember) queries.set(member, readQueries(value, path));
 		else if (value instanceof KeyedMember) keyed.set(member, keyedSnapshot(value.schema, value.key, path));
 		else if (value instanceof EventDeclaration) events.set(member, eventSnapshot(value.schema, path));
-		else state.set(member, snapshotSchema(value, path));
+		else state.set(member, snapshotSchema(unfollowed(value, member, followed), path));
 	}
-	const base = { kind: "local", name, hostAddress: undefined, admission: undefined, flags: NO_FLAGS } as const;
-	return declare(base, declaration, { state, methods, keyed, events, queries }, NO_GRANTS);
+	const base = { kind: "local", name, hostAddress: undefined, admission: undefined } as const;
+	return declare(base, declaration, { state, methods, keyed, events, queries }, followed, NO_TICKS);
 }
 
-const NO_FLAGS: ReadonlyMap<string, MessageData> = new Map();
+const NO_TICKS: ReadonlyMap<string, DeclaredTick> = new Map();
 
 /** An event member's snapshot: JSON only (declaration policy: no `bytes()` leaf, events travel as JSON parts). */
 export function eventSnapshot(schema: unknown, path: string): Snapshot {
@@ -270,35 +396,44 @@ type Base = {
 	readonly name: string;
 	readonly hostAddress: HostAddress | undefined;
 	readonly admission: AdmissionData | undefined;
-	readonly flags: ReadonlyMap<string, MessageData>;
 };
+
+const NO_GIVEN: ReadonlyMap<string, boolean> = new Map();
 
 function declare<C extends Contract>(
 	base: Base,
 	declaration: { readonly version: number; readonly params: unknown },
 	members: MembersData,
-	grantable: ReadonlySet<string>,
+	followed: ReadonlySet<string>,
+	declared: ReadonlyMap<string, DeclaredTick>,
 ): C {
-	const { kind, name, flags } = base;
+	const { kind, name } = base;
 	const { version } = declaration;
 	if (!Number.isSafeInteger(version) || version < 1) throw new Error(`${name}.version: expected a positive integer`);
-	const kinds = new Map<string, MemberKind>();
+	const kinds = new Map<string, NameKind>();
 	checkMembers(members, kinds, (member, memberKind) => memberPath(name, kind, member, memberKind));
-	for (const flag of flags.keys()) {
-		if (RESERVED_MEMBERS.has(flag))
-			throw new Error(`${name}.flags.${flag}: "${flag}" is reserved: a reference has it`);
-		if (kinds.has(flag))
-			throw new Error(`${name}.flags.${flag}: "${flag}" is a member: a name is a member or a flag`);
-	}
+	checkTickNames(declared.keys(), kinds, (tick) => `${name}.ticks.${tick}`);
 	const params = readParams(entriesOf(declaration.params, `${name}.params`), `${name}.params`);
-	const versions = [materialize(kind, params, version, members, grantable, [...flags.keys()], [])];
-	return createContract({ ...base, params, versions, kinds });
+	const ticks = versionTicks(declared, members, `${name}.ticks`);
+	const versions = [materialize(kind, params, version, members, followed, ticks, [])];
+	// A local contract has no ticks: nothing is given, nothing to record.
+	const given = kind === "local" ? NO_GIVEN : recordGiven(NO_GIVEN, members, ticks.grantable, name);
+	return createContract({ ...base, params, versions, kinds, given });
+}
+
+/** Records a version's tick names in `kinds`: a name is a member or a tick across the whole history (D149). */
+export function checkTickNames(
+	ticks: Iterable<string>,
+	kinds: Map<string, NameKind>,
+	path: (tick: string) => string,
+): void {
+	for (const tick of ticks) recordKind(kinds, tick, "tick", path(tick));
 }
 
 /** Checks a version's members: a name keeps one kind across the kinds of members and the whole history (`kinds`). */
 export function checkMembers(
 	{ state, methods, keyed, events, queries }: MembersData,
-	kinds: Map<string, MemberKind>,
+	kinds: Map<string, NameKind>,
 	path: (member: string, kind: MemberKind) => string,
 ): void {
 	const seen = new Set<string>();
@@ -314,20 +449,26 @@ export function checkMembers(
 	for (const member of methods.keys()) record(member, "method");
 }
 
-function recordKind(kinds: Map<string, MemberKind>, member: string, kind: MemberKind, path: string): void {
-	if (RESERVED_MEMBERS.has(member)) throw new Error(`${path}: "${member}" is reserved: a reference has it`);
-	const known = kinds.get(member);
+function recordKind(kinds: Map<string, NameKind>, name: string, kind: NameKind, path: string): void {
+	if (RESERVED_MEMBERS.has(name)) throw new Error(`${path}: "${name}" is reserved: a reference has it`);
+	const known = kinds.get(name);
 	if (known !== undefined && known !== kind) {
-		throw new Error(
-			`${path}: "${member}" is ${known === "event" ? "an" : "a"} ${known} member; its kind never changes`,
-		);
+		const rule =
+			known === "tick" || kind === "tick" ? "a name is a member or a tick, never both" : "its kind never changes";
+		throw new Error(`${path}: "${name}" is ${describeKind(known)}; ${rule}`);
 	}
-	kinds.set(member, kind);
+	kinds.set(name, kind);
+}
+
+/** A name's kind in errors: "a tick", "a state member", "an event member". */
+function describeKind(kind: NameKind): string {
+	if (kind === "tick") return "a tick";
+	return `${kind === "event" ? "an" : "a"} ${kind} member`;
 }
 
 /**
  * Names a reference has itself (`release`, `granted`, and `state` and `retry` with failures), and `then`, which would
- * make an awaited reference thenable.
+ * make an awaited reference thenable: refused as member and tick names.
  */
 const RESERVED_MEMBERS: ReadonlySet<string> = new Set(["then", "release", "granted", "state", "retry"]);
 

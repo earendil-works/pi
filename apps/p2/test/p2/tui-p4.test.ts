@@ -9,7 +9,7 @@ import { num } from "@earendil-works/pi-schema";
 import { stripTerminalSequences, TuiAltScreen } from "@earendil-works/pi-tui";
 import { forbidden, remote } from "@p2/app/v1";
 import { VirtualTerminal } from "../../../../packages/tui/test/virtual-terminal.ts";
-import { CHAT_PARTICIPANT, Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
+import { Chat, type ModelMeta } from "../../plugins/chat/contract.ts";
 import chatTui from "../../plugins/chat/tui.ts";
 import { Drafts } from "../../plugins/drafts/contract.ts";
 import { Models } from "../../plugins/models/contract.ts";
@@ -17,7 +17,7 @@ import modelsTui from "../../plugins/models/tui.ts";
 import { portsRenderers } from "../../plugins/ports/tui.ts";
 import { Search, SessionReads } from "../../plugins/search/contract.ts";
 import searchTui from "../../plugins/search/tui.ts";
-import { SESSIONS_OWNER, type Session, Sessions } from "../../plugins/sessions/contract.ts";
+import { type Session, Sessions } from "../../plugins/sessions/contract.ts";
 import sessionsTui from "../../plugins/sessions/tui.ts";
 import { SessionMetrics, SessionStatus } from "../../plugins/status/contract.ts";
 import statusTui from "../../plugins/status/tui.ts";
@@ -140,7 +140,7 @@ function stubs(calls: Calls, sessions: Session[], options: { view?: Conversation
 					},
 				};
 			},
-			() => (options.owner === false ? ["sessions"] : SESSIONS_OWNER),
+			() => (options.owner === false ? ["guest"] : ["owner"]),
 		],
 		[
 			Models,
@@ -209,7 +209,7 @@ function stubs(calls: Calls, sessions: Session[], options: { view?: Conversation
 					],
 				}),
 			}),
-			["children"],
+			["viewer"],
 		],
 		[
 			Search,
@@ -240,7 +240,7 @@ function stubs(calls: Calls, sessions: Session[], options: { view?: Conversation
 					s3: { running: false, tasks: 0, busy: [], error: "spawn failed" },
 				}),
 			}),
-			["statuses"],
+			["viewer"],
 		],
 		[
 			SessionReads,
@@ -299,7 +299,7 @@ function stubs(calls: Calls, sessions: Session[], options: { view?: Conversation
 					return { restored: ["first queued", "second queued"], skipped: 1 };
 				},
 			}),
-			CHAT_PARTICIPANT,
+			["participant"],
 		],
 		[
 			Drafts,

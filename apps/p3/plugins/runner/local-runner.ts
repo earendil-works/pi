@@ -6,12 +6,13 @@
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { type Address, type Context, invalid, type Link, reportError, Session } from "@earendil-works/p3/v1";
+import { type Address, type Context, invalid, reportError, Session } from "@earendil-works/p3/v1";
 import {
 	clearStaleLock,
 	type PluginScript,
 	type RolloutHost,
 	type ServerRuntime,
+	type StartedWorker,
 	type WorkerRunner,
 	type WorkerState,
 } from "@earendil-works/p3/v1/server";
@@ -53,7 +54,7 @@ export class LocalRunner implements WorkerRunner {
 		this.#startMs = startMs;
 	}
 
-	start(address: Address<typeof Session>, context: Context): Promise<Link> {
+	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker> {
 		if (this.#closing) return Promise.reject(closed());
 		const { id } = address.params;
 		const queue = this.#queueOf(id);
@@ -63,7 +64,9 @@ export class LocalRunner implements WorkerRunner {
 			const forking = this.#fork(queue, context);
 			queue.forking = forking.catch(() => undefined);
 			try {
-				return (await forking).link;
+				const worker = await forking;
+				// The route refused its link (the session was stopped while it started): this worker's stop, no crash.
+				return { link: worker.link, refused: () => void worker.stop() };
 			} finally {
 				queue.forking = undefined;
 			}

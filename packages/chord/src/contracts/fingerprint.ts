@@ -1,45 +1,58 @@
 // Fingerprints: the normal form of a contract version and its portable 64-bit hash. Not a security boundary.
 
 import type { JsonValue } from "../json.ts";
-import type { Kind, MembersData, VersionData } from "./contract.ts";
+import type { Kind, MembersData, TickData, VersionData } from "./contract.ts";
 import type { Change } from "./history.ts";
 import type { ParamsData } from "./params.ts";
+import type { VersionTicks } from "./ticks.ts";
 
 /**
  * Version of the normal form; changing the normal form changes it and is a link-protocol change. It stays 2 although
- * a remote contract's node changed in slice 15 (members, grantable ones and flags instead of variants): documents'
- * stored fingerprints carry it, and a remote node of another shape changes the remote fingerprints by itself.
+ * a remote contract's node changed in slice 15 (grantable members and flags) and with D149 (ticks): documents' stored
+ * fingerprints carry it, and a remote node of another shape changes the remote fingerprints by itself.
  */
 export const NORMAL_FORM_VERSION = 2;
 
 /**
  * Materializes a version with its fingerprint: `hash64` of `JSON.stringify({ normalFormVersion, value })` over the
- * normal form `{ kind: "local", params, members }` or `{ kind: "remote", params, members, grantable, flags }` (the
- * grantable members and the flag names sorted; a flag's label is not in it).
+ * normal form `{ kind: "local", params, members }` or `{ kind: "remote", params, members, ticks }`, `ticks` sorted by
+ * name, each `{ name, gives }` with `gives` sorted (a tick's label is not in it; a followed state member's node says
+ * so).
  */
 export function materialize(
 	kind: Kind,
 	params: ParamsData,
 	version: number,
 	members: MembersData,
-	grantable: ReadonlySet<string>,
-	flags: readonly string[],
+	followed: ReadonlySet<string>,
+	{ ticks, grantable, step }: VersionTicks,
 	changes: readonly Change[],
 ): VersionData {
-	const grantableNames = [...grantable].sort();
-	const flagNames = [...flags].sort();
+	const normalMembers = membersNormal(members, followed);
 	const normal: JsonValue =
 		kind === "local"
-			? { kind, params: params.normal, members: membersNormal(members) }
-			: {
-					kind,
-					params: params.normal,
-					members: membersNormal(members),
-					grantable: grantableNames,
-					flags: flagNames,
-				};
-	const grants = [...grantableNames, ...flagNames].sort();
-	return { version, fingerprint: fingerprintOf(normal), members, grantable, grants, changes };
+			? { kind, params: params.normal, members: normalMembers }
+			: { kind, params: params.normal, members: normalMembers, ticks: ticksNormal(ticks) };
+	const tickNames = ticks.map(({ name }) => name);
+	const grants = [...tickNames, ...grantable].sort();
+	const fingerprint = fingerprintOf(normal);
+	return {
+		version,
+		fingerprint,
+		members,
+		ticks,
+		tickNames,
+		grantable,
+		followed,
+		grants,
+		changes,
+		tickStep: step,
+	};
+}
+
+/** Ticks (sorted by name, their `gives` sorted) as the normal form has them: names and what they give, no labels. */
+export function ticksNormal(ticks: readonly TickData[]): JsonValue {
+	return ticks.map(({ name, gives }) => ({ name, gives: [...gives] }));
 }
 
 /** `hash64` of `JSON.stringify({ normalFormVersion, value: normal })`: the fingerprint of a normal form. */
@@ -48,18 +61,27 @@ export function fingerprintOf(normal: JsonValue): string {
 }
 
 /**
- * Members as a sorted dictionary of `{ state }`, `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host
- * kind) or `{ event }` (slice 6a §12, decision "Events: fire-and-forget members": a node of its own per kind, so
- * contracts without keyed or event members keep their fingerprints and `NORMAL_FORM_VERSION` stays).
+ * Members as a sorted dictionary of `{ state }` (`{ state, followed: true }` for a followed one, ERNDL-1242),
+ * `{ args, result }`, `{ keyed }` (`{ keyed, key }` keyed by a host kind) or `{ event }` (slice 6a §12, decision
+ * "Events: fire-and-forget members": a node of its own per kind, so contracts without keyed or event members keep
+ * their fingerprints and `NORMAL_FORM_VERSION` stays; so do contracts without followed members).
  */
-function membersNormal({ state, methods, keyed, events, queries }: MembersData): JsonValue {
+function membersNormal(
+	{ state, methods, keyed, events, queries }: MembersData,
+	followed: ReadonlySet<string>,
+): JsonValue {
 	return sortedDict([
 		// A `queries` member's node is its own (slice 14): contracts without one keep their fingerprints.
 		...[...queries].map(([member, { item, args }]) => {
 			const named = sortedDict([...args].map(([query, schema]) => [query, schema.normal] as const));
 			return [member, { queries: item.normal, args: named }] as const;
 		}),
-		...[...state].map(([member, schema]) => [member, { state: schema.normal }] as const),
+		...[...state].map(([member, schema]) => {
+			const node: JsonValue = followed.has(member)
+				? { state: schema.normal, followed: true }
+				: { state: schema.normal };
+			return [member, node] as const;
+		}),
 		...[...events].map(([member, schema]) => [member, { event: schema.normal }] as const),
 		// A host-keyed member's kind joins its node: string-keyed members keep their fingerprints.
 		...[...keyed].map(([member, { normal, key }]) => {

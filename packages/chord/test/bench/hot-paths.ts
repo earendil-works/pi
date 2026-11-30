@@ -10,7 +10,7 @@
 //   taskset -c 6 node --conditions=source --experimental-strip-types test/bench/hot-paths.ts [N=170] [rounds=60] [alloc]
 import { Session } from "node:inspector/promises";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, grantable, hostKind, int, local, method, obj, oneOf, remote, str } from "../../src/contracts/index.ts";
+import { arr, hostKind, int, local, method, obj, oneOf, remote, str } from "../../src/contracts/index.ts";
 import { defineState } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -25,12 +25,12 @@ const SAMPLED = 20;
 type Principal = { kind: "server" } | { kind: "person"; id: string };
 
 const Server = hostKind("server");
-type Granted = "add" | "export" | "history";
-const Name = oneOf("add", "export", "history");
+type Granted = "adder" | "export" | "historian";
+const Name = oneOf("adder", "export", "historian");
 const Roles = defineState("roles", {
 	schema: obj({ names: arr(Name), touched: int() }),
 	version: 1,
-	initial: () => ({ names: ["add", "export"] as Granted[], touched: 0 }),
+	initial: () => ({ names: ["adder", "export"] as Granted[], touched: 0 }),
 });
 const Access = local("bench.access", {
 	version: 1,
@@ -38,16 +38,16 @@ const Access = local("bench.access", {
 	members: { roles: obj({ names: arr(Name), touched: int() }), grant: method(arr(Name)), touch: method(int()) },
 });
 
-/** The flag's label: a message as data, declared here (the test support would load Vitest into the benchmark). */
+/** A tick's label: a message as data, declared here (the test support would load Vitest into the benchmark). */
 const EXPORT = { namespace: "bench", key: "export", params: [] };
 
 const Thing = remote("bench.thing", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),
-	state: { name: str(), history: grantable(arr(str())) },
-	methods: { use: method(str(), str()), add: grantable(method(str(), str())) },
-	flags: { export: EXPORT },
+	state: { name: str(), history: arr(str()) },
+	methods: { use: method(str(), str()), add: method(str(), str()) },
+	ticks: { adder: { gives: ["add"] }, historian: { gives: ["history"] }, export: { label: EXPORT } },
 });
 
 let built = 0;
@@ -148,8 +148,19 @@ await measure("1. hold and release", async (index) => {
 const references = await Promise.all(
 	Array.from({ length: N }, (_, id) => client.get(Thing, { id: `t${id}` }, context)),
 );
-const settled = async (names: number): Promise<void> => {
-	while (!references.every((ref) => ref.granted.size === names && ref.state.value.kind === "live")) await turn();
+/** Whether a reference is live, granted `export` exactly when the round grants it. */
+let exporting = false;
+const settledOne = (ref: (typeof references)[number]) =>
+	ref.granted.has("export") === exporting && ref.state.value.kind === "live";
+
+/**
+ * Waits until the server has rebuilt `count` objects in all, then until every reference is live with `export` granted
+ * or not: one number compared per turn while the server rebuilds, one shared predicate after (both trees wait alike).
+ */
+const settled = async (count: number, withExport: boolean): Promise<void> => {
+	exporting = withExport;
+	while (built < count) await turn();
+	while (!references.every(settledOne)) await turn();
 };
 
 let before = built;
@@ -163,9 +174,10 @@ before = built;
 await measure(
 	"3. rebuild, another grant",
 	async (index) => {
-		const names: Granted[] = index % 2 === 0 ? ["add"] : ["add", "export"];
+		const names: Granted[] = index % 2 === 0 ? ["adder"] : ["adder", "export"];
+		const count = built + N;
 		await access.grant(names, context);
-		await settled(names.length);
+		await settled(count, names.length === 2);
 	},
 	LIST,
 );

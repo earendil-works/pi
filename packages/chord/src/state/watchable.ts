@@ -1,6 +1,7 @@
 // Chord's JSON watchables: sources (documents and derives, with their watches and dependent derives) and constants.
 
-import type { Context } from "../context/index.ts";
+import { awaitWithContext, type Context } from "../context/index.ts";
+import { ChordError } from "../data/index.ts";
 import type { Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
 import { Watch, type Watchable, type WatchCall, type WatchEnd } from "../watch.ts";
@@ -30,11 +31,19 @@ export interface Subscriber {
 
 /**
  * What a new watch of a source starts at (design §11): its value, or, while it is failed, the failure and its last good
- * value (`undefined` when it never had one: a watch cannot start then, there is nothing to start at).
+ * value (`undefined` when it never had one: a watch cannot start then, there is nothing to start at), or none (ERNDL-1242:
+ * no value because nothing follows it, or it has not run yet).
  */
 export type WatchStart =
 	| { readonly kind: "value"; readonly value: JsonValue }
-	| { readonly kind: "failed"; readonly error: unknown; readonly last: JsonValue | undefined };
+	| { readonly kind: "failed"; readonly error: unknown; readonly last: JsonValue | undefined }
+	| { readonly kind: "none" };
+
+/**
+ * No value to start at (a `WatchStart`), shared: nothing is built to say so; the `not_ready` a read throws is built
+ * only where it is thrown (`Source.unreadable`).
+ */
+export const NONE_START: WatchStart = { kind: "none" };
 
 /**
  * An error Chord hands to apps (a failure call, a report), its stack made text first: until then V8 keeps the frames'
@@ -69,6 +78,11 @@ export abstract class Source implements Watchable<JsonValue> {
 	/** Its watches and subscribers, each made by its first: most sources (a reference's members) never have one. */
 	#watches: Set<Watch<JsonValue>> | undefined;
 	#subscribers: Set<Subscriber> | undefined;
+	/**
+	 * How many follow it (ERNDL-1242): its watches, its subscribers and whatever follows it on their behalf (a derive or a
+	 * reference's member that is followed, an object for its plain members, a reader for its arguments).
+	 */
+	#followers = 0;
 
 	constructor(batch: Batch) {
 		this.batch = batch;
@@ -76,12 +90,38 @@ export abstract class Source implements Watchable<JsonValue> {
 
 	abstract get value(): JsonValue;
 
+	/** How many follow it: a source nobody follows may let go of its value (a paused reader, design §11). */
+	get followers(): number {
+		return this.#followers;
+	}
+
+	/** One more follows it; the first makes it `followed()`. */
+	follow(): void {
+		if (this.#followers++ === 0) this.followed();
+	}
+
+	/** One fewer follows it (one that followed it); the last makes it `unfollowed()`. */
+	unfollow(): void {
+		if (--this.#followers === 0) this.unfollowed();
+	}
+
+	/** Something follows it now and nothing did: a derive follows its sources, a paused reader reads again. */
+	protected followed(): void {}
+
+	/** Nothing follows it any more: a derive lets go of its sources, a reader pauses a microtask later. */
+	protected unfollowed(): void {}
+
 	/** Whether a watch or a subscriber follows this source. */
 	get watched(): boolean {
 		return (this.#watches?.size ?? 0) > 0 || (this.#subscribers?.size ?? 0) > 0;
 	}
 
+	/**
+	 * A watch of it; a source with no value yet because nothing followed it (a paused reader) is followed until its first
+	 * value or failure (`openWhenValued`), then watched.
+	 */
 	async watch(context: Context): Promise<Watch<JsonValue>> {
+		if (valueless(this)) return openWhenValued(this, () => this.openWatch(context), context);
 		return this.openWatch(context);
 	}
 
@@ -93,30 +133,63 @@ export abstract class Source implements Watchable<JsonValue> {
 	openWatch(context: Context): Watch<JsonValue> {
 		this.batch.assertOutside("watch");
 		const start = this.start();
+		if (start.kind === "none") throw this.unreadable();
 		if (start.kind === "failed" && start.last === undefined) throw start.error;
 		const value = start.kind === "value" ? start.value : start.last!;
 		this.#watches ??= new Set();
 		const watches = this.#watches;
-		const watch: Watch<JsonValue> = new Watch(value, () => watches.delete(watch), this.batch.reportListener);
+		const watch: Watch<JsonValue> = new Watch(
+			value,
+			() => {
+				watches.delete(watch);
+				this.unfollow();
+			},
+			this.batch.reportListener,
+		);
 		watches.add(watch);
+		this.follow();
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
 		if (start.kind === "failed") watch.fail(start.error, context);
 		return watch;
 	}
 
-	/** What a new watch starts at; a source that can fail and recover tells its failure (`WatchStart`). */
+	/**
+	 * What a read of it throws while its start is `none` (the `not_ready` that says why), built only when asked: a
+	 * watch that cannot start throws it.
+	 */
+	unreadable(): unknown {
+		try {
+			void this.value;
+		} catch (error) {
+			return error;
+		}
+		// A source whose start is none has no value to read: never reached.
+		return undefined;
+	}
+
+	/**
+	 * What a new watch starts at; a source that can fail and recover tells its failure (`WatchStart`). Total: a value that
+	 * throws is a failure with nothing to start at (a followed source read before it attached), so a derive or a reader
+	 * asking whether a source has a value gets an answer.
+	 */
 	start(): WatchStart {
-		return { kind: "value", value: this.value };
+		try {
+			return { kind: "value", value: this.value };
+		} catch (error) {
+			return { kind: "failed", error, last: undefined };
+		}
 	}
 
 	/** Feeds `subscriber` every frame from now on, inside each batch; the caller took the current value first. */
 	subscribe(subscriber: Subscriber): void {
 		this.#subscribers ??= new Set();
+		if (this.#subscribers.has(subscriber)) return;
 		this.#subscribers.add(subscriber);
+		this.follow();
 	}
 
 	unsubscribe(subscriber: Subscriber): void {
-		this.#subscribers?.delete(subscriber);
+		if (this.#subscribers?.delete(subscriber) === true) this.unfollow();
 	}
 
 	/** Delivers this batch's frame to its watches; called once per batch that listed it with `changed`. */
@@ -167,7 +240,10 @@ export abstract class Source implements Watchable<JsonValue> {
 		if (this.#subscribers === undefined || this.#subscribers.size === 0) return;
 		const subscribers = [...this.#subscribers];
 		this.#subscribers.clear();
-		for (const subscriber of subscribers) subscriber.endAfterDelivery();
+		for (const subscriber of subscribers) {
+			this.unfollow();
+			subscriber.endAfterDelivery();
+		}
 	}
 
 	/** Ends every watch and subscriber for good (its owner ended): `ended`; nothing follows. */
@@ -178,7 +254,10 @@ export abstract class Source implements Watchable<JsonValue> {
 		// A copy: a subscriber may unsubscribe as it ends.
 		const subscribers = [...this.#subscribers];
 		this.#subscribers.clear();
-		for (const subscriber of subscribers) subscriber.end(ENDED);
+		for (const subscriber of subscribers) {
+			this.unfollow();
+			subscriber.end(ENDED);
+		}
 	}
 }
 
@@ -209,5 +288,38 @@ export class Constant implements Watchable<JsonValue> {
 		);
 		if (context.abortSignal !== undefined) watch.observeAbort(context.abortSignal);
 		return watch;
+	}
+}
+
+/** Whether `source` has no value yet because nothing followed it, or it has not run yet (its start is `none`). */
+export function valueless(source: Source): boolean {
+	return source.start().kind === "none";
+}
+
+/** Whether `error` is `not_ready`: a value read before it exists. */
+export function notReady(error: unknown): boolean {
+	return error instanceof ChordError && error.code === "not_ready";
+}
+
+/**
+ * `open()` once `source`, `valueless` now, has a value or a failure to start a watch at, following it meanwhile
+ * (ERNDL-1242: a paused reader runs, a replica's member is asked of its provider) until `open` made what follows it
+ * from then on (a watch): its follow is never let go in between, so nothing pauses it. Rejects when `context` aborts. A
+ * failure first lets `open` throw it, as for a source that never had a value.
+ */
+export async function openWhenValued<W>(source: Source, open: () => W, context: Context): Promise<W> {
+	const first = Promise.withResolvers<void>();
+	const waiting: Subscriber = {
+		advance: () => first.resolve(),
+		end: () => first.resolve(),
+		endAfterDelivery: () => first.resolve(),
+	};
+	source.subscribe(waiting);
+	try {
+		// Followed now, it may have one at once (a followed member over a document of this host).
+		if (valueless(source)) await awaitWithContext(first.promise, context);
+		return open();
+	} finally {
+		source.unsubscribe(waiting);
 	}
 }

@@ -1,6 +1,7 @@
 // Accepted versions: the older versions a provider still serves, with the direct mappings their edits require.
 
 import type { Context } from "../context/index.ts";
+import type { GivenIn } from "./contract.ts";
 import {
 	type Contract,
 	type ContractData,
@@ -11,7 +12,7 @@ import {
 } from "./contract.ts";
 import { checkKeys, entriesOf } from "./declare.ts";
 import type { Change, ChangesAfter, CurrentStep, MembersShape, OlderVersions, StepAt } from "./history.ts";
-import type { Grantable, Method, Static, Ungranted } from "./schema.ts";
+import type { Method, StateSchemaOf, Static } from "./schema.ts";
 
 /** Per accepted older version, exactly the mappings its later edits require (direct: old to current). */
 export type AcceptsTable<C extends Contract> = AcceptsOf<ShapeOf<C>>;
@@ -21,7 +22,8 @@ type AcceptsOf<S extends ContractShape> = {
 		S["kind"],
 		StepAt<S["history"], V>["members"],
 		CurrentStep<S["history"]>["members"],
-		ChangesAfter<S["history"], V>
+		ChangesAfter<S["history"], V>,
+		GivenIn<CurrentStep<S["history"]>["ticks"]>
 	>;
 };
 
@@ -30,7 +32,8 @@ type VersionMappings<
 	Old extends MembersShape,
 	Current extends MembersShape,
 	C extends Change,
-> = Section<"state", StateMappings<Old, Current, C>> &
+	G,
+> = Section<"state", StateMappings<Old, Current, C, G>> &
 	Section<"methods", MethodMappings<Old, Current, C>> &
 	Section<"keyed", K extends "local" ? KeyedMappings<Old, Current, C> : Record<never, never>> &
 	Section<"events", EventMappings<Old, Current, C>>;
@@ -42,11 +45,7 @@ type VersionMappings<
 type EventMappings<Old extends MembersShape, Current extends MembersShape, C extends Change> = OmitNever<{
 	[S in keyof NonNullable<Old["events"]>]: S extends keyof NonNullable<Current["events"]>
 		? [S, "event"] extends C
-			?
-					| ((
-							current: Static<Ungranted<NonNullable<Current["events"]>[S]>>,
-					  ) => Static<Ungranted<NonNullable<Old["events"]>[S]>>)
-					| "refuse"
+			? ((current: Static<NonNullable<Current["events"]>[S]>) => Static<NonNullable<Old["events"]>[S]>) | "refuse"
 			: never
 		: never;
 }>;
@@ -71,8 +70,9 @@ type Section<Key extends string, T> = [keyof T] extends [never]
 /** `T` without its `never` properties: the members that need no mapping. */
 type OmitNever<T> = { readonly [K in keyof T as [T[K]] extends [never] ? never : K]: T[K] };
 
-type StateMappings<Old extends MembersShape, Current extends MembersShape, C extends Change> = OmitNever<{
-	[S in keyof Old["state"]]: StateMapping<Old, Current, S, C>;
+/** `G`: the current version's given members (some tick gives them). */
+type StateMappings<Old extends MembersShape, Current extends MembersShape, C extends Change, G> = OmitNever<{
+	[S in keyof Old["state"]]: StateMapping<Old, Current, S, C, G>;
 }>;
 
 /** A changed member maps the current member back; a removed one maps the whole current state, or refuses. */
@@ -81,17 +81,18 @@ type StateMapping<
 	Current extends MembersShape,
 	S extends keyof Old["state"],
 	C,
+	G,
 > = S extends keyof Current["state"]
 	? [S, "state"] extends C
-		? (current: Static<Ungranted<Current["state"][S]>>) => Static<Ungranted<Old["state"][S]>>
+		? (current: Static<StateSchemaOf<Current["state"][S]>>) => Static<StateSchemaOf<Old["state"][S]>>
 		: never
-	: ((state: GrantedState<Current["state"]>) => Static<Ungranted<Old["state"][S]>>) | "refuse";
+	: ((state: GrantedState<Current["state"], G>) => Static<StateSchemaOf<Old["state"][S]>>) | "refuse";
 
 /** The state a removed member's mapping gets: what its caller was granted, so a grantable member may be absent. */
-type GrantedState<S extends MembersShape["state"]> = {
-	[M in keyof S as S[M] extends Grantable ? never : M]: Static<Ungranted<S[M]>>;
+type GrantedState<S extends MembersShape["state"], G> = {
+	[M in keyof S as M extends G ? never : M]: Static<StateSchemaOf<S[M]>>;
 } & {
-	[M in keyof S as S[M] extends Grantable ? M : never]?: Static<Ungranted<S[M]>>;
+	[M in keyof S as M extends G ? M : never]?: Static<StateSchemaOf<S[M]>>;
 };
 
 type MethodMappings<Old extends MembersShape, Current extends MembersShape, C extends Change> = OmitNever<{
@@ -99,10 +100,10 @@ type MethodMappings<Old extends MembersShape, Current extends MembersShape, C ex
 		? ChangedMethod<
 				[M, "args"] extends C ? true : never,
 				[M, "result"] extends C ? true : never,
-				Ungranted<Old["methods"][M]>,
-				Ungranted<Current["methods"][M]>
+				Old["methods"][M],
+				Current["methods"][M]
 			>
-		: Replacement<Ungranted<Old["methods"][M]>>;
+		: Replacement<Old["methods"][M]>;
 }>;
 
 /** Mappings for the changed sides of a method (`A`, `R` are `true` when changed), or a replacement. */

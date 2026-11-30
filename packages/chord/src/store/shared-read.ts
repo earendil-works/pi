@@ -203,7 +203,8 @@ export class SharedRead implements ReadSink, QueryOwner {
 		if (run.kind === "count") return { kind: "value", value: run.count };
 		// A read of rows has a shape of rows, and rows to decode.
 		const present = (this.#shape as Extract<LiveShape, { readonly kind: "rows" }>).present;
-		const { result } = run;
+		// A shared read is of rows or a count: a list's window is a read of its own (`host/list-window.ts`).
+		const { result } = run as Extract<ReadRun, { readonly kind: "rows" }>;
 		try {
 			const rows = this.#rows!.decode(result.rows, this.#target, this.query.context, result.ids);
 			return { kind: "value", value: present(rows, result.more) };

@@ -15,8 +15,8 @@ export interface FacetHost<P extends Principal = Principal> {
 	/**
 	 * Serves a type on this host with `factory`; a remote type's factory gets the principal its object is for.
 	 * `options.accepts` maps the older versions it still serves (checked here: a declaration error rejects the load or
-	 * the reload). A remote type whose contract declares an `admission`, grantable members or flags takes
-	 * `options.admit` (required), and its factory the admitted value (slice 14 §2.1, slice 15 §1.2).
+	 * the reload). A remote type whose contract declares an `admission` or ticks takes `options.admit` (required), and
+	 * its factory the admitted value (slice 14 §2.1, slice 15 §1.2).
 	 */
 	serve<C extends Contract>(Type: C, factory: Factory<C, P>, ...options: ServeArguments<C, P>): void;
 	/**
@@ -30,7 +30,7 @@ export interface FacetHost<P extends Principal = Principal> {
 
 /**
  * `host.serve`'s options argument: required, with `admit`, for a contract that takes an admission (it declares an
- * `admission`, grantable members or flags, slice 15 §1.2); optional otherwise.
+ * `admission` or ticks, slice 15 §1.2, D149); optional otherwise.
  */
 export type ServeArguments<C extends Contract, P extends Principal = Principal> = [AdmittedOf<C>] extends [never]
 	? [options?: ServeOptions<C, P>]
@@ -39,8 +39,8 @@ export type ServeArguments<C extends Contract, P extends Principal = Principal> 
 /** What `host.serve` takes besides the type and the factory. */
 export type ServeOptions<C extends Contract = Contract, P extends Principal = Principal> = {
 	/**
-	 * The type's admission (slice 14 §2.1; remote types whose contract declares an `admission`, grantable members or
-	 * flags, and only those: either without the other, or on a `local` type, is a declaration error): run first in every
+	 * The type's admission (slice 14 §2.1; remote types whose contract declares an `admission` or ticks, and only those:
+	 * either without the other, or on a `local` type, is a declaration error): run first in every
 	 * attempt, it reads data about the caller and returns a watchable of `allow(value)` or `deny(reason)`; the factory is
 	 * handed the value, with `granted`.
 	 */

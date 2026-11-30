@@ -108,13 +108,13 @@ export default defineFacet((host) => {
 				notice: self.derive([store.notice], ([notice]) => notice),
 				add: (text: string, ctx: Ctx) => store.add({ text, by }, ctx),
 				tick: (tick: { id: number; done: boolean }, ctx: Ctx) => store.tick(tick, ctx),
-				// Exposed only to a caller granted it: the owner.
+				// Exposed only to a caller granted `manage`: the owner.
 				clear: (ctx: Ctx) => store.clear({ by }, ctx),
 			};
 		},
 		{
 			admit: (_params, principal) =>
-				constant(principal.kind === "owner" ? allow({ granted: ["clear"] }) : allow({})),
+				constant(principal.kind === "owner" ? allow({ granted: ["manage"] }) : allow({})),
 		},
 	);
 });

@@ -3,7 +3,7 @@
 // same in each. Committed shapes are rows on the server (at most `MAX_SHAPES` a board); pointers and the shapes people
 // are drawing travel as events, lossy and never stored. Who may do what: the two ticks on `CanvasKind`.
 
-import { arr, bool, lit, method, nul, num, obj, opt, type Static, str, union } from "@earendil-works/p3/v1";
+import { arr, bool, listOf, lit, method, nul, num, obj, opt, type Static, str, union } from "@earendil-works/p3/v1";
 import { Caller } from "../things/contract.ts";
 import { defineThing } from "../things/kind.ts";
 import { messages } from "./messages.ts";
@@ -72,7 +72,7 @@ export const PlacedShape = obj({ id: str(), author: Caller, shape: Shape });
 export type PlacedShape = Static<typeof PlacedShape>;
 
 /** A board's shapes loaded so far, oldest first, and whether more follow. */
-const ShapesPage = obj({ rows: arr(PlacedShape), moreAfter: bool() });
+const ShapesPage = listOf(PlacedShape);
 
 /** Where a caller's pointer is on the board, and the shape they are drawing there (`null`: none). */
 export const Pointer = obj({ x: Coordinate, y: Coordinate, draft: union([Shape, nul()]) });

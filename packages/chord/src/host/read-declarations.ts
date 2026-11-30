@@ -24,6 +24,9 @@ import { resolveWatchable } from "./reference.ts";
 /** Every reader has a value: the shared answer. */
 const READY: Parking = { kind: "ready" };
 
+/** What a check its attempt gave up on ends with: nobody reads it (the attempt checks again). */
+const SUPERSEDED: Parking = { kind: "parked", shown: LOADING, firstPass: false, cause: undefined };
+
 /**
  * Opens each of `readers` in turn (slice 14 §3.2), named to `long` as `label` while its first run is awaited, as one
  * step of a parked attempt (or of an admission): ready once all have values; else parked on the first that is not,
@@ -31,7 +34,8 @@ const READY: Parking = { kind: "ready" };
  * a read it waits on; or broken (its own code). Parked, it says why (`cause`), as a parked dependency does: an
  * admission parked on a read is its attempt's first check, which a reload's report waits for. A reader that is not
  * ready is followed by `wake` from then on: its next adoption (its table ready, a good run after a failed one)
- * checks again.
+ * checks again. A check whose `current` says it was given up on (its attempt's holders let go meanwhile) stops before
+ * the next reader.
  */
 export async function openReaders(
 	readers: readonly Reader[],
@@ -39,10 +43,13 @@ export async function openReaders(
 	long: Blocked,
 	label: string,
 	context: Context,
+	current?: () => boolean,
 ): Promise<Parking> {
 	for (const reader of readers) {
 		long.blockedBy({ label, state: "loading" });
 		const opened = await reader.open(context);
+		// A check its attempt gave up on meanwhile (`current`) installs no wake and opens no further reader.
+		if (current?.() === false) return SUPERSEDED;
 		if (opened.kind === "ready") continue;
 		reader.source.dependents.add(wake);
 		if (opened.kind === "loading") {
@@ -89,7 +96,7 @@ export function firstOf(label: string, declaration: string, options: unknown): n
 	return first as number;
 }
 
-/** Checks a list's name (non-empty, once per object: its bookmarks are kept by it) and remembers it in `listed`. */
+/** Checks a list's name (non-empty, once per object: its end is kept by it) and remembers it in `listed`. */
 export function listName(label: string, name: unknown, listed: Set<string>): string {
 	if (typeof name !== "string" || name === "") throw new Error(`${label}: self.list: a list has a name`);
 	if (listed.has(name)) throw new Error(`${label}: list "${name}" is declared twice`);
@@ -202,16 +209,21 @@ export function liveReader(
 	return { reader: new Reader(given, source, at.wake), source };
 }
 
-/** The reader of `self.list(name, [[query, args]], { first })`; `memory` is what the object keeps of the list. */
+/**
+ * The reader of `self.list(name, [[query, args]], { first })`; `memory` is what the object keeps of the list, which a
+ * pause forgets only while `serving` (its attempt is not sealed: a restart's successor reads it).
+ */
 export function listReader(
 	at: ReaderSite,
 	name: string,
 	source: readonly [unknown, unknown],
 	first: number,
-	memory: ListMemory,
+	memory: { memory: ListMemory },
+	serving: () => boolean,
 ): { readonly reader: Reader; readonly list: List } {
 	const given = givenQuery(at, `list "${name}"`, source[0], source[1]);
-	const list = new List(at.site, new ReaderOwner(at, given), first, memory);
+	const kept = { name, first, memory, serving };
+	const list = new List(at.site, new ReaderOwner(at, given), given.handle, kept);
 	return { reader: new Reader(given, list, at.wake), list };
 }
 

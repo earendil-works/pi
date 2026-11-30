@@ -1,12 +1,11 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
-import { contractData } from "../../src/contracts/contract.ts";
+import { type Contract, contractData } from "../../src/contracts/contract.ts";
 import {
 	arr,
 	bytes,
 	event,
 	evolve,
-	grantable,
 	type Implementation,
 	int,
 	keyed,
@@ -19,29 +18,34 @@ import {
 	queries,
 	remote,
 	str,
+	tickMapping,
 	union,
 } from "../../src/contracts/index.ts";
 import {
 	checkAccepts,
 	currentMembers,
 	currentVersion,
+	grantedAt,
 	grantedMembers,
 	grantIndexes,
 	memberOrder,
+	NO_GRANTS,
 	takesNoArgs,
+	versionAt,
 } from "../../src/contracts/internal.ts";
 import { bindProvider, checkParams } from "../../src/data/internal.ts";
 import { allow, createHost, defineFacet } from "../../src/host/index.ts";
 import { binaryCodec, type Codec, memoryLinkPair } from "../../src/link/index.ts";
 import { constant, type Watchable } from "../../src/state/index.ts";
-import { expectCollected, flagLabel, Server, type TestPrincipal } from "../support.ts";
+import { countVersionReads, expectCollected, Server, type TestPrincipal, tickLabel } from "../support.ts";
 
 const Notes = remote("notes", {
 	version: 1,
 	params: { session: str(), page: int() },
 	hostAddress: () => Server(),
 	state: { notes: arr(str()) },
-	methods: { add: grantable(method(obj({ text: str() }), str())), clear: grantable(method()) },
+	methods: { add: method(obj({ text: str() }), str()), clear: method() },
+	ticks: { adder: { gives: ["add"] }, wiper: { gives: ["clear"] } },
 });
 
 describe("contract handles", () => {
@@ -69,7 +73,7 @@ describe("contract handles", () => {
 });
 
 describe("member names", () => {
-	it("lists a remote contract's state members, methods and event members of the current version, grantable ones too", () => {
+	it("lists a remote contract's state members, methods and event members of the current version ones too", () => {
 		expect(memberNames(Notes)).toEqual({ state: ["notes"], methods: ["add", "clear"], events: [] });
 		const next = evolve(Notes, (e) => e.addState("count", int()).removeMethod("clear"));
 		expect(memberNames(next)).toEqual({ state: ["notes", "count"], methods: ["add"], events: [] });
@@ -98,19 +102,20 @@ describe("member names", () => {
 describe("granted members and indexes", () => {
 	it("are the same for an equal set of other objects: the same members, the same indexes in the grants' order", () => {
 		const version = currentVersion(Notes);
-		const granted = new Set(["clear", "add"]);
+		expect(version.grants).toEqual(["add", "adder", "clear", "wiper"]);
+		const granted = new Set(["wiper", "clear", "adder", "add"]);
 		const members = grantedMembers(version, granted);
 		expect([...members.methods.keys()]).toEqual(["add", "clear"]);
 		expect(grantedMembers(version, granted)).toBe(members);
 		expect(grantedMembers(version, new Set(["add", "clear"]))).toBe(members);
 		expect([...grantedMembers(version, new Set(["clear"])).methods.keys()]).toEqual(["clear"]);
-		const indexes = grantIndexes(version, granted);
-		expect(indexes).toEqual([0, 1]);
+		const indexes = grantIndexes(Notes, 1, granted);
+		expect(indexes).toEqual([0, 1, 2, 3]);
 		// A list of the caller's own each time: a message's codec may write it.
-		const again = grantIndexes(version, granted);
-		expect([again, again === indexes]).toEqual([[0, 1], false]);
-		expect(grantIndexes(version, new Set(["clear", "add"]))).toEqual([0, 1]);
-		expect(grantIndexes(version, new Set(["clear", "other"]))).toEqual([1]);
+		const again = grantIndexes(Notes, 1, granted);
+		expect([again, again === indexes]).toEqual([[0, 1, 2, 3], false]);
+		expect(grantIndexes(Notes, 1, new Set(["clear", "wiper"]))).toEqual([2, 3]);
+		expect(grantIndexes(Notes, 1, new Set(["clear", "other"]))).toEqual([2]);
 	});
 
 	it("keep no granted set, and are collected with their contract", async () => {
@@ -121,17 +126,18 @@ describe("granted members and indexes", () => {
 				params: {},
 				hostAddress: () => Server(),
 				state: { n: int() },
-				methods: { go: grantable(method()) },
+				methods: { go: method() },
+				ticks: { goer: { gives: ["go"] } },
 			});
 			held.contract = contract;
 			const version = currentVersion(contract);
-			const granted = new Set(["go"]);
+			const granted = new Set(["goer", "go"]);
 			const members = grantedMembers(version, granted);
-			grantIndexes(version, granted);
+			grantIndexes(contract, 1, granted);
 			// Another set of the same names shares the members; neither set is kept by the caches.
-			const other = new Set(["go"]);
+			const other = new Set(["goer", "go"]);
 			expect(grantedMembers(version, other)).toBe(members);
-			grantIndexes(version, other);
+			grantIndexes(contract, 1, other);
 			return {
 				sets: [new WeakRef(granted), new WeakRef(other)],
 				kept: [new WeakRef(contract), new WeakRef(members)],
@@ -220,6 +226,95 @@ describe("derived types", () => {
 	});
 });
 
+describe("the granted set at an older version (grantedAt, D153 Q1)", () => {
+	const V1 = remote("docs", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: { list: arr(str()) },
+		methods: { add: method(str()), edit: method(str()), remove: method(str()) },
+		ticks: { read: { gives: ["list"] }, write: { gives: ["add", "edit", "remove"] }, export: {} },
+	});
+	const V2 = evolve(V1, (e) =>
+		e
+			.renameTick("export", "download")
+			.splitTick("write", { compose: { gives: ["add", "edit"] }, prune: { gives: ["remove"] } }),
+	);
+	const set = (...names: string[]) => new Set(names);
+
+	it("is the grant itself at the current version", () => {
+		const granted = set("read", "list");
+		expect(grantedAt(V2, 2, granted)).toBe(granted);
+	});
+
+	it("reads renames back, collapses a split only when every target is granted, and keeps members by name", () => {
+		const all = set("read", "compose", "prune", "download", "list", "add", "edit", "remove");
+		expect([...grantedAt(V2, 1, all)].sort()).toEqual(["add", "edit", "export", "list", "read", "remove", "write"]);
+		const composing = set("compose", "add", "edit");
+		expect([...grantedAt(V2, 1, composing)].sort()).toEqual(["add", "edit"]);
+		// One set per grant while both live; the indexes into the older version's grants.
+		expect(grantedAt(V2, 1, composing)).toBe(grantedAt(V2, 1, composing));
+		expect(currentVersion(V1).grants).toEqual(["add", "edit", "export", "list", "read", "remove", "write"]);
+		expect(grantIndexes(V2, 1, all)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+		expect(grantIndexes(V2, 1, composing)).toEqual([0, 1]);
+		expect(grantedAt(V2, 1, NO_GRANTS)).toBe(NO_GRANTS);
+	});
+
+	// Found by the review of round 1 (Astra 4): the current version walked the history on every bind.
+	it("finds a version by its distance from the base: one read of the base's version per lookup (cost guard)", () => {
+		let long: Contract = V2;
+		for (let step = 0; step < 22; step++) long = evolve(long, (e) => e);
+		const counted = countVersionReads(long);
+		const granted = set("read", "list");
+		expect(grantedAt(long, 24, granted)).toBe(granted);
+		expect(grantIndexes(long, 24, granted)).toEqual([4, 6]);
+		expect([...grantedAt(long, 1, granted)].sort()).toEqual(["list", "read"]);
+		expect(versionAt(long, 1).version).toBe(1);
+		// grantedAt and grantIndexes once each at the current version and grantedAt at an older one: one read each;
+		// versionAt one, and its result's own field one.
+		expect(counted.reads).toBe(5);
+	});
+
+	// A version is shared by every history evolved from it, and one image map may serve several of a history's versions:
+	// the cache's images level keeps each history's sets apart, and lets them go with it.
+	it("reads a version shared by two histories through each one's own images", () => {
+		const V3 = evolve(V2, (e) => e.renameTick("download", "dl"));
+		const granted = set("read", "list", "download");
+		expect([...grantedAt(V2, 1, granted)].sort()).toEqual(["export", "list", "read"]);
+		expect([...grantedAt(V3, 1, granted)].sort()).toEqual(["list", "read"]);
+		expect([...grantedAt(V2, 1, granted)].sort()).toEqual(["export", "list", "read"]);
+		// Alternating between the two keeps both entries (no eviction of the live sibling's).
+		const fromV2 = grantedAt(V2, 1, granted);
+		grantedAt(V3, 1, granted);
+		expect(grantedAt(V2, 1, granted)).toBe(fromV2);
+	});
+
+	// Found by the review of round 3 (Astra): a live grant and a shared base version kept a retired history's images.
+	it("keeps no retired history's images for a grant and a version that live on", async () => {
+		const granted = set("read", "list", "dl");
+		const base = contractData(V2).versions[0]!;
+		const [history, images] = (() => {
+			const gone = evolve(V2, (e) => e.renameTick("download", "dl"));
+			expect([...grantedAt(gone, 1, granted)].sort()).toEqual(["export", "list", "read"]);
+			return [new WeakRef(contractData(gone)), new WeakRef(tickMapping(gone, 1)!)] as const;
+		})();
+		await expectCollected(history, images);
+		expect([base.version, granted.size]).toEqual([1, 3]);
+	});
+
+	it("drops a removed tick, and keeps its sets only while the grant lives", async () => {
+		const V3 = evolve(V2, (e) => e.removeTick("download"));
+		const ref = (() => {
+			const granted = set("read", "list");
+			const at = grantedAt(V3, 1, granted);
+			expect([...at]).toEqual(["read", "list"]);
+			expect([...grantedAt(V3, 2, set("read", "list"))]).toEqual(["read", "list"]);
+			return new WeakRef(at);
+		})();
+		await expectCollected(ref);
+	});
+});
+
 // Found by the review of the hot-path pass (2026-11-26): grantIndexes handed every bind of a set one shared list.
 // The owner's rule for caches (2026-11-26): a clear eviction rule, no ever-growing host memory.
 describe("granted members of combinations nothing grants any more", () => {
@@ -229,7 +324,8 @@ describe("granted members of combinations nothing grants any more", () => {
 			params: {},
 			hostAddress: () => Server(),
 			state: { n: int() },
-			methods: { a: grantable(method()), b: grantable(method()), c: grantable(method()), d: grantable(method()) },
+			methods: { a: method(), b: method(), c: method(), d: method() },
+			ticks: { all: { gives: ["a", "b", "c", "d"] } },
 		});
 		const version = currentVersion(Many);
 		const names = ["a", "b", "c", "d"];
@@ -294,7 +390,7 @@ describe("granted indexes in bound messages", () => {
 			params: { n: int() },
 			hostAddress: () => Server(),
 			state: { name: str() },
-			flags: { export: flagLabel("export") },
+			ticks: { export: { label: tickLabel("export") } },
 		});
 		const lists: unknown[] = [];
 		const clearing: Codec = {
