@@ -1,6 +1,6 @@
 // The tree's writes (`tree.ts`): Pi, the one root, from the first start; a plain workspace made by server code (its
-// line and path, its maker put in with every workspace tick that fits them, its family member's default grants at
-// itself; a leaf parent refused); a thing made with its link, the default grants and the maker's rows; a thing goes
+// line and path, its maker put in with every workspace tick that fits them, its family member's default ticks at
+// itself; a leaf parent refused); a thing made with its link, the default ticks and the maker's rows; a thing goes
 // with its last link (its grants and switches everywhere, then its `deleted` hooks); `linkCount` kept in the same
 // commit by a make, a link, an unlink and a workspace's clear; a kind of one workspace is linked once.
 
@@ -120,7 +120,7 @@ describe("the tree", () => {
 });
 
 describe("making and deleting a thing", () => {
-	it("make runs the kind's `making`, then one commit: the thing, its link, the default grants and the maker's", async () => {
+	it("make runs the kind's `making`, then one commit: the thing, its link, the default ticks and the maker's", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const by: Source = { kind: "person", person: ada };
 		const thing = await board(pi, "Sketch", by);

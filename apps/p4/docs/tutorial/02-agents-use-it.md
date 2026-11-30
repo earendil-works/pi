@@ -73,7 +73,7 @@ answers "these tools", and the harness installs them.
   `worker.ts`. `things` is every held thing of the kind, nearest last. It may be empty: the part checks for that.
 - **It is called again** whenever the list or a grant changes, so the tools always match what the agent may do.
 - **The agents need a tick to be let in,** like people. This chapter gives them Write by default
-  (`defaultGrants.agents`); without it, Groceries wouldn't exist for the agent at all.
+  (`defaultTicks.agents`); without it, Groceries wouldn't exist for the agent at all.
 
 *Who decides what, on which host: the server publishes the held things, the notes part turns them into tools.*
 
@@ -205,7 +205,7 @@ export const NotesKind = defineThing("notes.notes", {
   ticks: {
     write: { label: messages.message("tickWrite"), gives: ["add"] },
   },
-  defaultGrants: { everyone: ["write"], agents: ["write"] },   // new: the agents of sessions here
+  defaultTicks: { everyone: ["write"], agents: ["write"] },   // new: the agents of sessions here
 });
 ```
 
@@ -213,7 +213,7 @@ export const NotesKind = defineThing("notes.notes", {
   shop's agent Write because the session is in Family.
 - **`page` is under no tick,** like `list`: everyone let in may read. So it is never in `granted`, which holds the
   granted ticks and what they give (here `write` and `add`).
-- **Defaults are written when a thing is linked.** Changing `defaultGrants` changes what new links start with;
+- **Defaults are written when a thing is linked.** Changing `defaultTicks` changes what new links start with;
   Groceries' link in Family keeps the rows it got in chapter 1, Write for Everyone here only. So Anna gives the agents
   Write on Groceries once, with one click in its Share modal (the Agents row, Write; chapter 7 explains the table).
   Notebooks made from now on start with both.
@@ -364,7 +364,7 @@ reference that was revoked and is refused; the script gets an error result for t
 
 | API | What it does |
 |---|---|
-| `defaultGrants: { agents }` | the agents of every session here and below start with these ticks ([reference](16-reference.md)) |
+| `defaultTicks: { agents }` | the agents of every session here and below start with these ticks ([reference](16-reference.md)) |
 | `HeldThing` `{ thing, workspace, depth, familyMember, familyMemberPart, ref, granted }` | one thing the agent holds, with its live reference and the published grant |
 | `thingHarness(self, Kind, (things, session) => part)` | a kind's harness part, called again on every change |
 | part `{ namespace, tools }` | the part's code-mode namespace and its tools |

@@ -2,7 +2,7 @@
 // input is checked against the registered kind's (or family member's) `input`, a trust boundary; a new id; `making`
 // runs, the family's then the family member's (a throw makes nothing; a workspace family member's gets the new
 // workspace and its parent; an answer's `view` becomes the thing's Opens with); then one commit writes the thing (a
-// workspace: its line), its link, the default grants but those `without` names, and the maker's rows (decision 90).
+// workspace: its line), its link, the default ticks but those `without` names, and the maker's rows (decision 90).
 // When a `making` throws or the commit is refused, the `deleted` of each part whose `making` started (the one that
 // threw included) runs through the lifecycle's pending row, in the reverse order. `made`, pending makes and the rechecks after `making` are
 // ERNDL-1246's (D163 Q2).

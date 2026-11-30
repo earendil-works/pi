@@ -183,7 +183,7 @@ sequenceDiagram
 
 ```ts
 // excerpt: providers/contract.ts
-// the login family. One kind for every sign-in at a model provider: its state, ticks and default grants once. One
+// the login family. One kind for every sign-in at a model provider: its state, ticks and default ticks once. One
 // family member per provider (this tutorial plugin has four; the real one has every pi-ai built-in) supplies the
 // sign-in form (page), the model list (server) and the request code (worker). The credential is in no state, input or
 // result but `authorize`'s, which only a session's worker gets.
@@ -249,7 +249,7 @@ export const LoginKind = defineThingFamily("providers.login", {
     manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
   },
   // No `everyone`, no `guests`: only the maker, the owner and the agents are let in.
-  defaultGrants: { agents: ["use"] },
+  defaultTicks: { agents: ["use"] },
   familyMembers: familyMemberParts<{ server: LoginServer; worker: LoginWorker; page: LoginPage }>(),
 });
 

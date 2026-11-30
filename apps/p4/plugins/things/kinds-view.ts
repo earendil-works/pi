@@ -31,7 +31,7 @@ export const KindView = obj({
 	/** Its contract's version. */
 	version: num(),
 	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, gives: arr(str()) })),
-	defaultGrants: obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) }),
+	defaultTicks: obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) }),
 	makers: union([lit("anyone"), lit("people"), lit("plugin")]),
 	workspaces: union([lit("one"), lit("many")]),
 	stacking: union([lit("all"), lit("nearest")]),
@@ -51,8 +51,8 @@ export const ThingKindsView = remote("things.kinds", {
 
 /** `info`, registered by `plugin`, as workers and pages read it: plain data, made once per registry change. */
 export function kindView(info: KindInfo, plugin: string): KindView {
-	const { name, contract, defaultGrants, makers, workspaces, stacking, family } = info;
-	// The registered kind's own lists (labels' params, gives, default grants) handed on, not copied: values handed to
+	const { name, contract, defaultTicks, makers, workspaces, stacking, family } = info;
+	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
 	return {
 		name,
@@ -66,7 +66,7 @@ export function kindView(info: KindInfo, plugin: string): KindView {
 			for: tickFor(info, tick.name)!,
 			gives: tick.gives,
 		})),
-		defaultGrants,
+		defaultTicks,
 		makers,
 		workspaces,
 		stacking,

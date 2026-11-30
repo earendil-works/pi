@@ -123,8 +123,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an evolved workspace family checks its members against its next ticks (Opus, Astra r3)",
 		file: `${T}/workspace.ts`,
-		find: "checkKind({ ...kind.info, defaultGrants: data.defaultGrants ?? {} });",
-		replace: "checkKind({ ...WORKSPACE_INFO, defaultGrants: data.defaultGrants ?? {} });",
+		find: "checkKind({ ...kind.info, defaultTicks: data.defaultTicks ?? {} });",
+		replace: "checkKind({ ...WORKSPACE_INFO, defaultTicks: data.defaultTicks ?? {} });",
 		tests: [`${T}/test/family.test.ts`],
 	},
 	{

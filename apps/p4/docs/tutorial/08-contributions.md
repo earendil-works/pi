@@ -91,7 +91,7 @@ export const InstructionsKind = defineThing("prompt.instructions", {
     use: { label: messages.message("instructionsTickUse"), for: "agents", gives: ["text", "language"] },    // the prompt section
     edit: { label: messages.message("instructionsTickEdit"), for: "people", gives: ["text", "language", "set"] },
   },
-  defaultGrants: { everyone: ["read"], agents: ["use"] },            // Edit: the maker and the owner only
+  defaultTicks: { everyone: ["read"], agents: ["use"] },            // Edit: the maker and the owner only
   input: obj({ text: opt(InstructionsText), language: opt(Language) }),
 });
 
@@ -108,7 +108,7 @@ export const SkillsKind = defineThing("prompt.skills", {
     use: { label: messages.message("skillsTickUse"), for: "agents", gives: ["skills", "folder", "readSkill"] },
     edit: { label: messages.message("skillsTickEdit"), for: "people", gives: ["skills", "folder", "setFolder"] },
   },
-  defaultGrants: { everyone: ["read"], agents: ["use"] },
+  defaultTicks: { everyone: ["read"], agents: ["use"] },
   input: obj({ folder: opt(str()) }),
 });
 ```

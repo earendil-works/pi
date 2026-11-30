@@ -48,7 +48,7 @@ in the last column are under `apps/p3/plugins/` until p4's plugins exist.
 | Topic | The place | The example |
 | --- | --- | --- |
 | a plugin's files and their names | `target-api.md` §2; `kind-pattern.md` §1; `names.md`, "Names inside a plugin" | `notes/` |
-| declaring a kind: members, ticks, default grants | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/kind.ts:74-102` |
+| declaring a kind: members, ticks, default ticks | `target-api.md` §3, §11; `kind-pattern.md` §3 | `notes/kind.ts:74-102` |
 | serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:23-64` |
 | the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:95-175`; a migration: `canvas/store.ts:63-81` |
 | lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:29-49` |

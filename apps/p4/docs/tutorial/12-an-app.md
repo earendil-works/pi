@@ -12,7 +12,7 @@ fix she switches the skills from above off for that session only.
 ## What you'll learn
 
 - **Workspace family members:** your own kinds of workspace with `WorkspaceKind.familyMember` (`leaf`, `madeIn`,
-  `input`, `defaultGrants`), seeds made in `made` with `makeThing(..., { seed })`, `info.seeds`.
+  `input`, `defaultTicks`), seeds made in `made` with `makeThing(..., { seed })`, `info.seeds`.
 - **An app view:** a family member declaring its app view as data (`app: "coding.app"`), the app's own registry of the
   workspaces it shows (`shows`), its route (`FamilyMemberViewProps`: `{ workspace, route }`), and which view opens (the
   View menu).
@@ -83,13 +83,13 @@ when it is made; everyone in a project allowed to start sessions without anybody
 **Example.** The coding plugin contributes two family members to the workspace family `things.workspace` (all
 workspaces are one family, [chapter 9](09-families-machines.md)): `coding.coding` and `coding.project`. Project
 declares `madeIn: ["coding.coding"]` (so "New project" appears only in Coding), a make input with the folder, and
-default grants giving everyone in a project Make for sessions and notebooks. Coding's `made` seeds the shared things;
+default ticks giving everyone in a project Make for sessions and notebooks. Coding's `made` seeds the shared things;
 a project's `made` seeds its own defaults and rules. Coding declares its app view as data, `app: "coding.app"`, and
 its page part registers that view. A project has no view of its own, and a session's own view (its transcript) comes
 after the inherited app in the order, so both open in the coding app, which shows them through its own registry of the
 family members it knows.
 
-**Rule.** Workspace family members differ by data (leaf, make input, `madeIn`, default grants, views) and by what
+**Rule.** Workspace family members differ by data (leaf, make input, `madeIn`, default ticks, views) and by what
 their `made` seeds. All share the `Workspace` contract and the same workspace ticks.
 
 *The coding app's tree: each workspace family member seeds its things after its commit; the session's agent thing is
@@ -260,7 +260,7 @@ export const Project = WorkspaceKind.familyMember("coding.project", {
   makers: "people",
   madeIn: ["coding.coding"],
   input: obj({ folder: str(), machine: opt(str()), model: opt(ModelChoice) }),
-  defaultGrants: {
+  defaultTicks: {
     everyone: [makeTick(WorkspaceKind, SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],
     agents: [makeTick(NotesKind)],
   },
@@ -274,7 +274,7 @@ export const Coding = WorkspaceKind.familyMember("coding.coding", {
   makers: "people",
   input: obj({}),
   app: "coding.app",                                     // its app view: Coding is the coding app's workspace
-  defaultGrants: { everyone: [makeTick(WorkspaceKind, Project)] },
+  defaultTicks: { everyone: [makeTick(WorkspaceKind, Project)] },
 });
 ```
 
@@ -286,9 +286,9 @@ export const Coding = WorkspaceKind.familyMember("coding.coding", {
   without the page reading anything above her.
 - **Everyone in a project gets Make for sessions and notebooks, Link, Hide and Rename.** Leo can start a session in p3,
   hide what comes down into p3, rename p3's sessions. Manage people and Manage ticks go only to the project's maker
-  and whom they give them to; the declaration refuses them in `defaultGrants.agents`.
+  and whom they give them to; the declaration refuses them in `defaultTicks.agents`.
 - **`leaf: false`** lets projects hold sessions. Sessions are leaves (chapter 11).
-- **`Project` comes first** because Coding's default grants name it in `makeTick(WorkspaceKind, Project)`.
+- **`Project` comes first** because Coding's default ticks name it in `makeTick(WorkspaceKind, Project)`.
 - **`NotesKind` comes from `/v1`,** like every built-in kind: the coding plugin never imports the notes plugin's files.
 
 ### `sessions.defaults`: what a new session starts with
@@ -310,7 +310,7 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
     use: { label: m("tickUse"), for: "agents", gives: ["defaults"] },
     edit: { label: m("tickEdit"), for: "people", gives: ["defaults", "set"] },
   },
-  defaultGrants: { everyone: ["read"], agents: ["use"] },          // edit: the maker and the owner only
+  defaultTicks: { everyone: ["read"], agents: ["use"] },          // edit: the maker and the owner only
   input: obj({ defaults: SessionDefaults }),
   one: { name: "Defaults", input: { defaults: { model: null, location: null, shared: true, opensWith: null } } },
 });
@@ -1042,7 +1042,7 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 2. Coding's `made` seeds Defaults, Base instructions, Coding tools, Subagents and Skills, each by key, then asks for the
    first login. If the server dies after Coding tools, the retry answers the first three as `existing` and goes on.
 3. Anna presses "New project" in Coding: `ProjectMake` hands `{ folder: "~/p3-things", machine }`. The commit makes
-   p3 with Project's default grants. Its `made` seeds p3's Defaults (that folder, This device) and Project rules. Until
+   p3 with Project's default ticks. Its `made` seeds p3's Defaults (that folder, This device) and Project rules. Until
    `made` returns, the rail shows p3 "setting up…".
 
 **Leo opens the coding app.** Anna put Leo into Coding by name (chapter 6), so he is present there. The view's
@@ -1073,7 +1073,7 @@ and its prompt section goes. Every other session keeps the skills.
 
 | API | What it does |
 |---|---|
-| `WorkspaceKind.familyMember(name, { leaf, madeIn, makers, input, defaultGrants, showsPeople, showsThings })` | a kind of workspace ([reference](16-reference.md)) |
+| `WorkspaceKind.familyMember(name, { leaf, madeIn, makers, input, defaultTicks, showsPeople, showsThings })` | a kind of workspace ([reference](16-reference.md)) |
 | `thingFamilyMemberServer(self, Member, { made })` for a workspace family member | seeds after the commit, retried until done |
 | `makeThing(..., { seed })`, `info.seeds` | retry-safe seeds; seeding, ready (with waiting kinds) or failed |
 | `app: "<viewId>"` on the family member, `info.app` | its app view as data; the workspaces below inherit it |

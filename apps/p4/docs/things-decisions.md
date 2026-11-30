@@ -157,8 +157,8 @@ not yet agreed; OPEN = undecided. Supersedes the overnight story ((scratch notes
     includes Write). The everyday UI speaks only the four words, for a person, a group, everyone here, the agents
     and guests; bundles stay underneath for the rare finer case. Levels are data the things plugin reads; the share
     and the Setup pane need no knowledge of kinds (`levels.md`).
-37. DECIDED (Mario): a kind declares **`defaultSettings`** and **`defaultGrants`** (was `settings.initial` and the
-    kind's `initial` rows). `defaultGrants` may be written in levels (`{ everyone: "write", agents: "write" }`).
+37. DECIDED (Mario): a kind declares **`defaultSettings`** and **`defaultTicks`** (was `settings.initial` and the
+    kind's `initial` rows). `defaultTicks` may be written in levels (`{ everyone: "write", agents: "write" }`).
 38. PROPOSED: **a share's guest access is one level setting:** guests get None, Read or Write on the session, on
     everything here, and on anything added later. The share writes its guest group's rows from the level, with
     itself as the source; deleting the share removes them. The per-kind map of decision 28 is dropped. Guests stay
@@ -479,7 +479,7 @@ problem and recommendation.
 
 99. DECIDED (Mario, 2026-11-26): **the owner gets every tick meant for people** (ticks with `for: "people"` or
     `"all"`), not agents-only ticks, on every thing available where they are (refines 78; things1's open point 3).
-100. RECOMMENDED (Mario's direction, 2026-11-26; replaces 98's `readOnly`): **`defaultGrants.guests`**, beside
+100. RECOMMENDED (Mario's direction, 2026-11-26; replaces 98's `readOnly`): **`defaultTicks.guests`**, beside
     `everyone` and `agents` (all three optional; absent: nothing). `everyone` and `agents` are written as grant rows
     at every link (minus what the linker unticked); later plugin versions do not touch rows already written.
     `guests` is never written per thing: a share writes one row for its guest group with its level (Read: each

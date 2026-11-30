@@ -108,7 +108,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
 Who gets what, from the rules you know:
-- **Everyone here votes:** `defaultGrants.everyone: ["vote"]`, so Anna, Leo and Gran are let in and have `castVote`.
+- **Everyone here votes:** `defaultTicks.everyone: ["vote"]`, so Anna, Leo and Gran are let in and have `castVote`.
 - **The agent is let in as the maker:** agents get no default tick, but the maker gets every tick that fits it, and
   Vote is `for: "all"`. So the agent holds the poll and reads its tally; the part offers no tool to vote.
 - **Moderate is for people,** given by nobody by default: Anna holds it because the owner gets every tick for people.
@@ -239,7 +239,7 @@ export const PollsKind = defineThing("polls.poll", {
     moderate: { label: messages.message("tickModerate"), for: "people", gives: ["close", "reopen", "ballots", "export"] },
     export: { label: messages.message("tickExport"), for: "people" },   // gives no member: may download the results
   },
-  defaultGrants: { everyone: ["vote"], agents: [], guests: [] },
+  defaultTicks: { everyone: ["vote"], agents: [], guests: [] },
   input: obj({ question: Question, choices: Choices, anonymous: opt(bool()) }),
 });
 ```

@@ -1,7 +1,7 @@
 // Kinds (`kind.ts`, target §3): `defineThing` makes one Chord contract of the kind's members and ticks (with their
 // labels and what they give, and `name` on every reference), its things data with the defaults (ticks for all, made by
 // its plugin, many workspaces, all stacking, an empty input); the declaration policy Chord can't know refuses a tick
-// giving one of a narrower audience, a default grant of a tick not for its party, a missing label, a `/` or `@` in a
+// giving one of a narrower audience, a default tick not for its party, a missing label, a `/` or `@` in a
 // kind's or tick's name, and a declared `name`; the types keep literal `gives` (D183's refused forms reach
 // `defineThing`'s callers); `Kind.evolve` makes the next version: the contract's edits, the things data carried and
 // overridden (typed by the next version's ticks, a new input its type), the next kind checked by the same policy;
@@ -25,7 +25,7 @@ const Board = defineThing("test.board", {
 		bash: { label: label("bash"), for: "agents", gives: ["doBash"] },
 		look: { label: label("look"), for: "people" },
 	},
-	defaultGrants: { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] },
+	defaultTicks: { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] },
 });
 
 describe("a kind", () => {
@@ -51,14 +51,14 @@ describe("a kind", () => {
 			[info.makers, info.workspaces, info.stacking, info.one, info.family, info.contract],
 			["plugin", "many", "all", undefined, "one", Board.contract],
 		);
-		assert.deepEqual(info.defaultGrants, { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] });
+		assert.deepEqual(info.defaultTicks, { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] });
 		assert.deepEqual(info.input, obj({}));
 	});
 
-	it("refuses a tick giving one of a narrower audience, a default grant of a tick not for its party, a missing label", () => {
-		const declare = (ticks: object, defaultGrants: object = {}) =>
+	it("refuses a tick giving one of a narrower audience, a default tick not for its party, a missing label", () => {
+		const declare = (ticks: object, defaultTicks: object = {}) =>
 			// A JavaScript caller past the types: the policy holds at runtime too.
-			defineThing("test.x", { version: 1, methods: { doIt: method() }, ticks, defaultGrants } as never);
+			defineThing("test.x", { version: 1, methods: { doIt: method() }, ticks, defaultTicks } as never);
 		assert.throws(
 			() =>
 				declare({ run: { label: label("run"), gives: ["bash"] }, bash: { label: label("bash"), for: "agents" } }),
@@ -74,15 +74,15 @@ describe("a kind", () => {
 		);
 		assert.throws(
 			() => declare({ bash: { label: label("bash"), for: "agents" } }, { everyone: ["bash"] }),
-			/defaultGrants.everyone: "bash" is no tick for everyone/,
+			/defaultTicks.everyone: "bash" is no tick for everyone/,
 		);
 		assert.throws(
 			() => declare({ look: { label: label("look"), for: "people" } }, { agents: ["look"] }),
-			/defaultGrants.agents: "look" is no tick for agents/,
+			/defaultTicks.agents: "look" is no tick for agents/,
 		);
 		assert.throws(
 			() => declare({ look: { label: label("look"), for: "people" } }, { guests: ["nothing"] }),
-			/defaultGrants.guests: "nothing" is no tick for guests/,
+			/defaultTicks.guests: "nothing" is no tick for guests/,
 		);
 		assert.throws(() => declare({ run: { gives: ["doIt"] } }), /a tick needs a label/);
 	});
@@ -122,8 +122,8 @@ describe("a kind", () => {
 				version: 1,
 				methods: { doRead: method() },
 				ticks: { read: { label: label("read"), gives: ["doRead"] } },
-				// @ts-expect-error a default grant of a tick the kind lacks
-				defaultGrants: { everyone: ["write"] },
+				// @ts-expect-error a default tick the kind lacks
+				defaultTicks: { everyone: ["write"] },
 			});
 			defineThing("test.typed", {
 				version: 1,
@@ -146,13 +146,13 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 	it("edits the contract, carries the things data, overrides what `data` says, and maps old ticks", () => {
 		const next = Board.evolve((e) => e.renameTick("look", "view").addTick("draw", { label: label("draw") }), {
 			for: { draw: "people" },
-			defaultGrants: { everyone: ["read", "draw"] },
+			defaultTicks: { everyone: ["read", "draw"] },
 			makers: "anyone",
 		});
 		assert.equal(next.contract.version, 2);
 		assert.deepEqual(next.info.for, { bash: "agents", draw: "people", read: "all", view: "people", write: "all" });
 		assert.deepEqual([next.info.makers, next.info.workspaces], ["anyone", "many"]);
-		assert.deepEqual(next.info.defaultGrants, { everyone: ["read", "draw"] });
+		assert.deepEqual(next.info.defaultTicks, { everyone: ["read", "draw"] });
 		// A renamed tick is read under its new name at the old version.
 		assert.deepEqual(tickMapping(next.contract, 1)?.get("look"), ["view"]);
 	});
@@ -192,15 +192,15 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		void typed;
 	});
 
-	it("types its data by the next version: `defaultGrants` and `for` by its ticks, a new `input` as the next kind's", () => {
+	it("types its data by the next version: `defaultTicks` and `for` by its ticks, a new `input` as the next kind's", () => {
 		const next = Board.evolve((e) => e, { input: obj({ text: str() }) });
 		const input: NonNullable<(typeof next)["~input"]> = { text: "a" };
 		assert.deepEqual(next.info.input, obj({ text: str() }));
 		assert.deepEqual(input, { text: "a" });
 		// Type tests only: never called.
 		const typed = () => {
-			// @ts-expect-error a default grant of a tick the next version lacks
-			Board.evolve((e) => e.removeTick("look"), { defaultGrants: { everyone: ["look"] } });
+			// @ts-expect-error a default tick the next version lacks
+			Board.evolve((e) => e.removeTick("look"), { defaultTicks: { everyone: ["look"] } });
 			// @ts-expect-error `for` of a tick the next version lacks
 			Board.evolve((e) => e, { for: { cook: "people" } });
 			const wrong: NonNullable<(typeof next)["~input"]> = {
@@ -213,14 +213,14 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		void typed;
 	});
 
-	it("is checked by the declaration policy: a default grant of a tick not for its party is refused", () => {
+	it("is checked by the declaration policy: a default tick not for its party is refused", () => {
 		assert.throws(
 			() =>
 				Board.evolve((e) => e.addTick("cook", { label: label("cook") }), {
 					for: { cook: "agents" },
-					defaultGrants: { everyone: ["cook"] },
+					defaultTicks: { everyone: ["cook"] },
 				}),
-			/defaultGrants.everyone: "cook" is no tick for everyone/,
+			/defaultTicks.everyone: "cook" is no tick for everyone/,
 		);
 	});
 });

@@ -197,13 +197,13 @@ export const ThingsStore = local("things.store", {
 		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace family
 		 * member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered kind's (a
 		 * family member's) input, a new id, `making` (the family's, then the member's; a throw makes nothing), then one
-		 * commit: the thing, its link (a workspace: its line), the default grants but those `without` names, and the
+		 * commit: the thing, its link (a workspace: its line), the default ticks but those `without` names, and the
 		 * maker's rows (decision 90). A commit refused after `making` runs the `deleted` of each part whose `making`
 		 * started. Answers its id.
 		 */
 		make: method(MakeArgs, str()),
 		/**
-		 * Links thing `thing` into workspace `workspace`, with its kind's default grants there but those `without` names
+		 * Links thing `thing` into workspace `workspace`, with its kind's default ticks there but those `without` names
 		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
 		 * checked in the same operation as the write (target §8, "Link checks both ends"): the thing linked in a workspace
 		 * above where the caller has Link and is let in on it, and available here (not hidden on its way down); refused

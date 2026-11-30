@@ -81,13 +81,13 @@ table would need a case per kind, and Use ("may run my sessions here") would be 
 meaning two things.
 
 **Example.** The environments plugin declares one kind, the **family** `environments.machine`: its ticks Use, Work and
-Edit, its default grants, its view and its harness part, once. It contributes the **family member**
+Edit, its default ticks, its view and its harness part, once. It contributes the **family member**
 `environments.this-device`, with a `connect` on the server and an `env` on the worker. The ssh plugin, written by
 someone else, contributes `ssh.host` with a server `connect` and a page `Make` step; its worker `env` is still
 undecided (end of "The code"). Nothing else of the family changes, and the Who may table of build-box looks exactly like
 This device's.
 
-**Rule.** Ticks, views, default grants and the harness part exist once, on the family; consumers see only the family.
+**Rule.** Ticks, views, default ticks and the harness part exist once, on the family; consumers see only the family.
 Each family member brings a shared declaration (data: name, version, `makers`, `config` schema, make input) and one
 part per host. Every thing stores its kind and its family member, so the family finds the right code for each thing.
 
@@ -208,7 +208,7 @@ export const MachineKind = defineThingFamily("environments.machine", {
     work: { label: messages.message("tickWork"), for: "agents" },   // gives no member: the agents run commands there
     edit: { label: messages.message("tickEdit"), for: "people", gives: ["config", "setConfig"] },
   },
-  defaultGrants: { everyone: ["use"], agents: ["work"] },
+  defaultTicks: { everyone: ["use"], agents: ["work"] },
   one: { familyMember: "environments.this-device", name: "This device", input: {} },
   familyMembers: familyMemberParts<{ server: MachineServer; worker: MachineWorker; page: MachinePage }>(),
 });
@@ -561,7 +561,7 @@ sequenceDiagram
    The server checks Make for that pair and the input against `SshAddress`, then runs the family's `making` (none)
    and `SshHost`'s, which probes the host.
 4. One commit makes the thing (kind `environments.machine`, family member `ssh.host`) with its config, links it in
-   Pi, writes the family's default grants (Everyone's Use, the Agents' Work) and Anna's maker rows (Use, Edit).
+   Pi, writes the family's default ticks (Everyone's Use, the Agents' Work) and Anna's maker rows (Use, Edit).
 5. Leo's location picker in p3 (below Coding, below Pi) now lists build-box as usable, with "agents have Work". Gran sees
    build-box too, but its view has no address form: Edit isn't hers, so `config` and `setConfig` are absent from her
    reference.

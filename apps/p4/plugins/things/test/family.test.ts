@@ -154,20 +154,20 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 		const data = { version: 1, leaf: false, makers: "plugin", input: obj({}) } as const;
 		const Scheduled = WorkspaceKind.evolve((e) => e.addTick("schedule", { label: label("schedule") }));
 		assert.equal(
-			Scheduled.familyMember("test.planned", { ...data, defaultGrants: { everyone: ["schedule"] } }).name,
+			Scheduled.familyMember("test.planned", { ...data, defaultTicks: { everyone: ["schedule"] } }).name,
 			"test.planned",
 		);
 		const Renamed = WorkspaceKind.evolve((e) => e.renameTick("managePeople", "roster"));
-		Renamed.familyMember("test.team", { ...data, defaultGrants: { everyone: ["roster"] } });
+		Renamed.familyMember("test.team", { ...data, defaultTicks: { everyone: ["roster"] } });
 		assert.throws(
 			// @ts-expect-error the old spelling after a rename
-			() => Renamed.familyMember("test.team", { ...data, defaultGrants: { everyone: ["managePeople"] } }),
+			() => Renamed.familyMember("test.team", { ...data, defaultTicks: { everyone: ["managePeople"] } }),
 			/"managePeople" is no tick for everyone/,
 		);
 		const NoTicks = WorkspaceKind.evolve((e) => e.removeTick("manageTicks"));
 		assert.throws(
 			// @ts-expect-error a removed tick
-			() => NoTicks.familyMember("test.lean", { ...data, defaultGrants: { everyone: ["manageTicks"] } }),
+			() => NoTicks.familyMember("test.lean", { ...data, defaultTicks: { everyone: ["manageTicks"] } }),
 			/"manageTicks" is no tick for everyone/,
 		);
 	});

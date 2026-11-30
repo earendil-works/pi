@@ -126,7 +126,7 @@ examples".
 ## 3. Declaring the kind (`kind.ts`)
 
 **Worked example: notes.** The whole declaration is `notes/kind.ts:61-89` (`NotesKind`): its plain members and
-Write's, the one tick, the default grants, the setting. Above it stand its schemas, each with its type
+Write's, the one tick, the default ticks, the setting. Above it stand its schemas, each with its type
 (`notes/kind.ts:14-48`), and the list of what the tick gives (`notes/kind.ts:54`, `NOTES_WRITES`), which the kind, the
 view and the worker all use. Below it, the contract every holder imports: `notes/kind.ts:92`.
 
@@ -144,7 +144,7 @@ export const NotesKind = defineThing("notes.notes", {
 		// Members no tick gives (`name`, `order`, `list`, `more`, `page`) are there for everyone let in: reading.
 		write: { label: messages.message("tickWrite"), gives: NOTES_WRITES },
 	},
-	defaultGrants: { everyone: ["write"], agents: ["write"], guests: [] },
+	defaultTicks: { everyone: ["write"], agents: ["write"], guests: [] },
 	settings: ["order"],
 });
 
@@ -160,7 +160,7 @@ export const Notes = NotesKind.contract;
 | `workspaces`, `stacking` | stated only when not the default (`"many"`, `"all"`). With `"all"` the part and the views handle several things; with `"nearest"` the part reads the last thing it gets | `files/kind.ts:52-53` (`"one"`, `"nearest"`) |
 | members | plain members are what everyone let in may have: reads, and methods that change nothing stored. Say so in one comment in `ticks`, naming them (guide 1.13) | `notes/kind.ts:82-83` |
 | `ticks` | named as verbs, never like a member (guide 1.11); each a `label` from `messages.ts` (`tick<Name>`); `for` only when not all; a tick's `gives` is an exported `as const` list when the view or the worker narrows by it; a tick without `gives` is a flag tick | one tick: `notes/kind.ts:84`; two: `checklist/kind.ts:37-41`; flag ticks and a people-only tick: `canvas/kind.ts:144-151`; agents-only flag ticks: `tools/kind.ts:14-19`; a member in two ticks: `terminals/kind.ts:68-74` |
-| `defaultGrants` | `everyone`, `agents`: what a new link starts with; `[]` lets the party in with no tick. `guests` decided on purpose and written down: no key (not let in) or `[]` (plain members) (guide 2.3, 2.4) | `notes/kind.ts:86`; `environments/kind.ts:45` (`everyone: []`) |
+| `defaultTicks` | `everyone`, `agents`: what a new link starts with; `[]` lets the party in with no tick. `guests` decided on purpose and written down: no key (not let in) or `[]` (plain members) (guide 2.3, 2.4) | `notes/kind.ts:86`; `environments/kind.ts:45` (`everyone: []`) |
 | `settings` | names of state members; changed only through `configure` (section 7) | `notes/kind.ts:88`; `prompt/instructions-kind.ts:36` |
 | `create.input` | the schema of what the create step hands over; the store checks it before the hook runs; the hook checks only what the schema cannot say (a family type's own settings). A kind without one takes no input | `providers/kind.ts:61` with its hook `providers/server.ts:65-71`; `environments/kind.ts:40` with `environments/machines.ts:138-152` |
 | `ticksVersion`, `migrateTicks` | absent until a tick name changes meaning (guide 1.3 to 1.6). The ticks are the Chord contract's too (Chord D149), so any change of a tick (added, removed, renamed, another `gives`) changes the contract's fingerprint, as a member change does: holders of the old code wait `contract_mismatch` until they reload | `canvas/kind.ts:153-154`, tested in `canvas/test/server.test.ts`; `things/test/migration.test.ts` |

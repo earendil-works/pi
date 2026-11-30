@@ -208,8 +208,8 @@ Until now notebooks gave guests nothing under a Read share. One line in the note
 
 ```ts
 // excerpt: notes/contract.ts
-// NotesKind as in chapter 4, with `guests` added to its default grants
-  defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
+// NotesKind as in chapter 4, with `guests` added to its default ticks
+  defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 ```
 
 - **`guests`** names the ticks a Read share gives its guest group on things of this kind: people ticks only, and
@@ -380,7 +380,7 @@ sequenceDiagram
 | API | What it does |
 |---|---|
 | `Workspace.invite({ name, role, uses?, expires?, group? })` → `{ url }` | a link that brings a person in as a member or a guest (Manage people; [reference](16-reference.md)) |
-| `defaultGrants.guests` | the ticks a Read share gives guests on things of the kind, live, capped by Everyone here; guests are never Everyone here |
+| `defaultTicks.guests` | the ticks a Read share gives guests on things of the kind, live, capped by Everyone here; guests are never Everyone here |
 | `Workspace.makeGroup({ name })` | a group managed by this workspace, usable only in its subtree |
 | `useGroup(group)`: `info`, `members`, `addMember`, `removeMember` | a group's members, changed by whoever passes its manager check |
 | `Party` | everyone, agents, a person, a group, one session's agents |

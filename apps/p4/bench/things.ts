@@ -156,7 +156,7 @@ const Bare = defineThing("bench.bare", {
 const Shared = local("bench.shared", { version: 1, params: { thing: str() }, members: { title: str() } });
 
 /**
- * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default grants; each side asserts
+ * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default ticks; each side asserts
  * it before measuring), so both sides hold the same granted members.
  */
 const READ = allow({ granted: ["read"], caller: { kind: "server" }, name: "" });

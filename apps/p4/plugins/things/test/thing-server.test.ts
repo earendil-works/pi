@@ -4,7 +4,7 @@
 // workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused after `making`
 // runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a trust
 // boundary); `makeThing` through `Things` makes a thing of a kind, and a plain workspace by server code (its line, its
-// family member's default grants at itself; a leaf parent refused); `Things.answerOf` answers now; `People` re-exposes
+// family member's default ticks at itself; a leaf parent refused); `Things.answerOf` answers now; `People` re-exposes
 // persons' names.
 
 import assert from "node:assert/strict";
@@ -44,7 +44,7 @@ const Diary = defineThing("test.diary", {
 		read: { label: label("read"), gives: ["pages"] },
 		write: { label: label("write"), gives: ["doWrite"] },
 	},
-	defaultGrants: { everyone: ["read", "write"] },
+	defaultTicks: { everyone: ["read", "write"] },
 	input: obj({ title: str({ min: 1 }) }),
 });
 

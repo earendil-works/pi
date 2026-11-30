@@ -226,7 +226,7 @@ export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
   input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull) }),
   // What `making` resolves; the pending make stores it and `made` gets it.
   resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
-  defaultGrants: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
+  defaultTicks: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
 });
 ```
 
@@ -256,7 +256,7 @@ export const AgentKind = defineThing("harness.agent", {
     steer: { label: m("tickModelLocation"), for: "all", gives: ["setModel", "moveLocation"] },
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
-  defaultGrants: { everyone: ["read", "send"], agents: ["steer"], guests: ["read"] },
+  defaultTicks: { everyone: ["read", "send"], agents: ["steer"], guests: ["read"] },
 });
 ```
 

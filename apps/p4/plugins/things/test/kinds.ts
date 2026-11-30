@@ -56,10 +56,10 @@ export const Board = defineThing("test.board", {
 		bash: { label: label("bash"), for: "agents", gives: ["doBash"] },
 		look: { label: label("look"), for: "people", gives: ["doLook"] },
 	},
-	defaultGrants: { everyone: ["read"], agents: ["read"] },
+	defaultTicks: { everyone: ["read"], agents: ["read"] },
 });
 
-/** The board's plugin name: the source of its default grants. */
+/** The board's plugin name: the source of its default ticks. */
 export const BOARD_PLUGIN = "p4-test-board";
 
 /** The board's plugin: `Board` served, its members answering their names. */
@@ -125,7 +125,7 @@ export const Login = defineThing("test.login", {
 	version: 1,
 	makers: "people",
 	ticks: { use: { label: label("use"), for: "agents" } },
-	defaultGrants: { agents: ["use"] },
+	defaultTicks: { agents: ["use"] },
 });
 
 /** A kind that stacks `nearest` (session defaults, decision 75): Use. */
@@ -134,14 +134,14 @@ export const Defaults = defineThing("test.defaults", {
 	makers: "anyone",
 	stacking: "nearest",
 	ticks: { use: { label: label("use") } },
-	defaultGrants: { everyone: ["use"], agents: ["use"] },
+	defaultTicks: { everyone: ["use"], agents: ["use"] },
 });
 
 /** A kind with no people tick (coding tools): nobody is let in on it as a person, the owner included. */
 export const Tools = defineThing("test.tools", {
 	version: 1,
 	ticks: { run: { label: label("run"), for: "agents" } },
-	defaultGrants: { agents: ["run"] },
+	defaultTicks: { agents: ["run"] },
 });
 
 /** The plugin of the workspace tests' kinds. */

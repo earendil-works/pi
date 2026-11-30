@@ -109,7 +109,7 @@ export class TreeWrites {
 			workspace: made.workspace,
 			thing: made.thing,
 			item,
-			granted: item.value.defaultGrants,
+			granted: item.value.defaultTicks,
 			without: made.without,
 		});
 		this.#grants.giveMaker(tx, { workspace: made.workspace, thing: made.thing, info: item.value, by: made.by });
@@ -121,7 +121,7 @@ export class TreeWrites {
 	 * Workspace `made` (of family member `made.familyMember`, data `data`) under its parent `made.workspace`, which
 	 * holds workspaces (not a leaf, its family member installed): its thing row and line (its path the parent's and
 	 * itself), its maker put in with every workspace tick that fits them (an agent maker: Link, Hide, Rename only), and
-	 * the family member's default grants written at itself (item 88) but those `without` names.
+	 * the family member's default ticks written at itself (item 88) but those `without` names.
 	 */
 	async makeWorkspace(tx: Tx, touched: Touched, made: Made, data: WorkspaceMemberData): Promise<null> {
 		// Pi is the root, made once by the store's first start (target §8), never under a parent.
@@ -148,7 +148,7 @@ export class TreeWrites {
 			const only = maker.kind === "agent" ? AGENT_MAKER_TICKS : undefined;
 			this.#grants.giveMaker(tx, { workspace, thing: workspace, info: item.value, by: made.by, only });
 		}
-		const granted = data.defaultGrants ?? {};
+		const granted = data.defaultTicks ?? {};
 		this.#grants.defaults(tx, { workspace, thing: workspace, item, granted, without: made.without });
 		touched.workspaces.add(workspace);
 		return null;
@@ -230,7 +230,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Links `thing` into `workspace` with its kind's default grants (once; a kind of `workspaces: "one"` once at all),
+	 * Links `thing` into `workspace` with its kind's default ticks (once; a kind of `workspaces: "one"` once at all),
 	 * but those `without` names (target §8). A workspace is placed by its parent, never linked.
 	 */
 	async link(
@@ -249,7 +249,7 @@ export class TreeWrites {
 			throw invalid("args", `things: a ${row.kind} is linked in one workspace only`);
 		}
 		tx.put(this.#t.links, { workspace, thing, of: row.kind });
-		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultGrants, without });
+		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultTicks, without });
 		await this.#countLinks(tx, touched, thing, 1);
 		touched.workspaces.add(workspace);
 		return null;

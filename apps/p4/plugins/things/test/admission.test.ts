@@ -50,7 +50,7 @@ const put = (workspace: string, party: Party) => store.putParty({ workspace, par
 const grant = (workspace: string, thing: string, party: Party, ticks: string[], source: Source = BY) =>
 	store.setGrants({ source, grants: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) }, context);
 
-/** A board made in `workspace` by a plugin: the kind's default grants only (everyone and the agents: read). */
+/** A board made in `workspace` by a plugin: the kind's default ticks only (everyone and the agents: read). */
 const board = (workspace: string, name = "b") =>
 	store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
 
@@ -170,7 +170,7 @@ describe("a thing held by a person or an agent", () => {
 			version: 1,
 			methods: { doDraw: method() },
 			ticks: { draw: { label: label("draw"), gives: ["doDraw"] } },
-			defaultGrants: { everyone: ["draw"] },
+			defaultTicks: { everyone: ["draw"] },
 		});
 		await w.close(context);
 		w = await world(context, [

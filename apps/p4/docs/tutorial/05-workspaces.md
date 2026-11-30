@@ -201,7 +201,7 @@ is now (she holds Link in Kids' corner) and may link here. After the link, Wish 
 **Rule.**
 - **`linkThing({ thing })` checks both ends:** Link in the workspace it goes into, Link where the thing is linked now,
   and the thing not hidden in any workspace between.
-- **A new link starts with the kind's default grants there:** notebooks give Everyone here Read and Write in Birthday
+- **A new link starts with the kind's default ticks there:** notebooks give Everyone here Read and Write in Birthday
   too. `linkThing` takes `without` like `makeThing` does, to leave some of them out.
 - **`unlinkThing({ thing })`** removes one link and the ticks written there, and answers `{ kind: "removed" }` or
   `{ kind: "deleted" }`: the last link deletes the thing, and the kind's `deleted` hook clears its data (chapter 1). A
@@ -315,7 +315,7 @@ const ws = held.kind === "ready" ? held.ref : undefined;
 const link = ws && withGranted(ws, "linkThing");                 // absent without Link in Birthday
 const action = useAction();
 
-// in the JSX, per linkable row: a click links it (the notes kind's default grants are written here)
+// in the JSX, per linkable row: a click links it (the notes kind's default ticks are written here)
 {link && <button onClick={() => action.run((ctx) => link.linkThing({ thing: row.thing }, ctx))}>{t("link")}</button>}
 ```
 

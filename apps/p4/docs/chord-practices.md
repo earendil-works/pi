@@ -137,7 +137,7 @@ export const SessionKind = defineWorkspace("sessions.session", { version: 2, lea
 	methods: { archive: method(), restore: method(), setModel: …, moveLocation: … },   // its name: Configure in the parent
 	ticks: { read: { label: messages.message("tickRead") }, send: { …, for: "people" }, stop: { …, for: "people" },
 		manage: { …, for: "people", gives: ["detail", "archive", "restore", "setModel", "moveLocation"] } },
-	defaultGrants: { agents: [MAKE_ANY], everyone: ["read", "send"], guests: ["read"] },
+	defaultTicks: { agents: [MAKE_ANY], everyone: ["read", "send"], guests: ["read"] },
 	create: { input: obj({ location: opt(Location) }) } });
 
 // contract.ts: what the plugin's facets and other plugins import (the worker's own facts among them)
@@ -188,7 +188,7 @@ serveThing(host, SessionKind, {
 		// restore, setModel …                                                          // from the others
 	}),
 	// Before the workspace's commit: the row, and what the nearest session defaults say of the new workspace.
-	create: async ({ thing, input, by, workspace }, ctx) => { … return { defaultGrants, showsPeople, view }; },
+	create: async ({ thing, input, by, workspace }, ctx) => { … return { defaultTicks, showsPeople, view }; },
 	delete: async (session, ctx) => (await ctx.get(SessionsStore, {})).remove({ session }, ctx),
 });
 

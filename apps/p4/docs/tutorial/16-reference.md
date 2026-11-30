@@ -91,9 +91,9 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | Item | What | Ch. |
 |---|---|---|
 | schema builders (`obj`, `str`, `int`, `bool`, `arr`, `opt`, `oneOf`, `lit`, `union`, `nul`, `unknown`, `listOf`) | state, method and input types | [1](01-hello-thing.md) |
-| `defineThing(name, { version, state, methods, events, ticks, defaultGrants, makers, workspaces, stacking, input, one })`, `Kind.evolve(editor, data?)` | a kind; its next version | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [8](08-contributions.md), [15](15-under-the-hood.md) |
+| `defineThing(name, { version, state, methods, events, ticks, defaultTicks, makers, workspaces, stacking, input, one })`, `Kind.evolve(editor, data?)` | a kind; its next version | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [8](08-contributions.md), [15](15-under-the-hood.md) |
 | `defineThingFamily(name, { ..., familyMembers: familyMemberParts<...>() })`, `Family.familyMember(name, { version, makers, config, input })` | a family and its family members | [9](09-families-machines.md) |
-| `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultGrants, showsPeople, showsThings, app })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
+| `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultTicks, showsPeople, showsThings, app })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
 | `defineFacet`, `local`, `queries`, `defineTable`, `method`, `event` | facets, the plugin's store object, tables, members | [1](01-hello-thing.md), [13b](13b-polls.md) (`event`) |
 | `defineMessages`, `Translations` | the plugin's texts, every language | [1](01-hello-thing.md) |
 | `withGranted(ref, ...members)`, `ref.granted.has(tick)` | narrow a reference by the members ticks give; ask for a tick (`granted` holds the ticks granted and the members they give) | [3](03-read-and-write.md) |
@@ -206,7 +206,7 @@ What the tables leave out, with the target API's section:
   plugin roots again (a plugin added or removed since is loaded or dropped), except a root the app marks installed (a
   release's shipped plugins), which is never watched or read by an apply and changes with an upgrade. A third-party kind
   is part of its importer's build at the version it pinned (§2).
-- **`without`** only subtracts default grants for one link, in its commit: `{ agents: ["write"] }` leaves out the
+- **`without`** only subtracts default ticks for one link, in its commit: `{ agents: ["write"] }` leaves out the
   agents' Write, `{ everyone: "all" }` every default for Everyone here. No wire caller passes positive grants, `by`,
   `seed` or `fixed` (§8).
 - **`requires`** in `making`'s answer: `{ kind: "answer", workspace, thing, caller, tick? }` checked in the make's
@@ -338,7 +338,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | code mode | the model calls kind tools from scripts instead of seeing each in its tool list | [2](02-agents-use-it.md) |
 | contribution | a tick that hands the party something (prompt text, a tool) instead of guarding something | [8](08-contributions.md) |
 | conversation | one agent's thread of messages; a session has a main one and one per subagent | [9](09-families-machines.md), [11](11-sessions.md) |
-| default grant | `everyone` and `agents`: the ticks written for those parties on each new link; `guests`: the ticks a Read share's guest group gets on things of the kind, live | [1](01-hello-thing.md), [6](06-people.md) |
+| default tick | `everyone` and `agents`: the ticks written for those parties on each new link; `guests`: the ticks a Read share's guest group gets on things of the kind, live | [1](01-hello-thing.md), [6](06-people.md) |
 | Durable | the agent runtime p4's harness is built on: conversations, tool calls, replay after a restart | [8](08-contributions.md) |
 | event | a member that announces what happened to whoever watches; never stored | [13b](13b-polls.md) |
 | Everyone here | the party of every person present in a workspace, guests excluded | [3](03-read-and-write.md) |

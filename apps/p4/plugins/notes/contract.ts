@@ -86,7 +86,7 @@ export const NotesKind = defineThing("notes.notes", {
 		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
 		write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
 	},
-	defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
+	defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 	/** An optional first note. */
 	input: obj({ text: opt(NoteText) }),
 });

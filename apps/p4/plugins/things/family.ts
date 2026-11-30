@@ -234,7 +234,7 @@ type DeclareMember<P extends FamilyParts, F extends string> = <const C extends S
 ) => FamilyMember<P, FamilyMemberData<C, I>, Static<C>, Static<I>, Making<Static<I>>, F>;
 
 /**
- * Declares family `name` (target §7): a kind as `defineThing` declares it (its ticks, views, default grants and harness
+ * Declares family `name` (target §7): a kind as `defineThing` declares it (its ticks, views, default ticks and harness
  * part are the family's, once), whose family members other plugins contribute; `familyMembers` gives the types of what
  * a family member supplies on each host.
  */

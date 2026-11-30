@@ -99,7 +99,7 @@ const space = (name: string, parent: string) =>
 		context,
 	);
 
-/** Makes a board `name` in `workspace`, by a plugin (no maker's grant), its default grants replaced by `ticks`. */
+/** Makes a board `name` in `workspace`, by a plugin (no maker's grant), its default ticks replaced by `ticks`. */
 async function board(workspace: string, name: string, ticksOf: { everyone: string[]; agents: string[] }) {
 	const thing = await store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
 	for (const party of [everyone, agents]) await reset(workspace, thing, party, ["read"], KIND_PLUGIN);
@@ -246,7 +246,7 @@ describe("below a link only less", () => {
 		assert.equal(left.filter((g) => g.workspace === c.fix).length, 1);
 		await store.link({ workspace: c.pi, thing: c.sketch }, context);
 		await store.putParty({ workspace: c.pi, party: { kind: "agent", session: c.fix }, source: MARIO }, context);
-		// Pi's default grants give the agents Read; Fix the build's withholding of Draw changes nothing of it.
+		// Pi's default ticks give the agents Read; Fix the build's withholding of Draw changes nothing of it.
 		assert.deepEqual(await ticks(c.pi, c.sketch, `worker:${c.fix}`), ["read"]);
 		assert.deepEqual(await ticks(c.fix, c.sketch, `worker:${c.fix}`), ["read"]);
 		await store.unlink({ workspace: c.pi, thing: c.sketch }, context);
@@ -358,7 +358,7 @@ describe("a tick's audience", () => {
 				bash: { label: tickLabel("bash"), for: "agents", gives: ["doBash"] },
 				look: { label: tickLabel("look"), for: "people", gives: ["doLook"] },
 			},
-			defaultGrants: { everyone: ["read"], agents: ["read"] },
+			defaultTicks: { everyone: ["read"], agents: ["read"] },
 		});
 		await w.reload(BOARD_PLUGIN, context, boardFacetOf(narrowed));
 		await eventually(

@@ -1,10 +1,10 @@
 // Kinds of things (target §3): `defineThing` declares a kind once, as data. Its members and ticks are one Chord
 // contract (`Kind.contract`, D149), made here with the things layer's params `{ workspace, thing }`, its host address
 // and its admission, plus the `name` every reference has (D6); the things layer keeps its own data beside it (`info`:
-// whom each tick is for, the default grants, who makes things of the kind, where they may be linked, how several
+// whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how several
 // combine, the make input, the plugin's one thing). A kind's next version is `Kind.evolve(editor, data?)`: Chord's
 // `evolve` on the contract, the things data carried and overridden. Declaration policy Chord can't know (audience over
-// the closure, default grants against `for`, labels required, reserved names) is checked here, in the types and at
+// the closure, default ticks against `for`, labels required, reserved names) is checked here, in the types and at
 // declaration. Data only: kinds' contract files import it, on every host.
 
 import {
@@ -58,7 +58,7 @@ export type Stacking = "all" | "nearest";
  * What a new link of a thing of a kind starts with, as grant rows: the ticks of everyone here and of the agents; and
  * what a share's guests get under Read (`guests`, decision 100: ticks that change nothing, never written per link).
  */
-export type DefaultGrants<T extends string = string> = {
+export type DefaultTicks<T extends string = string> = {
 	readonly everyone?: readonly T[];
 	readonly agents?: readonly T[];
 	readonly guests?: readonly T[];
@@ -83,7 +83,7 @@ export type KindInfo = {
 	readonly contract: Contract;
 	/** Whom each tick of the contract's current version is for. */
 	readonly for: Readonly<Record<string, TickFor>>;
-	readonly defaultGrants: DefaultGrants;
+	readonly defaultTicks: DefaultTicks;
 	readonly makers: Makers;
 	readonly workspaces: Workspaces;
 	readonly stacking: Stacking;
@@ -98,12 +98,12 @@ export type KindInfo = {
 };
 
 /**
- * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default grants
+ * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default ticks
  * typed by the next version's tick names `T`, a new make input `I` (its type the next kind's).
  */
 export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly for?: { readonly [K in T]?: TickFor };
-	readonly defaultGrants?: DefaultGrants<T>;
+	readonly defaultTicks?: DefaultTicks<T>;
 	readonly makers?: Makers;
 	readonly workspaces?: Workspaces;
 	readonly stacking?: Stacking;
@@ -213,7 +213,7 @@ type DeclaredInput<
 	T extends ChordTicks,
 > = Parameters<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>[1];
 
-/** A kind's declaration, with its ticks `T` and the default grants' tick names. */
+/** A kind's declaration, with its ticks `T` (the default ticks name them). */
 export type Declaration<
 	N extends string,
 	V extends number,
@@ -230,7 +230,7 @@ export type Declaration<
 	readonly ticks: NonNullable<DeclaredInput<N, V, S, M, E, T>["ticks"]> & {
 		readonly [K in keyof T]: { readonly label: MessageData; readonly for?: TickFor };
 	};
-	readonly defaultGrants?: DefaultGrants<keyof T & string>;
+	readonly defaultTicks?: DefaultTicks<keyof T & string>;
 	readonly makers?: Makers;
 	readonly workspaces?: Workspaces;
 	readonly stacking?: Stacking;
@@ -241,7 +241,7 @@ export type Declaration<
 /**
  * Declares kind `name` (`<plugin>.<kind>`): its members (`state`, `methods`, `events`; `name` is on every reference
  * and may not be declared), its `ticks` (each a label, whom it is for, and what it gives: members and other ticks),
- * its default grants, who makes its things (`plugin` by default), in how many workspaces one may be linked (`many`),
+ * its default ticks, who makes its things (`plugin` by default), in how many workspaces one may be linked (`many`),
  * how several combine (`all`), the make step's input (`obj({})`) and the plugin's one thing.
  */
 export function defineThing<
@@ -293,7 +293,7 @@ export function declareKind<
 		name,
 		contract,
 		for: forOf(ticks, {}),
-		defaultGrants: declaration.defaultGrants ?? {},
+		defaultTicks: declaration.defaultTicks ?? {},
 		makers: declaration.makers ?? "plugin",
 		workspaces: declaration.workspaces ?? "many",
 		stacking: declaration.stacking ?? "all",
@@ -367,7 +367,7 @@ function chordTicks(ticks: Readonly<Record<string, TickDeclaration>>): ChordTick
 /**
  * Declaration policy the types state but JavaScript callers can skip, and what Chord can't know (target §3): the
  * contract's ticks give no `name` (D6); every tick has a label and no reserved name; a tick gives only ticks whose `for` covers its own (audience over Chord's closure:
- * a people tick no agents-only tick, an `all` tick only `all` ones); a default grant names ticks for its party
+ * a people tick no agents-only tick, an `all` tick only `all` ones); a party's default ticks are ticks for that party
  * (`everyone` and `guests`: people; `agents`: agents); names hold no `/` or `@`.
  */
 export function checkKind(info: KindInfo): void {
@@ -389,15 +389,15 @@ export function checkKind(info: KindInfo): void {
 		}
 	}
 	const audiences = [
-		["everyone", info.defaultGrants.everyone, "people"],
-		["agents", info.defaultGrants.agents, "agents"],
-		["guests", info.defaultGrants.guests, "people"],
+		["everyone", info.defaultTicks.everyone, "people"],
+		["agents", info.defaultTicks.agents, "agents"],
+		["guests", info.defaultTicks.guests, "people"],
 	] as const;
 	for (const [party, named, audience] of audiences) {
 		for (const tick of named ?? []) {
 			const of = tickFor(info, tick);
 			if (of === undefined || !covers(of, audience)) {
-				throw new Error(`${info.name}.defaultGrants.${party}: "${tick}" is no tick for ${party}`);
+				throw new Error(`${info.name}.defaultTicks.${party}: "${tick}" is no tick for ${party}`);
 			}
 		}
 	}

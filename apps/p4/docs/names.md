@@ -15,7 +15,7 @@ meaning from `packages/chord/docs/design.md` §2.
 | session | a session workspace: a leaf with one agent, its own worker and store; its id is its workspace's | chat, thread |
 | party | whom a grant names: everyone here, the agents, a person, a group, one session's agent | |
 | thing | one record of a kind a plugin brings (a canvas, a notebook, a login, the coding tools, a session), with one id and a name, linked in one or more workspaces | resource, feature |
-| kind | a plugin's type of thing (`defineThing`, `defineWorkspace`): its members, ticks, default grants and makers | type |
+| kind | a plugin's type of thing (`defineThing`, `defineWorkspace`): its members, ticks, default ticks and makers | type |
 | tick | a right on a thing, granted to a party where it is linked (Read, Draw, Bash; the workspace ticks Link, Hide, Configure, Manage people, Manage access; Make) | permission, scope |
 | grant | one row giving (or withholding) one tick to one party on one thing in one workspace | |
 | answer | what a caller gets for a thing in a workspace: its ticks (perhaps none), from the things plugin's index | |

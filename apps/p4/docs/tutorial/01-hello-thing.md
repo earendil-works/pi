@@ -113,8 +113,8 @@ and Leo's object shows the new note.
   group, everyone in the workspace, or the agents. This chapter's notebook has one, **Write**, which gives `add`. A
   party with at least one tick on a thing is let in; members no tick gives (here `list` and `more`) are there for
   everyone let in. Chapter 3 adds a second tick and says more.
-- A **default grant** is what a new link starts with: notebooks give Write to everyone in the workspace
-  (`defaultGrants: { everyone: ["write"] }`). That is why Anna, Leo and Gran all may add.
+- A **default tick** is what a new link starts with: notebooks give Write to everyone in the workspace
+  (`defaultTicks: { everyone: ["write"] }`). That is why Anna, Leo and Gran all may add.
 - A **reference** is the typed object through which code uses a thing, as the caller. Members the caller's ticks
   don't give are absent from it.
 
@@ -301,7 +301,7 @@ export const NotesKind = defineThing("notes.notes", {
   ticks: {
     write: { label: messages.message("tickWrite"), gives: ["add"] },
   },
-  defaultGrants: { everyone: ["write"] },
+  defaultTicks: { everyone: ["write"] },
 });
 ```
 
@@ -309,12 +309,12 @@ export const NotesKind = defineThing("notes.notes", {
   server follows it only while someone watches it, so a notebook held but not shown costs no reads.
 - **Write gives `add` only.** `list` and `more` are under no tick, so everyone let in has them. With one tick, "let in"
   and "may write" are the same thing; chapter 3 separates them.
-- **No `for` on the tick** means `"all"`: people and agents. `defaultGrants` names only `everyone` (the people in the
+- **No `for` on the tick** means `"all"`: people and agents. `defaultTicks` names only `everyone` (the people in the
   workspace) for now; chapter 2 gives the agents Write too.
 - **`name`** is on every reference without being declared; the things layer keeps it (Groceries' name).
 - **One Chord contract.** `defineThing` hands the members and the tick (its label and what it gives) to Chord, the
   layer under p4 that runs every object: `NotesKind.contract` is that contract, with one `version` for members and
-  ticks together. `defaultGrants` and the rest are the things layer's own data beside it.
+  ticks together. `defaultTicks` and the rest are the things layer's own data beside it.
 
 ### `store.ts`
 
@@ -620,10 +620,10 @@ sequenceDiagram
 
 | API | What it does |
 |---|---|
-| `defineThing(name, { version, state, methods, ticks, defaultGrants })` | declares a kind as data ([reference](16-reference.md)) |
+| `defineThing(name, { version, state, methods, ticks, defaultTicks })` | declares a kind as data ([reference](16-reference.md)) |
 | `listOf(Row)`, `method(args?, result?)` | a list member followed while watched; a method |
 | tick `{ label, gives }` | one thing a kind gives a party; Write gives `add` |
-| `defaultGrants: { everyone }` | what a new link starts with |
+| `defaultTicks: { everyone }` | what a new link starts with |
 | `local`, `defineTable`, `queries`, `self.tx`, `host.serve` | the plugin's store: tables, named queries, writes in transactions |
 | `thingServer(host, Kind, { implement, deleted })` | one thing's members per admitted caller; cleanup when it goes |
 | `self.list`, `self.derive`, `self.liveQuery`, `People` | live reads in `implement`; persons' names |

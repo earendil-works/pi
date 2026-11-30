@@ -33,7 +33,7 @@ type MakeThingArgs<I> = {
 /**
  * Makes a thing of kind `Kind` as trusted server code (target §8): in `workspace` (for a workspace family member: its
  * parent), named `name`, with `input` typed by the kind (a family's: by the family member named, which a family's
- * thing needs), made by `by`, the default grants but those `without` names. Answers its id. The input is checked
+ * thing needs), made by `by`, the default ticks but those `without` names. Answers its id. The input is checked
  * against the kind's schema in the store too (`checkValue`): the types serve the author, the check the wire.
  */
 export function makeThing<C extends Contract, I>(

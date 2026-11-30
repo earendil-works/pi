@@ -1,7 +1,7 @@
 // The workspace family (target §8): every workspace is a thing of `things.workspace`, one family with one contract,
 // `Workspace` (params `{ workspace }`; `WorkspaceKind.contract === Workspace`), and the same workspace ticks; a
 // session, a project and the coding app differ only in their family member and its data (`leaf`, `agent`, `madeIn`,
-// `makers`, `input`, `resolved`, `defaultGrants`, `showsPeople`, `showsThings`). Everyone present is let in with zero
+// `makers`, `input`, `resolved`, `defaultTicks`, `showsPeople`, `showsThings`). Everyone present is let in with zero
 // workspace ticks and sees `info`; the workspace ticks give only management methods (Link, Hide, Rename here; Manage
 // people's calls and Manage ticks' `setTick` come with their items, the contract changing in place at version 1 until
 // p4's first deploy, D234). The things plugin declares the family itself (its params differ from other kinds') and
@@ -30,11 +30,11 @@ import type { ComponentType } from "react";
 import { Origin, WORKSPACE_KIND } from "./contract.ts";
 import { type FamilyMember, type FamilyParts, familyOf, memberOf } from "./family.ts";
 import type { WorkspaceMaking } from "./hooks.ts";
-import { checkKind, type DefaultGrants, type KindInfo, kindOf, type Makers } from "./kind.ts";
+import { checkKind, type DefaultTicks, type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { messages } from "./messages.ts";
 
 /**
- * What a new link of a thing leaves out of its kind's default grants (target §8: `without` only subtracts): per party
+ * What a new link of a thing leaves out of its kind's default ticks (target §8: `without` only subtracts): per party
  * the ticks not to write, or all of them.
  */
 export const Without = obj({
@@ -42,7 +42,7 @@ export const Without = obj({
 	agents: opt(union([arr(str()), lit("all")])),
 });
 
-/** What a new link leaves out of the default grants (see `Without`). */
+/** What a new link leaves out of the default ticks (see `Without`). */
 export type Without = Static<typeof Without>;
 
 /**
@@ -74,7 +74,7 @@ export const Workspace = remote("things.workspace", {
 	methods: {
 		/**
 		 * Links thing `thing`, linked in a workspace above where the caller has Link and is let in on it and not hidden
-		 * between, here, with its kind's default grants but those `without` names.
+		 * between, here, with its kind's default ticks but those `without` names.
 		 */
 		linkThing: method(obj({ thing: str(), without: opt(Without) })),
 		/** Unlinks `thing` here (its link's grants go; the last link deletes it); a workspace right below is removed. */
@@ -110,7 +110,7 @@ export type WorkspaceParts = FamilyParts & {
 	readonly page: { readonly title: MessageData; readonly Icon: ComponentType };
 };
 
-/** What a workspace family member declares (target §8); its default grants name ticks `T` (the family version's). */
+/** What a workspace family member declares (target §8); its default ticks name ticks `T` (the family version's). */
 export type WorkspaceMemberData<I extends Schema = Schema, T extends string = WorkspaceTick> = {
 	readonly version: number;
 	/** `true`: it holds things and people, never workspaces (a session). */
@@ -119,7 +119,7 @@ export type WorkspaceMemberData<I extends Schema = Schema, T extends string = Wo
 	/** The make step's input. */
 	readonly input: I;
 	/** The workspace ticks the new workspace starts with, written at itself, for everyone and the agents. */
-	readonly defaultGrants?: DefaultGrants<T>;
+	readonly defaultTicks?: DefaultTicks<T>;
 	/** Whether people and things from above show at first (`true` when left out). */
 	readonly showsPeople?: boolean;
 	readonly showsThings?: boolean;
@@ -144,7 +144,7 @@ const WORKSPACE_INFO: KindInfo = {
 	contract: Workspace,
 	// Read from the contract: every workspace tick, for all.
 	for: Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, "all" as const])),
-	defaultGrants: {},
+	defaultTicks: {},
 	makers: "people",
 	workspaces: "one",
 	stacking: "all",
@@ -158,7 +158,7 @@ export const WorkspaceKind = familyOf<typeof Workspace, Record<never, never>, Wo
 	workspaceKind(),
 	// A version's members are checked against that version's ticks (its `info`: the evolved one for a next version).
 	(kind) => (name, data) => {
-		checkKind({ ...kind.info, defaultGrants: data.defaultGrants ?? {} });
+		checkKind({ ...kind.info, defaultTicks: data.defaultTicks ?? {} });
 		return memberOf(WORKSPACE_KIND, name, data);
 	},
 );

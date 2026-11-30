@@ -1,6 +1,6 @@
 // The things plugin's server facet (`server.ts`): every registered kind's data for workers and pages
 // (`ThingKindsView`: ticks with labels, whom each is for and what it gives, as the registered contract has them; the
-// version, the default grants, the plugin that registered it), for a session's worker and a person alike; the workspace
+// version, the default ticks, the plugin that registered it), for a session's worker and a person alike; the workspace
 // family registered as a kind of the things plugin; the server's family members of Pi and a plain workspace.
 
 import assert from "node:assert/strict";
@@ -50,8 +50,8 @@ describe("the things plugin on the server", () => {
 			);
 			assert.deepEqual(board.ticks[0]?.label, { namespace: "test", key: "bash", params: [] });
 			assert.deepEqual(
-				[board.version, board.defaultGrants, board.plugin],
-				[1, Board.info.defaultGrants, BOARD_PLUGIN],
+				[board.version, board.defaultTicks, board.plugin],
+				[1, Board.info.defaultTicks, BOARD_PLUGIN],
 			);
 			assert.equal(kinds[WorkspaceKind.name]?.plugin, THINGS_PLUGIN);
 		}

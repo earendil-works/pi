@@ -13,7 +13,7 @@ the view and the agent's tools draw only what each caller may use.
 - **Ticks as permissions:** a kind declares several ticks, and each **gives** members (Read gives the notes, Write the
   changes). The two rules: at least one tick lets a party in; its reference has what its ticks give plus every member
   no tick gives.
-- **Default grants** for several ticks, and why Leo still gets Read when Anna withholds his Write.
+- **Default ticks** for several parties, and why Leo still gets Read when Anna withholds his Write.
 - **`withGranted`:** narrowing a reference by tick, on the page and in a tool.
 - **The Settings part:** a setting is state plus a method behind a tick (`order`, `setOrder`), shown with
   `thingPage`'s `Settings`.
@@ -101,7 +101,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
   reading. Changing it changes what every reader sees, so `setOrder` sits under Write with the other changes. p4 has no
   separate "settings" concept.
 
-### Default grants and how ticks add up
+### Default ticks and how ticks add up
 
 **Problem.** A new notebook should work for everyone at once, but a person must still be narrowed one tick at a time.
 
@@ -110,10 +110,10 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 Read still comes from Everyone here.
 
 **Rule.** A party's ticks are the union of every route it reaches the thing by (its own row, its groups, Everyone here,
-the agents' row for an agent). A ✕ on a person's own row takes that tick away by every route. Default grants are where
+the agents' row for an agent). A ✕ on a person's own row takes that tick away by every route. Default ticks are where
 the routes start; chapter 7 covers the full rules of the Who may table.
 
-**Groceries was linked before Read existed.** Default grants are written when a thing is linked; a new tick in the
+**Groceries was linked before Read existed.** Default ticks are written when a thing is linked; a new tick in the
 declaration writes nothing on links that already exist. So before narrowing Leo, Anna ticks Read for Everyone here and
 for the agents on Groceries (two cells in its Share modal). Had she withheld Leo's Write first, Leo would hold no tick
 at all and Groceries would disappear for him.
@@ -267,7 +267,7 @@ export const NotesKind = defineThing("notes.notes", {
     read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
     write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
   },
-  defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"] },
+  defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"] },
 });
 ```
 
@@ -802,7 +802,7 @@ him: it leaves Family's list on his phone, and his open view shows "denied".
 |---|---|
 | tick `{ label, for?, gives }` | one permission; `gives` names the members it grants ([reference](16-reference.md)) |
 | the two rules | at least one tick lets a party in; its reference has what its ticks give plus every member no tick gives |
-| `defaultGrants: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
+| `defaultTicks: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
 | `withGranted(ref, ...members)` | those members if all are granted, else `undefined`; on the page and in tools |
 | `thingPage(..., { Settings })` | the kind's part in a thing's Settings view |
 | state + method behind a tick (`order`, `setOrder`) | what a "setting" is in p4 |

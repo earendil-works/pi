@@ -1,5 +1,5 @@
 // Grant rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
-// (`setGrants`), one cell set whatever its sources (`setTick`), a new link's default grants and its maker's rows. Every
+// (`setGrants`), one cell set whatever its sources (`setTick`), a new link's default ticks and its maker's rows. Every
 // row is written at the kind's current contract version; before a source's rows of one party on one thing change, its
 // older rows there are written back at the current version, read through Chord's `tickMapping` as the index reads them
 // (decision 172), so an edit names the ticks as they read now. A row at a version the history lacks stays as it is (it
@@ -19,7 +19,7 @@ import {
 import type { Touched } from "./access.ts";
 import type { GrantInput } from "./contract.server.ts";
 import { type Party, partyKey, type Source, sourceKey } from "./contract.ts";
-import { covers, type DefaultGrants, type KindInfo, tickFor } from "./kind.ts";
+import { covers, type DefaultTicks, type KindInfo, tickFor } from "./kind.ts";
 import { messages } from "./messages.ts";
 import { audienceOf } from "./rules.ts";
 import { Grants, type Links, type Things } from "./tables.ts";
@@ -131,7 +131,7 @@ export class GrantWrites {
 	}
 
 	/**
-	 * A new link's default grants `granted` (source: the kind's plugin, item 93): each party's ticks but those `without`
+	 * A new link's default ticks `granted` (source: the kind's plugin, item 93): each party's ticks but those `without`
 	 * names, at `workspace` (a workspace's own: at itself, item 88), each checked as a written grant is.
 	 */
 	defaults(
@@ -146,7 +146,7 @@ export class GrantWrites {
 			workspace: string;
 			thing: string;
 			item: TableItem<KindInfo>;
-			granted: DefaultGrants;
+			granted: DefaultTicks;
 			without: Without | undefined;
 		},
 	): void {
