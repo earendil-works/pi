@@ -9,7 +9,7 @@ Rendered with diagrams and mocks:
 Earendil organization.
 
 The tutorial must stay true to what is built: a change to the target API updates the chapters that show it in the same
-change (`apps/p4/docs/README.md`, "The rework to the target API").
+change (`apps/p4/docs/README.md`, "Rules for this folder").
 
 Code blocks start with what they are: `// <path>` is that whole file as of the chapter, `// excerpt: <path>` part of
 one; an excerpt that belongs to no single file names its place (`page code`, `worker code`, a code-mode script, an
