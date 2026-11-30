@@ -1,10 +1,11 @@
-// A base change asks for a restart (decision "A base change answers restart needed"): a client surface's base bundle (the page's start code, the app's
-// API, Chord, React) is built once, after the server starts, and an apply never rebuilds it. The app records the files
-// the base read (`plugins.watchBase`); an edit of one is named in `base`, the plugins component's marks (a page that
-// follows them shows the files live, and following reads nothing: the list is what the watcher's comparisons found),
-// and `plugins.changedBase` names the changed files after a sweep of its own, which an app answers as "restart
-// needed" (the app kit's `applyChanges` does). A restart builds the new base, and pages start over on it. Meanwhile the scripts object every
-// page holds shows where the surface stands: `building` until its first set, then `built` with the set.
+// A base change asks for a restart (decision "A base change answers restart needed"): a client surface's base bundle
+// (the page's start code, the app's API, Chord, React) is built once, after the server starts, and an apply never
+// rebuilds it. The app records the files the base read (`plugins.watchBase`); an edit of one is named in `base`, the
+// plugins component's marks (a page that follows them shows the files live, and following reads nothing: the list is
+// what the watcher's comparisons found), and `plugins.changedBase` names the changed files after a sweep of its own,
+// which an app answers as "restart needed" (the app kit's `applyChanges` does). A restart builds the new base, and
+// pages start over on it. Meanwhile the scripts object every page holds shows where the surface stands: `building`
+// until its first set, then `built` with the set.
 // Run from packages/chord (the base builds in a child process that loads Chord's built files: `npm run build` first):
 //   node --conditions=source --experimental-strip-types test/examples/86-restart-needed.ts
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -57,7 +58,8 @@ const named = (files: readonly string[]) => files.map((path) => relative(dir, pa
 console.log("3. recorded:", JSON.stringify({ base: named(plugins.state.value.base) }));
 const marks = await plugins.state.watch(context);
 // The marks change for plugins too (an apply's discovery and builds); `base` stays the same array until a base file's
-// comparison changes the list, so the follower tells a change of the list by identity.
+// comparison changes the list, so a follower on the same host tells a change of the list by identity. One over a link
+// (a page) gets a new array with every frame: it compares the files.
 let seen = marks.value.base;
 marks.start(async (call) => {
 	if (call.kind !== "value" || call.value.base === seen) return;

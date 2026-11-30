@@ -118,8 +118,9 @@ export class PluginWatcher extends Source {
 	/** The source files new in a base directory (not in the start's inventory): named in `base`. */
 	readonly #added = new Set<string>();
 	/**
-	 * `#differing` and `#added` in order, each file once: the marks' `base` and `changedBase`'s answer, one array kept
-	 * until a comparison changes either set (a change of plugin marks only keeps it).
+	 * `#differing` and `#added` in order, each file once: the marks' `base` and `changedBase`'s answer, one array shared
+	 * with every reader and never mutated, kept until a comparison makes a file enter or leave it (a change of plugin
+	 * marks only, or of why a file is named, keeps it).
 	 */
 	#base: string[] | undefined;
 	/**
@@ -799,8 +800,12 @@ export class PluginWatcher extends Source {
 		});
 		const added =
 			hash !== undefined && !this.#own.has(path) && this.#inBaseDir(path) && SOURCE_EXTENSIONS.has(extname(path));
-		const differing = toggle(this.#differing, path, differs);
-		if (toggle(this.#added, path, added) || differing) {
+		// The list changes only when the file enters or leaves it: one in both sets that leaves one of them stays named,
+		// and its marks keep their `base` array, unpublished.
+		const named = this.#differing.has(path) || this.#added.has(path);
+		toggle(this.#differing, path, differs);
+		toggle(this.#added, path, added);
+		if (named !== (differs || added)) {
 			this.#base = undefined;
 			this.#changed();
 		}
@@ -1130,12 +1135,10 @@ function directoryOf(plugin: Plugin): string | undefined {
 	return plugin.layout === "directory" ? plugin.dir : undefined;
 }
 
-/** Puts `path` in `set` or takes it out (`present`): whether that changed `set`. */
-function toggle(set: Set<string>, path: string, present: boolean): boolean {
-	if (present === set.has(path)) return false;
+/** Puts `path` in `set` or takes it out (`present`). */
+function toggle(set: Set<string>, path: string, present: boolean): void {
 	if (present) set.add(path);
 	else set.delete(path);
-	return true;
 }
 
 /** Whether `path` is `plugin`'s: in its directory, or one of a single-file plugin's files. */

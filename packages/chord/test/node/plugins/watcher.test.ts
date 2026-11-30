@@ -43,7 +43,8 @@ vi.mock("node:path", async (importOriginal) => {
  * Reads the watcher makes held at their open: each `open` of a path in `gates` waits for the next gate the test
  * releases (`hold`), so a test acts while a comparison's read is under way; `opens` counts the opens of each path; an
  * open or a listing (also a synchronous one) of a path in `unavailable` finds no descriptor (`EMFILE`, as when the
- * process is out of them elsewhere); `syncOpens` counts synchronous opens, `lists` the listings of each path (a listing
+ * process is out of them elsewhere); `syncOpens` counts synchronous opens, `syncLists` synchronous listings, `lists` the
+ * asynchronous listings of each path (a listing
  * of a path `hold` holds waits too, at its start; one `holdAnswer` holds, once it has its answer); a read of a path in
  * `partial` gives at most 3 bytes at a time.
  */
@@ -53,6 +54,7 @@ const reads = vi.hoisted(() => ({
 	opens: new Map<string, number>(),
 	unavailable: new Set<string>(),
 	syncOpens: new Map<string, number>(),
+	syncLists: new Map<string, number>(),
 	lists: new Map<string, number>(),
 	partial: new Set<string>(),
 	answered: new Map<string, Promise<void>[]>(),
@@ -76,7 +78,9 @@ vi.mock("node:fs", async (importOriginal) => {
 		watch: (...args: Parameters<typeof Fs.watch>) =>
 			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
 		readdirSync: (...args: Parameters<typeof Fs.readdirSync>) => {
-			if (reads.unavailable.has(String(args[0])))
+			const path = String(args[0]);
+			reads.syncLists.set(path, (reads.syncLists.get(path) ?? 0) + 1);
+			if (reads.unavailable.has(path))
 				throw Object.assign(new Error("test: no descriptor to spare"), { code: "EMFILE" });
 			return actual.readdirSync(...args);
 		},
@@ -950,7 +954,7 @@ describe("the marks name the changed base files, kept from comparisons (ERNDL-13
 		});
 	});
 
-	it("names a file once that is new in a base directory and differs from a record", async () => {
+	it("names a file once that is new in a base directory and differs from a record; a reason gained or lost keeps the list unpublished (round 1)", async () => {
 		await deaf(async () => {
 			const dir = await realpath(await tempRoot());
 			const file = join(dir, "new.ts");
@@ -959,10 +963,34 @@ describe("the marks name the changed base files, kept from comparisons (ERNDL-13
 				writeFileSync(file, "v1");
 				watcher.mark(file);
 				expect(await watcher.changedBaseNow()).toEqual([file]);
-				// A page base read other bytes of it: it is new and it differs.
+				const before = marks(watcher).base;
+				const changes = changesOf(await watcher.watch(context));
+				// A page base read other bytes of it: it is new and it differs (Astra's repro).
 				await watcher.recordBase(new Map([[file, hashOf("v0")]]));
-				expect(marks(watcher).base).toEqual([file]);
-				expect(await watcher.changedBase(context)).toEqual([file]);
+				expect(marks(watcher).base).toBe(before);
+				expect(await watcher.changedBase(context)).toBe(before);
+				// Saved with the bytes the page read: no longer differing, still new.
+				writeFileSync(file, "v0");
+				watcher.mark(file);
+				await watcher.changedBaseNow();
+				// Saved again: differing again, still new (Opus's repro).
+				writeFileSync(file, "v2");
+				watcher.mark(file);
+				await watcher.changedBaseNow();
+				await delivered();
+				expect({ sameArray: marks(watcher).base === before, calls: changes.length }).toEqual({
+					sameArray: true,
+					calls: 0,
+				});
+				expect(before).toEqual([file]);
+				// Another file new there changes the list: built again, the first (in both sets) still named once.
+				const other = join(dir, "other.ts");
+				writeFileSync(other, "o1");
+				watcher.mark(other);
+				await watcher.changedBaseNow();
+				await delivered();
+				expect(changes).toHaveLength(1);
+				expect(changes.at(-1)).toMatchObject({ kind: "value", value: { base: [file, other] } });
 			} finally {
 				watcher.close();
 			}
@@ -1001,20 +1029,30 @@ describe("the marks name the changed base files, kept from comparisons (ERNDL-13
 			await writeFiles(dir, { "core.ts": "v1" });
 			const watcher = unwatched([dir]);
 			try {
-				const before = { opens: opens(file), syncOpens: reads.syncOpens.get(file), lists: reads.lists.get(dir) };
+				// Every read of the file and listing of its directory, synchronous ones included.
+				const done = () => ({
+					opens: opens(file),
+					syncOpens: reads.syncOpens.get(file),
+					lists: reads.lists.get(dir),
+					syncLists: reads.syncLists.get(dir),
+				});
+				const before = done();
 				const changes = changesOf(await watcher.watch(context));
 				await writeFile(file, "v2");
 				for (let look = 0; look < 10; look++) expect(marks(watcher).base).toEqual([]);
 				await new Promise((resolve) => setTimeout(resolve, 100));
-				expect({ opens: opens(file), syncOpens: reads.syncOpens.get(file), lists: reads.lists.get(dir) }).toEqual(
-					before,
-				);
+				expect(done()).toEqual(before);
 				expect(changes).toEqual([]);
 				// The sweep reads the file once, for its comparison; the follower gets what it found.
 				expect(await watcher.changedBase(context)).toEqual([file]);
 				expect(opens(file)).toBe(before.opens + 1);
+				const swept = done();
 				await delivered();
 				expect(changes.at(-1)).toMatchObject({ kind: "value", value: { base: [file] } });
+				// The publication to the follower, and its reads of the marks, read nothing either (round 1).
+				for (let look = 0; look < 10; look++) expect(marks(watcher).base).toEqual([file]);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				expect(done()).toEqual(swept);
 			} finally {
 				watcher.close();
 			}

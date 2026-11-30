@@ -478,7 +478,8 @@ const NOT_BUILT = "not built at the start";
  * Builds every base right after the listen, at once, from the files as they are now (owner decision "A": nothing is
  * kept between starts; the server answers meanwhile, each request needing a base waits for it). A built base's record
  * is added to what `plugins` compares (its first comparisons pushed to `compared`); a failed one is reported
- * (`base_build`) and the server runs on, its entry recorded as not built (`base` stays set: fixing it takes a restart).
+ * (`base_build`) and the server runs on, its entry recorded as not built (`base` names it until a restart: fixing it
+ * takes one).
  * Settles once every build ended; what ends after the close is dropped.
  */
 async function buildBases(
