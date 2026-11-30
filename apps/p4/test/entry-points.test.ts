@@ -49,6 +49,7 @@ describe("the entry points", () => {
 			"defineThing",
 			"defineThingFamily",
 			"familyMemberParts",
+			"familyMembers",
 			"partyKey",
 			"reportError",
 			"until",

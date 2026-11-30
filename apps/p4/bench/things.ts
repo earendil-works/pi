@@ -324,7 +324,8 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	for (const client of clients) await client.close(context);
 	await side.close();
 	if (which === "p4") result.factsBytesPerThing = await factsBytes();
-	console.log(JSON.stringify(result));
+	// Counted work exists only in a recorded run: a no-op run prints none of it.
+	console.log(JSON.stringify(Object.fromEntries(Object.entries(result).filter(([, value]) => !Number.isNaN(value)))));
 }
 
 /** The facts map's heap per thing: 2,004 entries (S2's links in P's index), against nothing. */
