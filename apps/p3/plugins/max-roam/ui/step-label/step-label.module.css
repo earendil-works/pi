@@ -1,0 +1,31 @@
+@layer elanor.components {
+	/* One line in the text style around it; its parts follow each other a word space apart. */
+	.root {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.verb {
+		font-weight: var(--semantic-font-weight-ui-selected);
+	}
+
+	.verb + .target::before {
+		content: " ";
+	}
+
+	/* A little smaller: the code typeface runs larger than the text's at the same size. */
+	.target[data-kind="code"] {
+		font-family: var(--semantic-font-family-code);
+		font-size: 0.9em;
+	}
+
+	.extra {
+		color: var(--semantic-color-text-secondary);
+	}
+
+	.extra::before {
+		content: " · ";
+	}
+}

@@ -1,0 +1,36 @@
+@layer elanor.components {
+	/* The look of Elanor's own tooltips (FileTree's, the Sidebar's), on the surface of p2 Elanor's popups. */
+	.popup {
+		box-sizing: border-box;
+		max-inline-size: min(var(--semantic-dimension-size-max-width-content-small), var(--available-width));
+		padding-block: var(--semantic-dimension-space-control-padding-block-small);
+		padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+		border-radius: var(--semantic-dimension-radius-small);
+		box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-secondary);
+		background: var(--semantic-color-background-surface);
+		color: var(--semantic-color-text-primary);
+		font: var(--semantic-typography-ui-secondary);
+		overflow-wrap: anywhere;
+		transform-origin: var(--transform-origin);
+		transition:
+			transform var(--semantic-transition-movement-popup),
+			opacity var(--semantic-transition-fade);
+	}
+
+	.popup[data-starting-style],
+	.popup[data-ending-style] {
+		opacity: var(--semantic-number-opacity-hidden);
+		transform: scale(var(--semantic-number-scale-popup));
+	}
+
+	.popup[data-instant] {
+		transition: none;
+	}
+
+	@media (forced-colors: active) {
+		.popup {
+			outline: var(--semantic-dimension-border-width-default) solid CanvasText;
+			outline-offset: calc(-1 * var(--semantic-dimension-border-width-default));
+		}
+	}
+}

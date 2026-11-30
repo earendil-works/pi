@@ -1,0 +1,121 @@
+/* Elanor's Menu popup styles (its `menu.module.css` and `context-menu.module.css`), for the local ContextMenu shim. */
+@layer elanor.components {
+	.trigger {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	.popup {
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		overflow: auto;
+		max-block-size: var(--available-height);
+		max-inline-size: var(--available-width);
+		min-inline-size: min(var(--anchor-width), var(--available-width));
+		padding: calc(var(--semantic-dimension-space-padding-x-small) - var(--semantic-dimension-border-width-default));
+		border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-background-surface);
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--semantic-color-background-surface);
+		box-shadow: var(--semantic-shadow-popup);
+		color: var(--semantic-color-text-primary);
+		font: var(--semantic-typography-ui-primary);
+		outline: 0;
+		transform-origin: var(--transform-origin);
+		transition:
+			transform var(--semantic-transition-movement-popup),
+			opacity var(--semantic-transition-fade);
+	}
+
+	.popup[data-starting-style],
+	.popup[data-ending-style] {
+		opacity: var(--semantic-number-opacity-hidden);
+		transform: scale(var(--semantic-number-scale-popup));
+	}
+
+	.popup[data-instant] {
+		transition: none;
+	}
+
+	.item {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		gap: 0;
+		inline-size: 100%;
+		min-inline-size: 0;
+		min-block-size: var(--semantic-dimension-size-medium);
+		padding-block: var(--semantic-dimension-space-control-padding-block-small);
+		padding-inline: var(--semantic-dimension-space-control-padding-inline-x-small);
+		border-radius: var(--semantic-dimension-radius-small);
+		background: var(--semantic-color-background-fill-ghost-neutral);
+		color: var(--semantic-color-text-primary);
+		cursor: default;
+		text-decoration: none;
+		touch-action: manipulation;
+		-webkit-user-select: none;
+		user-select: none;
+		outline: 0;
+	}
+
+	.item:hover:not([data-disabled]),
+	.item[data-highlighted] {
+		background: var(--semantic-color-background-fill-secondary-hover);
+		box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default)
+			var(--semantic-color-background-fill-secondary-hover);
+	}
+
+	.item:active:not([data-disabled]) {
+		background: var(--semantic-color-background-fill-secondary-active);
+		box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default)
+			var(--semantic-color-background-fill-secondary-active);
+	}
+
+	.item[data-disabled] {
+		cursor: not-allowed;
+		opacity: var(--semantic-number-opacity-disabled);
+	}
+
+	.icon {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		block-size: var(--semantic-dimension-size-icon);
+		inline-size: var(--semantic-dimension-size-icon);
+		color: var(--semantic-color-icon-primary);
+	}
+
+	.icon > svg,
+	.icon > img {
+		display: block;
+		block-size: 100%;
+		inline-size: 100%;
+	}
+
+	.label {
+		flex: 1;
+		min-inline-size: 0;
+		overflow: hidden;
+		padding-inline: var(--semantic-dimension-space-control-padding-inline-x-small);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.separator {
+		margin-block: var(--semantic-dimension-space-gap-x-small);
+		border: 0;
+		border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	}
+
+	@media (forced-colors: active) {
+		.popup {
+			border-color: CanvasText;
+		}
+
+		.item[data-highlighted] {
+			outline: var(--semantic-dimension-border-width-default) solid Highlight;
+			outline-offset: calc(var(--semantic-dimension-border-width-default) * -1);
+		}
+	}
+}

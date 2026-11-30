@@ -1,0 +1,30 @@
+@layer elanor.components {
+	.root {
+		min-inline-size: 0;
+	}
+
+	/* A row is as tall as its content, margins included: nothing of it reaches into the rows around it, so the
+	   heights measured add up to the list's. */
+	.row {
+		display: flow-root;
+		min-inline-size: 0;
+	}
+
+	.space {
+		flex: none;
+	}
+
+	/*
+	 * What stands for the rows still to load, in the space kept for them: it starts at that space's start and stays
+	 * in view from there on, down to the space's end, where it is right before the first row. Of a space too small
+	 * for it, it shows what fits.
+	 */
+	.runway {
+		overflow: clip;
+	}
+
+	.placeholder {
+		position: sticky;
+		inset-block-start: 0;
+	}
+}
