@@ -1,5 +1,5 @@
 // The session's settings in Durable (`settings.ts`, target §9): a new top-level conversation is made with the session's
-// model as it is then, by name (its login's id is its provider's), also before the login's provider is there; a
+// model as it is then, by name (its model-provider thing's id is its provider's), also before the provider is there; a
 // subagent keeps its owner's copy, a fork its parent's; a conversation's own choices (model and thinking level,
 // compaction) are written into its agent when they change; a changed session model reaches new conversations only;
 // the root made before the first settings takes the session's model from them; a conversation works at its own
@@ -20,9 +20,9 @@ import {
 import { defineTask, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { ConversationSettings } from "../settings.ts";
 
-/** The test's login `login-1` gives a provider under its id, with model `m1` (no thinking levels above off). */
-const faux = fauxProvider({ provider: "login-1", models: [{ id: "m1" }] });
-const CHOICE: ModelChoice = { login: "login-1", model: "m1", thinking: "high" };
+/** The test's model-provider thing `provider-1` gives a provider under its id, with model `m1` (no thinking levels above off). */
+const faux = fauxProvider({ provider: "provider-1", models: [{ id: "m1" }] });
+const CHOICE: ModelChoice = { provider: "provider-1", model: "m1", thinking: "high" };
 const MACHINE = { machine: "this-device", folder: "/work" };
 
 /** A subagent's owner task (never run here). */
@@ -54,7 +54,7 @@ async function opened(initial: SessionSettings | undefined | null) {
 		{ models: () => state.models, registry: createRegistry(), conversationCreated: settings.created },
 		context,
 	);
-	/** Composes the login's provider. */
+	/** Composes the model provider's provider. */
 	const compose = () => {
 		const models = createModels();
 		models.setProvider(faux.provider);
@@ -86,12 +86,12 @@ async function subagentOf(harness: Harness): Promise<ConversationId> {
 }
 
 describe("a new conversation", () => {
-	it("is made with the session's model by name, also before its login's provider is there", async () => {
+	it("is made with the session's model by name, also before its provider is there", async () => {
 		const t = await opened(settingsOf(CHOICE));
 		await t.durable.root(context);
 		// No provider yet: the thinking level as chosen; Durable's request waits `no_model` until a provider gives it.
 		assert.deepEqual(await t.agent(ROOT_CONVERSATION_ID), {
-			model: { provider: "login-1", modelId: "m1" },
+			model: { provider: "provider-1", modelId: "m1" },
 			thinking: "high",
 			compaction: undefined,
 		});
@@ -105,7 +105,7 @@ describe("a new conversation", () => {
 		const t = await opened(settingsOf(CHOICE));
 		t.compose();
 		const root = await t.durable.root(context);
-		await root.configure({ model: { provider: "login-1", modelId: "other" } }, context);
+		await root.configure({ model: { provider: "provider-1", modelId: "other" } }, context);
 		const child = await subagentOf(t.durable);
 		assert.equal((await t.agent(child)).model?.modelId, "other");
 		await root.submit({ type: "input", content: "hi" }, context);
@@ -143,11 +143,11 @@ describe("the session's model", () => {
 		await t.durable.root(context);
 		t.state.settings = settingsOf(CHOICE);
 		await t.settings.follow(context);
-		assert.deepEqual((await t.agent(ROOT_CONVERSATION_ID)).model, { provider: "login-1", modelId: "m1" });
+		assert.deepEqual((await t.agent(ROOT_CONVERSATION_ID)).model, { provider: "provider-1", modelId: "m1" });
 		await t.durable.close(context);
 		const kept = await opened(undefined);
 		const root = await kept.durable.root(context);
-		await root.configure({ model: { provider: "login-1", modelId: "own" } }, context);
+		await root.configure({ model: { provider: "provider-1", modelId: "own" } }, context);
 		kept.state.settings = settingsOf(CHOICE);
 		await kept.settings.follow(context);
 		assert.equal((await kept.agent(ROOT_CONVERSATION_ID)).model?.modelId, "own");
@@ -164,7 +164,7 @@ describe("a conversation's own choice", () => {
 		t.state.settings = settingsOf(null, new Map([[String(child), entry]]));
 		await t.settings.follow(context);
 		assert.deepEqual(await t.agent(child), {
-			model: { provider: "login-1", modelId: "m2" },
+			model: { provider: "provider-1", modelId: "m2" },
 			thinking: "low",
 			compaction,
 		});

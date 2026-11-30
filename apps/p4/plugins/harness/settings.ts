@@ -5,9 +5,9 @@
 // Durable applies from the next request, also in a run under way. A change of the session's model reaches the
 // conversations made after it (the root, made at open, takes it from the first settings when it has no model yet).
 // Nothing of our own is stored, and submits and resumes configure nothing. A conversation works at its own location,
-// else its owner conversation's, else the session's. A model choice names a login, whose provider is registered under
-// the login's id: its `ModelRef` is `{ provider: login, modelId }`, written by name also before the login's provider is
-// there (Durable's request then waits `no_model` until a provider gives it).
+// else its owner conversation's, else the session's. A model choice names a model-provider thing, whose provider is
+// registered under its id: its `ModelRef` is `{ provider, modelId }`, written by name also before the provider is there
+// (Durable's request then waits `no_model` until a provider gives it).
 
 import { type Context, conversationId, conversationKey, type ModelChoice } from "@earendil-works/p4/v1";
 import {
@@ -115,13 +115,13 @@ export class ConversationSettings {
 	}
 
 	/**
-	 * Durable's agent change for `model`: the model by name (its login's id is its provider's) and its thinking level,
-	 * clamped to the model when its provider gives it already, as chosen otherwise.
+	 * Durable's agent change for `model`: the model by name (its model-provider thing's id is its provider's) and its
+	 * thinking level, clamped to the model when its provider gives it already, as chosen otherwise.
 	 */
 	#change(model: ModelChoice): AgentChange {
-		const found = this.#sources.models().getModel(model.login, model.model);
+		const found = this.#sources.models().getModel(model.provider, model.model);
 		const thinkingLevel = found === undefined ? model.thinking : clampThinkingLevel(found, model.thinking);
-		return { model: { provider: model.login, modelId: model.model }, thinkingLevel };
+		return { model: { provider: model.provider, modelId: model.model }, thinkingLevel };
 	}
 
 	/**
@@ -138,5 +138,5 @@ export class ConversationSettings {
 
 /** Whether two model choices are the same (field by field; `undefined`: none). */
 function sameChoice(a: ModelChoice | undefined, b: ModelChoice | undefined): boolean {
-	return a?.login === b?.login && a?.model === b?.model && a?.thinking === b?.thinking;
+	return a?.provider === b?.provider && a?.model === b?.model && a?.thinking === b?.thinking;
 }

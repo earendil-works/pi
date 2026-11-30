@@ -1,5 +1,5 @@
 // The harness bench on a session's worker (see `contract.ts`): what the sessions plugin will give the harness (a
-// holding with one login and the bench's tools kind, the session's settings choosing the login's model), a login kind
+// holding with one model provider and the bench's tools kind, the session's settings choosing its model), a model-provider kind
 // whose part gives a provider pointed at the stub (`P4_HBENCH_STUB`), a tools kind whose part gives `read` and `bash`
 // stand-ins answering text, and the bench's object, which submits through `SessionHarness`, prepares an image through
 // the worker's image processor and reads what V8 holds. The provider's request code is pi-ai's Anthropic provider with
@@ -29,8 +29,8 @@ import {
 import type { Model } from "@earendil-works/pi-ai";
 import { HBench } from "./contract.ts";
 
-/** The bench's login kind: its part gives one provider per held login. */
-const Login = defineThing("hbench.login", { version: 1, ticks: {}, input: obj({}) });
+/** The bench's model-provider kind: its part gives the provider of the held one. */
+const ModelProvider = defineThing("hbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
 
 /** The bench's tools kind. */
 const Tools = defineThing("hbench.tools", { version: 1, ticks: {}, input: obj({}) });
@@ -40,8 +40,8 @@ function text(bytes: number): string {
 	return "the quick brown fox jumps over a lazy dog while the compiler checks every branch. ".repeat(bytes / 80);
 }
 
-/** The bench's one login: its provider is registered under its id (a model choice names the login). */
-const LOGIN = "login-1";
+/** The bench's one model-provider thing: its provider is registered under its id (a model choice names it). */
+const PROVIDER = "provider-1";
 
 /** The request code's file (`bench/harness.ts` bundles pi-ai's Anthropic provider into it). */
 const REQUEST_CODE = "request-code.cjs";
@@ -62,12 +62,12 @@ export default defineFacet((host, facet) => {
 		loaded ??= anthropic();
 		return loaded;
 	};
-	/** The one model the login offers (the stub answers any). */
+	/** The one model the provider offers (the stub answers any). */
 	const model: Model<"anthropic-messages"> = {
 		id: "claude-sonnet-4-5",
 		name: "Claude Sonnet 4.5",
 		api: "anthropic-messages",
-		provider: LOGIN,
+		provider: PROVIDER,
 		baseUrl: stub,
 		reasoning: true,
 		input: ["text", "image"],
@@ -78,7 +78,7 @@ export default defineFacet((host, facet) => {
 	// pi-ai's request code checks the model's own provider id: a request goes out as Anthropic's.
 	const anthropicModel = (requested: Model<"anthropic-messages">) => ({ ...requested, provider: "anthropic" });
 	const provider: Provider<"anthropic-messages"> = {
-		id: LOGIN,
+		id: PROVIDER,
 		name: "Anthropic",
 		auth: {
 			apiKey: {
@@ -102,8 +102,8 @@ export default defineFacet((host, facet) => {
 				options?.signal,
 			),
 	};
-	thingHarness(facet, Login, (things) => ({
-		providers: things.some(({ thing }) => thing === LOGIN) ? [provider] : [],
+	thingHarness(facet, ModelProvider, (things) => ({
+		providers: things.some(({ thing }) => thing === PROVIDER) ? [provider] : [],
 	}));
 	const tools = [
 		defineTool({
@@ -122,16 +122,16 @@ export default defineFacet((host, facet) => {
 	thingHarness(facet, Tools, () => ({ tools }));
 	contribute(host, "hbench.session", (self) => {
 		// The parts read only a held thing's id.
-		const login = { thing: LOGIN } as unknown as HeldThing;
+		const held = { thing: PROVIDER } as unknown as HeldThing;
 		self.contribute(HeldThings, {
 			workspace: "hbench",
 			things: new Map([
-				[Login.name, [login]],
+				[ModelProvider.name, [held]],
 				[Tools.name, []],
 			]),
 		});
 		self.contribute(SessionSettings, {
-			model: { login: LOGIN, model: model.id, thinking: "off" },
+			model: { provider: PROVIDER, model: model.id, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});

@@ -34,8 +34,11 @@ export type Location = Static<typeof Location>;
 /** How hard the model thinks (Durable's levels). */
 export const ThinkingLevel = oneOf("off", "minimal", "low", "medium", "high", "xhigh", "max");
 
-/** A model choice: the login (its thing's id), the model's id in its account, and the thinking level. */
-export const ModelChoice = obj({ login: str({ max: 200 }), model: str({ max: 200 }), thinking: ThinkingLevel });
+/**
+ * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
+ * the thinking level.
+ */
+export const ModelChoice = obj({ provider: str({ max: 200 }), model: str({ max: 200 }), thinking: ThinkingLevel });
 
 /** A model choice (see `ModelChoice`). */
 export type ModelChoice = Static<typeof ModelChoice>;

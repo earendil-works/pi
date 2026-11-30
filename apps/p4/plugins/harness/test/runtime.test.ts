@@ -56,8 +56,8 @@ import {
 	type HarnessWorld,
 	harnessWorld,
 	holdingOf,
-	LOGIN,
-	LoginKind,
+	ModelProviderKind,
+	PROVIDER,
 	partFacet,
 	SETTINGS,
 	type WorldOptions,
@@ -89,14 +89,17 @@ describe("opening and resuming", () => {
 		await world.harness(context);
 		await settledFor(30);
 		assert.equal(await scheduling(world), "paused");
-		world.hold(holdingOf({ [LoginKind.name]: [LOGIN] }));
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		await waitFor(async () => (await scheduling(world!)) === "running");
 	});
 });
 
 describe("a submit", () => {
-	it("reaches the model the session chose, through the login the agent holds", async () => {
-		world = await harnessWorld(context, { holding: holdingOf({ [LoginKind.name]: [LOGIN] }), settings: SETTINGS });
+	it("reaches the model the session chose, through the model provider the agent holds", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r1" }, context);
@@ -226,7 +229,7 @@ const shot = defineTool({
 describe("images", () => {
 	it("fits a tool result's images before they are stored, leaving a damaged one out with a note", async () => {
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [LoginKind.name]: [LOGIN], [Screens.name]: [] }),
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Screens.name]: [] }),
 			settings: SETTINGS,
 			facets: [partFacet("test.screens", Screens, () => ({ tools: [shot] }))],
 		});
@@ -292,7 +295,7 @@ describe("images", () => {
 			]),
 		);
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [LoginKind.name]: [LOGIN], [Screens.name]: [] }),
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Screens.name]: [] }),
 			settings: SETTINGS,
 			facets: [
 				partFacet("test.screens", Screens, () => ({ tools: [shot, nested, plain] })),
@@ -397,10 +400,10 @@ async function extensions(harness: OpenHarness) {
 	return (await root.agent(context)).extensions;
 }
 
-/** A world holding the login and `Tools`, with the facet `toolsFacet(waits)` and `facets`. */
+/** A world holding the model provider and `Tools`, with the facet `toolsFacet(waits)` and `facets`. */
 const toolsWorld = (options: { waits?: boolean; at?: string; facets?: WorldOptions["facets"] } = {}) =>
 	harnessWorld(context, {
-		holding: holdingOf({ [LoginKind.name]: [LOGIN], [Tools.name]: [] }),
+		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Tools.name]: [] }),
 		settings: SETTINGS,
 		facets: [toolsFacet(options.waits), ...(options.facets ?? [])],
 		...(options.at === undefined ? {} : { at: options.at }),
@@ -485,7 +488,7 @@ describe("a tool's Chord calls", () => {
 			}),
 		});
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [LoginKind.name]: [LOGIN], [Who.name]: [] }),
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Who.name]: [] }),
 			settings: SETTINGS,
 			facets: [partFacet("test.who", Who, () => ({ tools: [who] }))],
 		});
@@ -589,7 +592,7 @@ describe("the ready bound", () => {
 			const Stuck = defineThing("test.stuck", { version: 1, ticks: {}, input: obj({}) });
 			const effect = Promise.withResolvers<void>();
 			world = await harnessWorld(context, {
-				holding: holdingOf({ [LoginKind.name]: [LOGIN], [Stuck.name]: [] }),
+				holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Stuck.name]: [] }),
 				settings: SETTINGS,
 				facets: [
 					partFacet("test.stuck", Stuck, () => ({
@@ -667,7 +670,7 @@ describe("the ready bound", () => {
 		});
 		try {
 			await world.harness(context);
-			world.hold(holdingOf({ [Part.name]: [LOGIN] }));
+			world.hold(holdingOf({ [Part.name]: [PROVIDER] }));
 			await updated.promise;
 			first.resolve();
 			await settledFor(30);
@@ -701,7 +704,7 @@ describe("the ready bound", () => {
 		});
 		try {
 			await world.harness(context);
-			world.hold(holdingOf({ [First.name]: [], [Gate.name]: [LOGIN] }));
+			world.hold(holdingOf({ [First.name]: [], [Gate.name]: [PROVIDER] }));
 			await given.promise;
 			first.resolve();
 			await settledFor(30);
@@ -872,7 +875,7 @@ describe("GC", () => {
 		});
 		await world.harness(context);
 		await world.host.get(Source, {}, context);
-		world.hold(holdingOf({ [Followed.name]: [LOGIN] }));
+		world.hold(holdingOf({ [Followed.name]: [PROVIDER] }));
 		await waitFor(async () => given.some(({ refresh }) => refresh !== undefined));
 		const first = given.at(-1)!;
 		// A change of what it follows gives the kind again: the first give's result, tool and watch are let go.
@@ -913,7 +916,7 @@ describe("GC", () => {
 		});
 		const harness = new WeakRef(await world.harness(context));
 		await world.host.get(Source, {}, context);
-		world.hold(holdingOf({ [Followed.name]: [LOGIN] }));
+		world.hold(holdingOf({ [Followed.name]: [PROVIDER] }));
 		await waitFor(async () => held !== undefined);
 		const refs = [harness, held!, ...given.flatMap(({ result, session }) => [result, session])];
 		await world.close(context);
@@ -1053,7 +1056,7 @@ describe("a withdrawn holding", () => {
 		let stops = 0;
 		let session: HarnessSession | undefined;
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [Leased.name]: [LOGIN] }),
+			holding: holdingOf({ [Leased.name]: [PROVIDER] }),
 			settings: SETTINGS,
 			facets: [
 				partFacet("test.leased", Leased, (_things, given) => {
@@ -1078,25 +1081,28 @@ describe("a withdrawn holding", () => {
 });
 
 describe("the models", () => {
-	it("makes the root with the session's model by name, before its login's provider is there", async () => {
+	it("makes the root with the session's model by name, before its provider is there", async () => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await waitFor(async () => (await root.agent(context)).model?.provider === FAUX.provider.id);
 	});
 
-	it("lets a submit right after a login is held reach the model the root has", async () => {
+	it("lets a submit right after a model provider is held reach the model the root has", async () => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		const harness = await world.harness(context);
 		await waitFor(async () => (await scheduling(world!)) === "running");
-		world.hold(holdingOf({ [LoginKind.name]: [LOGIN] }));
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		FAUX.setResponses([fauxAssistantMessage("held")]);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-join" }, context);
 		assert.equal(await settled(harness, id), "done");
 	});
 
 	it("writes a conversation's changed own choice into its agent at once, also mid-run; a submit configures nothing", async () => {
-		world = await harnessWorld(context, { holding: holdingOf({ [LoginKind.name]: [LOGIN] }), settings: SETTINGS });
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await waitFor(async () => (await root.agent(context)).model?.modelId === "m1");
@@ -1123,11 +1129,11 @@ describe("the models", () => {
 	});
 
 	it("leaves a running stream its Models when the providers change", async () => {
-		// A kind given in the same apply as the login: once it is given again, so is the login's part.
+		// A kind given in the same apply as the model provider: once it is given again, so is the model provider's part.
 		const Probe = defineThing("test.probe", { version: 1, ticks: {}, input: obj({}) });
 		const given: number[] = [];
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [LoginKind.name]: [LOGIN], [Probe.name]: [] }),
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Probe.name]: [] }),
 			settings: SETTINGS,
 			facets: [
 				partFacet("test.probe", Probe, (things) => {
@@ -1148,7 +1154,7 @@ describe("the models", () => {
 		]);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-stream" }, context);
 		await entered.promise;
-		world.hold(holdingOf({ [Probe.name]: [LOGIN] }));
+		world.hold(holdingOf({ [Probe.name]: [PROVIDER] }));
 		await waitFor(async () => given.includes(1));
 		gate.resolve();
 		assert.equal(await settled(harness, id), "done");
@@ -1166,7 +1172,7 @@ describe("Durable's run settings", () => {
 			}),
 		);
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [LoginKind.name]: [LOGIN] }),
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
 			settings: SETTINGS,
 			facets: [{ name: "test.run", facet: plugin }],
 		});
@@ -1199,7 +1205,7 @@ describe("a tool's environment", () => {
 		const Files = defineThing("test.files", { version: 1, ticks: {}, input: obj({}) });
 		const read = createCodingTools().tools!.find(({ name }) => name === "read")!;
 		world = await harnessWorld(context, {
-			holding: holdingOf({ [LoginKind.name]: [LOGIN], [Files.name]: [] }),
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),
 			settings: { ...SETTINGS, location: { machine: "nowhere", folder: "/w" } },
 			facets: [partFacet("test.files", Files, () => ({ tools: [read] }))],
 		});

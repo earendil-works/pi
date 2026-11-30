@@ -48,7 +48,7 @@ import { Wakeups } from "./wakeups.ts";
 
 /**
  * How long a resume or a submit waits, in all, for the holding's first value and the parts' readiness and effects
- * before it goes on with what was given (reported): a holding or a login that never gets ready must not stop the agent.
+ * before it goes on with what was given (reported): a holding or a model provider that never gets ready must not stop the agent.
  * A liveness bound, not a limit on data.
  */
 export const READY_MS = 10_000;

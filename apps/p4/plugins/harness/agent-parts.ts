@@ -188,7 +188,7 @@ export class AgentParts {
 	}
 
 	/**
-	 * Resolves once every kind's contribution is complete (`ready`: a login's models) and every effect under way ran,
+	 * Resolves once every kind's contribution is complete (`ready`: a model provider's models) and every effect under way ran,
 	 * for what the parts were given last when it resolves (a give or an effect started during the wait is waited for
 	 * too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once, in the
 	 * give's own context, and shared by every caller; one that fails is reported and counts as ready. Rejects when

@@ -6,7 +6,7 @@
 //   (100 kinds against none).
 // - Session workers of launched `p4 server`s (this checkout's source, or the release with `--release <dir>`), 10 at a
 //   time, every one from the same release, flags and compile cache: idle without the harness plugin (a release copy
-//   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a login whose provider is
+//   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider whose provider is
 //   pi-ai's real Anthropic provider against a local HTTPS stub, `stub.ts`, and two tools) loading its provider at start;
 //   then with the provider loaded on its first request (`lazyStream`, as the providers plugin's): a worker's start until
 //   its harness resumed (the first cold), idle, a streamed answer, a burst of 20 turns (two in three with a tool call),

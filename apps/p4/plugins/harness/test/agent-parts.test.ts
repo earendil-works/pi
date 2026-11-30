@@ -561,7 +561,7 @@ describe("providers, environments, readiness", () => {
 		// Astra's repro (review round 3): a new caller was ready at once while the old one waited for the gone part.
 		const parts = agentParts();
 		const loading = Promise.withResolvers<void>();
-		parts.apply(holdingOf({}), partsOf({ login: () => ({ ready: () => loading.promise }) }));
+		parts.apply(holdingOf({}), partsOf({ provider: () => ({ ready: () => loading.promise }) }));
 		const old = parts.ready(context);
 		parts.withdraw();
 		await parts.ready(context);
@@ -926,7 +926,7 @@ describe("a withdrawn holding", () => {
 			holdingOf({}),
 			partsOf({
 				a: () => ({
-					providers: [fauxProvider({ provider: "login-a" }).provider],
+					providers: [fauxProvider({ provider: "provider-a" }).provider],
 					again: () => () => void stops++,
 					effect: async (_h, ctx) => {
 						await untilAborted(ctx);

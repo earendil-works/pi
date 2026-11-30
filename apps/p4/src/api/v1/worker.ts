@@ -24,14 +24,14 @@ export {
 export {
 	// For the subagents' part: a subagent's thinking level, clamped to its model.
 	clampThinkingLevel,
-	// For the harness: the session's models, composed from the providers its logins give.
+	// For the harness: the session's models, composed from the providers its model-provider things give.
 	createModels,
-	// pi-ai's faux provider, for plugins' tests: a model login that answers what the test scripts.
+	// pi-ai's faux provider, for plugins' tests: a model provider that answers what the test scripts.
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
-	// For the providers plugin's worker facet: a login's requests, their request code loaded on the first one.
+	// For the providers plugin's worker facet: a model provider's requests, their request code loaded on the first one.
 	lazyStream,
 	type Message,
 	type Models,

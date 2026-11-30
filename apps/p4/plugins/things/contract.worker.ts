@@ -108,8 +108,9 @@ export type HarnessPart = {
 		context: Context,
 	) => ExecutionEnv | undefined | Promise<ExecutionEnv | undefined>;
 	/**
-	 * Model providers, one per thing, each registered under its thing's id (`provider.id` is the login's id): a model
-	 * choice names the login, and its `ModelRef` is `{ provider: login, modelId }` whether or not the provider is there.
+	 * Model providers, one per thing, each registered under its thing's id (`provider.id` is the model-provider thing's
+	 * id): a model choice names that thing, and its `ModelRef` is `{ provider, modelId }` whether or not the provider is
+	 * there.
 	 */
 	readonly providers?: readonly Provider[];
 	/** Resolves once what it gives is complete (the session's models); cancelled by `context`. */

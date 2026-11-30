@@ -2,7 +2,7 @@
 // principal, on a SQLite store in a file of its own, loaded as a session's worker loads its plugins: a stand-in of the
 // base's worker facet (`WorkerRuntime` with a real image processor, `WorkerBusy`), the things plugin's and the harness
 // plugin's worker facets (imported as modules, as the things plugin's own test host loads its facets), a fixture that
-// stands in for the sessions plugin (the holding and the session's settings, set by the test) and a login (a kind whose
+// stands in for the sessions plugin (the holding and the session's settings, set by the test) and a model provider (a kind whose
 // part gives a faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects restart, as
 // after an edit); `stop` closes the worker and keeps its file, which a next world opens (`at`): a worker restart.
 // Built-in plugins' tests run their parts in the real harness with it until ERNDL-1331 brings `testHarness` to
@@ -56,20 +56,20 @@ export const SESSION = "s1";
 /** The harness plugin as a worker loads it. */
 export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
 
-/** The fixture login kind: its part gives the faux provider for the held login `login-1`. */
-export const LoginKind = defineThing("test.login", { version: 1, ticks: {}, input: obj({}) });
+/** The fixture model-provider kind: its part gives the faux provider for the held thing `provider-1`. */
+export const ModelProviderKind = defineThing("test.model-provider", { version: 1, ticks: {}, input: obj({}) });
 
-/** The fixture's faux provider: the login `login-1` gives it, under the login's id. */
+/** The fixture's faux provider: the model-provider thing `provider-1` gives it, under the thing's id. */
 export const FAUX = fauxProvider({
-	provider: "login-1",
+	provider: "provider-1",
 	models: [{ id: "m1", input: ["text", "image"] }, { id: "m2" }],
 });
 
 /** The model choice naming the faux provider's model. */
-export const CHOICE = { login: "login-1", model: "m1", thinking: "off" } as const;
+export const CHOICE = { provider: "provider-1", model: "m1", thinking: "off" } as const;
 
-/** The held login of the fixture. */
-export const LOGIN = { thing: "login-1" } as unknown as HeldThing;
+/** The held model provider of the fixture. */
+export const PROVIDER = { thing: "provider-1" } as unknown as HeldThing;
 
 /** A harness on a test worker, and what the test sets. */
 export type HarnessWorld = {
@@ -148,7 +148,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const session = defineFacet((h, self) => {
 		thingHarness(
 			self,
-			LoginKind,
+			ModelProviderKind,
 			(things): HarnessPart => ({
 				providers: things.some(({ thing }) => thing === FAUX.provider.id) ? [FAUX.provider] : [],
 			}),
