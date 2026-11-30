@@ -126,7 +126,7 @@ async function measure(): Promise<Side> {
 		const elapsed = performance.now() - at;
 		if (result.stopped !== undefined || result.steps[0]?.hosts[0]?.kind !== "reloaded")
 			throw new Error(`the apply did not publish: ${JSON.stringify(result.steps)}`);
-		if (restartNeeded && result.restartNeeded?.length !== (plugins.state.value.base ? 1 : 0))
+		if (restartNeeded && result.restartNeeded?.length !== (baseChanged(plugins) ? 1 : 0))
 			throw new Error(`restart needed names ${JSON.stringify(result.restartNeeded)}`);
 		return elapsed;
 	};
@@ -153,10 +153,10 @@ async function measure(): Promise<Side> {
 	const baseEdits: number[] = [];
 	for (let index = 1; index <= BASE_EDITS; index++) {
 		await writeFile(shared, `export const generation = ${index};\n`);
-		await until(() => plugins.state.value.base === true);
+		await until(() => baseChanged(plugins));
 		baseEdits.push(await apply());
 		await writeFile(shared, "export const generation = 0;\n");
-		await until(() => plugins.state.value.base === false);
+		await until(() => !baseChanged(plugins));
 	}
 
 	web.close?.();
@@ -367,6 +367,15 @@ async function writeWebPlugin(root: string, index: number, version: number): Pro
 	await writeFile(join(dir, "package.json"), JSON.stringify({ name: `@bench/p${index}`, type: "module" }));
 	const text = JSON.stringify(`plugin ${index} version ${version} `.repeat(150));
 	await writeFile(join(dir, "web.ts"), `export default { setup() { globalThis.text${index} = ${text}; } };\n`);
+}
+
+/**
+ * Whether the marks name a changed base file. The file runs on both sides of an A/B, so it reads either shape: a list
+ * of the files (ERNDL-1315) or the flag before it.
+ */
+function baseChanged(plugins: Plugins): boolean {
+	const base: readonly string[] | boolean = plugins.state.value.base;
+	return typeof base === "boolean" ? base : base.length > 0;
 }
 
 /** Waits until `done` holds (every 5 ms, at most 5 s). */

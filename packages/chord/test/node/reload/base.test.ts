@@ -72,13 +72,14 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 		}
 	}, 120_000);
 
-	it("flags a change of the web entry as base code (`plugins.state.base`); an apply names it, restart needed", async () => {
+	it("names a change of the web entry as base code (`plugins.state.base`); an apply names it, restart needed", async () => {
 		const entry = await versionedMain("1");
 		const app = await startReloadApp({ alpha: webPlugin({ name: "alpha", code: "1" }) }, { entry });
 		try {
 			const base = app.app.web!.base;
 			await versionedMain("2", join(entry, ".."));
-			await poll(() => app.app.plugins.state.value.base, 5000, "base code flagged");
+			await poll(() => app.app.plugins.state.value.base.length > 0, 5000, "base code named");
+			expect(app.app.plugins.state.value.base).toEqual([realpathSync(entry)]);
 			expect((await app.app.applyChanges(context)).restartNeeded).toEqual([realpathSync(entry)]);
 			// Nothing rebuilt: the page keeps its base until the restart.
 			expect(app.app.web!.base).toBe(base);

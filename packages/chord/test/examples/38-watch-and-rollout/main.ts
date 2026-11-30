@@ -1,15 +1,15 @@
 // The watcher's marks and rollouts (slice 7c §5). The watcher marks what changed and never applies it: `dirty` for a
 // plugin whose file changed (a contract file: every plugin that copies it), `install` for a changed `package.json`,
-// `set` when a plugin directory or facet file is added or removed, `base` when the app's own code changes. The app
-// builds the dirty plugins and rolls the build out over its hosts in order; a rollout clears the marks of the plugins
-// it applied on every step. Here: a plugin added, one removed and one dropping its worker facet in one rollout; a
-// rollout stopping at a step that rejects; a failed plugin staying dirty while the others clear; an edit during a build
-// keeping its mark.
+// `set` when a plugin directory or facet file is added or removed, `base` naming the app's own files that changed.
+// The app builds the dirty plugins and rolls the build out over its hosts in order; a rollout clears the marks of the
+// plugins it applied on every step. Here: a plugin added, one removed and one dropping its worker facet in one
+// rollout; a rollout stopping at a step that rejects; a failed plugin staying dirty while the others clear; an edit
+// during a build keeping its mark.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/38-watch-and-rollout/main.ts
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT } from "../../../src/context/index.ts";
 import { createHost, type Host, type ReloadReport } from "../../../src/host/index.ts";
@@ -19,7 +19,7 @@ import { createPlugins, type RolloutResult, type RolloutStep } from "../../../sr
 const context = BACKGROUND_CONTEXT;
 
 // The example edits files: it works on a copy of `plugins/` and `app/`, removed at the end.
-const copy = await mkdtemp(join(tmpdir(), "chord-example-38-"));
+const copy = await realpath(await mkdtemp(join(tmpdir(), "chord-example-38-")));
 for (const dir of ["plugins", "app"]) {
 	await cp(fileURLToPath(new URL(`./${dir}/`, import.meta.url)), join(copy, dir), { recursive: true });
 }
@@ -39,8 +39,11 @@ async function edit(file: string, from: string, to: string): Promise<void> {
 /** Waits until every plugin of `names` is marked dirty. */
 const dirty = (...names: string[]) => until(() => names.every((name) => plugins.state.value.dirty.includes(name)));
 
-/** The marks, in one line. */
-const marks = () => JSON.stringify(plugins.state.value);
+/** The marks, in one line (the changed base files by their path in the copy). */
+const marks = () => {
+	const value = plugins.state.value;
+	return JSON.stringify({ ...value, base: value.base.map((file) => relative(copy, file)) });
+};
 
 /** What a step's report says, in one line. */
 const line = (report: ReloadReport) =>
@@ -97,7 +100,7 @@ await until(() => plugins.state.value.set);
 // Deleting old's directory deleted its package.json too: an install mark, which goes with the next discovery.
 console.log("   extra added, old removed, tags' worker facet deleted:", marks());
 await edit("app/config.ts", '"example"', '"example 2"');
-await until(() => plugins.state.value.base);
+await until(() => plugins.state.value.base.length > 0);
 console.log("   the app's own code edited:", marks());
 
 // 3. One build of the dirty plugins (discovery runs again first: `set`), rolled out server then worker. The server adds
