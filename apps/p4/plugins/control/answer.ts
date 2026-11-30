@@ -4,7 +4,10 @@
 
 import type { AppliedHost, ApplyAnswer, ApplyResult, RolloutHost } from "@earendil-works/p4/v1/server";
 
-/** `result` as the command `apply` answers it. */
+/**
+ * `result` as the command `apply` answers it: plain JSON, so its arrays are new ones (a command answers Chord's
+ * `JsonValue`, whose arrays are mutable; the result's are readonly).
+ */
 export function applyAnswer(result: ApplyResult): ApplyAnswer {
 	const { comparison } = result;
 	return {

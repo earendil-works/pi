@@ -1,14 +1,16 @@
-// What p4's bases are, recorded so an apply names the base files that changed (D129, D25, D210): the page's base
-// bundle (the inputs its build read), the session workers' base (the static graph of the worker entry, as each fork
-// loads it) and the server's own code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted
-// live: an apply answers `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply (a
-// server nobody applies on pays nothing), the page's build first (a page request may have made it; its reads would
-// contend with the scans), each scan in Chord's base child; a Node base's file edited since the server started counts
-// as changed (`editedSince`: the code loaded may be other bytes than the scan read; workers forked after the edit load
-// the new code, those before it the old), so a scan later than the start misses no edit. A failed scan is
-// reported, kept in every apply's answer (`not_compared`) and tried again at the next apply; a page base that did not
-// build is recorded as never built (restart needed until a restart). An installed release records nothing: its code
-// changes only by an upgrade, which restarts (D26, D210).
+// What p4's bases are, recorded so an apply names the base files that changed (D129, D25, D210): the page's base bundle
+// (the inputs its build read), the session workers' base (the static graph of the worker entry, as each fork loads it)
+// and the server's own code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live: an
+// apply answers `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply (a server
+// nobody applies on pays nothing), the page's build first (its reads would contend with the scans; the surface builds
+// once, so a page request's build is the one taken, with the hashes of the bytes it read: an edit since is a change, an
+// edit before any page request is in the build), each scan in Chord's base child; a Node base's file edited since the
+// server started counts as changed (`editedSince`: the code loaded may be other bytes than the scan read; workers
+// forked after the edit load the new code, those before it the old), so a scan later than the start misses no edit. A
+// failed scan is reported, kept in every apply's answer (`not_compared`) and tried again at the next apply; a page base
+// that did not build is recorded as never built (restart needed until a restart). An installed release records nothing:
+// its code changes only by an upgrade, which restarts (D26, D210). The supervisor (`src/supervisor.ts`) is a process of
+// its own, in none of the three bases: `p4 restart` starts a new one.
 
 import { resolve } from "node:path";
 import { awaitWithContext, type Context, withAbortSignal } from "@earendil-works/chord/context";

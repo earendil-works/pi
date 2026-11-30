@@ -74,9 +74,9 @@ export type ServerRuntime = {
 	/**
 	 * Builds the changed plugins and rolls them out: the server, the running workers (the runner's step), then the page;
 	 * answers the base files changed since the start (`restartNeeded`: nothing restarts, `p4 restart` applies them) and
-	 * whether every base was compared. It first waits for the bases' records the start began (bounded by `context` and
-	 * the server's close). Applies run one at a time: a call waits for the previous one; one whose context aborts while
-	 * it waits stops waiting and builds nothing.
+	 * whether every base was compared. It first waits for the bases' records, which a checkout's first apply starts (a
+	 * release records none), bounded by `context` and the server's close. Applies run one at a time: a call waits for
+	 * the previous one; one whose context aborts while it waits stops waiting and builds nothing.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
