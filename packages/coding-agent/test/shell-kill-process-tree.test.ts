@@ -17,7 +17,7 @@ const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
 
 function fakeTree(kind: ProcessTree["kind"], pid: number, exitCode: number | null = null): ProcessTree {
 	const child = { pid, exitCode, signalCode: null } as ChildProcess.ChildProcess;
-	return { kind, child, kill: vi.fn() };
+	return kind === "job" ? { kind, child, kill: vi.fn(), terminateJob: vi.fn() } : { kind, child, kill: vi.fn() };
 }
 
 // Regression coverage for #11252: stop-before-kill is macOS-only and best-effort.
@@ -121,14 +121,36 @@ describe("killTrackedProcessTrees", () => {
 		expect(spawnSyncMock).toHaveBeenCalledTimes(1);
 	});
 
-	// pi-job's job kills its processes when its last handle closes, so exiting cannot leave them running.
-	it("kills job trees and process groups through their own kill without waiting", () => {
-		const trees = [fakeTree("job", 1234), fakeTree("group", 5678)];
+	// Processes started by Store apps (Store pwsh) leave the job; taskkill /T reaches them through their parents, so it
+	// must run to its end before the job is terminated.
+	it("waits for taskkill of job trees on Windows, then terminates their jobs", () => {
+		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+		const order: string[] = [];
+		spawnSyncMock.mockImplementation(() => order.push("taskkill"));
+		const trees = [fakeTree("job", 1234), fakeTree("taskkill", 5678)];
+		const job = trees[0];
+		if (job.kind !== "job") throw new Error("expected a job tree");
+		vi.mocked(job.terminateJob).mockImplementation(() => order.push("terminate"));
 		for (const tree of trees) trackProcessTree(tree);
 
 		killTrackedProcessTrees();
 
+		expect(spawnSyncMock).toHaveBeenCalledWith(
+			expect.stringMatching(/taskkill.exe$/),
+			["/F", "/T", "/PID", "1234", "/PID", "5678"],
+			expect.anything(),
+		);
+		expect(order).toEqual(["taskkill", "terminate"]);
+		for (const tree of trees) expect(tree.kill).not.toHaveBeenCalled();
+	});
+
+	it("kills process groups through their own kill without waiting", () => {
+		const tree = fakeTree("group", 5678);
+		trackProcessTree(tree);
+
+		killTrackedProcessTrees();
+
 		expect(spawnSyncMock).not.toHaveBeenCalled();
-		for (const tree of trees) expect(tree.kill).toHaveBeenCalledTimes(1);
+		expect(tree.kill).toHaveBeenCalledTimes(1);
 	});
 });

@@ -1,4 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { accessSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getWindowsJobHelperPath } from "../src/config.ts";
 import { spawnProcessTree } from "../src/utils/shell.ts";
@@ -51,6 +52,16 @@ function readFirstLine(child: ChildProcess): Promise<string> {
 function countProcesses(imagePrefix: string): number {
 	const output = execFileSync("tasklist", ["/FI", `IMAGENAME eq ${imagePrefix}*`, "/NH"], { encoding: "utf8" });
 	return output.split(/\r?\n/).filter((line) => line.toLowerCase().startsWith(imagePrefix)).length;
+}
+
+// existsSync rejects app execution aliases such as the Store's pwsh.exe (nodejs/node#36790).
+function aliasExists(path: string): boolean {
+	try {
+		accessSync(path);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 function waitForExit(child: ChildProcess): Promise<number | null> {
@@ -118,6 +129,32 @@ describe("spawnProcessTree", () => {
 		await exit;
 		expect(await waitUntil(() => !isAlive(backgroundPid))).toBe(true);
 	});
+
+	// Processes the Store's pwsh starts leave every job (Windows starts them outside its package environment); while
+	// pwsh runs, taskkill /T reaches them through it, so kill() must not terminate the job, and pwsh, first.
+	const storePwsh = `${process.env.LOCALAPPDATA}\\Microsoft\\WindowsApps\\pwsh.exe`;
+	it.skipIf(process.platform !== "win32" || !aliasExists(storePwsh))(
+		"kills what the Store's pwsh started while it runs",
+		async () => {
+			const command = [
+				"$p = Start-Process -NoNewWindow -PassThru -RedirectStandardOutput NUL ping -ArgumentList '-n','60','127.0.0.1'",
+				"[Console]::Out.WriteLine($p.Id)",
+				"Start-Sleep 30",
+			].join("; ");
+			const tree = spawnProcessTree(storePwsh, ["-NoProfile", "-NonInteractive", "-Command", command], {
+				stdio: ["ignore", "pipe", "ignore"],
+				windowsHide: true,
+			});
+			const exit = waitForExit(tree.child);
+			const pingPid = Number(await readFirstLine(tree.child));
+			expect(isAlive(pingPid)).toBe(true);
+
+			tree.kill();
+			await exit;
+			expect(await waitUntil(() => !isAlive(pingPid))).toBe(true);
+		},
+		20_000,
+	);
 });
 
 describe.skipIf(process.platform !== "win32")("pi-job.exe", () => {
