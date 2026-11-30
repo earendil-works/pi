@@ -266,6 +266,12 @@ export const AgentKind = defineThing("harness.agent", {
   chose. `agents` is what the worker last reported. A report never writes a setting; the worker follows the settings.
 - **`settings` per conversation:** with `conversation`, `setModel` and `moveLocation` change that conversation (it wins
   over the session's default; `null` location undoes a move); without, the default for new top-level conversations.
+- **How the worker follows them:** it makes each conversation's agent in Durable match the settings as they change,
+  with Durable's `configure`, which applies from the conversation's next request, also in a run under way. A new
+  top-level conversation starts with the default as it is then, so a changed default reaches the conversations made
+  after it, never one that has a model. A model is written once the session's logins offer it; until then the
+  conversation keeps the one it has. Nothing is resolved at a send; a send waits until the worker has applied the
+  current settings.
 
 ### `sessions/server.ts`: resolving the input, seeding A
 

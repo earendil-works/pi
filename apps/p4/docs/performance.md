@@ -6,12 +6,15 @@ it touches and reports the numbers in its Linear issue; a number that gets worse
 ## The budget: 55 MiB per session worker
 
 No session worker's USS (the memory only that process holds: what one more worker costs) may exceed 55 MiB, in any
-phase. The memory test (p3's old base's `apps/p3/old/test/release/memory.test.ts`, in git at `753bc0bb2`; to be ported
-with the harness, [ERNDL-1265 p4: harness reimplemented (thingHarness host,
-HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265), its readings recorded in the result format with the
-budget declared, below) checks it: four workers, each with Durable's harness, the coding
-tools, a subagent tool, real pi-ai providers against a local HTTPS stub and telemetry; idle, one streamed answer, a
-burst of 20 turns with tool calls, five subagents streaming at once.
+phase. The memory test (p3's old base's `apps/p3/old/test/release/memory.test.ts`, in git at `753bc0bb2`) checks it:
+four workers, each with Durable's harness, the coding tools, a subagent tool, real pi-ai providers against a local
+HTTPS stub and telemetry; idle, one streamed answer, a burst of 20 turns with tool calls, five subagents streaming at
+once. p4's port is the worker part of `bench/harness.ts` ([ERNDL-1265 p4: harness reimplemented (thingHarness host,
+HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)): ten workers with the harness and a bench plugin whose
+model provider is pi-ai's real Anthropic provider against a local HTTPS stub, idle, an answer, a burst of 20 turns with
+tool calls; its rows of those phases declare the budget in a release run. The coding tools and a subagent tool join it
+with [ERNDL-1268 p4: tools reimplemented (the coding tools)](https://linear.app/earendil/issue/ERNDL-1268) and
+[ERNDL-1266 p4: subagents reimplemented (its own plugin)](https://linear.app/earendil/issue/ERNDL-1266).
 
 Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, USS MiB, median of 20 workers):
 
@@ -182,6 +185,31 @@ the harness, the coding tools and a subagent tool: never compare the two.
   parts were collected while a holder lived. No accumulating family object was identified, and the excess heap is not
   conclusively attributed; the bench now prints each run's numbers beside the medians. (Earlier runs counted a store
   reference the bench itself kept per reload, about 4.7 KiB, and the test family's build record.)
+- **The harness** (`bench/harness.ts`, slayer, the release, Node 26.11.1, 2026-11-30, one `heavy.sh bench` run, peak
+  load 7.1; workers: median and max of 10, MiB):
+
+  | What | p4 | p3's old base, recorded |
+  | --- | --- | --- |
+  | idle, no harness plugin (the release without it: the skeleton's worker) | 16.9; 17.1 | – |
+  | idle, the harness open, nothing held | 17.8; 20.0 | – |
+  | idle, the bench plugin, its provider loaded on the first request | 18.5; 20.4 | 17.9 |
+  | idle, the provider loaded at start | 21.1; 22.8 | – |
+  | worker start to the harness resumed, warm (cold) | 104 ms (238 ms) | – |
+  | peak in the answer and until settled after it; after the answer | 33.7; 34.2 / 30.8; 31.3 | – / 28.6 |
+  | peak in the burst and until settled after it; after the burst | 42.3; 44.4 / 34.1; 35.0 | 41.4 / 33.8 |
+  | after the burst: V8 heap resident, live; glibc's arena; native (USS less V8's resident heap) | 20.8, 18.4; 7.9; 13.6 | – |
+  | peak while one 3000x2000 PNG is prepared (Photon's thread starts); after its thread exited | 170.1; 170.9 / 43.5; 44.2 | – |
+  | a bare Node process with the worker's flags; with Durable's image processor made | 8.0; 9.3 | – |
+  | a grant change of 1 of 10 kinds applied (p4, p3) | 0.01 ms, 0.01 ms (n 999) | – |
+  | heap one installed part keeps (p4, p3) | 1,753, 1,644 bytes | – |
+
+  The harness's own idle share is 0.9 MiB (17.8 against 16.9 without the plugin: its script, Durable opened on the
+  store, the registry, the root conversation); the memory test's phases stay within the budget (worst worker 44.4
+  MiB). An image's preparation exceeds it while Photon's thread lives (about 30 s after the last image); the worker
+  switches to a smaller image library with [ERNDL-1340 pi-images: a small wasm image library, offered by Durable beside
+  Photon](https://linear.app/earendil/issue/ERNDL-1340). From source (as `bench:compare` runs the bench) the
+  same workers read near twice these: 34.9 idle, 55.7 at the burst's peak (3 workers, a quick run), which is why the
+  budget is declared in a release run only.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
@@ -194,7 +222,7 @@ measured" and why; one above its target says so in bold.
 | Number | Target | How | Example |
 | --- | --- | --- | --- |
 | heap per held thing over Chord's own cost | at most 2 KiB | 200 holders, after GC (no-op telemetry), against the things plugin's bare test kind, the kinds alternated, the median of 5 rounds after a first round apart | p3's `apps/p3/bench/machine-kinds.ts:1-7` (what it measures and how to run it) |
-| the worker facet with the part loaded, idle | under 0.1 MiB of heap; the worker within 55 MiB USS | the heap difference after GC; the memory test once it is ported ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)) | – |
+| the worker facet with the part loaded, idle | under 0.1 MiB of heap; the worker within 55 MiB USS | the heap difference after GC; the memory test (`bench/harness.ts`, a release run) with the kind's plugin beside the bench's | – |
 | a change reaching the last of 100 holders | under 10 ms | the median, the cold run apart | – |
 | opening a thing: the first page | one index read | not measured by a test yet: p3's plans test shows the first page's index (`apps/p3/test/plans.test.ts:179`), and the counted test pins the runs per write, taken after the holds are open (`apps/p3/plugins/notes/test/server.test.ts:480-506`) | – |
 | what the view adds to the page bundle | measured, gzipped | – | – |
@@ -212,10 +240,14 @@ origin/main and puts its output in its report; a regression or an undecided row 
 
 - **Memory:** USS = `Private_Clean + Private_Dirty` from `/proc/<pid>/smaps_rollup` (`uss` of
   `bench/support/memory.ts`, in bytes); PSS from the same file for several processes at once. Read **settled**
-  (`settled`, `settledAll`): V8 shrinks the heap some seconds after work, so wait until the USS moves less than
-  0.25 MiB over 4 s (the memory test's rule) or 40 s. A server (`settledServer`) is read after one full,
-  memory-reducing garbage collection it runs on the bench's command (`bench/plugins/gc`, which the bench installs), and
-  gives two rows:
+  (`settled`, `settledAll`) by the memory test's rule: sampled every 250 ms, at least 12 s after the work, then once
+  the USS moved less than 0.25 MiB over the last 4 s, at most 40 s. The 12 s are a worker's memory reducer: it starts
+  8 s after the last work (`--gc-memory-reducer-start-delay-ms=8000`, `WORKER_V8_FLAGS`), and what it releases must be
+  in the reading: a rule without them (two equal readings 4 s apart) read the harness bench's workers before that
+  release, most of the 7 to 9 MiB they read above p3's record (the harness's review, round 2). Where a worker's USS
+  sits is `ussByMapping`: glibc's arena, anonymous memory, file-backed pages. A server (`settledServer`) is read after
+  one full, memory-reducing garbage collection it runs on the bench's command (`bench/plugins/gc`, which the bench
+  installs), and gives two rows:
   - **its heap after a full GC** (V8's `heapUsed` plus `external`, answered by the command), threshold 2 MiB: the
     deciding row for growth in JavaScript and V8 (it moved by 0.7 MiB over 12 runs of the same code on two
     checkouts). Left to V8's memory reducer instead, the same server after the runner's rollouts read about 65 or
@@ -346,6 +378,10 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   runner's server after the rollouts, read high in 3 of its first 4 head runs, before the forced collection) was
   withdrawn after 3 more rounds; in the planted compare an unplanted row's first-pass flag was withdrawn the same way
   (+9.3 % after 7 rounds), while every plant was confirmed in 8 or 9 of 9 rounds.
+- **A base from before the settling rule:** `settled` waits at least 12 s since commit f4af4e47f (the harness's bench,
+  ERNDL-1265); a compare whose base predates it reads the base's idle worker rows before the memory reducer ran, so
+  those rows read lower on the head (the reducer's release in the reading) by a one-time difference, not a change of
+  the head's own. Read them against a base that has the rule.
 - **What it cannot see:** a change smaller than its threshold, by design; one that shows in too few rounds (a loaded
   machine that slows only some runs: it stays inconclusive; rerun on a quiet one); a cold run's change; and a
   regression in a bench the base does not have (it runs alone). A row whose own noise stays above its threshold even

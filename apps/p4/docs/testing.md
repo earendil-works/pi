@@ -165,7 +165,9 @@ and restarts nothing. Never edit the checkout's own base files in a test.
    for each. The copy needs its own package links: copy `apps/p4` to `/tmp/x/apps/p4` and make
    `/tmp/x/node_modules/@earendil-works/` a directory of links, `p4` to the copy and every other entry to the
    repository's (linking the whole scope makes p4 resolve to the checkout, and mutations do nothing);
-   `test/copied.ts` makes this layout for a test.
+   `test/copied.ts` makes this layout for a test. `test/mutate.ts` runs a plugin's list of mutations in such a copy
+   (`--rule=<rule>` for only the named ones), as `plugins/things/test/mutations.ts` and
+   `plugins/harness/test/mutations.ts` do.
 10. **Serial and loaded:** the suite passes with `--test-concurrency=1` and with four `npm test` at once.
 11. **No leaks:** a failed case closes its sockets and processes (`t.after`, `finally`); one leak hangs the runner.
 12. **Benches with every feature** that could regress performance (`performance.md`, "How to measure"): its
@@ -184,12 +186,17 @@ references held as the session's worker, and `runTool`/`toolNames` take that par
 (`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file), the reference model of
 the access rules (`reference.ts`, against which `access.test.ts` runs random writes), the family tests' device family
 (`devices.ts`: two members from two plugins, the remote one at version 2 with a `migrate`, and that plugin at version 1
-for a downgrade) and the mutation check (`mutations.ts`, run by hand through `heavy.sh test`: each rule undone in a
-copy, spliced in and read back, one test must fail; a rule of the types, `types: true`, fails the type check of its
-test; `--rule=<rule>` runs only the named ones, each run in a copy of its own, so a round checks the rules it adds or
-changes side by side). A test of a things plugin module imports `@earendil-works/p4/v1` before it: `/v1` re-exports the
-things layer's shared modules, which import `/v1` in turn, so one of them loaded first would meet `/v1` half-loaded
-(`plugins/things/test/messages.test.ts`).
+for a downgrade) and the mutation check (`mutations.ts`, on the shared runner `test/mutate.ts`, run by hand through
+`heavy.sh test`: each rule undone in a copy, spliced in and read back, one test must fail; a rule of the types,
+`types: true`, fails the type check of its test; `--rule=<rule>` runs only the named ones, each run in a copy of its
+own, so a round checks the rules it adds or changes side by side). A test of a things plugin module imports
+`@earendil-works/p4/v1` before it: `/v1` re-exports the things layer's shared modules, which import `/v1` in turn, so
+one of them loaded first would meet `/v1` half-loaded (`plugins/things/test/messages.test.ts`). A part that needs the
+real harness (its tools in a conversation, a model's answer, a restart) is tested with the harness's test world,
+`harnessWorld` (`plugins/harness/test/world.ts`: a worker host on a SQLite store with the things and harness plugins'
+worker facets, a fixture holding and session settings the test sets, a faux model-provider kind, `stop` and `at` for a
+worker restart), until [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness
+parts](https://linear.app/earendil/issue/ERNDL-1331) brings `testHarness` to `/v1/testing`.
 
 | Helper | What it is | Where |
 | --- | --- | --- |
@@ -242,7 +249,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`apps/p3/plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `apps/p3/plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |
 | routes | the handler called as the HTTP component calls it (plugin tier), and end to end with a signed-in request (a bearer token; a single-use URL token for a navigation, `SignIns.urlToken`) | `apps/p3/plugins/files/test/server.test.ts:355-356` (and the cases below it, signed in by p3's cookie); `apps/p3/plugins/files/test/transfers.test.ts:84-145` |
 | the view (8.10) | in Chromium through `kindE2E` and `Browser`: each mode of the view (with and without the tick), live changes, a refusal said as its message, an apply of the web facet keeping page state; at `PHONE` and `DESKTOP`, light and dark. Each case sets up for itself. Runs only with `P3_BROWSER_TESTS=1`, in `apps/p3`, until ERNDL-1271 | `apps/p3/plugins/canvas/test/view.test.ts:30-47` (the setup; the cases follow) |
-| the worker's memory (8.11), frozen values (8.12) | not available yet: the memory test is not ported ([ERNDL-1265 p4: harness reimplemented (thingHarness host, HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)), and no helper freezes what a kind hands to Chord | – |
+| the worker's memory (8.11), frozen values (8.12) | the memory test is `bench/harness.ts`'s worker part (`performance.md`, "Other numbers"), run from a release; no helper freezes what a kind hands to Chord | `apps/p4/bench/harness.ts` (its worker part) |
 
 Rules of form: the test file's header lists what it pins, in the words of the `it` names; one `describe` per
 mechanism; an `it` reads as a sentence with its `describe`; a regression is named after the rule it pins, the

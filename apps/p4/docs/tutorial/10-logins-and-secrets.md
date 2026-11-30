@@ -424,7 +424,7 @@ export default defineFacet((_host, self) => {
     return {
       providers: things.flatMap((held) => {
         const provider = loginProvider(held, catalog);
-        return provider === undefined ? [] : [{ thing: held.thing, provider }];
+        return provider === undefined ? [] : [provider];
       }),
       ready: catalog.complete,
     };
@@ -457,11 +457,12 @@ async function complete(models: Reference<typeof SessionModels>, logins: readonl
   }
 }
 
-/** Login `held`'s provider, `<provider>~<login>`; `undefined` without Use or before its credential is stored. */
+/** Login `held`'s provider, under the login's id; `undefined` without Use or before its credential is stored. */
 function loginProvider({ thing, ref, familyMemberPart: member }: Login, catalog: Catalog): Provider | undefined {
   const shown = ref.login.value;
   if (shown === null || ref.authorize === undefined || member === undefined) return undefined;
-  const id = `${shown.provider}~${thing}`;
+  // Under the login's own id: a `ModelChoice` names its login, so the harness finds the model by it.
+  const id = thing;
   /** The login's models in the catalog now, under this provider's id. */
   const modelsNow = (): Model<Api>[] => {
     const entry = catalog.now().find(({ login }) => login === thing);
@@ -500,12 +501,16 @@ function loginProvider({ thing, ref, familyMemberPart: member }: Login, catalog:
 }
 ```
 
-- **`providers`**: one entry per held login, `{ thing, provider }`.
-- **`session.hold(Contract, params, ctx)`** holds a session-scoped object as the session's worker, once per contract
-  and params for the worker's life, shared by every part; here `SessionModels`, whose catalog only the session's worker
-  may read. Calling it again answers the same held reference.
+- **`providers`**: one pi-ai `Provider` per held login, registered under the login's id: a model choice
+  `{ provider, model, thinking }` names the login as its `provider`.
+- **`session.hold(Contract, params, ctx)`** holds a session-scoped object as the session's worker for as long as `ctx`
+  lasts; here `SessionModels`, whose catalog only the session's worker may read, held with the `ready` context, which
+  ends when the part is given again (the logins changed) or the harness closes. Each part's hold is its own reference,
+  Chord sharing one wire hold among the worker's references to one object. A tool needing an object for one call uses
+  `chord(async (ctx) => ..., context)` instead, whose references go when it settles.
 - **`ready(ctx)`** resolves once what the part gives is complete; cancelled by `ctx`, it fails saying what is still
-  loading.
+  loading. The harness calls it once per give and waits for it at each resume and submit, at most 10 s: a login that
+  never loads can't stop the agent.
 - **`catalog`, not `models`:** `SessionModels.models` holds the pickers' summaries (`{ id, name, reasoning,
   contextWindow }`); only the session's worker is granted `catalog`, the full definitions a request needs.
 - **Checked at each request:** a request waits for the catalog to be complete again and takes the model as the catalog
@@ -686,9 +691,9 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 | API | What it does |
 |---|---|
 | `providers.login` (`LoginKind`) | the login family: agents' Use gives `authorize`, people's Manage gives sign in again ([reference](16-reference.md)) |
-| harness `providers` | one model provider per held login, `{ thing, provider }` |
+| harness `providers` | one model provider per held login, under the login's id |
 | harness `ready(ctx)` | resolves once the part's gifts are complete (the session's models) |
-| `session.hold(Contract, params, ctx)` | a session-scoped object held as the session's worker, shared by parts |
+| `session.hold(Contract, params, ctx)` | a session-scoped object held as the session's worker while `ctx` lasts |
 | `RequestOutcome` | a request's answer: made (with the thing) or declined (with why) |
 | `SessionModels { session }` | the models the session's agent may use, one entry per login, and `complete` |
 | `Secrets.put({ value, owner, workspace })` | stores a secret in the nearest vault, answers its token (server only) |
