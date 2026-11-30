@@ -335,7 +335,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${H}/waits.ts`,
 		find: 'if (signal.aborted) leave();\n\telse signal.addEventListener("abort", leave, { once: true });',
 		replace: "",
-		tests: RUNTIME,
+		tests: [...PARTS, ...RUNTIME],
 	},
 	{
 		rule: "§7: a caller that leaves an effect's wait leaves nothing on it",

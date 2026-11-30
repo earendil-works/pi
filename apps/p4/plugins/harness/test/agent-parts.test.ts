@@ -482,6 +482,15 @@ describe("providers, environments, readiness", () => {
 		await rejected;
 	});
 
+	it("lets the caller leave a part's ready that ignores its context", { timeout: 5000 }, async () => {
+		const parts = agentParts();
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ ready: () => new Promise<void>(() => {}) }) }));
+		const { context: own, cancel } = withCancel(context);
+		const rejected = assert.rejects(parts.ready(own), /the caller went/);
+		cancel(new Error("the caller went"));
+		await rejected;
+	});
+
 	it("waits for what the parts were given last: a give during the wait is waited for too", async () => {
 		const parts = agentParts();
 		const first = Promise.withResolvers<void>();

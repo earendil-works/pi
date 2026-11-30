@@ -1,7 +1,8 @@
-// The harness bench on the server (see `contract.ts`): three commands over the data directory's socket for a launched
+// The harness bench on the server (see `contract.ts`): commands over the data directory's socket for a launched
 // `p4 server`: `hbench.start` starts the worker of a new session (held by the server until it closes) and answers once
 // its harness resumed, with its session and pid; `hbench.answer` has every held worker stream one answer at once;
-// `hbench.burst` has every held worker take 20 turns, two in three with a tool call.
+// `hbench.burst` has every held worker take 20 turns, two in three with a tool call; `hbench.image` has every held
+// worker prepare one image; `hbench.heap` answers what every held worker's V8 holds, with its pid.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -45,6 +46,22 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "hbench.answer",
 			run: (ctx) => everyWorker(held, ["[stream] a question"], ctx),
+		});
+	});
+	contribute(host, "hbench.image", (self) => {
+		self.contribute(ServerCommands, {
+			name: "hbench.image",
+			run: async (ctx) => {
+				await Promise.all(held.map((bench) => bench.image({}, ctx)));
+				return { workers: held.length };
+			},
+		});
+	});
+	contribute(host, "hbench.heap", (self) => {
+		self.contribute(ServerCommands, {
+			name: "hbench.heap",
+			run: (ctx) =>
+				Promise.all(held.map(async (bench) => ({ pid: bench.pid.value, ...(await bench.heap({}, ctx)) }))),
 		});
 	});
 	contribute(host, "hbench.burst", (self) => {

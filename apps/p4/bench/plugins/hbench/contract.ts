@@ -3,6 +3,18 @@
 
 import { method, num, obj, remote, Session, str } from "@earendil-works/p4/v1";
 
+/** What a worker's V8 holds, in bytes (`process.memoryUsage()`, `v8.getHeapStatistics()`). */
+export const HeapUse = obj({
+	/** The heap's live objects. */
+	used: num(),
+	/** The heap's pages in memory (what of its reservation is resident). */
+	physical: num(),
+	/** Memory V8 allocated with malloc for itself (zones, compiler). */
+	malloced: num(),
+	/** Memory of objects outside the heap that JS objects hold (buffers). */
+	external: num(),
+});
+
 /** The bench on a session's worker. */
 export const HBench = remote("hbench.bench", {
 	version: 1,
@@ -14,5 +26,9 @@ export const HBench = remote("hbench.bench", {
 		resumed: method(obj({})),
 		/** Submits `text` to the main conversation and answers the settled submission's status. */
 		turn: method(str(), str()),
+		/** Has the worker's image processor prepare one 3000x2000 PNG (Photon's thread starts). */
+		image: method(obj({})),
+		/** What the worker's V8 holds now. */
+		heap: method(obj({}), HeapUse),
 	},
 });
