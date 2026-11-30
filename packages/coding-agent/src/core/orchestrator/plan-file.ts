@@ -150,6 +150,19 @@ function parseTask(value: unknown, index: number, options: ParsePlanJsonOptions)
 	};
 }
 
+/** Lockfiles a package manager writes next to package.json. */
+const DEPENDENCY_LOCKFILES = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
+
+/** A task that edits package.json may also commit the generated lockfile. */
+function withDependencyLockfiles(task: TaskSpec): TaskSpec {
+	if (!task.writeScope.includes("package.json")) return task;
+	const writeScope = [...task.writeScope];
+	for (const lockfile of DEPENDENCY_LOCKFILES) {
+		if (!writeScope.includes(lockfile)) writeScope.push(lockfile);
+	}
+	return { ...task, writeScope };
+}
+
 /** Parse a plan value, throwing one readable error on the first invalid field. */
 export function parsePlanJson(value: unknown, options: ParsePlanJsonOptions = {}): Plan {
 	if (!isRecord(value)) throw new Error("plan must be an object");
@@ -160,7 +173,7 @@ export function parsePlanJson(value: unknown, options: ParsePlanJsonOptions = {}
 		requirement: requireString(value.requirement, "plan.requirement"),
 		baseCommit: typeof value.baseCommit === "string" && value.baseCommit !== "" ? value.baseCommit : "HEAD",
 		policyVersion: value.policyVersion === undefined ? 1 : requireNumber(value.policyVersion, "plan.policyVersion"),
-		tasks: tasks.map((task, index) => parseTask(task, index, options)),
+		tasks: tasks.map((task, index) => withDependencyLockfiles(parseTask(task, index, options))),
 	};
 	const issues = validatePlan(plan);
 	if (issues.length > 0) throw new Error(`plan is invalid: ${issues.map((issue) => issue.message).join("; ")}`);

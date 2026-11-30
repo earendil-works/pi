@@ -97,6 +97,19 @@ describe("parsePlanJson", () => {
 		expect(plan.tasks[0]?.acceptance).toEqual({ commands: [], contracts: [], protectedPaths: [], flakyReruns: 0 });
 	});
 
+	it("adds lockfiles to a task that writes package.json", () => {
+		const value = makePlanValue();
+		value.tasks[0] = { ...value.tasks[0], writeScope: ["package.json", "src"] };
+		const plan = parsePlanJson(value);
+		expect(plan.tasks[0]?.writeScope).toEqual([
+			"package.json",
+			"src",
+			"package-lock.json",
+			"pnpm-lock.yaml",
+			"yarn.lock",
+		]);
+	});
+
 	it("loads a plan file while ignoring contract entries", async () => {
 		const repo = await makeRepo();
 		const value = makePlanValue();

@@ -143,6 +143,18 @@
 - 测试：新增 1 个，总计 94 个通过
 - 验证：`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): report orchestrate failures and lockfiles
+
+- 分支：`feat/orchestrator-state`
+- 问题：失败时只显示“1 failed”，看不到原因；下游任务因阻塞不计入统计；Node 项目第一条任务常因 `package-lock.json` 越界失败
+- 修改：
+  - 结束通知附带前 3 个失败任务的 `kind: detail` 和 blocked 数量，并提示状态目录
+  - `pi orchestrate status` 输出失败原因、阻塞依赖、问题文本和 commit
+  - 解析计划时，写 `package.json` 的任务自动获得 `package-lock.json`、`pnpm-lock.yaml`、`yarn.lock` 写权限
+  - planner 与 worker 提示词补充锁文件规则；worker 明确不提交 `node_modules`
+- 测试：新增锁文件用例，总计 95 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`

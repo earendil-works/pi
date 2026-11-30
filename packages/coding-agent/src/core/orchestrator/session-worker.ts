@@ -41,6 +41,7 @@ function buildWorkerPrompt(task: TaskSpec, baseCommit: CommitSha): string {
 		"- Only modify paths inside the write scope. Do not touch protected paths.",
 		"- Run the acceptance commands yourself before reporting ready.",
 		"- Commit your work with git on the current branch. Do not push, merge, or rebase.",
+		"- If you install dependencies, never commit node_modules; commit the lockfile if it is in scope.",
 		"- Do not create pull requests.",
 		"",
 		"Acceptance commands:",

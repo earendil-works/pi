@@ -44,7 +44,32 @@ async function prepareRepository(dir: string, init: boolean): Promise<string> {
 function formatStatus(snapshot: OrchestratorSnapshot): string {
 	const lines: string[] = [];
 	for (const [taskId, status] of Object.entries(snapshot.tasks)) {
-		lines.push(`  ${taskId}: ${status.kind}`);
+		switch (status.kind) {
+			case "blocked":
+				lines.push(`  ${taskId}: blocked (on ${status.on.join(", ")})`);
+				break;
+			case "running":
+				lines.push(`  ${taskId}: running (${status.attemptId})`);
+				break;
+			case "verifying":
+				lines.push(`  ${taskId}: verifying (${status.attemptId})`);
+				break;
+			case "needs-person":
+				lines.push(`  ${taskId}: needs-person - ${status.question.text}`);
+				break;
+			case "done":
+				lines.push(`  ${taskId}: done (${status.commit.slice(0, 8)})`);
+				break;
+			case "failed":
+				lines.push(`  ${taskId}: failed - ${status.reason.kind}: ${status.reason.detail}`);
+				break;
+			case "cancelled":
+				lines.push(`  ${taskId}: cancelled - ${status.reason}`);
+				break;
+			case "ready":
+				lines.push(`  ${taskId}: ready`);
+				break;
+		}
 	}
 	for (const [attemptId, attempt] of Object.entries(snapshot.attempts)) {
 		lines.push(`  attempt ${attemptId}: ${attempt.status.kind}`);

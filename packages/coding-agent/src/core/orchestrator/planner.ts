@@ -64,6 +64,7 @@ function plannerPrompt(requirement: string, baseCommit: string): string {
 		"Rules:",
 		"- Write scopes of tasks that may run in parallel must not overlap.",
 		"- Every implement task needs a write scope and at least one acceptance command.",
+		"- If a task writes package.json, include package-lock.json in its write scope.",
 		"- Use dependencies when one task needs another task's changes.",
 		"- Keep the graph small; prefer 2-6 tasks.",
 		"- Keep the JSON compact; avoid long prose in titles and summaries.",

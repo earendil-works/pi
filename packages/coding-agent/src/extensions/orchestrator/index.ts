@@ -25,7 +25,9 @@ function summarize(snapshot: OrchestratorSnapshot): {
 	failed: number;
 	waiting: number;
 	cancelled: number;
+	blocked: number;
 	branches: string[];
+	failures: Array<{ taskId: string; detail: string }>;
 } {
 	const statuses = Object.values(snapshot.tasks);
 	const branches = Object.entries(snapshot.tasks)
@@ -35,12 +37,17 @@ function summarize(snapshot: OrchestratorSnapshot): {
 			const last = attempts.at(-1);
 			return last === undefined ? taskId : `agent/${last[0]}`;
 		});
+	const failures = Object.entries(snapshot.tasks).flatMap(([taskId, status]) =>
+		status.kind === "failed" ? [{ taskId, detail: `${status.reason.kind}: ${status.reason.detail}` }] : [],
+	);
 	return {
 		done: statuses.filter((status) => status.kind === "done").length,
 		failed: statuses.filter((status) => status.kind === "failed").length,
 		waiting: statuses.filter((status) => status.kind === "needs-person").length,
 		cancelled: statuses.filter((status) => status.kind === "cancelled").length,
+		blocked: statuses.filter((status) => status.kind === "blocked").length,
 		branches,
+		failures,
 	};
 }
 
@@ -137,8 +144,14 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 
 	const result = summarize(store.snapshot());
 	const branchText = result.branches.length > 0 ? ` Branches: ${result.branches.join(", ")}.` : "";
-	const message = `Orchestration finished: ${result.done} done, ${result.failed} failed, ${result.waiting} waiting, ${result.cancelled} cancelled.${branchText}`;
+	const failureText = result.failures
+		.slice(0, 3)
+		.map((failure) => `\n- ${failure.taskId}: ${failure.detail}`)
+		.join("");
+	const blockedText = result.blocked > 0 ? `, ${result.blocked} blocked` : "";
+	const message = `Orchestration finished: ${result.done} done, ${result.failed} failed${blockedText}, ${result.waiting} waiting, ${result.cancelled} cancelled.${failureText}${branchText}`;
 	ctx.ui.notify(message, result.failed > 0 || result.waiting > 0 ? "warning" : "info");
+	if (result.failed > 0) ctx.ui.notify(`Details: ${stateDir}`, "info");
 }
 
 export default function orchestratorExtension(pi: ExtensionAPI): void {
