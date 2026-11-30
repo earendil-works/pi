@@ -54,7 +54,7 @@ import { Group } from "../plugins/things/group.ts";
 import thingsServer from "../plugins/things/server.ts";
 import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
 import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
-import { median } from "./measure.ts";
+import { summary } from "./support/result.ts";
 import { p3Side } from "./things-p3-side.ts";
 
 /** A tick's label in the bench. */
@@ -119,7 +119,7 @@ function drive(): void {
 			.get(side)!
 			.map((each) => each[key])
 			.filter((value) => value !== undefined);
-		return values.length === 0 ? undefined : median(values as number[]);
+		return values.length === 0 ? undefined : summary(values as number[]).median;
 	};
 	const show = (value: number | undefined) => (value === undefined ? "-" : value.toFixed(2));
 	console.log(
@@ -441,7 +441,7 @@ async function changes(
 		Object.fromEntries(
 			Object.keys(runs[0]!).map((key) => [
 				`${prefix}${key[0]!.toUpperCase()}${key.slice(1)}Ms`,
-				median(runs.map((run) => run[key]!)),
+				summary(runs.map((run) => run[key]!)).median,
 			]),
 		);
 	const target = piThings[0]!;
@@ -527,11 +527,11 @@ async function changes(
 		rootHolders: affected.length,
 		...medians("root", roots),
 		...medians("leaf", leaves),
-		workerQuestionMs: median(questions),
-		workerHoldsMs: median(starts),
-		madeWorkspaceMs: median(made),
-		removalCutMs: median(cuts),
-		cleanup50Ms: median(cleanups),
+		workerQuestionMs: summary(questions).median,
+		workerHoldsMs: summary(starts).median,
+		madeWorkspaceMs: summary(made).median,
+		removalCutMs: summary(cuts).median,
+		cleanup50Ms: summary(cleanups).median,
 	};
 	if (side.rename !== undefined && side.link !== undefined)
 		Object.assign(result, await renameAndLink(side, contract, sessions, counted));
@@ -562,7 +562,7 @@ async function people(
 			offered = await side.picker(pi, person);
 			times.push(performance.now() - t0);
 		}
-		return { ms: median(times), offered };
+		return { ms: summary(times).median, offered };
 	};
 	const person = await pickers(pia);
 	const owners = await pickers(owner);
@@ -660,7 +660,7 @@ async function bigGroup(side: BenchSide): Promise<Record<string, number>> {
 	await watch.stop();
 	ref.release();
 	await client.close(context);
-	return { memberAddedMs: median(times), memberAddedLoaded: loaded };
+	return { memberAddedMs: summary(times).median, memberAddedLoaded: loaded };
 }
 
 /**
@@ -699,7 +699,7 @@ async function leafCommits(
 		lasts.push(performance.now() - t0);
 	}
 	return {
-		ms: median(lasts),
+		ms: summary(lasts).median,
 		reads: (counted("things.access.reads") - reads) / 10,
 		rows: (counted("things.access.rows") - rows) / 10,
 	};
