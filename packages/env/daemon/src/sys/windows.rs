@@ -177,6 +177,20 @@ pub fn open_reader(path: &str, no_follow: bool) -> Result<File, Failure> {
     File::open(path).map_err(|error| Failure::io(&error, "open", path))
 }
 
+/// A directory opened to flush its names: Windows flushes a handle only with write access, and opens a file that way
+/// too, so the kind is checked first (a read-only file answers `ENOTDIR`, as on POSIX, not `EPERM`) and again on the
+/// opened handle (the path may have changed in between).
+pub fn open_directory(path: &str) -> io::Result<File> {
+    if !std::fs::metadata(path)?.is_dir() {
+        return Err(synthetic("ENOTDIR"));
+    }
+    let directory = open(path, OpenMode::ReadWrite)?;
+    if !directory.metadata()?.is_dir() {
+        return Err(synthetic("ENOTDIR"));
+    }
+    Ok(directory)
+}
+
 /// libuv's `fs__open` for Node's write modes: `CreateFileW` with its access, sharing and disposition, always with
 /// `FILE_FLAG_BACKUP_SEMANTICS`, so a directory opens and later calls on it fail as in Node; creating a file where a
 /// directory exists reports `EISDIR`. (Rust's `File::create` opens with `OPEN_ALWAYS` and truncates afterwards.)

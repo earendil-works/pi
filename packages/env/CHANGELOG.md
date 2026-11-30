@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `RemoteExecutionEnv.flushDir` and the daemon's `fsyncdir` operation (feature `fsyncdir`): a directory's list of names flushed to disk, Durable's new `FileSystem.flushDir`. A daemon released before it reports `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
+
 ## [1.7.0] - 2026-11-27
 
 ### Fixed

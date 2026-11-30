@@ -137,6 +137,15 @@ pub fn open(path: &str, mode: OpenMode) -> io::Result<File> {
     options.open(path)
 }
 
+/// A directory opened to flush its names: read-only, as POSIX opens one. `O_DIRECTORY` refuses anything else at the
+/// open itself (`ENOTDIR`): without it a FIFO would block the open until a writer came.
+pub fn open_directory(path: &str) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY)
+        .open(path)
+}
+
 pub fn realpath(path: &str) -> io::Result<String> {
     std::fs::canonicalize(path).map(|resolved| resolved.to_string_lossy().into_owned())
 }

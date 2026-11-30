@@ -32,7 +32,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const PROTOCOL: u64 = 1;
 /// Operations added after protocol 1's first release; clients check `hello.features` before using them.
-const FEATURES: &[&str] = &["listFiles", "process"];
+const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir"];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
 const PING_INTERVAL: Duration = Duration::from_secs(5);
@@ -184,6 +184,7 @@ impl Server {
             }
             "truncate" => plain(fs::truncate(field(json, "path")?, number(json, "size")?)),
             "fsync" => plain(fs::fsync(field(json, "path")?)),
+            "fsyncdir" => plain(fs::fsync_dir(field(json, "path")?)),
             "rename" => plain(fs::rename(field(json, "path")?, field(json, "to")?)),
             "mkdir" => plain(fs::mkdir(field(json, "path")?, flag(json, "recursive"))),
             "rm" => plain(fs::rm(
