@@ -18,9 +18,11 @@
 // (the linked workspace read again, its join bringing the new `linkCount`: no keyed read, only that workspace's views
 // asked), and the facts map's memory per thing; the picker of a person in Pi and the owner's, a leaf commit while that
 // person holds 15 groups (their views asked by it), and a leaf commit asking 30 group views that all look at it; and on
-// p4 a family member uninstalled and reinstalled (ERNDL-1245) with 100 holders of one of its things and 100 of another
-// member's: the time to the last holder, the re-admissions (100 and none each way), and the heap over 20 such rounds
-// (after 20 to warm up) beside 20 pairs of reloads that change nothing installed.
+// p4 the families' (ERNDL-1245): the heap per holder of a family's thing (1,000 session agents holding a remote device)
+// beside the same holds of a plain kind with the family's members and ticks (`bench.device-twin`), and a family member
+// uninstalled and reinstalled with 100 holders of one of its things and 100 of another member's: the time to the last
+// holder, the re-admissions (100 and none each way), and the heap over 100 such rounds (after 20 to warm up) beside 100
+// pairs of plain reloads of the member's plugin (installed throughout).
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --expose-gc --conditions=source --disable-warning=ExperimentalWarning bench/things.ts
 
@@ -40,6 +42,7 @@ import {
 	memoryLinkPair,
 	method,
 	obj,
+	oneOf,
 	openStore,
 	type P4Principal,
 	type ParamsOf,
@@ -47,6 +50,7 @@ import {
 	Server,
 	sqliteBackend,
 	str,
+	unknown,
 	until,
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
@@ -58,6 +62,7 @@ import thingsServer from "../plugins/things/server.ts";
 import { DEVICE_BUILDS, DEVICES, Device, NO_REMOTE, REMOTE } from "../plugins/things/test/devices.ts";
 import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
 import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
+import { thingServer } from "../plugins/things/thing-server.ts";
 import { summary } from "./support/result.ts";
 import { p3Side } from "./things-p3-side.ts";
 
@@ -94,8 +99,11 @@ export type BenchSide = {
 	rename: ((thing: string, name: string) => Promise<unknown>) | undefined;
 	/** A link by server code, or by `caller` (then linking's check runs). */
 	link: ((workspace: string, thing: string, caller?: Caller) => Promise<unknown>) | undefined;
-	/** p4 only: the device family's plugins loaded (`remote` installed or not), after the seed's measures. */
-	devices: ((remote: boolean) => Promise<void>) | undefined;
+	/**
+	 * p4 only: the device family's plugins and its plain twin loaded, after the seed's measures: the remote device
+	 * `installed`, `uninstalled`, or `renewed` (its plugin reloaded, installed as before).
+	 */
+	devices: ((remote: "installed" | "uninstalled" | "renewed") => Promise<void>) | undefined;
 	close(): Promise<void>;
 };
 
@@ -198,6 +206,38 @@ const bareFacet = defineFacet((host) => {
 	);
 });
 
+/**
+ * The device family's ticks and members as a plain kind: the family holder's like-for-like control (the same granted
+ * members, built the same way; no family member, no config).
+ */
+const DeviceTwin = defineThing("bench.device-twin", {
+	version: 1,
+	makers: "people",
+	state: { status: oneOf("ready", "unavailable"), config: unknown() },
+	methods: { setConfig: method(obj({ config: unknown() })), doUse: method(undefined, str()) },
+	ticks: {
+		use: { label: LABEL, for: "people", gives: ["doUse"] },
+		work: { label: LABEL, for: "agents" },
+		edit: { label: LABEL, for: "people", gives: ["config", "setConfig"] },
+	},
+	defaultTicks: { everyone: ["use"], agents: ["work"] },
+});
+
+/** The twin's plugin: `implement` as the device family's (`serveDevices`), without a member. */
+const TWIN = {
+	name: "bench-twin",
+	facet: defineFacet((host) =>
+		thingServer(host, DeviceTwin, {
+			implement: (args) => ({
+				status: constant("ready"),
+				config: () => args.config,
+				setConfig: ({ config }, ctx) => args.writeConfig(config, ctx),
+				doUse: async () => args.thing,
+			}),
+		}),
+	),
+};
+
 /** p4's things layer with its test board (and the baseline's bare kind) on a host of its own. */
 async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
@@ -258,7 +298,8 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		link: (workspace, thing, caller) =>
 			s.link({ workspace, thing, ...(caller === undefined ? {} : { caller }) }, context),
 		devices: async (remote) => {
-			const devices = [...plugins, DEVICES, { ...REMOTE, facet: remote ? REMOTE.facet : NO_REMOTE }];
+			const facet = { installed: REMOTE.facet, uninstalled: NO_REMOTE, renewed: { ...REMOTE.facet } }[remote];
+			const devices = [...plugins, DEVICES, { ...REMOTE, facet }, TWIN];
 			const report = await host.reload(devices, context);
 			if (report.failed.length > 0) throw new Error("the reload failed", { cause: report.failed[0]!.error });
 			s = await host.get(ThingsStore, {}, context);
@@ -547,7 +588,10 @@ async function changes(
 	};
 	if (side.rename !== undefined && side.link !== undefined)
 		Object.assign(result, await renameAndLink(side, contract, sessions, counted));
-	if (side.devices !== undefined) Object.assign(result, await memberReinstall(side, side.devices, sessions));
+	if (side.devices !== undefined) {
+		Object.assign(result, await familyHolds(side, side.devices, sessions));
+		Object.assign(result, await memberReinstall(side, side.devices, sessions));
+	}
 	return result;
 }
 
@@ -719,16 +763,79 @@ async function leafCommits(
 }
 
 /**
+ * The heap per holder of a family's thing (p4, ERNDL-1245): 1,000 session agents hold one remote device (Work: its
+ * status and name), then, released, the same of the device family's plain twin; each against the heap before it.
+ */
+async function familyHolds(
+	side: BenchSide,
+	devices: NonNullable<BenchSide["devices"]>,
+	sessions: readonly { id: string }[],
+): Promise<Record<string, number>> {
+	await devices("installed");
+	const store = await side.host.get(ThingsStore, {}, context);
+	const box = await store.make(
+		{
+			kind: Device.name,
+			familyMember: "test.remote",
+			name: "box",
+			workspace: side.pi,
+			input: { config: { host: "box" } },
+			by: BY,
+		},
+		context,
+	);
+	const twin = await store.make(
+		{ kind: DeviceTwin.name, name: "twin", workspace: side.pi, input: {}, by: BY },
+		context,
+	);
+	store.release();
+	/** The heap per holder of `thing` of `contract`, 1,000 session agents each holding it live. */
+	const perHolder = async (contract: Contract, thing: string) => {
+		const release = Promise.withResolvers<void>();
+		const roots: Promise<unknown>[] = [];
+		const before = await heap();
+		for (const { id } of sessions.slice(0, 1000)) {
+			const ready = Promise.withResolvers<void>();
+			roots.push(
+				side.host.root(
+					async (ctx) => {
+						const ref: Reference<typeof Device.contract> = (await ctx.get(contract, {
+							workspace: id,
+							thing,
+						} as ParamsOf<Contract>)) as never;
+						await until(ref.status, (status) => status === "ready", ctx);
+						if (ref.config !== undefined) throw new Error("a Work holder built the config");
+						ready.resolve();
+						await release.promise;
+					},
+					context,
+					{ principal: { kind: "worker", session: id } },
+				),
+			);
+			await ready.promise;
+		}
+		const kib = ((await heap()) - before) / 1000;
+		release.resolve();
+		await Promise.all(roots);
+		return kib;
+	};
+	const familyHoldKiB = await perHolder(Device.contract, box);
+	const twinHoldKiB = await perHolder(DeviceTwin.contract, twin);
+	return { familyHoldKiB, twinHoldKiB, familyHoldOverTwinKiB: familyHoldKiB - twinHoldKiB };
+}
+
+/**
  * A family member uninstalled and reinstalled (p4, ERNDL-1245): 100 session agents hold a remote device (the member
  * that goes) and 100 the local one (another member): the time until the last remote holder sees it unavailable, then
- * ready again; the re-admissions each way (each remote holder once, no local one); the heap over 20 more rounds.
+ * ready again; the re-admissions each way (each remote holder once, no local one); the heap over 100 more rounds
+ * (after 20 to warm up), beside 100 pairs of plain reloads of the member's plugin (installed throughout).
  */
 async function memberReinstall(
 	side: BenchSide,
-	devices: (remote: boolean) => Promise<void>,
+	devices: NonNullable<BenchSide["devices"]>,
 	sessions: readonly { id: string }[],
 ): Promise<Record<string, number>> {
-	await devices(true);
+	await devices("installed");
 	const store = await side.host.get(ThingsStore, {}, context);
 	const make = (familyMember: string, input: unknown) =>
 		store.make({ kind: Device.name, familyMember, name: familyMember, workspace: side.pi, input, by: BY }, context);
@@ -758,7 +865,7 @@ async function memberReinstall(
 	const flip = async (installed: boolean) => {
 		DEVICE_BUILDS.length = 0;
 		const t0 = performance.now();
-		await devices(installed);
+		await devices(installed ? "installed" : "uninstalled");
 		const status = installed ? "ready" : "unavailable";
 		for (const ref of remote) await until(ref.status, (now) => now === status, context);
 		return { ms: performance.now() - t0, builds: [...DEVICE_BUILDS] };
@@ -772,18 +879,18 @@ async function memberReinstall(
 		await flip(true);
 	}
 	const before = await heap();
-	for (let round = 0; round < 20; round++) {
+	for (let round = 0; round < 100; round++) {
 		await flip(false);
 		await flip(true);
 	}
 	DEVICE_BUILDS.length = 0;
-	const heapPerRoundKiB = ((await heap()) - before) / 20;
-	// What two reloads of the member's plugin keep by themselves, nothing installed or removed: the round's own cost
-	// is the difference.
+	const heapPerRoundKiB = ((await heap()) - before) / 100;
+	// What two plain reloads of the member's plugin keep by themselves (installed throughout, nobody re-admitted): the
+	// round's own cost is the difference.
 	const reloads = await heap();
-	for (let round = 0; round < 40; round++) await devices(true);
+	for (let round = 0; round < 200; round++) await devices("renewed");
 	DEVICE_BUILDS.length = 0;
-	const heapPerTwoReloadsKiB = ((await heap()) - reloads) / 20;
+	const heapPerTwoReloadsKiB = ((await heap()) - reloads) / 100;
 	release.resolve();
 	await Promise.all(roots);
 	return {
