@@ -113,6 +113,17 @@
 - 验证：`npm run check` 通过（EXIT=0）
 - 已知限制：输出被模型截断时仍会失败；第二次失败会报“after one retry”，需要重新发起或缩短需求
 
+## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
+
+- 分支：`feat/orchestrator-state`
+- 问题：计划确认框把任务、依赖和写集挤在一行，可读性差
+- 新增：
+  - `core/orchestrator/plan-format.ts`：按拓扑顺序编号，依赖用编号引用，标题和写集按宽度换行，只读任务标记 read-only
+  - `test/orchestrator/plan-format.test.ts`
+- 修改：`extensions/orchestrator/index.ts` 使用新的格式化输出
+- 测试：总计 92 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): ignore planner contract entries
 
 - 分支：`feat/orchestrator-state`

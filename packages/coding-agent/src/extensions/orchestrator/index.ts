@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
 import { ArtifactStore } from "../../core/orchestrator/artifacts.ts";
+import { formatPlan } from "../../core/orchestrator/plan-format.ts";
 import { generatePlan } from "../../core/orchestrator/planner.ts";
 import {
 	createInitialCommit,
@@ -18,17 +19,6 @@ import { runPlan } from "../../core/orchestrator/scheduler.ts";
 import { createRepositoryVerifier } from "../../core/orchestrator/session-verifier.ts";
 import { createSessionWorker } from "../../core/orchestrator/session-worker.ts";
 import { type OrchestratorSnapshot, OrchestratorStore } from "../../core/orchestrator/store.ts";
-
-function describePlan(plan: {
-	tasks: Array<{ id: string; title: string; dependsOn: string[]; writeScope: string[] }>;
-}): string {
-	return plan.tasks
-		.map((task) => {
-			const deps = task.dependsOn.length > 0 ? ` (after ${task.dependsOn.join(", ")})` : "";
-			return `- ${task.id}: ${task.title}${deps} [${task.writeScope.join(", ") || "read-only"}]`;
-		})
-		.join("\n");
-}
 
 function summarize(snapshot: OrchestratorSnapshot): {
 	done: number;
@@ -101,8 +91,8 @@ async function orchestrate(requirement: string, ctx: ExtensionCommandContext): P
 	}
 
 	const approved = await ctx.ui.confirm(
-		"Run this plan?",
-		`${plan.tasks.length} tasks:\n${describePlan(plan)}\n\nEach task runs in its own worktree and commits to agent/<task>-<n>.`,
+		`Run plan with ${plan.tasks.length} tasks?`,
+		`${formatPlan(plan)}\n\nEach task runs in its own worktree and commits to agent/<task>-<n>.`,
 	);
 	if (!approved) {
 		ctx.ui.notify("Orchestration cancelled", "info");
