@@ -5,11 +5,12 @@
 // (`things.family-members.server`, `.worker`, `.page`), each a map by family and member name. A facet contributes a
 // member's part on its host with `thingFamilyMemberServer` (an object of its own per member: one plugin serves a member
 // name), `thingFamilyMemberHarness` or `thingFamilyMemberPage` (`contributeMember` here, through the setup-scoped
-// collector: one contribution per facet and registry, any number of members and families). A member's declaration is checked here (its input's `config` field is its config schema;
-// `migrate` after version 1), and so are a family's server functions (they answer a promise and take a context last:
-// the things layer binds them to a thing's config). The server's registry (what is installed) is composed by
-// `family-members.ts`, a worker's and a page's here (every plugin's part kept: they follow the server,
-// `family-parts.ts`); a thing's config is `family-config.ts`'s. Data only: contract files import it.
+// collector: one contribution per facet and registry, any number of members and families). A member's declaration is
+// checked here (its input's `config` field is its config schema; `migrate` after version 1), and so are a family's
+// server functions (they answer a promise and take a context last: the things layer binds them to a thing's config).
+// The server's registry (what is installed) is composed by `family-members.ts`, a worker's and a page's here (every
+// plugin's part kept: they follow the server, `family-parts.ts`); a thing's config is `family-config.ts`'s. Data only:
+// contract files import it.
 //
 // Import order: `/v1` is the entry. It re-exports this module, and this module imports `/v1`, so importing this
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin

@@ -39,7 +39,10 @@ export type ThingView<K extends AnyKind = AnyKind> = {
 	readonly View: ComponentType<ThingViewProps<K>>;
 };
 
-/** What `thingPage` takes: the kind's title and icon, its views (the first is the default), its Settings part and make step. */
+/**
+ * What `thingPage` takes: the kind's title and icon, its views (the first is the default), its Settings part and make
+ * step.
+ */
 export type ThingPageParts<K extends AnyKind> = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;

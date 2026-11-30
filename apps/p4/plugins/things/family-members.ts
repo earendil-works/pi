@@ -1,11 +1,11 @@
 // The server's family members (target §7): what is installed. The server's shared registry is composed here: each
 // member's object's contribution by family and name (one plugin serves a name: a second plugin serving it fails to
 // load, `thingFamilyMemberServer`), and a member whose input brings no config but whose config schema refuses `{}` (the
-// config such a thing is made with) reported and left out. `familyMembersOf(self, Kind)` reads a family's installed members for server code: `installed`,
-// live JSON rows to follow; `get` and `all`, as the registry has them at each read (rows hold functions, which no
-// Chord derive carries): each row with the member's plugin, declaration (version and fingerprint), makers and own
-// default ticks, and `part(thing)` (the family's interface bound to one thing, its config read at each call); read by
-// name, or by the member's token, which finds only a member of its declaration.
+// config such a thing is made with) reported and left out. `familyMembersOf(self, Kind)` reads a family's installed
+// members for server code: `installed`, live JSON rows to follow; `get` and `all`, as the registry has them at each
+// read (rows hold functions, which no Chord derive carries): each row with the member's plugin, declaration (version
+// and fingerprint), makers and own default ticks, and `part(thing)` (the family's interface bound to one thing, its
+// config read at each call); read by name, or by the member's token, which finds only a member of its declaration.
 
 import type {
 	ComposeContext,

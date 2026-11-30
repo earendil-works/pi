@@ -163,8 +163,8 @@ export type ThingKind<C extends Contract = Contract, I = unknown> = {
 
 /**
  * A kind as the host helpers and the holding take it, a family's too: its name, contract, data and input's type. Not
- * `ThingKind` itself: a family's kind narrows `evolve` (its next version is a family again), which `ThingKind<Contract>`
- * can't stand for.
+ * `ThingKind` itself: a family's kind narrows `evolve` (its next version is a family again), which
+ * `ThingKind<Contract>` can't stand for.
  */
 export type AnyKind = Pick<ThingKind, "name" | "contract" | "info" | "~input">;
 
