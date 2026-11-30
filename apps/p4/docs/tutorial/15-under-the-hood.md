@@ -6,8 +6,9 @@ Leo has Groceries open on his phone. Anna, in Family's Who may, withholds Write 
 the same breath. A minute later the agent of "Weekly shop" is adding "Milk" to Groceries just as Anna unlinks Groceries,
 its last link; the notebook goes, and no stray "Milk" row stays behind in the notes store. Nothing in the notes plugin
 made either of these work. This chapter opens the things layer to show what did: the tables, the one commit per write,
-the access index, admission and its seals, deletion, how stored data changes from Monday on, and how code changes while
-everything keeps running. You write none of this; knowing it explains the rules earlier chapters asked you to follow.
+the access index, admission and its seals, deletion, how stored data changes once p4 is deployed, and how code changes
+while everything keeps running. You write none of this; knowing it explains the rules earlier chapters asked you to
+follow.
 
 ## What you'll learn
 
@@ -281,10 +282,11 @@ existence check per write), C (a Chord-level `ownedBy` declaration checked in th
 
 ## Data and migrations
 
-- **Until Monday 2026-11-30 stored data may be wiped:** tables change in place, nobody writes migrations, and p3-base
-  starts fresh at its next deploy.
-- **From Monday** a table change bumps its version with `evolveTable`, and a kind's change, of its members or its
-  ticks, is its next version (below).
+- **Until p4's first deploy stored data may be wiped:** p4's tables and contracts change in place at version 1 and
+  nobody writes migrations. That deploy is p3-base switching from p3 to p4, once p4 can sign in and show its chrome;
+  p4's data starts fresh there.
+- **From p4's first deploy** every change bumps its version: a table's with `evolveTable`, and a kind's change, of its
+  members or its ticks, is its next version (below).
 - **A thing's data lives as long as its thing:** `deleted` clears it (above).
 
 A table version, as main's session defaults went through them: each version is one `evolveTable` over the one before,
@@ -402,7 +404,7 @@ clears "Milk". No call from before the restart can still be running.
 | the access index | answers computed top down, kept per workspace, re-read only where a commit touched |
 | `admitThing`, `Gives`, seals | a reference loses members the moment a tick goes; running calls are rejected |
 | option R (pending row, counted calls, rerun) | a late write is removed; a kind writes only a repeatable `deleted` |
-| `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from Monday 2026-11-30 on |
+| `evolveTable`, a kind's `version` with `Kind.evolve` and `tickMapping` | stored data and grants survive changes from p4's first deploy on |
 | live reload, restart needed | a plugin change restarts nothing; a base change is named by the apply and applied by a restart, after which pages reload and Durable resumes the workers |
 
 Next: [16 · Reference](16-reference.md), every API by host with the chapter that introduces it.

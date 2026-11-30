@@ -303,8 +303,8 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
    (replacing `MeSections`; the rail's arrangement becomes `coding.sidebar`).
 
 Between steps: before step 5 the View menu switches through `?view=`, the rail uses fixed defaults, logins keep their
-credentials in the providers store and `/me` keeps `MeSections`. Until Monday 2026-11-30 any step may change tables in
-place.
+credentials in the providers store and `/me` keeps `MeSections`. Until p4's first deploy (p3-base switching from p3 to
+p4) any step may change tables and contracts in place at version 1; from then every change bumps its version.
 
 ## Recap
 

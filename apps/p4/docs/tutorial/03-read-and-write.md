@@ -268,8 +268,9 @@ export const NotesKind = defineThing("notes.notes", {
 ```
 
 - **Every member is under a tick now.** Nothing is left open to "everyone let in" by accident.
-- **`version` stays 1** although the contract changed: until Monday 2026-11-30 stored data may be wiped and contracts
-  change in place. From then on this change could not be a next version: `list`, `more` and `page` were members no
+- **`version` stays 1** although the contract changed: until p4's first deploy (p3-base switching from p3 to p4)
+  stored data may be wiped and contracts change in place at version 1. From then on this change could not be a next
+  version: `list`, `more` and `page` were members no
   tick gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would
   start a new history, and the grant rows written before it would count for nothing (chapter 15). So decide what each
   tick gives in version 1.

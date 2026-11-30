@@ -219,16 +219,18 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
 - Hot details (tokens streaming, progress, timers) never reach a table a list reads. A session's row holds
   transitions only.
 - Counts read every row they pass: `self.count` only where a key or an index bounds it; lists use `more`.
-- A table's definition (columns, key, indexes) is part of its version: changing it means a new version and a
-  migration. Chord refuses to open a version recorded with another definition ("a history edited in place").
-  Stored data survives updates (decision 125): no data directory is deleted for a new build, and nothing is
-  changed in place, however small the change and however short the old shape was on main. Every changed stored
-  definition comes with its migration and a test of it: `evolveTable` to a new version for a table
-  (`plugins/sessions/store.ts`, `RowsV2`), `migrate(old, from)` for a `json` column (`plugins/sessions/defaults.ts`)
-  and for a document (`packages/chord/src/documents/README.md`). A contract whose members change bumps its `version`:
-  that is the wire's version, nothing stored migrates with it. The migrations are collapsed once before the first
-  release
-  ([ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)).
+- A table's definition (columns, key, indexes) is part of its version: changing it means a new version and a migration.
+  Chord refuses to open a version recorded with another definition ("a history edited in place"). Until p4's first
+  deploy (p3-base switching from p3 to p4, once p4 can sign in and show its chrome) p4's tables and contracts change in
+  place at version 1 and stored data may be wiped (decision 144). From that deploy stored data survives updates
+  (decision 125): no data directory is deleted for a new build, and nothing is changed in place, however small the
+  change and however short the old shape was on main. Every changed stored definition then comes with its migration and
+  a test of it: `evolveTable` to a new version for a table (p3's `apps/p3/plugins/sessions/store.ts`, `RowsV2`),
+  `migrate(old, from)` for a `json` column (`apps/p3/plugins/sessions/defaults.ts`) and for a document
+  (`packages/chord/src/documents/README.md`). A contract whose members change bumps its `version`: that is the wire's
+  version, nothing stored migrates with it. The migrations are collapsed once before the first release ([ERNDL-1192 A
+  clean first release: collapse migrations and reset stored versions to
+  1](https://linear.app/earendil/issue/ERNDL-1192)).
 
 **Lists**
 - A list member is `listOf(Row)` (`{ rows, moreAfter }`), and a `self.list` value backs only such a member (Chord
