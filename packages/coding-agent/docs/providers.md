@@ -7,6 +7,8 @@ Most hosted providers support one or both of these authentication methods:
 
 Use `/login [provider]` to see the methods supported by a provider. Amazon Bedrock and Google Vertex AI can also use ambient cloud credentials.
 
+To use a plan you already pay for, see [Subscriptions](subscriptions.md).
+
 ## Authenticate interactively
 
 Run `/login` and select a provider. Pi guides you through its OAuth or API-key flow and saves the resulting credential in [`auth.json`](configuration.md#agent-directory).
