@@ -1,8 +1,8 @@
 // The tree as the store writes it, inside its transactions (data model F): things and their links, workspaces and
 // their lines, who is put in where, switches, a removal's first commit (`cut`) and a workspace's clear. Each write
-// says what it touched (`Touched`: the workspaces read again whole, the things whose facts are patched by key, decision 176)
-// and what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is kept here,
-// in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
+// says what it touched (`Touched`: the workspaces read again whole, the things whose facts are patched by key, decision
+// 176) and what it removed (`Changes.retired`: their `deleted` hooks run after the commit). A thing's link count is
+// kept here, in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
 
 import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Touched } from "./access.ts";
@@ -131,7 +131,8 @@ export class TreeWrites {
 		if (above === undefined) throw invalid("args", `things: no workspace ${made.workspace}`);
 		const aboveMember = (await tx.get(this.#t.things, { thing: made.workspace }))?.familyMember;
 		const holds = aboveMember === undefined ? undefined : this.#kinds.workspaceMember(aboveMember);
-		// A leaf holds no workspaces; one whose family member no plugin registers now may be a leaf, so it holds none either.
+		// A leaf holds no workspaces; one whose family member no plugin registers now may be a leaf, so it holds none
+		// either.
 		if (holds === undefined || holds.leaf) {
 			throw invalid("args", `things: ${made.workspace} holds no workspaces`, {
 				message: messages.message("leafHoldsNoWorkspaces"),
@@ -156,7 +157,8 @@ export class TreeWrites {
 
 	/**
 	 * Cuts workspace `workspace`'s line (not Pi's) and keeps its removal due (`Removing`): from this commit on its
-	 * subtree gives nothing; the rest is `clear`ed in the background. Answers its path text (`undefined`: no such line).
+	 * subtree gives nothing; the rest is `clear`ed in the background. Answers its path text (`undefined`: no such
+	 * line).
 	 */
 	async cut(tx: Tx, touched: Touched, workspace: string): Promise<string | undefined> {
 		const line = await tx.get(this.#t.workspaces, { workspace });
@@ -170,9 +172,9 @@ export class TreeWrites {
 
 	/**
 	 * Clears workspace `workspace` (cut, or below a cut line): its own groups, its links (a thing linked nowhere else
-	 * goes, with its `deleted` hooks; one linked elsewhere counts one link less), every grant, switch and member written
-	 * there, the entries naming a leaf's agent elsewhere, its line and its thing (a source too: its cleanup); its `Gone`
-	 * row put (its kinds are told). Safe to repeat.
+	 * goes, with its `deleted` hooks; one linked elsewhere counts one link less), every grant, switch and member
+	 * written there, the entries naming a leaf's agent elsewhere, its line and its thing (a source too: its cleanup);
+	 * its `Gone` row put (its kinds are told). Safe to repeat.
 	 */
 	async clear(tx: Tx, touched: Changes, workspace: string): Promise<void> {
 		const t = this.#t;
@@ -255,7 +257,7 @@ export class TreeWrites {
 		return null;
 	}
 
-	/** Unlinks `thing` and what `workspace` wrote for it (R15); with its last link the thing goes. */
+	/** Unlinks `thing` and what `workspace` wrote for it; with its last link the thing goes. */
 	async unlink(tx: Tx, touched: Changes, { workspace, thing }: { workspace: string; thing: string }): Promise<null> {
 		const link = await tx.get(this.#t.links, { workspace, thing });
 		if (link === undefined) return null;

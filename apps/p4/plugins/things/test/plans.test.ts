@@ -71,8 +71,8 @@ describe("the plans of the things store's queries", () => {
 				await things.setSwitch({ workspace: team, item: { kind: "party", party }, shown: true }, context);
 			}
 			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: ids[2]! }, shown: false }, context);
-			// Second rows, so the multi-row queries below read a next page too: a second link of one thing, Ann put in a
-			// second workspace and into a second group.
+			// Second rows, so the multi-row queries below read a next page too: a second link of one thing, Ann put in
+			// a second workspace and into a second group.
 			const other = (await things.workspaces.children.page({ parent: pi }, 10, context)).items.find(
 				({ name }) => name === "other",
 			)!.workspace;

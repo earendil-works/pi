@@ -180,9 +180,9 @@ export class PeopleWrites {
 	}
 
 	/**
-	 * Replaces the groups sign-in provider `provider` put `person` in with the groups named `names` (one of the provider's
-	 * groups of a missing name is made, managed by the provider): the person's rows of the provider's source (index
-	 * `by_person`), and the provider's groups (index `by_manager`, few).
+	 * Replaces the groups sign-in provider `provider` put `person` in with the groups named `names` (one of the
+	 * provider's groups of a missing name is made, managed by the provider): the person's rows of the provider's source
+	 * (index `by_person`), and the provider's groups (index `by_manager`, few).
 	 */
 	async setProviderGroups(
 		tx: Tx,

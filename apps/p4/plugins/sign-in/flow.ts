@@ -10,8 +10,8 @@ import { ThingsStore } from "../things/contract.server.ts";
 import { SignInFlow, SignIns } from "./contract.server.ts";
 
 /**
- * One row per identity: the provider, the subject it proved, the person it is. One whose person a removal took counts as
- * unknown at its next completion (its row replaced).
+ * One row per identity: the provider, the subject it proved, the person it is. One whose person a removal took counts
+ * as unknown at its next completion (its row replaced).
  */
 export const Identities = defineTable("sign-in.identities", {
 	version: 1,
@@ -65,8 +65,8 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 						await store.setProviderGroups({ provider, person: person.id, groups: [...groups] }, ctx);
 					}
 					const issued = await signIns.issue({ person, provider, subject, label, kind }, ctx);
-					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may have run
-					// before this sign-in existed, so it is ended here.
+					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may
+					// have run before this sign-in existed, so it is ended here.
 					if ((await store.persons.one.page({ person: person.id }, 1, ctx)).items.length === 0) {
 						await signIns.revoke({ person: person.id, id: issued.id }, ctx);
 						return { kind: "refused" as const, reason: "removed" as const };

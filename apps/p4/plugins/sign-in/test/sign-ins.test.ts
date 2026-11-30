@@ -2,8 +2,9 @@
 // subprotocol, never by a cookie (none is set); a person's sign-ins list in one order, by when they were made and then
 // by id (also two made in one millisecond); a revoke ends the token and has the base close the sign-in's
 // links, and refuses another person's sign-in; a cleanup's sign-outs end every sign-in of its persons; a sign-in
-// unused for 400 days ends (at its next use, at a restart, or while the server runs, its links closed); a URL token works once, only for its path, and not after 60 s; the link check closes a
-// link it signed in whose sign-in ended, and leaves other authenticators' links alone.
+// unused for 400 days ends (at its next use, at a restart, or while the server runs, its links closed); a URL token
+// works once, only for its path, and not after 60 s; the link check closes a link it signed in whose sign-in ended, and
+// leaves other authenticators' links alone.
 
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";

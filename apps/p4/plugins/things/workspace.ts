@@ -87,7 +87,7 @@ export const Workspace = remote("things.workspace", {
 		renameThing: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
 		/** Sets the view `thing` (linked here or a workspace right below) opens with ("Opens with"); `""` clears it. */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
-		/** Puts a person, a group or one session's agent in here: one the picker offers the caller (R18). */
+		/** Puts a person, a group or one session's agent in here: one the picker offers the caller. */
 		putIn: method(obj({ party: Party })),
 		/** Takes a party put in here out. */
 		takeOut: method(obj({ party: Party })),
@@ -97,7 +97,7 @@ export const Workspace = remote("things.workspace", {
 		setShowsPeople: method(obj({ shown: bool() })),
 		/** Makes a group this workspace manages, put in here; answers its id. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }) }), str()),
-		/** The parties the caller may put in here whose name has `query` in it, by name (R18). */
+		/** The parties the caller may put in here whose name has `query` in it, by name. */
 		picker: method(obj({ query: str({ max: 200 }) }), arr(obj({ party: Party, name: str() }))),
 	},
 	ticks: {

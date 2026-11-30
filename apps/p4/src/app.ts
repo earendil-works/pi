@@ -53,8 +53,9 @@ export function workerPrincipal(id: string): P4Principal {
 
 /**
  * A caller as a params value (params are flat strings): `server`, `person:<id>`, `worker:<session>`. The route's
- * admission asks `SessionAgent` with it (target-api.md §9). It is every host's principal key too (`principalKey`): one person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal
- * as JSON, would split their objects per sign-in).
+ * admission asks `SessionAgent` with it (target-api.md §9). It is every host's principal key too (`principalKey`): one
+ * person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal as JSON, would
+ * split their objects per sign-in).
  */
 export function callerKey(principal: P4Principal): string {
 	switch (principal.kind) {

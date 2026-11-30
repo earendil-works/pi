@@ -37,8 +37,8 @@ export class OneSeeding {
 	}
 
 	/**
-	 * Kind `kind`'s one thing: the one its plugin made, else one made in Pi through the make path, with the input of the
-	 * generation registered now; `invalid` for a kind that asks for none.
+	 * Kind `kind`'s one thing: the one its plugin made, else one made in Pi through the make path, with the input of
+	 * the generation registered now; `invalid` for a kind that asks for none.
 	 */
 	thing(kind: string, ctx: Ctx<P4Principal>): Promise<string> {
 		const running = this.#seeding.get(kind);
@@ -75,8 +75,8 @@ export class OneSeeding {
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);
 				if (found !== undefined) return found;
 				const workspace = (await read((tx) => store.tree.root(tx), ctx))!;
-				// Its plugin reloaded during the reads: asked again of the new generation, so the maker, the input and the
-				// schema `make` reads (at once, before its first wait) are one generation's.
+				// Its plugin reloaded during the reads: asked again of the new generation, so the maker, the input and
+				// the schema `make` reads (at once, before its first wait) are one generation's.
 				if (kinds().get(kind)?.value !== entry.value) continue;
 				return await make(
 					store,
@@ -85,8 +85,8 @@ export class OneSeeding {
 					(tx, changes, made) => store.tree.makeOne(tx, changes, made),
 				);
 			} catch (error) {
-				// Reported here only, once per generation of the kind whose attempt failed; every waiter (a seeding pass,
-				// the re-seed after a delete) gets the rejection.
+				// Reported here only, once per generation of the kind whose attempt failed; every waiter (a seeding
+				// pass, the re-seed after a delete) gets the rejection.
 				if (!this.#failed.has(entry.value)) {
 					this.#failed.add(entry.value);
 					reportError(`things: the one thing of ${kind}`, error, ctx);

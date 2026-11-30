@@ -1,9 +1,9 @@
-// A kind's tests' server (testing.md, "A kind's tests"): the kind's server facet beside the things plugin's on the things
-// plugin's test host (`world`: a SQLite store, counted work), and the facets the kind needs beside it, with what a
-// kind's cases set up there: people put into a workspace, workspaces with a session's agent put in, things of the kind,
-// ticks given or withheld, a thing held by one caller or several at once, the counted work, a reload of the kind's
-// facet, and the kind's harness part (its worker facet, built as a session's worker builds it) given real references
-// held as the session's worker.
+// A kind's tests' server (testing.md, "A kind's tests"): the kind's server facet beside the things plugin's on the
+// things plugin's test host (`world`: a SQLite store, counted work), and the facets the kind needs beside it, with what
+// a kind's cases set up there: people put into a workspace, workspaces with a session's agent put in, things of the
+// kind, ticks given or withheld, a thing held by one caller or several at once, the counted work, a reload of the
+// kind's facet, and the kind's harness part (its worker facet, built as a session's worker builds it) given real
+// references held as the session's worker.
 
 import assert from "node:assert/strict";
 import {
@@ -164,7 +164,8 @@ export async function kindServer<K extends ThingKind>(
 					const held: HeldThing<K>[] = [];
 					for (const thing of ids) {
 						const ref = await get(ctx, workspace, thing);
-						// A kind's contract is remote, so its reference has `granted`; the holding reads it the same way.
+						// A kind's contract is remote, so its reference has `granted`; the holding reads it the same
+						// way.
 						const granted = (ref as unknown as { readonly granted: ReadonlySet<string> }).granted;
 						held.push({
 							thing,

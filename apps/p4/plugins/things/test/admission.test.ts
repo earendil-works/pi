@@ -1,12 +1,12 @@
 // The one admission and what it derives from (`admitThing`, `Gives`, the store's handle in `AccessHandles`; target §4,
-// decision 172): a thing held by a person or an agent has exactly what its ticks give, Chord's closure included (Moderate's
-// `notes`); a changed grant rebuilds that caller's object once and its reference rebinds on the same hold, nobody
-// else's; a denial carries its message; the server is granted every tick while the thing exists, and denied once it is
-// gone; a thing of another kind is denied; `name` is on every reference, and a rename re-admits each holder once, a call
-// running on it rejected `unavailable` (pinned, ERNDL-1182); holding 40 things in one workspace attaches once and runs
-// no live query; the index's reads and computations are counted; a kind's plugin reloaded at a next version reads its
-// rows through `tickMapping` and admits the new contract; reloads of the things plugin and of a kind's plugin while
-// things are held lose nothing; the caches and handles let go of what they were keyed by.
+// decision 172): a thing held by a person or an agent has exactly what its ticks give, Chord's closure included
+// (Moderate's `notes`); a changed grant rebuilds that caller's object once and its reference rebinds on the same hold,
+// nobody else's; a denial carries its message; the server is granted every tick while the thing exists, and denied once
+// it is gone; a thing of another kind is denied; `name` is on every reference, and a rename re-admits each holder once,
+// a call running on it rejected `unavailable` (pinned, ERNDL-1182); holding 40 things in one workspace attaches once
+// and runs no live query; the index's reads and computations are counted; a kind's plugin reloaded at a next version
+// reads its rows through `tickMapping` and admits the new contract; reloads of the things plugin and of a kind's plugin
+// while things are held lose nothing; the caches and handles let go of what they were keyed by.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -432,7 +432,8 @@ describe("caches and handles", () => {
 		await as(ada, async (ctx) => {
 			const held = await ctx.get(Board.contract, { workspace: pi, thing });
 			assert.equal(held.name.value, "Plan");
-			// Ada's answer for Plan stays the same object through the makes, so its decision does: no walk beyond the makes'.
+			// Ada's answer for Plan stays the same object through the makes, so its decision does: no walk beyond the
+			// makes'.
 			assert.equal(await walksOfThreeBoards("y"), unheld);
 		});
 	});

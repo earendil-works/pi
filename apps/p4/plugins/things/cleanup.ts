@@ -109,9 +109,9 @@ export class Cleanup {
 	/**
 	 * Of `persons`, those of whom something is left once the write commits: a membership, entry or tick row naming
 	 * them or theirs, or a person or thing they made, but the rows the write deletes (`retiring`: the rows of
-	 * the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears, and those
-	 * things themselves). A transaction's reads see the committed rows, not its own deletes, so those are left out by
-	 * what they are. Eight reads for all of them (each an index search, IN).
+	 * the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears, and
+	 * those things themselves). A transaction's reads see the committed rows, not its own deletes, so those are left
+	 * out by what they are. Eight reads for all of them (each an index search, IN).
 	 */
 	async #somethingLeftOf(tx: Tx, persons: readonly string[], retiring: Retiring): Promise<ReadonlySet<string>> {
 		const t = this.#t;

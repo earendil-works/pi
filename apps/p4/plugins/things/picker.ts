@@ -1,4 +1,4 @@
-// What the Manage people picker offers (decision 110, R18; main's, carried): the parties present in the workspace it is
+// What the Manage people picker offers (decision 110; main's, carried): the parties present in the workspace it is
 // used in, and in every workspace where the caller is present, inheritance and hides included (read through the access
 // index), never the whole directory but to the owner (every person and group, read whole in key order, bounded by
 // the Pi's people). Anyone else comes by an invite link. Persons, groups and named agents: everyone here and the agents

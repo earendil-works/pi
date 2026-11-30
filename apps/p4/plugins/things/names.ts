@@ -1,7 +1,7 @@
 // How the page names things and agents (decision 65: never by an id): a kind by its title (`things.pages`), a thing by
 // its name, and a session's agent by the session's name under the hidden-names rule (decision 96): only a reader
 // present in that session learns it, everyone else reads "an agent". That rule is `Workspace`'s admission, so an agent
-// is named through the page's shared holds of the sessions' `Workspace` (`agent-names.ts`, B4); a component holds the
+// is named through the page's shared holds of the sessions' `Workspace` (`agent-names.ts`); a component holds the
 // sessions it named in its last render.
 
 import type { P4Principal } from "@earendil-works/p4/v1";

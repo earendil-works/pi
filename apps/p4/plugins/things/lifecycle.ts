@@ -57,8 +57,8 @@ export type LifecycleStore = {
 	/** Every pending row. */
 	pending(ctx: Ctx<P4Principal>): Promise<readonly PendingRow[]>;
 	/**
-	 * The `deleted` hooks of `parts` of `kind` and its family member `familyMember` now, the member's first (the reverse
-	 * of `making`'s order); `undefined` while no plugin registers the kind.
+	 * The `deleted` hooks of `parts` of `kind` and its family member `familyMember` now, the member's first (the
+	 * reverse of `making`'s order); `undefined` while no plugin registers the kind.
 	 */
 	deletes(
 		kind: string,

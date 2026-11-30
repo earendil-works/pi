@@ -1,13 +1,13 @@
 // The access index against the reference model (testing.md: the differential test, main's randomized proof ported):
 // random trees (plain workspaces and leaves), things (some of a `nearest` kind), persons (the machine's owner among
 // them), groups (some outside), agents and sources, written through `ThingsStore`; watchers holding `Gives`; then
-// hundreds of random writes, renames among them (the facts map's patch, decision 176). After every write the dumb reference
-// (`reference.ts`, reading the store's file) must say what every watcher was last told and what a sample of fresh
-// questions answer; a watcher told what it already had fails the run. Two seeds also run a second index that forgets
-// all the time (at most 2 unwatched workspaces kept), told that every workspace and person changed after each write.
-// The index's own mechanics follow: a workspace asked about before it exists, a checked write and its check as one
-// operation, closing, a failed re-read, the budget of unwatched persons, a watcher detached meanwhile, a write with no
-// access change, linear work on a wide workspace, a burst released, answers that never change once handed out.
+// hundreds of random writes, renames among them (the facts map's patch, decision 176). After every write the dumb
+// reference (`reference.ts`, reading the store's file) must say what every watcher was last told and what a sample of
+// fresh questions answer; a watcher told what it already had fails the run. Two seeds also run a second index that
+// forgets all the time (at most 2 unwatched workspaces kept), told that every workspace and person changed after each
+// write. The index's own mechanics follow: a workspace asked about before it exists, a checked write and its check as
+// one operation, closing, a failed re-read, the budget of unwatched persons, a watcher detached meanwhile, a write with
+// no access change, linear work on a wide workspace, a burst released, answers that never change once handed out.
 
 import assert from "node:assert/strict";
 import { describe, it, mock, type TestContext } from "node:test";
@@ -607,7 +607,7 @@ describe("the index's own mechanics", () => {
 		assert.deepEqual(index.loaded().workspaces, 3);
 	});
 
-	it("a checked write and its check run as one operation: a withdrawal queued meanwhile runs after it (Astra M2)", async () => {
+	it("a checked write and its check run as one operation: a withdrawal queued meanwhile runs after it (Astra)", async () => {
 		let shown = true;
 		const workspaces = (id: string) =>
 			id === "pi"
@@ -850,7 +850,7 @@ describe("the index under races, failures and load", () => {
 		assert.ok(visits <= 2 * n, `${visits} reads of a grant's thing for ${n} links and ${n} grants`);
 	});
 
-	it("one-shot answers keep to the budget: distinct people asked once each are forgotten (Astra M3)", async () => {
+	it("one-shot answers keep to the budget: distinct people asked once each are forgotten (Astra)", async () => {
 		const index = new AccessIndex(
 			readerOver(() => rows("w", "", [])),
 			() => kinds,
@@ -861,7 +861,7 @@ describe("the index under races, failures and load", () => {
 		assert.ok(index.loaded().persons <= 3, JSON.stringify(index.loaded()));
 	});
 
-	it("one-shot answers about distinct workspaces are forgotten, and a live view keeps working (Astra M3)", async () => {
+	it("one-shot answers about distinct workspaces are forgotten, and a live view keeps working (Astra)", async () => {
 		let entries = rows("pi", "", []);
 		const index = new AccessIndex(
 			readerOver((id) => (id === "pi" ? entries : rows(id, "pi", []))),
@@ -1011,8 +1011,9 @@ describe("the index under races, failures and load", () => {
 	});
 
 	it("group views a commit at their meeting asks look there again with no read of where they meet (Astra)", async () => {
-		// Eight persons in `leaf`, below `home`, where group g is put in: they meet at `leaf`, which shows no people from
-		// above, so none sees g. A commit at `leaf` asks all eight views; it reads `leaf` again, once, and nothing else.
+		// Eight persons in `leaf`, below `home`, where group g is put in: they meet at `leaf`, which shows no people
+		// from above, so none sees g. A commit at `leaf` asks all eight views; it reads `leaf` again, once, and nothing
+		// else.
 		let meetingReads = 0;
 		let workspaceReads = 0;
 		const persons = Array.from({ length: 8 }, (_, i) => String(i));

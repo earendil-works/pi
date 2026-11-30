@@ -133,7 +133,7 @@ export function contributeMember(self: FacetSelf, host: FamilyHost, member: Decl
 
 /**
  * The family members of family `family` in `table` (a host's shared registry's value), by name. Its reader in server
- * code is ERNDL-1245's `familyMembersOf` (B19); until then its tests use it.
+ * code is ERNDL-1245's `familyMembersOf`; until then its tests use it.
  */
 export function familyMembersIn(
 	table: FamilyMembersTable,

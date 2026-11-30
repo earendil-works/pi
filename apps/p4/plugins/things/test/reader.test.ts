@@ -129,8 +129,8 @@ describe("reading stored ticks", () => {
 			(answers) => answers[thing]?.ticks.join() === "read,write",
 			within("withheld", context),
 		);
-		// Back at version 1: her rows (version 2) cannot be read. The giving one gives nothing; the withheld one withholds
-		// every tick of the kind from her (fail closed), so everyone's Read and Draw do not reach her.
+		// Back at version 1: her rows (version 2) cannot be read. The giving one gives nothing; the withheld one
+		// withholds every tick of the kind from her (fail closed), so everyone's Read and Draw do not reach her.
 		const refused = refusals(t);
 		await w.reload(BOARD_PLUGIN, context, BOARD.facet);
 		await until(gives.answers, (answers) => answers[thing] === undefined, within("version 1, nothing", context));

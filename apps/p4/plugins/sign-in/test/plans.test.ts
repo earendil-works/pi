@@ -68,8 +68,8 @@ describe("the plans of the sign-in plugin's reads", () => {
 			const first = await issue(ann, "Ann");
 			await issue(ann, "Ann");
 			await issue(ben, "Ben");
-			// Each issue woke the idle check, which reads `by_last_used` once in the store's queue: a write queued after
-			// it ends after that read, so nothing of it lands among the recorded reads below.
+			// Each issue woke the idle check, which reads `by_last_used` once in the store's queue: a write queued
+			// after it ends after that read, so nothing of it lands among the recorded reads below.
 			await signIns.revokeOf({ persons: [] }, context);
 			await assertPlans(recording, [
 				["rows.ofPerson", pages(signIns.rows.ofPerson, { person: ann }), `${S}:by_person`],
@@ -106,8 +106,8 @@ describe("the plans of the sign-in plugin's reads", () => {
 					}
 				}
 			}
-			// Of everything read since the start, only the load at the start (and `rows.all`) reads the sign-ins whole; the
-			// idle check walks `by_last_used` from its start (its earliest row, the rows due).
+			// Of everything read since the start, only the load at the start (and `rows.all`) reads the sign-ins whole;
+			// the idle check walks `by_last_used` from its start (its earliest row, the rows due).
 			const scans = [...ever].filter((sql) => plan(sql).some((step) => /^SCAN t( |$)/.test(step)));
 			assert.ok(
 				scans.length > 0 &&

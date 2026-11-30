@@ -97,7 +97,7 @@ export type WorkspaceAccess = {
 
 /**
  * What the rules need of the kinds, as their plugins registered them: whom a kind's tick is for (`undefined`: no such
- * tick, R3), all its ticks, its contract's version (0 for a kind no plugin registers), and how several combine.
+ * tick), all its ticks, its contract's version (0 for a kind no plugin registers), and how several combine.
  */
 export type KindsLookup = {
 	tickFor(kind: string, tick: string): TickFor | undefined;
@@ -230,7 +230,7 @@ function ownHere(own: WorkspaceEntries, kinds: KindsLookup): OwnHere {
 
 /**
  * A thing linked here: the parties its giving rows written here (`ticks`) let in, each with its ticks (nothing below
- * a link adds). A row counts when its tick is one of the kind's, for its party's audience (R2, R3).
+ * a link adds). A row counts when its tick is one of the kind's, for its party's audience.
  */
 function linkedHere(kind: string, at: string, grants: readonly TickEntry[], kinds: KindsLookup): ThingHere {
 	const ticks = new Map<PartyKey, Set<string>>();
@@ -370,8 +370,8 @@ export function ownAnswerOf(own: OwnHere, counted: Counted, kinds: KindsLookup, 
 }
 
 /**
- * Rule 5 for an owner (items 78, 99): every tick of the kind meant for people (`people` or `all`), none for agents only;
- * `undefined` for a kind with no people tick (target §3: nobody is let in on it as a person, the owner included).
+ * Rule 5 for an owner (items 78, 99): every tick of the kind meant for people (`people` or `all`), none for agents
+ * only; `undefined` for a kind with no people tick (target §3: nobody is let in on it as a person, the owner included).
  */
 export function ownerAnswer(kind: string, kinds: KindsLookup, depth: number, name: string): Answer | undefined {
 	const ticks = ownerTicks(kind, kinds);
@@ -385,7 +385,8 @@ export function ownerOwnAnswer(kind: string, kinds: KindsLookup, name: string): 
 
 /** The ticks of `kind` for people, sorted: the one list per kinds generation, handed on. */
 function ownerTicks(kind: string, kinds: KindsLookup): string[] {
-	// Never changed, as every value handed to Chord; the schema's static type is mutable only because its builders write it.
+	// Never changed, as every value handed to Chord; the schema's static type is mutable only because its builders
+	// write it.
 	return kinds.peopleTicksOf(kind) as string[];
 }
 

@@ -4,8 +4,8 @@
 // transaction, run one at a time with the index's loads, and followed by the index before the write answers, so a
 // caller's next admission sees it; the index and the writes see the kinds as one snapshot, installed in the index's
 // queue. Effects come after the commit: the `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the
-// persons it removed (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the
-// first start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's
+// persons it removed (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are
+// made at the first start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's
 // (`people.ts`), the cleanup's (`cleanup.ts`) and the make path's (`make.ts`); the tables are `tables.ts`'s.
 
 import {
@@ -122,8 +122,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		// The grants a kind cannot read, reported once each for this object's life.
 		const reported = new Set<string>();
-		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once live,
-		// so they read it set (`index!`); the handles other objects call may come before, so they ask (`index?.`).
+		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
+		// live, so they read it set (`index!`); the handles other objects call may come before, so they ask
+		// (`index?.`).
 		let index: AccessIndex | undefined;
 		// Opened before the store goes live: Pi and the owner's person exist from the first start on, each made once (a
 		// start after the first writes nothing); the index works under the attempt's own context. Closed with the
@@ -139,7 +140,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			(opened) => opened.close(),
 		);
-		// Only `open`, `attach` and `answer` reach admissions: writes and the index's other operations stay the store's.
+		// Only `open`, `attach` and `answer` reach admissions: writes and the index's other operations stay the
+		// store's.
 		self.contribute(AccessHandles, {
 			get open() {
 				return index?.open === true;
@@ -183,7 +185,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			if (signedOut.length > 0 && live !== undefined) void signOuts.end(signedOut, live);
 			for (const row of retired) {
 				lifecycle.retire(row);
-				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds it).
+				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds
+				// it).
 				if (kindTable().get(row.kind)?.value.one !== undefined && live !== undefined)
 					seeding.thing(row.kind, live).catch(() => {});
 			}
@@ -237,8 +240,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			live = ctx;
 			await Promise.all([lifecycle.serve(ctx), removal.serve(ctx), seeding.all(ctx), signOuts.left(ctx)]);
 		});
-		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew, every
-		// loaded workspace read again; a kind's one thing made, its waiting deletes run.
+		// A plugin loaded, reloaded or removed: the new kinds are installed in the index's queue, ticks read anew,
+		// every loaded workspace read again; a kind's one thing made, its waiting deletes run.
 		self.on(kinds, async () => {
 			const snapshot = kinds.value;
 			const install = () => {
@@ -333,7 +336,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * The picker's check (R18), asked in the write's operation: the picker offers `caller` the party there; refused with
+ * The picker's check, asked in the write's operation: the picker offers `caller` the party there; refused with
  * `notOffered`.
  */
 function offered(
@@ -454,7 +457,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		workspaces: self.queries(
 			t.workspaces,
 			{
-				// The joined set is `ThingColumns`: its family member and name are strings (a line whose thing is gone: "").
+				// The joined set is `ThingColumns`: its family member and name are strings (a line whose thing is gone:
+				// "").
 				map: ({ workspace, parent, showsThings, showsPeople, path, pathText }, partner) => ({
 					workspace,
 					familyMember: (partner.familyMember as string | undefined) ?? "",
@@ -489,7 +493,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		links: self.queries(
 			t.links,
 			{
-				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a link's thing exists.
+				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a link's
+				// thing exists.
 				map: ({ workspace, thing, of }, partner) => ({
 					workspace,
 					thing,

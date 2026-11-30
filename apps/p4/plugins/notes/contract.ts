@@ -68,9 +68,9 @@ export const NotesKind = defineThing("notes.notes", {
 		/** Loads the next page of notes into `list`. */
 		more: method(),
 		/**
-		 * A page of notes in the order stored now, from the start or `after` (an earlier page's `next`), read now and not
-		 * followed: what a reader that keeps no list (an agent's tool) pages through. An `after` of another order is
-		 * refused: read again from the start.
+		 * A page of notes in the order stored now, from the start or `after` (an earlier page's `next`), read now and
+		 * not followed: what a reader that keeps no list (an agent's tool) pages through. An `after` of another order
+		 * is refused: read again from the start.
 		 */
 		page: method(obj({ after: opt(str()) }), NotesPage),
 		/** Adds a note, written now by the caller; answers its id. */

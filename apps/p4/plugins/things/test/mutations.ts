@@ -1,6 +1,7 @@
 // The mutation check (testing.md rule 9) for the things layer's rules and fixes and the notes kind: each mutation
 // undoes one rule in a copy of p4 (`copyApp`, rule 9's layout), runs the test files that pin it (type-checks them for a
-// rule of the types), and must make one of them fail; the copy is restored before the next. Run by hand (through `heavy.sh test`), not by `npm test`:
+// rule of the types), and must make one of them fail; the copy is restored before the next. Run by hand (through
+// `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/things/test/mutations.ts
 // It prints one line per mutation (`caught` or `SURVIVED`) and exits non-zero if any survived.
 
@@ -47,7 +48,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/rules.test.ts`],
 	},
 	{
-		rule: "R2: a tick counts only for whom it is for",
+		rule: "a tick counts only for whom it is for",
 		file: `${T}/rules.ts`,
 		find: 'return forWhom === "all" || forWhom === audience;',
 		replace: "return forWhom !== undefined;",
@@ -293,7 +294,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/kind.test.ts`],
 	},
 	{
-		rule: "B4: an agent's name gone once the reader is denied",
+		rule: "an agent's name gone once the reader is denied",
 		file: `${T}/agent-names.ts`,
 		find: 'now?.kind === "loading" ? entry.shown : undefined;',
 		replace: 'now?.kind === "loading" ? entry.shown : entry.shown;',

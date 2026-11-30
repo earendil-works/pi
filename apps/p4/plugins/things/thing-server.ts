@@ -64,8 +64,8 @@ export function thingServer<C extends Contract, I>(
 }
 
 /**
- * Contributes family member `member`'s server part (target §7, decision 171): the family's server functions, each with the
- * thing's stored config first, and the member's hooks (its `making` gets its input typed). Every call of a facet's
+ * Contributes family member `member`'s server part (target §7, decision 171): the family's server functions, each with
+ * the thing's stored config first, and the member's hooks (its `making` gets its input typed). Every call of a facet's
  * setup goes into its one contribution to the server's shared family-member registry, so a plugin may bring members of
  * several families.
  */

@@ -172,7 +172,8 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		// A method shadowing it: Chord refuses a second member of a name.
 		// @ts-expect-error a method shadowing `name`
 		assert.throws(() => Board.evolve((e) => e.addMethod("name", obj({}), obj({}))), /already declared/);
-		// A tick giving it: Chord refuses that a member's being given changes; a new base's declaration is refused here.
+		// A tick giving it: Chord refuses that a member's being given changes; a new base's declaration is refused
+		// here.
 		assert.throws(
 			// @ts-expect-error a tick giving `name`
 			() => Board.evolve((e) => e.addTick("rename", { label: label("rename"), gives: ["name"] })),

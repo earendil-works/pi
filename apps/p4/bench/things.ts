@@ -1,13 +1,13 @@
-// The things layer's numbers (ERNDL-1244, performance.md "A kind's numbers" and the access index) at main's scenario S2:
-// Pi > Org > 5 teams > 20 projects > 2,000 sessions; 30 things in Pi, 3 per team, 2 per project, 3 per session; 50
+// The things layer's numbers (ERNDL-1244, performance.md "A kind's numbers" and the access index) at main's scenario
+// S2: Pi > Org > 5 teams > 20 projects > 2,000 sessions; 30 things in Pi, 3 per team, 2 per project, 3 per session; 50
 // persons, 10 groups, two put into each team; each session's agent put into it. 100 sessions' agents hold every board
 // their session gives them, 30 persons 15 each, every hold over an in-memory link from a client host of its own, as a
 // worker's and a page's do. Sides, each in a process of its own, alternated over 3 rounds:
 // - `p4`: p4's things layer (`admitThing` over `Gives` and the index);
-// - `p4-baseline`: the same holds of a bare kind (the board's members and ticks under another name) admitted by a derive
-//   over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every hold's
-//   grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over Chord's
-//   own" is measured against;
+// - `p4-baseline`: the same holds of a bare kind (the board's members and ticks under another name) admitted by a
+//   derive over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every
+//   hold's grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over
+//   Chord's own" is measured against;
 // - `p3`: main's things plugin (`things-p3-side.ts`), driven, not edited.
 // Heap and times run with no-op telemetry (the in-memory recorder keeps a record per add, a false leak); counted
 // work (reads, the write's wait, commit and adopt) runs once more per side with the recorder, apart. After the seed the

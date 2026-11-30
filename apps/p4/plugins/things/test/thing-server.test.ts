@@ -211,7 +211,7 @@ describe("the make path", () => {
 		things.release();
 	});
 
-	it("`makeThing` types the input by the kind, a family's by the family member named (Astra M6)", () => {
+	it("`makeThing` types the input by the kind, a family's by the family member named (Astra)", () => {
 		// Type tests only: never called.
 		const typed = (things: Reference<typeof Things>) => {
 			const by = BY;

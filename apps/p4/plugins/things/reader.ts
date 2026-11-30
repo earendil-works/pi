@@ -4,8 +4,8 @@
 // (a set that decides access is never cut). A tick row's tick is read at the kind's current version through Chord's
 // `tickMapping(contract, row.version)` (decision 172): a renamed tick under its new name, a split one as each target,
 // a removed one as nothing, a name the row's version never had kept and ignored (decisions 82, 91). A row at a version
-// the kind's history lacks (newer than the code, or before a new base) fails closed (decision 177): a given one counts for
-// nothing, a withheld one withholds every tick of the kind from its party; each such row is reported once.
+// the kind's history lacks (newer than the code, or before a new base) fails closed (decision 177): a given one counts
+// for nothing, a withheld one withholds every tick of the kind from its party; each such row is reported once.
 
 import {
 	type Context,
@@ -243,7 +243,7 @@ type TickItem = Awaited<ReturnType<Read["ticks"]["here"]["page"]>>["items"][numb
 
 /**
  * The tick rows `grants` as the rules read them, each tick at its kind's current version. A row at the kind's version,
- * or of a kind no plugin registers (its ticks count for nothing, R3), reads as written; an older one through
+ * or of a kind no plugin registers (its ticks count for nothing), reads as written; an older one through
  * `tickMapping`. One at a version the history lacks fails closed (decision 177), reported once.
  */
 function tickEntries(grants: readonly TickItem[], kinds: Kinds, reported: Set<string>, context: Context): TickEntry[] {

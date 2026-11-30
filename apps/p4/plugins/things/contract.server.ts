@@ -202,23 +202,23 @@ export const ThingsStore = local("things.store", {
 			of: obj({ group: str(), person: str() }),
 		}),
 		/**
-		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace family
-		 * member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered kind's (a
-		 * family member's) input, a new id, `making` (the family's, then the member's; a throw makes nothing), then one
-		 * commit: the thing, its link (a workspace: its line), the default ticks but those `without` names, and the
-		 * maker's rows (decision 90). A commit refused after `making` runs the `deleted` of each part whose `making`
-		 * started. Answers its id.
+		 * Makes a thing of `kind` (of family member `familyMember`, for a family) in `workspace` (for a workspace
+		 * family member: its parent), as `makeThing` asks (target §4, §8): `input` checked against the registered
+		 * kind's (a family member's) input, a new id, `making` (the family's, then the member's; a throw makes
+		 * nothing), then one commit: the thing, its link (a workspace: its line), the default ticks but those `without`
+		 * names, and the maker's rows (decision 90). A commit refused after `making` runs the `deleted` of each part
+		 * whose `making` started. Answers its id.
 		 */
 		make: method(MakeArgs, str()),
 		/**
 		 * Links thing `thing` into workspace `workspace`, with its kind's default ticks there but those `without` names
 		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
-		 * checked in the same operation as the write (target §8, "Link checks both ends"): the thing linked in a workspace
-		 * above where the caller has Link and is let in on it, and available here (not hidden on its way down); refused
-		 * with `mayNotLink`.
+		 * checked in the same operation as the write (target §8, "Link checks both ends"): the thing linked in a
+		 * workspace above where the caller has Link and is let in on it, and available here (not hidden on its way
+		 * down); refused with `mayNotLink`.
 		 */
 		link: method(obj({ workspace: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
-		/** Unlinks a thing and what the workspace wrote for it (R15); with its last link the thing goes. */
+		/** Unlinks a thing and what the workspace wrote for it; with its last link the thing goes. */
 		unlink: method(obj({ workspace: str(), thing: str() })),
 		/** Renames a thing (a workspace too). */
 		rename: method(obj({ thing: str(), name: str({ min: 1, max: 200 }) })),
@@ -247,7 +247,7 @@ export const ThingsStore = local("things.store", {
 		),
 		/**
 		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
-		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there (R18).
+		 * `Workspace.putIn`), checked in the write's operation: the picker offers them the party there.
 		 */
 		putParty: method(obj({ workspace: str(), party: Party, source: Source, caller: opt(Caller) })),
 		/** Takes a party put into a workspace out of it. */
@@ -260,10 +260,7 @@ export const ThingsStore = local("things.store", {
 		makeWorkspaceGroup: method(obj({ workspace: str(), name: str({ min: 1, max: 200 }), source: Source }), str()),
 		/** Puts a person into a group as `source` did (a second source: a second row). */
 		addToGroup: method(obj({ group: str(), person: str(), source: Source, caller: opt(Caller) })),
-		/**
-		 * The parties `caller` may put into `workspace` whose name has `query` in it, by name (`Workspace.picker`,
-		 * R18).
-		 */
+		/** The parties `caller` may put into `workspace` whose name has `query` in it, by name (`Workspace.picker`). */
 		picker: method(
 			obj({ workspace: str(), caller: Caller, query: str({ max: 200 }) }),
 			arr(obj({ party: Party, name: str() })),
@@ -280,8 +277,8 @@ export const ThingsStore = local("things.store", {
 		/** The machine's owner, the person made at the store's first start: whom the owner link signs in as. */
 		machineOwner: method(obj({}), PersonName),
 		/**
-		 * The cleanup when a source goes, one commit: what `source` wrote (grants, group members, workspace members), the
-		 * groups it manages with all naming them, and the persons it made of whom nothing else is left.
+		 * The cleanup when a source goes, one commit: what `source` wrote (grants, group members, workspace members),
+		 * the groups it manages with all naming them, and the persons it made of whom nothing else is left.
 		 */
 		deleteEverythingFrom: method(obj({ source: Source })),
 		/**

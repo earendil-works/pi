@@ -1,9 +1,9 @@
-// The `Group` object and `GroupAccess` (`group-object.ts`, the index's group views in `access.ts`; target §10): a group's members show to its members, the owners, its managers and those it is present for (Leo
-// holds Kids' members through Family, where Kids is put in; Kids taken out of Family turns his hold denied, live);
-// anyone else is denied; a workspace-managed group's members are changed by a holder of Manage people in the managing
-// workspace, a people-managed one's by owners only, a provider's or a share's by nobody here; an added member must be
-// one the picker offers the caller (R18); the members list pages; a group view goes with its last holder (no growth,
-// GC).
+// The `Group` object and `GroupAccess` (`group-object.ts`, the index's group views in `access.ts`; target §10): a
+// group's members show to its members, the owners, its managers and those it is present for (Leo holds Kids' members
+// through Family, where Kids is put in; Kids taken out of Family turns his hold denied, live); anyone else is denied; a
+// workspace-managed group's members are changed by a holder of Manage people in the managing workspace, a
+// people-managed one's by owners only, a provider's or a share's by nobody here; an added member must be one the picker
+// offers the caller; the members list pages; a group view goes with its last holder (no growth, GC).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -221,7 +221,7 @@ describe("who changes a group's members", () => {
 		await holding(principal, staff, async (ref) => assert.equal(ref.addMember, undefined));
 	});
 
-	it("adds only a person the picker offers the caller (R18): one sharing no workspace with them is refused", async () => {
+	it("adds only a person the picker offers the caller: one sharing no workspace with them is refused", async () => {
 		const family = await plain(pi, "Family");
 		const club = await plain(pi, "Club");
 		const ann = await person("Ann", family);
@@ -293,8 +293,8 @@ describe("a group view", () => {
 
 describe("what a group view costs", () => {
 	it("reads, for a commit at a leaf, in proportion to that change, not to the tree a person in Pi is present in (Opus)", async () => {
-		// Pi > Org > 4 teams > 10 projects each. G is put into Org; Pia, put into Pi, is hidden at Org, so she is counted
-		// present nowhere G is: her view looks at Org's 45 workspaces and answers `none`.
+		// Pi > Org > 4 teams > 10 projects each. G is put into Org; Pia, put into Pi, is hidden at Org, so she is
+		// counted present nowhere G is: her view looks at Org's 45 workspaces and answers `none`.
 		const org = await plain(pi, "Org");
 		const projects: string[] = [];
 		for (let t = 0; t < 4; t++) {
@@ -335,8 +335,8 @@ describe("what a group view costs", () => {
 	});
 
 	it("reads, to attach and when its caller joins a group, the lines of the caller and the group, not the tree a person in Pi is present in (cost audit)", async () => {
-		// Pi > Org > 4 teams > 10 projects each; Pia is put into Pi and is in 4 groups, one put into each team; G, which
-		// she is not in, is put into team 2: they meet at team 2 only, where she sees it.
+		// Pi > Org > 4 teams > 10 projects each; Pia is put into Pi and is in 4 groups, one put into each team; G,
+		// which she is not in, is put into team 2: they meet at team 2 only, where she sees it.
 		const org = await plain(pi, "Org");
 		const teams: string[] = [];
 		for (let t = 0; t < 4; t++) {

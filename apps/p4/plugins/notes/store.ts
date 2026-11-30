@@ -1,7 +1,7 @@
 // The notes store on the server (`NotesStore`, target §24): every notebook's notes and its order, keyed by the
 // notebook's thing id (the thing itself, its name and where it is linked are the things layer's), their named queries,
-// and every write. A notebook's notes and order live as long as its thing: the kind's `deleted` clears them. Server code
-// of this plugin only: it checks no caller (the things layer admits them).
+// and every write. A notebook's notes and order live as long as its thing: the kind's `deleted` clears them. Server
+// code of this plugin only: it checks no caller (the things layer admits them).
 
 import {
 	Caller,

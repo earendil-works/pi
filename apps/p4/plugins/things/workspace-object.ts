@@ -36,8 +36,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		({ workspace }, principal, _admitted, self) => {
 			const store = self.get(ThingsStore, {});
 			const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
-			// The caller's own answer here: the index keeps its object while it is unchanged, so the info is not computed
-			// again when another thing's answer changes.
+			// The caller's own answer here: the index keeps its object while it is unchanged, so the info is not
+			// computed again when another thing's answer changes.
 			const own = self.derive([gives], ([answers]) => answers[workspace] ?? null);
 			const line = self.liveQuery(store.workspaces.one, { workspace }, { first: 1 });
 			const parentArgs = self.derive([line], ([{ rows }]) => ({ workspace: rows[0]?.parent ?? "" }));

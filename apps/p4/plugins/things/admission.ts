@@ -102,8 +102,9 @@ export function serveGives(host: FacetHost<P4Principal>): void {
 		self.retryOn(handles);
 		return {
 			answers: self.follow<Answers>(async (observer, ctx) => {
-				// During a reload the store's next object contributes its index after this one's next attempt may start:
-				// it waits (loading, so admissions keep their decisions), never attaching to an index that ended.
+				// During a reload the store's next object contributes its index after this one's next attempt may
+				// start: it waits (loading, so admissions keep their decisions), never attaching to an index that
+				// ended.
 				for (;;) {
 					const handle = await until(handles, (found) => found?.open === true, ctx);
 					const attached = await handle!.attach(workspace, callerOfKey(caller), observer, ctx);

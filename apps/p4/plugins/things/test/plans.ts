@@ -110,8 +110,8 @@ export function escaped(text: string): string {
 
 /**
  * Asserts that each case's reads, one at a time, read their own table (alias `t`) in every statement by the index named
- * (a search, or an ordered walk of it: `SCAN t USING INDEX`) or by the key (`undefined`: a search of the key), never sort
- * in a temporary B-tree, and find a joined row (alias `p`) by its key.
+ * (a search, or an ordered walk of it: `SCAN t USING INDEX`) or by the key (`undefined`: a search of the key), never
+ * sort in a temporary B-tree, and find a joined row (alias `p`) by its key.
  */
 export async function assertPlans(
 	{ plansOf }: Recorded,

@@ -157,7 +157,7 @@ describe("`linkCount`", () => {
 	});
 });
 
-describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
+describe("a facts change found by a whole re-read (Fable, Astra)", () => {
 	/** An index over workspaces `links` names (each linking those things, Ada present), the facts as `facts` says now. */
 	const indexOver = (links: Record<string, string[]>, facts: Map<string, { name: string; linkCount: number }>) => {
 		const reads = { facts: 0 };
@@ -283,7 +283,8 @@ describe("a facts change found by a whole re-read (Fable S1, Astra M4)", () => {
 			await write();
 			return [w.count("things.access.reads") - reads, w.count("things.access.asked") - asked];
 		};
-		// The link into Club re-reads Club (5 reads; the count comes with it): only Club's view is asked (an access fact).
+		// The link into Club re-reads Club (5 reads; the count comes with it): only Club's view is asked (an access
+		// fact).
 		assert.deepEqual(await step(() => store.link({ workspace: club, thing: plan }, context)), [5, 1]);
 		assert.equal(await linkCount(plan), 2);
 		// The unlink from Club: Club's re-read no longer brings Plan's facts, so its count is one keyed read (6 reads).

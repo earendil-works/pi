@@ -1,5 +1,5 @@
-// The plan check's tools (`plans.ts`): each read is judged on its own statements, so an unindexed read beside an indexed
-// one is refused (Astra), and a statement that searches the key passes.
+// The plan check's tools (`plans.ts`): each read is judged on its own statements, so an unindexed read beside an
+// indexed one is refused (Astra), and a statement that searches the key passes.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";

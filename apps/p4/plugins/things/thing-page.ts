@@ -145,7 +145,8 @@ function useHeld<C extends Contract>(
 		case "loading":
 			return LOADING;
 		case "failed":
-			// A transient failure retries and one waiting is woken: both still load. A denial or a broken object does not.
+			// A transient failure retries and one waiting is woken: both still load. A denial or a broken object does
+			// not.
 			if (state.cause.kind === "transient" || state.cause.kind === "waiting") return LOADING;
 			return { hold: DENIED, error: state.cause.error };
 		case "ended":
@@ -173,14 +174,15 @@ function holding<K extends ThingKind>(Kind: K, View: ComponentType<ThingViewProp
 
 /** The params of a thing's object of kind `K`. */
 function paramsOf<K extends ThingKind>(workspace: string, thing: string): ParamsOf<K["contract"]> {
-	// Every kind's contract has the things layer's params (`THING_PARAMS`, `defineThing`); `ThingKind` keeps it generic.
+	// Every kind's contract has the things layer's params (`THING_PARAMS`, `defineThing`); `ThingKind` keeps it
+	// generic.
 	return { workspace, thing } as ParamsOf<K["contract"]>;
 }
 
 /**
- * Contributes family member `member`'s page part (target §7, decision 171): its title, icon, views and its make step (`Make`,
- * typed by the member's input). Every call of a facet's setup goes into its one contribution to the page's shared
- * family-member registry, so a plugin may bring members of several families.
+ * Contributes family member `member`'s page part (target §7, decision 171): its title, icon, views and its make step
+ * (`Make`, typed by the member's input). Every call of a facet's setup goes into its one contribution to the page's
+ * shared family-member registry, so a plugin may bring members of several families.
  */
 export function thingFamilyMemberPage<Member extends DeclaredMember>(
 	self: FacetSelf,

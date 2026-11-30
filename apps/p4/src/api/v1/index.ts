@@ -1,12 +1,12 @@
 // p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once (so a
 // plugin that needs one more of Chord's exports never forces an API change), pi-ai's types of providers, `defineFacet`
-// typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks` (`with-ticks.ts`), `contribute`,
-// `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process
-// passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md
-// §2): the things layer's shared names and kinds (`defineThing`, `defineThingFamily`, the workspace family, the shared
-// types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files. Those files
-// import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated first), never a
-// name this module defines itself.
+// typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks` (`with-ticks.ts`),
+// `contribute`, `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each
+// process passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
+// (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineThingFamily`, the workspace
+// family, the shared types) and every built-in kind (`NotesKind`); later items add theirs. Their files are base files.
+// Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
+// first), never a name this module defines itself.
 
 import {
 	defineFacet as chordFacet,

@@ -30,8 +30,8 @@ export type KindE2E = {
 	client(principal: P4Principal): Promise<Host<P4Principal>>;
 	/**
 	 * Edits a facet of the plugin in folder `folder` (named `plugin`), its server facet unless `facet` names another
-	 * (`web.tsx`), so its built script changes, and applies it: what the apply did. A comment alone would build the same
-	 * script, which reloads nothing.
+	 * (`web.tsx`), so its built script changes, and applies it: what the apply did. A comment alone would build the
+	 * same script, which reloads nothing.
 	 */
 	reload(folder: string, plugin: string, facet?: string): Promise<ApplyResult>;
 	close(): Promise<void>;

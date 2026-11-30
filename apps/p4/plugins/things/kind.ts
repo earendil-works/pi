@@ -1,11 +1,11 @@
 // Kinds of things (target §3): `defineThing` declares a kind once, as data. Its members and ticks are one Chord
-// contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host address
-// and its admission, plus the `name` every reference has; the things layer keeps its own data beside it (`info`:
-// whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how several
-// combine, the make input, the plugin's one thing). A kind's next version is `Kind.evolve(editor, data?)`: Chord's
-// `evolve` on the contract, the things data carried and overridden. Declaration policy Chord can't know (audience over
-// the closure, default ticks against `for`, labels required, reserved names) is checked here, in the types and at
-// declaration. Data only: kinds' contract files import it, on every host.
+// contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host
+// address and its admission, plus the `name` every reference has; the things layer keeps its own data beside it
+// (`info`: whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how
+// several combine, the make input, the plugin's one thing). A kind's next version is `Kind.evolve(editor, data?)`:
+// Chord's `evolve` on the contract, the things data carried and overridden. Declaration policy Chord can't know
+// (audience over the closure, default ticks against `for`, labels required, reserved names) is checked here, in the
+// types and at declaration. Data only: kinds' contract files import it, on every host.
 
 import {
 	type Contract,
@@ -91,8 +91,8 @@ export type KindInfo = {
 	readonly input: Schema;
 	readonly one: OneThingDeclaration | undefined;
 	/**
-	 * Its family members: a `defineThing` kind has one, named as the kind (target §7); a family's come from its plugins'
-	 * contributions (`family.ts`).
+	 * Its family members: a `defineThing` kind has one, named as the kind (target §7); a family's come from its
+	 * plugins' contributions (`family.ts`).
 	 */
 	readonly family: "one" | "many";
 };
@@ -271,7 +271,8 @@ export function declareKind<
 	family: KindInfo["family"],
 ): ThingKind<ThingContract<N, V, S, M, E, T>, Static<I>> {
 	checkName(name, "a kind's name");
-	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every reference.
+	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every
+	// reference.
 	if (Object.hasOwn(declaration.state ?? {}, "name"))
 		throw new Error(`${name}: "name" is on every reference, not declared`);
 	const ticks: Readonly<Record<string, TickDeclaration>> = declaration.ticks;
@@ -366,9 +367,10 @@ function chordTicks(ticks: Readonly<Record<string, TickDeclaration>>): ChordTick
 
 /**
  * Declaration policy the types state but JavaScript callers can skip, and what Chord can't know (target §3): the
- * contract's ticks give no `name`; every tick has a label and no reserved name; a tick gives only ticks whose `for` covers its own (audience over Chord's closure:
- * a people tick no agents-only tick, an `all` tick only `all` ones); a party's default ticks are ticks for that party
- * (`everyone` and `guests`: people; `agents`: agents); names hold no `/` or `@`.
+ * contract's ticks give no `name`; every tick has a label and no reserved name; a tick gives only ticks whose `for`
+ * covers its own (audience over Chord's closure: a people tick no agents-only tick, an `all` tick only `all` ones); a
+ * party's default ticks are ticks for that party (`everyone` and `guests`: people; `agents`: agents); names hold no `/`
+ * or `@`.
  */
 export function checkKind(info: KindInfo): void {
 	const ticks = ticksOf(info.contract);

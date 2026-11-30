@@ -28,9 +28,9 @@ export class FactsMap {
 	}
 
 	/**
-	 * One more loaded workspace links each thing of `read` (its link rows' facts, as just read): the entry is counted, and
-	 * takes the read's facts when they differ (the disk is newer than a patch could have made them). Answers the things
-	 * whose answered facts changed (`answered`: what a `Gives` answer carries); a count alone changes no answer.
+	 * One more loaded workspace links each thing of `read` (its link rows' facts, as just read): the entry is counted,
+	 * and takes the read's facts when they differ (the disk is newer than a patch could have made them). Answers the
+	 * things whose answered facts changed (`answered`: what a `Gives` answer carries); a count alone changes no answer.
 	 */
 	adopt(read: ReadonlyMap<string, ThingFacts>): ReadonlySet<string> {
 		let changed: Set<string> | undefined;

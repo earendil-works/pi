@@ -188,8 +188,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					opened: (request, authenticated, closeLink) => {
 						// Chord's option is not generic in the principal; p4's authenticators answer `P4Principal`s.
 						const principal = authenticated as P4Principal;
-						// A person's link carries its sign-in: recorded first, so a revoke from now on closes it. One without
-						// (no sign-in plugin issued it) could never be closed by a revoke: it is refused.
+						// A person's link carries its sign-in: recorded first, so a revoke from now on closes it. One
+						// without (no sign-in plugin issued it) could never be closed by a revoke: it is refused.
 						let dropped: (() => void) | undefined;
 						if (principal.kind === "person") {
 							if (principal.signIn === undefined) {

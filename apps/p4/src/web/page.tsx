@@ -67,8 +67,9 @@ function SignedOut() {
 const root = createRoot(document.getElementById("root")!);
 
 /**
- * Shows the page signed out (the connection, if any, stops retrying), forgetting `refused`, the token the server refused,
- * if it is still the one kept: another tab may have kept a new one meanwhile (storage is the origin's), which stays.
+ * Shows the page signed out (the connection, if any, stops retrying), forgetting `refused`, the token the server
+ * refused, if it is still the one kept: another tab may have kept a new one meanwhile (storage is the origin's), which
+ * stays.
  */
 function signOut(refused?: string): void {
 	if (refused !== undefined && localStorage.getItem(SIGN_IN_STORAGE) === refused) {

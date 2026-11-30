@@ -145,7 +145,8 @@ describe("linking", () => {
 		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		await store.link({ workspace: club, thing: plan }, context);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			// It comes to Team from Pi, where Ada has no Link; her Link in Club, a sibling, counts for nothing (B1).
+			// It comes to Team from Pi, where Ada has no Link; her Link in Club, a sibling, counts for nothing
+			// (decision 178).
 			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
 		});
 	});
@@ -254,7 +255,7 @@ describe("unlinking, hiding, renaming", () => {
 });
 
 describe("admission's decisions", () => {
-	it("one decision per answer: other things' changes hand Chord the same decision, read no more (Fable S2)", async () => {
+	it("one decision per answer: other things' changes hand Chord the same decision, read no more (Fable)", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
 		await give(team, ada.party, ["link"]);

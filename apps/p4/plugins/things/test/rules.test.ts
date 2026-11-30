@@ -309,7 +309,7 @@ describe("the owner", () => {
 });
 
 describe("ticks and kinds", () => {
-	it("a tick is given only to whom it is for (R2): refused when written", async () => {
+	it("a tick is given only to whom it is for: refused when written", async () => {
 		await assert.rejects(
 			grant(c.team, c.sketch, person(c.ada), ["bash"]),
 			(error: Error & { details?: { message?: { key: string } } }) => error.details?.message?.key === "tickNotFor",
@@ -335,7 +335,7 @@ describe("ticks and kinds", () => {
 });
 
 describe("a tick's audience", () => {
-	it("a tick whose `for` narrowed after rows were written counts for nobody it is no longer for (R2)", async () => {
+	it("a tick whose `for` narrowed after rows were written counts for nobody it is no longer for", async () => {
 		await store.putParty({ workspace: c.team, party: { kind: "agent", session: "setup" }, source: MARIO }, context);
 		assert.deepEqual(await ticks(c.team, c.sketch, "worker:setup"), ["draw"]);
 		// The board's plugin again at version 1, Draw for people only now (things data, no new version).

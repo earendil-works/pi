@@ -1,5 +1,5 @@
-// Who the caller is (`Me`, target §18's `useMe`): a person with their name and owner flag now, read live from the things
-// store, or a session's agent as itself. Data only: every host imports it.
+// Who the caller is (`Me`, target §18's `useMe`): a person with their name and owner flag now, read live from the
+// things store, or a session's agent as itself. Data only: every host imports it.
 
 import { bool, lit, obj, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
 

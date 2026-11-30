@@ -21,8 +21,8 @@ export function serveProviders(host: FacetHost<P4Principal>): void {
 	});
 	contribute(host, "sign-in.routes", (self) => {
 		const providers = self.registry(SignInProviders);
-		// One route per method under the prefix, dispatched at each request to the provider registered now: a provider's
-		// routes come and go with it, and a name no provider contributes gets 404.
+		// One route per method under the prefix, dispatched at each request to the provider registered now: a
+		// provider's routes come and go with it, and a name no provider contributes gets 404.
 		const dispatch =
 			(method: string): HttpRoute =>
 			(request, ctx) => {

@@ -1,4 +1,4 @@
-// A page's named agents (`agent-names.ts`, B4), on a client host linked to the things plugin's server as a person, as
+// A page's named agents (`agent-names.ts`), on a client host linked to the things plugin's server as a person, as
 // a page is: a session's agent is named by the session's name for a reader present in that session, and not for one who
 // isn't (the hidden-names rule, through `Workspace`'s admission); a rename reaches the name; components naming one
 // session share one hold, released after the last; the store of a host that is gone is collected.

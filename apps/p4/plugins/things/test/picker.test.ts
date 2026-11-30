@@ -1,4 +1,4 @@
-// The Manage people picker (`picker.ts`, decision 110, R18): it offers the parties present in the workspace and in
+// The Manage people picker (`picker.ts`, decision 110): it offers the parties present in the workspace and in
 // every workspace where the caller is present, named and filtered by `query`, never the whole directory but to the
 // owner; its check (`offers`, asked in a put-in's operation) agrees with what it lists; everyone here and the
 // agents are offered to no one.

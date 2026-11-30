@@ -1,8 +1,8 @@
-// The `Group` object (target §10): what a person (or a setup agent) holds of a group, one per group and caller, admitted
-// by `GroupAccess` (the access index's group view): `change` grants the tick `change` (`addMember`,
+// The `Group` object (target §10): what a person (or a setup agent) holds of a group, one per group and caller,
+// admitted by `GroupAccess` (the access index's group view): `change` grants the tick `change` (`addMember`,
 // `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
 // (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
-// read live from the things store; an added member is checked against the picker in the write's operation (R18).
+// read live from the things store; an added member is checked against the picker in the write's operation.
 // `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
 import {
@@ -50,7 +50,8 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 			const members = self.list("members", [[store.groupMembersNamed.ofGroup, { group }]], { first: PAGE });
 			return {
 				info: constant(info),
-				// The rows as the query maps them: an unchanged member keeps its object, so a change costs what changed.
+				// The rows as the query maps them: an unchanged member keeps its object, so a change costs what
+				// changed.
 				members: members.value,
 				more: (ctx) => members.more(ctx),
 				addMember: async ({ person }, ctx) => {

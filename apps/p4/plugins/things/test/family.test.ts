@@ -1,10 +1,10 @@
-// Families (`family.ts`, target §7; things-decisions 171): `defineThingFamily` declares a kind as `defineThing` does, of
-// sort `many`; `Family.familyMember(name, data)` declares a member (data only), whose part on each host its host's
-// helper contributes (`thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`); the three
-// shared registries hold every family's members by family and name: one facet contributes members of two families,
-// once per registry; a member name taken twice is reported and the first by plugin name keeps it; each family reads
-// only its own members; a family's next version (`evolve`) is the same family, its member declarer made from the next
-// kind (`WorkspaceKind` evolves too); a member's `making` gets its declared input typed; a helper called with a union of
+// Families (`family.ts`, target §7; things-decisions 171): `defineThingFamily` declares a kind as `defineThing` does,
+// of sort `many`; `Family.familyMember(name, data)` declares a member (data only), whose part on each host its host's
+// helper contributes (`thingFamilyMemberServer`, `thingFamilyMemberHarness`, `thingFamilyMemberPage`); the three shared
+// registries hold every family's members by family and name: one facet contributes members of two families, once per
+// registry; a member name taken twice is reported and the first by plugin name keeps it; each family reads only its own
+// members; a family's next version (`evolve`) is the same family, its member declarer made from the next kind
+// (`WorkspaceKind` evolves too); a member's `making` gets its declared input typed; a helper called with a union of
 // members takes only a part every one of them takes (Astra r4).
 
 import assert from "node:assert/strict";

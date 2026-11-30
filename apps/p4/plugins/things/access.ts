@@ -9,14 +9,14 @@
 // anything else is asked. A re-read that fails publishes nothing of it: the index forgets everything and ends its
 // watchers, which attach again and load what is on disk.
 //
-// The patch rule (decision 176): access facts (links, grants, switches, members, workspace lines and their marks) are never
-// patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function that
-// loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no access
-// (a thing's name, family member and link count: the thing facts map, `facts.ts`) are patched by key: one keyed read
-// per thing a commit's `Touched.facts` names and the map holds, a new entry; only when a fact an answer carries changed
-// (the name; a link count is the lists' own, never an answer's) are the watchers that can show the thing asked (at or
-// below a loaded workspace linking it), and an unchanged answer keeps its object. Facts a commit's whole re-read of a
-// workspace already brought are not read again by key; a name changed there is told the same way, to every loaded
+// The patch rule (decision 176): access facts (links, grants, switches, members, workspace lines and their marks) are
+// never patched: after a commit the touched workspaces and persons that are loaded are read again whole by the function
+// that loaded them, the results at and below them dropped, and the watchers there asked again. Facts that decide no
+// access (a thing's name, family member and link count: the thing facts map, `facts.ts`) are patched by key: one keyed
+// read per thing a commit's `Touched.facts` names and the map holds, a new entry; only when a fact an answer carries
+// changed (the name; a link count is the lists' own, never an answer's) are the watchers that can show the thing asked
+// (at or below a loaded workspace linking it), and an unchanged answer keeps its object. Facts a commit's whole re-read
+// of a workspace already brought are not read again by key; a name changed there is told the same way, to every loaded
 // workspace linking the thing.
 
 import { ChordError, type Context, type FollowObserver, reportError } from "@earendil-works/p4/v1";
@@ -71,7 +71,7 @@ export type Asks = {
 };
 
 /**
- * What the picker offers `caller` (R18, decision 106): the party keys present in `workspace` (if any) and in each of
+ * What the picker offers `caller` (decision 106): the party keys present in `workspace` (if any) and in each of
  * `candidates` where the caller counts as present, persons hidden there left out.
  */
 export type Offered = (
@@ -120,8 +120,9 @@ type GroupView = {
 	readonly caller: Caller;
 	readonly observer: FollowObserver<unknown>;
 	/**
-	 * The workspaces whose change can change its answer, from its last look (indexed in `#groupViewsAt` while attached):
-	 * the managing workspace it asked; for a presence it found, where it found it; for none found, every meeting.
+	 * The workspaces whose change can change its answer, from its last look (indexed in `#groupViewsAt` while
+	 * attached): the managing workspace it asked; for a presence it found, where it found it; for none found, every
+	 * meeting.
 	 */
 	loaded: ReadonlySet<string>;
 	/**
@@ -284,9 +285,9 @@ export class AccessIndex {
 	}
 
 	/**
-	 * The kinds changed (a plugin loaded, reloaded or removed): `install` puts the new kinds in place, inside the queue,
-	 * so every operation runs with one snapshot of them; then every loaded workspace is read again (its grants' ticks
-	 * read anew through `tickMapping`), every result computed again, every view asked.
+	 * The kinds changed (a plugin loaded, reloaded or removed): `install` puts the new kinds in place, inside the
+	 * queue, so every operation runs with one snapshot of them; then every loaded workspace is read again (its grants'
+	 * ticks read anew through `tickMapping`), every result computed again, every view asked.
 	 */
 	kindsChanged(install: () => void): Promise<void> {
 		return this.#run(async () => {
@@ -624,9 +625,9 @@ export class AccessIndex {
 
 	/**
 	 * The patch rule's keyed reads: each thing of `things` the facts map holds is read by key and its entry replaced
-	 * when it changed, but those `reread` brought (read in this operation already). Answers the loaded workspaces linking
-	 * a thing whose answered facts changed either way (`undefined`: a read failed, and the index started over): a count
-	 * alone asks nothing.
+	 * when it changed, but those `reread` brought (read in this operation already). Answers the loaded workspaces
+	 * linking a thing whose answered facts changed either way (`undefined`: a read failed, and the index started over):
+	 * a count alone asks nothing.
 	 */
 	async #patch(things: ReadonlySet<string>, reread: Reread): Promise<ReadonlySet<string> | undefined> {
 		const changed = new Set(reread.renamed);
@@ -650,8 +651,8 @@ export class AccessIndex {
 
 	/**
 	 * Reads the entries of the loaded `workspaces` (with the ancestors of one made since it was asked about) and of the
-	 * loaded ones of `persons` again; answers what the reads brought (`Reread`), `undefined` if a read failed (the index
-	 * recovers, so nothing half read is asked).
+	 * loaded ones of `persons` again; answers what the reads brought (`Reread`), `undefined` if a read failed (the
+	 * index recovers, so nothing half read is asked).
 	 */
 	async #reread(workspaces: ReadonlySet<string>, persons: ReadonlySet<string>): Promise<Reread | undefined> {
 		const brought = new Set<string>();
@@ -706,7 +707,8 @@ export class AccessIndex {
 
 	/**
 	 * Loads `workspace` and its ancestors, each once, with the facts of the things they link; answers the things whose
-	 * answered facts those reads changed (only a commit's re-read, `#reread`, can meet one: the map follows every commit).
+	 * answered facts those reads changed (only a commit's re-read, `#reread`, can meet one: the map follows every
+	 * commit).
 	 */
 	async #ensure(workspace: string, context: Context): Promise<ReadonlySet<string>> {
 		let renamed: ReadonlySet<string> = NO_THINGS;
@@ -809,8 +811,8 @@ export class AccessIndex {
 
 	/**
 	 * The view's answers now (rule 5): an owner (and the server) every tick for people of each available thing (items
-	 * 78, 99), anyone else the answer of their counted parties; the workspace's own thing among them (item 88). The last
-	 * answers when nothing differs, and each unchanged thing's answer object kept.
+	 * 78, 99), anyone else the answer of their counted parties; the workspace's own thing among them (item 88). The
+	 * last answers when nothing differs, and each unchanged thing's answer object kept.
 	 */
 	#answers(view: View, context: Context): Answers {
 		const access = this.#accessOf(view.workspace, context);

@@ -4,8 +4,8 @@
 // workspace and its parent; an answer's `view` becomes the thing's Opens with); then one commit writes the thing (a
 // workspace: its line), its link, the default ticks but those `without` names, and the maker's rows (decision 90).
 // When a `making` throws or the commit is refused, the `deleted` of each part whose `making` started (the one that
-// threw included) runs through the lifecycle's pending row, in the reverse order. `made`, pending makes and the rechecks after `making` are
-// ERNDL-1246's.
+// threw included) runs through the lifecycle's pending row, in the reverse order. `made`, pending makes and the
+// rechecks after `making` are ERNDL-1246's.
 
 import { type Ctx, invalid, type P4Principal, type Schema, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
@@ -65,7 +65,8 @@ export async function make(
 	const failed = checkValue(member.data.input, request.input);
 	if (failed !== undefined) throw invalid("args", `things: input of ${member.name}: ${failed}`);
 	const thing = crypto.randomUUID();
-	// A workspace family member is made under its parent: its `making` gets the new workspace and the parent (target §8).
+	// A workspace family member is made under its parent: its `making` gets the new workspace and the parent (target
+	// §8).
 	const making =
 		request.kind === WORKSPACE_KIND
 			? {
@@ -134,7 +135,7 @@ function memberOf(store: MakeStore, info: KindInfo, familyMember: string | undef
 	if (familyMember === undefined) throw invalid("args", `things: ${info.name} is a family: name its family member`);
 	const entry = store.familyMembers().get(info.name)?.get(familyMember)?.value;
 	if (entry === undefined) throw invalid("args", `things: no family member ${familyMember} of ${info.name}`);
-	// A family's members are declared with its helpers (`family.ts`), whose data has a version and an input; their server
-	// part is the family member's hooks with the family's functions.
+	// A family's members are declared with its helpers (`family.ts`), whose data has a version and an input; their
+	// server part is the family member's hooks with the family's functions.
 	return { name: familyMember, data: entry.data as MemberData, hooks: entry.part as ServerHooks<unknown> };
 }

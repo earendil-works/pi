@@ -11,9 +11,9 @@ import type { PeopleTables } from "./people.ts";
 import type { Gone, Removing } from "./removal.ts";
 
 /**
- * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its grants
- * (the kind their ticks are of) and a workspace's line (its family member and name): its kind, family member, name, and
- * how many workspaces it is linked in.
+ * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its
+ * grants (the kind their ticks are of) and a workspace's line (its family member and name): its kind, family member,
+ * name, and how many workspaces it is linked in.
  */
 export const ThingColumns = defineColumns("things.thing-columns", {
 	columns: { thing: str(), kind: str(), familyMember: str(), name: str(), linkCount: int() },
@@ -97,8 +97,8 @@ export const Switches = defineTable("things.switches", {
 
 /**
  * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
- * at the version of the kind's contract it was written at (decision 172: read through `tickMapping`). By source (its cleanup), by party (a deleted group's), by
- * thing (a deleted thing's, wherever written).
+ * at the version of the kind's contract it was written at (decision 172: read through `tickMapping`). By source (its
+ * cleanup), by party (a deleted group's), by thing (a deleted thing's, wherever written).
  */
 export const TickRows = defineTable("things.ticks", {
 	version: 1,

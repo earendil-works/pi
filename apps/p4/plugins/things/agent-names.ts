@@ -1,4 +1,4 @@
-// A page's named agents (`useNames().agent`, B4): the hidden-names rule (decision 96) is `Workspace`'s admission, so a
+// A page's named agents (`useNames().agent`): the hidden-names rule (decision 96) is `Workspace`'s admission, so a
 // session's agent is named through a hold of the session's `Workspace`: one per distinct session some rendered
 // component names, shared by all of them, its name shown while the hold is live (kept while it loads again after it
 // was live), gone when denied or ended, and released after the last component names it no more. One store per page

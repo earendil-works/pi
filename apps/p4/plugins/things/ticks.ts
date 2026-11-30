@@ -58,7 +58,7 @@ export class TickWrites {
 	/**
 	 * Writes `source`'s rows `grants`, each at its kind's current version; one without `gives` is removed, whatever its
 	 * tick. A written row's tick is one its kind has (on a workspace's own thing: a workspace tick); a giving one only
-	 * where the thing is linked (R15, or at a workspace itself, item 88), given only to whom it is for (R2).
+	 * where the thing is linked (or at a workspace itself, item 88), given only to whom it is for.
 	 */
 	async setTicks(tx: Tx, touched: Touched, source: Source, grants: readonly TickInput[]): Promise<null> {
 		const upgraded = new Set<string>();
@@ -81,8 +81,8 @@ export class TickWrites {
 				});
 			}
 			const key = { workspace, thing, partyKey: partyKey(party), tick, sourceKey: sourceKey(source) };
-			// The source's older rows of the party there, written back at the current version first, so the edit names the
-			// ticks as they read now; once per thing and party in one write (a Map key, built once).
+			// The source's older rows of the party there, written back at the current version first, so the edit names
+			// the ticks as they read now; once per thing and party in one write (a Map key, built once).
 			const at = `${workspace}\n${thing}\n${key.partyKey}`;
 			if (!upgraded.has(at)) {
 				upgraded.add(at);
@@ -230,11 +230,11 @@ export class TickWrites {
 
 	/**
 	 * Writes back the rows of `key`'s source for its party on its thing in its workspace that are at an older version
-	 * than `info`'s, through `tickMapping`: a renamed tick under its new name, a split one as each target, a removed one
-	 * gone. Where a given and a withheld output meet at one tick it stays withheld, as the index reads them (a row's key
-	 * has no `gives`, so one stands). A row at a version the history lacks, or naming a tick its version never had,
-	 * stays as it is (read as such: failing closed, or ignored).
-	 * An output meeting a row of its tick at the current version is not put unless it withholds what that row gives.
+	 * than `info`'s, through `tickMapping`: a renamed tick under its new name, a split one as each target, a removed
+	 * one gone. Where a given and a withheld output meet at one tick it stays withheld, as the index reads them (a
+	 * row's key has no `gives`, so one stands). A row at a version the history lacks, or naming a tick its version
+	 * never had, stays as it is (read as such: failing closed, or ignored). An output meeting a row of its tick at the
+	 * current version is not put unless it withholds what that row gives.
 	 */
 	async #upgrade(
 		tx: Tx,
@@ -253,7 +253,8 @@ export class TickWrites {
 		for (const row of rows) {
 			if (row.version === version) continue;
 			const now = tickMapping(info.contract, row.version)?.get(row.tick);
-			// A version the history lacks, or a name its version never had: kept as it is (read as such, decisions 177, 82, 91).
+			// A version the history lacks, or a name its version never had: kept as it is (read as such, decisions 177,
+			// 82, 91).
 			if (now === undefined) continue;
 			tx.delete(this.#t.ticks, { workspace, thing, partyKey: party, tick: row.tick, sourceKey: source });
 			for (const tick of now) {

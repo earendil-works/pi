@@ -81,7 +81,8 @@ describe("a sign-in's links", () => {
 			const link = await linkAt(e.t.port, ["p4", `p4.token.${issued.token}`]);
 			assert.equal(link.readyState, WebSocket.OPEN);
 			const applied = await e.reload("sign-in", "@earendil-works/p4-sign-in");
-			// The sign-ins' object restarted with the plugin's new code (an object without params is named by its type).
+			// The sign-ins' object restarted with the plugin's new code (an object without params is named by its
+			// type).
 			const [server] = applied.steps.find(({ name }) => name === "server")?.hosts ?? [];
 			assert.ok(
 				server?.kind === "reloaded" &&

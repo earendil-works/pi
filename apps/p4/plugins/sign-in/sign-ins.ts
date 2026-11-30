@@ -102,9 +102,9 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		};
 		self.open(
 			async (ctx) => {
-				// Every sign-in, those unused too long while the server was down too: the idle routine ends them as soon as
-				// the object is live, closing their links (a reload of this plugin keeps the base's), and the authenticator
-				// refuses them until then.
+				// Every sign-in, those unused too long while the server was down too: the idle routine ends them as
+				// soon as the object is live, closing their links (a reload of this plugin keeps the base's), and the
+				// authenticator refuses them until then.
 				await self.tx(async (tx) => {
 					for await (const { id, hash, principal, lastUsed } of tx.rows(table, query(SignInsTable))) {
 						known.set(id, { hash, principal, lastUsed });
@@ -115,7 +115,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			},
 			() => {},
 		);
-		// The object's own context, set in the turn it goes live: a touch and an idle end run under it, not a request's.
+		// The object's own context, set in the turn it goes live: a touch and an idle end run under it, not a
+		// request's.
 		let live: Context | undefined;
 		// Wakes the idle routine while it waits with no sign-in at all; set only then. A sign-in issued while another
 		// exists never ends before the earliest one, so it wakes nothing.
@@ -127,10 +128,10 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			});
 		});
 		/**
-		 * Ends every sign-in unused for 400 days while the server runs (a device that never comes back), its links closed:
-		 * waits until the earliest one is due (one keyed read of `by_last_used`), ends those due (a range of the same
-		 * index), and waits again, until the object ends. One wait at a time: a timer until the earliest end, or, with no
-		 * sign-in, a context of its own that the next issue cancels.
+		 * Ends every sign-in unused for 400 days while the server runs (a device that never comes back), its links
+		 * closed: waits until the earliest one is due (one keyed read of `by_last_used`), ends those due (a range of
+		 * the same index), and waits again, until the object ends. One wait at a time: a timer until the earliest end,
+		 * or, with no sign-in, a context of its own that the next issue cancels.
 		 */
 		const retireIdle = async (ctx: Context): Promise<void> => {
 			const byLastUsed = query(SignInsTable)
@@ -194,7 +195,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			return forget(ids);
 		};
 		// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
-		// request): a URL token is used up at its authentication, so the link check can't read its sign-in off it again.
+		// request): a URL token is used up at its authentication, so the link check can't read its sign-in off it
+		// again.
 		const byUrlToken = new WeakMap<HttpRequest, string>();
 		self.contribute(Authenticators, (request) => {
 			const url = urlTokenOf(request, urlTokens);
@@ -273,8 +275,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			},
 			verify: async (token) => authenticate(token)?.principal ?? null,
 			revoke: async ({ person, id }, ctx) => {
-				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the row
-				// says it ended one.
+				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the
+				// row says it ended one.
 				const ended = await self.tx(async (tx) => {
 					if ((await tx.get(table, { id }))?.person !== person) return false;
 					tx.delete(table, { id });
