@@ -186,12 +186,15 @@ describe("a sign-in's token", () => {
 		let closed = 0;
 		const before = await opened();
 		hook(before, () => closed++);
-		assert.equal(closed, 0);
+		// Its check reads the row after the open, in order: the closes below are the later opens'.
 		// Authenticated, then revoked before its open.
 		const racing = await opened();
 		await signIns.revoke({ person: ada.person, id: ada.id }, context);
 		hook(racing, () => closed++);
-		assert.equal(closed, 1);
+		await eventually(
+			() => closed,
+			(count) => count === 1,
+		);
 	});
 
 	it("closes a revoked sign-in's link at its open also when a reload of the plugin came between its authentication and its open (Opus)", async () => {
@@ -208,7 +211,10 @@ describe("a sign-in's token", () => {
 		// The link opens: the base records it, then the new attempt's check closes it.
 		let closed = 0;
 		(await w.host.registry(LinkOpened, context)).value(asHttp, () => closed++);
-		assert.equal(closed, 1);
+		await eventually(
+			() => closed,
+			(count) => count === 1,
+		);
 	});
 
 	it("leaves a link another authenticator signed in to that authenticator (a test server's own sign-ins)", async () => {

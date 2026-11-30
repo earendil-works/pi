@@ -353,15 +353,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the sign-in plugin's link check closes a link it signed in whose sign-in ended",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (id !== undefined && !known.has(id)) close();",
-		replace: "if (id === undefined) close();",
+		find: "if (row === undefined) close();",
+		replace: "",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
 		rule: "the sign-in plugin's link check leaves another authenticator's links alone",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (id !== undefined && !known.has(id)) close();",
-		replace: "if (id === undefined || !known.has(id)) close();",
+		find: "if (request.query.has(URL_TOKEN_PARAM)) close();",
+		replace: "close();",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
@@ -441,8 +441,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the link check judges a link by the token it carries, whichever attempt authenticated it",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "const id = token === undefined ? undefined : signInOf(token);",
-		replace: "const id = undefined as string | undefined;",
+		find: "byUrlToken.get(request) : idOf(requestToken(request));",
+		replace: "byUrlToken.get(request) : undefined;",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
@@ -490,30 +490,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a sign-in unused for 400 days ends once due: at the start, and while the server runs",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (due !== undefined && due < now) {",
-		replace: "if (due !== undefined && due < now - SIGN_IN_IDLE_MS) {",
+		find: "if (due >= now) {",
+		replace: "if (due >= now - SIGN_IN_IDLE_MS) {",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
 		rule: "a sign-in unused for 400 days ends while the server runs, its links closed",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "					forget(ended);\n					continue;",
-		replace: "					continue;",
+		find: "closeLinks(ended);",
+		replace: "",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
-		rule: "an issue wakes the idle routine waiting with no sign-in",
+		rule: "the idle routine follows the table: a sign-in issued into an empty table is waited for",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "known.set(id, { hash, principal: signedIn, lastUsed: now });\n\t\t\t\twake?.();",
-		replace: "known.set(id, { hash, principal: signedIn, lastUsed: now });",
-		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
-	},
-	{
-		rule: "the idle routine keeps one wait: no wait raced and left behind per issue",
-		file: "plugins/sign-in/sign-ins.ts",
-		find: "if (due !== undefined) await sleep(due - now + 1, ctx);",
-		replace:
-			"if (due !== undefined) await Promise.race([sleep(due - now + 1, ctx), new Promise((r) => { wake = () => r(null); })]);",
+		find: "const [first] = await until(earliest, (rows) => rows.length > 0, ctx);",
+		replace: "const [first] = await until(earliest, (rows) => rows.length > 1, ctx);",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
