@@ -12,7 +12,7 @@ import { type Ctx, invalid, type P4Principal, type Schema, type TableItem, type 
 import { checkValue } from "@earendil-works/p4/v1/server";
 import type { ThingHook } from "./contract.server.ts";
 import { type Source, WORKSPACE_KIND } from "./contract.ts";
-import type { FamilyMembersTable } from "./family.ts";
+import { type Declared, declaredOf, type FamilyMembersTable } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import type { HookPart, PendingRow } from "./lifecycle.ts";
@@ -47,8 +47,13 @@ export type MakeRequest = {
  */
 type MemberData = { readonly version: number; readonly input: Schema; readonly config?: Schema };
 
-/** One family member of a kind, as the make path resolves it: its name, data and server hooks. */
-type Member = { readonly name: string; readonly data: MemberData; readonly hooks: ServerHooks<unknown> | undefined };
+/** One family member of a kind, as the make path resolves it: its name, data, declaration and server hooks. */
+type Member = {
+	readonly name: string;
+	readonly data: MemberData;
+	readonly declared: Declared;
+	readonly hooks: ServerHooks<unknown> | undefined;
+};
 
 /**
  * Makes the thing `request` asks for (the file's head); `commit` writes it (the tree's `make`/`makeWorkspace`, or the
@@ -91,7 +96,14 @@ export async function make(
 	const started: HookPart[] = [];
 	const undo = () =>
 		store.undo(
-			{ thing, kind: request.kind, familyMember: member.name, memberVersion: member.data.version, parts: started },
+			{
+				thing,
+				kind: request.kind,
+				familyMember: member.name,
+				memberVersion: member.declared.version,
+				memberFingerprint: member.declared.fingerprint,
+				parts: started,
+			},
 			ctx,
 		);
 	try {
@@ -107,7 +119,8 @@ export async function make(
 			...request,
 			thing,
 			familyMember: member.name,
-			version: member.data.version,
+			version: member.declared.version,
+			fingerprint: member.declared.fingerprint,
 			config,
 			without: request.without,
 			view,
@@ -156,12 +169,24 @@ function memberOf(store: MakeStore, info: KindInfo, familyMember: string | undef
 		if (familyMember !== undefined && familyMember !== info.name) {
 			throw invalid("args", `things: ${info.name} has no family member ${familyMember}`);
 		}
-		return { name: info.name, data: { version: info.contract.version, input: info.input }, hooks: undefined };
+		// The kind is its one member: its declaration is its contract's.
+		const { version, fingerprint } = info.contract;
+		return {
+			name: info.name,
+			data: { version, input: info.input },
+			declared: { version, fingerprint },
+			hooks: undefined,
+		};
 	}
 	if (familyMember === undefined) throw invalid("args", `things: ${info.name} is a family: name its family member`);
 	const entry = store.familyMembers().get(info.name)?.get(familyMember)?.value;
 	if (entry === undefined) throw invalid("args", `things: no family member ${familyMember} of ${info.name}`);
 	// A family's members are declared with its helpers (`family.ts`), whose data has a version and an input; their
 	// server part is the family member's hooks with the family's functions.
-	return { name: familyMember, data: entry.data as MemberData, hooks: entry.part as ServerHooks<unknown> };
+	return {
+		name: familyMember,
+		data: entry.data as MemberData,
+		declared: declaredOf(entry),
+		hooks: entry.part as ServerHooks<unknown>,
+	};
 }

@@ -18,8 +18,8 @@ import {
 	THINGS_PLUGIN,
 	WORKSPACE_KIND,
 } from "./contract.ts";
-import type { FamilyMemberEntry } from "./family.ts";
-import { type ConfigData, newerConfig, notInstalled } from "./family-config.ts";
+import { declaredOf, type FamilyMemberEntry, fitOf, memberFingerprint } from "./family.ts";
+import { type ConfigData, notInstalled, unreadableConfig } from "./family-config.ts";
 import type { KindInfo } from "./kind.ts";
 import { messages } from "./messages.ts";
 import {
@@ -34,7 +34,7 @@ import {
 	type WriteTables,
 } from "./tables.ts";
 import { makerParty, type TickWrites } from "./ticks.ts";
-import type { Without, WorkspaceMemberData } from "./workspace.ts";
+import { Pi, type Without, type WorkspaceMemberData } from "./workspace.ts";
 
 /** What the tree's writes read of the kinds: a registered kind, and the data of a workspace family member. */
 export type TreeKinds = {
@@ -55,6 +55,7 @@ export type Made = {
 	readonly kind: string;
 	readonly familyMember: string;
 	readonly version: number;
+	readonly fingerprint: string;
 	readonly config: unknown;
 	readonly name: string;
 	readonly workspace: string;
@@ -88,7 +89,15 @@ export class TreeWrites {
 		const workspace = crypto.randomUUID();
 		this.#putWorkspace(
 			tx,
-			{ workspace, familyMember: "things.pi", version: 1, name: "Pi", by, view: "" },
+			{
+				workspace,
+				familyMember: Pi.name,
+				version: Pi.data.version,
+				fingerprint: memberFingerprint(Pi.data),
+				name: "Pi",
+				by,
+				view: "",
+			},
 			undefined,
 			{
 				showsThings: true,
@@ -300,6 +309,7 @@ export class TreeWrites {
 			kind: row.kind,
 			familyMember: row.familyMember,
 			memberVersion: row.version,
+			memberFingerprint: row.fingerprint,
 			parts: ["kind", "member"],
 		};
 		tx.put(t.pending, retired);
@@ -318,10 +328,11 @@ export class TreeWrites {
 
 	/**
 	 * Stores `config` as `thing`'s (target §7, `writeConfig`), checked here, in the write that stores it, against the
-	 * member registered now: the thing still of `familyMember`, the member installed, the stored config no newer than
-	 * its code (a downgrade never overwrites it: `unavailable`), and the member's schema accepting the value (a trust
-	 * boundary: a family's `setConfig` hands on what a caller sent; `invalid`). Written at the member's version; a new
-	 * version is a fact the answers carry, patched by key (decision 176).
+	 * member registered now: the thing still of `familyMember`, the member installed, the stored config readable by its
+	 * code (written under its declaration or an older version's; a downgrade or another plugin's declaration never
+	 * overwrites it: `unavailable`), and the member's schema accepting the value (a trust boundary: a family's
+	 * `setConfig` hands on what a caller sent; `invalid`). Written under the member's declaration (version and
+	 * fingerprint); a new one is a fact the answers carry, patched by key (decision 176).
 	 */
 	async setConfig(
 		tx: Tx,
@@ -334,17 +345,15 @@ export class TreeWrites {
 		}
 		const entry = this.#kinds.member(row.kind, familyMember);
 		if (entry === undefined) throw notInstalled(familyMember);
+		const installed = declaredOf(entry);
+		const fit = fitOf(row, installed);
+		if (fit === "other") throw unreadableConfig(thing, familyMember, row, installed);
 		const data = entry.data as ConfigData;
-		if (row.version > data.version) throw newerConfig(thing, familyMember);
 		if (data.config === undefined) throw invalid("args", `things: ${familyMember} has no config`);
 		const failed = checkValue(data.config, config);
 		if (failed !== undefined) throw invalid("args", `things: config of ${familyMember}: ${failed}`);
-		tx.update(
-			this.#t.things,
-			{ thing },
-			row.version === data.version ? { config } : { config, version: data.version },
-		);
-		if (row.version !== data.version) touched.facts.add(thing);
+		tx.update(this.#t.things, { thing }, fit === "current" ? { config } : { config, ...installed });
+		if (fit !== "current") touched.facts.add(thing);
 		return null;
 	}
 
@@ -440,11 +449,12 @@ export class TreeWrites {
 			kind,
 			familyMember,
 			version,
+			fingerprint,
 			config,
 			name,
 			by,
 			view,
-		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "config" | "name" | "by" | "view">,
+		}: Pick<Made, "thing" | "kind" | "familyMember" | "version" | "fingerprint" | "config" | "name" | "by" | "view">,
 		links: number,
 	): void {
 		tx.put(this.#t.things, {
@@ -452,6 +462,7 @@ export class TreeWrites {
 			kind,
 			familyMember,
 			version,
+			fingerprint,
 			config,
 			name,
 			view,
@@ -465,7 +476,7 @@ export class TreeWrites {
 	/** Puts a new workspace's thing row and line under `parent` (`undefined`: the root), its path the parent's and itself. */
 	#putWorkspace(
 		tx: Tx,
-		made: { workspace: string; familyMember: string; version: number; name: string; by: Source; view: string },
+		made: Pick<Made, "familyMember" | "version" | "fingerprint" | "name" | "by" | "view"> & { workspace: string },
 		parent: { readonly workspace: string; readonly path: readonly string[] } | undefined,
 		shows: { readonly showsThings: boolean; readonly showsPeople: boolean },
 	): void {

@@ -31,7 +31,8 @@ import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { type Caller, type Party, partyKey, sourceKey, WORKSPACE_KIND } from "./contract.ts";
-import { FamilyMemberRegistries, type FamilyMembersTable, memberVersionOf } from "./family.ts";
+import { declaredOf, FamilyMemberRegistries, type FamilyMembersTable, fitOf } from "./family.ts";
+import { unreadableWhy } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import { Lifecycle, Pending, type PendingRow } from "./lifecycle.ts";
@@ -128,9 +129,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		// The grants a kind cannot read, reported once each for this object's life.
 		const reported = new Set<string>();
-		// The things whose config is newer than their member's code, by the version reported: once each, forgotten with
-		// the thing (a thing's permanent deletion drops its entry).
-		const reportedNewer = new Map<string, number>();
+		// The things whose config their member's code can't read, by the declaration reported (version/fingerprint):
+		// once each, forgotten with the thing (a thing's permanent deletion drops its entry).
+		const reportedUnreadable = new Map<string, string>();
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
 		// live, so they read it set (`index!`); the handles other objects call may come before, so they ask
 		// (`index?.`).
@@ -160,11 +161,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			group: async (group, caller, observer, ctx) => index?.attachGroup(group, caller, observer, ctx),
 			config: async (thing, ctx) => (await q.configs.one.page({ thing }, 1, ctx)).items[0],
 			setConfig: (args, ctx) => write((tx, touched) => tree.setConfig(tx, touched, args), ctx),
-			reportNewer: (thing, familyMember, memberVersion) => {
-				if (reportedNewer.get(thing) === memberVersion) return;
-				reportedNewer.set(thing, memberVersion);
+			reportUnreadable: (thing, familyMember, written, installed) => {
+				const key = `${written.version}/${written.fingerprint}`;
+				if (reportedUnreadable.get(thing) === key) return;
+				reportedUnreadable.set(thing, key);
 				reportError(
-					`things: ${thing}'s config was written at version ${memberVersion} of ${familyMember}, newer than its code: it counts as not installed`,
+					`things: ${unreadableWhy(thing, familyMember, written, installed)}: it counts as not installed`,
 					undefined,
 					live ?? BACKGROUND_CONTEXT,
 				);
@@ -204,7 +206,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					: await index!.commitIf(checked.allowed, transaction, checked.refused);
 			if (signedOut.length > 0 && live !== undefined) void signOuts.end(signedOut, live);
 			for (const row of retired) {
-				reportedNewer.delete(row.thing);
+				reportedUnreadable.delete(row.thing);
 				lifecycle.retire(row);
 				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds
 				// it).
@@ -423,12 +425,13 @@ function deletesOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
-	{ kind, familyMember, memberVersion, parts }: PendingRow,
+	{ kind, familyMember, memberVersion, memberFingerprint, parts }: PendingRow,
 ): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined {
 	const own = hooks.get(kind);
 	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
 	const entry = members.get(kind)?.get(familyMember);
-	const compatible = entry !== undefined && memberVersionOf(entry.value) >= memberVersion;
+	const written = { version: memberVersion, fingerprint: memberFingerprint };
+	const compatible = entry !== undefined && fitOf(written, declaredOf(entry.value)) !== "other";
 	if (!compatible && kinds.get(kind)?.value.family === "many") return undefined;
 	// A family's members are declared with its helpers: their server part has the hooks.
 	const member = entry?.value.part as ServerHooks<unknown> | undefined;
@@ -461,11 +464,12 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		things: self.queries(
 			t.things,
 			{
-				map: ({ thing, kind, familyMember, version, name, view, madeBy, madeAt, linkCount }) => ({
+				map: ({ thing, kind, familyMember, version, fingerprint, name, view, madeBy, madeAt, linkCount }) => ({
 					thing,
 					kind,
 					familyMember,
 					version,
+					fingerprint,
 					name,
 					view,
 					madeBy,
@@ -486,8 +490,15 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		configs: self.queries(
 			t.things,
 			{
-				map: ({ thing, kind, familyMember, version, config }) => ({ thing, kind, familyMember, version, config }),
-				reads: ["thing", "kind", "familyMember", "version", "config"],
+				map: ({ thing, kind, familyMember, version, fingerprint, config }) => ({
+					thing,
+					kind,
+					familyMember,
+					version,
+					fingerprint,
+					config,
+				}),
+				reads: ["thing", "kind", "familyMember", "version", "fingerprint", "config"],
 			},
 			{
 				// The key.
@@ -497,12 +508,13 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		workspaces: self.queries(
 			t.workspaces,
 			{
-				// The joined set is `ThingColumns`: its family member and name are strings, its version a number (a line
-				// whose thing is gone: "" and 0).
+				// The joined set is `ThingColumns`: its family member, fingerprint and name are strings, its version a
+				// number (a line whose thing is gone: "" and 0).
 				map: ({ workspace, parent, showsThings, showsPeople, path, pathText }, partner) => ({
 					workspace,
 					familyMember: (partner.familyMember as string | undefined) ?? "",
 					memberVersion: (partner.version as number | undefined) ?? 0,
+					memberFingerprint: (partner.fingerprint as string | undefined) ?? "",
 					name: (partner.name as string | undefined) ?? "",
 					parent,
 					showsThings,
@@ -542,6 +554,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					kind: of,
 					familyMember: partner.familyMember as string,
 					memberVersion: partner.version as number,
+					memberFingerprint: partner.fingerprint as string,
 					name: partner.name as string,
 					linkCount: partner.linkCount as number,
 				}),

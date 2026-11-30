@@ -370,7 +370,7 @@ describe("a tick's audience", () => {
 });
 
 /** The sketch's answered facts (its name, family member and version). */
-const SKETCH = { name: "Sketch", familyMember: "k", memberVersion: 1 };
+const SKETCH = { name: "Sketch", familyMember: "k", memberVersion: 1, memberFingerprint: "f" };
 
 describe("the rules alone", () => {
 	/** A workspace's entries: nothing, then `own`. */
@@ -378,6 +378,7 @@ describe("the rules alone", () => {
 		id: "w",
 		familyMember: "things.plain",
 		memberVersion: 1,
+		memberFingerprint: "f",
 		name: "w",
 		ownTicks: [],
 		parent: "",
@@ -434,6 +435,7 @@ describe("the rules alone", () => {
 			name: "Sketch",
 			familyMember: "k",
 			memberVersion: 1,
+			memberFingerprint: "f",
 		});
 	});
 

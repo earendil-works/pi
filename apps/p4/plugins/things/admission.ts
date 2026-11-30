@@ -25,7 +25,7 @@ import type { Answers } from "./access.ts";
 import { callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
 import { AccessHandles, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
-import { FamilyMemberRegistries, type FamilyMembersTable, memberVersionOf } from "./family.ts";
+import { type Declared, declaredOf, FamilyMemberRegistries, type FamilyMembersTable, fitOf } from "./family.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
 
@@ -73,8 +73,8 @@ export function admitThing(contract: Contract) {
 
 /**
  * The admission of a family's object (contract `contract`, target §7): `admitThing`'s, its admitted value with the
- * thing's family member and whether it is installed now (`installedNow`), read from the server's family-member
- * registry beside the answer. A registry change that leaves a thing's installedness as it was hands Chord the same
+ * thing's family member and whether it is installed now for the thing (the installed member reads the declaration
+ * the thing was written under: `fitOf`), read from the server's family-member registry beside the answer. A registry change that leaves a thing's installedness as it was hands Chord the same
  * decision (one per answer and installedness), so only a member installed or removed re-admits its things' holders.
  */
 export function admitFamilyThing(contract: Contract) {
@@ -88,21 +88,27 @@ export function admitFamilyThing(contract: Contract) {
 	): Watchable<Admission<FamilyAdmitted>> => {
 		const members = self.registry(FamilyMemberRegistries.server);
 		const handles = self.registry(AccessHandles);
-		/** Whether the thing's member is installed for it now; a config newer than its code reported where found. */
-		const installed = (table: FamilyMembersTable, familyMember: string, memberVersion: number) => {
-			const now = installedNow(table, contract.name, familyMember, memberVersion);
-			if (now === "newer") handles.value?.reportNewer(thing, familyMember, memberVersion);
-			return now === "installed";
+		/**
+		 * Whether the thing's member, written under `written`, is installed for it now; a config its code can't read is
+		 * reported where found.
+		 */
+		const installed = (table: FamilyMembersTable, familyMember: string, written: Declared) => {
+			const entry = table.get(contract.name)?.get(familyMember)?.value;
+			if (entry === undefined) return false;
+			const declared = declaredOf(entry);
+			if (fitOf(written, declared) !== "other") return true;
+			handles.value?.reportUnreadable(thing, familyMember, written, declared);
+			return false;
 		};
 		if (principal.kind === "server") {
 			return self.derive([serverRow(thing, self), members], ([found, table]) =>
-				serverDecision(found, contract, ({ name, familyMember, version }) =>
+				serverDecision(found, contract, ({ name, familyMember, version, fingerprint }) =>
 					allow({
 						granted: all,
 						caller: SERVER,
 						name,
 						familyMember,
-						installed: installed(table, familyMember, version),
+						installed: installed(table, familyMember, { version, fingerprint }),
 					}),
 				),
 			);
@@ -112,7 +118,8 @@ export function admitFamilyThing(contract: Contract) {
 			const mine = admissible(answers[thing], contract);
 			if (mine.kind === "denied") return mine.decision;
 			const { answer } = mine;
-			const now = installed(table, answer.familyMember, answer.memberVersion);
+			const written = { version: answer.memberVersion, fingerprint: answer.memberFingerprint };
+			const now = installed(table, answer.familyMember, written);
 			return (now ? installedDecision : removedDecision)(answer, () =>
 				allow({
 					granted: [...answer.ticks],
@@ -161,23 +168,6 @@ function admissible(
 	if (answer === undefined || answer.kind !== contract.name) return { kind: "denied", decision: DENIED };
 	if (answer.version !== contract.version) return { kind: "denied", decision: CATCHING_UP };
 	return { kind: "answer", answer };
-}
-
-/**
- * Whether family `family`'s member `familyMember` is installed now for a thing whose config was written at the member's
- * version `memberVersion`: `installed` when the server's registry has it at that version or newer; `absent` when it
- * has none; `newer` when the thing's version is newer than its code's (a downgrade: it fails closed, target §7, and
- * is reported).
- */
-function installedNow(
-	table: FamilyMembersTable,
-	family: string,
-	familyMember: string,
-	memberVersion: number,
-): "installed" | "absent" | "newer" {
-	const entry = table.get(family)?.get(familyMember)?.value;
-	if (entry === undefined) return "absent";
-	return memberVersion <= memberVersionOf(entry) ? "installed" : "newer";
 }
 
 /**

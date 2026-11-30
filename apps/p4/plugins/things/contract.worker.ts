@@ -31,8 +31,9 @@ export {
 /**
  * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it is linked
  * (0 in it), its family member and that member's worker part (`undefined` for a kind declared with `defineThing`, and
- * while the server lacks the member or its plugin brings no worker part: the holding resolves it with `memberPartOf`,
- * following the server, target §7), the agent's reference to it (a reference has no params,
+ * while the server lacks the member, counts the thing as not installed (its config written under a declaration the
+ * installed one can't read) or its plugin brings no worker part: the holding resolves it with `memberPartOf` from the
+ * thing's answer, following the server, target §7), the agent's reference to it (a reference has no params,
  * so a part names a thing to its tools by `thing`), and the ticks it had granted when the list was published.
  */
 export type HeldThing<K extends ThingKind = ThingKind> = {

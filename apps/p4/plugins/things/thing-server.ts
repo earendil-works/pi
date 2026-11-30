@@ -180,7 +180,6 @@ function familyArgs<C extends Contract, S>(
 function liveConfig(
 	self: Self<P4Principal>,
 	of: ConfigOf,
-
 	members: RegistryValue<FamilyMembersTable>,
 ): Watchable<unknown> {
 	// Opened only by a holder that reads the config: its reference to the store with it.

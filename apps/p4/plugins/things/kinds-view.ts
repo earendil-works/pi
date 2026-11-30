@@ -29,11 +29,15 @@ const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(
 /** Default ticks as data: per party, the tick names (see `DefaultTicks`). */
 const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) });
 
-/** A family's installed member as the server decides it: its plugin (the winner), version, makers, own default ticks. */
+/**
+ * A family's installed member as the server decides it: its plugin (the winner), declaration (version and
+ * fingerprint), makers, own default ticks.
+ */
 export const MemberView = obj({
 	familyMember: str(),
 	plugin: str(),
 	version: num(),
+	fingerprint: str(),
 	makers: union([lit("anyone"), lit("people"), lit("plugin")]),
 	defaultTicks: opt(DefaultTicksValue),
 });

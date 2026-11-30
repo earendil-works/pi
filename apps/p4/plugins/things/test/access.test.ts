@@ -519,6 +519,7 @@ function rows(
 		id,
 		familyMember: "things.plain",
 		memberVersion: 1,
+		memberFingerprint: "f",
 		name: id,
 		parent,
 		showsThings: true,
@@ -540,13 +541,19 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 			const facts = new Map(
 				[...(found?.links.keys() ?? [])].map((thing) => [
 					thing,
-					{ name: thing, familyMember: "board", memberVersion: 1, linkCount: 1 },
+					{ name: thing, familyMember: "board", memberVersion: 1, memberFingerprint: "f", linkCount: 1 },
 				]),
 			);
 			return { entries: found, facts };
 		},
 		person: async () => ({ owner: false, groups: [] }),
-		facts: async (thing) => ({ name: thing, familyMember: "board", memberVersion: 1, linkCount: 1 }),
+		facts: async (thing) => ({
+			name: thing,
+			familyMember: "board",
+			memberVersion: 1,
+			memberFingerprint: "f",
+			linkCount: 1,
+		}),
 		meetings: async () => new Set(),
 		group: async () => undefined,
 	};
@@ -608,6 +615,7 @@ describe("the index's own mechanics", () => {
 					name: "sketch",
 					familyMember: "board",
 					memberVersion: 1,
+					memberFingerprint: "f",
 				},
 				// Ada is present in it: its own thing lets her in (item 88), with no tick.
 				later: {
@@ -618,6 +626,7 @@ describe("the index's own mechanics", () => {
 					name: "later",
 					familyMember: "things.plain",
 					memberVersion: 1,
+					memberFingerprint: "f",
 					above: [],
 				},
 			},
@@ -682,7 +691,13 @@ describe("the index's own mechanics", () => {
 				const facts = new Map(
 					[...(found?.links.keys() ?? [])].map((thing) => [
 						thing,
-						{ name: names.get(thing)!, familyMember: "board", memberVersion: 1, linkCount: 1 },
+						{
+							name: names.get(thing)!,
+							familyMember: "board",
+							memberVersion: 1,
+							memberFingerprint: "f",
+							linkCount: 1,
+						},
 					]),
 				);
 				return { entries: found, facts };
@@ -690,7 +705,13 @@ describe("the index's own mechanics", () => {
 			person: async () => ({ owner: false, groups: [] }),
 			facts: async (thing) => {
 				reads.facts++;
-				return { name: names.get(thing)!, familyMember: "board", memberVersion: 1, linkCount: 1 };
+				return {
+					name: names.get(thing)!,
+					familyMember: "board",
+					memberVersion: 1,
+					memberFingerprint: "f",
+					linkCount: 1,
+				};
 			},
 			meetings: async () => new Set(),
 			group: async () => undefined,

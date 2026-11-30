@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { FamilyMemberEntry, FamilyPartsTable } from "../family.ts";
+import { obj } from "@earendil-works/p4/v1";
+import { type FamilyMemberEntry, type FamilyPartsTable, memberFingerprint } from "../family.ts";
 import type { KindView } from "../kinds-view.ts";
 import { listingOf } from "../use-family-members.ts";
 
@@ -35,15 +36,14 @@ function deviceKind(members: KindView["familyMembers"]): KindView {
 
 describe("a family's members on the page", () => {
 	it("lists the installed ones with their plugin, data and look, then a member only a page names, not installed", () => {
+		// A member only a page part names: its declaration's own identity (no server decision to follow).
+		const spare = { version: 3, makers: "people", input: obj({}) };
 		const parts: FamilyPartsTable = new Map([
 			[
 				"test.device",
 				new Map([
 					["test.remote", new Map([["b", entry("test.remote", {}, { title: title("remote"), Icon })]])],
-					[
-						"test.spare",
-						new Map([["z", entry("test.spare", { version: 3, makers: "people" }, { title: title("spare") })]]),
-					],
+					["test.spare", new Map([["z", entry("test.spare", spare, { title: title("spare") })]])],
 				]),
 			],
 		]);
@@ -52,10 +52,11 @@ describe("a family's members on the page", () => {
 				familyMember: "test.remote",
 				plugin: "b",
 				version: 2,
+				fingerprint: "f2",
 				makers: "people",
 				defaultTicks: { everyone: ["use"] },
 			},
-			{ familyMember: "test.bare", plugin: "c", version: 1, makers: "plugin" },
+			{ familyMember: "test.bare", plugin: "c", version: 1, fingerprint: "f1", makers: "plugin" },
 		]);
 		assert.deepEqual(listingOf(kind, parts, "test.device"), [
 			{
@@ -63,17 +64,19 @@ describe("a family's members on the page", () => {
 				plugin: "b",
 				installed: true,
 				version: 2,
+				fingerprint: "f2",
 				makers: "people",
 				defaultTicks: { everyone: ["use"] },
 				title: title("remote"),
 				Icon,
 			},
-			{ familyMember: "test.bare", plugin: "c", installed: true, version: 1, makers: "plugin" },
+			{ familyMember: "test.bare", plugin: "c", installed: true, version: 1, fingerprint: "f1", makers: "plugin" },
 			{
 				familyMember: "test.spare",
 				plugin: "z",
 				installed: false,
 				version: 3,
+				fingerprint: memberFingerprint(spare),
 				makers: "people",
 				title: title("spare"),
 			},
@@ -93,6 +96,7 @@ describe("a family's members on the page", () => {
 			},
 			plugin: "test",
 			version: 1,
+			fingerprint: "f1",
 			makers: "people" as const,
 		}));
 		assert.equal(listingOf(deviceKind(members), new Map(), "test.device").length, 128);

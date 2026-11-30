@@ -265,6 +265,7 @@ describe("the make path", () => {
 			name: "Plan",
 			familyMember: Board.name,
 			memberVersion: 1,
+			memberFingerprint: Board.contract.fingerprint,
 		});
 		assert.equal(await things.answerOf({ workspace: pi, thing, caller: "person:nobody" }, context), null);
 		things.release();

@@ -34,7 +34,7 @@ import {
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { FamilyMemberRegistries } from "../family.ts";
+import { FamilyMemberRegistries, memberFingerprint } from "../family.ts";
 import { familyMembersOf } from "../family-members.ts";
 import type { MemberView } from "../kinds-view.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
@@ -66,6 +66,8 @@ const Probe = local("test.family-probe", {
 		describeRemote: method(obj({ host: str() }), str()),
 		/** Whether the version-1 remote device's token finds a row. */
 		findsRemoteV1: method(undefined, str()),
+		/** `describe` through the rival declaration's token (`Rival`): `none` when the token finds no row. */
+		describeRival: method(undefined, str()),
 		/** The members whose work runs now (started and stopped by following `installed`). */
 		running: method(undefined, arr(str())),
 	},
@@ -74,8 +76,8 @@ const Probe = local("test.family-probe", {
 /** The probe's per-member work as it started and stopped: `start <member>`, `stop <member>`. */
 const WORK: string[] = [];
 
-/** The typed path's types (Astra T8, T13-T16): never called, the types are the test. */
-export function typedRows(self: Self<P4Principal>, ctx: Context): void {
+/** The typed path's types (Astra T8, T13-T16, N2): never called, the types are the test. */
+const typedRows = (self: Self<P4Principal>, ctx: Context) => {
 	const devices = familyMembersOf(self, Device);
 	// Followed as any JSON watchable: its rows are the members' data.
 	self.on(devices.installed, ({ value }: { readonly value: readonly MemberView[] }) => void value);
@@ -85,7 +87,16 @@ export function typedRows(self: Self<P4Principal>, ctx: Context): void {
 	void remote?.server.describe({ wrong: 42 }, ctx);
 	// @ts-expect-error a member of another family is no token here
 	devices.get(Team);
-}
+	// A union of tokens answers a union of rows: a config only one of them takes is refused until narrowed.
+	const either = (member: typeof Remote | typeof RemoteV1) => {
+		// @ts-expect-error version 1's config, which version 2's `describe` doesn't take
+		void devices.get(member)?.server.describe({ name: "from v1" }, ctx);
+	};
+	void either;
+	// Each token alone, its own config.
+	void devices.get(RemoteV1)?.server.describe({ name: "from v1" }, ctx);
+};
+void typedRows;
 
 /** A workspace family member with its own default ticks. */
 const Team = WorkspaceKind.familyMember("test.team", {
@@ -95,6 +106,26 @@ const Team = WorkspaceKind.familyMember("test.team", {
 	input: obj({}),
 	defaultTicks: { everyone: ["link"] },
 });
+
+/** `test.remote` at version 2 declared by another plugin with another config: another member under the same name. */
+const Named2 = obj({ name: str() });
+const Rival = Device.familyMember("test.remote", {
+	version: 2,
+	makers: "people",
+	config: Named2,
+	input: obj({ config: Named2 }),
+});
+
+/** The rival declaration's plugin (after `test-remote` by name: it loses the name while that one is installed). */
+const RIVAL: PluginFacet<P4Principal> = {
+	name: "z-rival",
+	facet: defineFacet((_host, self) =>
+		thingFamilyMemberServer(self, Rival, {
+			connect: async (config) => config.name,
+			describe: async (config) => `rival ${config.name}`,
+		}),
+	),
+};
 
 /** The probe's plugin: `Probe` over `familyMembersOf`, and the team family member. */
 const PROBE: PluginFacet<P4Principal> = {
@@ -150,6 +181,8 @@ const PROBE: PluginFacet<P4Principal> = {
 				describeRemote: async ({ host }, ctx) =>
 					(await devices.get(Remote)?.server.describe({ host }, ctx)) ?? "none",
 				findsRemoteV1: async () => String(devices.get(RemoteV1) !== undefined),
+				describeRival: async (ctx) =>
+					(await devices.get(Rival)?.server.describe({ name: "only for the rival" }, ctx)) ?? "none",
 				running: async () => [...running].sort(),
 			};
 		});
@@ -255,6 +288,47 @@ describe("`familyMembersOf`", () => {
 		probe.release();
 	});
 
+	it("binds a callable a getter answers, read at the call on the part (Astra N5)", async () => {
+		let reads = 0;
+		class RemoteServer {
+			get connect() {
+				reads++;
+				return async (config: { readonly host: string }, thing: string, _ctx: Context) =>
+					`getter ${config.host} ${thing}`;
+			}
+			async describe() {
+				return "getter";
+			}
+		}
+		await w.reload(
+			REMOTE.name,
+			context,
+			defineFacet((_host, self) => thingFamilyMemberServer(self, Remote, new RemoteServer())),
+		);
+		const probe = await w.host.get(Probe, {}, context);
+		const box = await remote("box");
+		// Bound without reading it: the getter runs at a call.
+		await probe.bind({ member: "test.remote", thing: box }, context);
+		assert.equal(reads, 0);
+		assert.equal(await probe.callBound(context), `getter box ${box}`);
+		assert.equal(reads, 1);
+		probe.release();
+	});
+
+	it("finds no row by a token of the same name and version declared otherwise; by name, the winner (Astra N1)", async () => {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE, PROBE, RIVAL]);
+		const probe = await w.host.get(Probe, {}, context);
+		assert.ok(JSON.stringify(w.errors).includes("contributed twice"), JSON.stringify(w.errors));
+		assert.equal(await probe.describeRemote({ host: "box" }, context), "remote box");
+		assert.equal(await probe.describeRival(context), "none");
+		// The first plugin gone, the rival's declaration wins: its token finds it, `Remote`'s none.
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		assert.equal(await probe.describeRival(context), "rival only for the rival");
+		assert.equal(await probe.describeRemote({ host: "box" }, context), "none");
+		probe.release();
+	});
+
 	it("types `server` by a member's token, and finds the token's row only for that member at its version", async () => {
 		const probe = await w.host.get(Probe, {}, context);
 		assert.equal(await probe.describeRemote({ host: "box" }, context), "remote box");
@@ -281,6 +355,8 @@ describe("`familyMembersOf`", () => {
 		);
 		// A reload of the member's code (same version) is no install: its work runs on, reading the new part at its use.
 		await w.reload(REMOTE.name, context);
+		// A round trip through the probe after the reload: its routine has seen the registry's change by then.
+		assert.deepEqual(await probe.running(context), ["test.local", "test.remote"]);
 		assert.deepEqual(WORK, ["stop test.remote", "start test.remote"]);
 		probe.release();
 	});
@@ -331,6 +407,7 @@ describe("a make's config", () => {
 			kind: Device.name,
 			familyMember: "test.remote",
 			version: 2,
+			fingerprint: memberFingerprint(Remote.data),
 			config: { host: "box.local" },
 		});
 		assert.deepEqual((await config(local))?.config, {});

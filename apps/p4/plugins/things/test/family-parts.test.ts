@@ -43,9 +43,16 @@ function deviceKind(plugin: string): KindView {
 		workspaces: "many",
 		stacking: "all",
 		family: "many",
-		familyMembers: [{ familyMember: "test.remote", plugin, version: 1, makers: "people" }],
+		familyMembers: [{ familyMember: "test.remote", plugin, version: 1, fingerprint: "f1", makers: "people" }],
 	};
 }
+
+/** A thing of `familyMember` written at its version `version` (fingerprint `f1`: version 1's, unless said). */
+const written = (familyMember: string, version: number, memberFingerprint = "f1") => ({
+	familyMember,
+	memberVersion: version,
+	memberFingerprint,
+});
 
 /** A part of `familyMember` of the device family. */
 function entry(familyMember: string, part: string): FamilyMemberEntry {
@@ -54,19 +61,23 @@ function entry(familyMember: string, part: string): FamilyMemberEntry {
 
 describe("a family member's part on a worker or a page", () => {
 	it("is the part of the plugin the server installed it from, not the host's first by plugin name", () => {
-		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote", 1), "b's look");
-		assert.equal(memberPartOf(deviceKind("a"), PARTS, "test.remote", 1), "a's look");
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, written("test.remote", 1)), "b's look");
+		assert.equal(memberPartOf(deviceKind("a"), PARTS, written("test.remote", 1)), "a's look");
 	});
 
 	it("is none for a member the server lacks, or whose winning plugin brings no part here", () => {
-		assert.equal(memberPartOf(deviceKind("a"), PARTS, "test.spare", 1), undefined);
-		assert.equal(memberPartOf(deviceKind("c"), PARTS, "test.remote", 1), undefined);
-		assert.equal(memberPartOf(undefined, PARTS, "test.remote", 1), undefined);
+		assert.equal(memberPartOf(deviceKind("a"), PARTS, written("test.spare", 1)), undefined);
+		assert.equal(memberPartOf(deviceKind("c"), PARTS, written("test.remote", 1)), undefined);
+		assert.equal(memberPartOf(undefined, PARTS, written("test.remote", 1)), undefined);
+	});
+
+	it("is none for a thing at this version of its member declared otherwise (another plugin's declaration)", () => {
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, written("test.remote", 1, "f2")), undefined);
 	});
 
 	it("is none for a thing at a newer version of its member than the server installed (Astra P60)", () => {
-		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote", 2), undefined);
-		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote", 1), "b's look");
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, written("test.remote", 2)), undefined);
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, written("test.remote", 1)), "b's look");
 	});
 
 	it("follows the server for a downgraded thing: unavailable there, no part here, from the answer's version", async (t) => {
@@ -101,9 +112,10 @@ describe("a family member's part on a worker or a page", () => {
 			[Device.name, new Map([["test.remote", new Map([[REMOTE.name, entry("test.remote", "a worker's part")]])]])],
 		]);
 		const kind = kinds.kinds.value[Device.name];
-		assert.equal(memberPartOf(kind, parts, answer.familyMember, answer.memberVersion), undefined);
+		assert.equal(memberPartOf(kind, parts, answer), undefined);
 		// A thing written at version 1 is version 1's: it has the part.
-		assert.equal(memberPartOf(kind, parts, answer.familyMember, 1), "a worker's part");
+		const installed = kind!.familyMembers.find(({ familyMember }) => familyMember === "test.remote")!;
+		assert.equal(memberPartOf(kind, parts, written("test.remote", 1, installed.fingerprint)), "a worker's part");
 		for (const ref of [held, kinds, gives]) ref.release();
 	});
 });

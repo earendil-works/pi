@@ -23,6 +23,7 @@ export type Answer =
 			readonly name: string;
 			readonly familyMember: string;
 			readonly memberVersion: number;
+			readonly memberFingerprint: string;
 			readonly above?: string[];
 	  }
 	| undefined;
@@ -51,7 +52,14 @@ export function kindTicksOf(
 /** Every row of every table the rules read. */
 export type Everything = {
 	readonly workspaces: { id: string; parent: string; showsThings: boolean; showsPeople: boolean }[];
-	readonly things: { thing: string; kind: string; name: string; familyMember: string; memberVersion: number }[];
+	readonly things: {
+		thing: string;
+		kind: string;
+		name: string;
+		familyMember: string;
+		memberVersion: number;
+		memberFingerprint: string;
+	}[];
 	readonly links: { workspace: string; thing: string; of: string }[];
 	readonly members: { workspace: string; party: string }[];
 	readonly switches: { workspace: string; item: string; person: boolean; shown: boolean }[];
@@ -103,6 +111,7 @@ export function readEverything(path: string): Everything {
 			name: String(r.name),
 			familyMember: String(r.familyMember),
 			memberVersion: Number(r.version),
+			memberFingerprint: String(r.fingerprint),
 		})),
 		links: all("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
 		members: all("workspace-members").map((r) => ({ workspace: String(r.workspace), party: keyOf(parsed(r.party)) })),
@@ -158,13 +167,17 @@ function isOwner(all: Everything, caller: Caller): boolean {
 	return caller.kind === "person" && all.persons.some((p) => p.id === caller.person && p.owner);
 }
 
-/** Thing `thing`'s answered facts: its name, family member and the member's version. */
-function factsOf(all: Everything, thing: string): { name: string; familyMember: string; memberVersion: number } {
+/** Thing `thing`'s answered facts: its name, family member and the member's declaration (version, fingerprint). */
+function factsOf(
+	all: Everything,
+	thing: string,
+): { name: string; familyMember: string; memberVersion: number; memberFingerprint: string } {
 	const found = all.things.find((t) => t.thing === thing);
 	return {
 		name: found?.name ?? "",
 		familyMember: found?.familyMember ?? "",
 		memberVersion: found?.memberVersion ?? 0,
+		memberFingerprint: found?.memberFingerprint ?? "",
 	};
 }
 

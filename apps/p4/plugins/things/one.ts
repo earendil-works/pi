@@ -37,8 +37,8 @@ export class OneSeeding {
 	readonly #store: SeedingStore;
 	/** The one things being made, by kind: a second ask waits for the first. */
 	readonly #seeding = new Map<string, Promise<string>>();
-	/** Per kind's data (one per generation), the member registrations whose one thing failed and was reported. */
-	readonly #failed = new WeakMap<KindInfo, WeakSet<object>>();
+	/** Per kind's registration (`#registration`), the member registrations whose one thing failed and was reported. */
+	readonly #failed = new WeakMap<object, WeakSet<object>>();
 
 	constructor(store: SeedingStore) {
 		this.#store = store;
@@ -82,12 +82,15 @@ export class OneSeeding {
 		for (;;) {
 			const entry = kinds().get(kind);
 			const one = entry?.value.one;
-			if (entry === undefined || one === undefined) throw invalid("args", `things: ${kind} has no one thing`);
+			const registered = this.#registration(kind);
+			if (entry === undefined || one === undefined || registered === undefined) {
+				throw invalid("args", `things: ${kind} has no one thing`);
+			}
 			const member = this.#member(kind, one.familyMember);
 			// Not installed: it waits (the member's registration seeds again), which is no failure and is not reported.
 			if (member === undefined) throw waiting(kind);
 			const unchanged = () =>
-				kinds().get(kind)?.value === entry.value && this.#member(kind, one.familyMember) === member;
+				this.#registration(kind) === registered && this.#member(kind, one.familyMember) === member;
 			try {
 				const by: Source = { kind: "plugin", plugin: entry.plugin };
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);
@@ -106,8 +109,8 @@ export class OneSeeding {
 				if (!unchanged()) continue;
 				// Reported here only, once per registration pair whose attempt failed; every waiter (a seeding pass,
 				// the re-seed after a delete) gets the rejection.
-				const failed = this.#failed.get(entry.value) ?? new WeakSet<object>();
-				this.#failed.set(entry.value, failed);
+				const failed = this.#failed.get(registered) ?? new WeakSet<object>();
+				this.#failed.set(registered, failed);
 				if (!failed.has(member)) {
 					failed.add(member);
 					reportError(`things: the one thing of ${kind}`, error, ctx);
@@ -115,6 +118,15 @@ export class OneSeeding {
 				throw error;
 			}
 		}
+	}
+
+	/**
+	 * Kind `kind`'s registration: its hooks' contribution (`thingServer`'s, made anew each time a facet registers the
+	 * kind, its data beside it; kept while other plugins reload), what an attempt is keyed by; `undefined` while no plugin
+	 * registers it. Its data alone is no registration: a reloaded facet registers the same declaration with new hooks.
+	 */
+	#registration(kind: string): object | undefined {
+		return this.#store.make.hooks().get(kind)?.value;
 	}
 
 	/**

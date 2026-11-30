@@ -12,17 +12,26 @@ import type { Gone, Removing } from "./removal.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (the index's thing facts map, decision 176) and to its
- * grants (the kind their ticks are of) and a workspace's line (its family member and name): its kind, family member
- * and the member's version its config was written at (`version`), name, and how many workspaces it is linked in.
+ * grants (the kind their ticks are of) and a workspace's line (its family member and name): its kind, family member and
+ * the member's declaration its config was written under (`version` and `fingerprint`, target §7), name, and how many
+ * workspaces it is linked in.
  */
 export const ThingColumns = defineColumns("things.thing-columns", {
-	columns: { thing: str(), kind: str(), familyMember: str(), version: int(), name: str(), linkCount: int() },
+	columns: {
+		thing: str(),
+		kind: str(),
+		familyMember: str(),
+		version: int(),
+		fingerprint: str(),
+		name: str(),
+		linkCount: int(),
+	},
 	key: ["thing"],
 });
 
 /**
- * Every thing, a workspace too: its kind, family member and the member's version its config was written at (at the
- * make, then by `writeConfig`), its config (the family member's readable part, target §7; `{}` for a `defineThing` kind
+ * Every thing, a workspace too: its kind, family member and the member's declaration its config was written under (its
+ * version and fingerprint, at the make, then by `writeConfig`; a `defineThing` kind's: its contract's), its config (the family member's readable part, target §7; `{}` for a `defineThing` kind
  * and for a member whose input carries none), its name, its own default view (`""`:
  * none), who made it and when, and its link count (the links it has in every workspace, kept in the commit of every
  * link and unlink by the store, its one writer: decision 176).
@@ -34,6 +43,7 @@ export const Things = defineTable("things.things", {
 		kind: str(),
 		familyMember: str(),
 		version: int(),
+		fingerprint: str(),
 		config: json(unknown(), { version: 1 }),
 		name: str(),
 		view: str(),

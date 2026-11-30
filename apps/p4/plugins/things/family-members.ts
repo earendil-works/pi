@@ -1,11 +1,12 @@
 // The server's family members (target §7): what is installed. The server's shared registry is composed here: every
 // contribution's members by family and name, a name taken twice reported (the first by plugin name keeps it), and a
 // member whose input brings no config but whose config schema refuses `{}` (the config such a thing is made with)
-// reported and left out. `familyMembersOf(self, Kind)` reads a family's installed members for server code, as the
-// registry has them at each read (rows hold functions, which no Chord derive carries): each row with the member's
-// plugin, version, makers and own default ticks, `part(thing)` (the family's interface bound to one thing, its config
-// read at each call) and `server` (the part as contributed, the caller passing the config: for calls with no thing
-// yet, a login's sign-in start).
+// reported and left out. `familyMembersOf(self, Kind)` reads a family's installed members for server code: `installed`,
+// live JSON rows to follow; `get` and `all`, as the registry has them at each read (rows hold functions, which no
+// Chord derive carries): each row with the member's plugin, declaration (version and fingerprint), makers and own
+// default ticks, `part(thing)` (the family's interface bound to one thing, its config read at each call) and `server`
+// (the part as contributed, the caller passing the config: for calls with no thing yet, a login's sign-in start;
+// typed by the member's config when read by the member's token, which finds only a member of its declaration).
 
 import type {
 	ComposeContext,
@@ -30,6 +31,7 @@ import {
 	type FamilyParts,
 	familyMembersIn,
 	type MemberPart,
+	memberFingerprint,
 	memberVersionOf,
 	rowData,
 } from "./family.ts";
@@ -46,7 +48,9 @@ export type FamilyMemberRow<S, Server = FamilyMemberPart<S, unknown>> = {
 	readonly familyMember: string;
 	/** The plugin that contributed it (the server's winner). */
 	readonly plugin: string;
+	/** Its declaration: its version, and its fingerprint (`memberFingerprint`). */
 	readonly version: number;
+	readonly fingerprint: string;
 	readonly makers: Makers;
 	/** Its own default ticks (a workspace family member's), when it declares them. */
 	readonly defaultTicks?: DefaultTicks;
@@ -106,12 +110,11 @@ export type FamilyMembers<S, F extends string = string> = {
 	get(familyMember: string): FamilyMemberRow<S> | undefined;
 	/**
 	 * Member `Member`'s row now, its `server` typed by the member's config; `undefined` unless the member installed
-	 * now is that member of this family at the token's version (another plugin's, another version's never takes the
-	 * token's types).
+	 * now is that member of this family with the token's declaration (version and fingerprint: another version's, or
+	 * another plugin's declared otherwise, never takes the token's types). For a union of tokens, a union of their rows:
+	 * a config only one of them takes is refused until the token is narrowed.
 	 */
-	get<Member extends DeclaredMember & { readonly family: F }>(
-		member: Member,
-	): FamilyMemberRow<S, MemberPart<Member, "server">> | undefined;
+	get<Member extends DeclaredMember & { readonly family: F }>(member: Member): TokenRow<S, Member> | undefined;
 	/** Every installed member's row now, in the registry's order. */
 	all(): FamilyMemberRow<S>[];
 };
@@ -140,7 +143,7 @@ export function familyMembersOf<K extends FamilyOf>(
 		const name = typeof wanted === "string" ? wanted : wanted.name;
 		const item = familyMembersIn(members.value, Kind).get(name);
 		if (item === undefined) return undefined;
-		// By token: only that member of this family at the token's version (another's data never takes its types).
+		// By token: only that member of this family with the token's declaration (another's never takes its types).
 		if (typeof wanted !== "string" && !isInstalledAs(wanted, Kind.name, item.value)) return undefined;
 		return row(name, item);
 	};
@@ -152,10 +155,20 @@ export function familyMembersOf<K extends FamilyOf>(
 	};
 }
 
-/** Whether `entry` (a member installed in family `family`) is the member token `member` declares: at its version. */
+/**
+ * Whether `entry` (a member installed in family `family`) is the member token `member` declares: that family's, its
+ * declaration the same (version and fingerprint; its name found it).
+ */
 function isInstalledAs(member: DeclaredMember, family: string, entry: FamilyMemberEntry): boolean {
-	return member.family === family && memberVersionOf(entry) === rowData(member.data).version;
+	return (
+		member.family === family &&
+		memberVersionOf(entry) === rowData(member.data).version &&
+		memberFingerprint(entry.data) === memberFingerprint(member.data)
+	);
 }
+
+/** The row `get` answers for token `Member`: its `server` typed by its config; for a union of tokens, one per token. */
+type TokenRow<S, Member> = Member extends unknown ? FamilyMemberRow<S, MemberPart<Member, "server">> : never;
 
 /** A family as `familyMembersOf` takes it: its name, its contract (whose name types its members' tokens) and parts. */
 type FamilyOf = { readonly name: string; readonly contract: Contract; readonly "~parts"?: FamilyParts };

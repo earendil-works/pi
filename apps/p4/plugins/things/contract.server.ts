@@ -37,17 +37,22 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Attachment, GroupAttachment } from "./access.ts";
 import { Caller, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import type { Declared } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 
 import { Without } from "./workspace.ts";
 
-/** A thing: its id, kind, family member and its version, name, own default view (`""`: none), maker, link count. */
+/**
+ * A thing: its id, kind, family member and the member's declaration (version and fingerprint), name, own default view
+ * (`""`: none), maker, link count.
+ */
 export const ThingRow = obj({
 	thing: str(),
 	kind: str(),
 	familyMember: str(),
 	version: int(),
+	fingerprint: str(),
 	name: str(),
 	view: str(),
 	madeBy: Source,
@@ -56,10 +61,17 @@ export const ThingRow = obj({
 });
 
 /**
- * A thing's config as stored (target §7): its kind, family member, the member's version the config was written at, and
- * the config (JSON, the family member's readable part).
+ * A thing's config as stored (target §7): its kind, family member, the member's declaration the config was written
+ * under (version and fingerprint), and the config (JSON, the family member's readable part).
  */
-export const ConfigRow = obj({ thing: str(), kind: str(), familyMember: str(), version: int(), config: unknown() });
+export const ConfigRow = obj({
+	thing: str(),
+	kind: str(),
+	familyMember: str(),
+	version: int(),
+	fingerprint: str(),
+	config: unknown(),
+});
 
 /** A thing's config as stored (see `ConfigRow`). */
 export type ConfigRow = Static<typeof ConfigRow>;
@@ -73,6 +85,7 @@ export const WorkspaceRow = obj({
 	workspace: str(),
 	familyMember: str(),
 	memberVersion: int(),
+	memberFingerprint: str(),
 	name: str(),
 	parent: str(),
 	showsThings: bool(),
@@ -86,7 +99,8 @@ export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
 /**
  * A thing linked into a workspace, with its kind, and its facts that decide no access (the facts map's, decision 176):
- * its family member and the member's version its config was written at, its name and link count.
+ * its family member and the member's declaration its config was written under (version and fingerprint), its name and
+ * link count.
  */
 export const LinkRow = obj({
 	workspace: str(),
@@ -94,6 +108,7 @@ export const LinkRow = obj({
 	kind: str(),
 	familyMember: str(),
 	memberVersion: int(),
+	memberFingerprint: str(),
 	name: str(),
 	linkCount: int(),
 });
@@ -166,6 +181,7 @@ export const Answer = obj({
 	name: str(),
 	familyMember: str(),
 	memberVersion: int(),
+	memberFingerprint: str(),
 	above: opt(arr(str())),
 });
 
@@ -427,11 +443,12 @@ export type AccessHandle = {
 	/** The store's `setConfig`: the checked write `writeConfig` makes. */
 	setConfig(args: { thing: string; familyMember: string; config: unknown }, context: Context): Promise<null>;
 	/**
-	 * Reports, once per thing and version for the store object's life (forgotten when the thing is deleted), that
-	 * `thing`'s config was written at `memberVersion` of `familyMember`, newer than the installed code: a family's
-	 * admission calls it where it finds the thing not installed for that reason.
+	 * Reports, once per thing and declaration for the store object's life (forgotten when the thing is deleted), that
+	 * `thing`'s config was written under declaration `written` of `familyMember`, which the installed one (`installed`)
+	 * can't read (a newer version, or this version declared otherwise): a family's admission calls it where it finds
+	 * the thing not installed for that reason.
 	 */
-	reportNewer(thing: string, familyMember: string, memberVersion: number): void;
+	reportUnreadable(thing: string, familyMember: string, written: Declared, installed: Declared): void;
 };
 
 /**

@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
+	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	method,
@@ -366,6 +367,64 @@ describe("a family's one thing", () => {
 			() => reports(reported, "disk went offline"),
 			(count) => count === 2,
 		);
+	});
+
+	it("is made with the kind's new hooks when its facet reloads while its old attempt is failing (Astra N3)", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const started = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let oldCalls = 0;
+		let newCalls = 0;
+		/** The device family's plugin with `making` as the kind's hook, the same `Device` declaration each time. */
+		const family = (making: () => Promise<void>) =>
+			defineFacet((host) =>
+				thingServer(host, Device, {
+					making,
+					implement: (args) => ({
+						status: constant("ready"),
+						config: () => args.config,
+						setConfig: ({ config }, ctx) => args.writeConfig(config, ctx),
+						doUse: async () => "",
+					}),
+				}),
+			);
+		const first = family(async () => {
+			// The start's make succeeds; the make after its delete waits, then fails.
+			if (++oldCalls === 1) return;
+			started.resolve();
+			await release.promise;
+			throw new Error("the old kind hook failed");
+		});
+		const local = defineFacet((_host, self) =>
+			thingFamilyMemberServer(self, Local, { connect: async () => "", describe: async () => "" }),
+		);
+		await w.close(context);
+		w = await world(context, [
+			{ name: DEVICES.name, facet: first },
+			{ name: "test-local", facet: local },
+		]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const one = await w.host.get(OneThing, { kind: Device.name }, context);
+		const seeded = await until(one.thing, (thing) => thing !== "", within("the first one thing", context));
+		await store.unlink({ workspace: pi, thing: seeded }, context);
+		await started.promise;
+		// The kind's facet reloads (same declaration, new hooks) and asks for the one thing while the old attempt runs.
+		const attempts = attemptsOf(t);
+		try {
+			await w.reload(
+				DEVICES.name,
+				context,
+				family(async () => void newCalls++),
+			);
+			await attempts.next();
+		} finally {
+			release.resolve();
+		}
+		const remade = await until(one.thing, (thing) => thing !== "" && thing !== seeded, within("the remake", context));
+		assert.equal(newCalls, 1);
+		assert.ok(remade !== seeded);
+		one.release();
 	});
 
 	it("is made with a member installed while an older member's attempt is failing (Astra P94)", async (t) => {

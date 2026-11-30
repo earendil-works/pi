@@ -45,9 +45,10 @@ export type TickEntry = {
 export type WorkspaceEntries = {
 	/** Its id: the id of its own thing, whose grants are written here (item 88). */
 	readonly id: string;
-	/** Its own thing's family member (of `things.workspace`), and that member's version its thing was written at. */
+	/** Its own thing's family member (of `things.workspace`), and that member's declaration its thing was written under. */
 	readonly familyMember: string;
 	readonly memberVersion: number;
+	readonly memberFingerprint: string;
 	/** Its own thing's name. */
 	readonly name: string;
 	/** The workspace above (`""`: none, the root). */
@@ -357,14 +358,19 @@ export function answerOf(
 
 /**
  * What an answer says of a thing beyond its ticks: its name (every reference's), its family member and the member's
- * version its config was written at (a family's admission reads them: target §7).
+ * declaration its config was written under (version and fingerprint: a family's admission reads them, target §7).
  */
-export type Answered = { readonly name: string; readonly familyMember: string; readonly memberVersion: number };
+export type Answered = {
+	readonly name: string;
+	readonly familyMember: string;
+	readonly memberVersion: number;
+	readonly memberFingerprint: string;
+};
 
 /** The answer of `ticks` on a thing of `kind`, `depth` above, with `facts`' answered fields (its facts carry more). */
 function answer(kind: string, kinds: KindsLookup, ticks: string[], depth: number, facts: Answered): Answer {
-	const { name, familyMember, memberVersion } = facts;
-	return { kind, version: kinds.versionOf(kind), ticks, depth, name, familyMember, memberVersion };
+	const { name, familyMember, memberVersion, memberFingerprint } = facts;
+	return { kind, version: kinds.versionOf(kind), ticks, depth, name, familyMember, memberVersion, memberFingerprint };
 }
 
 /**
@@ -409,6 +415,7 @@ export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolea
 	if (a === undefined || b === undefined || a.kind !== b.kind || a.version !== b.version) return false;
 	if (a.depth !== b.depth || a.name !== b.name) return false;
 	if (a.familyMember !== b.familyMember || a.memberVersion !== b.memberVersion) return false;
+	if (a.memberFingerprint !== b.memberFingerprint) return false;
 	return sameNames(a.ticks, b.ticks) && sameNames(a.above ?? NO_NAMES, b.above ?? NO_NAMES);
 }
 

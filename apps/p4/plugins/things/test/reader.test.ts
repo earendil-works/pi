@@ -167,7 +167,12 @@ describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => 
 			},
 		};
 		assert.deepEqual(
-			ownerAnswer(Wide.name, counting, 0, { name: "Wide", familyMember: Wide.name, memberVersion: 1 })?.ticks,
+			ownerAnswer(Wide.name, counting, 0, {
+				name: "Wide",
+				familyMember: Wide.name,
+				memberVersion: 1,
+				memberFingerprint: "f",
+			})?.ticks,
 			names,
 		);
 		assert.equal(asked, 0, "an owner's answer asks no tick's audience");

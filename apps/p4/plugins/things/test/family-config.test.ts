@@ -14,18 +14,21 @@ import {
 	defineFacet,
 	isChordError,
 	obj,
+	opt,
 	type P4Principal,
+	type PluginFacet,
 	type Reference,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { within } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { AccessIndex, type Touched } from "../access.ts";
 import { Gives, OneThing, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { memberFingerprint } from "../family.ts";
 import { readConfig } from "../family-config.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
-import { DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1 } from "./devices.ts";
+import { DEVICE_HOOKS, DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1, Remote } from "./devices.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -35,13 +38,16 @@ let store: Reference<typeof ThingsStore>;
 let pi: string;
 let ada: Extract<P4Principal, { kind: "person" }>;
 
-beforeEach(async () => {
-	w = await world(context, [DEVICES, REMOTE]);
+beforeEach(() => open([DEVICES, REMOTE]));
+
+/** A world with `plugins`, Ada put into Pi. */
+async function open(plugins: readonly PluginFacet<P4Principal>[]): Promise<void> {
+	w = await world(context, plugins);
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 	ada = { kind: "person", id: await store.createPerson({ name: "Ada", madeBy: BY }, context), name: "Ada" };
 	await store.putParty({ workspace: pi, party: { kind: "person", person: ada.id }, source: BY }, context);
-});
+}
 
 afterEach(() => w.close(context));
 
@@ -73,22 +79,54 @@ const refusal = (promise: Promise<unknown>) =>
 	);
 
 describe("reading a stored config", () => {
-	const data = { version: 2, config: obj({ host: str() }), migrate: (old: unknown) => ({ host: `${old}!` }) };
+	const Host = obj({ host: str() });
+	const data = {
+		version: 2,
+		config: Host,
+		input: obj({ config: Host }),
+		migrate: (old: unknown) => ({ host: `${old}!` }),
+	};
+	const fingerprint = memberFingerprint(data);
 
-	it("reads one at the member's version as stored, an older one through `migrate`, a newer one not", () => {
-		assert.deepEqual(readConfig({ version: 2, config: { host: "a" } }, data), {
+	it("reads one under the member's declaration as stored, an older version's through `migrate`, a newer one not", () => {
+		assert.deepEqual(readConfig({ version: 2, fingerprint, config: { host: "a" } }, data), {
 			kind: "current",
 			config: { host: "a" },
 		});
-		assert.deepEqual(readConfig({ version: 1, config: "b" }, data), { kind: "current", config: { host: "b!" } });
-		assert.deepEqual(readConfig({ version: 3, config: { host: "c" } }, data), { kind: "newer" });
+		assert.deepEqual(readConfig({ version: 1, fingerprint: "v1", config: "b" }, data), {
+			kind: "current",
+			config: { host: "b!" },
+		});
+		assert.deepEqual(readConfig({ version: 3, fingerprint: "v3", config: { host: "c" } }, data), {
+			kind: "unreadable",
+		});
+	});
+
+	it("reads none written at this version under another declaration (another plugin's schema)", () => {
+		const other = memberFingerprint({ ...data, config: obj({ name: str() }), input: obj({}) });
+		assert.notEqual(other, fingerprint);
+		assert.deepEqual(readConfig({ version: 2, fingerprint: other, config: { name: "x" } }, data), {
+			kind: "unreadable",
+		});
 	});
 
 	it("reads an older one as stored when the member declares no `migrate`", () => {
-		assert.deepEqual(readConfig({ version: 1, config: { host: "d" } }, { version: 2 }), {
+		const plain = { version: 2, input: obj({}) };
+		assert.deepEqual(readConfig({ version: 1, fingerprint: "v1", config: { host: "d" } }, plain), {
 			kind: "current",
 			config: { host: "d" },
 		});
+	});
+
+	it("gives equal declarations, from separately built schemas, one fingerprint", () => {
+		const again = obj({ host: str() });
+		assert.equal(memberFingerprint({ version: 2, config: again, input: obj({ config: again }) }), fingerprint);
+		// The config schema counts beside the input: an input without it doesn't make two configs one declaration.
+		const blank = obj({});
+		assert.notEqual(
+			memberFingerprint({ version: 1, config: obj({}), input: blank }),
+			memberFingerprint({ version: 1, config: obj({ host: opt(str()) }), input: blank }),
+		);
 	});
 });
 
@@ -199,7 +237,7 @@ describe("`implement`'s config", () => {
 	it("a member's downgrade under a holder: the thing not installed, its config shown as stored, reported once (Opus R3, Astra P34)", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		const reports = () =>
-			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("newer than its code")).length;
+			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("counts as not installed")).length;
 		const box = await remote("keep");
 		await asAda(async (ctx) => {
 			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
@@ -222,7 +260,7 @@ describe("`implement`'s config", () => {
 	it("a newer config found by server code first is reported there, once (a holder with no workspace read)", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		const reports = () =>
-			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("newer than its code")).length;
+			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("counts as not installed")).length;
 		const box = await remote("keep");
 		await w.reload(REMOTE.name, context, REMOTE_V1);
 		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
@@ -244,7 +282,7 @@ describe("`implement`'s config", () => {
 			Map.prototype,
 			"set",
 			function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
-				if (typeof key === "string" && boxes.includes(key) && value === 2) reports = this;
+				if (typeof key === "string" && boxes.includes(key) && String(value).startsWith("2/")) reports = this;
 				return set.call(this, key, value);
 			},
 		);
@@ -262,5 +300,103 @@ describe("`implement`'s config", () => {
 		for (const thing of boxes) await store.unlink({ workspace: pi, thing }, context);
 		assert.equal(reports.size, 0);
 		for (const ref of held) ref.release();
+	});
+});
+
+describe("another plugin's declaration of the member", () => {
+	/** `test.remote` at version 2 declared by another plugin with another config: a name of its own (another member). */
+	const Named2 = obj({ name: str() });
+	const Rival = Device.familyMember("test.remote", {
+		version: 2,
+		makers: "people",
+		config: Named2,
+		input: obj({ config: Named2 }),
+	});
+	const RIVAL: PluginFacet<P4Principal> = {
+		name: "z-rival",
+		facet: defineFacet((_host, self) =>
+			thingFamilyMemberServer(self, Rival, {
+				connect: async (config) => config.name.toUpperCase(),
+				describe: async (config) => config.name,
+				deleted: async (thing) => void DEVICE_HOOKS.push(`rival deleted ${thing}`),
+			}),
+		),
+	};
+	/** `test.remote` at version 2 declared again by another plugin, with schemas equal to `Remote`'s (built anew). */
+	const Address2 = obj({ host: str({ min: 1 }) });
+	const Copy = Device.familyMember("test.remote", {
+		version: 2,
+		makers: "people",
+		config: Address2,
+		input: obj({ config: Address2 }),
+	});
+	const COPY: PluginFacet<P4Principal> = {
+		name: "z-copy",
+		facet: defineFacet((_host, self) =>
+			thingFamilyMemberServer(self, Copy, {
+				connect: async (config, thing) => `copy ${config.host} ${thing}`,
+				describe: async (config) => `copy ${config.host}`,
+			}),
+		),
+	};
+
+	it("takes over as another member: the thing unavailable, its config kept and never given to the other code (Astra N8)", async (t) => {
+		const reported = t.mock.method(console, "error", () => {});
+		const reports = () =>
+			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("another declaration")).length;
+		await w.close(context);
+		await open([DEVICES, REMOTE, RIVAL]);
+		const box = await remote("box");
+		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
+		assert.equal(await held.doUse!(context), `remote box ${box}`);
+		// The first plugin (by name) goes: the other one's declaration wins the name.
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await until(held.status, (status) => status === "unavailable", within("the takeover", context));
+		// The family's object has no member to call: the other declaration's code never gets this config.
+		await assert.rejects(held.doUse!(context), /no family member/);
+		assert.equal(await refusal(held.setConfig!({ config: { name: "rival's" } }, context)), "unavailable");
+		assert.deepEqual(await stored(box), [2, { host: "box" }]);
+		assert.equal(reports(), 1);
+		// Its first plugin back: ready again, with its config.
+		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await until(held.status, (status) => status === "ready", within("the first plugin back", context));
+		assert.equal(await held.doUse!(context), `remote box ${box}`);
+		held.release();
+	});
+
+	it("leaves a delete waiting while another declaration holds the name: none of its code clears the thing", async () => {
+		await w.close(context);
+		await open([DEVICES, REMOTE, RIVAL]);
+		const box = await remote("box");
+		DEVICE_HOOKS.length = 0;
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await store.unlink({ workspace: pi, thing: box }, context);
+		// The family's plugin reloaded (its hooks registered anew): the delete still waits for the thing's declaration.
+		await w.reload(DEVICES.name, context);
+		assert.deepEqual(DEVICE_HOOKS, []);
+		assert.equal(w.rows("pending").length, 1);
+		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await eventually(
+			() => w.rows("pending").length,
+			(count) => count === 0,
+		);
+		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`, `family deleted ${box}`]);
+	});
+
+	it("takes over as the same member when its declaration is equal: the thing stays ready on the other plugin's code", async () => {
+		await w.close(context);
+		await open([DEVICES, REMOTE, COPY]);
+		assert.equal(memberFingerprint(Copy.data), memberFingerprint(Remote.data));
+		const box = await remote("box");
+		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await eventually(
+			() => held.doUse!(context),
+			(used) => used === `copy box ${box}`,
+		);
+		assert.equal(held.status.value, "ready");
+		await held.setConfig!({ config: { host: "box.lan" } }, context);
+		assert.deepEqual(await stored(box), [2, { host: "box.lan" }]);
+		held.release();
 	});
 });

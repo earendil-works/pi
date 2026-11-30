@@ -22,6 +22,7 @@ import {
 	defineRegistry,
 	type FacetHost,
 	type FacetSelf,
+	local,
 	type P4Principal,
 	type Registry,
 	type RegistryTable,
@@ -171,20 +172,70 @@ export function contributeMember(self: FacetSelf, host: FamilyHost, member: Decl
 	]);
 }
 
-/** What a member's declaration says that a listing of members shows (every member declares a version and makers). */
-export type RowData = { readonly version: number; readonly makers: Makers; readonly defaultTicks?: DefaultTicks };
+/**
+ * A member's declaration as a thing records it (target §7): its version, and its fingerprint (`memberFingerprint`).
+ * A member's identity is its name with these two: two plugins declaring a name at one version with other schemas
+ * declare two members.
+ */
+export type Declared = { readonly version: number; readonly fingerprint: string };
 
-/** A member's data as a listing of members shows it: its version, makers and own default ticks (when it declares them). */
+/**
+ * What a member's declaration says that a listing of members shows: its identity (version, fingerprint), makers and own
+ * default ticks.
+ */
+export type RowData = Declared & { readonly makers: Makers; readonly defaultTicks?: DefaultTicks };
+
+/** A member's data as a listing of members shows it: its version, fingerprint, makers and own default ticks. */
 export function rowData(data: unknown): RowData {
 	// A family's members are declared with its helpers: their data has a version and makers, a workspace member's
 	// default ticks too.
 	const { version, makers, defaultTicks } = data as RowData;
-	return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };
+	const fingerprint = memberFingerprint(data);
+	return defaultTicks === undefined
+		? { version, fingerprint, makers }
+		: { version, fingerprint, makers, defaultTicks };
 }
 
 /** The version of the family member `entry` is a part of (its declaration's: every member declares one). */
 export function memberVersionOf(entry: FamilyMemberEntry): number {
 	return (entry.data as RowData).version;
+}
+
+/** The declaration of the family member `entry` is a part of: its version and fingerprint. */
+export function declaredOf(entry: FamilyMemberEntry): Declared {
+	return { version: memberVersionOf(entry), fingerprint: memberFingerprint(entry.data) };
+}
+
+/** Each member declaration's fingerprint, computed once (a declaration is data a module made once). */
+const FINGERPRINTS = new WeakMap<object, string>();
+
+/**
+ * The fingerprint of a member's declaration `data`: Chord's normal-form hash of its config schema (when it declares
+ * one) and its input schema, as a local contract with those two state members has it (names, titles and descriptions
+ * aside). Equal schemas give equal fingerprints, from any plugin or module.
+ */
+export function memberFingerprint(data: unknown): string {
+	// A family's members are declared with its helpers: their data is an object with an input schema, and a config
+	// schema for a `defineThingFamily` member.
+	const declared = data as { readonly config?: Schema; readonly input: Schema };
+	let fingerprint = FINGERPRINTS.get(declared);
+	if (fingerprint === undefined) {
+		const { config, input } = declared;
+		const members: Readonly<Record<string, Schema>> = config === undefined ? { input } : { config, input };
+		fingerprint = local("things.member-declaration", { version: 1, params: {}, members }).fingerprint;
+		FINGERPRINTS.set(declared, fingerprint);
+	}
+	return fingerprint;
+}
+
+/**
+ * How a thing written under declaration `written` reads under the installed `installed` (target §7): `current` (the
+ * same declaration), `older` (an older version: read through `migrate`), or `other` (a newer version, or this version
+ * declared otherwise): the thing counts as not installed, its row and config kept.
+ */
+export function fitOf(written: Declared, installed: Declared): "current" | "older" | "other" {
+	if (written.version < installed.version) return "older";
+	return written.version === installed.version && written.fingerprint === installed.fingerprint ? "current" : "other";
 }
 
 /** The family members of family `family` in `table` (the server's shared registry's value), by name. */

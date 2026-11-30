@@ -5,13 +5,15 @@
 // rule): a rename or a link elsewhere is one keyed read and a new entry object; access facts are never patched.
 
 /**
- * What the index knows of a thing beyond access: its name (every reference's), family member and the member's version
- * its config was written at (what a family's admission reads, target §7), and link count.
+ * What the index knows of a thing beyond access: its name (every reference's), family member and the member's
+ * declaration its config was written under (version and fingerprint: what a family's admission reads, target §7), and
+ * link count.
  */
 export type ThingFacts = {
 	readonly name: string;
 	readonly familyMember: string;
 	readonly memberVersion: number;
+	readonly memberFingerprint: string;
 	readonly linkCount: number;
 };
 
@@ -90,16 +92,24 @@ export class FactsMap {
 const NONE: ReadonlySet<string> = new Set();
 
 /** An entry of `facts` that `holders` loaded workspaces link. */
-function entryOf({ name, familyMember, memberVersion, linkCount }: ThingFacts, holders: number): Entry {
-	return { name, familyMember, memberVersion, linkCount, holders };
+function entryOf(
+	{ name, familyMember, memberVersion, memberFingerprint, linkCount }: ThingFacts,
+	holders: number,
+): Entry {
+	return { name, familyMember, memberVersion, memberFingerprint, linkCount, holders };
 }
 
 /**
- * Whether two facts say the same of what an answer carries: the name, the family member and its version; the link
+ * Whether two facts say the same of what an answer carries: the name, the family member and its declaration; the link
  * count is the lists' (ERNDL-1248, from their own sources), never an answer's.
  */
 function sameAnswered(a: ThingFacts, b: ThingFacts): boolean {
-	return a.name === b.name && a.familyMember === b.familyMember && a.memberVersion === b.memberVersion;
+	return (
+		a.name === b.name &&
+		a.familyMember === b.familyMember &&
+		a.memberVersion === b.memberVersion &&
+		a.memberFingerprint === b.memberFingerprint
+	);
 }
 
 /** Whether two facts say the same: field by field. */

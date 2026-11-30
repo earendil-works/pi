@@ -10,6 +10,8 @@ import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { memberFingerprint } from "../family.ts";
+import { Plain } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, HOOKS, LEAF, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -75,6 +77,7 @@ describe("the tree", () => {
 			workspace: team,
 			familyMember: "things.plain",
 			memberVersion: 1,
+			memberFingerprint: memberFingerprint(Plain.data),
 			name: "Team",
 			parent: pi,
 			showsThings: true,
@@ -139,6 +142,7 @@ describe("making and deleting a thing", () => {
 					kind: Board.name,
 					familyMember: Board.name,
 					memberVersion: 1,
+					memberFingerprint: Board.contract.fingerprint,
 					name: "Sketch",
 					linkCount: 1,
 				},

@@ -17,10 +17,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { THINGS_PLUGIN } from "../contract.ts";
-import { FamilyMemberRegistries, familyMembersIn } from "../family.ts";
+import { FamilyMemberRegistries, familyMembersIn, memberFingerprint } from "../family.ts";
 import { ThingKindsView } from "../kinds-view.ts";
 import { WorkspaceKind } from "../workspace.ts";
-import { DEVICES, Device, NO_REMOTE, REMOTE } from "./devices.ts";
+import { DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -87,8 +87,20 @@ describe("the things plugin on the server", () => {
 		assert.deepEqual(
 			[...(device()?.familyMembers ?? [])].sort((a, b) => a.familyMember.localeCompare(b.familyMember)),
 			[
-				{ familyMember: "test.local", plugin: "test-devices", version: 1, makers: "plugin" },
-				{ familyMember: "test.remote", plugin: "test-remote", version: 2, makers: "people" },
+				{
+					familyMember: "test.local",
+					plugin: "test-devices",
+					version: 1,
+					fingerprint: memberFingerprint(Local.data),
+					makers: "plugin",
+				},
+				{
+					familyMember: "test.remote",
+					plugin: "test-remote",
+					version: 2,
+					fingerprint: memberFingerprint(Remote.data),
+					makers: "people",
+				},
 			],
 		);
 		await w.reload(REMOTE.name, context, NO_REMOTE);

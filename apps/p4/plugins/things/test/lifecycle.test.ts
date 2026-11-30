@@ -46,7 +46,7 @@ describe("waiting for the store to serve", () => {
 		const { ctx, cancel } = routine();
 		const resuming = lifecycle.resume(ctx);
 		const undoing = lifecycle.undo(
-			{ thing: "t", kind: "k", familyMember: "k", memberVersion: 1, parts: ["kind"] },
+			{ thing: "t", kind: "k", familyMember: "k", memberVersion: 1, memberFingerprint: "f", parts: ["kind"] },
 			ctx,
 		);
 		cancel();

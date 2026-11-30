@@ -108,6 +108,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				id,
 				familyMember: row.familyMember,
 				memberVersion: row.memberVersion,
+				memberFingerprint: row.memberFingerprint,
 				name: row.name,
 				parent: row.parent,
 				showsThings: row.showsThings,
@@ -119,9 +120,9 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				ownTicks: ticks.filter((row) => row.thing === id),
 			};
 			const facts = new Map(
-				links.map(({ thing, familyMember, memberVersion, name, linkCount }) => [
+				links.map(({ thing, familyMember, memberVersion, memberFingerprint, name, linkCount }) => [
 					thing,
-					{ name, familyMember, memberVersion, linkCount },
+					{ name, familyMember, memberVersion, memberFingerprint, linkCount },
 				]),
 			);
 			return { entries, facts };
@@ -141,7 +142,13 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 			const [row] = await readAll(q.things.one, { thing }, ctx);
 			return row === undefined
 				? undefined
-				: { name: row.name, familyMember: row.familyMember, memberVersion: row.version, linkCount: row.linkCount };
+				: {
+						name: row.name,
+						familyMember: row.familyMember,
+						memberVersion: row.version,
+						memberFingerprint: row.fingerprint,
+						linkCount: row.linkCount,
+					};
 		},
 	};
 }

@@ -33,7 +33,8 @@ export type HookPart = Static<typeof HookPart>;
 
 /**
  * A thing removed (or never made after its `making` started) whose parts have not cleared it yet: its kind, family
- * member and the member's version the thing was at (only a member at that version or newer clears it, target §7), and
+ * member and the member's declaration the thing was at (its version and fingerprint: only a member that reads it, of
+ * that declaration or a newer version, clears it, target §7), and
  * the parts whose `deleted` runs (a removed thing: both; a make refused: those whose `making` started).
  */
 export const Pending = defineTable("things.pending", {
@@ -43,17 +44,19 @@ export const Pending = defineTable("things.pending", {
 		kind: str(),
 		familyMember: str(),
 		memberVersion: int(),
+		memberFingerprint: str(),
 		parts: json(arr(HookPart), { version: 1 }),
 	},
 	key: ["thing"],
 });
 
-/** A row of `Pending`: the thing, its kind, family member and its version, and the parts whose `deleted` runs. */
+/** A row of `Pending`: the thing, its kind, family member and its declaration, and the parts whose `deleted` runs. */
 export type PendingRow = {
 	readonly thing: string;
 	readonly kind: string;
 	readonly familyMember: string;
 	readonly memberVersion: number;
+	readonly memberFingerprint: string;
 	readonly parts: HookPart[];
 };
 
@@ -67,7 +70,7 @@ export type LifecycleStore = {
 	pending(ctx: Ctx<P4Principal>): Promise<readonly PendingRow[]>;
 	/**
 	 * The `deleted` hooks of `row`'s parts now, the member's first (the reverse of `making`'s order); `undefined` while
-	 * no plugin registers the kind, or no member at the row's version or newer is installed (it waits).
+	 * no plugin registers the kind, or no member that reads the row's declaration is installed (it waits).
 	 */
 	deletes(row: PendingRow): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined;
 };
