@@ -6,6 +6,7 @@
 // link it signed in whose sign-in ended, and leaves other authenticators' links alone.
 
 import assert from "node:assert/strict";
+import { createHook } from "node:async_hooks";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
 import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
@@ -91,11 +92,11 @@ describe("a sign-in's token", () => {
 		);
 	});
 
-	it("ends a device unused for 400 days that never comes back: not loaded again at a restart (Astra)", async (t: TestContext) => {
+	it("ends a device unused for 400 days that never comes back: not loaded again at a restart, its links closed on a reload of the plugin (Astra)", async (t: TestContext) => {
 		// Signed in 401 days ago and never used since.
 		const past = Date.now() - 401 * 24 * 60 * 60_000;
 		t.mock.method(Date, "now", () => past);
-		const { person } = await signedIn();
+		const { person, id } = await signedIn();
 		t.mock.restoreAll();
 		await w.reload("@earendil-works/p4-sign-in", context);
 		const reloaded = await w.host.get(SignIns, {}, context);
@@ -103,20 +104,70 @@ describe("a sign-in's token", () => {
 		// is never presented, so nothing else ends it.
 		await reloaded.revokeOf({ persons: [] }, context);
 		assert.equal((await reloaded.rows.ofPerson.page({ person }, 10, context)).items.length, 0);
+		// A reload keeps the base and its links: the ended sign-in's are closed as on any end.
+		assert.deepEqual(w.closed, [id]);
 	});
 
 	it("ends a device unused for 400 days while the server runs, its links closed", async (t: TestContext) => {
-		const past = Date.now() - 401 * 24 * 60 * 60_000;
+		// Last used a second short of 400 days ago: still a sign-in when the plugin (re)starts, due a second later.
+		const past = Date.now() - 400 * 24 * 60 * 60_000 + 1_000;
 		t.mock.method(Date, "now", () => past);
 		const unused = await signedIn();
 		t.mock.restoreAll();
-		// The idle check waits for the earliest end; a sign-in made now wakes it, and it finds the unused one due.
+		await w.reload("@earendil-works/p4-sign-in", context);
+		const reloaded = await w.host.get(SignIns, {}, context);
 		const fresh = await signedIn("Ben");
-		await eventually(
-			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.id),
-			(ids) => !ids.includes(unused.id) && ids.includes(fresh.id),
-		);
+		const ids = async () => (await reloaded.rows.all.page({}, 10, context)).items.map((row) => row.id);
+		assert.ok((await ids()).includes(unused.id), "not ended at the start");
+		// The idle routine waits for the earliest end and ends it then, leaving the fresh one.
+		await eventually(ids, (now) => !now.includes(unused.id) && now.includes(fresh.id));
 		assert.deepEqual(w.closed, [unused.id]);
+	});
+
+	it("issues leave no timer behind: the idle routine keeps one wait (Opus)", async () => {
+		const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+		const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+		const issue = () =>
+			signIns.issue(
+				{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label: "a browser", kind: "browser" },
+				context,
+			);
+		await issue();
+		// The routine read the earliest sign-in and waits for its end.
+		await signIns.revokeOf({ persons: [] }, context);
+		const before = timers();
+		for (let i = 0; i < 200; i++) await issue();
+		await signIns.revokeOf({ persons: [] }, context);
+		assert.ok(timers() - before < 10, `${timers() - before} timers more after 200 issues`);
+	});
+
+	it("keeps at most one long wait across issues, also those issued while it waits with no sign-in (Astra)", async () => {
+		const long = new Set<{ _destroyed: boolean }>();
+		const hook = createHook({
+			init(_id, type, _trigger, resource: { _idleTimeout?: number; _destroyed: boolean }) {
+				if (type === "Timeout" && resource._idleTimeout === 2 ** 31 - 1) long.add(resource);
+			},
+		}).enable();
+		try {
+			for (let i = 0; i < 8; i++) {
+				await signIns.issue(
+					{
+						person: { id: "fixture", name: "Test" },
+						provider: "test",
+						subject: "test",
+						kind: "device",
+						label: "test",
+					},
+					context,
+				);
+				// The writer's turn behind the routine's read ends.
+				await signIns.revokeOf({ persons: [] }, context);
+			}
+			// One: the first issue woke the routine from its wait with no sign-in, and it waits for that sign-in's end.
+			assert.equal([...long].filter((timer) => !timer._destroyed).length, 1);
+		} finally {
+			hook.disable();
+		}
 	});
 
 	it("closes a link whose sign-in ended at its open (the link check)", async () => {

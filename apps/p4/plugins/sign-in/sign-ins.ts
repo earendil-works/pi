@@ -25,6 +25,7 @@ import {
 	str,
 	TOKEN_PROTOCOL,
 	untilAborted,
+	withCancel,
 } from "@earendil-works/p4/v1";
 import {
 	Authenticators,
@@ -91,31 +92,37 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const known = new Map<string, Known>();
 		// The URL tokens issued in the last 60 s, by their hash.
 		const urlTokens = new Map<string, UrlToken>();
+		/** Sign-ins `ids`, whose rows a commit deleted: out of memory, then their open links closed. */
+		const forget = (ids: readonly string[]): null => {
+			for (const id of ids) {
+				known.delete(id);
+				runtime.value.closeLinks(id);
+			}
+			return null;
+		};
 		self.open(
 			async (ctx) => {
 				const now = Date.now();
-				await self.tx(async (tx) => {
-					const idle: string[] = [];
+				const idle = await self.tx(async (tx) => {
+					const gone: string[] = [];
 					for await (const { id, hash, principal, lastUsed } of tx.rows(table, query(SignInsTable))) {
 						// Unused too long while the server was down: it ends here, never loaded.
-						if (now - lastUsed > SIGN_IN_IDLE_MS) idle.push(id);
+						if (now - lastUsed > SIGN_IN_IDLE_MS) gone.push(id);
 						else known.set(id, { hash, principal, lastUsed });
 					}
-					for (const id of idle) tx.delete(table, { id });
-					return null;
+					for (const id of gone) tx.delete(table, { id });
+					return gone;
 				}, ctx);
-				return null;
+				// A reload of this plugin keeps the base and its links: an ended sign-in's links close as on any end.
+				return forget(idle);
 			},
 			() => {},
 		);
 		// The object's own context, set in the turn it goes live: a touch and an idle end run under it, not a request's.
 		let live: Context | undefined;
-		// Wakes the idle routine when a sign-in is issued (the earliest end may come sooner than it waits for).
-		let wake = Promise.withResolvers<void>();
-		const nudge = () => {
-			wake.resolve();
-			wake = Promise.withResolvers<void>();
-		};
+		// Wakes the idle routine while it waits with no sign-in at all; set only then. A sign-in issued while another
+		// exists never ends before the earliest one, so it wakes nothing.
+		let wake: (() => void) | undefined;
 		self.onLive(async (ctx) => {
 			live = ctx;
 			await retireIdle(ctx).catch((error: unknown) => {
@@ -125,15 +132,15 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		/**
 		 * Ends every sign-in unused for 400 days while the server runs (a device that never comes back), its links closed:
 		 * waits until the earliest one is due (one keyed read of `by_last_used`), ends those due (a range of the same
-		 * index), and waits again, until the object ends.
+		 * index), and waits again, until the object ends. One wait at a time: a timer until the earliest end, or, with no
+		 * sign-in, a context of its own that the next issue cancels.
 		 */
 		const retireIdle = async (ctx: Context): Promise<void> => {
 			const byLastUsed = query(SignInsTable)
 				.orderBy((r) => r.lastUsed, "asc")
 				.orderBy((r) => r.id, "asc");
 			for (;;) {
-				const woken = wake.promise;
-				const [first] = (await self.tx(async (tx) => (await tx.page(table, byLastUsed, 1)).items, ctx)) ?? [];
+				const [first] = (await table.page(byLastUsed, 1, ctx)).items;
 				const due = first === undefined ? undefined : first.lastUsed + SIGN_IN_IDLE_MS;
 				const now = Date.now();
 				if (due !== undefined && due < now) {
@@ -150,17 +157,16 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					forget(ended);
 					continue;
 				}
-				await Promise.race([due === undefined ? untilAborted(ctx) : sleep(due - now + 1, ctx), woken]);
+				if (due !== undefined) await sleep(due - now + 1, ctx);
+				else if (known.size === 0) {
+					// Nothing to end until a sign-in is issued (one issued since the read is in `known`: read again).
+					const waiting = withCancel(ctx);
+					wake = waiting.cancel;
+					await untilAborted(waiting.context);
+					wake = undefined;
+				}
 				if (ctx.abortSignal?.aborted === true) return;
 			}
-		};
-		/** Sign-ins `ids`, whose rows a commit deleted: out of memory, then their open links closed. */
-		const forget = (ids: readonly string[]): null => {
-			for (const id of ids) {
-				known.delete(id);
-				runtime.value.closeLinks(id);
-			}
-			return null;
 		};
 		const end = async (id: string, context: Context): Promise<null> => {
 			await self.tx(async (tx) => {
@@ -265,7 +271,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					return null;
 				}, ctx);
 				known.set(id, { hash, principal: signedIn, lastUsed: now });
-				nudge();
+				wake?.();
 				return { id, token: `${id}.${secret}` };
 			},
 			verify: async (token) => authenticate(token)?.principal ?? null,
