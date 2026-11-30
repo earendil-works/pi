@@ -541,7 +541,7 @@ problem and recommendation.
     power comes great responsibility"), not something the API guards against. General rule: we don't guard against
     plugin authors' programming errors; the guide says it.
 
-112. DECIDED (Mario, 2026-11-26): **grants are one row per tick**: `things.grants (workspace, thing, partyKey, party,
+112. DECIDED (Mario, 2026-11-26): **grants are one row per tick**: `things.ticks (workspace, thing, partyKey, party,
     tick, gives: bool, ticksVersion, source, sourceKey)`, key (workspace, thing, partyKey, tick, sourceKey). `gives:
     true` gives the tick; `gives: false` withholds it from that party by every route (106). One checkbox in the
     Settings view is one row: ticking an inherited tick off writes `gives: false`; resetting deletes the row. Replaces
@@ -902,7 +902,7 @@ problem and recommendation.
        gives them with `set` / `setFolder`. Why: with Edit only, people other than the maker and the owner weren't let in
        on the instructions that shape their agents. Skills' method `read` (main's name) is renamed `readSkill`; the tool
        stays `skills_read`. Why: with a people tick `read` that doesn't give a method `read`, the one name meant two
-       things: `withGranted(ref, "read")` and `granted.has("read")` asked for the method, the Who may column "Read" for
+       things: `withTicks(ref, "read")` and `granted.has("read")` asked for the method, the Who may column "Read" for
        the tick.
      - **(c) Project defaults:** projects keep seeding their own session defaults, prefilled from Coding's; a later change
        of Coding's model doesn't reach existing projects (as target §8 and §20 already say).
@@ -1041,7 +1041,7 @@ problem and recommendation.
      `things.things.linkCount` is kept by the store in the same commit as every link, unlink and workspace clear.
      Why: `name` on every reference made a rename re-read every workspace showing the thing (6 reads, 114 ms to 1,000
      holders); now one keyed read.
-177. DECIDED (main session, 2026-11-30; amends 112 and the version rule of 172): **a grant row at a version the history lacks
+177. DECIDED (main session, 2026-11-30; amends 112 and the version rule of 172): **a tick row at a version the history lacks
      fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its party
      there; both are reported once per row. Rejected: both count for nothing (a code downgrade or a new history base
      would lift a ✕).

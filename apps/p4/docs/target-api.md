@@ -113,7 +113,7 @@ described here only.
 
 | Entry point | Holds |
 |---|---|
-| `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime`, `until`, `partyKey`, the type `ThingKind` (a kind as `defineThing` returns it), `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`, and the type `With` (a reference narrowed by `withGranted`). Re-exported: Chord's plugin surface whole (everything `@earendil-works/chord` exports, among it the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`), `JsonValue`, `NativeWatchable` (what `until` follows), and pi-ai's provider and auth types (`Api`, `Model`, `Provider`, `ProviderAuth`, `OAuthAuth`, `AuthContext`, `AuthEvent`, `AuthPrompt`, `AuthResult`, `Credential`, `CredentialStore`) |
+| `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withTicks`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime`, `until`, `partyKey`, the type `ThingKind` (a kind as `defineThing` returns it), `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`, and the type `WithTicks` (a reference narrowed by `withTicks`). Re-exported: Chord's plugin surface whole (everything `@earendil-works/chord` exports, among it the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`), `JsonValue`, `NativeWatchable` (what `until` follows), and pi-ai's provider and auth types (`Api`, `Model`, `Provider`, `ProviderAuth`, `OAuthAuth`, `AuthContext`, `AuthEvent`, `AuthPrompt`, `AuthResult`, `Credential`, `CredentialStore`) |
 | `/v1/server` | server only: `thingServer`, `thingFamilyMemberServer` (a family member's server part, section 7), the types `ThingImplementArgs` (what a kind's `implement` takes) and `ThingImplementation` (what `thingServer` takes: `implement` and the hooks), `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)*, `checkValue` *(reference)* (a value checked against a schema at a plugin's own trust boundary, the make step's input among them); the base's `SessionAgent` (section 9: declared by the base, served by the harness plugin), `callerKey`, `ServerRuntime` (the registry and its type; `apply` answers `ApplyResult`: the rollout, `restartNeeded`, and `comparison`, a `BaseComparison` over the bases `ServerBase`), `ServerCommands` with the type `ServerCommand`, the control plugin's `ApplyAnswer` with `AppliedHost`, `LinkOpened` with `LinkOpenedHook`, `WorkerRunners` with `WorkerRunner` and `WorkerRunnerWraps` with `WorkerRunnerWrap` (and `StartedWorker`, `WorkerState`), the worker's control messages (`ToWorker`, `FromWorker`, `workerMessage`, `workerControl`), `newToken`, `hashToken`, `matchesHash`. Re-exported: Chord's HTTP surface whole (everything `@earendil-works/chord/http` exports: `Http`, `Authenticators`, ...), its plugin script and rollout types (`PluginScript`, `RolloutHost`, `RolloutResult`, `RolloutStep`), its sync layer for the backup's server side (`FileSystemSyncRemote`, `SessionSyncStore`, `SYNC_PROTOCOL`, `JsonObject`, `PutBatchResult`, `SyncBody`), its process locks (`processLock`, `clearStaleLock`), and its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, `CrossedError`, `CrossedReport`, `Runs`, `StartSet`, `startSetOf`, `sameStart`, `runsAll`) |
 | `/v1/web` | page only: `thingPage`, `thingFamilyMemberPage` (a family member's page part, section 7), `pluginTitle`, `workspaceView`, `homeView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`, and what the things layer's hooks answer (`ThingHold` of `useThing` and `useWorkspace`, `Action`, `Names`); the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`; for the base and hosts, never a view) and a view's piece of it (`ViewRoute`, `RouteShape`, `OnPiece`, `AppEntry`, `AppRegistry`, `composeAppEntries`, section 21) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
 | `/v1/worker` | worker only: `thingHarness`, `thingFamilyMemberHarness` (a family member's worker part, section 7), `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `HarnessPart`, `HarnessTool`, `HarnessLocation` and `ThingProvider` *(reference)* (what a part returns and takes), `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`); `HarnessPlugins` *(reference)* (section 19); the base's `WorkerRuntime` (the registry and its type) and `WorkerBusy`. Re-exported: Durable's tool, task, extension and conversation API (`defineTool`, `defineTask`, `defineExtension`, `defineDoc`, `LiveDoc`, `configure`, `hook`, `section`, `AssistantEntry`, `ROOT_CONVERSATION_ID`; the types `Agent`, `AgentChange`, `Conversation`, `ConversationHandle`, `ConversationId`, `ConversationRecord`, `ConversationView`, `EntryId`, `Extension`, `LiveState`, `PromptSection`, `SettledSubmissionRecord`, `Submission`, `TaskGraph`, `TaskId`, `TaskRuntime`, `ToolExecutionApi`, `Tx`), its environments (`NodeExecutionEnv`, `ExecutionEnv`) and coding tools (`createCodingTools`); pi-ai's `lazyStream`, `clampThinkingLevel`, its faux provider for plugins' tests (`fauxProvider`, `fauxAssistantMessage`, `fauxText`, `fauxToolCall`) and the types `Message`, `ModelThinkingLevel`, `Provider`; Chord's sync uploads (`uploadSession`, `FileSyncStateStore`, `FlushScheduler`; the types `SessionSyncUploader`, `SyncFileSystem`, `UploadResult`, `PutBatchResult`, `SyncBody`) |
@@ -257,12 +257,12 @@ Rules:
   method that would collide takes another name (skills' `readSkill`, polls' `castVote`, the workspace's `linkThing`,
   section 8).
 - **Decide what each tick gives in version 1.** Whether a member is given by a tick or plain is fixed over a history:
-  making a plain member given, or removing the last tick that gives one, starts a new history base, and grant rows
+  making a plain member given, or removing the last tick that gives one, starts a new history base, and tick rows
   written before it count for nothing (section 23).
 - **Audience.** A tick may `give` only ticks whose `for` covers its own (a people tick no agents-only tick, a
   `for: "all"` tick only `"all"` ticks); the declaration refuses anything else. An agents-only tick never shows in a
   person's row, a people-only tick never goes to an agent; the store refuses such a grant.
-- **The maker gets every tick that fits it,** as ordinary, editable grant rows (source: the maker): a person the ticks
+- **The maker gets every tick that fits it,** as ordinary, editable tick rows (source: the maker): a person the ticks
   for people and all, an agent those for agents and all (fewer for a workspace, section 8). The owner gets every tick
   for people and all, as a route of its own.
 
@@ -366,8 +366,8 @@ export default defineFacet((_host, self) => {
 });
 
 function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const read = withGranted(ref, "list", "more");                 // undefined without Read
-  const write = withGranted(ref, "add", "edit", "remove");       // undefined without Write
+  const read = withTicks(ref, "read");                         // undefined without Read
+  const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);
   const action = useAction();
   return <NoteList rows={list?.rows} onAdd={write && ((text) => action.run((ctx) => write.add({ text }, ctx)))} ... />;
@@ -388,8 +388,9 @@ view always has a held reference: nothing while it loads, the denial's message (
 - **State is a watchable:** `useWatch(ref.order)` gives the value and re-renders on change; `useWatch(undefined)` is
   `undefined`, so a member a caller isn't granted can be watched without a branch. Outside React, a watchable's
   current value is `.value` (`ref.name.value` in a tool).
-- **Narrow by tick, separately:** `withGranted(ref, "add", "edit")` returns those members if all are granted, else
-  `undefined`. Narrowing Read and Write apart gives a write-only caller an add box and no list.
+- **Narrow by tick, separately:** `withTicks(ref, "read", "write")` returns the reference typed with every member those
+  ticks give if all are granted, else `undefined`; an unknown tick or a member's name is refused in the types.
+  Narrowing Read and Write apart gives a write-only caller an add box and no list.
 - **Ticks:** `ref.granted.has("send")` (a tick that gives no member is read this way; any granted tick is in `granted`).
 - **Events:** `useEvents(ref.voted, ({ value, at }) => ...)` calls the latest listener for each event while the
   component is mounted; it re-renders nothing by itself, and an `undefined` member (not granted) does nothing.
@@ -442,7 +443,7 @@ export default defineFacet((_host, self) => {
   `session.things(AgentKind)` has it.
 - **No tick, not held:** ✕ on every tick in the Agents row removes a thing from the list.
 - **A grant is checked twice:** `HeldThing.granted` (as published) decides which tools to install; the reference
-  decides at the call (`withGranted(ref, ...)` in `execute`), so a tick taken back after the offer refuses the call.
+  decides at the call (`withTicks(ref, ...)` in `execute`), so a tick taken back after the offer refuses the call.
 - **Tool names:** `<kind noun>_<verb>`, usually `_list`, `_read`, `_create`, `_write`; one tool with a tagged action for
   kinds with many actions (`terminal`, `subagent`). Tools take ids from `_list`, so descriptions stay fixed text.
 - **Tasks are always installed,** with or without tools now: stored work survives a withhold.
@@ -677,7 +678,7 @@ views, the workspaces below they are present in, and the things there they are l
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
 
 - **`info` and `makes`** are for everyone present, `requestThing` for everyone present but guests (through the
-  contract's internal tick `request`; a guest's reference lacks it, so a page checks `withGranted(ws, "requestThing")`).
+  contract's internal tick `request`; a guest's reference lacks it, so a page checks `withTicks(ws, "request")`).
   `info` is `{ workspace, name, familyMember, parent: Origin | null, seeds, archived, app }`: `seeds` below ("Seed
   things"); `archived` is `{ kind: "no" } | { kind: "here", at, by } | { kind: "above" }` (archived by its own mark, or
   below an archived workspace, which `above` never names; `by` under the people rules); `app` is the app view it
@@ -736,7 +737,7 @@ agent, `makes` also holds only kinds that give agents at least one tick (a tick 
 
 A make, on any host (below), accepts only a pair `makes` offers at its commit and checks the input against its schema on
 the server. After `making` awaited it checks again: the caller still present with Make, the parent still there, the
-family member still installed. A thing just made has no grant rows yet, so no ✕ can apply to it: for an agent, the
+family member still installed. A thing just made has no tick rows yet, so no ✕ can apply to it: for an agent, the
 ceiling above (only kinds that give agents a tick) already guarantees that it holds what it made. One shape and answer
 on every host:
 
@@ -1083,7 +1084,7 @@ implement: ({ workspace, caller, self }) => {
 
 People change persons, groups and presence on the page, as themselves, through `Workspace` and `Group`; the checks are
 the things layer's. The server-side writes behind them (`People.makePerson`, `makeGroup`, `addToGroup`,
-`removeFromGroup`, `Things.putIn`, `takeOut`, `hideParty`, `invite`, `setTick`, `setGrants`) are internal to the
+`removeFromGroup`, `Things.putIn`, `takeOut`, `hideParty`, `invite`, `setTick`, `setTicks`) are internal to the
 things plugin: no other plugin writes people. Server code of other plugins reads names through `People`'s named query
 `persons.ofIds({ persons }) → { person, name }` (notes' authors).
 
@@ -1091,12 +1092,12 @@ things plugin: no other plugin writes people. Server code of other plugins reads
 // page, as the person: Who is here's Invite button (Manage people in Family)
 const held = useWorkspace(family);                                    // loading | denied | ready { ref }
 const ws = held.kind === "ready" ? held.ref : undefined;
-const manage = ws && withGranted(ws, "invite");                       // absent without Manage people
+const manage = ws && withTicks(ws, "managePeople");                  // absent without Manage people
 action.run(async (ctx) => setUrl((await manage.invite({ name: "Kim", role: "guest" }, ctx)).url));
 
 // a group's page: members, and changes for whoever passes the manager check
 const group = useGroup(kids);                  // Reference<Group> | undefined: info { name, managedBy }, members listOf({ person, name })
-const change = group && withGranted(group, "addMember", "removeMember");
+const change = group && withTicks(group, "change");
 action.run((ctx) => change.addMember({ person: leo }, ctx));
 ```
 
@@ -1113,7 +1114,7 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   [ERNDL-706 Sign-in and identity](https://linear.app/earendil/issue/ERNDL-706)). Workspace managers change members
   only, not the group's name, managers or existence.
 - **A workspace-managed group stays in its subtree:** it may be put in and given ticks only there. The things store
-  enforces this in the put and grant writes (`setGrants` included), not only in the picker.
+  enforces this in the put and grant writes (`setTicks` included), not only in the picker.
 - **Invites** are per workspace, `role` `"member"` or `"guest"`, one use or several, with an expiry, optionally joining
   a group. Creating and redeeming both check that the inviter holds Manage people in the invite's workspace, the
   manager check for a group, and that a workspace-managed group's subtree holds the invite's workspace.
@@ -1229,7 +1230,7 @@ function RobotTalkers({ robot, agent }: { robot: string; agent: string }) {
 ```
 
 Server code of other plugins reads, never writes: `things.answerOf({ workspace, thing, caller }, ctx)`. The server
-writes (`setTick`, `setGrants`, which replaces every row of one source, all or none) are the things plugin's own.
+writes (`setTick`, `setTicks`, which replaces every row of one source, all or none) are the things plugin's own.
 
 ---
 
@@ -1595,7 +1596,7 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 
 Instructions' `text`, `language` and skills' `skills`, `folder` are given by each of the three ticks, so people present
 see them through Read and agents through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't
-named `read`, so that name means only the people tick, in `withGranted` and in the Who may column alike. Coding tools
+named `read`, so that name means only the people tick, in `withTicks` and in the Who may column alike. Coding tools
 and subagents stack `nearest`; instructions and skills `all`.
 
 ### Tool cards
@@ -1921,7 +1922,7 @@ const settings = useWatch(agent?.ref.settings);                    // what was c
 const sessionModel = useWatch(agent?.ref.model);
 const chosen = settings?.find((c) => c.conversation === MAIN_CONVERSATION)?.model;
 const value = chosen !== undefined ? chosen : sessionModel;
-const steer = agent && withGranted(agent.ref, "setModel");         // absent without "Model & location"
+const steer = agent && withTicks(agent.ref, "steer");             // absent without "Model & location"
 <ModelPicker models={useSessionModels(session)} value={value}
   onChange={steer && ((model) => action.run((ctx) => steer.setModel({ conversation: MAIN_CONVERSATION, model }, ctx)))} />
 // below it: <Transcript session={session} conversation={MAIN_CONVERSATION} />, and <SettingsButton workspace={session} />
@@ -1970,15 +1971,15 @@ The app shows one settings screen per level: Coding, a project, a session. Each 
 const nearest = useNearest(SessionDefaultsKind, project);
 if (nearest.kind === "unavailable") return <Row>{t("setNearerBySomeoneElse")}</Row>;      // rule 1
 const here = nearest.kind === "found" && nearest.from.kind === "here" ? nearest : undefined;  // label others with <FromLabel origin={nearest.from} />
-const set = here && withGranted(here.ref, "set");                 // edit: set.set({ defaults }, ctx)
+const set = here && withTicks(here.ref, "edit");                  // edit: set.set({ defaults }, ctx)
 const override = !here && makes && mayMake(makes, SessionDefaultsKind);   // "Override here": makeIn(project, SessionDefaultsKind, { name, input: { defaults } }, ctx)
 const held = useWorkspace(project);
 const ws = held.kind === "ready" ? held.ref : undefined;           // the project's Workspace reference
-const unlink = here && ws && withGranted(ws, "unlinkThing");      // "Use inherited": unlink.unlinkThing({ thing: here.thing }, ctx), no expect
+const unlink = here && ws && withTicks(ws, "link");               // "Use inherited": unlink.unlinkThing({ thing: here.thing }, ctx), no expect
 
 // a session's Context list: things from above, bare rows included (a Hide holder switches what they can't open)
 const above = useManagedThings(session, { from: "above" });
-const hide = ws && withGranted(ws, "hideThing");
+const hide = ws && withTicks(ws, "hide");
 <Switch label={row.name} checked={!row.hidden} disabled={hide === undefined}
   onCheckedChange={(shown) => action.run((ctx) => hide.hideThing({ thing: row.thing, shown }, ctx))} />
 
@@ -2395,7 +2396,7 @@ members declared (and checked) against the next version's ticks.
 export const CanvasKind = CanvasKindV1.evolve((e) => e.removeTick("export"));
 ```
 
-- **Grant rows follow the history.** Each row records the kind's version it was written at. On load the access index
+- **Tick rows follow the history.** Each row records the kind's version it was written at. On load the access index
   reads an older row's tick through Chord's `tickMapping(Kind.contract, row.version)`: a renamed tick reads under its
   new name, a split tick gives each of its targets, a removed one counts for nothing; a tick name the row's version
   never had stays kept and ignored (decisions 82, 91); a version the history lacks (newer than the code, or before a
@@ -2407,7 +2408,7 @@ export const CanvasKind = CanvasKindV1.evolve((e) => e.removeTick("export"));
   that version: the provider computes that version's granted set from the current grant, and the consumer expands
   nothing.
 - **A new history base** (a params change, a plain member becoming given or the reverse) is a new `defineThing` with
-  an explicit version: grant rows written before it count for nothing (section 3: decide what each tick gives in
+  an explicit version: tick rows written before it count for nothing (section 3: decide what each tick gives in
   version 1).
 
 The tables this rework adds or changes in the things store (main's names style; columns as they serve the sections
@@ -2415,7 +2416,7 @@ named):
 
 | Table | Key | Holds |
 |---|---|---|
-| `things.grants` (changed) | (as on main) | its `ticksVersion` column becomes `version`: the kind's version the row was written at (above) |
+| `things.ticks` (`things.ticks` on main, renamed) | (as on main) | its `ticksVersion` column becomes `version`: the kind's version the row was written at (above) |
 | `things.things` (changed) | `thing` | adds `familyMember` (its name), `version` (the family member's version at the make) and `config` (JSON, the family member's readable config; `{}` for a `defineThing` kind), section 7; and `linkCount` (the links it has in all workspaces, kept by the store in the same commit as each link, unlink and workspace clear: a fact that decides no access, decision 176) |
 | `things.pending-makes` | `thing` | a make between `making` and the end of `made`: parent, kind, family member and version, the resolved non-secret input, source, phase (`making`, `committed`), retry state (section 4) |
 | `things.seeds` | `workspace`, `kind`, `seed` | the seed key and its thing, or `removed` (section 8) |
@@ -2517,7 +2518,7 @@ function notesWrite(things: readonly Notebook[]) {
     parameters: obj({ notebook: str(), change: Change }),
     structuredOutputSchema: obj({ id: opt(str()) }),
     execute: async ({ notebook, change }, _api, context) => {
-      const write = withGranted(find(things, notebook, "write").ref, "add", "edit", "remove", "setOrder");   // read at the call
+      const write = withTicks(find(things, notebook, "write").ref, "write");   // read at the call
       if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
       const result =
         change.kind === "add" ? { id: await write.add({ text: change.text }, context) }
@@ -2603,7 +2604,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
-| `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, grant rows read through `tickMapping` |
+| `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`, tick rows read through `tickMapping` |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input` (and `resolved`), the hooks `making` (before the commit) and `made`, `makeThing`, the page part `Make` (`MakeProps`) |
 | `Workspace.link`, `unlink`, `hide`, `rename`, `make` | `linkThing`, `unlinkThing` (with an optional `expect`, answering `removed` or `deleted`), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names) |
 | no requests, approvals, vault, preferences | sections 12, 13, 15, 16 |
@@ -2628,7 +2629,7 @@ What is still to decide, with whom, and the problem each decision solves.
    - private making, `resolved` and `requires`, seeds, `fixed`, `info.seeds`;
    - the lists of section 14 with paging through the index;
    - code mode in the harness; the agent tools `people_manage` and `ticks_set`;
-   - every built-in kind promised in `/v1`; third-party kinds as pinned dependencies; `Kind.evolve` and grant rows
+   - every built-in kind promised in `/v1`; third-party kinds as pinned dependencies; `Kind.evolve` and tick rows
      through `tickMapping`;
    - `names.md` and `thing-practices.md` (renamed from `kind-pattern.md`, with the "Leo off" and "Send to a managing
      agent" footguns) follow the new words.

@@ -14,7 +14,7 @@ the view and the agent's tools draw only what each caller may use.
   changes). The two rules: at least one tick lets a party in; its reference has what its ticks give plus every member
   no tick gives.
 - **Default ticks** for several parties, and why Leo still gets Read when Anna withholds his Write.
-- **`withGranted`:** narrowing a reference by tick, on the page and in a tool.
+- **`withTicks`:** narrowing a reference by tick, on the page and in a tool.
 - **The Settings part:** a setting is state plus a method behind a tick (`order`, `setOrder`), shown with
   `thingPage`'s `Settings`.
 
@@ -141,7 +141,7 @@ as text, no picker, because he has Read but not Write.
 </div>
 ```
 
-## Narrowing by tick: `withGranted`
+## Narrowing by tick: `withTicks`
 
 **Problem.** The view serves a reader, a writer, both, and a write-only caller, and their ticks can change while it is
 open. Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come
@@ -150,7 +150,8 @@ and go together.
 **Example.** Anna withholds Write from Leo while he has Groceries open. His add box and every Edit and Delete button
 must go at once.
 
-**Rule.** `withGranted(ref, ...members)` returns those members when the caller is granted every one, else `undefined`.
+**Rule.** `withTicks(ref, ...ticks)` returns the reference typed with every member those ticks give when the caller is
+granted every one of them, else `undefined`.
 Narrow Read and Write separately: `read` and `write` each are an object or `undefined`, and the view draws what is
 there. Grants are live, so the next render after a change draws the new state. Tools use the same function at the call.
 
@@ -276,7 +277,7 @@ export const NotesKind = defineThing("notes.notes", {
   stored data may be wiped and contracts change in place at version 1. From then on this change could not be a next
   version: `list`, `more` and `page` were members no
   tick gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would
-  start a new history, and the grant rows written before it would count for nothing (chapter 15). So decide what each
+  start a new history, and the tick rows written before it would count for nothing (chapter 15). So decide what each
   tick gives in version 1.
 - **`NotesPage` names its order,** because a page is a position in one order (the cursor below).
 - **New notebooks start with both ticks** for everyone and the agents. Groceries, linked since chapter 1, keeps its
@@ -536,7 +537,7 @@ export default defineFacet((_host, self) => {
 
 ```tsx
 // notes/notes-view.tsx
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { type Names, type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { Author, Note, NotesKind } from "./contract.ts";
@@ -544,8 +545,8 @@ import { messages } from "./messages.ts";
 
 /** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const read = withGranted(ref, "list", "more");                 // undefined without Read
-  const write = withGranted(ref, "add", "edit", "remove");       // undefined without Write
+  const read = withTicks(ref, "read");                         // undefined without Read
+  const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);                             // watching starts the list read on the server
   const action = useAction();
   const { t } = useMessages(messages);
@@ -624,7 +625,7 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
   (`thingPage` draws "denied").
 - **`useWatch(read?.list)`:** `useWatch(undefined)` is `undefined`, so a caller without Read watches nothing and the
   server opens no list read for them.
-- **`withGranted(ref, "order")?.order`** in the Settings part: the same narrowing for one member.
+- **`withTicks(ref, "read")?.order`** in the Settings part: the same narrowing, for the one member it shows.
 
 ### `notes-settings.tsx`
 
@@ -632,7 +633,7 @@ The Settings part: the order, which a caller with Write changes.
 
 ```tsx
 // notes/notes-settings.tsx
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { useId } from "react";
 import type { NotesKind, NotesOrder } from "./contract.ts";
@@ -641,8 +642,8 @@ import { messages } from "./messages.ts";
 /** The Settings part: the order, which a caller with Write changes. */
 export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
 	// `undefined` without Read; `set` without Write.
-	const order = useWatch(withGranted(ref, "order")?.order);
-	const set = withGranted(ref, "setOrder");
+	const order = useWatch(withTicks(ref, "read")?.order);
+	const set = withTicks(ref, "write");
 	const action = useAction();
 	const { t } = useMessages(messages);
 	const id = useId();
@@ -682,7 +683,7 @@ change (add, edit, remove, order). Replace the file:
 
 ```ts
 // notes/worker.ts
-import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withGranted } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withTicks } from "@earendil-works/p4/v1";
 import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
@@ -728,7 +729,7 @@ function notesRead(things: readonly Notebook[]) {
     structuredOutputSchema: NotesPage,
     replay: "safe",
     execute: async ({ notebook, after }, _api, context) => {
-      const read = withGranted(find(things, notebook, "read").ref, "page");              // Read, as it is now
+      const read = withTicks(find(things, notebook, "read").ref, "read");                 // Read, as it is now
       if (read === undefined) throw forbidden(`notes: you may not read ${notebook}`);
       const page = await read.page(after === undefined ? {} : { after }, context);
       return { output: [{ type: "text", text: JSON.stringify(page) }], structuredOutput: page };
@@ -755,7 +756,7 @@ function notesWrite(things: readonly Notebook[]) {
     parameters: obj({ notebook: str(), change: Change }),
     structuredOutputSchema: obj({ id: opt(str()) }),
     execute: async ({ notebook, change }, _api, context) => {
-      const write = withGranted(find(things, notebook, "write").ref, "add", "edit", "remove", "setOrder");   // Write, as it is now
+      const write = withTicks(find(things, notebook, "write").ref, "write");   // Write, as it is now
       if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
       const result: { id?: string } =
         change.kind === "add" ? { id: await write.add({ text: change.text }, context) }
@@ -778,7 +779,7 @@ function find(things: readonly Notebook[], id: string, may: "read" | "write"): N
 - **`granted.has("read")` and `granted.has("write")`** ask for the ticks: `granted` holds the ticks granted and the
   members they give, so `granted.has("add")` would answer the same as `granted.has("write")`.
 - **One write tool with a tagged change** keeps the namespace at one tool per verb; each branch is a method Write
-  gives, so one `withGranted` covers them all.
+  gives, so one `withTicks(ref, "write")` covers them all.
 - **An agent with Write but not Read** gets `notes_list` and `notes_write` only: it may add to a drop box it can't
   read.
 
@@ -787,9 +788,9 @@ function find(things: readonly Notebook[], id: string, may: "read" | "write"): N
 1. Anna opens Groceries' Share modal, where she has given Everyone here and the agents Read, and clicks Leo's Write cell
    to ✕. The server works out Leo's ticks on Groceries again: Read (from Everyone here), Write withheld for him.
 2. Leo's page holds a reference to Groceries. It loses `add`, `edit`, `remove` and `setOrder` without a reload.
-3. `NotesView` renders again: `withGranted(ref, "add", "edit", "remove")` is now `undefined`, so the add box and every
+3. `NotesView` renders again: `withTicks(ref, "write")` is now `undefined`, so the add box and every
    Edit and Delete button go. `read` is still there; the list stays.
-4. In Settings, `withGranted(ref, "setOrder")` is `undefined`: Leo sees "Order · Oldest first" as text.
+4. In Settings, `withTicks(ref, "write")` is `undefined`: Leo sees "Order · Oldest first" as text.
 5. If Leo had an old tab that still drew an Edit button, its call would be refused: his object on the server has no
    `edit`, and the refusal shows as `action.error`.
 
@@ -803,7 +804,7 @@ him: it leaves Family's list on his phone, and his open view shows "denied".
 | tick `{ label, for?, gives }` | one permission; `gives` names the members it grants ([reference](16-reference.md)) |
 | the two rules | at least one tick lets a party in; its reference has what its ticks give plus every member no tick gives |
 | `defaultTicks: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
-| `withGranted(ref, ...members)` | those members if all are granted, else `undefined`; on the page and in tools |
+| `withTicks(ref, ...ticks)` | the reference with the members those ticks give if all are granted, else `undefined`; on the page and in tools |
 | `thingPage(..., { Settings })` | the kind's part in a thing's Settings view |
 | state + method behind a tick (`order`, `setOrder`) | what a "setting" is in p4 |
 | `invalid("args", text, { message })` | a refusal with a text for logs and agents and a message for people |

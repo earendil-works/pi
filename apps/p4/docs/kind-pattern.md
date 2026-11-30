@@ -321,7 +321,7 @@ in the same file (`notes/notes-view.tsx:133-166`, `notes/notes-view.tsx:169-230`
 export function NotesView(props: ThingViewProps) {
 	const ref = useHold(Notes, { workspace: props.workspace, thing: props.thing });
 	const live = useLive(ref);                                  // the reference while it is live; re-renders on a new grant
-	const writer = withGranted(live, ...NOTES_WRITES);          // undefined without Write: no control is drawn
+	const writer = withTicks(live, "write");                   // undefined without Write: no control is drawn
 	const state = useRefState(ref);
 	const list = useWatch(live?.list);
 	const { t } = useMessages(messages);
@@ -334,7 +334,7 @@ export function NotesView(props: ThingViewProps) {
 | Point | Rule | Example |
 | --- | --- | --- |
 | registries | `Views` (0 to n per kind), `ThingParts` once per kind from its own plugin, `PluginTitles`, and `Translations` (from `/v1`). The three things registries are imported from `../things/contract.web.tsx` by path on main; being changed to `/v1/web` (decision 139) | `notes/web.tsx:14-27`; the entries' types: `things/contract.web.tsx:55-70` (`ViewEntry`, `Views`), `things/contract.web.tsx:105-111` |
-| the view | `function <Thing>View(props: ThingViewProps)` (`{ workspace, thing }`). It holds the thing as the person and narrows by members: `withGranted(live, ...NOTES_WRITES)`, `live?.addItem`. It never asks who the person is (guide 6.4). Controls exist only while their member does, on the same hold | `notes/notes-view.tsx:33-82`; two ticks: `checklist/checklist-view.tsx:35-36` |
+| the view | `function <Thing>View(props: ThingViewProps)` (`{ workspace, thing }`). It holds the thing as the person and narrows by ticks: `withTicks(live, "write")`, `live?.addItem`. It never asks who the person is (guide 6.4). Controls exist only while their member does, on the same hold | `notes/notes-view.tsx:33-82`; two ticks: `checklist/checklist-view.tsx:35-36` |
 | states | denied (`state.cause.kind === "denied"`), unavailable (failed or ended), loading (`live === undefined`), empty: each a message | `notes/notes-view.tsx:42-43` |
 | what it draws | its thing only: no configuration, no list of who may, no navigation (guide 6.5) | notes |
 | components | a part of the view is a function component below the view, in the same file while it is small; a view that grows is split into files, each component given only what it draws and callbacks. A component other plugins place is a `defineComponent` token, never a `Views` entry | `notes/notes-view.tsx:169-230`; split: `canvas/board-view.tsx:125-201` with `canvas/toolbar.tsx:31-79`; tokens: `things/contract.web.tsx:138` |

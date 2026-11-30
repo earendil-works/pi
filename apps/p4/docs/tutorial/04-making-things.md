@@ -146,10 +146,10 @@ links Picnic in Weekly shop. Readers never see it without its note.
 she plans. She still writes: as its maker, she holds Read and Write as her own rows. The agent that made Picnic holds
 Read and Write on it as Weekly shop's agent, apart from the Agents row's defaults.
 
-**Rule.** The maker gets every tick that fits it, as ordinary grant rows people can change: a person the ticks for
+**Rule.** The maker gets every tick that fits it, as ordinary tick rows people can change: a person the ticks for
 people and all, an agent those for agents and all. The default ticks are written beside them in the same commit. A ✕
 set later on the Agents row (chapter 7) still vetoes every agent route, the agent maker's included. At the make there
-is none yet: a thing just made has no grant rows, so the agent that made it always holds it.
+is none yet: a thing just made has no tick rows, so the agent that made it always holds it.
 
 *Anna makes Hardware store: the make is checked against `makes`, `making` runs before the commit, and the commit
 writes the link, the default ticks and Anna's maker rows together.*
@@ -265,7 +265,7 @@ The part now uses its second argument, `session`. Change the imports and the par
 ```ts
 // excerpt: notes/worker.ts
 // the imports, the part and the new tool; notesList, notesRead, Change, notesWrite and find stay as in chapter 3
-import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withGranted } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withTicks } from "@earendil-works/p4/v1";
 import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 

@@ -514,7 +514,7 @@ The poll body is shared by the full view and the tool card. Plain HTML, so the e
 
 ```tsx
 // polls/poll-view.tsx
-import { type JsonValue, withGranted } from "@earendil-works/p4/v1";
+import { type JsonValue, withTicks } from "@earendil-works/p4/v1";
 import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
@@ -555,8 +555,8 @@ function PollBody({ poll }: { poll: PollRef }) {
   const tally = useWatch(poll.tally) ?? [];
   const mine = useWatch(poll.mine);
   const closed = useWatch(poll.closed);
-  const ballots = useWatch(withGranted(poll, "ballots")?.ballots);    // undefined without Moderate
-  const vote = withGranted(poll, "castVote");                          // undefined without Vote
+  const ballots = useWatch(withTicks(poll, "moderate")?.ballots);   // undefined without Moderate
+  const vote = withTicks(poll, "vote");                                 // undefined without Vote
   const flashed = useFlash(poll);
   const action = useAction();
   const { t } = useMessages(messages);
@@ -608,7 +608,7 @@ function csvField(text: string): string {
 
 /** The poll's Settings part: Moderate closes or reopens it and sees the ballots. Nothing for others. */
 export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
-  const moderate = withGranted(ref, "close", "reopen", "ballots");
+  const moderate = withTicks(ref, "moderate");
   const ballots = useWatch(moderate?.ballots);
   const closed = useWatch(ref.closed);
   const choices = useWatch(ref.choices) ?? [];

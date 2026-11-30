@@ -344,7 +344,7 @@ this, so it holds no list.
 // things/admin-tree.tsx (sketch): one open workspace node and its groups. The real tree writes these rows into one
 // tree store that Elanor's FileTree draws.
 import { type ReactNode, useState } from "react";
-import { type Context, partyKey, withGranted } from "@earendil-works/p4/v1";
+import { type Context, partyKey, withTicks } from "@earendil-works/p4/v1";
 import {
   useAction, useChildren, useManagedThings, useMessages, useThings, useWorkspace, useWorkspacePeople,
 } from "@earendil-works/p4/v1/web";
@@ -359,8 +359,8 @@ export function OpenNode({ workspace, onOpen }: { workspace: string; onOpen: Ope
   const held = useWorkspace(workspace);
   const ws = held.kind === "ready" ? held.ref : undefined;
   // Hide, Link or Manage ticks here: the management listing (bare rows too); anyone else: what they are let in on.
-  const manager = ws !== undefined && (withGranted(ws, "hideThing") ?? withGranted(ws, "linkThing") ?? withGranted(ws, "setTick")) !== undefined;
-  const manageTicks = ws !== undefined && withGranted(ws, "setTick") !== undefined;
+  const manager = ws !== undefined && (withTicks(ws, "hide") ?? withTicks(ws, "link") ?? withTicks(ws, "manageTicks")) !== undefined;
+  const manageTicks = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;
   const children = useChildren(workspace, { archived: false });
   return (
     <ul>
@@ -489,7 +489,7 @@ one's from storage. Super Admin is a view host itself: its `ViewHostProvider` tu
 ```tsx
 // things/admin-tabs.tsx (sketch): the right side: one tab per target in the pane grid, each hosting its face's view.
 import { useEffect } from "react";
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import {
   HostedView, type OnPiece, PaneLayout, type PaneNode, Settings, ShareAndTicks, type Target, useComponent, useLocate,
   useMessages, useWorkspace, ViewHostProvider, type ViewRoute,
@@ -600,7 +600,7 @@ function TargetBody({ target, face, piece, onPiece, under }: {
   const { t } = useMessages(messages);
   const located = useLocate({ ...locateArgs(target), under });   // keyed and live: a revoke turns it denied
   const held = useWorkspace(target.workspace);
-  const manageTicks = held.kind === "ready" && withGranted(held.ref, "setTick") !== undefined;
+  const manageTicks = held.kind === "ready" && withTicks(held.ref, "manageTicks") !== undefined;
   if (located.kind === "loading") return null;
   if (located.kind === "denied") return <p>🔒 {t("notAvailable")}</p>;
   if (target.kind === "thing" && !located.row.letIn) {

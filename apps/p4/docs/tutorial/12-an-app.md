@@ -782,7 +782,7 @@ function subscribeWide(changed: () => void): () => void {
 // Each control reads the nearest thing and writes the one at its level.
 
 import { useState } from "react";
-import { LoginKind, mayMake, SessionDefaultsKind, withGranted } from "@earendil-works/p4/v1";
+import { LoginKind, mayMake, SessionDefaultsKind, withTicks } from "@earendil-works/p4/v1";
 import {
   AddThing, FromLabel, ModelPicker, useAction, useHere, useMakeIn, useMessages, useNearest, useNewSessionModels, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -817,7 +817,7 @@ function DefaultsRow({ level }: { level: string }) {
   const nearest = useNearest(SessionDefaultsKind, level);
   const here = useHere(SessionDefaultsKind, level);
   const found = nearest.kind === "found" ? nearest : undefined;
-  const defaults = useWatch(found && withGranted(found.ref, "defaults")?.defaults);
+  const defaults = useWatch(found && withTicks(found.ref, "read")?.defaults);
   const held = useWorkspace(level);                 // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
   const makes = useWatch(ws?.makes);
@@ -827,9 +827,9 @@ function DefaultsRow({ level }: { level: string }) {
   if (nearest.kind === "unavailable") return <p>{t("defaults")}: {t("setNearerBySomeoneElse")}</p>;   // rule 1
   if (found === undefined || defaults === undefined) return <p>{t("defaults")}: {t("noDefaults")}</p>;
   const own = here.kind === "found" ? here : undefined;
-  const set = own && withGranted(own.ref, "set");                                         // Edit on the one here
+  const set = own && withTicks(own.ref, "edit");                                          // Edit on the one here
   const override = here.kind === "none" && makes !== undefined && mayMake(makes, SessionDefaultsKind);   // Make here; not while loading
-  const unlink = own && ws && withGranted(ws, "unlinkThing");                             // Link here
+  const unlink = own && ws && withTicks(ws, "link");                                      // Link here
   const write = (next: typeof defaults) =>
     action.run((ctx) =>
       set !== undefined
@@ -858,7 +858,7 @@ function LoginsRow({ coding }: { coding: string }) {
   const ws = held.kind === "ready" ? held.ref : undefined;
   const makes = useWatch(ws?.makes);
   const [adding, setAdding] = useState(false);
-  const mayAdd = (makes !== undefined && mayMake(makes, LoginKind)) || (ws !== undefined && withGranted(ws, "linkThing") !== undefined);
+  const mayAdd = (makes !== undefined && mayMake(makes, LoginKind)) || (ws !== undefined && withTicks(ws, "link") !== undefined);
   return (
     <section>
       <h3>{t("logins")}</h3>
@@ -899,7 +899,7 @@ const managed = useManagedThings(workspace, { from: "above" });   // denied unle
 const above = managed.kind === "ready" ? managed : things;        // a manager sees bare rows too; others what they may use
 
 // after `ws` and chapter 7's `share` state are declared, before the ready check:
-const manageTicks = ws !== undefined && withGranted(ws, "setTick") !== undefined;   // Who may opens on a bare row only so
+const manageTicks = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;   // Who may opens on a bare row only so
 // The open Share modal's row, if it is still listed.
 const shared = above.kind === "ready" ? above.rows.find((row) => row.thing === share) : undefined;
 

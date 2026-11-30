@@ -329,7 +329,7 @@ People change the text through the same reference, with Edit:
 
 ```tsx
 // prompt/instructions-settings.tsx
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { InstructionsKind, type Language } from "./contract.ts";
@@ -342,7 +342,7 @@ const LANGUAGES: readonly Language[] = ["en", "de", "fr"];
 export function InstructionsSettings({ ref }: ThingViewProps<typeof InstructionsKind>) {
   const text = useWatch(ref.text);
   const language = useWatch(ref.language);
-  const edit = withGranted(ref, "set");                              // absent without Edit
+  const edit = withTicks(ref, "edit");                               // absent without Edit
   const [draft, setDraft] = useState<{ text?: string; language?: Language }>({});
   const action = useAction();
   const { t } = useMessages(messages);

@@ -156,7 +156,7 @@ sequenceDiagram
   participant N as Server: Groceries object
   participant P as Anna's page
   M->>W: notes_write(Groceries, add "Milk")
-  W->>W: the part's tool: withGranted(ref, "add")
+  W->>W: the part's tool: withTicks(ref, "write")
   rect rgb(255,244,229)
   W->>S: add on the handle, token: agent of Weekly shop
   S->>S: granted rights on the handle include Write?

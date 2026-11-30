@@ -96,7 +96,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `WorkspaceKind.familyMember(name, { leaf, agent, makers, madeIn, input, resolved, defaultTicks, showsPeople, showsThings, app })` | a workspace family member | [11](11-sessions.md), [12](12-an-app.md) |
 | `defineFacet`, `local`, `queries`, `defineTable`, `method`, `event` | facets, the plugin's store object, tables, members | [1](01-hello-thing.md), [13b](13b-polls.md) (`event`) |
 | `defineMessages`, `Translations` | the plugin's texts, every language | [1](01-hello-thing.md) |
-| `withGranted(ref, ...members)`, `ref.granted.has(tick)` | narrow a reference by the members ticks give; ask for a tick (`granted` holds the ticks granted and the members they give) | [3](03-read-and-write.md) |
+| `withTicks(ref, ...ticks)`, `ref.granted.has(tick)` | narrow a reference by ticks, typed with the members they give; ask for a tick (`granted` holds the ticks granted and the members they give) | [3](03-read-and-write.md) |
 | `mayMake(makes, Kind, familyMember?)`, `makeTick(Kind, familyMember?)`, `MAKE_ANY` | Make | [4](04-making-things.md), [9](09-families-machines.md) |
 | `definePreference(key, { version, schema, default, migrate? })` | a preference | [14](14-approvals-and-more.md) |
 | `invalid("args", text, { message })`, `forbidden(text, { message })` | refusals: text for logs and agents, message for people | [2](02-agents-use-it.md) |
@@ -212,7 +212,7 @@ What the tables leave out, with the target API's section:
 - **`requires`** in `making`'s answer: `{ kind: "answer", workspace, thing, caller, tick? }` checked in the make's
   commit, `{ kind: "model", workspace, model }` just before it; any failure refuses the make (§8, §9).
 - **An agent's Make:** `session.makes` lists only kinds that give agents at least one tick, and `session.make` answers
-  `{ thing, held }` once the agent holds the new thing: a thing just made has no grant rows, so no ✕ can keep its
+  `{ thing, held }` once the agent holds the new thing: a thing just made has no tick rows, so no ✕ can keep its
   maker out. A make is still refused for ordinary reasons (Make lost meanwhile, the parent gone; §8, decisions 168,
   170).
 - **Instructions and skills:** people read them through Read (Everyone here by default), agents get the same members

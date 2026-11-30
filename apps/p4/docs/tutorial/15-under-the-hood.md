@@ -41,7 +41,7 @@ from Everyone here.*
       <div class="h">10:03 · after Anna's ✕</div>
       <div class="row"><span class="badge k-notes">N</span> Bread <span class="muted">· Anna</span></div>
       <div class="row"><span class="badge k-notes">N</span> Eggs <span class="muted">· Weekly shop</span></div>
-      <div class="note">No reload: Leo's reference lost add, edit and remove; withGranted(ref, "add", ...) is undefined.</div>
+      <div class="note">No reload: Leo's reference lost add, edit and remove; withTicks(ref, "write") is undefined.</div>
     </div>
   </div>
 </div>
@@ -66,7 +66,7 @@ flowchart TB
     T[("things.things, .workspaces<br/><small>things, the tree</small>")]
     L[("things.links<br/><small>thing in workspace</small>")]
     M[("members, switches<br/><small>who is in, what shows</small>")]
-    G[("things.grants<br/><small>one tick, one source</small>")]
+    G[("things.ticks<br/><small>one tick, one source</small>")]
     P[("people tables<br/><small>persons, groups</small>")]
     IX["access index<br/><small>in memory, per workspace</small>"]
   end
@@ -91,7 +91,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | `things.links` | a thing linked in a workspace, with its kind; the last link going takes the thing |
 | `things.workspace-members` | a party put into a workspace, and by whom |
 | `things.switches` | a thing or party from above, shown or hidden in a workspace by hand |
-| `things.grants` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's version (its contract's) |
+| `things.ticks` | one tick, on one thing, for one party, written in one workspace, by one source, given or withheld, at the kind's version (its contract's) |
 | `things.persons`, `groups`, `group-members`, `group-managers`, `invites`, `sign-outs` | people (the owner flag on a person), groups and who manages them, invite links (hashed), sign-ins still to end |
 | `things.pending`, `things.removing` | bookkeeping, each row written in the commit that makes it due: hook runs still owed, workspace removals in progress |
 
@@ -99,7 +99,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 Groceries in Family has Write for Everyone here (source: the kind's defaults of chapter 1), Read for Everyone here and
 the agents and Write for the agents (source: manual, Anna's clicks in chapters 2 and 3). Anna has no row of her own:
 server code made Groceries, and she holds every people tick as the owner, a route without rows. ✕ on Leo's own row is a
-row with `gives: false`. `setTick` replaces the manual source's row; `setGrants` replaces every row of one source, all
+row with `gives: false`. `setTick` replaces the manual source's row; `setTicks` replaces every row of one source, all
 or none.
 
 **What the target adds,** each written in the commit it belongs to:
@@ -178,7 +178,7 @@ sequenceDiagram
   N->>N: admitThing: allowed, granted [read]: Read's members only, attempt sealed
   end
   N-->>L: reference loses add, edit, remove, setOrder
-  L->>L: withGranted(ref, "add", ...) is undefined: add box gone
+  L->>L: withTicks(ref, "write") is undefined: add box gone
 ```
 
 - **A changed decision seals the attempt at once:** running calls are rejected, and a new attempt admits with the new
@@ -321,7 +321,7 @@ A history is never edited in place: a Pi that deployed version 2 has cells of ve
 way, through the kind's one version. A kind's ticks are part of its Chord contract, so a tick renamed, split, removed
 or giving other members is the kind's next version, written with `Kind.evolve(editor, data?)`: the editor takes Chord's
 `evolve` edits (`addTick`, `removeTick`, `renameTick`, `changeTick`, `splitTick`, and the member edits), `data` the
-things layer's own data that changes with it. Grant rows record the version they were written at; the access index
+things layer's own data that changes with it. Tick rows record the version they were written at; the access index
 reads an older row through Chord's `tickMapping(Kind.contract, row.version)`: a renamed tick under its new name, a
 split one as each target, a removed one as nothing. Rows are written back at the current version with their next
 write. The canvas, dropping its unused Export tick, in the target form (main's canvas still has `ticksVersion: 2` and
@@ -334,7 +334,7 @@ export const CanvasKind = CanvasKindV1.evolve((e) => e.removeTick("export"));
 ```
 
 What `evolve` can't do is change whether a member is given by a tick: a member no tick gave that a tick now gives (or
-the reverse) starts a new history (a new `defineThing` with its own version), and grant rows written before it count
+the reverse) starts a new history (a new `defineThing` with its own version), and tick rows written before it count
 for nothing. Decide what each tick gives in version 1.
 
 ## Changing code while p4 runs

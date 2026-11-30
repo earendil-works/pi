@@ -231,7 +231,7 @@ imports only p4's entry points, never another plugin's files, so an app drawing 
 ```tsx
 // things/invite-guest.tsx
 import { useState } from "react";
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
@@ -239,7 +239,7 @@ import { messages } from "./messages.ts";
 export function InviteGuest({ session }: { session: string }) {
   const held = useWorkspace(session);               // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
-  const manage = ws && withGranted(ws, "invite");                 // absent without Manage people here
+  const manage = ws && withTicks(ws, "managePeople");            // absent without Manage people here
   const [name, setName] = useState("");
   const [url, setUrl] = useState<string | undefined>(undefined);
   const action = useAction();
@@ -267,7 +267,7 @@ The texts it adds to the plugin's `messages.ts`:
     remove: "Remove",
 ```
 
-- **`withGranted(ws, "invite")`** is the Manage people check on the page: without it there is no button. The server
+- **`withTicks(ws, "managePeople")`** is the Manage people check on the page: without it there is no button. The server
   checks again when the link is made and when it is used.
 - **The link is shown once.** p4 keeps only a hash of its secret; Anna sends it herself.
 
@@ -278,7 +278,7 @@ group's manager change them:
 
 ```tsx
 // things/group-members.tsx
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { useAction, useGroup, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
@@ -287,7 +287,7 @@ export function GroupMembers({ group }: { group: string }) {
   const ref = useGroup(group);                                    // Reference<Group> | undefined
   const info = useWatch(ref?.info);                               // { name, managedBy }
   const members = useWatch(ref?.members);                         // { rows: { person, name }[], moreAfter }
-  const change = ref && withGranted(ref, "addMember", "removeMember");
+  const change = ref && withTicks(ref, "change");
   const action = useAction();
   const { t } = useMessages(messages);
   if (info === undefined) return null;

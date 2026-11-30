@@ -519,7 +519,7 @@ function loginProvider({ thing, ref, familyMemberPart: member }: Login, catalog:
 // providers/web.tsx: the login family's page side: its title and Settings part (sign in again, for its managers), and
 // each provider's look and sign-in form as its make step.
 
-import { defineFacet, Translations, withGranted } from "@earendil-works/p4/v1";
+import { defineFacet, Translations, withTicks } from "@earendil-works/p4/v1";
 import { KeyIcon, type MakeProps, pluginTitle, thingFamilyMemberPage, thingPage, type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { Anthropic, Compatible, GitHubCopilot, LoginKind, OpenAI } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -546,7 +546,7 @@ function signInStep(provider: string) {
 function LoginSettings({ ref }: ThingViewProps<typeof LoginKind>) {
   const { t } = useMessages(messages);
   const login = useWatch(ref.login);
-  const manage = withGranted(ref, "signInAgain");                // absent without Manage
+  const manage = withTicks(ref, "manage");                       // absent without Manage
   const action = useAction();
   if (login === undefined || login === null) return <p>{t("signingIn")}</p>;
   return (
@@ -624,7 +624,7 @@ may not make logins asks someone who can:
 
 ```tsx
 // coding/ask-for-login.tsx: "Ask for a login", shown when the session has no model to offer.
-import { LoginKind, withGranted } from "@earendil-works/p4/v1";
+import { LoginKind, withTicks } from "@earendil-works/p4/v1";
 import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
@@ -632,7 +632,7 @@ export function AskForLogin({ workspace }: { workspace: string }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(workspace);             // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
-  const ask = ws && withGranted(ws, "requestThing");             // everyone present but guests
+  const ask = ws && withTicks(ws, "request");                    // everyone present but guests
   const action = useAction();
   if (ask === undefined) return null;
   return (

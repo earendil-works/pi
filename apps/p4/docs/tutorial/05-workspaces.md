@@ -244,7 +244,7 @@ generic parts of every session's settings screen, so the code is the same for We
 
 ```tsx
 // sessions/context-list.tsx
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { FromLabel, useAction, useMessages, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
@@ -253,7 +253,7 @@ export function ContextList({ workspace }: { workspace: string }) {
   const above = useThings(workspace, { from: "above" });         // only things the person is let in on
   const held = useWorkspace(workspace);             // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
-  const hide = ws && withGranted(ws, "hideThing");                // absent without Hide here
+  const hide = ws && withTicks(ws, "hide");                       // absent without Hide here
   const action = useAction();
   const { t } = useMessages(messages);
   if (above.kind !== "ready") return null;
@@ -280,7 +280,7 @@ export function ContextList({ workspace }: { workspace: string }) {
   only to Hide holders, so a person without Hide never sees a switch for something they can't see anyway.
 - **`useWorkspace(workspace)`** answers `{ kind: "loading" }`, `{ kind: "denied" }` or `{ kind: "ready", ref }`, like the
   lists; `ref` is the workspace's `Workspace` reference as the person.
-- **`withGranted(ws, "hideThing")`** narrows the workspace reference by the member Hide gives, as chapter 3 narrowed
+- **`withTicks(ws, "hide")`** narrows the workspace reference by Hide, typed with what it gives, as chapter 3 narrowed
   a notebook's: without Hide the switches are disabled, and a hand-made call would find no `hideThing` on the
   reference. The methods are named apart from the ticks (`hideThing`, not `hide`): one name is never both a member and
   a tick, because `granted` holds both.
@@ -312,7 +312,7 @@ What its Link tab does underneath, with the same calls any page may use:
 const linkable = useLinkable(birthday, { kind: NotesKind });     // Wish list: Anna has Link where it is now
 const held = useWorkspace(birthday);                             // loading | denied | ready { ref }
 const ws = held.kind === "ready" ? held.ref : undefined;
-const link = ws && withGranted(ws, "linkThing");                 // absent without Link in Birthday
+const link = ws && withTicks(ws, "link");                        // absent without Link in Birthday
 const action = useAction();
 
 // in the JSX, per linkable row: a click links it (the notes kind's default ticks are written here)
