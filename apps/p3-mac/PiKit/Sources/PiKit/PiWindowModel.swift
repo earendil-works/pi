@@ -12,6 +12,7 @@
 // bar's forwarder on every change; the page's controls go to the window's drag.
 import AppKit
 import Observation
+import OSLog
 import WebKit
 
 @MainActor
@@ -34,6 +35,8 @@ final class PiWindowModel {
 	@ObservationIgnored private var drag: TitlebarDrag?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
+
+	private static let log = Logger(subsystem: "com.earendil.pi", category: "window")
 
 	/// The data directory of the Pi the app shows: the user default `PiDataDirectory` (as `p3 --dir`), else the
 	/// default Pi's, `~/.pi/p3/default`.
@@ -142,6 +145,9 @@ final class PiWindowModel {
 	/// Moves the window's state with `event` and runs what that transition asks for.
 	private func apply(_ event: WindowState.Event) {
 		let (next, effects) = state.after(event)
+		// Each new state in the system log, its debug line public: what scripts/measure.swift times, and what
+		// whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
+		if next != state { Self.log.info("window: \(next.description, privacy: .public)") }
 		state = next
 		for effect in effects {
 			switch effect {

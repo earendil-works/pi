@@ -13,15 +13,8 @@ set -eu
 data=/tmp/p3-mac-ui
 bin="$(cd "$(dirname "$0")/../../p3" && pwd)/src/bin.ts"
 
-node=$(command -v node || true)
-if [ -z "$node" ] && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
-	# shellcheck disable=SC1091
-	. "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null && node=$(nvm which default 2>/dev/null || true)
-fi
-for candidate in /opt/homebrew/bin/node /usr/local/bin/node; do
-	if [ -z "$node" ] && [ -x "$candidate" ]; then node=$candidate; fi
-done
-[ -n "$node" ] || { echo "ui-test-pi.sh: no node found" >&2; exit 1; }
+# shellcheck source=node.sh
+. "$(dirname "$0")/node.sh"
 p3() { "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" "$@"; }
 
 case "${1:-}" in
