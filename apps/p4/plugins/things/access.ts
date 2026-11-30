@@ -306,7 +306,12 @@ export class AccessIndex {
 	 */
 	#sweep(): void {
 		const loaded = this.#workspaces.size + this.#persons.size;
-		if (loaded > this.#forgetWhenAbove || this.#views.size * 2 < this.#viewsAtSweep) this.forgetUnwatched();
+		if (loaded > this.#forgetWhenAbove || this.#viewCount() * 2 < this.#viewsAtSweep) this.forgetUnwatched();
+	}
+
+	/** How many views are attached, of both kinds: a burst of them released lets the next sweep forget. */
+	#viewCount(): number {
+		return this.#views.size + this.#groupViews.size;
 	}
 
 	/** What the picker offers `caller` (`Offered`), one operation in the queue: not live. */
@@ -385,7 +390,7 @@ export class AccessIndex {
 		}
 		for (const id of this.#persons.keys()) if (!persons.has(id)) this.#persons.delete(id);
 		this.#forgetWhenAbove = this.#workspaces.size + this.#persons.size + this.#keepUnwatched;
-		this.#viewsAtSweep = this.#views.size;
+		this.#viewsAtSweep = this.#viewCount();
 	}
 
 	/** What is in memory: the loaded workspaces, persons and thing facts, and the views of both kinds attached. */
@@ -464,9 +469,10 @@ export class AccessIndex {
 			} catch (error) {
 				this.#recover(error);
 				return;
-			} finally {
-				this.#indexGroupView(view);
 			}
+			// Released (or the index closed) while it was read: it stays out of the indexes and is told nothing.
+			if (!this.#groupViews.has(view)) continue;
+			this.#indexGroupView(view);
 			if (view.last === before) continue;
 			try {
 				view.observer.advance(

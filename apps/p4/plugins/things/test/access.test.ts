@@ -940,6 +940,93 @@ describe("the index under races, failures and load", () => {
 		assert.deepEqual(index.loaded(), { workspaces: 0, persons: 0, facts: 0, views: 0 });
 	});
 
+	it("a group view released while a commit reads it again stays out of the indexes and is told nothing (Astra)", async () => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		let refreshing = false;
+		const reader: Reader = {
+			...readerOver(() => undefined),
+			whereFrom: async () => new Set(),
+			person: async () => ({ owner: true, groups: [] }),
+			group: async () => {
+				if (!refreshing) return { kind: "people" };
+				entered.resolve();
+				await resume.promise;
+				return undefined;
+			},
+		};
+		const index = new AccessIndex(reader, () => kinds, context);
+		const heard: unknown[] = [];
+		const attached = await index.attachGroup(
+			"g",
+			{ kind: "person", person: "p" },
+			{ advance: (call) => void heard.push(call), end() {} },
+			context,
+		);
+		assert.equal(attached?.value, "change");
+		refreshing = true;
+		const commit = changed(index, { parties: new Set(["group/g"]) });
+		await entered.promise;
+		attached?.detach();
+		resume.resolve();
+		await commit;
+		assert.deepEqual(heard, []);
+		index.forgetUnwatched();
+		assert.deepEqual(index.loaded(), { workspaces: 0, persons: 0, facts: 0, views: 0 });
+	});
+
+	it("a group view whose read fails again is ended and left out of the indexes, so what it looked at can be forgotten (Opus)", async () => {
+		// The group moves to workspace `moved`, whose first read fails while the view is asked again.
+		let managing = "w";
+		let failOnce = true;
+		const over = readerOver((id) => (id === "w" || id === "moved" ? rows(id, "", []) : undefined));
+		const reader: Reader = {
+			...over,
+			workspace: async (id, ctx) => {
+				if (id === "moved" && failOnce) {
+					failOnce = false;
+					throw new Error("the store is gone");
+				}
+				return over.workspace(id, ctx);
+			},
+			whereFrom: async () => new Set(),
+			person: async () => ({ owner: false, groups: [] }),
+			group: async () => ({ kind: "workspace", workspace: managing }),
+		};
+		const index = new AccessIndex(reader, () => kinds, context);
+		const ended: unknown[] = [];
+		await index.attachGroup(
+			"g",
+			{ kind: "person", person: "p" },
+			{ advance() {}, end: (error) => void ended.push(error) },
+			context,
+		);
+		managing = "moved";
+		await changed(index, { parties: new Set(["group/g"]) });
+		assert.equal(ended.length, 1, "the failed read ended the view");
+		// `moved` loaded again for a one-shot question: no view keeps it, so it is forgotten.
+		await index.answer("moved", "moved", who, context);
+		index.forgetUnwatched();
+		assert.deepEqual(index.loaded(), { workspaces: 0, persons: 0, facts: 0, views: 0 });
+	});
+
+	it("a burst of group views released lets the next sweep forget their persons (Astra)", async () => {
+		const reader: Reader = {
+			...readerOver(() => undefined),
+			whereFrom: async () => new Set(),
+			person: async () => ({ owner: true, groups: [] }),
+			group: async () => ({ kind: "people" }),
+		};
+		const index = new AccessIndex(reader, () => kinds, context, 2);
+		const hold = (person: string) =>
+			index.attachGroup("g", { kind: "person", person }, { advance() {}, end() {} }, context);
+		const held = [];
+		for (let i = 0; i < 64; i++) held.push(await hold(String(i)));
+		for (const attached of held) attached?.detach();
+		await hold("0");
+		assert.ok(index.loaded().persons <= 3, JSON.stringify(index.loaded()));
+	});
+
 	it("the withheld rows of a wide workspace are applied in linear time", () => {
 		const n = 128;
 		const grants = Array.from({ length: n }, (_, i) => ({
