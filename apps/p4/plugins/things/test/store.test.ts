@@ -259,7 +259,7 @@ describe("races, failures and restarts", () => {
 describe("a family's one thing", () => {
 	it("is made once the family member it names registers, from a plugin of its own", async (t) => {
 		// The family's plugin brings no member: its one thing can't be made yet (reported once, as any failed make).
-		t.mock.method(console, "error", () => {});
+		const reported = t.mock.method(console, "error", () => {});
 		await w.close(context);
 		// The local device comes from a plugin of its own, later: the kinds registry unchanged, only the family members'
 		// registry tells the store.
@@ -273,6 +273,12 @@ describe("a family's one thing", () => {
 		]);
 		store = await w.host.get(ThingsStore, {}, context);
 		const one = await w.host.get(OneThing, { kind: Device.name }, context);
+		// The first attempt failed before the member comes (no watchable shows it: the report does).
+		await eventually(
+			() =>
+				reported.mock.calls.some((call) => String(call.arguments[0]).includes(`the one thing of ${Device.name}`)),
+			(failed) => failed,
+		);
 		assert.equal(one.thing.value, "");
 		await w.reload("test-local", context, local);
 		const made = await until(one.thing, (thing) => thing !== "", within("the one thing", context));
