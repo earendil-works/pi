@@ -92,7 +92,7 @@ describe("a sign-in's token", () => {
 		);
 	});
 
-	it("ends a device unused for 400 days that never comes back: not loaded again at a restart, its links closed on a reload of the plugin (Astra)", async (t: TestContext) => {
+	it("ends a device unused for 400 days that never comes back as soon as the plugin starts, its links closed also on a reload (Astra)", async (t: TestContext) => {
 		// Signed in 401 days ago and never used since.
 		const past = Date.now() - 401 * 24 * 60 * 60_000;
 		t.mock.method(Date, "now", () => past);
@@ -100,11 +100,12 @@ describe("a sign-in's token", () => {
 		t.mock.restoreAll();
 		await w.reload("@earendil-works/p4-sign-in", context);
 		const reloaded = await w.host.get(SignIns, {}, context);
-		// A call reaches the new attempt, which opened (and ended the idle one) before it went live; the token itself
-		// is never presented, so nothing else ends it.
-		await reloaded.revokeOf({ persons: [] }, context);
-		assert.equal((await reloaded.rows.ofPerson.page({ person }, 10, context)).items.length, 0);
-		// A reload keeps the base and its links: the ended sign-in's are closed as on any end.
+		// The token itself is never presented: the idle routine ends it, and a reload keeps the base and its links,
+		// which close as on any end.
+		await eventually(
+			async () => (await reloaded.rows.ofPerson.page({ person }, 10, context)).items.length,
+			(left) => left === 0,
+		);
 		assert.deepEqual(w.closed, [id]);
 	});
 

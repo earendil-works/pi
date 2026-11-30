@@ -68,12 +68,10 @@ export type Reader = {
 	/** One thing's facts (`undefined`: it is gone): the patch rule's keyed read (decision 176). */
 	facts(thing: string, context: Context): Promise<ThingFacts | undefined>;
 	/**
-	 * The workspaces a caller whose parties have keys `keys` may be present in: where one of them is put in, and every
-	 * workspace below (presence comes down unless a switch hides it); the index keeps those where they count.
+	 * Where the party with key `party` can be present for a caller whose parties have keys `keys` (`meetings`): keyed
+	 * reads of their lines only.
 	 */
-	whereFrom(keys: readonly string[], context: Context): Promise<ReadonlySet<string>>;
-	/** Workspace `workspace` and every workspace below it (none once it is gone): its line, then one prefix read. */
-	subtree(workspace: string, context: Context): Promise<ReadonlySet<string>>;
+	meetings(keys: readonly string[], party: string, context: Context): Promise<ReadonlySet<string>>;
 	/** Who manages group `group` (`undefined`: no such group): one keyed read. */
 	group(group: string, context: Context): Promise<ManagedBy | undefined>;
 };
@@ -133,8 +131,7 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 				groups: [...groups].map(([party, outside]) => ({ party, outside })),
 			};
 		},
-		whereFrom: (keys, ctx) => whereFrom(q, keys, ctx),
-		subtree: (workspace, ctx) => subtreeOf(q, workspace, ctx),
+		meetings: (keys, party, ctx) => meetings(q, keys, party, ctx),
 		group: async (group, ctx) => (await readAll(q.groups.one, { group }, ctx))[0]?.managedBy,
 		facts: async (thing, ctx) => {
 			const [row] = await readAll(q.things.one, { thing }, ctx);
@@ -148,8 +145,8 @@ export function readerOf(q: Read, kinds: () => Kinds, reported: Set<string>): Re
 const NO_FACTS: ReadonlyMap<string, ThingFacts> = new Map();
 
 /**
- * The workspaces a caller whose parties have keys `keys` may be present in (the index's and the picker's `whereFrom`):
- * where one of them is put in, and every workspace below; a line cut by a removal gives none.
+ * The workspaces a caller whose parties have keys `keys` may be present in (the picker's list): where one of them is
+ * put in, and every workspace below; a line cut by a removal gives none.
  */
 export async function whereFrom(
 	q: Pick<Read, "workspaceMembers" | "workspaces">,
@@ -167,7 +164,7 @@ export async function whereFrom(
 }
 
 /** Workspace `workspace` and every one below it, read by its line's path (none once it is gone). */
-export async function subtreeOf(
+async function subtreeOf(
 	q: Pick<Read, "workspaces">,
 	workspace: string,
 	context: Context,
@@ -180,6 +177,46 @@ export async function subtreeOf(
 }
 
 const NO_WORKSPACES: ReadonlySet<string> = new Set();
+
+/**
+ * Where the party with key `party` can be present for a caller whose parties have keys `keys` (the index's group views
+ * and the picker's check): for each workspace a party of the caller's is put in and each the party is put in, on one
+ * line, the deeper of the two. A party is present below where it is put in only where it is present all the way down,
+ * and so is the caller; so if they meet anywhere below that workspace, they meet there too.
+ */
+export async function meetings(
+	q: Pick<Read, "workspaceMembers" | "workspaces">,
+	keys: readonly string[],
+	party: string,
+	context: Context,
+): Promise<ReadonlySet<string>> {
+	const roots = await linesOf(q, keys, context);
+	const entries = await linesOf(q, [party], context);
+	const meets = new Set<string>();
+	for (const root of roots) {
+		for (const entry of entries) {
+			if (entry.pathText.startsWith(root.pathText)) meets.add(entry.workspace);
+			else if (root.pathText.startsWith(entry.pathText)) meets.add(root.workspace);
+		}
+	}
+	return meets;
+}
+
+/** The workspaces the parties with keys `keys` are put in, with their path texts (gone ones left out). */
+async function linesOf(
+	q: Pick<Read, "workspaceMembers" | "workspaces">,
+	keys: readonly string[],
+	context: Context,
+): Promise<{ readonly workspace: string; readonly pathText: string }[]> {
+	const lines = [];
+	for (const key of keys) {
+		for (const { workspace } of await readAll(q.workspaceMembers.where, { partyKey: key }, context)) {
+			const [row] = await readAll(q.workspaces.one, { workspace }, context);
+			if (row !== undefined) lines.push({ workspace, pathText: row.pathText });
+		}
+	}
+	return lines;
+}
 
 /** How many rows one read of an access set takes; a set is read whole, page after page. */
 const PAGE = 1000;

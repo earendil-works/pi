@@ -546,8 +546,7 @@ function readerOver(entries: (id: string) => WorkspaceEntries | undefined): Read
 		},
 		person: async () => ({ owner: false, groups: [] }),
 		facts: async (thing) => ({ name: thing, familyMember: "board", linkCount: 1 }),
-		whereFrom: async () => new Set(),
-		subtree: async () => new Set(),
+		meetings: async () => new Set(),
 		group: async () => undefined,
 	};
 }
@@ -675,8 +674,7 @@ describe("the index's own mechanics", () => {
 				reads.facts++;
 				return { name: names.get(thing)!, familyMember: "board", linkCount: 1 };
 			},
-			whereFrom: async () => new Set(),
-			subtree: async () => new Set(),
+			meetings: async () => new Set(),
 			group: async () => undefined,
 		};
 		const index = new AccessIndex(reader, () => kinds, context);
@@ -912,7 +910,7 @@ describe("the index under races, failures and load", () => {
 						})
 					: rows(id, "", []),
 			),
-			whereFrom: async () => new Set(["family"]),
+			meetings: async () => new Set(["family"]),
 			group: async () => {
 				groupReads++;
 				return { kind: "people" };
@@ -948,8 +946,7 @@ describe("the index under races, failures and load", () => {
 		let refreshing = false;
 		const reader: Reader = {
 			...readerOver(() => undefined),
-			whereFrom: async () => new Set(),
-			subtree: async () => new Set(),
+			meetings: async () => new Set(),
 			person: async () => ({ owner: true, groups: [] }),
 			group: async () => {
 				if (!refreshing) return { kind: "people" };
@@ -992,8 +989,7 @@ describe("the index under races, failures and load", () => {
 				}
 				return over.workspace(id, ctx);
 			},
-			whereFrom: async () => new Set(),
-			subtree: async () => new Set(),
+			meetings: async () => new Set(),
 			person: async () => ({ owner: false, groups: [] }),
 			group: async () => ({ kind: "workspace", workspace: managing }),
 		};
@@ -1014,29 +1010,31 @@ describe("the index under races, failures and load", () => {
 		assert.deepEqual(index.loaded(), { workspaces: 0, persons: 0, facts: 0, views: 0 });
 	});
 
-	it("group views a commit asks share its read of each touched workspace's subtree (Astra)", async () => {
-		// Eight persons in `leaf`, below `home`, where group g is put in: none is counted present with g (g is present
-		// at `leaf` only through `home`, whose members are g alone, and the persons are not in it). A commit at `leaf`
-		// asks all eight views; what is below `leaf` is read once.
-		let reads = 0;
+	it("group views a commit at their meeting asks look there again with no read of where they meet (Astra)", async () => {
+		// Eight persons in `leaf`, below `home`, where group g is put in: they meet at `leaf`, which shows no people from
+		// above, so none sees g. A commit at `leaf` asks all eight views; it reads `leaf` again, once, and nothing else.
+		let meetingReads = 0;
+		let workspaceReads = 0;
 		const persons = Array.from({ length: 8 }, (_, i) => String(i));
+		const over = readerOver((id) =>
+			id === "home"
+				? rows("home", "", [], { members: new Set(["group/g"]) })
+				: id === "leaf"
+					? rows("leaf", "home", [], {
+							members: new Set(persons.map((person) => `person/${person}`)),
+							showsPeople: false,
+						})
+					: undefined,
+		);
 		const reader: Reader = {
-			...readerOver((id) =>
-				id === "home"
-					? rows("home", "", [], { members: new Set(["group/g"]), showsPeople: false })
-					: id === "leaf"
-						? rows("leaf", "home", [], {
-								members: new Set(persons.map((person) => `person/${person}`)),
-								showsPeople: false,
-							})
-						: undefined,
-			),
-			person: async () => ({ owner: false, groups: [] }),
+			...over,
+			workspace: async (id, ctx) => {
+				workspaceReads++;
+				return over.workspace(id, ctx);
+			},
 			group: async () => ({ kind: "people" }),
-			whereFrom: async (keys) => new Set(keys.includes("group/g") ? ["home", "leaf"] : ["leaf"]),
-			subtree: async (id) => {
-				reads++;
-				assert.equal(id, "leaf");
+			meetings: async () => {
+				meetingReads++;
 				return new Set(["leaf"]);
 			},
 		};
@@ -1047,16 +1045,18 @@ describe("the index under races, failures and load", () => {
 			assert.equal(attached?.value, "none");
 			held.push(attached);
 		}
+		assert.equal(meetingReads, 8);
+		const reads = workspaceReads;
 		await changed(index, { workspaces: new Set(["leaf"]) });
-		assert.equal(reads, 1);
+		assert.equal(meetingReads, 8, "where they meet is kept");
+		assert.equal(workspaceReads - reads, 1, "leaf read again once");
 		for (const attached of held) attached?.detach();
 	});
 
 	it("a burst of group views released lets the next sweep forget their persons (Astra)", async () => {
 		const reader: Reader = {
 			...readerOver(() => undefined),
-			whereFrom: async () => new Set(),
-			subtree: async () => new Set(),
+			meetings: async () => new Set(),
 			person: async () => ({ owner: true, groups: [] }),
 			group: async () => ({ kind: "people" }),
 		};

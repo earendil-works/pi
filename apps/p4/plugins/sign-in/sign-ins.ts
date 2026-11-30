@@ -102,19 +102,16 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		};
 		self.open(
 			async (ctx) => {
-				const now = Date.now();
-				const idle = await self.tx(async (tx) => {
-					const gone: string[] = [];
+				// Every sign-in, those unused too long while the server was down too: the idle routine ends them as soon as
+				// the object is live, closing their links (a reload of this plugin keeps the base's), and the authenticator
+				// refuses them until then.
+				await self.tx(async (tx) => {
 					for await (const { id, hash, principal, lastUsed } of tx.rows(table, query(SignInsTable))) {
-						// Unused too long while the server was down: it ends here, never loaded.
-						if (now - lastUsed > SIGN_IN_IDLE_MS) gone.push(id);
-						else known.set(id, { hash, principal, lastUsed });
+						known.set(id, { hash, principal, lastUsed });
 					}
-					for (const id of gone) tx.delete(table, { id });
-					return gone;
+					return null;
 				}, ctx);
-				// A reload of this plugin keeps the base and its links: an ended sign-in's links close as on any end.
-				return forget(idle);
+				return null;
 			},
 			() => {},
 		);

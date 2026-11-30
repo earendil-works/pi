@@ -7,7 +7,7 @@
 import type { Context } from "@earendil-works/p4/v1";
 import type { Offered } from "./access.ts";
 import { type Caller, type Party, partyKey, partyOf } from "./contract.ts";
-import { type Read, readAll, whereFrom } from "./reader.ts";
+import { meetings, type Read, readAll, whereFrom } from "./reader.ts";
 
 /** What the picker reads of the store. */
 export type PickerReads = Pick<
@@ -100,46 +100,6 @@ export async function namesOf(
 
 /** The party keys the picker offers: persons, groups, named agents (never everyone here or the agents). */
 const NAMED = /^(person|group|agent)\//;
-
-/**
- * Where the party with key `party` can be offered to a caller whose parties have keys `keys`: for each workspace a
- * party of the caller's is put in and each the party is put in, on one line, the deeper of the two. A party is present
- * below where it is put in only where it is present all the way down, and so is the caller; so if it is offered
- * anywhere below that workspace, it is there too.
- */
-async function meetings(
-	q: PickerReads,
-	keys: readonly string[],
-	party: string,
-	context: Context,
-): Promise<ReadonlySet<string>> {
-	const roots = await linesOf(q, keys, context);
-	const entries = await linesOf(q, [party], context);
-	const meets = new Set<string>();
-	for (const root of roots) {
-		for (const entry of entries) {
-			if (entry.pathText.startsWith(root.pathText)) meets.add(entry.workspace);
-			else if (root.pathText.startsWith(entry.pathText)) meets.add(root.workspace);
-		}
-	}
-	return meets;
-}
-
-/** The workspaces the parties with keys `keys` are put in, with their path texts (gone ones left out). */
-async function linesOf(
-	q: PickerReads,
-	keys: readonly string[],
-	context: Context,
-): Promise<{ readonly workspace: string; readonly pathText: string }[]> {
-	const lines = [];
-	for (const key of keys) {
-		for (const { workspace } of await readAll(q.workspaceMembers.where, { partyKey: key }, context)) {
-			const [row] = await readAll(q.workspaces.one, { workspace }, context);
-			if (row !== undefined) lines.push({ workspace, pathText: row.pathText });
-		}
-	}
-	return lines;
-}
 
 /** The party keys `caller` counts as where they are put in: their person and groups, or their agent. */
 async function keysOf(q: PickerReads, caller: Caller, context: Context): Promise<string[]> {

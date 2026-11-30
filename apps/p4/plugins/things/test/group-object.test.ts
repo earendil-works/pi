@@ -309,6 +309,56 @@ describe("what a group view costs", () => {
 		assert.ok(perCommit <= 10, `a commit at one project read ${perCommit} rows`);
 	});
 
+	it("reads, to attach and when its caller joins a group, the lines of the caller and the group, not the tree a person in Pi is present in (cost audit)", async () => {
+		// Pi > Org > 4 teams > 10 projects each; Pia is put into Pi and is in 4 groups, one put into each team; G, which
+		// she is not in, is put into team 2: they meet at team 2 only, where she sees it.
+		const org = await plain(pi, "Org");
+		const teams: string[] = [];
+		for (let t = 0; t < 4; t++) {
+			const team = await plain(org, `team ${t}`);
+			teams.push(team);
+			for (let p = 0; p < 10; p++) await plain(team, `project ${t}.${p}`);
+		}
+		const pia = await person("Pia", pi);
+		for (const team of teams) {
+			const theirs = await store.makeGroup(
+				{ name: `of ${team}`, managedBy: { kind: "people" }, outside: false },
+				context,
+			);
+			await store.addToGroup({ group: theirs, person: pia.id, source: BY }, context);
+			await store.putParty({ workspace: team, party: groupParty(theirs), source: BY }, context);
+		}
+		const g = await store.makeGroup({ name: "G", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: teams[2]!, party: groupParty(g), source: BY }, context);
+		const other = await store.makeGroup({ name: "Other", managedBy: { kind: "people" }, outside: false }, context);
+		const attached = Promise.withResolvers<void>();
+		const kept = Promise.withResolvers<void>();
+		const before = w.count("things.access.rows");
+		let attachRows = 0;
+		const holds = w.host.root(
+			async (ctx) => {
+				const view = (await ctx.get(GroupAccess, { group: g, caller: `person:${pia.id}` })).access;
+				(await view.watch(ctx)).start(async () => {});
+				await until(view, (value) => value === "see", within("the group view", ctx));
+				attachRows = w.count("things.access.rows") - before;
+				attached.resolve();
+				await kept.promise;
+			},
+			context,
+			{ principal: { kind: "server" } },
+		);
+		await attached.promise;
+		const joined = w.count("things.access.rows");
+		await store.addToGroup({ group: other, person: pia.id, source: BY }, context);
+		const joinRows = w.count("things.access.rows") - joined;
+		kept.resolve();
+		await holds;
+		// Her person and 4 groups, the lines of her 5 parties and G's, and the 3 workspaces from Pi down to team 2:
+		// none of the 45 workspaces below Org whole.
+		assert.ok(attachRows <= 30, `the attach read ${attachRows} rows`);
+		assert.ok(joinRows <= 30, `a group joined read ${joinRows} rows`);
+	});
+
 	it("loads nothing for a group put nowhere its caller is: its presence is looked for only where both may be", async () => {
 		for (let p = 0; p < 10; p++) await plain(pi, `project ${p}`);
 		const pia = await person("Pia", pi);
