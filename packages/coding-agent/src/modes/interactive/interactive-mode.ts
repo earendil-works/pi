@@ -84,7 +84,7 @@ import {
 	detectCacheMiss,
 } from "../../core/cache-stats.ts";
 import { formatCacheWarmingStatus, formatCacheWarmingUsage } from "../../core/cache-warmer.ts";
-import { findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../../core/crash-log.ts";
+import { type CrashRecord, findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../../core/crash-log.ts";
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVEL_OPTIONS } from "../../core/defaults.ts";
 import type {
 	AutocompleteProviderFactory,
@@ -1363,7 +1363,9 @@ export class InteractiveMode {
 		if (crash) {
 			const when = new Date(crash.timestamp).toLocaleString();
 			this.showWarning(
-				`${APP_NAME} crashed on ${when} (${crash.message}). Run /bug to report it; the crash details are attached automatically.`,
+				crash.kind === "terminal_lost"
+					? `${APP_NAME} exited on ${when} because its terminal went away (${crash.message}). Use /resume to continue that session.`
+					: `${APP_NAME} crashed on ${when} (${crash.message}). Run /bug to report it; the crash details are attached automatically.`,
 			);
 		}
 
@@ -2365,8 +2367,8 @@ export class InteractiveMode {
 		}
 	}
 
-	/** Persist a crash so the next start can point the user at `/bug`. Returns false when nothing was written. */
-	private recordCrash(kind: "uncaught_exception" | "fatal_error", error: unknown): boolean {
+	/** Persist a crash (or lost terminal) so the next start can tell the user. Returns false when nothing was written. */
+	private recordCrash(kind: CrashRecord["kind"], error: unknown): boolean {
 		try {
 			return (
 				recordCrash({
@@ -4623,11 +4625,12 @@ export class InteractiveMode {
 	 * the console host exits, so this is its only shutdown path (#12317).
 	 *
 	 * Like the signal shutdown, it settles the session and emits session_shutdown so the aborted turn is
-	 * saved and extensions can stop their work, but it writes nothing to the terminal. A shutdown that
-	 * is already running finishes on its own. Either way the process exits with 129 (128 + SIGHUP)
-	 * after at most TERMINAL_LOST_EXIT_TIMEOUT_MS.
+	 * saved and extensions can stop their work, but it writes nothing to the terminal. The error is
+	 * recorded instead, so the next start can say why pi disappeared; stderr is the same dead terminal.
+	 * A shutdown that is already running (SIGHUP) finishes on its own and records nothing. Either way
+	 * the process exits with 129 (128 + SIGHUP) after at most TERMINAL_LOST_EXIT_TIMEOUT_MS.
 	 */
-	private handleTerminalLost(): void {
+	private handleTerminalLost(error: Error): void {
 		if (this.terminalLost) return;
 		this.terminalLost = true;
 		const exit = () => {
@@ -4638,6 +4641,7 @@ export class InteractiveMode {
 		setTimeout(exit, TERMINAL_LOST_EXIT_TIMEOUT_MS);
 		if (this.isShuttingDown) return;
 		this.isShuttingDown = true;
+		this.recordCrash("terminal_lost", error);
 		killTrackedDetachedChildren();
 		void this.runtimeHost.dispose().finally(exit);
 	}
@@ -4715,7 +4719,7 @@ export class InteractiveMode {
 
 		const terminalErrorHandler = (error: Error) => {
 			if (!isDeadTerminalError(error)) throw error;
-			this.handleTerminalLost();
+			this.handleTerminalLost(error);
 		};
 		// stdin needs the handler too: once the terminal is gone, reads and setRawMode
 		// fail with EIO (orphaned background process group) or ENOTTY (revoked tty).

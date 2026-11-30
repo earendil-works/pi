@@ -199,7 +199,8 @@ describe("InteractiveMode.shutdown ordering (#5080)", () => {
 // no signal at all: every write fails with EPIPE. Node emits these as `error`
 // events on the std streams. pi must then shut down like a hangup: let
 // extensions clean up (session_shutdown) without writing to the terminal, then
-// exit with 129, and never record a crash.
+// exit with 129. The error is recorded as a lost terminal, not a crash, so the
+// next start says why pi disappeared without asking for /bug.
 
 type HandlerContext = {
 	isShuttingDown: boolean;
@@ -208,9 +209,9 @@ type HandlerContext = {
 	runtimeHost: { dispose: () => Promise<void> };
 	shutdown: () => Promise<void>;
 	unregisterSignalHandlers: () => void;
-	handleTerminalLost: () => void;
+	handleTerminalLost: (error: Error) => void;
 	uncaughtCrash: (error: Error) => never;
-	recordCrash: () => boolean;
+	recordCrash: (kind: string, error: unknown) => boolean;
 	getCrashExtensionHint: () => string | undefined;
 	crashReportInstructions: () => string;
 	ui: { stop: () => void };
@@ -219,7 +220,7 @@ type HandlerContext = {
 type InteractiveModePrivates = {
 	registerSignalHandlers(this: HandlerContext): void;
 	unregisterSignalHandlers(this: HandlerContext): void;
-	handleTerminalLost(this: HandlerContext): void;
+	handleTerminalLost(this: HandlerContext, error: Error): void;
 	uncaughtCrash(this: HandlerContext, error: Error): never;
 };
 
@@ -233,7 +234,7 @@ function createHandlerContext(dispose: () => Promise<void>): HandlerContext {
 		runtimeHost: { dispose: vi.fn(dispose) },
 		shutdown: vi.fn(async () => {}),
 		unregisterSignalHandlers: () => proto.unregisterSignalHandlers.call(context),
-		handleTerminalLost: () => proto.handleTerminalLost.call(context),
+		handleTerminalLost: (error: Error) => proto.handleTerminalLost.call(context, error),
 		uncaughtCrash: (error: Error) => proto.uncaughtCrash.call(context, error),
 		recordCrash: vi.fn(() => true),
 		getCrashExtensionHint: () => undefined,
@@ -275,17 +276,18 @@ describe("lost terminal", () => {
 		// Windows: the console host exited (#12317).
 		["stdout", process.stdout, "write EPIPE", "EPIPE"],
 	])(
-		"%s %s runs session cleanup, then exits with 129 without recording a crash",
+		"%s %s records a lost terminal, runs session cleanup, then exits with 129",
 		async (_name, stream, message, code) => {
 			const { ctx, exit } = setup();
+			const error = errnoError(message, code);
 
-			stream.emit("error", errnoError(message, code));
+			stream.emit("error", error);
 			expect(exit).not.toHaveBeenCalled();
 			await vi.advanceTimersByTimeAsync(0);
 
 			expect(ctx.runtimeHost.dispose).toHaveBeenCalledOnce();
 			expect(exit).toHaveBeenCalledWith(129);
-			expect(ctx.recordCrash).not.toHaveBeenCalled();
+			expect(ctx.recordCrash).toHaveBeenCalledExactlyOnceWith("terminal_lost", error);
 			expect(ctx.ui.stop).not.toHaveBeenCalled();
 		},
 	);
@@ -319,6 +321,7 @@ describe("lost terminal", () => {
 		process.stdout.emit("error", errnoError("write EIO", "EIO"));
 		await vi.advanceTimersByTimeAsync(4999);
 		expect(ctx.runtimeHost.dispose).not.toHaveBeenCalled();
+		expect(ctx.recordCrash).not.toHaveBeenCalled();
 		expect(exit).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
 
@@ -339,7 +342,7 @@ describe("lost terminal", () => {
 		ctx.uncaughtCrash(errnoError("write EPIPE", "EPIPE"));
 
 		expect(exit).toHaveBeenCalledWith(1);
-		expect(ctx.recordCrash).toHaveBeenCalledOnce();
+		expect(ctx.recordCrash).toHaveBeenCalledExactlyOnceWith("uncaught_exception", expect.anything());
 		expect(ctx.runtimeHost.dispose).not.toHaveBeenCalled();
 	});
 
