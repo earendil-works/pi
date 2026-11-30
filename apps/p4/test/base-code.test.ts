@@ -4,7 +4,7 @@
 // after the code was loaded and before the scan counts; a scan that fails is not compared, reported, and tried again
 // at the next apply, once however many applies ask; a page base that did not build is recorded as never built; the wait
 // ends at its caller's abort and at the server's close; a caller already gone starts nothing, one leaving later ends only
-// its wait; a release records nothing.
+// its wait; the server's close during the recording reports nothing; a release records nothing.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -214,6 +214,36 @@ describe("the bases' records", () => {
 		assert.deepEqual(await based.compared(context), { kind: "compared" });
 		await writeFile(join(dir, "server", "part.ts"), "export const part = 2;\n");
 		assert.deepEqual(await plugins.changedBase(context), [join(dir, "server", "part.ts")]);
+	});
+
+	// Astra, review round 6 (should): closing a healthy server during the page's build reported a broken page base.
+	it("reports nothing when the server closes during the page's build or the scans", async () => {
+		for (const during of ["page", "scans"] as const) {
+			const { dir, plugins } = await bases();
+			const own = server();
+			const building = Promise.withResolvers<void>();
+			const closed = Promise.withResolvers<SurfaceBuilt>();
+			const page =
+				during === "page"
+					? () => {
+							building.resolve();
+							// The surface's build ends as the server closes it.
+							return closed.promise;
+						}
+					: async (): Promise<SurfaceBuilt> => {
+							const inputs = await nodeBaseInputs(join(dir, "page", "entry.ts"), [], context);
+							setImmediate(() => building.resolve());
+							return { kind: "built", base: "hash", inputs };
+						};
+			const { records: based, reported } = records(dir, plugins, own.context, { page });
+			const waiting = based.compared(context);
+			await building.promise;
+			own.cancel(new Error("the server closed"));
+			closed.resolve({ kind: "failed", error: new Error("chord: the surface closed") });
+			await assert.rejects(waiting, /the server closed/);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.deepEqual(reported, [], `nothing reported for a close during the ${during}`);
+		}
 	});
 
 	it("records nothing in a release", async () => {

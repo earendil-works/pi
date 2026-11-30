@@ -94,6 +94,8 @@ export class BaseRecords implements Bases {
 	async #recordPage(): Promise<void> {
 		const { plugins, page, report } = this.#options;
 		const built = await page.build();
+		// The server's close ended the build: nothing to report or record.
+		if (this.#own.abortSignal?.aborted === true) return;
 		if (built.kind === "built") return plugins.watchBase(built.inputs);
 		report("web", built.error);
 		return plugins.watchBase(new Map([[resolve(page.entry), NOT_BUILT]]));
