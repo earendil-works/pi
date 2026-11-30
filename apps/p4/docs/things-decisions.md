@@ -1045,13 +1045,20 @@ problem and recommendation.
      fails closed.** A given row counts for nothing; a withheld row withholds every tick of the kind from its party
      there; both are reported once per row. Rejected: both count for nothing (a code downgrade or a new history base
      would lift a ✕).
-178. DECIDED (main session, 2026-11-30, with b1244's builder decisions; reversible): `linkThing` checks Link where the thing
-     comes from above and that it is available here (not main's "Link wherever it is linked"); the owner's answers are
-     made per thing (each carries its name); `Workspace.makeGroup` makes a workspace-managed group, a `people`-managed
-     group is changed by owners only until manager edits are designed; the owner's picker reads every person and group;
-     sign-ins are kept in memory by id; the owner provider's route sits under `/_p4/sign-in/owner/`; `useNames().agent`
-     is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion` are not carried;
-     `Group.members` lists one row per source that put a person in; a group's presence is a view of the access index
-     widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing); the sign-in plugin's link check
-     judges only the links it signed in itself (another authenticator's, a test server's, are left alone).
+178. DECIDED (main session, 2026-11-30, with b1244's builder decisions; reversible): `linkThing` checks Link where the
+     thing comes from above and that it is available here (not main's "Link wherever it is linked"); the owner's answers
+     are made per thing (each carries its name); `Workspace.makeGroup` makes a workspace-managed group, a
+     `people`-managed group is changed by owners only until manager edits are designed; the owner's picker reads every
+     person and group; sign-ins are kept in memory by id; the owner provider's route sits under `/_p4/sign-in/owner/`;
+     `useNames().agent` is built on shared `Workspace` holds; main's list probes, `@open`, settings and `ticksVersion`
+     are not carried; `Group.members` lists one row per source that put a person in; a group's presence is a view of the
+     access index widened to `Group`'s whole admission (`GroupAccess`: change, see or nothing); the sign-in plugin's
+     link check judges a link by the token it carries (a token of its own shape whose sign-in is gone closes it; another
+     authenticator's, a test server's, are left alone), so a reload between a link's authentication and its open changes
+     nothing; `SignIns.urlToken({ signIn, path })` is asked by the server code serving the person, which names its
+     caller's sign-in (`SignIns` is a local contract: a call to it has no signed-in caller); `SignInFlow.identify` maps
+     an identity to a person the provider already knows (the owner link's: the machine owner's identity must exist
+     before `complete({ makes: "none" })`; rejected: `complete` taking a known person, a second path through it), at the
+     cost of one identity row written per owner sign-in; `complete` takes the sign-in's `label` and `kind` (browser or
+     device), which the provider knows and `/me` lists.
 

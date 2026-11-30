@@ -201,7 +201,9 @@ signIn }`; the server records the link under `signIn` before any plugin's hook s
 A revoke deletes the sign-in's row, then asks the base to close that sign-in's links (`ServerRuntime.closeLinks`).
 
 - **No window between them:** an open records first, then the sign-in plugin's hook checks that the sign-in still
-  exists; a revoke deletes first, then closes. Either the check sees the row gone, or the close finds the link.
+  exists; a revoke deletes first, then closes. Either the check sees the row gone, or the close finds the link. The
+  check reads the sign-in off the link's token, so it holds also when the plugin reloaded between the link's
+  authentication and its open.
 - **One person, one caller:** every host keys principals by `callerKey` (`person:<id>`), so Leo's phone and laptop
   share his objects; only the link table tells the sign-ins apart.
 - **Nothing is kept for a sign-in without open links:** its entry goes with its last link.

@@ -142,12 +142,16 @@ and restarts nothing. Never edit the checkout's own base files in a test.
 4. **Reload:** every facet you touch, reloaded while used (a list open, a worker held): nothing lost, no error. Model:
    `test/topology.test.ts`, "reloads while in use".
 5. **Query plans:** for every named query, `EXPLAIN QUERY PLAN` of the SQL Chord runs (first page and after a
-   bookmark) searches the named index with no temporary B-tree. Model: p3's `apps/p3/test/plans.test.ts` (p4's comes
-   with its first named query).
+   bookmark) searches the named index with no temporary B-tree. The tools are `plugins/things/test/plans.ts`
+   (`recorded`, `first`, `pages`, `assertPlans`): each read is recorded on its own, every statement's own-table step
+   is checked against that read's expectation, and `pages` reads a real next page (the test seeds a second row). Models:
+   `plugins/things/test/plans.test.ts`, `plugins/sign-in/test/plans.test.ts`.
 6. **Counted work:** Chord counts its work as metrics (`chord.query.runs`, `chord.query.probes`, `chord.link.*`);
    assert them per common action through the in-memory telemetry adapter (the topology's `count`). Model
    (`test/topology.test.ts`): what a hold of a session's worker costs; p3's `apps/p3/test/topology.test.ts` has more
-   ("a rename runs only the reads that show the renamed session").
+   ("a rename runs only the reads that show the renamed session"). The things layer's access index counts its reads
+   (`things.access.reads`, pages) and their rows (`things.access.rows`): a cost that grows with the tree, not with the
+   change, shows in rows (`plugins/things/test/group-object.test.ts`, "what a group view costs").
 7. **GC:** every cache is a `WeakMap`, and nothing holds what it was keyed by; drop its owner, collect, assert the
    entry is gone (`collected` of `test/until.ts`):
 
@@ -233,7 +237,7 @@ it("follows the grants live, on the same hold: Write withheld leaves a reader, r
 | GC (8.7) | every hold released: `assert.ok(await collected([ref]))`; a shared read is released with its last holder | `plugins/notes/test/server.test.ts:508-518`; `plugins/checklist/test/server.test.ts:258-290` |
 | the store alone | order, uniqueness, bounds, what a clock gone back does (a mocked clock, never a sleep) | `plugins/notes/test/store.test.ts:18-56` |
 | a migration (decision 125) | a store the old version wrote is opened by the new one: every old row reads as the new shape | `plugins/canvas/test/store.test.ts:135-205` |
-| plans (8.5) | every named query's statement searches the index its comment names, with no temporary B-tree: add the kind's queries to the plans test | `test/plans.test.ts:179` in `test/plans.test.ts` |
+| plans (8.5) | every named query's statement searches the index its comment names, with no temporary B-tree: add the kind's queries to the plans test (`pages` for a query of many rows, `first` for a keyed one) | `plugins/things/test/plans.test.ts` |
 | messages (8.9) | `checkCatalog(messages)` | `plugins/notes/test/messages.test.ts:7-11` |
 | the harness part | through `giving`: the part is the facet's one part; the tools offered with one and two things and as ticks go; list, read, change; refused where the tick is not given, also when taken back after offering; an unknown id | `plugins/notes/test/worker.test.ts:43-181`; a flag kind: `plugins/tools/test/worker.test.ts:46-69` |
 | a tick withheld, a thing let go of | the next request has no tool; a coding tool already running on the machine finishes (`plugins/harness/test/worker.test.ts:158-168`). A method call under way on a thing whose grant changes can fail `unavailable` today (Chord seals the admitted object on a regrant; `plugins/sessions/test/holding.test.ts:565-568`): a tool reports that refusal, it does not retry | – |

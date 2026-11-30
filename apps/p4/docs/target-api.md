@@ -1131,22 +1131,28 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
 - **Signing in:** the owner link signs in the machine's owner; an invite link makes a person (or adds a signed-in one)
   and signs them in. A person sees and ends their own sign-ins on `/me` (`SignIns`: `revoke({ person, id })`).
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
-  secret's hash, provider and subject, label, kind, the person) and every sign-in in memory for the authenticator:
-  a page sends its token as its link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the
-  first), HTTP as a bearer token, and a navigation that carries no header (a download, a terminal attach) a
-  single-use URL token (`urlToken({ signIn, path })`, valid 60 s, only for that path); no cookie is ever set. The page
-  keeps its token in `localStorage` (origin-scoped) and shows itself signed out once `/_p4/signed-in` refuses it.
-  `rows.ofPerson` lists a person's sign-ins by when they were made, then by id. The person principal carries its
-  sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke
-  (`revoke`, `revokeOf`, a source's cleanup through `SignOuts`) closes exactly that sign-in's links; every host keys
-  principals by `callerKey`, so one person is one caller on every device. `SignInFlow` is what a provider calls once
-  someone proved who they are: `complete({ provider, subject, name, makes, groups?, label, kind })` maps the identity
-  to its person (making one for a new subject when `makes` is `"person"`), replaces the provider's groups of that
-  person, and issues a sign-in; `identify` maps an identity to a person, `revokeIdentity` ends its sign-ins.
-  `SignInProviders` holds one value per provider (its name, title and routes), served under `/_p4/sign-in/<name>/`,
-  public. The `owner` provider is built in: `p4` asks the server for a one-time owner link (10 minutes, a fresh one
-  drops the previous) over the data directory's socket, which any process of the owner's OS user may ask (a stated
-  non-goal: Pi trusts that user); the link's page posts the fragment's token, which never reaches a server log.
+  secret's hash, provider and subject, label, kind, the person) and every sign-in in memory for the authenticator: a
+  page sends its token as its link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the first),
+  HTTP as a bearer token, and a navigation that carries no header (a download, a terminal attach) a single-use URL
+  token (`urlToken({ signIn, path })`, valid 60 s, only for that path, asked by the server code serving that person);
+  no cookie is ever set. `issue({ person: { id, name }, provider, subject, label, kind })` makes one. The page keeps
+  its token in `localStorage` (origin-scoped) and shows itself signed out once `/_p4/signed-in` refuses it, forgetting
+  the token only while it is still the one kept (another tab may have kept a new one). `rows.ofPerson` lists a
+  person's sign-ins by when they were made, then by id. A sign-in unused for 400 days ends: at its next use, at the
+  server's start, or while the server runs (the earliest one due read by key, its links closed). The person principal
+  carries its sign-in (`signIn`), so the base records each link under it before any hook sees it, and a revoke
+  (`revoke`, `revokeOf`, a source's cleanup through `SignOuts`) closes exactly that sign-in's links; the plugin's link
+  check judges a link by the token it carries, so a reload of the plugin between a link's authentication and its open
+  changes nothing. Every host keys principals by `callerKey`, so one person is one caller on every device.
+  `SignInFlow` is what a provider calls once someone proved who they are: `complete({ provider, subject, name, makes,
+  groups?, label, kind })` maps the identity to its person (making one for a new subject when `makes` is `"person"`),
+  replaces the provider's groups of that person, and issues a sign-in, ended again when a removal took the person
+  meanwhile; `identify` maps an identity to a person the provider knows (the owner's), `revokeIdentity` ends its
+  sign-ins. `SignInProviders` holds one value per provider (its name, title and routes), served under
+  `/_p4/sign-in/<name>/`, public. The `owner` provider is built in: `p4` asks the server for a one-time owner link (10
+  minutes, a fresh one drops the previous) over the data directory's socket, which any process of the owner's OS user
+  may ask (a stated non-goal: Pi trusts that user); the link's page posts the fragment's token, which never reaches a
+  server log.
 
 ---
 
