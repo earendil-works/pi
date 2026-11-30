@@ -1,73 +1,57 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateImages } from "../src/images.ts";
 import type { ImageModel, ImagesContext } from "../src/types.ts";
 
-const mockState = vi.hoisted(() => ({
-	lastParams: undefined as unknown,
-	lastRequestOptions: undefined as unknown,
-	nextResponse: undefined as unknown,
-}));
-
-vi.mock("openai", () => {
-	class FakeOpenAI {
-		chat = {
-			completions: {
-				create: (params: unknown, requestOptions?: unknown) => {
-					mockState.lastParams = params;
-					mockState.lastRequestOptions = requestOptions;
-					const signal = (requestOptions as { signal?: AbortSignal } | undefined)?.signal;
-					if (signal?.aborted) {
-						const error = new Error("Request aborted");
-						return {
-							withResponse: async () => {
-								throw error;
-							},
-						};
-					}
-					const response = mockState.nextResponse ?? {
-						id: "img-1",
-						usage: {
-							prompt_tokens: 12,
-							completion_tokens: 34,
-							prompt_tokens_details: { cached_tokens: 0 },
-						},
-						choices: [
-							{
-								finish_reason: "stop",
-								message: {
-									content: "Here is your image.",
-									images: [{ image_url: "data:image/png;base64,ZmFrZS1wbmc=" }],
-								},
-							},
-						],
-					};
-					const promise = Promise.resolve(response) as Promise<typeof response> & {
-						withResponse: () => Promise<{
-							data: typeof response;
-							response: { status: number; headers: Headers };
-						}>;
-					};
-					promise.withResponse = async () => ({
-						data: response,
-						response: { status: 200, headers: new Headers() },
-					});
-					return promise;
-				},
+function makeFetch(responseBody?: unknown) {
+	let lastUrl: string | undefined;
+	let lastBody: unknown;
+	let lastSignal: AbortSignal | undefined;
+	const customFetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+		lastUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+		lastBody = JSON.parse(String(init?.body ?? "{}"));
+		lastSignal = init?.signal ?? undefined;
+		if (init?.signal?.aborted) {
+			throw new Error("Request aborted");
+		}
+		const payload = responseBody ?? {
+			id: "img-1",
+			usage: {
+				prompt_tokens: 12,
+				completion_tokens: 34,
+				prompt_tokens_details: { cached_tokens: 0 },
 			},
+			choices: [
+				{
+					finish_reason: "stop",
+					message: {
+						content: "Here is your image.",
+						images: [{ image_url: "data:image/png;base64,ZmFrZS1wbmc=" }],
+					},
+				},
+			],
 		};
-	}
-
-	return { default: FakeOpenAI };
-});
+		return new Response(JSON.stringify(payload), {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		});
+	});
+	return {
+		fetch: customFetch,
+		get lastUrl() {
+			return lastUrl;
+		},
+		get lastBody() {
+			return lastBody;
+		},
+		get lastSignal() {
+			return lastSignal;
+		},
+	};
+}
 
 describe("openrouter images", () => {
-	beforeEach(() => {
-		mockState.lastParams = undefined;
-		mockState.lastRequestOptions = undefined;
-		mockState.nextResponse = undefined;
-	});
-
 	it("returns text plus images in final output", async () => {
+		const mock = makeFetch();
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
 			id: "google/gemini-3.1-flash-image-preview",
@@ -84,13 +68,14 @@ describe("openrouter images", () => {
 			input: [{ type: "text", text: "Generate a dog" }],
 		};
 
-		const output = await generateImages(model, context, { apiKey: "test" });
+		const output = await generateImages(model, context, { apiKey: "test", fetch: mock.fetch });
 		expect(output.stopReason).toBe("stop");
 		expect(output.responseId).toBe("img-1");
 		expect(output.output[0]).toMatchObject({ type: "text", text: "Here is your image." });
 		expect(output.output[1]).toMatchObject({ type: "image", mimeType: "image/png", data: "ZmFrZS1wbmc=" });
 
-		const params = mockState.lastParams as {
+		expect(mock.lastUrl).toBe("https://openrouter.ai/api/v1/chat/completions");
+		const params = mock.lastBody as {
 			stream?: boolean;
 			modalities?: string[];
 			messages?: [{ content?: [{ type: string; text?: string }] }];
@@ -101,15 +86,16 @@ describe("openrouter images", () => {
 	});
 
 	it("passes through abort signal and returns aborted result", async () => {
+		const mock = makeFetch();
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
-			id: "black-forest-labs/flux.2-pro",
-			name: "FLUX.2 Pro",
+			id: "google/gemini-3.1-flash-image-preview",
+			name: "Gemini 3.1 Flash Image Preview",
 			api: "openrouter-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: ["text", "image"],
-			output: ["image"],
+			output: ["image", "text"],
 			cost: { input: 0.015, output: 0.03, cacheRead: 0, cacheWrite: 0 },
 		};
 		const context: ImagesContext = {
@@ -118,13 +104,18 @@ describe("openrouter images", () => {
 		const controller = new AbortController();
 		controller.abort();
 
-		const output = await generateImages(model, context, { apiKey: "test", signal: controller.signal });
+		const output = await generateImages(model, context, {
+			apiKey: "test",
+			signal: controller.signal,
+			fetch: mock.fetch,
+		});
 		expect(output.stopReason).toBe("aborted");
 		expect(output.errorMessage).toBe("Request aborted");
-		expect(mockState.lastRequestOptions).toMatchObject({ signal: controller.signal });
+		expect(mock.lastSignal).toBe(controller.signal);
 	});
 
 	it("generateImages resolves the final assistant images result", async () => {
+		const mock = makeFetch();
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
 			id: "black-forest-labs/flux.2-pro",
@@ -140,14 +131,15 @@ describe("openrouter images", () => {
 			input: [{ type: "text", text: "Generate a dog" }],
 		};
 
-		const output = await generateImages(model, context, { apiKey: "test" });
+		const output = await generateImages(model, context, { apiKey: "test", fetch: mock.fetch });
 		expect(output.output.some((item) => item.type === "image")).toBe(true);
 		// Image-only models must not request text output.
-		expect((mockState.lastParams as { modalities?: string[] }).modalities).toEqual(["image"]);
-		expect((mockState.lastParams as { image_config?: unknown }).image_config).toBeUndefined();
+		expect((mock.lastBody as { modalities?: string[] }).modalities).toEqual(["image"]);
+		expect((mock.lastBody as { image_config?: unknown }).image_config).toBeUndefined();
 	});
 
 	it("maps aspectRatio and size options to OpenRouter image_config", async () => {
+		const mock = makeFetch();
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
 			id: "google/gemini-2.5-flash-image",
@@ -167,16 +159,17 @@ describe("openrouter images", () => {
 			apiKey: "test",
 			aspectRatio: "16:9",
 			size: "2K",
+			fetch: mock.fetch,
 		});
 		expect(output.stopReason).toBe("stop");
-		expect((mockState.lastParams as { image_config?: unknown }).image_config).toEqual({
+		expect((mock.lastBody as { image_config?: unknown }).image_config).toEqual({
 			aspect_ratio: "16:9",
 			image_size: "2K",
 		});
 	});
 
 	it("returns stopReason error and preserves reported zero cost on OpenRouter finish_reason error", async () => {
-		mockState.nextResponse = {
+		const mock = makeFetch({
 			id: "gen-err-1",
 			usage: {
 				prompt_tokens: 12,
@@ -196,7 +189,7 @@ describe("openrouter images", () => {
 					message: { role: "assistant", content: null },
 				},
 			],
-		};
+		});
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
 			id: "openai/gpt-5-image",
@@ -212,7 +205,7 @@ describe("openrouter images", () => {
 		const output = await generateImages(
 			model,
 			{ input: [{ type: "text", text: "A compass rose" }] },
-			{ apiKey: "test" },
+			{ apiKey: "test", fetch: mock.fetch },
 		);
 		expect(output.stopReason).toBe("error");
 		expect(output.errorMessage).toBe("Provider finish_reason: error");
@@ -235,59 +228,61 @@ describe("openrouter images", () => {
 			cost: { input: 10, output: 10, cacheRead: 1.25, cacheWrite: 0 },
 		};
 
-		mockState.nextResponse = {
-			id: "gen-empty",
-			error: { message: null, code: null },
-			choices: [],
-		};
 		const empty = await generateImages(
 			model,
 			{ input: [{ type: "text", text: "A compass rose" }] },
-			{ apiKey: "test" },
+			{
+				apiKey: "test",
+				fetch: makeFetch({ id: "gen-empty", error: { message: null, code: null }, choices: [] }).fetch,
+			},
 		);
 		expect(empty.stopReason).toBe("error");
 		expect(empty.errorMessage).toBe("Provider returned no choices");
 
-		mockState.nextResponse = {
-			id: "gen-choice-err",
-			error: { code: 503, message: "Top-level error" },
-			choices: [
-				{
-					finish_reason: "error",
-					error: { message: "   ", code: "" },
-					message: { role: "assistant", content: null },
-				},
-			],
-		};
 		const fallbackErr = await generateImages(
 			model,
 			{ input: [{ type: "text", text: "A compass rose" }] },
-			{ apiKey: "test" },
+			{
+				apiKey: "test",
+				fetch: makeFetch({
+					id: "gen-choice-err",
+					error: { code: 503, message: "Top-level error" },
+					choices: [
+						{
+							finish_reason: "error",
+							error: { message: "   ", code: "" },
+							message: { role: "assistant", content: null },
+						},
+					],
+				}).fetch,
+			},
 		);
 		expect(fallbackErr.stopReason).toBe("error");
 		expect(fallbackErr.errorMessage).toBe("Top-level error");
 
-		mockState.nextResponse = {
-			id: "gen-native-reason",
-			choices: [
-				{
-					finish_reason: "error",
-					native_finish_reason: "IMAGE_SAFETY",
-					message: { role: "assistant", content: null },
-				},
-			],
-		};
 		const nativeReason = await generateImages(
 			model,
 			{ input: [{ type: "text", text: "A compass rose" }] },
-			{ apiKey: "test" },
+			{
+				apiKey: "test",
+				fetch: makeFetch({
+					id: "gen-native-reason",
+					choices: [
+						{
+							finish_reason: "error",
+							native_finish_reason: "IMAGE_SAFETY",
+							message: { role: "assistant", content: null },
+						},
+					],
+				}).fetch,
+			},
 		);
 		expect(nativeReason.stopReason).toBe("error");
 		expect(nativeReason.errorMessage).toBe("Provider finish_reason: error (native_finish_reason: IMAGE_SAFETY)");
 	});
 
 	it("applies OpenRouter reported usage.cost on successful image generation", async () => {
-		mockState.nextResponse = {
+		const mock = makeFetch({
 			id: "gen-ok-1",
 			usage: {
 				prompt_tokens: 15,
@@ -305,7 +300,7 @@ describe("openrouter images", () => {
 					},
 				},
 			],
-		};
+		});
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
 			id: "google/gemini-2.5-flash-image",
@@ -321,7 +316,7 @@ describe("openrouter images", () => {
 		const output = await generateImages(
 			model,
 			{ input: [{ type: "text", text: "A compass rose" }] },
-			{ apiKey: "test" },
+			{ apiKey: "test", fetch: mock.fetch },
 		);
 		expect(output.stopReason).toBe("stop");
 		expect(output.usage?.cost.total).toBe(0.042);
@@ -331,7 +326,7 @@ describe("openrouter images", () => {
 	});
 
 	it("reports reasoning and image tokens as subsets of output tokens", async () => {
-		mockState.nextResponse = {
+		const mock = makeFetch({
 			id: "gen-reasoning-1",
 			usage: {
 				prompt_tokens: 15,
@@ -347,7 +342,7 @@ describe("openrouter images", () => {
 					},
 				},
 			],
-		};
+		});
 		const model: ImageModel<"openrouter-images"> = {
 			type: "image",
 			id: "google/gemini-3-pro-image",
@@ -363,7 +358,7 @@ describe("openrouter images", () => {
 		const output = await generateImages(
 			model,
 			{ input: [{ type: "text", text: "A compass rose" }] },
-			{ apiKey: "test" },
+			{ apiKey: "test", fetch: mock.fetch },
 		);
 		expect(output.usage?.output).toBe(2290);
 		expect(output.usage?.reasoning).toBe(1000);
@@ -371,5 +366,33 @@ describe("openrouter images", () => {
 		// Without a reported cost, 1120 image tokens cost $120/M and the other 1170 output tokens $12/M.
 		expect(output.usage?.cost.output).toBeCloseTo((1120 * 120 + 1170 * 12) / 1_000_000, 9);
 		expect(output.usage?.cost.totalFromProvider).toBe(false);
+	});
+
+	it("does not retry failed requests when maxRetries is omitted", async () => {
+		const customFetch = vi.fn<typeof fetch>().mockResolvedValue(
+			new Response(JSON.stringify({ error: { message: "Upstream error" } }), {
+				status: 500,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+		const model: ImageModel<"openrouter-images"> = {
+			type: "image",
+			id: "google/gemini-2.5-flash-image",
+			name: "Gemini 2.5 Flash Image",
+			api: "openrouter-images",
+			provider: "openrouter",
+			baseUrl: "https://openrouter.ai/api/v1",
+			input: ["text", "image"],
+			output: ["image", "text"],
+			cost: { input: 0.3, output: 2.5, cacheRead: 0.03, cacheWrite: 0.083333 },
+		};
+
+		const output = await generateImages(
+			model,
+			{ input: [{ type: "text", text: "A compass rose" }] },
+			{ apiKey: "test", fetch: customFetch },
+		);
+		expect(output.stopReason).toBe("error");
+		expect(customFetch).toHaveBeenCalledTimes(1);
 	});
 });
