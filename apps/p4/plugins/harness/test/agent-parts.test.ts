@@ -1,12 +1,15 @@
-// What a session's agent gets from what it holds (`agent-parts.ts`, target §6): the harness's own extensions first, then
-// the always-installed ones, then each kind's extension under the kind's name, called also with nothing held; a kind
-// given again replaced in place, keeping its position; nothing installed again for unchanged inputs; a refused install
-// and a throwing part leave the kind out, reported; effects run before a part's new tasks are installed; `again` calls
-// only its part again; providers composed into `Models`; environments and readiness from the parts.
+// What a session's agent gets from what it holds (`agent-parts.ts`, `installs.ts`; target §6): the harness's own
+// extensions and the always-installed ones first, then each kind's extension under the kind's name, called also with
+// nothing held; a kind given again replaced in place, keeping its position; nothing installed again for unchanged
+// inputs; one owner per name; departures before arrivals; a refused install and a throwing part leave the kind out,
+// reported, and a blocked one gets in once its blocker leaves; every call into a part guarded per kind; effects run
+// once per kind and part, after the install that holds the new tasks back; `again` calls only its part again;
+// providers of the installed kinds composed into `Models`; environments and readiness from the parts; a withdrawn
+// holding clears the kinds.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { BACKGROUND_CONTEXT as context, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type TableItem, untilAborted, withCancel } from "@earendil-works/p4/v1";
 import {
 	createModels,
 	createRegistry,
@@ -19,12 +22,13 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	type Models,
 	type Registry,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
-import { AgentParts, type Parts, type Plugins } from "../agent-parts.ts";
+import { AgentParts, type Own, type Parts, type Plugins } from "../agent-parts.ts";
 import { effectsOf } from "../effects.ts";
 
 const SESSION: HarnessSession = {
@@ -84,6 +88,7 @@ beforeEach(async () => {
 	durable = await Harness.open(new MemoryStorage(), { models: createModels(), registry }, context);
 	publications = 0;
 	registry.subscribe(() => publications++);
+	composed = [];
 	errors = [];
 	mock.method(console, "error", (...args: unknown[]) => errors.push(args.join(" ")));
 });
@@ -93,9 +98,20 @@ afterEach(async () => {
 	await durable.close(context);
 });
 
-/** Agent parts over the test's registry, with `own` extensions installed first. */
-const agentParts = (own: readonly Extension[] = []) =>
-	new AgentParts(registry, SESSION, own, effectsOf(durable), context);
+/** Each `Models` the parts composed, in order. */
+let composed: Models[];
+
+/** Agent parts over the test's registry: the harness's own `before` and `after` the always-installed `plugins`. */
+const agentParts = (own: Partial<Own> = {}, plugins: Plugins = new Map()) =>
+	new AgentParts(
+		registry,
+		SESSION,
+		{ before: own.before ?? [], after: own.after ?? [] },
+		plugins,
+		effectsOf(durable),
+		(models) => composed.push(models),
+		context,
+	);
 
 /** The names installed, in order. */
 const names = () =>
@@ -204,11 +220,13 @@ describe("the kinds' extensions", () => {
 		assert.ok(errors.some((line) => String(line).includes("broken part")));
 	});
 
-	it("installs the harness's own extensions first, then the always-installed ones, then the kinds", () => {
-		const parts = agentParts([defineExtension({ name: "fit-images" })]);
-		parts.plugins(pluginsOf(defineExtension({ name: "dispatcher" })));
+	it("installs code mode's slot, the always-installed ones, image fitting, then the kinds", () => {
+		const parts = agentParts(
+			{ before: [defineExtension({ name: "codemode" })], after: [defineExtension({ name: "fit-images" })] },
+			pluginsOf(defineExtension({ name: "dispatcher" })),
+		);
 		parts.apply(holdingOf({}), partsOf({ a: () => ({}) }));
-		assert.deepEqual(names(), ["fit-images", "dispatcher", "a"]);
+		assert.deepEqual(names(), ["codemode", "dispatcher", "fit-images", "a"]);
 	});
 });
 
@@ -329,12 +347,120 @@ describe("providers, environments, readiness", () => {
 			}),
 		);
 		assert.notEqual(parts.models, first);
+		assert.equal(parts.models.getProvider("one"), one.provider);
 		assert.equal(parts.providerOf("login-a"), "one");
+		// The losing login resolves to nothing, never to the winner's account.
+		assert.equal(parts.providerOf("login-b"), undefined);
 		assert.ok(errors.some((line) => String(line).includes("provider one")));
-		const composed = parts.models;
+		const before = parts.models;
 		parts.apply(holdingOf({ c: [] }), partsOf({ a: () => ({ providers: [] }) }));
-		assert.notEqual(parts.models, composed);
+		assert.notEqual(parts.models, before);
+		assert.equal(before.getProvider("one"), one.provider, "a running stream keeps the Models it took");
 		assert.equal(parts.providerOf("login-a"), undefined);
+		assert.equal(composed.length, 2);
+	});
+
+	it("composes a new Models only when the installed kinds' providers change", () => {
+		const parts = agentParts();
+		const one = fauxProvider({ provider: "one" });
+		const providers = [{ thing: "login-a", provider: one.provider }];
+		const table = partsOf({
+			a: () => ({ providers }),
+			b: (things) => ({ tools: things.map(({ thing }) => tool(thing)) }),
+		});
+		parts.apply(holdingOf({}), table);
+		const models = parts.models;
+		parts.apply(holdingOf({ b: [held("x")] }), table);
+		assert.equal(parts.models, models);
+		assert.equal(composed.length, 1);
+	});
+
+	it("takes no provider from a kind left out: a refused install, a losing name", () => {
+		const parts = agentParts({}, pluginsOf(defineExtension({ name: "taken" })));
+		const provider = (thing: string, id: string) => [{ thing, provider: fauxProvider({ provider: id }).provider }];
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				refused: () => ({
+					prompt: [{ key: "Bad Key", render: () => "" }] as never,
+					providers: provider("l1", "p1"),
+				}),
+				taken: () => ({ providers: provider("l2", "p2") }),
+			}),
+		);
+		assert.deepEqual([parts.providerOf("l1"), parts.providerOf("l2")], [undefined, undefined]);
+		assert.deepEqual(parts.models.getProviders(), []);
+	});
+
+	it("asks the next kind for an environment when one throws, reported", async () => {
+		const parts = agentParts();
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					env: () => {
+						throw new Error("env broke");
+					},
+				}),
+				b: () => ({ env: async () => ({ cwd: "/b" }) as never }),
+			}),
+		);
+		assert.deepEqual(await parts.env({ machine: "m", folder: "/w" }, context), { cwd: "/b" });
+		assert.ok(errors.some((line) => String(line).includes("env broke")));
+	});
+
+	it("reports a part whose ready fails and still waits for the others; a cancelled context rejects", async () => {
+		const parts = agentParts();
+		const slow = Promise.withResolvers<void>();
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({ ready: () => Promise.reject(new Error("ready broke")) }),
+				b: () => ({
+					ready: () => {
+						throw new Error("ready threw");
+					},
+				}),
+				c: () => ({ ready: () => slow.promise }),
+			}),
+		);
+		let done = false;
+		const waiting = parts.ready(context).then(() => {
+			done = true;
+		});
+		await settled();
+		assert.equal(done, false);
+		slow.resolve();
+		await waiting;
+		assert.ok(errors.some((line) => String(line).includes("ready broke")));
+		assert.ok(errors.some((line) => String(line).includes("ready threw")));
+		const stuck = agentParts();
+		stuck.apply(
+			holdingOf({}),
+			partsOf({ a: () => ({ ready: (ctx) => untilAborted(ctx).then(() => ctx.abortSignal?.throwIfAborted()) }) }),
+		);
+		const { context: cancelled, cancel } = withCancel(context);
+		const rejected = assert.rejects(stuck.ready(cancelled));
+		cancel(new Error("caller gone"));
+		await rejected;
+	});
+
+	it("waits for what the parts were given last: a give during the wait is waited for too", async () => {
+		const parts = agentParts();
+		const first = Promise.withResolvers<void>();
+		const second = Promise.withResolvers<void>();
+		const table = partsOf({ a: (things) => ({ ready: () => (things.length === 0 ? first : second).promise }) });
+		parts.apply(holdingOf({}), table);
+		let done = false;
+		const waiting = parts.ready(context).then(() => {
+			done = true;
+		});
+		parts.apply(holdingOf({ a: [held("x")] }), table);
+		first.resolve();
+		await settled();
+		assert.equal(done, false);
+		second.resolve();
+		await waiting;
 	});
 
 	it("answers the first kind's environment at a location, and waits for every kind's readiness", async () => {
@@ -358,3 +484,277 @@ describe("providers, environments, readiness", () => {
 		await waiting;
 	});
 });
+
+describe("one owner per name, departures before arrivals", () => {
+	it("keeps a task that moves to a renamed kind in one change (the old kind leaves first)", () => {
+		const parts = agentParts();
+		const sweep = task("test.sweep");
+		parts.apply(holdingOf({}), partsOf({ "test.old": () => ({ tasks: [sweep] }) }));
+		parts.apply(holdingOf({}), partsOf({ "test.new": () => ({ tasks: [sweep] }) }));
+		assert.deepEqual(names(), ["test.new"]);
+		assert.deepEqual(errors, []);
+	});
+
+	it("installs a task moving between two kinds in one change, whichever comes first", () => {
+		const parts = agentParts();
+		const moving = task("test.moving");
+		const table = (owner: "a" | "b") =>
+			partsOf({
+				b: () => ({ tasks: owner === "b" ? [moving] : [] }),
+				a: () => ({ tasks: owner === "a" ? [moving] : [] }),
+			});
+		parts.apply(holdingOf({}), table("a"));
+		parts.apply(holdingOf({ a: [held("x")], b: [held("x")] }), table("b"));
+		assert.deepEqual(registry.snapshot().extension("b")?.tasks, [moving]);
+		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
+		assert.deepEqual(errors, []);
+	});
+
+	it("installs a refused kind once what blocked it leaves, without calling it again", () => {
+		const parts = agentParts();
+		const shared = task("test.shared");
+		const calls: string[] = [];
+		const b = (): HarnessPart => {
+			calls.push("b");
+			return { tasks: [shared] };
+		};
+		const table = (aHas: boolean) => partsOf({ a: () => ({ tasks: aHas ? [shared] : [] }), b });
+		const things = [held("b")];
+		parts.apply(holdingOf({ b: things }), table(true));
+		assert.equal(registry.snapshot().extension("b"), undefined);
+		parts.apply(holdingOf({ a: [held("x")], b: things }), table(false));
+		assert.deepEqual(calls, ["b"]);
+		assert.deepEqual(registry.snapshot().extension("b")?.tasks, [shared]);
+	});
+
+	it("refuses an always-installed extension named like a kind, and its removal leaves the kind", () => {
+		const parts = agentParts();
+		parts.apply(holdingOf({}), partsOf({ "test.a": () => ({ tasks: [task("test.a.sweep")] }) }));
+		const kinds = registry.snapshot().extension("test.a");
+		parts.plugins(pluginsOf(defineExtension({ name: "test.a" })));
+		assert.equal(registry.snapshot().extension("test.a"), kinds);
+		assert.ok(errors.some((line) => String(line).includes("plugin test.a")));
+		parts.plugins(pluginsOf());
+		assert.equal(registry.snapshot().extension("test.a"), kinds);
+	});
+
+	it("never lets another source replace or uninstall the harness's own extension", () => {
+		const fit = defineExtension({ name: "fit-images" });
+		const parts = agentParts({ after: [fit] }, pluginsOf(defineExtension({ name: "fit-images", tasks: [] })));
+		assert.equal(registry.snapshot().extension("fit-images"), fit);
+		parts.plugins(pluginsOf());
+		parts.apply(holdingOf({}), partsOf({ "fit-images": () => ({}) }));
+		parts.apply(holdingOf({}), partsOf({}));
+		assert.equal(registry.snapshot().extension("fit-images"), fit);
+	});
+
+	it("gives a name back to the waiting source once its owner leaves", () => {
+		const parts = agentParts();
+		parts.apply(holdingOf({}), partsOf({ shared: () => ({}) }));
+		const plugin = defineExtension({ name: "shared" });
+		parts.plugins(pluginsOf(plugin));
+		assert.notEqual(registry.snapshot().extension("shared"), plugin);
+		parts.apply(holdingOf({}), partsOf({}));
+		assert.equal(registry.snapshot().extension("shared"), plugin);
+	});
+
+	it("installs an always-installed extension given again as the same object only once", () => {
+		const one = defineExtension({ name: "one" });
+		const parts = agentParts({}, pluginsOf(one));
+		publications = 0;
+		parts.plugins(pluginsOf(one));
+		assert.equal(publications, 0);
+	});
+});
+
+describe("calls into a part, guarded per kind", () => {
+	it("gives a kind whose `again` throws nothing; the others keep theirs", () => {
+		const parts = agentParts();
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					tools: [tool("a_tool")],
+					again: () => {
+						throw new Error("again broke");
+					},
+				}),
+				b: () => ({}),
+			}),
+		);
+		assert.deepEqual(names(), ["b"]);
+		assert.ok(errors.some((line) => String(line).includes("again broke")));
+	});
+
+	it("takes a refresh `again` asks for while it attaches, after the apply", () => {
+		const parts = agentParts();
+		let value = "old";
+		let calls = 0;
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => {
+					calls++;
+					return {
+						namespace: { name: "ns", description: value },
+						again: (refresh) => {
+							if (value === "old") {
+								value = "new";
+								refresh();
+							}
+							return () => {};
+						},
+					};
+				},
+			}),
+		);
+		assert.equal(calls, 2);
+		assert.equal(registry.snapshot().extension("a")?.namespace?.description, "new");
+	});
+
+	it("reports a throwing stop and goes on", () => {
+		const parts = agentParts();
+		const table = (description: string) =>
+			partsOf({
+				a: () => ({
+					namespace: { name: "a", description },
+					again: () => () => {
+						throw new Error("stop broke");
+					},
+				}),
+				b: () => ({}),
+			});
+		parts.apply(holdingOf({}), table("one"));
+		parts.apply(holdingOf({ a: [held("x")] }), table("two"));
+		assert.equal(registry.snapshot().extension("a")?.namespace?.description, "two");
+		parts.close();
+		assert.ok(errors.some((line) => String(line).includes("stop broke")));
+	});
+
+	it("calls nothing for a refresh of a result already replaced", () => {
+		const parts = agentParts();
+		const refreshes: (() => void)[] = [];
+		let calls = 0;
+		const table = partsOf({
+			a: () => {
+				calls++;
+				return {
+					again: (refresh) => {
+						refreshes.push(refresh);
+						return () => {};
+					},
+				};
+			},
+		});
+		parts.apply(holdingOf({}), table);
+		parts.apply(holdingOf({ a: [held("x")] }), table);
+		calls = 0;
+		refreshes[0]!();
+		assert.equal(calls, 0);
+		refreshes[1]!();
+		assert.equal(calls, 1);
+	});
+});
+
+describe("effects, once per kind and part", () => {
+	it("runs an effect written inline in the part once, after its install, then installs every task", async () => {
+		const parts = agentParts();
+		const work = task("test.work");
+		let runs = 0;
+		let installedAtRun: Extension | undefined;
+		const table = partsOf({
+			a: () => ({
+				tasks: [work],
+				effect: async () => {
+					runs++;
+					installedAtRun = registry.snapshot().extension("a");
+				},
+			}),
+		});
+		parts.apply(holdingOf({}), table);
+		await parts.ready(context);
+		await settled();
+		assert.equal(runs, 1);
+		assert.deepEqual(installedAtRun?.tasks, []);
+		assert.deepEqual(registry.snapshot().extension("a")?.tasks, [work]);
+		parts.apply(holdingOf({ a: [held("x")] }), table);
+		await parts.ready(context);
+		assert.equal(runs, 1);
+		assert.deepEqual(registry.snapshot().extension("a")?.tasks, [work]);
+	});
+
+	it("runs no effect for a refused install, and catches an effect's synchronous throw", async () => {
+		const parts = agentParts();
+		let refused = 0;
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					tasks: [task("test.a")],
+					effect: () => {
+						throw new Error("effect threw");
+					},
+				}),
+				b: () => ({
+					prompt: [{ key: "Bad Key" }] as never,
+					effect: async () => {
+						refused++;
+					},
+				}),
+			}),
+		);
+		await parts.ready(context);
+		assert.equal(refused, 0);
+		assert.ok(errors.some((line) => String(line).includes("effect threw")));
+		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
+	});
+
+	it("runs the effect again for a new part function (a reload), ending the old one's", async () => {
+		const parts = agentParts();
+		const aborted: boolean[] = [];
+		const latch = Promise.withResolvers<void>();
+		const part = () => (): HarnessPart => ({
+			effect: async (_h, ctx) => {
+				await Promise.race([latch.promise, untilAborted(ctx)]);
+				aborted.push(ctx.abortSignal?.aborted === true);
+			},
+		});
+		parts.apply(holdingOf({}), partsOf({ a: part() }));
+		parts.apply(holdingOf({}), partsOf({ a: part() }));
+		await settled();
+		latch.resolve();
+		await parts.ready(context);
+		assert.deepEqual(aborted, [true, false]);
+	});
+});
+
+describe("a withdrawn holding", () => {
+	it("uninstalls the kinds, ends their watches and effects, drops their models; the harness's own stay", async () => {
+		const fit = defineExtension({ name: "fit-images" });
+		const parts = agentParts({ after: [fit] });
+		let stops = 0;
+		let effectAborted = false;
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					providers: [{ thing: "login-a", provider: fauxProvider({ provider: "one" }).provider }],
+					again: () => () => void stops++,
+					effect: async (_h, ctx) => {
+						await untilAborted(ctx);
+						effectAborted = true;
+					},
+				}),
+			}),
+		);
+		parts.withdraw();
+		await settled();
+		assert.deepEqual(names(), ["fit-images"]);
+		assert.deepEqual([stops, effectAborted], [1, true]);
+		assert.equal(parts.providerOf("login-a"), undefined);
+		assert.deepEqual(parts.models.getProviders(), []);
+	});
+});
+
+/** Lets pending microtasks and one macrotask turn run. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));

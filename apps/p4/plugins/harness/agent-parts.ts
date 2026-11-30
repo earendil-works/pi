@@ -1,13 +1,14 @@
 // What a session's agent gets from what it holds (target §6; decisions 135, 142; p3's `agent-parts.ts`, made tidy to
 // the target): one Durable registry, one `Models` and the execution environments, kept in step with the holding
 // (`HeldThings`), the kinds' parts on this worker (`ThingHarnessParts`) and the always-installed extensions
-// (`HarnessPlugins`). The harness's own extensions are installed once at open, then the `HarnessPlugins` ones; each
-// kind's part is called with every held thing of its kind (also none) and its extension is installed under the kind's
-// name: a kind given again is replaced in place and keeps its position, one no longer registered is uninstalled, a new
-// one appends. Nothing is ever reordered. Providers compose into a new `Models` when they change; `again` calls a part
-// again; an effect runs once before the part's new tasks are installed.
+// (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
+// `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
+// its extension is installed under the kind's name (`installs.ts`: one owner per name, departures before arrivals,
+// never reordered). A part is another plugin's code: every call into it is guarded per kind. An effect runs once per
+// kind and part function, after the extension that holds the part's new tasks back is installed; once it ran, those
+// tasks are installed. Providers of the installed kinds compose into a new `Models` when they change.
 
-import { BACKGROUND_CONTEXT, type Context, reportError, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, reportError, type TableItem, withCancel } from "@earendil-works/p4/v1";
 import {
 	createModels,
 	type ExecutionEnv,
@@ -22,7 +23,9 @@ import {
 	type PromptSection,
 	type Registry,
 	type ThingHarness,
+	type ThingProvider,
 } from "@earendil-works/p4/v1/worker";
+import { Installs } from "./installs.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
 export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
@@ -30,62 +33,97 @@ export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
 /** The always-installed extensions by name (the composed `HarnessPlugins`). */
 export type Plugins = ReadonlyMap<string, TableItem<Extension>>;
 
+/** The harness's own extensions: `before` the always-installed ones (code mode), `after` them (image fitting). */
+export type Own = { readonly before: readonly Extension[]; readonly after: readonly Extension[] };
+
 /** What one kind gives now, and what it was given from (its held things and its part). */
 type Given = {
 	readonly things: readonly HeldThing[];
 	readonly part: ThingHarness["part"];
-	readonly result: HarnessPart;
-	/** What is installed for the kind; `undefined`: nothing (its part threw, or Durable refused it). */
-	readonly extension: Extension | undefined;
-	/** Stops following what the part asked to follow (`again`); set once given. */
+	/** What the part answered; nothing (`{}`) when it or its `again` threw. Set once given. */
+	result: HarnessPart;
+	/** What the kind wants installed; `undefined`: nothing (its part or its `again` threw). */
+	extension: Extension | undefined;
+	/** The extension with every task, while `extension` holds the new ones back for the part's effect. */
+	full: Extension | undefined;
+	/** Stops following what the part asked to follow (`again`). */
 	stop: (() => void) | undefined;
 };
 
-/** One kind's effect: the function, and whether it ran through (its tasks are installed then). */
-type Effect = { readonly run: NonNullable<HarnessPart["effect"]>; ran: boolean; readonly done: Promise<void> };
+/** One kind's effect, run once per part function: running (its new tasks held back) or ran. */
+type Effect = {
+	readonly part: ThingHarness["part"];
+	ran: boolean;
+	readonly done: Promise<void>;
+	/** Ends it: its kind is gone, its part replaced, the holding withdrawn, or the harness closed. */
+	readonly cancel: () => void;
+};
+
+/** What the parts were last given: the holding and the parts table. */
+type Inputs = { readonly holding: Holding; readonly parts: Parts };
 
 /** No held thing (the same array for every kind not held, so it never counts as a change). */
 const NOTHING: readonly HeldThing[] = Object.freeze([]);
 
+/** What a kind gives whose part or `again` threw. */
+const NO_RESULT: HarnessPart = Object.freeze({});
+
 /** The agent's registry, models and environments over what it holds. */
 export class AgentParts {
-	readonly #registry: Registry;
+	readonly #installs: Installs;
 	readonly #session: HarnessSession;
 	readonly #effects: HarnessEffects;
-	/** The context effects and `again`'s calls run in: the harness's (aborted when it closes). */
+	/** The harness's context: effects run in a child of it, and it is aborted when the harness closes. */
 	readonly #context: Context;
 	#models: Models = createModels();
-	/** What each kind gives, by kind name, in the order of first install. */
+	/** Told each new `Models`. */
+	readonly #composed: (models: Models) => void;
+	/** What each kind gives, by kind name, in the order of first install; a new map per apply that changed it. */
 	#given: ReadonlyMap<string, Given> = new Map();
-	/** The `HarnessPlugins` extensions installed, by name. */
-	#plugins: ReadonlyMap<string, Extension> = new Map();
-	/** What the last apply was given; the same again changes nothing. */
-	#applied: { readonly holding: Holding; readonly parts: Parts } | undefined;
-	/** Whether the harness these parts were given to closed (`close`). */
+	/** The names of the `HarnessPlugins` extensions given last. */
+	#plugins: Plugins = new Map();
+	/** What the parts are to be given (`undefined`: no holding), and what they were given last. */
+	#inputs: Inputs | undefined;
+	#applied: Inputs | undefined;
+	/** The kinds whose part asked to be given again (`again`), with the give that asked. */
+	#stale = new Map<string, Given>();
+	/** Whether an apply runs (a refresh asked during it is taken by its next round). */
+	#applying = false;
 	#closed = false;
-	/** The kinds whose part asked to be given again (`again`, an effect that ran) since the last apply. */
-	readonly #stale = new Set<string>();
-	/** Each kind's effect, by kind name, while the part gives it. */
-	readonly #ran = new Map<string, Effect>();
-	/** What was reported already (`<kind>:<why>`), so a kind that stays broken is reported once. */
+	/** Each kind's effect, by kind name. */
+	readonly #running = new Map<string, Effect>();
+	/** Gives whose effect starts once their extension is installed. */
+	readonly #starting = new Set<Given>();
+	/** The providers the current `Models` was composed from: each installed kind that gives some, in order. */
+	#providers: readonly (readonly [string, readonly ThingProvider[]])[] = [];
+	/** Each held thing's accepted provider id (a login's), as composed. */
+	#logins: ReadonlyMap<string, string> = new Map();
+	/** What was reported already (`<key>:<why>`), so a kind that stays broken is reported once. */
 	readonly #reported = new Set<string>();
 
 	/**
-	 * The agent's parts for `session`, kept in `registry` (the one Durable opened with): `own` (the harness's
-	 * extensions) installed first; effects run with `effects` in `context` (the harness's).
+	 * The agent's parts for `session`, kept in `registry` (the one Durable opened with), with `own` and `plugins`
+	 * installed at once, each new `Models` told to `composed`; effects run with `effects` in a child of `context`.
 	 */
 	constructor(
 		registry: Registry,
 		session: HarnessSession,
-		own: readonly Extension[],
+		own: Own,
+		plugins: Plugins,
 		effects: HarnessEffects,
+		composed: (models: Models) => void,
 		context: Context,
 	) {
-		this.#registry = registry;
 		this.#session = session;
 		this.#effects = effects;
+		this.#composed = composed;
 		this.#context = context;
-		for (const extension of own) registry.install(extension);
+		this.#installs = new Installs(registry, [...own.before, ...own.after], (source, name, why, error) =>
+			this.#report(source === "kind" ? name : `${source} ${name}`, why, error),
+		);
+		this.#installs.change("own", new Map(own.before.map((extension) => [extension.name, extension])));
+		this.plugins(plugins);
+		this.#installs.change("own", new Map(own.after.map((extension) => [extension.name, extension])));
 	}
 
 	/** The current models (a new `Models` per change of the providers: a running stream keeps the one it took). */
@@ -95,176 +133,237 @@ export class AgentParts {
 
 	/** The environment at `location`: the first kind's that gives one there; `undefined`: none does. */
 	async env(location: HarnessLocation, context: Context): Promise<ExecutionEnv | undefined> {
-		for (const given of this.#given.values()) {
-			const env = await given.result.env?.(location, context);
-			if (env !== undefined) return env;
+		for (const [kind, { result }] of this.#given) {
+			try {
+				const env = await result.env?.(location, context);
+				if (env !== undefined) return env;
+			} catch (error) {
+				if (context.abortSignal?.aborted === true) throw error;
+				this.#report(kind, "env", error);
+			}
 		}
 		return undefined;
 	}
 
 	/**
 	 * Installs the `HarnessPlugins` extensions: a new name appends, a new object of a name is replaced in place, a name
-	 * gone is uninstalled; one Durable refuses is left out, reported.
+	 * gone is uninstalled; one Durable refuses or whose name another source has is left out, reported.
 	 */
 	plugins(plugins: Plugins): void {
-		const next = new Map<string, Extension>();
-		for (const [name, { value }] of plugins) {
-			if (this.#plugins.get(name) === value || this.#install(`plugin ${name}`, value)) next.set(name, value);
-		}
-		for (const [name, extension] of this.#plugins) if (!next.has(name)) this.#registry.uninstall(extension);
-		this.#plugins = next;
+		const changes = new Map<string, Extension | undefined>();
+		for (const name of this.#plugins.keys()) if (!plugins.has(name)) changes.set(name, undefined);
+		for (const [name, { value }] of plugins) changes.set(name, value);
+		this.#plugins = plugins;
+		this.#installs.change("plugin", changes);
+		this.#installed();
 	}
 
 	/**
 	 * Applies `holding` with `parts`: calls each part whose held things or function changed (or that asked again),
-	 * installs its extension in place, uninstalls the kinds no longer registered, and composes the providers again when
-	 * they changed. Synchronous, so a submit that applies first never runs against an older registry.
+	 * installs what changed, and composes the providers again when they changed. Synchronous, so a submit that applies
+	 * first never runs against an older registry.
 	 */
 	apply(holding: Holding, parts: Parts): void {
-		if (holding === this.#applied?.holding && parts === this.#applied.parts && this.#stale.size === 0) return;
-		this.#applied = { holding, parts };
-		const before = this.#given;
-		const next = new Map<string, Given>();
-		for (const kind of [...before.keys(), ...parts.keys()]) {
-			const part = parts.get(kind)?.value.part;
-			if (part === undefined || next.has(kind)) continue;
-			const things = holding.things.get(kind) ?? NOTHING;
-			const old = before.get(kind);
-			next.set(
-				kind,
-				old !== undefined && old.things === things && old.part === part && !this.#stale.has(kind)
-					? old
-					: this.#give(kind, things, part, old),
-			);
-		}
-		this.#stale.clear();
-		for (const [kind, given] of before) {
-			if (next.get(kind) === given) continue;
-			given.stop?.();
-			const extension = next.get(kind)?.extension;
-			// Durable replaces an installed name in place; a kind that gives nothing now, or is gone, is uninstalled.
-			if (given.extension !== undefined && extension === undefined) this.#registry.uninstall(given.extension);
-			if (!next.has(kind)) this.#ran.delete(kind);
-		}
-		this.#given = next;
-		if (providersChanged(before, next)) this.#models = this.#compose(next);
+		if (holding !== this.#inputs?.holding || parts !== this.#inputs.parts) this.#inputs = { holding, parts };
+		this.#settle();
+	}
+
+	/** The holding is withdrawn (no plugin gives one): every kind's extension leaves, its effect and watch end. */
+	withdraw(): void {
+		this.#inputs = undefined;
+		this.#settle();
 	}
 
 	/**
-	 * Resolves once every kind's contribution is complete (`ready`: a login's models) and every effect under way ran;
-	 * rejects with the first that `context` cancelled first.
+	 * Resolves once every kind's contribution is complete (`ready`: a login's models) and every effect under way ran,
+	 * for what the parts were given last when it resolves (a give during the wait is waited for too). A part whose
+	 * `ready` fails is reported and counts as ready; rejects when `context` is cancelled.
 	 */
 	async ready(context: Context): Promise<void> {
-		await Promise.all([
-			...[...this.#given.values()].map((given) => given.result.ready?.(context)),
-			...[...this.#ran.values()].map((effect) => effect.done),
-		]);
-	}
-
-	/** The id of the provider held thing `thing` gives (a login's); `undefined`: none. */
-	providerOf(thing: string): string | undefined {
-		for (const given of this.#given.values()) {
-			// A kind gives few providers: its list is looked over.
-			const provider = given.result.providers?.find((one) => one.thing === thing)?.provider;
-			if (provider !== undefined) return provider.id;
+		for (;;) {
+			const given = this.#given;
+			const waits = [...given].map(([kind, { result }]) => this.#ready(kind, result, context));
+			for (const effect of this.#running.values()) if (!effect.ran) waits.push(effect.done);
+			await Promise.all(waits);
+			if (this.#given === given) return;
 		}
-		return undefined;
 	}
 
-	/** Ends what the parts follow (`again`): the harness these parts were given to closed. */
+	/** The id of the provider held thing `thing` gives (a login's), as composed into the models; `undefined`: none. */
+	providerOf(thing: string): string | undefined {
+		return this.#logins.get(thing);
+	}
+
+	/** Ends what the parts follow (`again`) and their effects: the harness these parts were given to closed. */
 	close(): void {
 		this.#closed = true;
-		for (const given of this.#given.values()) given.stop?.();
+		for (const [kind, given] of this.#given) this.#stop(kind, given);
+		for (const effect of this.#running.values()) effect.cancel();
+	}
+
+	/** Applies until the parts were given what they are to be given and no kind asks again. */
+	#settle(): void {
+		if (this.#applying || this.#closed) return;
+		this.#applying = true;
+		try {
+			while (this.#inputs !== this.#applied || this.#stale.size > 0) this.#applyOnce();
+		} finally {
+			this.#applying = false;
+		}
+	}
+
+	/** One round of `#settle`: gives the kinds that changed, installs what they give, ends what is gone. */
+	#applyOnce(): void {
+		const inputs = this.#inputs;
+		const stale = this.#stale;
+		this.#applied = inputs;
+		this.#stale = new Map();
+		const before = this.#given;
+		const next = new Map<string, Given>();
+		for (const kind of inputs === undefined ? [] : [...before.keys(), ...inputs.parts.keys()]) {
+			const part = inputs?.parts.get(kind)?.value.part;
+			if (part === undefined || next.has(kind)) continue;
+			const things = inputs?.holding.things.get(kind) ?? NOTHING;
+			const old = before.get(kind);
+			const same = old !== undefined && old.things === things && old.part === part && stale.get(kind) !== old;
+			next.set(kind, same ? old : this.#give(kind, things, part, old));
+		}
+		const changes = new Map<string, Extension | undefined>();
+		for (const [kind, given] of before) {
+			if (next.get(kind) === given) continue;
+			this.#stop(kind, given);
+			this.#starting.delete(given);
+			if (next.has(kind)) continue;
+			changes.set(kind, undefined);
+			this.#running.get(kind)?.cancel();
+			this.#running.delete(kind);
+		}
+		for (const [kind, given] of next) {
+			if (before.get(kind) === given) continue;
+			changes.set(kind, given.extension);
+			// An effect of the kind's earlier part function (a reload) ends; the new part's runs once installed.
+			const effect = this.#running.get(kind);
+			if (effect !== undefined && effect.part !== given.part) {
+				effect.cancel();
+				this.#running.delete(kind);
+			}
+		}
+		this.#given = next;
+		this.#installs.change("kind", changes);
+		this.#installed();
 	}
 
 	/**
-	 * What `kind`'s held `things` give through `part`, installed: the same fields as `old`'s keep its extension object;
-	 * a part that throws, or an extension Durable refuses, gives that kind nothing (what it gave before is not what it
-	 * gives now), reported.
+	 * What `kind`'s held `things` give through `part`: the same fields as `old`'s keep its extension object; a new task
+	 * waits for the part's effect, which starts once the extension is installed. A part or `again` that throws gives
+	 * that kind nothing, reported.
 	 */
 	#give(kind: string, things: readonly HeldThing[], part: ThingHarness["part"], old: Given | undefined): Given {
-		let result: HarnessPart;
+		const given: Given = { things, part, result: NO_RESULT, extension: undefined, full: undefined, stop: undefined };
 		try {
-			result = part(things, this.#session);
+			const result = part(things, this.#session);
+			// Attached before the give is current: a refresh it asks for at once is taken by the apply's next round.
+			given.stop = result.again?.(() => this.#refresh(kind, given));
+			given.result = result;
 		} catch (error) {
 			// A kind's part is another plugin's code: its failure gives that kind nothing, the others keep theirs.
 			this.#report(kind, "part", error);
-			return { things, part, result: {}, extension: undefined, stop: undefined };
+			return given;
 		}
-		const tasks = this.#tasks(kind, result, old);
-		const extension =
+		const { result } = given;
+		const effect = this.#running.get(kind);
+		const waits = result.effect !== undefined && (effect?.part !== part || !effect.ran);
+		const installed = new Set(this.#installs.installed("kind", kind)?.tasks?.map((task) => task.definition.name));
+		const tasks = waits ? result.tasks?.filter((task) => installed.has(task.definition.name)) : result.tasks;
+		given.extension =
 			old?.extension !== undefined && sameResult(old.result, result) && sameList(old.extension.tasks, tasks)
 				? old.extension
 				: extensionOf(kind, result, tasks);
-		const installed = extension === old?.extension || this.#install(kind, extension);
-		const given: Given = { things, part, result, extension: installed ? extension : undefined, stop: undefined };
-		given.stop = result.again?.(() => this.#refresh(kind, given));
+		if (tasks !== result.tasks) given.full = extensionOf(kind, result, result.tasks);
+		if (waits && effect?.part !== part) this.#starting.add(given);
 		return given;
 	}
 
-	/**
-	 * The tasks of `kind`'s extension: all of `result`'s once its effect ran, else only those its installed extension
-	 * had (a new task waits for the effect, which may move the data it reads); starts the effect when it is new.
-	 */
-	#tasks(kind: string, result: HarnessPart, old: Given | undefined): HarnessPart["tasks"] {
-		if (result.effect === undefined) return result.tasks;
-		const effect = this.#ran.get(kind);
-		if (effect?.run === result.effect && effect.ran) return result.tasks;
-		if (effect?.run !== result.effect) this.#ran.set(kind, this.#run(kind, result.effect));
-		const had = new Set(old?.extension?.tasks?.map((task) => task.definition.name));
-		return result.tasks?.filter((task) => had.has(task.definition.name));
+	/** After the registry changed: starts the effects whose extension got in, composes the providers if they changed. */
+	#installed(): void {
+		for (const given of this.#starting) {
+			const kind = given.extension?.name;
+			if (kind === undefined || this.#installs.installed("kind", kind) !== given.extension) continue;
+			this.#starting.delete(given);
+			// `#give` only marks a give whose result has an effect.
+			this.#run(kind, given.part, given.result.effect!);
+		}
+		const composed = [...this.#given]
+			.filter(([kind, { result }]) => (result.providers?.length ?? 0) > 0 && this.#installs.installed("kind", kind))
+			.map(([kind, { result }]) => [kind, result.providers!] as const);
+		if (!sameComposition(this.#providers, composed)) this.#compose(composed);
 	}
 
-	/** Runs `kind`'s effect `run`; once it ran through, the kind is given again with every task; a throw is reported. */
-	#run(kind: string, run: NonNullable<HarnessPart["effect"]>): Effect {
+	/** Runs `kind`'s effect `run` of `part`; once it ran, the kind's live give from `part` gets every task. */
+	#run(kind: string, part: ThingHarness["part"], run: NonNullable<HarnessPart["effect"]>): void {
+		this.#running.get(kind)?.cancel();
+		const { context, cancel } = withCancel(this.#context);
 		const effect: Effect = {
-			run,
+			part,
 			ran: false,
-			done: run(this.#effects, this.#context).then(
+			cancel,
+			// Called inside the async function, so a synchronous throw is a rejection like any other.
+			done: (async () => run(this.#effects, context))().then(
 				() => {
+					if (this.#running.get(kind) !== effect) return;
 					effect.ran = true;
-					this.#refreshKind(kind);
+					// The kind is live with this part: its gone kind or a new part function ended the effect.
+					const live = this.#given.get(kind);
+					if (live?.full === undefined) return;
+					live.extension = live.full;
+					live.full = undefined;
+					this.#installs.change("kind", new Map([[kind, live.extension]]));
+					this.#installed();
 				},
 				(error: unknown) => {
+					if (this.#running.get(kind) !== effect) return;
 					// Its new tasks stay out until the part's next call runs the effect again.
-					if (this.#ran.get(kind) === effect) this.#ran.delete(kind);
+					this.#running.delete(kind);
 					this.#report(kind, "effect", error);
 				},
 			),
 		};
-		return effect;
+		this.#running.set(kind, effect);
 	}
 
-	/** Gives `kind` again at once, if `given` is still what it gives (its part asked: `again`). */
+	/** Gives `kind` again (its part asked: `again`), if `given` is still what it gives. */
 	#refresh(kind: string, given: Given): void {
-		if (this.#given.get(kind) === given) this.#refreshKind(kind);
+		if (this.#closed) return;
+		this.#stale.set(kind, given);
+		this.#settle();
 	}
 
-	/** Gives `kind` again at once (after the last apply's holding and parts), unless the harness closed. */
-	#refreshKind(kind: string): void {
-		const applied = this.#applied;
-		if (this.#closed || applied === undefined) return;
-		this.#stale.add(kind);
-		this.apply(applied.holding, applied.parts);
-	}
-
-	/** Installs `extension` (a kind's, or a plugin's under `key`); one Durable refuses is left out and reported. */
-	#install(key: string, extension: Extension): boolean {
+	/** Waits for `kind`'s `ready`; a failure other than `context`'s cancellation is reported and counts as ready. */
+	async #ready(kind: string, result: HarnessPart, context: Context): Promise<void> {
 		try {
-			this.#registry.install(extension);
-			return true;
+			await result.ready?.(context);
 		} catch (error) {
-			this.#report(key, "install", error);
-			return false;
+			if (context.abortSignal?.aborted === true) throw error;
+			this.#report(kind, "ready", error);
 		}
 	}
 
-	/** A new `Models` with every kind's providers in order; a provider id given twice: the first wins, reported. */
-	#compose(given: ReadonlyMap<string, Given>): Models {
+	/** Stops what `given` follows; a throwing stop is reported. */
+	#stop(kind: string, given: Given): void {
+		try {
+			given.stop?.();
+		} catch (error) {
+			this.#report(kind, "stop", error);
+		}
+	}
+
+	/** A new `Models` with `composed`'s providers in order; a provider id given twice: the first wins, reported. */
+	#compose(composed: readonly (readonly [string, readonly ThingProvider[]])[]): void {
 		const models = createModels();
+		const logins = new Map<string, string>();
 		const taken = new Map<string, string>();
-		for (const [kind, { result }] of given) {
-			for (const { provider } of result.providers ?? []) {
+		for (const [kind, providers] of composed) {
+			for (const { thing, provider } of providers) {
 				const first = taken.get(provider.id);
 				if (first !== undefined) {
 					this.#report(
@@ -275,10 +374,14 @@ export class AgentParts {
 					continue;
 				}
 				taken.set(provider.id, kind);
+				logins.set(thing, provider.id);
 				models.setProvider(provider);
 			}
 		}
-		return models;
+		this.#providers = composed;
+		this.#logins = logins;
+		this.#models = models;
+		this.#composed(models);
 	}
 
 	/** Reports `error` about `key` once per `why`. */
@@ -309,13 +412,24 @@ function sameResult(a: HarnessPart, b: HarnessPart): boolean {
 		a.namespace?.description === b.namespace?.description &&
 		a.namespace?.instructions === b.namespace?.instructions &&
 		sameList(a.tools, b.tools) &&
-		sameList(sectionsOf(a.prompt), sectionsOf(b.prompt))
+		samePrompt(a.prompt, b.prompt)
 	);
 }
 
 /** A part's prompt sections as a list (it may give one section or several). */
 function sectionsOf(prompt: HarnessPart["prompt"]): readonly PromptSection[] | undefined {
-	return prompt === undefined || Array.isArray(prompt) ? prompt : [prompt as PromptSection];
+	return prompt === undefined || isList(prompt) ? prompt : [prompt];
+}
+
+/** Whether two prompts give the same sections, without making a list of a single one. */
+function samePrompt(a: HarnessPart["prompt"], b: HarnessPart["prompt"]): boolean {
+	if (a === undefined || b === undefined || !isList(a) || !isList(b)) return a === b;
+	return sameList(a, b);
+}
+
+/** Whether a prompt is a list of sections (`Array.isArray` narrows a readonly array to `any[]`). */
+function isList(prompt: NonNullable<HarnessPart["prompt"]>): prompt is readonly PromptSection[] {
+	return Array.isArray(prompt);
 }
 
 /** Whether two lists hold the same objects in the same order (absent and empty are the same). */
@@ -325,14 +439,10 @@ function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): 
 	return x.length === y.length && x.every((item, i) => item === y[i]);
 }
 
-/** Whether the providers differ between two applies: other kinds with providers, or other providers of one. */
-function providersChanged(before: ReadonlyMap<string, Given>, next: ReadonlyMap<string, Given>): boolean {
-	const withProviders = (given: ReadonlyMap<string, Given>) =>
-		[...given].filter(([, g]) => (g.result.providers?.length ?? 0) > 0);
-	const a = withProviders(before);
-	const b = withProviders(next);
-	return (
-		a.length !== b.length ||
-		a.some(([kind, g], i) => b[i]?.[0] !== kind || b[i]?.[1].result.providers !== g.result.providers)
-	);
+/** Whether two compositions name the same kinds with the same providers arrays, in order. */
+function sameComposition(
+	a: readonly (readonly [string, readonly ThingProvider[]])[],
+	b: readonly (readonly [string, readonly ThingProvider[]])[],
+): boolean {
+	return a.length === b.length && a.every(([kind, providers], i) => b[i]?.[0] === kind && b[i]?.[1] === providers);
 }

@@ -17,7 +17,7 @@ import type {
 export type OpenSession = { readonly session: HarnessSession; release(): void };
 
 /**
- * The session object of the worker `runtime`: held things from `holding()` (the holding's current value), objects held
+ * The session object of the worker `runtime`: held things from `holding()` (the holding last applied), objects held
  * on the worker's host in `context` (the harness's), conversations' locations from `location`.
  */
 export function openSession(
@@ -30,16 +30,18 @@ export function openSession(
 	const session: HarnessSession = {
 		session: runtime.session,
 		get workspace() {
-			// The parts are called only once the holding published (`runtime.ts`).
-			return holding()?.workspace ?? runtime.session;
+			// A part is called only once a holding was applied (`agent-parts.ts`); `holding` keeps the last one applied.
+			return holding()!.workspace;
 		},
 		things: (Kind) => {
 			// The holding gives a kind's list only things of that kind, which are of its contract.
 			return (holding()?.things.get(Kind.name) ?? []) as readonly HeldThing<typeof Kind>[];
 		},
+		// The hold lives as long as the harness (released at its close), not as long as the call that asked for it: no
+		// context of the caller's is used.
 		hold: <C extends Contract>(Type: C, params: ParamsOf<C>) => {
-			const key = `${Type.name}\u0000${paramsKey(params)}`;
-			// Held under its contract's name and params: the same contract, so the same reference type.
+			const key = holdKey(Type, params);
+			// Held under its contract's identity and params: the same contract, so the same reference type.
 			const found = held.get(key) as Reference<C> | undefined;
 			if (found !== undefined) return found;
 			const ref = runtime.host.hold(Type, params, context);
@@ -57,7 +59,11 @@ export function openSession(
 	};
 }
 
-/** A key of flat params, built once per hold (a `Map` key): its fields in name order, as JSON. */
-function paramsKey(params: object): string {
-	return JSON.stringify(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+/**
+ * A hold's `Map` key, built per call (a few fields): the contract's identity as Chord's shared holds have it (its kind,
+ * name, version and fingerprint; its placement follows from them and the params) and its flat params in name order.
+ */
+function holdKey(Type: Contract, params: object): string {
+	const fields = Object.entries(params).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+	return JSON.stringify([Type.kind, Type.name, Type.version, Type.fingerprint, fields]);
 }

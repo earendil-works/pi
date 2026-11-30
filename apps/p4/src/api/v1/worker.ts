@@ -80,8 +80,11 @@ export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor } from "@earendil-works/pi-durable/tools";
 export { againWhen } from "../../../plugins/harness/again-when.ts";
 export {
+	type Deadline,
 	HarnessPlugins,
 	HarnessSettings,
+	HeldThings,
+	type Holding,
 	type OpenHarness,
 	type RunSettings,
 	SessionHarness,
@@ -94,8 +97,6 @@ export {
 	type HarnessSession,
 	type HarnessTool,
 	type HeldThing,
-	HeldThings,
-	type Holding,
 	type ThingHarness,
 	ThingHarnessParts,
 	type ThingProvider,

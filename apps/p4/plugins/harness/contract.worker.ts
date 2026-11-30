@@ -1,10 +1,12 @@
 // The harness plugin's contract for worker facets (target §19): the registries the harness serves on a session's
 // worker. `HarnessPlugins`: extensions installed in every conversation (decision 135). `HarnessSettings`: Durable's run
-// settings a plugin gives the session. `SessionSettings`: the session's desired model and locations, which the sessions
-// plugin follows from the server and the harness applies (base-internal, beside the holding's `HeldThings`).
-// `SessionHarness`: the open harness, for the transcript and the reporter. `/v1/worker` re-exports it.
+// settings a plugin gives the session. `HeldThings` and `SessionSettings`: what the agent holds and the session's
+// desired model and locations, which the sessions plugin publishes and the harness applies (base-internal; Chord §25:
+// an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
+// the reporter. `/v1/worker` re-exports it.
 
 import { type Context, defineRegistry, type NativeWatchable, type TableItem } from "@earendil-works/p4/v1";
+import type { HeldThing } from "@earendil-works/p4/v1/worker";
 import type { HarnessSettings as DurableSettings, Extension, Harness, SubmissionId } from "@earendil-works/pi-durable";
 import type { ConversationKey, Location, ModelChoice } from "./contract.ts";
 
@@ -26,6 +28,21 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
  * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. No contribution: Durable's defaults.
  */
 export const HarnessSettings = defineRegistry<RunSettings, RunSettings>("harness.settings", { version: 1 });
+
+/** One value of the holding: the workspace its things are held in, and the held things by kind name. */
+export type Holding = {
+	readonly workspace: string;
+	/** By kind name, each kind's things nearest last (by depth, then id); a kind whose list didn't change keeps its array. */
+	readonly things: ReadonlyMap<string, readonly HeldThing[]>;
+};
+
+/**
+ * What the session's agent holds: `undefined` while the holding is not ready yet; `null` when no plugin contributes one
+ * (no holding on this worker: the agent holds nothing, no part is called and nothing a part gave stays).
+ */
+export const HeldThings = defineRegistry<Holding | undefined, Holding | undefined | null>("harness.held", {
+	version: 1,
+});
 
 /**
  * What the session's people and agents chose, as the sessions plugin follows it from the server: the model and the
@@ -50,17 +67,24 @@ export const SessionSettings = defineRegistry<SessionSettings | undefined, Sessi
 	{ version: 1 },
 );
 
+/**
+ * One publication of the earliest sleep's deadline: `revision` counts the changes of `at` (a clear included) since the
+ * harness opened, so an acknowledgement names this publication, never an equal value published before or after it.
+ */
+export type Deadline = { readonly revision: number; readonly at: number | undefined };
+
 /** The session's open harness, for the transcript and the reporter. */
 export type OpenHarness = {
 	/** Durable's harness, for following conversations and the task graph. */
 	readonly durable: Harness;
-	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends it on every change. */
-	readonly deadline: NativeWatchable<number | undefined>;
+	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each publication's `at`. */
+	readonly deadline: NativeWatchable<Deadline>;
 	/**
-	 * The server applied a report carrying deadline `at`: the worker may stop when idle while no other deadline is
-	 * pending (an unacknowledged one keeps it busy, so an idle stop never strands a sleep).
+	 * The server applied the report carrying publication `deadline` (as the reporter read it from `deadline`): while it
+	 * is the current one, the worker may stop when idle. Any later publication with a deadline keeps it busy until that
+	 * one is acknowledged, so an idle stop never strands a sleep.
 	 */
-	acknowledged(at: number | undefined): void;
+	acknowledged(deadline: Deadline): void;
 	/**
 	 * The one way to start work: waits until what the agent holds is applied, its parts are ready and their effects ran
 	 * (each at most the harness's ready bound), then submits `text` to `conversation` (the main one when `undefined`).

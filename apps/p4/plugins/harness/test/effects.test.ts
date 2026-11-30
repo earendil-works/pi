@@ -38,7 +38,12 @@ describe("an effect's harness", () => {
 		);
 		const root = await durable.root(context);
 		const { id } = await root.submit({ type: "input", content: "hi" }, context);
-		const found = await effectsOf(durable).submission(id, context);
+		const h = effectsOf(durable);
+		// @ts-expect-error: nothing that enables scheduling (a submit, a wait) is an effect's.
+		assert.equal(h.submit, undefined);
+		const found = await h.submission(id, context);
+		// @ts-expect-error: a submission found by an effect has no wait.
+		assert.equal(found?.wait, undefined);
 		assert.deepEqual(Object.keys(found ?? {}).sort(), ["abort", "id", "status"]);
 		assert.equal((await found?.status(context))?.id, id);
 	});

@@ -57,6 +57,7 @@ describe("the entry points", () => {
 			"Workspace",
 			"WorkspaceKind",
 			"contribute",
+			"conversationId",
 			"conversationKey",
 			"defineThing",
 			"defineThingFamily",

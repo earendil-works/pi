@@ -16,6 +16,12 @@ export function conversationKey(id: ConversationId): ConversationKey {
 	return String(id);
 }
 
+/** Durable's conversation id of `key` (a key is the decimal text of an id: `ConversationKey`). */
+export function conversationId(key: ConversationKey): ConversationId {
+	// Durable's ids are numbers branded by Durable; a key spells one.
+	return Number(key) as ConversationId;
+}
+
 /** The session's main conversation: Durable's root (`ROOT_CONVERSATION_ID`, always 1). */
 export const MAIN_CONVERSATION: ConversationKey = "1";
 

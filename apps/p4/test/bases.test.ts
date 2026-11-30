@@ -95,7 +95,6 @@ describe("the bases", () => {
 				"plugins/harness/contract.worker.ts",
 				"plugins/things/contract.worker.ts",
 				"plugins/things/family-parts.ts",
-				"plugins/things/held-things.ts",
 				"plugins/things/thing-harness.ts",
 				"src/api/v1/chord-scope.ts",
 				"src/api/v1/worker.ts",

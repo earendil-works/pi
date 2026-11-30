@@ -17,6 +17,7 @@ export function againWhen<T, D>(
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
 		let refreshed = false;
 		const watch = async (source: NativeWatchable<T>, given: D): Promise<void> => {
+			// The watch ends with `context` (Chord §11): the stop cancels it, also while the watch attaches.
 			const handle = await source.watch(context);
 			handle.start(async (call) => {
 				if (refreshed || call.kind !== "value" || decides(call.value) === given) return;
@@ -24,7 +25,6 @@ export function againWhen<T, D>(
 				refreshed = true;
 				refresh();
 			});
-			context.abortSignal?.addEventListener("abort", () => void handle.stop(), { once: true });
 		};
 		// Decided now, on the values the part was just given with: a change while the watches attach still counts.
 		for (const source of watchables) {

@@ -3,8 +3,8 @@
 // and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
 // tools, prompt sections, tasks, a one-time effect, how it follows live state, an execution environment, model
 // providers, and when it is complete. Types only beside the re-exports: the holding (ERNDL-1250) publishes the held
-// things (`HeldThings`, `held-things.ts`), the harness (ERNDL-1265) builds the session and calls the parts; approval
-// gates come with ERNDL-1281, `makes`/`make` with ERNDL-1246, `request` with step 5. `/v1/worker` re-exports it.
+// things to the harness, which builds the session and calls the parts (ERNDL-1265); approval gates come with
+// ERNDL-1281, `makes`/`make` with ERNDL-1246, `request` with step 5. `/v1/worker` re-exports it.
 
 import type { Context, Contract, ParamsOf, Reference } from "@earendil-works/p4/v1";
 import type {
@@ -20,7 +20,6 @@ import type { AnyKind } from "./kind.ts";
 import type { FamilyWorkerPart } from "./thing-harness.ts";
 
 export { memberPartOf } from "./family-parts.ts";
-export { HeldThings, type Holding } from "./held-things.ts";
 export {
 	type FamilyWorkerPart,
 	type ThingHarness,

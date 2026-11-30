@@ -1,5 +1,6 @@
 // The session object the parts get (`session.ts`, target §6): the holding's things of a kind, `hold` once per contract
-// and params for the harness's life, shared by every part, released when the harness closes.
+// (its identity: name, version, fingerprint) and params for the harness's life, shared by every part, released and let
+// go of when the harness closes.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -16,9 +17,11 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import type { HeldThing, Holding, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { collected } from "../../../test/until.ts";
 import { openSession } from "../session.ts";
 
 const Probe = local("test.probe", { version: 1, params: { name: str() }, members: {} });
+const ProbeV2 = local("test.probe", { version: 2, params: { name: str() }, members: {} });
 const Kind = defineThing("test.kind", { version: 1, ticks: {}, input: obj({}) });
 
 let host: Host<P4Principal> | undefined;
@@ -52,6 +55,26 @@ describe("the session object", () => {
 		await until(b.state, (state) => state.kind === "live", context);
 		release();
 		assert.deepEqual([a.state.value.kind, b.state.value.kind], ["ended", "ended"]);
+	});
+
+	it("holds another version of a contract apart, and lets go of every hold once released", async () => {
+		const runtime = await worker();
+		const { session, release } = openSession(
+			runtime,
+			() => undefined,
+			async () => undefined,
+			context,
+		);
+		// The references live only in this function: once released, nothing but the session object held them.
+		const refs = (() => {
+			const v1 = session.hold(Probe, { name: "a" }, context);
+			const v2 = session.hold(ProbeV2, { name: "a" }, context);
+			assert.notEqual(v2, v1);
+			assert.equal(session.hold(ProbeV2, { name: "a" }, context), v2);
+			return [new WeakRef(v1), new WeakRef(v2)];
+		})();
+		release();
+		assert.ok(await collected(refs));
 	});
 
 	it("answers the holding's things of a kind, none for a kind it doesn't hold", async () => {

@@ -14,6 +14,7 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { againWhen } from "@earendil-works/p4/v1/worker";
+import { collected } from "../../../test/until.ts";
 
 const Lists = local("test.lists", { version: 1, params: {}, members: {} });
 
@@ -68,5 +69,19 @@ describe("againWhen", () => {
 		empty!.set(["a"]);
 		await settled();
 		assert.equal(refreshes, 1);
+	});
+
+	it("ends its watches when stopped while they attach, and lets go of the refresh", async () => {
+		const [empty] = await lists();
+		let refreshes = 0;
+		let refresh: (() => void) | undefined = () => refreshes++;
+		const ref = new WeakRef(refresh);
+		againWhen([empty!], (list) => list.length > 0)(refresh)();
+		refresh = undefined;
+		await settled();
+		empty!.set(["a"]);
+		await settled();
+		assert.equal(refreshes, 0);
+		assert.ok(await collected([ref]));
 	});
 });
