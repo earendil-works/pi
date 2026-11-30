@@ -1559,7 +1559,7 @@ Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialo
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe` *(reference)*, `usePreference` | sections 10, 11, 16 |
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useNames` | reading, events, calls and texts |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address (as Super Admin's Go to; inside an app, the app opens what it shows with `route.go`, section 20); the screen's id |
-| `useHostedRoute(shape, piece, onPiece)`, `useHost()` (`openTarget(target, face?)`), `HostProvider`, `useInheritedApp(workspace)` | routes and hosts (section 21): a component's typed route over a piece; ask the nearest host to show another target (the page host navigates to its address); a host providing its own; the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest`, `shown`) |
+| `useHostedRoute(shape, piece, onPiece)`, `useHost()` (`openTarget(target, face?)`), `HostProvider`, `useInheritedApp(workspace)` | routes and hosts (section 21): a component's typed route over a piece; ask the nearest host to show another target (the page host navigates to its address); a host providing its own; the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest`, `shown`), which the base's app route, the view order and the View menu make; an app never calls it to check its `open` |
 | `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21) |
 
 ### Built-in kinds an app seeds
@@ -1703,12 +1703,13 @@ Pi
   defaults thing applies (p3's folder and model, not a mix with Coding's).
 - **The app view is Coding's** (`app: "coding.app"`, section 8). Projects and sessions have none of their own, so
   opening one lands in the coding app with `open` naming it: `open` is the first segment of the app's piece of the
-  address, which the base reads for every app view (section 21). The view gets as `workspace` the highest workspace the
-  viewer is present in on the path from Coding down to `open` (`info.app.highest`): Coding itself when they are
-  present there; a guest of one session gets that session, never a name above it; one present only in `open` gets
-  `open` itself; a viewer present in none of them (`open` included) is not let in, and the view shows denied. Which
-  view opens follows section 21's order. A failed build keeps the old code, so a reloading family member keeps its last
-  good view; a family member that isn't registered at all opens the generic Settings view.
+  address, which the base reads and checks for every app view (section 21), so the app takes it as given. The view gets
+  as `workspace` the highest workspace the viewer is present in on the path from Coding down to `open`
+  (`info.app.highest`): Coding itself when they are present there; a guest of one session gets that session, never a
+  name above it; one present only in `open` gets `open` itself; a viewer present in none of them (`open` included) is
+  not let in, and the view shows denied. Which view opens follows section 21's order. A failed build keeps the old code,
+  so a reloading family member keeps its last good view; a family member that isn't registered at all opens the generic
+  Settings view.
 - **The app decides which workspaces it shows.** Its contract declares a registry of the family members it shows,
   `CodingWorkspaces` (`coding.workspaces`, `defineRegistry`), named by its view's `shows`:
 
@@ -2086,10 +2087,12 @@ view, takes at most two keyed reads:
 
 So an app link always names the app's own workspace, the same for every reader, and keeps working when the reader's
 presence grows (ids above aren't secret, section 8). The reader must be present somewhere on the path from the app's
-workspace down to `open`; present in none: denied. **The opened id is valid** only if its `info.app` names this app's
-view and this app's workspace and the app's registry lists its family member and every one in `between`, the same in
-a Super Admin tab as full page (`useInheritedApp(workspace)`); else the app shows its start with a replace. The check
-is live: a registry contribution going while its workspace is addressed applies it again.
+workspace down to `open`; present in none: denied. **The base checks the opened id** before the app renders, the same
+in a Super Admin tab as full page: it is valid only if its `info.app` names this app's view and this app's workspace and
+the app's registry lists its family member and every one in `between`; else the base renders the app's start and
+replaces the address. It keeps following it: a registry contribution going while its workspace is addressed applies it
+again. So an app view gets only a valid `open`, or none, and never checks it itself. `useInheritedApp(workspace)` is
+the same check made public, used by the base's app route, the order's inherited-app step and the View menu.
 
 | Shown | Address |
 |---|---|

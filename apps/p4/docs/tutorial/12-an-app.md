@@ -531,8 +531,9 @@ there. She gets the app with `workspace` = Deploy fix. Anna, opening the same li
 present in on the path from Coding down to what is open: Coding for Anna; for Kim, Deploy fix itself, never a name
 above it. `route.value` is what the app opens, the first segment of its piece of the address: a workspace's id, or
 `undefined` at the app's start. That segment is the base's for every app view: the base reads it and checks it (the
-workspace inherits this app, and the app shows it and every workspace between) before the view renders, so `route.value`
-names a workspace the app may show; an invalid one gives the app's start, with the address replaced.
+workspace inherits this app, and the app shows it and every workspace between) before the view renders, and keeps
+following it, so `route.value` names a workspace the app may show; an invalid one gives the app's start, with the
+address replaced. The view takes `open` as given and never checks it itself.
 
 ```tsx
 // coding/coding-view.tsx: the coding app: the rail (projects with their sessions, sessions right in Coding, Archive)
