@@ -2,7 +2,7 @@
 // subprotocol, never by a cookie (none is set); a person's sign-ins list in one order, by when they were made and then
 // by id (also two made in one millisecond); a revoke ends the token and has the base close the sign-in's
 // links, and refuses another person's sign-in; a cleanup's sign-outs end every sign-in of its persons; a sign-in
-// unused for 400 days ends; a URL token works once, only for its path, and not after 60 s; the link check closes a
+// unused for 400 days ends (at its next use, at a restart, or while the server runs, its links closed); a URL token works once, only for its path, and not after 60 s; the link check closes a
 // link it signed in whose sign-in ended, and leaves other authenticators' links alone.
 
 import assert from "node:assert/strict";
@@ -89,6 +89,34 @@ describe("a sign-in's token", () => {
 			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.id),
 			(ids) => !ids.includes(id),
 		);
+	});
+
+	it("ends a device unused for 400 days that never comes back: not loaded again at a restart (Astra)", async (t: TestContext) => {
+		// Signed in 401 days ago and never used since.
+		const past = Date.now() - 401 * 24 * 60 * 60_000;
+		t.mock.method(Date, "now", () => past);
+		const { person } = await signedIn();
+		t.mock.restoreAll();
+		await w.reload("@earendil-works/p4-sign-in", context);
+		const reloaded = await w.host.get(SignIns, {}, context);
+		// A call reaches the new attempt, which opened (and ended the idle one) before it went live; the token itself
+		// is never presented, so nothing else ends it.
+		await reloaded.revokeOf({ persons: [] }, context);
+		assert.equal((await reloaded.rows.ofPerson.page({ person }, 10, context)).items.length, 0);
+	});
+
+	it("ends a device unused for 400 days while the server runs, its links closed", async (t: TestContext) => {
+		const past = Date.now() - 401 * 24 * 60 * 60_000;
+		t.mock.method(Date, "now", () => past);
+		const unused = await signedIn();
+		t.mock.restoreAll();
+		// The idle check waits for the earliest end; a sign-in made now wakes it, and it finds the unused one due.
+		const fresh = await signedIn("Ben");
+		await eventually(
+			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.id),
+			(ids) => !ids.includes(unused.id) && ids.includes(fresh.id),
+		);
+		assert.deepEqual(w.closed, [unused.id]);
 	});
 
 	it("closes a link whose sign-in ended at its open (the link check)", async () => {

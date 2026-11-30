@@ -22,7 +22,7 @@ import { NotesStore } from "../../notes/store.ts";
 import { People, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { BOARD, Board } from "./kinds.ts";
-import { assertPlans, pages, type Read, recorded } from "./plans.ts";
+import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
 import { RUNTIME, THINGS } from "./world.ts";
 
 describe("the plans of the things store's queries", () => {
@@ -71,6 +71,15 @@ describe("the plans of the things store's queries", () => {
 				await things.setSwitch({ workspace: team, item: { kind: "party", party }, shown: true }, context);
 			}
 			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: ids[2]! }, shown: false }, context);
+			// Second rows, so the multi-row queries below read a next page too: a second link of one thing, Ann put in a
+			// second workspace and into a second group.
+			const other = (await things.workspaces.children.page({ parent: pi }, 10, context)).items.find(
+				({ name }) => name === "other",
+			)!.workspace;
+			await things.link({ workspace: other, thing: ids[0]! }, context);
+			await things.putParty({ workspace: other, party: { kind: "person", person: ann }, source: by }, context);
+			const second = await things.makeGroup({ name: "h", managedBy: { kind: "people" }, outside: false }, context);
+			await things.addToGroup({ group: second, person: ann, source: by }, context);
 			const notebook = await things.make(
 				{ kind: "notes.notes", name: "n", workspace: pi, input: { text: "a" }, by },
 				context,
@@ -81,17 +90,17 @@ describe("the plans of the things store's queries", () => {
 			const people = await host.get(People, {}, context);
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
-				["things.one", pages(things.things.one, { thing: ids[0]! }), undefined],
+				["things.one", first(things.things.one, { thing: ids[0]! }), undefined],
 				["things.ofIds", pages(things.things.ofIds, { things: [ids[0]!, ids[1]!, "none"] }), undefined],
 				[
 					"things.ofMaker",
 					pages(things.things.ofMaker, { sourceKey: `person/${ann}`, kind: Board.name }),
 					`${T}.things:by_maker`,
 				],
-				["workspaces.one", pages(things.workspaces.one, { workspace: team }), undefined],
+				["workspaces.one", first(things.workspaces.one, { workspace: team }), undefined],
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
 				["workspaces.under", pages(things.workspaces.under, { pathPrefix: `${pi}/` }), `${T}.workspaces:under`],
-				["links.one", pages(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
+				["links.one", first(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
 				["links.here", pages(things.links.here, { workspace: team }), undefined],
 				["links.where", pages(things.links.where, { thing: ids[0]! }), `${T}.links:by_thing`],
 				["workspaceMembers.here", pages(things.workspaceMembers.here, { workspace: team }), undefined],
@@ -102,21 +111,21 @@ describe("the plans of the things store's queries", () => {
 				],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],
 				["ticks.here", pages(things.ticks.here, { workspace: team }), undefined],
-				["persons.one", pages(things.persons.one, { person: ann }), undefined],
-				["persons.owners", pages(things.persons.owners, {}), `${T}.persons:by_owner`],
-				["personNames.ofIds", pages(things.personNames.ofIds, { persons: [ann, "none"] }), undefined],
+				["persons.one", first(things.persons.one, { person: ann }), undefined],
+				["persons.owners", first(things.persons.owners, {}), `${T}.persons:by_owner`],
+				["personNames.ofIds", pages(things.personNames.ofIds, { persons: [ann, ben, "none"] }), undefined],
 				["People.persons.ofIds", pages(people.persons.ofIds, { persons: [ann, ben] }), undefined],
-				["groups.one", pages(things.groups.one, { group }), undefined],
-				["groups.ofIds", pages(things.groups.ofIds, { groups: [group, "none"] }), undefined],
+				["groups.one", first(things.groups.one, { group }), undefined],
+				["groups.ofIds", pages(things.groups.ofIds, { groups: [group, second, "none"] }), undefined],
 				[
 					"groupMembers.ofPerson",
 					pages(things.groupMembers.ofPerson, { person: ann }),
 					`${T}.group-members:by_person`,
 				],
-				["groupMembers.of", pages(things.groupMembers.of, { group, person: ann }), undefined],
+				["groupMembers.of", first(things.groupMembers.of, { group, person: ann }), undefined],
 				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
 				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
-				["orders.of", pages(notes.orders.of, { notebook }), undefined],
+				["orders.of", first(notes.orders.of, { notebook }), undefined],
 			];
 			await assertPlans(recording, cases);
 			// The writes that look rows up.
@@ -138,9 +147,10 @@ describe("the plans of the things store's queries", () => {
 					);
 				},
 			]) {
-				const plans = await plansOf(write);
-				for (const step of plans.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
-					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plans.join(" | "));
+				for (const plan of await plansOf(write)) {
+					for (const step of plan.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
+						assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+					}
 				}
 			}
 			// Of everything read since the start, only the few-row tables are read whole.

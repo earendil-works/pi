@@ -16,12 +16,15 @@ import {
 	inArray,
 	int,
 	json,
+	lt,
 	oneOf,
 	P4Principal,
 	query,
 	reportError,
+	sleep,
 	str,
 	TOKEN_PROTOCOL,
+	untilAborted,
 } from "@earendil-works/p4/v1";
 import {
 	Authenticators,
@@ -66,7 +69,11 @@ export const SignInsTable = defineTable("sign-in.sign-ins", {
 		lastUsed: int(),
 	},
 	key: ["id"],
-	indexes: { by_person: ["person", "created", "id"], by_identity: ["provider", "subject", "id"] },
+	indexes: {
+		by_person: ["person", "created", "id"],
+		by_identity: ["provider", "subject", "id"],
+		by_last_used: ["lastUsed", "id"],
+	},
 });
 
 /** What the authenticator needs of a sign-in, kept in memory: its hash, principal and last use. */
@@ -86,9 +93,15 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const urlTokens = new Map<string, UrlToken>();
 		self.open(
 			async (ctx) => {
+				const now = Date.now();
 				await self.tx(async (tx) => {
-					for await (const { id, hash, principal, lastUsed } of tx.rows(table, query(SignInsTable)))
-						known.set(id, { hash, principal, lastUsed });
+					const idle: string[] = [];
+					for await (const { id, hash, principal, lastUsed } of tx.rows(table, query(SignInsTable))) {
+						// Unused too long while the server was down: it ends here, never loaded.
+						if (now - lastUsed > SIGN_IN_IDLE_MS) idle.push(id);
+						else known.set(id, { hash, principal, lastUsed });
+					}
+					for (const id of idle) tx.delete(table, { id });
 					return null;
 				}, ctx);
 				return null;
@@ -97,9 +110,50 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		);
 		// The object's own context, set in the turn it goes live: a touch and an idle end run under it, not a request's.
 		let live: Context | undefined;
-		self.onLive((ctx) => {
+		// Wakes the idle routine when a sign-in is issued (the earliest end may come sooner than it waits for).
+		let wake = Promise.withResolvers<void>();
+		const nudge = () => {
+			wake.resolve();
+			wake = Promise.withResolvers<void>();
+		};
+		self.onLive(async (ctx) => {
 			live = ctx;
+			await retireIdle(ctx).catch((error: unknown) => {
+				if (ctx.abortSignal?.aborted !== true) reportError("sign-in: ending idle sign-ins", error, ctx);
+			});
 		});
+		/**
+		 * Ends every sign-in unused for 400 days while the server runs (a device that never comes back), its links closed:
+		 * waits until the earliest one is due (one keyed read of `by_last_used`), ends those due (a range of the same
+		 * index), and waits again, until the object ends.
+		 */
+		const retireIdle = async (ctx: Context): Promise<void> => {
+			const byLastUsed = query(SignInsTable)
+				.orderBy((r) => r.lastUsed, "asc")
+				.orderBy((r) => r.id, "asc");
+			for (;;) {
+				const woken = wake.promise;
+				const [first] = (await self.tx(async (tx) => (await tx.page(table, byLastUsed, 1)).items, ctx)) ?? [];
+				const due = first === undefined ? undefined : first.lastUsed + SIGN_IN_IDLE_MS;
+				const now = Date.now();
+				if (due !== undefined && due < now) {
+					const ended = await self.tx(async (tx) => {
+						const gone: string[] = [];
+						const dueRows = query(SignInsTable)
+							.where((r) => lt(r.lastUsed, now - SIGN_IN_IDLE_MS))
+							.orderBy((r) => r.lastUsed, "asc")
+							.orderBy((r) => r.id, "asc");
+						for await (const { id } of tx.rows(table, dueRows)) gone.push(id);
+						for (const id of gone) tx.delete(table, { id });
+						return gone;
+					}, ctx);
+					forget(ended);
+					continue;
+				}
+				await Promise.race([due === undefined ? untilAborted(ctx) : sleep(due - now + 1, ctx), woken]);
+				if (ctx.abortSignal?.aborted === true) return;
+			}
+		};
 		/** Sign-ins `ids`, whose rows a commit deleted: out of memory, then their open links closed. */
 		const forget = (ids: readonly string[]): null => {
 			for (const id of ids) {
@@ -211,6 +265,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					return null;
 				}, ctx);
 				known.set(id, { hash, principal: signedIn, lastUsed: now });
+				nudge();
 				return { id, token: `${id}.${secret}` };
 			},
 			verify: async (token) => authenticate(token)?.principal ?? null,
