@@ -294,7 +294,7 @@ const Member = Family.familyMember("test.family-member", {
 const SEEN: string[] = [];
 const THROW = { kind: false, member: false };
 
-const familyFacet = defineFacet((host, self) => {
+const familyFacet = defineFacet((host) => {
 	thingServer(host, Family, {
 		implement: () => ({}),
 		making: async () => {
@@ -304,7 +304,7 @@ const familyFacet = defineFacet((host, self) => {
 		},
 		deleted: async () => void SEEN.push("kind.deleted"),
 	});
-	thingFamilyMemberServer(self, Member, {
+	thingFamilyMemberServer(host, Member, {
 		making: async () => {
 			SEEN.push("member.making");
 			if (THROW.member) throw new Error("the member could not prepare");
@@ -370,8 +370,8 @@ describe("a workspace family member's `making`", () => {
 			makers: "people",
 			input: obj({}),
 		});
-		const facet = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Proj, { making: async (one) => void made.push(one) }),
+		const facet = defineFacet((host) =>
+			thingFamilyMemberServer(host, Proj, { making: async (one) => void made.push(one) }),
 		);
 		const at = await world(context, [{ name: "test-proj", facet }]);
 		t.after(() => at.close(context));

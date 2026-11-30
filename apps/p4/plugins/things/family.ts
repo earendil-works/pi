@@ -3,9 +3,9 @@
 // family member supplies on each host (`familyMemberParts`); `Family.familyMember(name, ...)` declares a family
 // member (data only). Family members live in three shared registries the things plugin serves, one per host
 // (`things.family-members.server`, `.worker`, `.page`), each a map by family and member name. A facet contributes a
-// member's part on its host with `thingFamilyMemberServer`, `thingFamilyMemberHarness` or `thingFamilyMemberPage`
-// (`contributeMember` here, through the setup-scoped collector: one contribution per facet and registry, any number of
-// members and families). A member's declaration is checked here (its input's `config` field is its config schema;
+// member's part on its host with `thingFamilyMemberServer` (an object of its own per member: one plugin serves a member
+// name), `thingFamilyMemberHarness` or `thingFamilyMemberPage` (`contributeMember` here, through the setup-scoped
+// collector: one contribution per facet and registry, any number of members and families). A member's declaration is checked here (its input's `config` field is its config schema;
 // `migrate` after version 1), and so are a family's server functions (they answer a promise and take a context last:
 // the things layer binds them to a thing's config). The server's registry (what is installed) is composed by
 // `family-members.ts`, a worker's and a page's here (every plugin's part kept: they follow the server,
@@ -106,8 +106,8 @@ export type FamilyMemberEntry<Part = unknown> = {
 };
 
 /**
- * The server's family members of every family (what is installed, target §7): by family, then by family member, the
- * first by plugin name winning a name (`family-members.ts` composes it).
+ * The server's family members of every family (what is installed, target §7): by family, then by family member, each
+ * served by one plugin (`family-members.ts` composes it).
  */
 export type FamilyMembersTable = ReadonlyMap<string, ReadonlyMap<string, TableItem<FamilyMemberEntry>>>;
 
@@ -117,9 +117,13 @@ export type FamilyMembersTable = ReadonlyMap<string, ReadonlyMap<string, TableIt
  */
 export type FamilyPartsTable = ReadonlyMap<string, ReadonlyMap<string, ReadonlyMap<string, FamilyMemberEntry>>>;
 
-/** The shared registries, one per host (decision 171): each facet contributes every family member it brings, once. */
+/**
+ * The shared registries, one per host (decision 171): on a worker or page each facet contributes every family member
+ * it brings, once (an array); on the server each member is an object's contribution of its own (one plugin serves a
+ * member name, `thingFamilyMemberServer`).
+ */
 export const FamilyMemberRegistries: {
-	readonly server: Registry<readonly FamilyMemberEntry[], FamilyMembersTable>;
+	readonly server: Registry<FamilyMemberEntry, FamilyMembersTable>;
 	readonly worker: Registry<readonly FamilyMemberEntry[], FamilyPartsTable>;
 	readonly page: Registry<readonly FamilyMemberEntry[], FamilyPartsTable>;
 } = {
@@ -162,14 +166,22 @@ function composeFamilyParts(
 }
 
 /**
- * Contributes family member `member`'s `part` on host `host`, through the facet's one contribution to that host's
- * shared registry (decision 171): the host helpers' work (`thingFamilyMemberServer`, `thingFamilyMemberHarness`,
- * `thingFamilyMemberPage`).
+ * Contributes family member `member`'s `part` on a worker or page, through the facet's one contribution to that host's
+ * shared registry (decision 171): `thingFamilyMemberHarness`'s and `thingFamilyMemberPage`'s work (the server's member
+ * is an object of its own: `thingFamilyMemberServer`).
  */
-export function contributeMember(self: FacetSelf, host: FamilyHost, member: DeclaredMember, part: unknown): void {
-	collect(self, FamilyMemberRegistries[host], [
-		{ family: member.family, familyMember: member.name, data: member.data, part },
-	]);
+export function contributeMember(
+	self: FacetSelf,
+	host: "worker" | "page",
+	member: DeclaredMember,
+	part: unknown,
+): void {
+	collect(self, FamilyMemberRegistries[host], [memberEntry(member, part)]);
+}
+
+/** Family member `member`'s entry in a shared registry, with its `part` on that registry's host. */
+export function memberEntry(member: DeclaredMember, part: unknown): FamilyMemberEntry {
+	return { family: member.family, familyMember: member.name, data: member.data, part };
 }
 
 /**

@@ -317,10 +317,10 @@ export default defineFacet((host, self) => {
       };
     },
   });
-  thingFamilyMemberServer(self, OpenAI, serverPart("openai"));
-  thingFamilyMemberServer(self, Anthropic, serverPart("anthropic"));
-  thingFamilyMemberServer(self, GitHubCopilot, serverPart("github-copilot"));
-  thingFamilyMemberServer(self, Compatible, serverPart("compatible"));
+  thingFamilyMemberServer(host, OpenAI, serverPart("openai"));
+  thingFamilyMemberServer(host, Anthropic, serverPart("anthropic"));
+  thingFamilyMemberServer(host, GitHubCopilot, serverPart("github-copilot"));
+  thingFamilyMemberServer(host, Compatible, serverPart("compatible"));
   self.contribute(Translations, messages.translations);
 });
 
@@ -375,7 +375,7 @@ await secrets.replace({ token, owner: thing, value: refreshed }, ctx);   // an O
 - **The part that writes cleans up:** `making` writes the login's store row, so the same part's `deleted` removes it,
   both when the commit is refused after `making` (Anna lost Make meanwhile) and when the last link goes. The family
   has no `making`, so it has no `deleted` either.
-- **Every family member registers here:** `thingFamilyMemberServer(self, Member, part)`, one call per provider, brings
+- **Every family member registers here:** `thingFamilyMemberServer(host, Member, part)`, one call per provider, brings
   each provider's server part, its `models` (full definitions from the plugin's `catalogOf`, from which the catalog loop derives
   the pickers' `ModelInfo`), its `making` and its `deleted`. The server's registry is what "installed" means (chapter 9), so a
   provider missing here is in no `makes`. These are the complete files of a tutorial plugin with four providers on

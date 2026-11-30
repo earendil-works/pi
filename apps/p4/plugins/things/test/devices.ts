@@ -7,9 +7,11 @@
 // what the hooks ran.
 
 import {
+	BACKGROUND_CONTEXT,
 	type Context,
 	constant,
 	defineFacet,
+	type Facet,
 	type FacetHost,
 	method,
 	obj,
@@ -18,9 +20,11 @@ import {
 	type PluginFacet,
 	str,
 	unknown,
+	until,
 } from "@earendil-works/p4/v1";
-import { defineThingFamily, familyMemberParts } from "../family.ts";
+import { defineThingFamily, FamilyMemberRegistries, familyMemberParts } from "../family.ts";
 import { thingFamilyMemberServer, thingServer } from "../thing-server.ts";
+import type { World } from "./world.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -112,9 +116,9 @@ export function serveDevices(host: FacetHost<P4Principal>): void {
 /** The device family's plugin: the family served, and the local device's server part. */
 export const DEVICES: PluginFacet<P4Principal> = {
 	name: "test-devices",
-	facet: defineFacet((host, self) => {
+	facet: defineFacet((host) => {
 		serveDevices(host);
-		thingFamilyMemberServer(self, Local, {
+		thingFamilyMemberServer(host, Local, {
 			connect: async (_config, thing) => `local ${thing}`,
 			describe: async () => "local",
 		});
@@ -124,8 +128,8 @@ export const DEVICES: PluginFacet<P4Principal> = {
 /** The remote device's plugin: its server part (its config handed in first), its hooks recorded. */
 export const REMOTE: PluginFacet<P4Principal> = {
 	name: "test-remote",
-	facet: defineFacet((_host, self) =>
-		thingFamilyMemberServer(self, Remote, {
+	facet: defineFacet((host) =>
+		thingFamilyMemberServer(host, Remote, {
 			connect: async (config, thing) => `remote ${config.host} ${thing}`,
 			describe: async (config) => `remote ${config.host}`,
 			making: async ({ thing, input }) => void DEVICE_HOOKS.push(`remote making ${thing} ${input.config.host}`),
@@ -135,8 +139,8 @@ export const REMOTE: PluginFacet<P4Principal> = {
 };
 
 /** The remote device's plugin at version 1 (a downgrade): its server part, its `deleted` recorded as version 1's. */
-export const REMOTE_V1 = defineFacet((_host, self) =>
-	thingFamilyMemberServer(self, RemoteV1, {
+export const REMOTE_V1 = defineFacet((host) =>
+	thingFamilyMemberServer(host, RemoteV1, {
 		connect: async (config, thing) => `remote v1 ${config.name} ${thing}`,
 		describe: async (config) => `remote v1 ${config.name}`,
 		deleted: async (thing) => void DEVICE_HOOKS.push(`remote v1 deleted ${thing}`),
@@ -145,3 +149,24 @@ export const REMOTE_V1 = defineFacet((_host, self) =>
 
 /** The remote device's plugin uninstalled: a facet contributing nothing. */
 export const NO_REMOTE = defineFacet(() => {});
+
+/** A plugin slot of a world with nothing in it yet: a plugin a test loads into it later (`reloadMember`). */
+export const EMPTY = defineFacet(() => {});
+
+/**
+ * Reloads plugin `plugin` of world `w` with `facet` and waits until the server's family-member registry shows the new
+ * code's device member `familyMember` (or its absence): a member's entry is its object's contribution, in the
+ * registry once that object is live again, just after the reload.
+ */
+export async function reloadMember(
+	w: World,
+	plugin: string,
+	facet: Facet<P4Principal>,
+	familyMember = "test.remote",
+): Promise<void> {
+	const members = await w.host.registry(FamilyMemberRegistries.server, BACKGROUND_CONTEXT);
+	const entry = () => members.value.get(Device.name)?.get(familyMember)?.value;
+	const before = entry();
+	await w.reload(plugin, BACKGROUND_CONTEXT, facet);
+	await until(members, () => entry() !== before, BACKGROUND_CONTEXT);
+}

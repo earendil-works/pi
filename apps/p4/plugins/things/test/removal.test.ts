@@ -93,8 +93,8 @@ describe("a workspace's removal", () => {
 
 	it("tells a family member uninstalled meanwhile nothing later: a workspace gone without it is not its", async () => {
 		const gone: string[] = [];
-		const remote = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Remote, {
+		const remote = defineFacet((host) =>
+			thingFamilyMemberServer(host, Remote, {
 				connect: async () => "",
 				describe: async () => "",
 				workspaceGone: async (workspace) => void gone.push(workspace),

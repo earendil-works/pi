@@ -330,8 +330,8 @@ import { makeThing, OneThing, thingFamilyMemberServer, Things } from "@earendil-
 import { askForFirstLogin } from "./first-login.ts";
 import { Coding, Project } from "./contract.ts";
 
-export default defineFacet((_host, self) => {
-  thingFamilyMemberServer(self, Coding, {
+export default defineFacet((host) => {
+  thingFamilyMemberServer(host, Coding, {
     /** After Coding's commit; retried until it succeeds. Seeds what every session below shares. */
     made: async ({ workspace, by }, ctx) => {
       const things = await ctx.get(Things, {});
@@ -346,7 +346,7 @@ export default defineFacet((_host, self) => {
       await askForFirstLogin(workspace, by, ctx);
     },
   });
-  thingFamilyMemberServer(self, Project, {
+  thingFamilyMemberServer(host, Project, {
     /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` Coding. */
     made: async ({ workspace, input, by }, ctx) => {
       const things = await ctx.get(Things, {});
@@ -360,7 +360,8 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-- **One contribution for both family members:** a facet contributes once per registry.
+- **One object per family member:** each member's server part is served by one plugin (a second plugin serving it
+  fails to load), so each call serves an object of its own that contributes it.
 - **`made` gets `{ workspace, parent, input, by }`:** `workspace` is the new workspace, where the seeds are linked.
 - **`OneThing { kind }`** (chapter 9) finds This device; its `thing` is `""` until it is made, so `until` waits for
   it.
@@ -1074,7 +1075,7 @@ and its prompt section goes. Every other session keeps the skills.
 | API | What it does |
 |---|---|
 | `WorkspaceKind.familyMember(name, { leaf, madeIn, makers, input, defaultTicks, showsPeople, showsThings })` | a kind of workspace ([reference](16-reference.md)) |
-| `thingFamilyMemberServer(self, Member, { made })` for a workspace family member | seeds after the commit, retried until done |
+| `thingFamilyMemberServer(host, Member, { made })` for a workspace family member | seeds after the commit, retried until done |
 | `makeThing(..., { seed })`, `info.seeds` | retry-safe seeds; seeding, ready (with waiting kinds) or failed |
 | `app: "<viewId>"` on the family member, `info.app` | its app view as data; the workspaces below inherit it |
 | page part `views: [{ view, title, View, route?, shows? }]`, `FamilyMemberViewProps` (`{ workspace, route }`) | a family member's views; an app view names the registry of what it shows |

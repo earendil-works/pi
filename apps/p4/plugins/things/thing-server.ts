@@ -12,7 +12,6 @@ import {
 	constant,
 	contribute,
 	type FacetHost,
-	type FacetSelf,
 	type GrantedName,
 	type Implementation,
 	invalid,
@@ -26,11 +25,11 @@ import { admitFamilyThing, admitThing, type FamilyAdmitted, type ThingAdmitted }
 import { AccessHandles, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import {
-	contributeMember,
 	type DeclaredMember,
 	FamilyMemberRegistries,
 	type FamilyMembersTable,
 	type MemberPart,
+	memberEntry,
 } from "./family.ts";
 import { bind, type ConfigData, type ConfigOf, readConfig, storeHandle } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
@@ -198,14 +197,18 @@ function liveConfig(
 
 /**
  * Contributes family member `member`'s server part (target §7, decision 171): the family's server functions, each with
- * the thing's stored config first, and the member's hooks (its `making` gets its input typed). Every call of a facet's
- * setup goes into its one contribution to the server's shared family-member registry, so a plugin may bring members of
- * several families.
+ * the thing's stored config first, and the member's hooks (its `making` gets its input typed). An object of its own
+ * serves it for the host's life (`<family>.<member>.member`, as `thingServer` serves a kind's `<kind>.kind`) and
+ * contributes it to the server's shared family-member registry: one plugin serves a member name, a second plugin
+ * serving it fails to load (its error naming the member and the plugin serving it), and the first keeps working. A
+ * plugin may bring members of several families, one call each.
  */
 export function thingFamilyMemberServer<Member extends DeclaredMember>(
-	self: FacetSelf,
+	host: FacetHost<P4Principal>,
 	member: Member,
 	part: MemberPart<Member, "server">,
 ): void {
-	contributeMember(self, "server", member, part);
+	contribute(host, `${member.family}.${member.name}.member`, (self) =>
+		self.contribute(FamilyMemberRegistries.server, memberEntry(member, part)),
+	);
 }

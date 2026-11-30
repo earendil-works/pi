@@ -1,7 +1,7 @@
-// The server's family members (target §7): what is installed. The server's shared registry is composed here: every
-// contribution's members by family and name, a name taken twice reported (the first by plugin name keeps it), and a
-// member whose input brings no config but whose config schema refuses `{}` (the config such a thing is made with)
-// reported and left out. `familyMembersOf(self, Kind)` reads a family's installed members for server code: `installed`,
+// The server's family members (target §7): what is installed. The server's shared registry is composed here: each
+// member's object's contribution by family and name (one plugin serves a name: a second plugin serving it fails to
+// load, `thingFamilyMemberServer`), and a member whose input brings no config but whose config schema refuses `{}` (the
+// config such a thing is made with) reported and left out. `familyMembersOf(self, Kind)` reads a family's installed members for server code: `installed`,
 // live JSON rows to follow; `get` and `all`, as the registry has them at each read (rows hold functions, which no
 // Chord derive carries): each row with the member's plugin, declaration (version and fingerprint), makers and own
 // default ticks, and `part(thing)` (the family's interface bound to one thing, its config read at each call); read by
@@ -19,7 +19,6 @@ import type {
 	Watchable,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
-import { collectedByKey } from "./collect.ts";
 import { AccessHandles } from "./contract.server.ts";
 import {
 	type DeclaredMember,
@@ -57,13 +56,11 @@ export function serveFamilyMembers(host: FacetHost<P4Principal>): void {
 }
 
 /** The server registry's value (see the file's head). */
-function composeFamilyMembers(
-	table: RegistryTable<readonly FamilyMemberEntry[]>,
-	{ report }: ComposeContext,
-): FamilyMembersTable {
-	const byKey = collectedByKey(table, (entry) => `${entry.family}/${entry.familyMember}`, report);
+function composeFamilyMembers(table: RegistryTable<FamilyMemberEntry>, { report }: ComposeContext): FamilyMembersTable {
 	const families = new Map<string, Map<string, TableItem<FamilyMemberEntry>>>();
-	for (const item of byKey.values()) {
+	// One plugin serves a member name (its object, `thingFamilyMemberServer`): each entry is the member's only one.
+	for (const { value, plugin, type } of table) {
+		const item: TableItem<FamilyMemberEntry> = type === undefined ? { value, plugin } : { value, plugin, type };
 		const refused = configRefused(item.value.data);
 		if (refused !== undefined) {
 			report({ message: `${item.value.familyMember} is not installed: ${refused}`, plugins: [item.plugin] });

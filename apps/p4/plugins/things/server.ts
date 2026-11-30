@@ -22,7 +22,7 @@ import { serveThingsObjects } from "./things-object.ts";
 import { Pi, Plain, WorkspaceKind } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
 
-export default defineFacet((host, self) => {
+export default defineFacet((host) => {
 	host.serve(ThingKinds, {
 		compose: (table, { report }) => keyedEntries(table, (info) => ({ [info.name]: info }), report),
 	});
@@ -48,8 +48,8 @@ export default defineFacet((host, self) => {
 	}));
 	contribute(host, `${WorkspaceKind.name}.kind`, (kind) => kind.contribute(ThingKinds, WorkspaceKind.info));
 	// The things plugin's own workspace family members.
-	thingFamilyMemberServer(self, Pi, {});
-	thingFamilyMemberServer(self, Plain, {});
+	thingFamilyMemberServer(host, Pi, {});
+	thingFamilyMemberServer(host, Plain, {});
 	serveStore(host);
 	serveGives(host);
 	serveOne(host);

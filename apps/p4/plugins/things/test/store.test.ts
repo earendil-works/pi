@@ -312,8 +312,8 @@ describe("a family's one thing", () => {
 		// The local device comes from a plugin of its own, later: the kinds registry unchanged, only the family members'
 		// registry tells the store.
 		const family = defineFacet((host) => serveDevices(host));
-		const local = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Local, { connect: async () => "", describe: async () => "" }),
+		const local = defineFacet((host) =>
+			thingFamilyMemberServer(host, Local, { connect: async () => "", describe: async () => "" }),
 		);
 		w = await world(context, [
 			{ name: DEVICES.name, facet: family },
@@ -342,8 +342,8 @@ describe("a family's one thing", () => {
 		]);
 		store = await w.host.get(ThingsStore, {}, context);
 		await assert.rejects((await attempts.next()).seeded, /waits for its family member/);
-		const failing = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Local, {
+		const failing = defineFacet((host) =>
+			thingFamilyMemberServer(host, Local, {
 				connect: async () => "",
 				describe: async () => "",
 				making: async () => {
@@ -395,8 +395,8 @@ describe("a family's one thing", () => {
 			await release.promise;
 			throw new Error("the old kind hook failed");
 		});
-		const local = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Local, { connect: async () => "", describe: async () => "" }),
+		const local = defineFacet((host) =>
+			thingFamilyMemberServer(host, Local, { connect: async () => "", describe: async () => "" }),
 		);
 		await w.close(context);
 		w = await world(context, [
@@ -432,8 +432,8 @@ describe("a family's one thing", () => {
 		const started = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		let made = 0;
-		const first = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Local, {
+		const first = defineFacet((host) =>
+			thingFamilyMemberServer(host, Local, {
 				connect: async () => "",
 				describe: async () => "",
 				making: async () => {
@@ -459,8 +459,8 @@ describe("a family's one thing", () => {
 		// The new member's install asks for the one thing while the old attempt runs: it joins it.
 		const attempts = attemptsOf(t);
 		let fresh = 0;
-		const second = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Local, {
+		const second = defineFacet((host) =>
+			thingFamilyMemberServer(host, Local, {
 				connect: async () => "",
 				describe: async () => "",
 				making: async () => void fresh++,

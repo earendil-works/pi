@@ -113,7 +113,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingServer(host, Kind, { implement, making, made, deleted, workspaceGone\*, exported?, imported? })` | a kind's object for one caller, and its hooks | [1](01-hello-thing.md), [4](04-making-things.md), [11](11-sessions.md), [14](14-approvals-and-more.md) |
 | `implement({ thing, workspace, caller, granted, familyMember, config, writeConfig, self })` | state a tick gives as builders; `self.get` only here | [1](01-hello-thing.md), [9](09-families-machines.md) |
-| `thingFamilyMemberServer(self, Member, part)` | a family member's server part: the family's functions with its config first, its hooks (its `making` gets its input typed); one call per member, collected into one contribution | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
+| `thingFamilyMemberServer(host, Member, part)` | a family member's server part: the family's functions with its config first, its hooks (its `making` gets its input typed); one call per member, each its own object (one plugin serves a member name: a second fails to load) | [9](09-families-machines.md), [10](10-logins-and-secrets.md) |
 | `makeThing(things, Kind, { familyMember?, workspace, name, input, by, seed?, fixed?, without? }, ctx)` | make as trusted code; seeds, fixed seeds | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, Kind, { familyMember?, workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
 | `Things` (`make`, `request`, `answerOf`\*) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |

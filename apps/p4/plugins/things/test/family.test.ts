@@ -17,6 +17,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type FacetHost,
 	type FacetSelf,
 	type Host,
 	type HostError,
@@ -115,9 +116,9 @@ describe("a family", () => {
 
 describe("the shared family-member registries", () => {
 	it("take one facet's members of two families through one contribution per registry; each family reads its own", async () => {
-		const ssh = defineFacet((_host, self) => {
-			thingFamilyMemberServer(self, ThisDevice, { run: async (config, command) => `${config.folder}: ${command}` });
-			thingFamilyMemberServer(self, Ssh, {});
+		const ssh = defineFacet((host) => {
+			thingFamilyMemberServer(host, ThisDevice, { run: async (config, command) => `${config.folder}: ${command}` });
+			thingFamilyMemberServer(host, Ssh, {});
 		});
 		w = await world(context, [{ name: "test-ssh", facet: ssh }]);
 		const table = (await w.host.registry(FamilyMemberRegistries.server, context)).value;
@@ -133,17 +134,16 @@ describe("the shared family-member registries", () => {
 		assert.deepEqual(w.errors, []);
 	});
 
-	it("report a member name taken twice; the first by plugin name keeps it", async () => {
-		const first = defineFacet((_host, self) => thingFamilyMemberServer(self, ThisDevice, { run: async () => "a" }));
-		const second = defineFacet((_host, self) => thingFamilyMemberServer(self, ThisDevice, { run: async () => "b" }));
-		w = await world(context, [
-			{ name: "test-b", facet: second },
-			{ name: "test-a", facet: first },
-		]);
-		const table = (await w.host.registry(FamilyMemberRegistries.server, context)).value;
-		const kept = familyMembersIn(table, Machine).get("test.this-device");
-		assert.equal(kept?.plugin, "test-a");
-		assert.ok(JSON.stringify(w.errors).includes("contributed twice"), JSON.stringify(w.errors));
+	it("serve a member name from one plugin: a second plugin serving it fails to load, naming the member", async () => {
+		const first = defineFacet((host) => thingFamilyMemberServer(host, ThisDevice, { run: async () => "a" }));
+		const second = defineFacet((host) => thingFamilyMemberServer(host, ThisDevice, { run: async () => "b" }));
+		await assert.rejects(
+			world(context, [
+				{ name: "test-b", facet: second },
+				{ name: "test-a", facet: first },
+			]),
+			(error: Error) => String(error.cause).includes(`${Machine.name}.test.this-device.member is served twice`),
+		);
 	});
 });
 
@@ -187,7 +187,7 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 
 	it("contributes members of one family with different inputs, one call each (Astra r3; type tests)", () => {
 		// Type tests only: never called.
-		const typed = (self: FacetSelf) => {
+		const typed = (host: FacetHost<P4Principal>, self: FacetSelf) => {
 			const Bike = Machine.familyMember("test.bike2", {
 				version: 1,
 				makers: "plugin",
@@ -201,8 +201,8 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 				input: obj({ hull: str() }),
 			});
 			const run = async (_config: unknown, command: string) => command;
-			thingFamilyMemberServer(self, Bike, { run, making: async ({ input }) => void input.wheel });
-			thingFamilyMemberServer(self, Boat, { run, making: async ({ input }) => void input.hull });
+			thingFamilyMemberServer(host, Bike, { run, making: async ({ input }) => void input.wheel });
+			thingFamilyMemberServer(host, Boat, { run, making: async ({ input }) => void input.hull });
 			const Desk = WorkspaceKind.familyMember("test.desk", {
 				version: 1,
 				makers: "plugin",
@@ -215,13 +215,13 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 				leaf: true,
 				input: obj({ size: str() }),
 			});
-			thingFamilyMemberServer(self, Desk, { making: async ({ input, parent }) => void (input.title + parent) });
-			thingFamilyMemberServer(self, Room, { making: async ({ input }) => void input.size });
+			thingFamilyMemberServer(host, Desk, { making: async ({ input, parent }) => void (input.title + parent) });
+			thingFamilyMemberServer(host, Room, { making: async ({ input }) => void input.size });
 			// A worker part and a page part, typed by the family's parts (the page's `Make` by the member's input).
 			thingFamilyMemberHarness(self, Bike, { shell: "bash" });
 			thingFamilyMemberPage(self, Bike, { title: "Bike" });
 			// @ts-expect-error a server part lacking the family's function
-			thingFamilyMemberServer(self, Bike, {});
+			thingFamilyMemberServer(host, Bike, {});
 		};
 		// Never called: the types are the test.
 		void typed;
@@ -229,17 +229,17 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 
 	it("takes, for a union of members, only a part every member takes: a loop over two members with one's part refused, each single call accepted (Astra r4; type tests)", () => {
 		// Type tests only: never called.
-		const typed = (self: FacetSelf) => {
+		const typed = (host: FacetHost<P4Principal>, self: FacetSelf) => {
 			const data = { version: 1, leaf: false, makers: "plugin" } as const;
 			const Desk = WorkspaceKind.familyMember("test.desk", { ...data, input: obj({ desk: str() }) });
 			const Room = WorkspaceKind.familyMember("test.room", { ...data, input: obj({ room: str() }) });
 			const prepareDesk = { making: async ({ input }: { input: { desk: string } }) => void input.desk.trim() };
-			thingFamilyMemberServer(self, Desk, prepareDesk);
-			thingFamilyMemberServer(self, Room, { making: async ({ input }) => void input.room.trim() });
+			thingFamilyMemberServer(host, Desk, prepareDesk);
+			thingFamilyMemberServer(host, Room, { making: async ({ input }) => void input.room.trim() });
 			for (const member of [Desk, Room]) {
 				// @ts-expect-error Room's make has no `desk`: a part only Desk takes
-				thingFamilyMemberServer(self, member, prepareDesk);
-				thingFamilyMemberServer(self, member, {});
+				thingFamilyMemberServer(host, member, prepareDesk);
+				thingFamilyMemberServer(host, member, {});
 			}
 			const Host = defineThingFamily("test.host", {
 				version: 1,
@@ -275,14 +275,14 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 
 	it("types a member's input in its own `making` and a make of the evolved family (type tests)", () => {
 		// Type tests only: never called.
-		const typed = (things: Reference<typeof Things>, self: FacetSelf) => {
+		const typed = (things: Reference<typeof Things>, host: FacetHost<P4Principal>) => {
 			const Bike = Machine.familyMember("test.bike", {
 				version: 1,
 				makers: "plugin",
 				config: obj({}),
 				input: obj({ title: str() }),
 			});
-			thingFamilyMemberServer(self, Bike, {
+			thingFamilyMemberServer(host, Bike, {
 				run: async (_config, command) => command,
 				making: async ({ input }) => {
 					const title: string = input.title;
@@ -297,7 +297,7 @@ describe("a family's next version and its members' types (Astra r2)", () => {
 				leaf: false,
 				input: obj({ title: str() }),
 			});
-			thingFamilyMemberServer(self, Project, {
+			thingFamilyMemberServer(host, Project, {
 				making: async ({ input, parent }) => {
 					const both: string = input.title + parent;
 					// @ts-expect-error a field the member's input lacks

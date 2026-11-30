@@ -39,7 +39,18 @@ import { familyMembersOf } from "../family-members.ts";
 import type { MemberView } from "../kinds-view.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
 import { WorkspaceKind } from "../workspace.ts";
-import { DEVICE_HOOKS, DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1, Remote, RemoteV1 } from "./devices.ts";
+import {
+	DEVICE_HOOKS,
+	DEVICES,
+	Device,
+	EMPTY,
+	NO_REMOTE,
+	REMOTE,
+	REMOTE_V1,
+	Remote,
+	RemoteV1,
+	reloadMember,
+} from "./devices.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -100,22 +111,19 @@ const Rival = Device.familyMember("test.remote", {
 	input: obj({ config: Named2 }),
 });
 
-/** The rival declaration's plugin (after `test-remote` by name: it loses the name while that one is installed). */
-const RIVAL: PluginFacet<P4Principal> = {
-	name: "z-rival",
-	facet: defineFacet((_host, self) =>
-		thingFamilyMemberServer(self, Rival, {
-			connect: async (config) => config.name,
-			describe: async (config) => `rival ${config.name}`,
-		}),
-	),
-};
+/** The rival declaration's facet: another plugin's member of the name, loaded only once the name is free. */
+const rival = defineFacet((host) =>
+	thingFamilyMemberServer(host, Rival, {
+		connect: async (config) => config.name,
+		describe: async (config) => `rival ${config.name}`,
+	}),
+);
 
 /** The probe's plugin: `Probe` over `familyMembersOf`, and the team family member. */
 const PROBE: PluginFacet<P4Principal> = {
 	name: "test-probe",
-	facet: defineFacet((host, self) => {
-		thingFamilyMemberServer(self, Team, {});
+	facet: defineFacet((host) => {
+		thingFamilyMemberServer(host, Team, {});
 		host.serve(Probe, (_params, probe) => {
 			const devices = familyMembersOf(probe, Device);
 			const workspaces = familyMembersOf(probe, WorkspaceKind);
@@ -227,9 +235,9 @@ describe("`familyMembersOf`", () => {
 		const box = await remote("box.local");
 		await probe.bind({ member: "test.remote", thing: box }, context);
 		assert.equal(await probe.callBound(context), `remote box.local ${box}`);
-		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
 		assert.equal(await probe.callBound(context), "unavailable");
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		await probe.bind({ member: "test.remote", thing: plan }, context);
 		assert.equal(await probe.callBound(context), "invalid");
@@ -246,10 +254,10 @@ describe("`familyMembersOf`", () => {
 				return this.prefix;
 			}
 		}
-		await w.reload(
+		await reloadMember(
+			w,
 			REMOTE.name,
-			context,
-			defineFacet((_host, self) => thingFamilyMemberServer(self, Remote, new RemoteServer())),
+			defineFacet((host) => thingFamilyMemberServer(host, Remote, new RemoteServer())),
 		);
 		const probe = await w.host.get(Probe, {}, context);
 		const box = await remote("box");
@@ -269,10 +277,10 @@ describe("`familyMembersOf`", () => {
 				return "getter";
 			}
 		}
-		await w.reload(
+		await reloadMember(
+			w,
 			REMOTE.name,
-			context,
-			defineFacet((_host, self) => thingFamilyMemberServer(self, Remote, new RemoteServer())),
+			defineFacet((host) => thingFamilyMemberServer(host, Remote, new RemoteServer())),
 		);
 		const probe = await w.host.get(Probe, {}, context);
 		const box = await remote("box");
@@ -284,15 +292,18 @@ describe("`familyMembersOf`", () => {
 		probe.release();
 	});
 
-	it("finds no row by a token of the same name and version declared otherwise; by name, the winner (Astra N1)", async () => {
+	it("refuses another plugin's member of a served name at load; a token finds only the declaration installed (Astra N1)", async () => {
 		await w.close(context);
-		w = await world(context, [DEVICES, REMOTE, PROBE, RIVAL]);
+		w = await world(context, [DEVICES, REMOTE, PROBE, { name: "z-other", facet: EMPTY }]);
 		const probe = await w.host.get(Probe, {}, context);
-		assert.ok(JSON.stringify(w.errors).includes("contributed twice"), JSON.stringify(w.errors));
+		await assert.rejects(w.reload("z-other", context, rival), (error: Error) =>
+			String(error.cause).includes(`${Device.name}.test.remote.member is served twice (plugin "${REMOTE.name}")`),
+		);
 		assert.deepEqual(await probe.finds(context), { remote: true, remoteV1: false, rival: false });
 		assert.equal((await probe.rows(context)).find((row) => row.familyMember === "test.remote")?.plugin, REMOTE.name);
-		// The first plugin gone, the rival's declaration wins: its token finds it, `Remote`'s none.
-		await w.reload(REMOTE.name, context, NO_REMOTE);
+		// The first plugin gone and the other one loaded: its token finds its member, `Remote`'s none.
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
+		await reloadMember(w, "z-other", rival);
 		assert.deepEqual(await probe.finds(context), { remote: false, remoteV1: false, rival: true });
 		probe.release();
 	});
@@ -300,7 +311,7 @@ describe("`familyMembersOf`", () => {
 	it("finds a token's row only for that member at its version", async () => {
 		const probe = await w.host.get(Probe, {}, context);
 		assert.deepEqual(await probe.finds(context), { remote: true, remoteV1: false, rival: false });
-		await w.reload(REMOTE.name, context, REMOTE_V1);
+		await reloadMember(w, REMOTE.name, REMOTE_V1);
 		assert.deepEqual(await probe.finds(context), { remote: false, remoteV1: true, rival: false });
 		probe.release();
 	});
@@ -309,18 +320,18 @@ describe("`familyMembersOf`", () => {
 		const probe = await w.host.get(Probe, {}, context);
 		assert.deepEqual(await probe.running(context), ["test.local", "test.remote"]);
 		WORK.length = 0;
-		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
 		await eventually(
 			() => probe.running(context),
 			(running) => running.length === 1,
 		);
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		await eventually(
 			() => probe.running(context),
 			(running) => running.length === 2,
 		);
 		// A reload of the member's code (same version) is no install: its work runs on, reading the new part at its use.
-		await w.reload(REMOTE.name, context);
+		await reloadMember(w, REMOTE.name, { ...REMOTE.facet });
 		// A round trip through the probe after the reload: its routine has seen the registry's change by then.
 		assert.deepEqual(await probe.running(context), ["test.local", "test.remote"]);
 		assert.deepEqual(WORK, ["stop test.remote", "start test.remote"]);
@@ -329,12 +340,12 @@ describe("`familyMembersOf`", () => {
 
 	it("reads the members installed at each call: an uninstalled member is gone, a reinstalled one back", async () => {
 		const probe = await w.host.get(Probe, {}, context);
-		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
 		assert.deepEqual(
 			(await probe.rows(context)).map(({ familyMember }) => familyMember),
 			["test.local"],
 		);
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		assert.equal((await probe.rows(context)).length, 2);
 		probe.release();
 	});
@@ -348,8 +359,8 @@ describe("the server's registry", () => {
 			config: obj({ host: str() }),
 			input: obj({}),
 		});
-		const strict = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Strict, { connect: async () => "", describe: async () => "" }),
+		const strict = defineFacet((host) =>
+			thingFamilyMemberServer(host, Strict, { connect: async () => "", describe: async () => "" }),
 		);
 		await w.close(context);
 		w = await world(context, [DEVICES, REMOTE, PROBE, { name: "test-strict", facet: strict }]);
@@ -396,11 +407,11 @@ describe("a make's config", () => {
 			config: Nothing,
 			input: obj({ config: Nothing }),
 		});
-		await w.reload(
+		await reloadMember(
+			w,
 			REMOTE.name,
-			context,
-			defineFacet((_host, self) =>
-				thingFamilyMemberServer(self, Bare, { connect: async () => "", describe: async () => "" }),
+			defineFacet((host) =>
+				thingFamilyMemberServer(host, Bare, { connect: async () => "", describe: async () => "" }),
 			),
 		);
 		const thing = await store.make(
@@ -432,11 +443,11 @@ describe("a make's config", () => {
 		};
 		// A member object written by hand: the family's declarer (`Device.familyMember`) would refuse its input.
 		const Loose = { family: Device.name, name: "test.remote", data } as unknown as typeof Remote;
-		await w.reload(
+		await reloadMember(
+			w,
 			REMOTE.name,
-			context,
-			defineFacet((_host, self) =>
-				thingFamilyMemberServer(self, Loose, {
+			defineFacet((host) =>
+				thingFamilyMemberServer(host, Loose, {
 					connect: async () => "",
 					describe: async () => "",
 					making: async () => void DEVICE_HOOKS.push("loose making"),

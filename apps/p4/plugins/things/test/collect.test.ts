@@ -25,11 +25,11 @@ const Desk = WorkspaceKind.familyMember("test.desk", { version: 1, leaf: false, 
 describe("the collector", () => {
 	it("makes one contribution of every call's entries, and keeps nothing of a setup once its host closed", async () => {
 		let setup: WeakRef<FacetSelf> | undefined;
-		const facet = defineFacet((_host, self) => {
+		const facet = defineFacet((host, self) => {
 			setup = new WeakRef(self);
 			// Two calls in one setup: one contribution to the shared registry, both entries in it.
-			thingFamilyMemberServer(self, Project, {});
-			thingFamilyMemberServer(self, Desk, {});
+			thingFamilyMemberServer(host, Project, {});
+			thingFamilyMemberServer(host, Desk, {});
 		});
 		const w = await world(context, [{ name: "test-members", facet }]);
 		try {
@@ -83,21 +83,13 @@ describe("the collector", () => {
 		]);
 	});
 
-	it("reports one setup's second family member of a name, the first kept", async () => {
-		const facet = defineFacet((_host, self) => {
-			thingFamilyMemberServer(self, Project, {});
-			thingFamilyMemberServer(self, Project, {});
+	it("refuses one setup's second server part of a member at load: a member is served once", async () => {
+		const facet = defineFacet((host) => {
+			thingFamilyMemberServer(host, Project, {});
+			thingFamilyMemberServer(host, Project, {});
 		});
-		const w = await world(context, [{ name: "test-twice", facet }]);
-		try {
-			const members = (await w.host.registry(FamilyMemberRegistries.server, context)).value.get(WorkspaceKind.name);
-			assert.equal(members?.get(Project.name)?.plugin, "test-twice");
-			assert.ok(
-				JSON.stringify(w.errors).includes(`\\"${WorkspaceKind.name}/${Project.name}\\" is contributed twice`),
-				JSON.stringify(w.errors),
-			);
-		} finally {
-			await w.close(context);
-		}
+		await assert.rejects(world(context, [{ name: "test-twice", facet }]), (error: Error) =>
+			String(error.cause).includes(`${WorkspaceKind.name}.${Project.name}.member`),
+		);
 	});
 });

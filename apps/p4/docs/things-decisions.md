@@ -1092,12 +1092,18 @@ problem and recommendation.
        then (installed, the stored config one its code reads, the schema accepting it): a check made before the write
        could pass for code that changed while the write queued, and a downgrade's write would overwrite a newer config.
        Rejected: config passed beside the input.
+     - **One plugin serves a member name**, as one serves a kind: `thingFamilyMemberServer(host, Member, part)` serves
+       an object of its own per member (`<family>.<member>.member`), so a second plugin serving a member of a name
+       another serves fails to load, its error naming the member and the plugin serving it, and the first keeps
+       working. Rejected: the registries' "first by plugin name wins" for members (a plugin loaded later with an earlier
+       name would take another plugin's members and their things).
      - **A member's identity is its name, version and declaration:** the declaration's fingerprint (Chord's normal-form
        hash of its config schema) is recorded with each thing beside its version, as Chord matches a contract by name,
-       version and fingerprint. Two plugins declaring a name at one version with other config schemas declare two
-       members: a thing written under the losing one's declaration counts as not installed under the winner (as a newer
-       version does), its config never handed to code that reads it otherwise; `get(Member)` finds only a member of the
-       token's declaration; an equal declaration from another plugin is the same member. So a config schema changes
+       version and fingerprint. Declarations of a name at one version with other config schemas are two members (one
+       plugin's code edited in place, or another plugin installing the name once the first is gone): a thing written
+       under the other declaration counts as not installed (as a newer version does), its config never handed to code
+       that reads it otherwise; `get(Member)` finds only a member of the token's declaration; an equal declaration from
+       another plugin is the same member. So a config schema changes
        only with the member's version: changed in place it fails closed. Options were also: recording the declaring
        plugin with the thing (breaks a plugin renamed or moved with the same code), and requiring every plugin reusing a
        name to keep one schema and migration contract, unchecked (breaks silently); both rejected. The fingerprint

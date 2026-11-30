@@ -25,10 +25,21 @@ import { eventually, within } from "../../../test/until.ts";
 import { AccessIndex, type Touched } from "../access.ts";
 import { Gives, OneThing, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { memberFingerprint } from "../family.ts";
+import { FamilyMemberRegistries, memberFingerprint } from "../family.ts";
 import { readConfig } from "../family-config.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
-import { Address, DEVICE_HOOKS, DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1, Remote } from "./devices.ts";
+import {
+	Address,
+	DEVICE_HOOKS,
+	DEVICES,
+	Device,
+	EMPTY,
+	NO_REMOTE,
+	REMOTE,
+	REMOTE_V1,
+	Remote,
+	reloadMember,
+} from "./devices.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -147,7 +158,7 @@ describe("`writeConfig`", () => {
 
 	it("refuses while the member isn't installed (its schema unknown): unavailable", async () => {
 		const box = await remote("box.local");
-		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
 		await asAda(async (ctx) => {
 			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
 			await until(ref.status, (status) => status === "unavailable", ctx);
@@ -158,7 +169,7 @@ describe("`writeConfig`", () => {
 
 	it("never overwrites a config newer than the member's code: refused unavailable, the stored one kept (Opus R1, Astra P25)", async () => {
 		const box = await remote("preserve.me");
-		await w.reload(REMOTE.name, context, REMOTE_V1);
+		await reloadMember(w, REMOTE.name, REMOTE_V1);
 		await asAda(async (ctx) => {
 			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
 			await until(ref.status, (status) => status === "unavailable", within("the downgrade", ctx));
@@ -198,12 +209,12 @@ describe("`writeConfig`", () => {
 			input: obj({ config: Address3 }),
 			migrate: (old) => ({ address: (old as { readonly host: string }).host }),
 		});
-		const v3 = defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, RemoteV3, { connect: async () => "v3", describe: async () => "v3" }),
+		const v3 = defineFacet((host) =>
+			thingFamilyMemberServer(host, RemoteV3, { connect: async () => "v3", describe: async () => "v3" }),
 		);
 		try {
 			await entered.promise;
-			await w.reload(REMOTE.name, context, v3);
+			await reloadMember(w, REMOTE.name, v3);
 		} finally {
 			release.resolve();
 		}
@@ -230,21 +241,21 @@ describe("`implement`'s config", () => {
 			input: obj({ config: Address }),
 		});
 		const plugin = (member: typeof Same1 | typeof Same2) =>
-			defineFacet((_host, self) =>
-				thingFamilyMemberServer(self, member, { connect: async () => "", describe: async () => "" }),
+			defineFacet((host) =>
+				thingFamilyMemberServer(host, member, { connect: async () => "", describe: async () => "" }),
 			);
 		assert.equal(memberFingerprint(Same1.data), memberFingerprint(Same2.data));
-		await w.reload(REMOTE.name, context, plugin(Same1));
+		await reloadMember(w, REMOTE.name, plugin(Same1));
 		const box = await remote("box");
 		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
 		await until(gives.answers, (answers) => answers[box]?.memberVersion === 1, within("version 1", context));
-		await w.reload(REMOTE.name, context, plugin(Same2));
+		await reloadMember(w, REMOTE.name, plugin(Same2));
 		await store.setConfig({ thing: box, familyMember: "test.remote", config: { host: "b" } }, context);
 		await until(gives.answers, (answers) => answers[box]?.memberVersion === 2, within("the answer at 2", context));
 		await asAda(async (ctx) => {
 			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
 			await until(ref.status, (status) => status === "ready", ctx);
-			await w.reload(REMOTE.name, context, plugin(Same1));
+			await reloadMember(w, REMOTE.name, plugin(Same1));
 			await until(ref.status, (status) => status === "unavailable", within("the downgrade", ctx));
 		});
 		gives.release();
@@ -261,8 +272,8 @@ describe("`implement`'s config", () => {
 		await w.reload(
 			REMOTE.name,
 			context,
-			defineFacet((_host, self) =>
-				thingFamilyMemberServer(self, Wider, {
+			defineFacet((host) =>
+				thingFamilyMemberServer(host, Wider, {
 					connect: async (config, thing) => `wider ${config.host} ${thing}`,
 					describe: async () => "",
 				}),
@@ -278,10 +289,10 @@ describe("`implement`'s config", () => {
 	});
 
 	it("follows the stored config live, an older one migrated; a write stores it at the member's version (Opus R5)", async () => {
-		await w.reload(REMOTE.name, context, REMOTE_V1);
+		await reloadMember(w, REMOTE.name, REMOTE_V1);
 		const box = await remote("box", { name: "old" });
 		assert.deepEqual(await stored(box), [1, { name: "old" }]);
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
 		assert.equal(gives.answers.value[box]?.memberVersion, 1);
 		await asAda(async (ctx) => {
@@ -305,7 +316,7 @@ describe("`implement`'s config", () => {
 		await asAda(async (ctx) => {
 			const ref = await ctx.get(Device.contract, { workspace: pi, thing: box });
 			await until(ref.status, (status) => status === "ready", ctx);
-			await w.reload(REMOTE.name, context, REMOTE_V1);
+			await reloadMember(w, REMOTE.name, REMOTE_V1);
 			await until(ref.status, (status) => status === "unavailable", within("the downgrade", ctx));
 			// The config shows as stored: version 1's code can't read it.
 			assert.deepEqual(await until(ref.config!, () => true, ctx), { host: "keep" });
@@ -325,11 +336,11 @@ describe("`implement`'s config", () => {
 		const reports = () =>
 			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("counts as not installed")).length;
 		const box = await remote("keep");
-		await w.reload(REMOTE.name, context, REMOTE_V1);
+		await reloadMember(w, REMOTE.name, REMOTE_V1);
 		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
 		await until(held.status, (status) => status === "unavailable", within("the server's holder", context));
 		assert.equal(reports(), 1);
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		await until(held.status, (status) => status === "ready", within("the upgrade", context));
 		held.release();
 	});
@@ -337,7 +348,7 @@ describe("`implement`'s config", () => {
 	it("forgets a reported thing at its deletion: the reports' memory doesn't grow with deleted things (Astra P44)", async (t) => {
 		t.mock.method(console, "error", () => {});
 		const boxes = await Promise.all(Array.from({ length: 8 }, (_, i) => remote(`box${i}`)));
-		await w.reload(REMOTE.name, context, REMOTE_V1);
+		await reloadMember(w, REMOTE.name, REMOTE_V1);
 		// Watches only which map the store keeps the reports in (a thing's id to the version reported).
 		let reports: Map<unknown, unknown> | undefined;
 		const set = Map.prototype.set;
@@ -366,8 +377,8 @@ describe("`implement`'s config", () => {
 	});
 });
 
-describe("another plugin's declaration of the member", () => {
-	/** `test.remote` at version 2 declared by another plugin with another config: a name of its own (another member). */
+describe("another plugin's member of the same name", () => {
+	/** `test.remote` at version 2 declared by another plugin with another config. */
 	const Named2 = obj({ name: str() });
 	const Rival = Device.familyMember("test.remote", {
 		version: 2,
@@ -375,16 +386,13 @@ describe("another plugin's declaration of the member", () => {
 		config: Named2,
 		input: obj({ config: Named2 }),
 	});
-	const RIVAL: PluginFacet<P4Principal> = {
-		name: "z-rival",
-		facet: defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Rival, {
-				connect: async (config) => config.name.toUpperCase(),
-				describe: async (config) => config.name,
-				deleted: async (thing) => void DEVICE_HOOKS.push(`rival deleted ${thing}`),
-			}),
-		),
-	};
+	const rival = defineFacet((host) =>
+		thingFamilyMemberServer(host, Rival, {
+			connect: async (config) => config.name.toUpperCase(),
+			describe: async (config) => config.name,
+			deleted: async (thing) => void DEVICE_HOOKS.push(`rival deleted ${thing}`),
+		}),
+	);
 	/** `test.remote` at version 2 declared again by another plugin, with schemas equal to `Remote`'s (built anew). */
 	const Address2 = obj({ host: str({ min: 1 }) });
 	const Copy = Device.familyMember("test.remote", {
@@ -393,35 +401,54 @@ describe("another plugin's declaration of the member", () => {
 		config: Address2,
 		input: obj({ config: Address2 }),
 	});
-	const COPY: PluginFacet<P4Principal> = {
-		name: "z-copy",
-		facet: defineFacet((_host, self) =>
-			thingFamilyMemberServer(self, Copy, {
-				connect: async (config, thing) => `copy ${config.host} ${thing}`,
-				describe: async (config) => `copy ${config.host}`,
-			}),
-		),
-	};
+	const copy = defineFacet((host) =>
+		thingFamilyMemberServer(host, Copy, {
+			connect: async (config, thing) => `copy ${config.host} ${thing}`,
+			describe: async (config) => `copy ${config.host}`,
+		}),
+	);
+	/** The other plugin's slot, empty at the start. */
+	const OTHER = "z-other";
 
-	it("takes over as another member: the thing unavailable, its config kept and never given to the other code (Astra N8)", async (t) => {
+	it("is refused at load while one plugin serves the name: the other plugin's load fails naming the first, which keeps its things", async () => {
+		await w.close(context);
+		await open([DEVICES, REMOTE, { name: OTHER, facet: EMPTY }]);
+		const box = await remote("box");
+		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
+		await assert.rejects(w.reload(OTHER, context, rival), (error: Error) =>
+			String(error.cause).includes(
+				`plugin "${OTHER}": ${Device.name}.test.remote.member is served twice (plugin "${REMOTE.name}")`,
+			),
+		);
+		// The first plugin's member is untouched: still the installed one, its thing ready on its code.
+		const members = await w.host.registry(FamilyMemberRegistries.server, context);
+		assert.equal(members.value.get(Device.name)?.get("test.remote")?.plugin, REMOTE.name);
+		assert.equal(held.status.value, "ready");
+		assert.equal(await held.doUse!(context), `remote box ${box}`);
+		held.release();
+	});
+
+	it("once the name is free, installs as another member: the thing unavailable, its config kept and never given to the other code (Astra N8)", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		const reports = () =>
 			reported.mock.calls.filter((call) => String(call.arguments[0]).includes("another declaration")).length;
 		await w.close(context);
-		await open([DEVICES, REMOTE, RIVAL]);
+		await open([DEVICES, REMOTE, { name: OTHER, facet: EMPTY }]);
 		const box = await remote("box");
 		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
 		assert.equal(await held.doUse!(context), `remote box ${box}`);
-		// The first plugin (by name) goes: the other one's declaration wins the name.
-		await w.reload(REMOTE.name, context, NO_REMOTE);
-		await until(held.status, (status) => status === "unavailable", within("the takeover", context));
+		// The first plugin uninstalled, then the other one's declaration installed under the name.
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
+		await reloadMember(w, OTHER, rival);
+		await until(held.status, (status) => status === "unavailable", within("the other declaration", context));
 		// The family's object has no member to call: the other declaration's code never gets this config.
 		await assert.rejects(held.doUse!(context), /no family member/);
 		assert.equal(await refusal(held.setConfig!({ config: { name: "rival's" } }, context)), "unavailable");
 		assert.deepEqual(await stored(box), [2, { host: "box" }]);
 		assert.equal(reports(), 1);
-		// Its first plugin back: ready again, with its config.
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		// The other plugin uninstalled and the first back: ready again, with its config.
+		await reloadMember(w, OTHER, EMPTY);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		await until(held.status, (status) => status === "ready", within("the first plugin back", context));
 		assert.equal(await held.doUse!(context), `remote box ${box}`);
 		held.release();
@@ -429,16 +456,18 @@ describe("another plugin's declaration of the member", () => {
 
 	it("leaves a delete waiting while another declaration holds the name: none of its code clears the thing", async () => {
 		await w.close(context);
-		await open([DEVICES, REMOTE, RIVAL]);
+		await open([DEVICES, REMOTE, { name: OTHER, facet: EMPTY }]);
 		const box = await remote("box");
 		DEVICE_HOOKS.length = 0;
-		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
+		await reloadMember(w, OTHER, rival);
 		await store.unlink({ workspace: pi, thing: box }, context);
 		// The family's plugin reloaded (its hooks registered anew): the delete still waits for the thing's declaration.
 		await w.reload(DEVICES.name, context);
 		assert.deepEqual(DEVICE_HOOKS, []);
 		assert.equal(w.rows("pending").length, 1);
-		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await reloadMember(w, OTHER, EMPTY);
+		await reloadMember(w, REMOTE.name, REMOTE.facet);
 		await eventually(
 			() => w.rows("pending").length,
 			(count) => count === 0,
@@ -446,18 +475,16 @@ describe("another plugin's declaration of the member", () => {
 		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`, `family deleted ${box}`]);
 	});
 
-	it("takes over as the same member when its declaration is equal: the thing stays ready on the other plugin's code", async () => {
+	it("once the name is free, installs as the same member when its declaration is equal: a plugin renamed keeps the things", async () => {
 		await w.close(context);
-		await open([DEVICES, REMOTE, COPY]);
+		await open([DEVICES, REMOTE, { name: OTHER, facet: EMPTY }]);
 		assert.equal(memberFingerprint(Copy.data), memberFingerprint(Remote.data));
 		const box = await remote("box");
 		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
-		await w.reload(REMOTE.name, context, NO_REMOTE);
-		await eventually(
-			() => held.doUse!(context),
-			(used) => used === `copy box ${box}`,
-		);
-		assert.equal(held.status.value, "ready");
+		await reloadMember(w, REMOTE.name, NO_REMOTE);
+		await reloadMember(w, OTHER, copy);
+		await until(held.status, (status) => status === "ready", within("the renamed plugin", context));
+		assert.equal(await held.doUse!(context), `copy box ${box}`);
 		await held.setConfig!({ config: { host: "box.lan" } }, context);
 		assert.deepEqual(await stored(box), [2, { host: "box.lan" }]);
 		held.release();

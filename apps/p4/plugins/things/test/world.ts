@@ -61,7 +61,10 @@ export type World = {
 	count(name: string): number;
 	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];
-	/** Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. */
+	/**
+	 * Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. A reload
+	 * whose new code fails throws, and the plugin keeps its old code.
+	 */
 	reload(name: string, context: Context, facet?: Facet<P4Principal>): Promise<void>;
 	/** Closes the host and its store, keeping the file (a restart: a next world opens it with `at`). */
 	stop(context: Context): Promise<void>;
@@ -138,11 +141,13 @@ export async function world(
 		},
 		rows: (table) => storedRows(path, table),
 		reload: async (name, ctx, facet) => {
-			facets = facets.map((plugin) =>
+			const next = facets.map((plugin) =>
 				plugin.name === name ? { ...plugin, facet: facet ?? { ...plugin.facet } } : plugin,
 			);
-			const report = await host.reload(facets, ctx);
+			const report = await host.reload(next, ctx);
+			// A plugin whose new code failed keeps its old code (Chord's reload): so does the world's list of them.
 			if (report.failed.length > 0) throw new Error("world: reload failed", { cause: report.failed[0]!.error });
+			facets = next;
 		},
 		stop,
 		close: async (ctx) => {

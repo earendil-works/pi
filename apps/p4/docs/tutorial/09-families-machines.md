@@ -129,12 +129,13 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 Five rules come with families:
 
 - **The server decides what is installed.** A family member is installed when the server's registry has it. Pages and
-  workers follow the server. On a duplicate name the first by plugin name wins and the second is reported. Without a
-  page part a family member gets a generic look; without a worker part it gives the agent nothing.
-- **A family member is its name, version and config schema.** Two plugins that declare `ssh.host` at version 2 with the
-  same config schema declare one member: either one's code serves its things. With other config schemas they are two
-  members, and a thing made under one is unavailable while the other is installed: its config is never handed to code
-  that reads it otherwise. So a member's config schema changes only with its version: changed in place, every
+  workers follow the server. One plugin serves a member name, as one serves a kind: a second plugin serving `ssh.host`
+  while another does fails to load. Without a page part a family member gets a generic look; without a worker part it
+  gives the agent nothing.
+- **A family member is its name, version and config schema.** A plugin that takes over `ssh.host` at version 2 (the
+  first one uninstalled) with the same config schema serves the same member: its code serves the things. With another
+  config schema it is another member, and a thing made under one is unavailable while the other is installed: its
+  config is never handed to code that reads it otherwise. So a member's config schema changes only with its version: changed in place, every
   existing thing of it turns unavailable, writes included, until code with the old schema is back. Its make input
   may change in place.
 - **Config belongs to the thing.** Each family member has its own config schema (This device: nothing; an SSH host: its
@@ -241,7 +242,7 @@ What is new over `defineThing`:
   `.worker`, `.page`), shared by every family (decision 171).
 - **`MachineKind.familyMember(name, {...})`** is a family member's shared declaration, data only. A host's helper takes
   the member and its part there, as `thingServer`, `thingHarness` and `thingPage` take a kind:
-  `thingFamilyMemberServer(self, Member, part)`, `thingFamilyMemberHarness(self, Member, part)`,
+  `thingFamilyMemberServer(host, Member, part)`, `thingFamilyMemberHarness(self, Member, part)`,
   `thingFamilyMemberPage(self, Member, part)`, each typed by that host's part; no part casts.
 - **`config: unknown()` on the family.** Each family member brings its own schema; the family stores and shows it, and
   the family member's schema checks it when it is written.
@@ -271,7 +272,7 @@ export default defineFacet((host, self) => {
       setConfig: ({ config }, ctx) => args.writeConfig(config, ctx),
     }),
   });
-  thingFamilyMemberServer(self, ThisDevice, { connect: (_config, thing, ctx) => localHost(thing, ctx) });
+  thingFamilyMemberServer(host, ThisDevice, { connect: (_config, thing, ctx) => localHost(thing, ctx) });
   self.contribute(Translations, messages.translations);
 });
 ```
@@ -289,8 +290,10 @@ export default defineFacet((host, self) => {
   version's, or another declaration's: never overwritten), and refused when the member's schema says no.
 - **`localHost`** is the plugin's own code (Node here, Pi's data folder hidden), not p4 API. The `MachineHosts`
   registry, through which Files and Terminals reach a machine, is fed by the family members' `connect`.
-- **The helpers collect:** a facet may call them for several members, families and hosts; each shared registry gets one
-  contribution of the facet, an array of every family member it brings.
+- **The helpers take the host where they serve:** `thingFamilyMemberServer(host, ...)` serves an object of its own per
+  member, as `thingServer` does per kind, so one plugin serves a member name; the worker and page helpers collect, so
+  a facet may call them for several members, families and hosts and each shared registry gets one contribution of the
+  facet, an array of every family member it brings.
 
 ### `environments/worker.ts`: `env`, and where tools run
 
@@ -421,8 +424,8 @@ import { probe, sshHost } from "./connection.ts";
 import { SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-export default defineFacet((_host, self) => {
-  thingFamilyMemberServer(self, SshHost, {
+export default defineFacet((host, self) => {
+  thingFamilyMemberServer(host, SshHost, {
     connect: (config, _thing, ctx) => sshHost(config, ctx),
     // Before the commit that makes the machine: a throw makes nothing.
     making: async ({ input }, ctx) => {
@@ -607,7 +610,7 @@ plugin brings it back as it was, its holders admitted once more with the part.
 | `defineThingFamily(name, {...})` | declares a family: a kind whose family members come from plugins ([reference](16-reference.md)) |
 | `familyMemberParts<{ server; worker; page }>()` | the types of what a family member supplies on each host |
 | `Family.familyMember(name, { version, makers, config, input, migrate? })` | a family member's shared declaration, data only; `input`'s `config` field is the first config |
-| `thingFamilyMemberServer(self, Member, part)`, `thingFamilyMemberHarness(...)`, `thingFamilyMemberPage(...)` | contributes a family member's part on its host, into the shared registries `things.family-members.<host>`; server code reads a family's members through `familyMembersOf`, a worker part reaches its own member as `HeldThing.familyMemberPart` |
+| `thingFamilyMemberServer(host, Member, part)`, `thingFamilyMemberHarness(...)`, `thingFamilyMemberPage(...)` | contributes a family member's part on its host, into the shared registries `things.family-members.<host>`; server code reads a family's members through `familyMembersOf`, a worker part reaches its own member as `HeldThing.familyMemberPart` |
 | `implement`'s `familyMember`, `config`, `writeConfig` | a thing's family member part bound to it (`undefined` when uninstalled), its stored config (opened when read), the checked write |
 | `one: { familyMember, name, input }`, `OneThing { kind }` | the family's single thing (This device), made in Pi; found from server code |
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine family) |

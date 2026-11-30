@@ -978,6 +978,14 @@ const MUTATIONS: readonly Mutation[] = [
 		types: true,
 	},
 	{
+		rule: "target §7: one plugin serves a family member's name: another plugin serving it fails to load",
+		file: `${T}/thing-server.ts`,
+		find: "contribute(host, `${member.family}.${member.name}.member`, (self) =>",
+		replace:
+			"contribute(host, `${member.family}.${member.name}.member.n${Math.floor(Math.random() * 1e9)}`, (self) =>",
+		tests: [`${T}/test/family.test.ts`, `${T}/test/family-config.test.ts`, `${T}/test/family-members.test.ts`],
+	},
+	{
 		rule: "target §7: a row carries its member's own default ticks",
 		file: `${T}/family.ts`,
 		find: "return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };",

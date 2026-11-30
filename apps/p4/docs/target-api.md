@@ -207,7 +207,8 @@ Kind names are `<plugin>.<name>`. A `/` in a kind or family member name is refus
 `@make:<kind>/<familyMember>`. One plugin serves a kind: a second plugin serving the same kind fails to load (its error
 names the kind and the plugin serving it), and the first keeps working. A duplicate kind is two plugins claiming one
 contract, an author's error, so it is refused, not resolved; "the first by plugin name wins, the second is reported"
-holds for entries of registries (tool cards, `homeView`, family members, app registries), not for kinds.
+holds for entries of registries (tool cards, `homeView`, app registries), not for kinds, nor for a family's members:
+one plugin serves a member name, as one serves a kind (section 7).
 
 **The kind holds a Chord contract.** `defineThing` passes the members and each tick's `label` and `gives` to Chord's
 `remote()`, with the things layer's params `{ workspace, thing }`, its host address and its admission;
@@ -559,7 +560,7 @@ export const ThisDevice = MachineKind.familyMember("environments.this-device", {
 });
 
 // one call per member and host, collected into the facet's one contribution per shared registry
-thingFamilyMemberServer(self, ThisDevice, { connect: (_config, thing, ctx) => localHost(thing, ctx) });   // server.ts
+thingFamilyMemberServer(host, ThisDevice, { connect: (_config, thing, ctx) => localHost(thing, ctx) });   // server.ts
 thingFamilyMemberHarness(self, ThisDevice, { env: (_thing, location, ctx) => localEnv(location, ctx) });  // worker.ts
 thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"), Icon: ComputerIcon });    // web.tsx
 ```
@@ -567,7 +568,7 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
 - **The shared declaration** (`Family.familyMember(name, {...})`): name, version, `makers`, `config` schema, `input` (an
   object schema, `obj(...)`: the declaration refuses another, such as a union, whose `config` the reserved-field rule
   below couldn't pin), and `migrate(old, from)` (below); data only. A host's helper takes the member and its part on
-  that host (decision 171), as `thingServer`, `thingPage` and `thingHarness` take a kind: `thingFamilyMemberServer(self,
+  that host (decision 171), as `thingServer`, `thingPage` and `thingHarness` take a kind: `thingFamilyMemberServer(host,
   Member, part)` (`/v1/server`) takes `FamilyMemberPart<MachineServer, Config>`: the family's server functions with the
   stored config (typed by the schema, checked when written) as first argument, and the member's hooks (`making` gets its
   input typed); the family calls `connect(thing, ctx)` and the helper reads the config and hands it on.
@@ -581,22 +582,27 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
   by name wherever the part defines them (an own property, a class's method, or a getter answering one, read at the
   call), with the part as `this`.
 - **Three shared registries, one per host** (`things.family-members.server`, `.worker`, `.page`, decision 171), served
-  by the things plugin: each a map by family, then family member name, each entry with its family, plugin and part. The
-  helpers go through the facet's setup-scoped collector, so a facet contributes once per shared registry (Chord: one
-  value per contributor per registry) with any number of calls: members of several families (an ssh plugin: a machine
-  and a login family member). Reading is `familyMembersOf` (below).
-- **The server decides what is installed:** a family member is installed when the server's registry has it; its server
-  part may be empty (`thingFamilyMemberServer(self, Project, {})`). On a duplicate name the first by plugin name wins
-  and the second is reported. A member whose make input brings no `config` while its config schema refuses `{}` (what
-  its things would be made with) is reported and not installed.
+  by the things plugin: each a map by family, then family member name, each entry with its family, plugin and part. On
+  the server each member's part is served by an object of its own (`<family>.<member>.member`, for the host's life, as
+  `thingServer` serves a kind's), which contributes it; the worker and page helpers go through the facet's setup-scoped
+  collector, so a facet contributes once per shared registry (Chord: one value per contributor per registry) with any
+  number of calls. Either way a plugin may bring members of several families (an ssh plugin: a machine and a login
+  family member). Reading is `familyMembersOf` (below).
+- **One plugin serves a member name:** a second plugin serving a member of a name another plugin serves fails to load
+  (its error names the member and the plugin serving it), and the first keeps working, as for a kind (section 3): no
+  "first by plugin name wins" for members. The server decides what is installed: a family member is installed when the
+  server's registry has it; its server part may be empty (`thingFamilyMemberServer(host, Project, {})`). A member whose
+  make input brings no `config` while its config schema refuses `{}` (what its things would be made with) is reported
+  and not installed.
 - **A member's identity is its name, version and declaration** (as Chord matches a contract by name, version and
   fingerprint): the declaration's fingerprint, Chord's normal-form hash of its `config` schema, is recorded with each
   thing beside the version its config was written at (none for a member without a config, a workspace member, and a
-  `defineThing` kind: nothing stored to read). Two plugins declaring a member name at one version with other config
-  schemas declare two members: the first by plugin name is installed, and a thing written under the other's
-  declaration counts as not installed for it, as one written at a newer version does (below): unavailable, its row
-  and config kept, never handed to code that reads its config otherwise. An equal declaration from another plugin is
-  the same member and takes over its things unchanged (a plugin moved or renamed with the same code keeps them). So a
+  `defineThing` kind: nothing stored to read). Declarations of a name at one version with other config schemas are
+  two members: one plugin's code edited in place, or another plugin installing the name once the first is gone. A thing
+  written under the other declaration counts as not installed, as one written at a newer version does (below):
+  unavailable, its row and config kept, never handed to code that reads its config otherwise. An equal declaration
+  from another plugin is the same member and takes over its things unchanged (a plugin moved or renamed with the same
+  code keeps them). So a
   member's config schema changes only with its version: changed in place, at the same version, it fails closed, every
   existing thing of it unavailable, writes included, until code with the old schema is back. Its make input is no
   part of it (an input changed in place keeps the things; a stale input is refused by the server's own check of it).
@@ -719,7 +725,7 @@ their exact members are written with step 2. A sign-in attempt is the providers 
 **A login learns its provider from its attempt, not from a data field.** `FamilyMemberPart` passes the family's
 functions and the config, nothing else, so `LoginServer` has no `provider` field and a family member has no
 `familyMember.provider`. Each provider's family member registers its server part with a `making` that closes over its
-provider: `thingFamilyMemberServer(self, OpenAI, { making: loginMaking("openai"), ... })`. That `making` calls the providers plugin's
+provider: `thingFamilyMemberServer(host, OpenAI, { making: loginMaking("openai"), ... })`. That `making` calls the providers plugin's
 `adopt({ attempt, thing })` (section 15), which answers `{ provider, credential }`, and refuses an attempt whose
 `provider` differs from its own (a finished Anthropic sign-in handed to the OpenAI family member makes nothing).
 
@@ -849,8 +855,8 @@ export const Coding = WorkspaceKind.familyMember("coding.coding", {
 });
 
 // coding/server.ts: both family members, one call each (collected into one contribution)
-thingFamilyMemberServer(self, Coding, { made: seedCoding });
-thingFamilyMemberServer(self, Project, {
+thingFamilyMemberServer(host, Coding, { made: seedCoding });
+thingFamilyMemberServer(host, Project, {
   /** After the project's commit; retried until it succeeds. `workspace` is the new project, `parent` where it is. */
   made: async ({ workspace, input, by }, ctx) => {
     const things = await ctx.get(Things, {});
@@ -1012,7 +1018,7 @@ export const SessionWorkspace = WorkspaceKind.familyMember("sessions.session", {
 });
 
 // sessions/server.ts (shape)
-thingFamilyMemberServer(self, SessionWorkspace, {
+thingFamilyMemberServer(host, SessionWorkspace, {
   making: async ({ workspace, parent, input, by }, ctx) => {
     const things = await ctx.get(Things, {});
     const sessionsStore = await ctx.get(SessionsStore, {});
@@ -1779,7 +1785,7 @@ what happens to main's.
 | Host | Registry or helper | What a plugin contributes | From main |
 |---|---|---|---|
 | server | `thingServer` (`things.kinds`, `things.hooks`) | a kind's object for one caller and its hooks | replaces `serveThing` |
-| server | `thingFamilyMemberServer(self, Member, part)` (`things.family-members.server`, shared by every family) | a family's family members' server parts (new) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | `thingFamilyMemberServer(host, Member, part)` (`things.family-members.server`, shared by every family; one plugin serves a member name, a second fails to load) | a family's family members' server parts (new) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
 | server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals | kept, fed by the machine family members' `connect` |

@@ -531,8 +531,8 @@ describe("a family's thing", () => {
 			const remote = await ctx.get(Device.contract, { workspace: pi, thing: box });
 			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
 			DEVICE_BUILDS.length = 0;
-			const next = defineFacet((_host, self) =>
-				thingFamilyMemberServer(self, Remote, {
+			const next = defineFacet((host) =>
+				thingFamilyMemberServer(host, Remote, {
 					connect: async (config, thing) => `next ${config.host} ${thing}`,
 					describe: async () => "next",
 				}),

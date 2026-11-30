@@ -148,8 +148,8 @@ export const Tools = defineThing("test.tools", {
 export const SPACES_PLUGIN = "p4-test-spaces";
 
 /** The workspace tests' kinds served: the leaf family member with hooks that record, the login, the defaults, the tools. */
-export const spacesFacet = defineFacet((host, self) => {
-	thingFamilyMemberServer(self, TestLeaf, {
+export const spacesFacet = defineFacet((host) => {
+	thingFamilyMemberServer(host, TestLeaf, {
 		making: async ({ thing }) => void LEAF.made.push(thing),
 		workspaceGone: async (workspace) => {
 			if (LEAF.goneFails > 0) {

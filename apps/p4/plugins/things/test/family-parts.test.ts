@@ -213,8 +213,8 @@ describe("a family member's part during a rollout across hosts (Astra's staggere
 			await w.reload(
 				REMOTE.name,
 				context,
-				defineFacet((_host, self) =>
-					thingFamilyMemberServer(self, Edited, {
+				defineFacet((host) =>
+					thingFamilyMemberServer(host, Edited, {
 						connect: async (config) => config.address,
 						describe: async (config) => config.address,
 					}),
