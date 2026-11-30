@@ -4246,6 +4246,31 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   retargeted while a build recorded its target (esbuild resolves links): its inode is reused when a link is unlinked and
   made again. A consequence: two roots linking one target whose installed root came first and found it dangling keep
   that listing; the target appearing later is the other root's.
+  **Discovery follows the sweep's rules; installed is the app's flag** (main session, D207, and Mario, D210, from review
+  round 9): the problem: discovery run at every build had none of the sweep's rules. A transient EMFILE at a
+  `package.json` read made a healthy plugin an invalid one and the apply shipped its removal (or an installed root's
+  first listing was kept incomplete); its calls bypassed the watcher's limiter and went on after the close; a plugin
+  another root won with the same files kept its old root and requiredness (the build's criterion compared files only);
+  a directory plugin replaced by a single-file one kept an install mark nothing could clear; and "installed" was decided
+  twice, from the path as given (discovery) and from the real path (the watcher). Taken: (1) a call that finds no
+  descriptor (EMFILE, ENFILE on a listing, stat, real path or read) is no answer: the root it was listing keeps its last
+  complete listing whole and its path is reported once (`compare_failed`); without one yet the discovery fails and the
+  next use tries again; an installed root's listing is kept only when complete; a facet file gone since a kept listing
+  fails its build. Rejected: keeping per package (a root's listing is discovery's unit). (2) `samePlugin` (root,
+  requiredness, directory, layout, facet files) replaces `sameFiles` in the build's criterion and the watcher's marks: a
+  plugin another root wins is built again with its new record; what its facets hold follows its root. Rejected:
+  re-registering without a build (the import rules depend on the root). (3) Install marks only between two directory
+  layouts; a plugin that became a single file loses its mark. (4) Every discovery call takes a descriptor of the
+  watcher's limiter (`ContentReads.perform`) under the build's context and the component's close: no call starts after
+  it, and the caller's wait ends at once. Public `discoverPlugins` calls `node:fs` directly and rejects with Node's
+  error. First uses at once share one first discovery; the watcher keys the plugins by name. (5) D207's "installed by
+  real path" was withdrawn by Mario (D210): no app has a plugin root under `node_modules` (development lists
+  `apps/p4/plugins` and the user's root, the packaged app its shipped `plugins/` and the user's), and `node_modules`
+  appears only inside a plugin, as its dependencies, which the watcher skips. So a root is installed only when the app
+  marks it (`{ path, installed: true }`), with no inference from any path: an installed root is listed once, never
+  watched and never read at an apply, and every other root is source. Installed is the app's flag; the packaged app
+  (ERNDL-732 Desktop app, installer and code signing) passes it for its shipped root. The kit takes it on its built-in
+  root (`AppOptions.root`), and p3's start passes it for its release (installed by npm).
 
 - **A facade re-exposes a reference's named queries (ERNDL-1290; main session, 2026-11-29, D32 and D102 of the p4
   decision log; replaces slice 14's "a `queries` member cannot be re-exposed"):** the problem: a narrow read-only view

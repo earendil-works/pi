@@ -264,8 +264,10 @@ archive leaves nothing. The next hold starts the worker on the imported store an
 
 ## Plugins
 
-Roots: the app's `root` (required: a plugin of it failing stops `startServer`) and `<dataDir>/plugins/` (the user's:
-installs go there). `app.plugins.state` is the plugins component's marks for the app's "apply changes" button.
+Roots: the app's `root` (required: a plugin of it failing stops `startServer`; `{ path, installed: true }` when the app
+ships it, so it is listed once, never watched and never read at an apply, D210) and `<dataDir>/plugins/` (the user's,
+a source root: installs go there). `app.plugins.state` is the plugins component's marks for the app's "apply changes"
+button.
 
 Its `base` ("restart needed") compares base code with what runs by content, with one latched exception. By content:
 true while a recorded file's bytes differ from the bytes the running code was built from, or it is gone, or a source

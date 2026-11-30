@@ -125,16 +125,23 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   commit published, the earlier settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296).
   Turns V8's compilation cache off (once per process).
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
-  host packages they keep external (by specifier; the modules are given where scripts are evaluated). It starts the
-  watcher and uses a plugin runtime.
+  host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
+  roots in order, each a path or `{ path, required?, installed? }`: a root marked `installed` (the app ships it; it
+  changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply; Chord infers
+  this from no path (D26, D210), and every other root is source. It starts the watcher and uses a plugin runtime.
   - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
   - `load(host, { kind, core, modules }, ctx)`: `kind`'s current set loaded with the runtime.
-  - `build(names, ctx)`: discovers again first, in full but over installed roots (listed once; D191: whatever
-    discovery would find, a build finds, whatever events came; a plugin deleted or written just before is removed or
-    added all the same), builds every facet
-    of `names` and of plugins discovered since: `{ facets, plugins, removed }`, plain data (`plugins`: the built plugins
+  - `build(names, ctx)`: discovers again first, in full but over installed roots (each listed once, its first complete
+    listing kept; D191: whatever discovery would find, a build finds, whatever events came; a plugin deleted or written
+    just before is removed or added all the same), with the sweep's rules (D207): each discovery call takes a
+    descriptor of the watcher's limiter under the caller's context and the close (none starts after it, and the caller
+    stops waiting at once); a call that finds no descriptor is no answer: its root keeps its last complete listing whole
+    (reported once, `compare_failed`), and without one yet the discovery fails (the next use tries again); first uses
+    at once share one first discovery. It builds every facet of `names`, of plugins discovered since, and of plugins
+    that build otherwise now (`samePlugin`: their files moved, or another root wins them with the same files: its
+    import rules and requiredness): `{ facets, plugins, removed }`, plain data (`plugins`: the built plugins
     as discovered, by name; a clone reloads the same). After a discovery, the plugins whose last build copied a file of
     a plugin directory no longer discovered are marked dirty and built too (`PluginWatcher.markReaders`). A plugin whose
     build fails keeps its loaded facet and stays dirty until an apply ships a successful build (its first build too);
@@ -156,18 +163,19 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   - `installDependencies(name, ctx)` (the install mark clears, the plugin turns dirty), `installPlugin(source, root,
     ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from outside
-  the roots, never on `node_modules` or `.git`; a root under `node_modules`, an installed app's own plugins that change
-  only by an upgrade, is discovered and built but never watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root
+  the roots, never on `node_modules` or `.git`; a root marked `installed` is discovered once and built but never
+  watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root
   missing at `createPlugins` is not watched: the app builds on demand) marks, never applies: a changed file dirties
   every plugin whose facets read it (a copied contract every user; a change during a build is kept until that build says
   what it read; a directory removed or replaced in place dirties every plugin that used a file beneath it) and the
   plugin whose directory holds it (a discovery whose record of a plugin moved, a single file become a directory or a
   facet file added, dirties it and the next build rebuilds it; a plugin no longer discovered loses its builds and the
   files they read); a `package.json` sets `install` (and the next build reads the plugin's metadata again; a plugin the
-  next discovery no longer has loses its install mark); a directory under a root, a facet file at a plugin's top, or a
-  file at a root's top (a single-file plugin's appearing or disappearing) sets `set`; a single-file plugin's file
-  dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: true exactly while a file differs
-  from what a running base artifact read (`base`, the server's own files and directories, hashed when the component is
+  next discovery no longer has, or finds a single-file plugin, loses its install mark); a directory under a root, a
+  facet file at a plugin's top, or a file at a root's top (a single-file plugin's appearing or disappearing) sets `set`;
+  a single-file plugin's file dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: true
+  exactly while a file differs from what a running base artifact read (`base`, the server's own files and directories,
+  hashed when the component is
   created; each `watchBase(inputs)`, a base bundle's record of the bytes it read), is gone, or is a source file new in a
   base directory (one the component's start inventory of the directory lacks, whatever a base bundle's record names);
   `changedBase(ctx)` names those files in order, after a sweep of the base paths and the comparisons it and events
@@ -189,8 +197,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   kept while missing; never listed through a link: a link where a tracked directory was is that directory gone). A
   reader's hash goes with that reader, a file with its last; nothing under `node_modules` or `.git` is tracked, listed
   or read (also a plugin's files linked there, or base paths given there); an installed root's plugins are not tracked
-  (D26). What discovery reads is not tracked: every build runs discovery again in full but over installed roots (listed
-  once) and takes its result (D191; about 2 to 8 ms for 19 to 100 plugins), a plugin whose `package.json` has other
+  (D26, D210), and what a facet held goes once another root's win makes its plugin an installed root's (D207). What
+  discovery reads is not tracked: every build runs discovery again in full but over installed roots (listed once) and
+  takes its result (D191; about 2 to 8 ms for 19 to 100 plugins), a directory plugin whose `package.json` has other
   bytes asking for an install. `apply` first reads and hashes every tracked file (in 64 KiB steps) and lists every
   tracked directory (`sweep`; the cost in `docs/benchmarks.md`), one read per path, and marks what changed as its event
   would have: a directory's entries that came, went, are another kind or another link, a directory gone or replaced, a
