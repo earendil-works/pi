@@ -13,6 +13,7 @@ import { importStore } from "../store/import.ts";
 import type { OutboxCommit } from "../store/outbox.ts";
 import { type ChordStore, openStore, type Store } from "../store/store.ts";
 import { decodeBatchLines, decodeSnapshot, encodeBatch, encodeSnapshot, type SyncBody } from "./batch.ts";
+import { LogFormatError } from "./lines.ts";
 import {
 	type BatchInfo,
 	HistoryUnavailableError,
@@ -296,12 +297,15 @@ async function exportSnapshot(store: Store, context: Context): Promise<ExportedS
 /**
  * Apply a batch body to `store` as it streams, in chunks of about `APPLY_BYTES`, skipping the commits the store has
  * (a pull resuming inside a batch). Each chunk is one `applyBatch()` transaction; a pull stopped between chunks
- * resumes after the last applied one.
+ * resumes after the last applied one. The body must end exactly at its slot's end `to`: a commit past it, or a body
+ * that stops before it, is a body that does not match its slot (`LogFormatError`), and the copy would otherwise claim
+ * history the remote's slots do not have.
  */
-async function applyBody(store: ChordStore, body: SyncBody, context: Context): Promise<void> {
+async function applyBody(store: ChordStore, body: SyncBody, to: Seq, context: Context): Promise<void> {
 	let chunk: OutboxCommit[] = [];
 	let bytes = 0;
 	for await (const line of decodeBatchLines(body)) {
+		if (line.commit.seq > to) throw new LogFormatError(`A batch ending at ${to} holds commit ${line.commit.seq}`);
 		if (line.commit.seq <= store.lastSeq) continue;
 		chunk.push(line.commit);
 		bytes += line.bytes;
@@ -312,6 +316,7 @@ async function applyBody(store: ChordStore, body: SyncBody, context: Context): P
 		}
 	}
 	if (chunk.length > 0) await applyBatch(store, chunk, context);
+	if (store.lastSeq !== to) throw new LogFormatError(`A batch ending at ${to} stops at ${store.lastSeq}`);
 }
 
 /** This copy has commits it has not uploaded: upload them first, which may find that the copy diverged. */
@@ -377,12 +382,15 @@ export async function pullSession(options: {
 					// An archive restores a whole store: only into an empty backend.
 					if (target !== undefined || local.kind !== "empty") throw new HistoryUnavailableError(at());
 					target = await importStore(local.backend, decodeSnapshot(bytes), context, { outbox: true });
+					if (target.lastSeq !== body.to) {
+						throw new LogFormatError(`A store archive ending at ${body.to} holds ${target.lastSeq}`);
+					}
 				} else {
 					if (target === undefined) {
 						if (local.kind !== "empty") throw new Error("unreachable: a store copy always has a target");
 						target = await openStore(local.backend, context, { outbox: true });
 					}
-					await applyBody(target as ChordStore, bytes, context);
+					await applyBody(target as ChordStore, bytes, body.to, context);
 				}
 			});
 			await state.set(sessionId, { syncedHead: at() }, context);

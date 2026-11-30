@@ -19,12 +19,14 @@ import {
 	type BatchInfo,
 	decodeBatch,
 	encodeBatch,
+	encodeSnapshot,
 	FileSyncStateStore,
 	FileSystemSyncRemote,
 	FlushScheduler,
 	foldSession,
 	HistoryUnavailableError,
 	LOG_START,
+	LogFormatError,
 	OutboxUnavailableError,
 	pullSession,
 	readOutbox,
@@ -624,6 +626,53 @@ describe("syncing a session between devices", () => {
 				context,
 			}),
 		).toEqual({ type: "diverged", at: pulled });
+	});
+
+	it("refuses a batch body that does not end at its slot's end, applying nothing past it", async () => {
+		const laptop = device("laptop", await remote());
+		await laptop.commit(seedBatches().slice(0, 3));
+		const commits = await readOutbox(await laptop.store(), 0, 100, context);
+		for (const [to, body] of [
+			// Reviewer's reproduction (Astra, 2026-11-27): a slot advertised as ending at the first commit held two, and
+			// the restore ended at the second, history the remote's slots do not have.
+			[commits[0]!.seq, commits.slice(0, 2)],
+			// A body that stops before its slot's end.
+			[commits[2]!.seq, commits.slice(0, 2)],
+		] as const) {
+			const store = await remote();
+			await store.putBatch(SESSION, 0, to, "laptop", encodeBatch(body), context);
+			const local = tracked(await openStore(await backend(), context, { outbox: true }));
+			await expect(
+				pullSession({
+					sessionId: SESSION,
+					store,
+					local: { kind: "store", store: local },
+					state: new MemoryState(),
+					context,
+				}),
+			).rejects.toThrow(LogFormatError);
+			// No commit past the slot's end reached the copy.
+			expect(local.lastSeq).toBeLessThanOrEqual(to);
+		}
+	});
+
+	it("refuses a store archive that does not end at its slot's end", async () => {
+		const laptop = device("laptop", await remote());
+		await laptop.commit(seedBatches().slice(0, 3));
+		const source = await laptop.store();
+		const store = await remote();
+		await store.putBatch(SESSION, 0, source.lastSeq - 1, "laptop", encodeSnapshot(source.export(context)), context, {
+			archive: true,
+		});
+		await expect(
+			pullSession({
+				sessionId: SESSION,
+				store,
+				local: { kind: "empty", backend: await backend() },
+				state: new MemoryState(),
+				context,
+			}),
+		).rejects.toThrow(LogFormatError);
 	});
 
 	it("folds the history into a snapshot that restores the session, and keeps its slots taken", async () => {
