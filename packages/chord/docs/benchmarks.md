@@ -2043,50 +2043,55 @@ build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source la
 A list over a reference's ordered member keeps a window over rows a provider holds in memory: a change reaches it as
 splices clipped to the window, `more` reads the rows behind the end at its call. Measured against a list over a named
 query on the same rows (the SQL list, design §11 "Lists"), and the SQL list against origin/main after the shared code
-moved (`list-ops.ts`, the generic reader, `list-lifecycle.ts`). After review rounds 1 and 2 (D241, D250): the source
-reads a change's ops once, each window walks its splices only as far as the sorted rows can still reach it. slayer,
-Node 24.4.1, source layout, `heavy.sh bench` (bench CPUs 0-7, peak 1-minute load 6.51, other work on the test CPUs);
-log `/tmp/rework/ordered/r3/bench.log` (round 2's: `/tmp/rework/ordered/r2/bench.log`; round 1's:
-`/tmp/rework/ordered/bench.log`, `bench-listheap.log`).
+moved (`list-ops.ts`, the generic reader, `list-lifecycle.ts`). After review rounds 1-3 (D241, D250, D254): the source
+reads a change's ops once, touching splices as one and no-op ones dropped, and each window walks the splices only as
+far as the sorted rows can still reach it. slayer, Node 24.4.1, source layout, `heavy.sh bench` (bench CPUs 0-7, peak
+1-minute load 14.19, other work on the test CPUs); log `/tmp/rework/ordered/r4/bench.log` (earlier rounds:
+`/tmp/rework/ordered/r3/bench.log`, `r2/bench.log`, `bench.log`, `bench-listheap.log`).
 
 **`test/bench/ordered-list.ts ordered|sql 2000 30`**: 2,000 rows by name, 30 lists (one object each) of a first page of
 50 and two more pages (150 rows loaded), each watched by a listener that takes every frame, on one host (no link: the
 numbers are the list's own work and the frame's delivery to a same-host watch). `ordered`: the rows in an in-memory
 index that tells each change as one splice (its array copy included in the change); `sql`: the same rows in a SQLite
 `:memory:` table read by a named query, each change a write. Medians of 200 rounds after 20; the median of 5 runs
-alternating the modes (min-max over the runs); round 2's medians in brackets, round 1's after them.
+alternating the modes (min-max over the runs); rounds 3, 2 and 1's medians in brackets.
 
 | | ordered | SQL list |
 | --- | --- | --- |
-| `more` (one page of 50, the call to its resolution) | 24.0 µs (21.9-24.3) [22.6, 23.8] | 83.8 µs (82.3-89.4) [84.8, 86.6] |
-| a row put in and taken out in front of every window, per affected screen, frame delivered | 1.3 µs (1.3-1.7) [1.3, 1.5] | 5.9 µs (5.7-6.3) [5.9, 6.0] |
-| a row put in and taken out behind every window, until the host is idle (all 30 lists) | 6.3 µs (6.2-7.8) [6.4, 7.7] | 75.7 µs (74.6-79.0) [75.2, 76.5] |
+| `more` (one page of 50, the call to its resolution) | 22.9 µs (21.4-24.5) [24.0, 22.6, 23.8] | 85.7 µs (84.2-89.6) [83.8, 84.8, 86.6] |
+| a row put in and taken out in front of every window, per affected screen, frame delivered | 1.4 µs (1.3-1.8) [1.3, 1.3, 1.5] | 6.0 µs (5.6-6.5) [5.9, 5.9, 6.0] |
+| a row put in and taken out behind every window, until the host is idle (all 30 lists) | 6.3 µs (6.3-8.3) [6.3, 6.4, 7.7] | 76.1 µs (75.0-80.9) [75.7, 75.2, 76.5] |
 | frames for a change behind every window | 0 | 0 |
-| heap one more list object adds (150 rows loaded) | 24.9 KiB [24.9, 24.8] | 106.8 KiB (105.6-106.8) [105.6, 106.8] |
+| heap one more list object adds (150 rows loaded) | 24.9 KiB [24.9, 24.9, 24.8] | 106.8 KiB (105.6-106.8) [106.8, 105.6, 106.8] |
 
 x-lists' estimate for this mechanism (`/tmp/rework/lists-q1/report.md` §4.1: about 0.18 ms per affected screen with the
 frame's encode and link delivery, `more` about 0.1 ms) is met by a wide margin on the list's own work. A change behind
-every window copies no row and sends no frame (the cost guards in `ordered-list.test.ts` and `ordered-window.test.ts`
-count `chord.ordered.rows_copied`: 0 for it, 30 × 51 for a row in front of 30 windows of 50; the op visits: the source
-reads a change's ops once, a window behind it visits one splice; and a run of 62 rows put in at the windows' end, past
-it, costs each window one comparison and two splices visited, where round 2 compared all 62); the time left is the
-index's own array copy and each window's one splice. The change behind every window went from 7.7 to 6.4 µs in round
-2 with the splices read once (round 1 classified the ops in every window); round 3's walk (D250) moved nothing beyond
-the runs' spread. A list's heap is its window's row array (references to the source's rows, which the provider holds
+every window copies no row and sends no frame. The cost guards in `ordered-list.test.ts`, `ordered-window.test.ts` and
+`ordered-source.test.ts` count:
+- `chord.ordered.rows_copied`: 0 for a change behind every window, 30 × 51 for a row in front of 30 windows of 50;
+- the op visits: the source reads a change's ops once;
+- the splices a window visits, of a change a real source read, for ten windows: a run of 62 single-row removals behind
+  them, 1 each (620 in round 3); 62 no-op splices, none (620); 62 single-row inserts past the end before a removal, at
+  most 2 each (630);
+- the comparisons: a run of 62 rows put in at the windows' end costs each one comparison.
+
+The time left for a change behind every window is the index's own array copy and each window's one splice. It went
+from 7.7 to 6.4 µs in round 2 (the splices read once at the source instead of in every window); rounds 3 and 4's walk
+and reading (D250, D254) moved nothing beyond the runs' spread: the benchmark's changes are one splice each, which
+reads as before. A list's heap is its window's row array (references to the source's rows, which the provider holds
 once for every list) and its end; the SQL list keeps its window's stored rows, their keys, decoded rows and the read's
 registration.
 
-**`test/bench/list-heap.ts 1000 1|35`** (the SQL list; A = origin/main `31f506b8b`, B = this branch, the same file on
+**`test/bench/list-heap.ts 1000 1|35`** (the SQL list; A = origin/main `2786a5989`, B = this branch, the same file on
 both sides, fixed here to watch a list before reading it: since ERNDL-1242 a list nobody follows has no value; three
 rounds alternating A and B):
 
 | loaded × lists | a message, A | a message, B | heap per list A / B |
 | --- | --- | --- | --- |
-| 1,000 × 1 | 44 µs (38-44) | 40 µs (39-43) | one sample per run: 876 to 1,023.5 / 550.8 to 1,030.6 KiB |
-| 1,000 × 35 | 424 µs (424-431) | 435 µs (418-453) | 479.5 / 479.8 KiB |
+| 1,000 × 1 | 37 µs (37-47) | 42 µs (37-47) | one sample per run: 1,023.5 / 991.9 to 1,030.6 KiB |
+| 1,000 × 35 | 427 µs (427-428) | 429 µs (426-436) | 479.5 / 479.8 KiB |
 
-The SQL list is unchanged (round 2: 431 against 428 µs; round 1: 428 against 426 µs; 479.5 against 479.7-479.8 KiB in
-each): B's runs span A's on both sides (418 to 453 against 424 to 431 µs, under a 1-minute load of 6.5 from other work),
-and the code it runs moved files only since round 2. 0.3 KiB more per list at 35 lists, where 30 lists are averaged
-(the window's object that tells its splices' rows apart, `StoredKeys`, made once per window). The one-list heap is one
-sample per run with no warm-up list to subtract, too noisy to compare this round (550.8 to 1,030.6 KiB).
+The SQL list is unchanged against main (round 3: 424 against 435 µs; round 2: 431 against 428; round 1: 428 against
+426; 479.5 against 479.7-479.8 KiB in each). 0.3 KiB more per list at 35 lists, where 30 lists are averaged (the
+window's object that tells its splices' rows apart, `StoredKeys`, made once per window). The one-list heap is one
+sample per run with no warm-up list to subtract, too noisy to compare (990.7 to 1,030.6 KiB over the rounds).
