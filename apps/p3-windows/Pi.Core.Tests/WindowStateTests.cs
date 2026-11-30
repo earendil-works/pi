@@ -1,11 +1,12 @@
 // The window's state machine (WindowState.cs), event by event as the macOS app's: a sign-in starts at "signing in" and
-// forgets the page's controls; no Pi answering waits; signed in, it measures first or, measured already, loads the owner
-// link; a page is covered until its document committed (by the latest navigation of this sign-in), said hello in the
-// app's version and said it is ready, and again for each new document; a hello in another version covers it and its
+// forgets the page's controls; no Pi answering waits; signed in, it measures first or, measured already, loads the
+// owner link; a page is covered until its document committed (by the latest navigation of this sign-in), said hello in
+// the app's version and said it is ready, and again for each new document; a hello in another version covers it and its
 // controls do not count; a ready while a navigation away is under way shows nothing until that navigation ends without
 // a commit (then the document that stayed is shown), stays kept when another navigation starts, and is dropped when one
-// commits or a hello in another version comes; a replaced navigation's end changes nothing, its commit is not trusted; the debug strings are the macOS app's words; and which navigation counts (NavigationIds.cs): the latest of
-// this sign-in, none of an earlier one.
+// commits or a hello in another version comes; a second hello in the app's version changes nothing; a replaced
+// navigation's end changes nothing, its commit is not trusted; the debug strings are the macOS app's words; and which
+// navigation counts (NavigationIds.cs): the latest of this sign-in, none of an earlier one.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -73,6 +74,13 @@ public sealed class WindowStateTests
 		Assert.IsInstanceOfType<WindowState.Loading>(After(SignedIn, Hello, Ready).State, "nothing before a commit");
 		Assert.IsInstanceOfType<WindowState.Loading>(After(SignedIn, Started, Trusted, Ended, Ready).State, "nothing before a hello");
 		Assert.AreEqual(new WindowState.Shown(Pi, false), After(Greeted.Append(Ready).ToArray()).State);
+		// A second hello in the app's version, as p3's page says it again right before ready: nothing changes.
+		Assert.AreEqual(After(Greeted).State, After(Greeted.Append(Hello).ToArray()).State);
+		Assert.AreEqual(0, After(Greeted.Append(Hello).ToArray()).Effects.Count);
+		Assert.AreEqual(new WindowState.Shown(Pi, false), After(Greeted.Concat([Hello, Ready, Hello]).ToArray()).State);
+		// A hello before the commit is forgotten; the one again right before ready greets (Fable, review of the second hello).
+		Assert.AreEqual(new WindowState.Shown(Pi, false), After(SignedIn, Started, Hello, Trusted, Ended, Hello, Ready).State);
+		Assert.AreEqual(0, After(Greeted.Concat([Hello, Ready, Hello]).ToArray()).Effects.Count);
 		// A reload: covered again, its hello counts anew, and its controls are forgotten at the commit.
 		var (reloaded, effects) = After(Greeted.Append(Ready).Append(Started).Append(Trusted).ToArray());
 		Assert.AreEqual(new WindowState.Loading(Pi, Document.Committed, new NavigationState.None()), reloaded);

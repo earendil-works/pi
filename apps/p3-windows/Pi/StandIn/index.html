@@ -1,16 +1,18 @@
 <!doctype html>
 <!--
   The stand-in Pi's page (ERNDL-1085), the only page the skeleton has until p3 runs on Windows (ERNDL-1059). It speaks
-  the host bridge as p3's page does (`apps/p3/plugins/host-bridge/bridge.ts`), in a few lines of its own: it says
-  `hello` in the bridge's version first, applies the first values (`window.piHost.safeAreas`) before it draws, follows
-  every change (`pi-host`), reports the controls of its top bar in the titlebar area, and says it is `ready` once a
-  frame of it is on screen (after its first contentful paint, then one more frame). It shows what it got: the first
+  the host bridge as p3's page does (`apps/p3/plugins/host-bridge/bridge.ts`), in a few lines of its own: in an app it
+  says `hello` in the bridge's version first, applies the first values (`window.piHost.safeAreas`) before it draws,
+  follows every change (`pi-host`), reports the controls of its top bar in the titlebar area, and once a frame of it is
+  on screen (after its first contentful paint, then one more frame) says `hello` again, its controls and that it is
+  `ready`. It shows what it got: the first
   values, the current ones and every message, live as the window is resized, put in full screen or switched between
   light and dark, with the titlebar area, the caption buttons' region and the insets drawn as outlines, and the clicks
   and presses its bar's controls got. A frame inside it (`frame.html`) shows that frames get no `window.piHost` and that
   what they post changes nothing. Its values carry ids, which UI Automation reads (the app's UI tests). It checks the
   app's side only; p3's safe-area logic is tested in p3, and the bridge's reference is p3's page: this one neither
-  ignores safe areas of another version nor says hello again after a back-forward cache restore.
+  ignores safe areas of another version nor announces itself again (hello, controls, ready) after a back-forward cache
+  restore.
 -->
 <html lang="en">
 <head>
@@ -129,8 +131,13 @@
 		post({ kind: "controls", controls: found });
 	}
 
-	/** The controls (also unchanged: the app must have them before it shows the page), then that the page is ready. */
+	/**
+	 * `hello` again, as p3's page (an app may have forgotten the first, sent as the document started), the controls (also
+	 * unchanged: the app must have them before it shows the page), then that the page is ready.
+	 */
 	function announce() {
+		if (!inApp) return;
+		post({ kind: "hello", version: VERSION });
 		reported = undefined;
 		report();
 		post({ kind: "ready" });
@@ -143,7 +150,12 @@
 
 	/** The bridge's version this page speaks (the bridge's `VERSION`). */
 	const VERSION = 1;
-	if (window.piHost !== undefined) post({ kind: "hello", version: VERSION });
+	/**
+	 * Whether an app gave the page its bridge as the document started: as p3's page, one without says nothing. Decided
+	 * here, not later: the app's change script makes `window.piHost` too (Opus, Astra, Fable, review of the second hello).
+	 */
+	const inApp = window.piHost !== undefined;
+	if (inApp) post({ kind: "hello", version: VERSION });
 	const first = window.piHost?.safeAreas;
 	show("first", first === undefined ? "none: no app gave any" : JSON.stringify(first, null, 2));
 	if (first !== undefined) apply(first);
