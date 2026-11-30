@@ -1,17 +1,18 @@
 # @earendil-works/pi-codemode
 
-Runs model-written JavaScript in a QuickJS VM (compiled to WebAssembly) where the only capability is calling injected tools. Nested tool calls never enter the LLM context; only the script's output and return value do.
+Runs model-written JavaScript and TypeScript in a [djs](https://github.com/earendil-works/djs) VM (a JavaScript engine compiled to WebAssembly) where the only capability is calling injected tools. Nested tool calls never enter the LLM context; only the script's output and return value do.
 
 Scripts use `tools`, `ALL_TOOLS`, `text`, `image`, `exit`, `store`, and `load`, and may start with a `// @options:` line. The coding agent uses it for its built-in `codemode` tool. It has no pi dependencies and can be used on its own to expose any functions (remote APIs, MCP servers, application services) to model-written scripts.
 
-The package runs in two kinds of environments. Each has its own sandbox class, but they share one API, one script environment, and one result format:
+Every sandbox runs a script in its own VM, a separate wasm instance. Three sandboxes share one API, one script environment, and one result format:
 
-| Environment | Sandbox | Import from | Where scripts run |
-| --- | --- | --- | --- |
-| Node and Bun | `CodemodeSandbox` | `@earendil-works/pi-codemode` | a worker thread per execution |
-| Cloudflare Workers and Durable Objects | `RemoteCodemodeSandbox` | `@earendil-works/pi-codemode/portable` | a Durable Object in a separately deployed Worker |
+| Sandbox | Import from | Where scripts run |
+| --- | --- | --- |
+| `CodemodeSandbox` | `@earendil-works/pi-codemode` | a worker thread per run (Node, Bun) |
+| `InlineCodemodeSandbox` | `@earendil-works/pi-codemode/portable` | the calling thread (any runtime with WebAssembly: browsers, Cloudflare) |
+| `RemoteCodemodeSandbox` | `@earendil-works/pi-codemode/portable` | a Durable Object in a separately deployed Worker |
 
-See [Usage on Node and Bun](#usage-on-node-and-bun) and [Usage on Cloudflare Workers](#usage-on-cloudflare-workers). A third sandbox, `InlineCodemodeSandbox`, runs scripts on the calling thread for other runtimes, or on Cloudflare when blocking the caller is acceptable.
+See [Usage on Node and Bun](#usage-on-node-and-bun) and [Usage on Cloudflare Workers](#usage-on-cloudflare-workers). Hosts that keep scripts across restarts use the engine directly: see [Saved runs](#saved-runs).
 
 ## Usage on Node and Bun
 
@@ -44,38 +45,28 @@ else console.error(result.error.kind, result.error.message);
 await sandbox.close();
 ```
 
-`code` is the body of an async function: `return` and top-level `await` work. Inside the script, with every sandbox:
+`code` is the body of an async function, JavaScript or TypeScript (types are erased), in strict mode: `return` and top-level `await` work. Inside the script, with every sandbox:
 
 - `tools.<name>(args)` returns a promise. Arguments and results make a JSON round trip. A tool that throws rejects with an `Error` carrying the same message. Tool names are also exposed as identifiers: characters that are not valid in identifiers become `_` (`toCodemodeIdentifier`), so `my-tool` is `tools.my_tool` as well as `tools["my-tool"]`.
-- `ALL_TOOLS` lists `{ name, description }` for every tool, with `name` as the identifier.
+- `ALL_TOOLS` lists `{ name, description }` for every tool on `tools`, with `name` as the identifier.
+- `import { name } from "<specifier>"` and `import * as ns from "<specifier>"` reach the tools of `modules`. See [Modules](#modules).
 - `text(value)` appends a text item to `result.output`; values other than strings are JSON-stringified. `console.log/info/warn/error/debug` append text items with `console: true`.
 - `image(urlOrItem)` appends an image item. It accepts a base64 `data:` URL, `{ image_url }`, or an image block (`{ type: "image", data, mimeType }`, as MCP tools and `@earendil-works/pi-ai` produce). Remote URLs are rejected.
 - `exit()` ends the script successfully right away, keeping its output and store writes.
 - `globals` passed to the sandbox are called as top-level functions, for example a host helper `image(ref)`. They behave like tools but are not recorded in `result.calls`. A name like `models.classify` puts the function on a frozen `models` object. With `spread: true`, `execute` receives all call arguments as an array instead of the first one, and `signature` replaces the declaration generated from the schemas.
 - `store(key, value)` and `load(key)` read and write JSON values synchronously. See [Store](#store).
-- Nothing else: no timers, `fetch`, `process`, `require`, modules, or `WebAssembly`. `eval` and `Function` work but only produce more code inside the same VM.
+- Reading a member of `tools` or a global namespace that does not exist throws a `TypeError` that names the close matches. `missingToolHint` ends it for tools, for example to point at a `searchTools` global.
+- Nothing else: no timers, `fetch`, `process`, `require`, or `WebAssembly`. Built-ins are frozen. `eval` and `Function` work but only produce more code inside the same VM.
 
 `timeoutMs: Infinity` disables the deadline; the script then runs until it settles or `signal` aborts it. A script that waits on a promise nothing can settle (no tool call pending, and the VM has no timers or I/O) fails right away instead of hanging.
 
-`memoryLimitBytes` caps the VM's heap. Allocations beyond it fail inside the script as `InternalError: out of memory`.
+`memoryLimitBytes` caps the VM's heap. Past it the script fails with `InternalError: out of memory`.
 
-Aborts, timeouts, and `close()` request worker termination without waiting for the worker to exit. On Bun, a built-in such as a long `String.prototype.indexOf` may not poll QuickJS's interrupt handler, so its worker can keep computing until the built-in returns. Stopping unrefs the worker after requesting termination, because `terminate()` refs it internally. This does not guarantee computation has stopped. On Bun 1.4.0, a pending `terminate()` can still delay host process exit despite `unref()`; cancellation results and `close()` do not wait for it.
+`CodemodeSandbox` runs each run's VM in a worker thread of its own; tools, call records, the deadline, and the abort stay on the calling thread. A deadline, an abort, or `close()` terminates the worker, also while the script is inside one long built-in call (a `sort` or `split` of a large value), and the worker's memory is freed when it exits; a run that ended terminates its worker too. `acquireWorker` and `onWorkerStarted` let a host bound how many workers are alive at once. `InlineCodemodeSandbox` runs the VM on the calling thread instead: each step yields to the event loop every 10 ms while a script computes, so timers, the deadline, and an abort keep working during `while (true) {}`, but one long built-in call runs to its end, or to the end of the run's CPU budget, before anything else does.
 
-Hosts that limit concurrency can track actual worker lifetime with `onWorkerStarted(exited)`, called for each worker started by `execute()` or `start()`. Its promise resolves when that worker exits, not when the script result settles:
+Runs can have a CPU budget, `cpuBudgetMs`: milliseconds of computing, about. Only computing counts, never waiting on tools, and a saved run carries what it used. It counts the VM's work rather than time, so a script stops at the same point on a loaded machine. `CodemodeSandbox` has none unless given one; `InlineCodemodeSandbox` and the Cloudflare remote default to 2000. Past it the script fails with `kind: "timeout"` and "The script used its CPU budget (about N s of computation)".
 
-```ts
-const workers = new Set<Promise<void>>();
-const sandbox = new CodemodeSandbox({
-	onWorkerStarted(exited) {
-		workers.add(exited);
-		void exited.then(() => workers.delete(exited));
-	},
-});
-```
-
-Keep a concurrency slot occupied until `exited` resolves. `close()` does not wait for these promises.
-
-To enforce an admission limit, pass `acquireWorker()`. It runs synchronously after WASM loading, immediately before each worker is created. Throw to reject the execution without starting a worker; otherwise return a release callback. The sandbox calls it once on actual worker exit or if the worker constructor fails. Share reservation state across sandbox instances, and do not release it when a script result settles.
+Scripts read the host's clock and entropy: `Date.now()` moves while a script computes. Only runs that can be saved (`begin()`, `resume()`) are deterministic from their start.
 
 ## Store
 
@@ -89,7 +80,26 @@ if (result.ok) {
 }
 ```
 
-`load` returns a copy, so mutating it does not change the store. Storing `undefined` deletes the key. A value may be at most `MAX_STORE_VALUE_CHARS` (256 Ki) characters of JSON and all values together at most `MAX_STORE_TOTAL_CHARS` (1 Mi); larger writes throw a `RangeError` inside the script.
+`load` returns a copy, so mutating it does not change the store. Storing `undefined` deletes the key. A value may be at most 256 Ki characters of JSON and all values together at most 1 Mi; larger writes throw a `RangeError` inside the script.
+
+## Modules
+
+Tools can also sit behind a module path, for example one module per MCP server. A module's tools are reached by import only: they are not on `tools` and not in `ALL_TOOLS`.
+
+```ts
+const sandbox = new CodemodeSandbox({
+	tools: [read, bash], // tools.read(), tools.bash()
+	modules: [{ specifier: "@mcp/github", description: "GitHub MCP server", tools: [searchIssues, getPr] }],
+});
+
+await sandbox.execute(`
+	import { search_issues } from "@mcp/github";
+	import * as gh from "@mcp/github";
+	return [await search_issues({ q: "flaky" }), await gh.get_pr({ number: 1 })];
+`);
+```
+
+Imports go at the top of the script. Export names follow the identifier rule of `tools` (`search-issues` is `search_issues`; the first tool of a name wins). A call always reaches its own module's tool, also when other modules or `tools` have a tool of the same name; `result.calls` records it with its `module`. An unknown module or export is a `SyntaxError` with its position (`Cannot find module '@mcp/nope'`). Specifiers must be non-empty and unique, and may not be `tools`, another built-in global, or a global's namespace; tool names are unique within a module. `renderDeclarations({ modules })` renders each module as `declare module "<specifier>" { export function ... }`.
 
 ## Source format
 
@@ -105,44 +115,41 @@ Supported fields are `max_output_tokens`, a token budget for the output, and `ti
 
 ## Bundled Node and Bun hosts
 
-By default `CodemodeSandbox` loads `quickjs-wasi/quickjs.wasm` from the installed package and starts the worker file that sits next to this package's module. Neither exists on disk when the host is bundled, so pass both:
+By default `CodemodeSandbox` loads `@earendil-works/djs/wasm/djs.wasm` from the installed package, on its first run, and starts workers from this package's `runtime/worker.js`. Neither file is on disk when the host is bundled, so pass the module, and build a file that imports `@earendil-works/pi-codemode/worker` as an extra entrypoint:
 
 ```ts
-import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
+import { CodemodeSandbox, loadCodemodeWasm } from "@earendil-works/pi-codemode";
 
 const sandbox = new CodemodeSandbox({
 	tools,
-	// Compiled once per path and cached.
-	wasm: loadQuickJSWasm(pathToQuickJSWasm),
-	// A file of your build containing `import "@earendil-works/pi-codemode/worker";`
+	// Compiled once per path and cached; each worker gets the compiled module.
+	wasm: loadCodemodeWasm(pathToWasm),
+	// The bundled worker entry. Bun compiled executables need the relative string specifier of the embedded entrypoint.
 	workerUrl: new URL("./codemode-worker.js", import.meta.url),
 });
 ```
 
-`workerUrl` accepts a URL or string. For a Bun compiled executable, include the worker as an
-additional build entrypoint and pass its relative source path as a string, for example
-`"./src/codemode-worker.ts"`; Bun resolves that form from its embedded module graph.
-
 ## Usage on Cloudflare Workers
 
-`CodemodeSandbox` needs Node or Bun. It runs each script in a worker thread and reads the QuickJS binary from disk. Cloudflare Workers have neither, and they cannot compile WebAssembly at runtime. Two other sandboxes have the same API, the same script environment, and the same `CodemodeResult`. Only where the VM runs differs:
+Cloudflare Workers cannot compile WebAssembly at runtime, and their clock does not move while code runs, so a script that computes cannot yield on time. Two sandboxes have the same API, the same script environment, and the same `CodemodeResult`. Only where the VM runs differs:
 
 | Sandbox | Where the VM runs | Use it for |
 | --- | --- | --- |
-| `CodemodeSandbox` | a worker thread | Node and Bun |
 | `RemoteCodemodeSandbox` | another isolate, usually a Durable Object in a separate Worker | a Durable Object that runs an agent session |
-| `InlineCodemodeSandbox` | the calling thread | anywhere else with WebAssembly, when blocking the caller is acceptable |
+| `InlineCodemodeSandbox` with a `cpuBudgetMs` | the calling thread | a stateless Worker, when blocking the caller is acceptable |
 
-Import the last two from `@earendil-works/pi-codemode/portable`, which has no Node imports. On Cloudflare, `@earendil-works/pi-codemode/cloudflare` adds the deployable Durable Object and the QuickJS module compiled by Wrangler.
+Import them from `@earendil-works/pi-codemode/portable`, which has no Node imports. On Cloudflare, `@earendil-works/pi-codemode/cloudflare` adds the deployable Durable Object and the djs module compiled by Wrangler.
 
 ### Why a separate Worker
 
-QuickJS runs synchronously, so a script that computes holds its thread until it awaits a tool. Measured on Cloudflare (October 2026), a script that computed for ten seconds delayed every other request to the session object by the full ten seconds in two placements:
+A script that computes holds its thread until it awaits a tool, because the clock does not move and the VM cannot yield on time. Measured on Cloudflare (October 2026), a script that computed for ten seconds delayed every other request to the session object by the full ten seconds in two placements:
 
 - inside the session's Durable Object
 - in a Dynamic Worker loaded by that object
 
 In a Durable Object of a separately deployed Worker, the delay was about 50 ms. `RemoteCodemodeSandbox` therefore keeps the tools and call records in the session and sends only the VM to the sandbox Worker. Each tool call travels back to the session over Workers RPC.
+
+The remote does not have to be a Durable Object: anything with `execute()` (and `step()` for saved runs, whose `CodemodeStepRequest` and `CodemodeStepReply` it passes through unchanged) works, for example an object that posts the requests to a Web Worker whose message handler calls `serveCodemodeRemote()` and `serveCodemodeStep()`.
 
 ### Deploying the sandbox Worker
 
@@ -170,7 +177,7 @@ export default {
 }
 ```
 
-Install `@earendil-works/pi-codemode` in the sandbox Worker's project and run `npx wrangler deploy`. Wrangler bundles QuickJS (about 640 KB) as a compiled WebAssembly module. The object has no routes and keeps no state, and it never uses its storage.
+Install `@earendil-works/pi-codemode` in the sandbox Worker's project and run `npx wrangler deploy`. Wrangler bundles djs (about 1.2 MB) as a compiled WebAssembly module. The object has no routes and keeps no state, and it never uses its storage.
 
 ### Using it from the agent's Worker
 
@@ -185,7 +192,7 @@ Bind the class with `script_name`. Binding a class exported from the agent's own
 }
 ```
 
-Then replace the sandbox. Tools, options other than the worker-specific `wasm`, `workerUrl`, `acquireWorker`, and `onWorkerStarted`, and results stay the same:
+Then replace the sandbox. Tools, options other than `wasm` and `cpuBudgetMs`, and results stay the same:
 
 ```ts
 import type { CodemodeSandboxDurableObject } from "@earendil-works/pi-codemode/cloudflare";
@@ -204,7 +211,9 @@ const sandbox = new RemoteCodemodeSandbox({
 const result = await sandbox.execute(code, { signal, store });
 ```
 
-Import the sandbox from `/portable` in the agent's Worker. Importing `/cloudflare` would also bundle QuickJS there. `remote` is called once per execution and picks the Durable Object that runs it.
+Import the sandbox from `/portable` in the agent's Worker. Importing `/cloudflare` would also bundle the djs module there. `remote` is called once per execution, and once per step of a run the agent drives, and picks the Durable Object that runs it.
+
+Runs the agent drives itself ([Saved runs](#saved-runs), as pi's durable code mode does) work on a `RemoteCodemodeSandbox` too: each `advance()` is one RPC that carries the saved run there and back (`resume()` takes none: the saved run lists the calls it waits on), and nothing stays alive in the sandbox object while tools run or the script waits. Measured in Node with the object's code path: a step costs about 1 ms and 1 KB each way for a small script, and grows with what the script holds (about 12 ms and 150 KB each way for 100 KB of live data, about 1 s and 5 MB for a million-element array), since every step loads and saves the whole run.
 
 - **One object per session**, `getByName(sessionId)`, keeps a session's scripts together. Two scripts of the same session take turns on one thread.
 - **One object per execution**, `getByName(crypto.randomUUID())`, runs every script on its own.
@@ -213,9 +222,9 @@ Run both Workers locally with `wrangler dev -c agent/wrangler.jsonc -c sandbox/w
 
 ### Limits on Cloudflare
 
-- **Interrupt budget.** While a script computes without calling a tool, no timer can run, and `Date.now()` does not advance. A script that never yields is limited only by the interrupt budget, not by `timeoutMs`. QuickJS polls an interrupt handler while it runs, and the sandbox counts the polls. Past the budget, the execution fails with `kind: "timeout"`.
-   - The default `DEFAULT_INTERRUPT_BUDGET` of 100,000 polls is about 2 seconds of a tight loop on an Apple M-series laptop and about 10 seconds on Cloudflare.
-   - Keep the budget below the Worker's `cpu_ms` limit (30 seconds by default). Hitting that limit resets the object instead of failing one script.
+- **CPU budget.** While a script computes without calling a tool, no timer can run, and `Date.now()` does not advance. A script that never yields is limited only by its CPU budget, not by `timeoutMs`. Past the budget, the execution fails with `kind: "timeout"`.
+   - The object's default, `maxCpuBudgetMs`, is 2000 ms of computation, per execution and per step.
+   - Keep it below the Worker's `cpu_ms` limit (30 seconds by default). Hitting that limit resets the object instead of failing one script.
 - **Memory.** Each VM may use up to 32 MiB by default. All VMs in one isolate share its 128 MB.
 - **Changing the limits.** The Durable Object caps every request at its own limits, whatever the client asks for. To change them, subclass it in the sandbox Worker:
 
@@ -223,13 +232,14 @@ Run both Workers locally with `wrangler dev -c agent/wrangler.jsonc -c sandbox/w
 import { CodemodeSandboxDurableObject } from "@earendil-works/pi-codemode/cloudflare";
 
 export class CodemodeSandbox extends CodemodeSandboxDurableObject {
-	protected maxInterruptBudget = 200_000;
+	protected maxCpuBudgetMs = 4000;
 	protected maxMemoryLimitBytes = 64 * 1024 * 1024;
 }
 ```
 
-- **Aborts and timeouts.** `timeoutMs` and `signal` end the execution in the caller right away, with `kind: "timeout"` or `kind: "aborted"`. The remote VM stops at its next tool call. A remote VM that is computing at that moment keeps running until it calls a tool or uses up its budget.
-- **Billing.** Each execution is one Durable Object request. The sandbox object is billed for wall-clock duration while an execution runs, including time spent waiting on tools.
+- **Aborts and timeouts.** `timeoutMs` and `signal` end the execution in the caller right away, with `kind: "timeout"` or `kind: "aborted"`. The remote VM stops at its next tool call. A remote VM that is computing at that moment keeps running until it calls a tool or uses up its CPU budget.
+- **Output.** The remote sends output with its next call or with the result, so a caller that stops early has the output up to the last call.
+- **Billing.** Each execution is one Durable Object request. The sandbox object is billed for wall-clock duration while an execution runs, including time spent waiting on tools. A run the agent drives is billed only for its steps.
 
 ### On the calling thread
 
@@ -238,18 +248,15 @@ When blocking the caller is acceptable, for example in a stateless Worker that s
 ```ts
 import { createInlineCodemodeSandbox } from "@earendil-works/pi-codemode/cloudflare";
 
-const sandbox = createInlineCodemodeSandbox({ tools, timeoutMs: 60_000, interruptBudget: 50_000 });
+const sandbox = createInlineCodemodeSandbox({ tools, timeoutMs: 60_000, cpuBudgetMs: 1000 });
 const result = await sandbox.execute(code);
 ```
 
-`createInlineCodemodeSandbox()` passes the QuickJS module Wrangler compiled to `InlineCodemodeSandbox`. With another bundler, import `InlineCodemodeSandbox` from `/portable` and pass your own compiled module as `wasm`.
-
-- **Blocking.** A script that computes blocks the caller until it awaits a tool or uses up its `interruptBudget`.
-- **Stack.** QuickJS's stack guard is reduced to `INLINE_MAX_STACK_SIZE`, so that it trips before the caller's smaller stack runs out.
+`createInlineCodemodeSandbox()` passes the djs module Wrangler compiled (`cloudflareCodemodeWasm`) to `InlineCodemodeSandbox`, with a CPU budget of 2000 ms unless given. With another bundler, import `InlineCodemodeSandbox` from `/portable` and pass your own compiled module as `wasm`. A script that computes blocks the caller until it awaits a tool or uses up its CPU budget.
 
 ## Declarations for the model
 
-Tools and globals can carry `description`, `inputSchema`, and `outputSchema` (JSON Schema). `renderDeclarations()` turns them into TypeScript declarations for a model-facing tool description:
+Tools and globals can carry `description`, `inputSchema`, and `outputSchema` (JSON Schema). `renderDeclarations()` turns them, and `modules` (each a `declare module`), into TypeScript declarations for a model-facing tool description:
 
 ```ts
 renderDeclarations({ tools: sandbox.tools, globals: sandbox.globals });
@@ -311,36 +318,31 @@ const codemodeTool: AgentTool = {
 
 `result.output` items already have the shape of `@earendil-works/pi-ai`'s `TextContent` and `ImageContent`. Calling `tool.execute()` directly skips the agent's `beforeToolCall` and `afterToolCall` hooks. To apply them to nested calls too, run each call through `runToolCall()` from `@earendil-works/pi-agent-core`, as the [mcp-codemode example](https://github.com/earendil-works/pi/tree/main/packages/agent/examples/mcp-codemode) does. That example also rejects failed nested calls inside the script and combines codemode with MCP tools.
 
-## Deterministic runs
+## Saved runs
 
-`sandbox.start(code, options)` runs a script so that a host can run it again after a restart and get the same behavior, for example to resume it from a durable log of its calls' results. `execute()` is unaffected.
-
-The VM only runs when the host hands it something, and has no timers or I/O, so it is deterministic except for what it reads from its environment. `start()` fixes that:
-
-- **Time:** `Date.now()` reads `startedAt`, then the `now` of the result being processed, never going backwards. `performance.now()` counts from `startedAt`.
-- **Randomness:** `Math.random()` and the VM's other randomness come from `seed`.
-- **Timezone:** UTC, whatever the host's.
-- **Garbage collection:** `WeakRef` and `FinalizationRegistry` do not exist.
-- **Result order:** the host answers each call with a result number (1, 2, ...), and the VM applies results strictly in that order, whatever order a transport delivers them in.
-
-The run declares its own tools and globals, and the host answers every call itself:
+For hosts that answer a script's calls themselves and keep it across restarts, as pi's durable code mode does, every sandbox also hands out the run: `begin(code, scope)` starts a `CodemodeDrivenRun` that reaches what `scope` declares (not the sandbox's tools and globals). The host advances it, answers its calls by id, and while it waits can save it as JSON and continue it later, in another process:
 
 ```ts
-const run = sandbox.start(code, {
-	startedAt: Date.now(),
-	seed: 7,
-	tools: [{ name: "read", description: "Read a file" }],
-	onStarted: (fingerprint) => {}, // what the VM is: engine versions, prelude hash, limits
-	onCall: (call) => {
-		// call.id is the VM's own number for the call, in the order the script made them.
-		void readFile(call.args).then((text) => run.deliver(nextResult++, Date.now(), call.id, { ok: true, value: text }));
-	},
-	onIdle: (seq, issued) => {}, // after result `seq` (0: the first run), `issued` calls in total
-});
-const result = await run.result;
+const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
+const scope: CodemodeScope = { tools: [{ name: "read", jsName: "read", description: "" }], globals: [], store: {} };
+const run = await sandbox.begin(code, scope);
+await run.advance(signal);
+for (const call of run.calls) queue.add(call); // CodemodeHostCall: { id, target: "tool", name: "read", args }
+const { saved, deliveries } = await run.save(); // `saved` is opaque JSON
+store.put(saved);
+store.append(deliveries); // the results applied since the previous save
+run.dispose();
+
+// Later, anywhere:
+const resumed = await sandbox.resume(scope, store.saved(), async () => store.deliveries());
+resumed.settle(callId, { ok: true, value: "file text" });
+await resumed.advance(signal);
+if (resumed.result !== undefined) use(resumed.result);
 ```
 
-A run has no deadline unless `timeoutMs` is given. Result numbers must run 1, 2, ... without gaps. The same script, `startedAt`, `seed`, tools (with their `jsName`), globals and store, answered with the same results in the same order, makes the same calls with the same arguments and produces the same output on any VM with the same fingerprint. To end a run with an error the script cannot catch, abort its `signal`.
+A call names what it reaches: `target: "tool"` with the tool's `name` (from `tools`, or from what a script imports from `scope.modules`, with the module's specifier as `module`), or `target: "global"`; `args` is the tool's argument, or a spread global's argument list. A run that ends lists the calls it made but no longer awaits in `dropped`; they never run. `save()` rejects when the run holds a value a snapshot cannot write (a `WeakRef`). On `CodemodeSandbox` an aborted `advance()` terminates the run's worker and ends the run; continue from its last save; on a remote sandbox, which keeps nothing between steps, such a run ends with a sandbox error. The CPU budget counts across saves. `execute()` is built on the same runs.
+
+Runs that can be saved are deterministic from their start: their clock moves only when a result is applied, and `Math.random()` is seeded. A snapshot loads only into the djs build that compiles its waiting functions the same way; a newer one refuses it. `resume()` then calls its third argument for every delivery of the saves so far, in order, and begins the script again from them: no call is made again, and a script that takes another path ends with an error naming the first difference. A delivery names its call (`id`, `target`, `name`) and has the host's `outcome` and the clock; `call` is the call as the VM recorded it, opaque. A host that keeps a call's result elsewhere (pi's durable code mode keeps tool results in their nested tasks) may store a delivery without its `outcome` and rebuild it. Without the deliveries the run ends with a sandbox error (on a remote sandbox, which learns of the refusal at the next step, once that step ran). `close()` disposes the runs `begin()` and `resume()` made. `CodemodeSaved` and `CodemodeRecordedCall` are opaque JSON: store them as they are, since their contents may change between versions.
 
 ## Results
 
@@ -349,26 +351,33 @@ A run has no deadline unless `timeoutMs` is given. Result numbers must run 1, 2,
 | kind      | meaning                                                                     |
 | --------- | --------------------------------------------------------------------------- |
 | `script`  | the script threw or failed to parse; `stack` points at `codemode.js:<line>` |
-| `timeout` | the deadline expired or the interrupt budget ran out; VM shutdown was requested |
-| `aborted` | `options.signal` fired or `close()` was called; VM shutdown was requested |
-| `sandbox` | the VM or its transport failed, for example a wasm trap, a missing worker file, or a failed remote |
+| `timeout` | the deadline expired or the CPU budget ran out |
+| `aborted` | `options.signal` fired or `close()` was called |
+| `sandbox` | the VM or its transport failed, for example a wasm trap, a module that does not load, or a failed remote |
 
-`result.output` holds the text and image items in the order the script produced them, also for failed executions. The host keeps all of it until the script ends, so output is limited to `MAX_OUTPUT_CHARS` (16 Mi) characters of text and base64 image data and `MAX_OUTPUT_ITEMS` (100000) items. Past either limit the script fails with a `RangeError`, even if it catches the error. `result.calls` lists every tool call with `status: "ok" | "error" | "cancelled"`. A call that is still running when the script returns (not awaited) is aborted through the tool's `signal` and reported as `cancelled`.
+`result.output` holds the text and image items in the order the script produced them, also for failed executions. The host keeps all of it until the script ends, so output is limited to 16 Mi characters of text and base64 image data and 100000 items. Past either limit the script fails with a `RangeError`, even if it catches the error. `result.calls` lists every tool call with `status: "ok" | "error" | "cancelled"`. A call that is still running when the script returns (not awaited) is aborted through the tool's `signal` and reported as `cancelled`; one the script made in its last step without awaiting it never runs, and is reported as `cancelled` too.
 
 ## How it works
 
-This section describes `CodemodeSandbox`. The other sandboxes share the same host side, prelude, and VM, and replace only the worker thread. See [Usage on Cloudflare Workers](#usage-on-cloudflare-workers).
+Each `execute()` creates a djs VM from the compiled module (a few milliseconds): a separate wasm instance with its own linear memory. Everything the script can reach outside the language is a host function: tools and globals are async host functions the host answers, `text`, `image`, `store`, `load`, `exit`, and `console.*` are sync ones whose checks run on the host. No code of this package runs in the VM. Arguments, results, and the return value cross as JSON; the output and store functions get the script's values and turn them into JSON on the host.
 
-Each `execute()` starts a worker thread (about 20 ms including VM creation) that instantiates a fresh QuickJS VM from the compiled wasm module. The VM is a separate wasm instance with its own linear memory. Its only imports are a WASI shim (clock, random, and stdout/stderr writes, which the worker discards) and one host-call entry point, so the script cannot reach the host except through the functions the worker registers.
-
-The worker evaluates a prelude inside the VM that holds the single host bridge in a closure and builds `tools`, `console`, and globals on top of it. The script is compiled as an async function body.
-
-Tool calls are relayed to the host thread as messages; the host runs the tool and posts the JSON result back. The host owns the deadline and the abort signal. When either fires, it sets a shared interrupt flag that the VM polls, then calls `worker.terminate()`. The flag is needed on Bun, where `terminate()` cannot stop a thread that is spinning in wasm (`while (true) {}` or `while (true) await null`).
-
-The worker keeps script execution off the host thread: QuickJS runs synchronously, so a spinning script on the host thread would block its event loop.
+The host drives the run in steps: a step runs until the script waits on its calls or ends, and yields to the event loop every 10 ms while it computes. The deadline and the abort signal stop a step between its slices.
 
 ## Runtime notes
 
-- Node and Bun support memory limits, interrupts, and a catchable `RangeError` for deep recursion (QuickJS's stack guard is enabled; without it the wasm stack overflows and traps). Bun may delay worker exit during non-interruptible built-ins; results do not wait for exit.
-- Stack traces use QuickJS frames (`at f (codemode.js:2:31)`), prefixed with `Name: message` like V8. The wrapper prefix shares line 1 with the script, so line numbers are exact; column numbers on line 1 are shifted.
-- QuickJS is an interpreter. Glue code and filtering tool results are fast enough; heavy computation is slower than in V8.
+- Stack traces use the VM's frames (`at f (codemode.js:2:31)`), prefixed with `Name: message` like V8. Line and column numbers match the script.
+- Deep recursion throws a catchable `RangeError`.
+- djs is an interpreter. Glue code and filtering tool results are fast enough; heavy computation is slower than in V8.
+
+## Deprecated
+
+These names of earlier versions still work for a release and warn once per process (`PI_CODEMODE_DEPRECATED`):
+
+| Deprecated | Use instead |
+| --- | --- |
+| `start()`, `CodemodeRun`, `CodemodeRunOptions` | `begin()` and `resume()` ([Saved runs](#saved-runs)) |
+| `interruptBudget`, `maxInterruptBudget`, `DEFAULT_INTERRUPT_BUDGET` | `cpuBudgetMs`, `maxCpuBudgetMs` (100000 polls are 2000 ms) |
+| `loadQuickJSWasm()`, `cloudflareQuickJSWasm` | `loadCodemodeWasm()`, `cloudflareCodemodeWasm` |
+| QuickJS's module (`quickjs-wasi/quickjs.wasm`) as `wasm` | the djs module, `@earendil-works/djs/wasm/djs.wasm`: until then the installed one is loaded instead |
+| `registerTool()`, `unregisterTool()`, `tools`, `globals` | the `tools` and `globals` options |
+

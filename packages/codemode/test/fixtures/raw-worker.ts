@@ -1,8 +1,16 @@
-/**
- * Stands in for the real worker in host tests: posts the JSON message (or array of messages) passed
- * as the script source, so tests can send the host payloads the real prelude never produces.
- */
-import { parentPort, workerData } from "node:worker_threads";
+// A worker for worker-lifetime.test.ts that posts what Node's --watch leaks onto the worker channel, then a run that
+// returned 42.
+import { parentPort } from "node:worker_threads";
 
-const messages: unknown = JSON.parse((workerData as { code: string }).code);
-for (const message of Array.isArray(messages) ? messages : [messages]) parentPort?.postMessage(message);
+parentPort!.postMessage({ "watch:require": ["/worker.js"] });
+parentPort!.postMessage({ "watch:import": ["file:///worker.js"] });
+parentPort!.postMessage({
+	type: "started",
+	engine: "djs test",
+	refused: false,
+	state: {
+		kind: "done",
+		result: { ok: true, value: 42, output: [], calls: [], storeWrites: { set: {}, delete: [] } },
+		dropped: [],
+	},
+});

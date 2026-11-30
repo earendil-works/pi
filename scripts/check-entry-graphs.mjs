@@ -59,16 +59,17 @@ const BUDGETS = {
 	},
 	"packages/codemode": {
 		// Node and Bun users never load the Cloudflare entry, which imports the `cloudflare:workers` built-in.
-		".": { maxFiles: 12, forbid: ["codemode/src/cloudflare.ts"] },
-		// Runtimes without Node built-ins (Workers, browsers) import these; neither may reach the worker-thread host
-		// or the file-based wasm loader.
+		".": { maxFiles: 16, forbid: ["codemode/src/cloudflare.ts"] },
+		// Runtimes without Node built-ins (Workers, browsers) import these: the sandboxes on djs, without the
+		// declaration renderer and the source parser of the main entry, and never the worker-thread host. The remote
+		// sandbox's run shares its base with the worker's (runtime/proxy-run.ts).
 		"./portable": {
-			maxFiles: 8,
-			forbid: ["codemode/src/index.ts", "runtime/host.ts", "runtime/worker.ts", "codemode/src/wasm.ts"],
+			maxFiles: 12,
+			forbid: ["codemode/src/index.ts", "codemode/src/declarations.ts", "runtime/worker-host.ts", "runtime/worker.ts"],
 		},
 		"./cloudflare": {
-			maxFiles: 9,
-			forbid: ["codemode/src/index.ts", "runtime/host.ts", "runtime/worker.ts", "codemode/src/wasm.ts"],
+			maxFiles: 13,
+			forbid: ["codemode/src/index.ts", "codemode/src/declarations.ts", "runtime/worker-host.ts", "runtime/worker.ts"],
 		},
 	},
 	"packages/durable": {

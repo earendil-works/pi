@@ -2,7 +2,7 @@ import { toCodemodeIdentifier } from "./identifier.ts";
 
 export { toCodemodeIdentifier };
 
-import type { CodemodeJsonSchema, CodemodeTool } from "./types.ts";
+import type { CodemodeJsonSchema, CodemodeModule, CodemodeTool } from "./types.ts";
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const INDENT = "  ";
@@ -35,12 +35,14 @@ const LINE_TERMINATORS = /[\r\n\u2028\u2029]/g;
 export interface RenderDeclarationsOptions {
 	tools?: readonly CodemodeTool[];
 	globals?: readonly CodemodeTool[];
+	modules?: readonly CodemodeModule[];
 }
 
 /**
  * Render TypeScript declarations for the script-visible API. Tools become members of
- * `declare const tools`, globals become `declare function` statements, and `ns.member` globals
- * members of `declare const ns`. Descriptions become doc comments; schemas become types.
+ * `declare const tools`, globals become `declare function` statements, `ns.member` globals
+ * members of `declare const ns`, and each module a `declare module` with a function per tool.
+ * Descriptions become doc comments; schemas become types.
  */
 export function renderDeclarations(options: RenderDeclarationsOptions): string {
 	const sections: string[] = [];
@@ -66,7 +68,23 @@ export function renderDeclarations(options: RenderDeclarationsOptions): string {
 	for (const [namespace, members] of namespaces) {
 		sections.push(`declare const ${namespace}: {\n${members.join("\n")}\n};`);
 	}
+	for (const module of options.modules ?? []) sections.push(renderModule(module));
 	return sections.join("\n\n");
+}
+
+/** A module as `declare module "<specifier>"`, its tools as exported functions under the names scripts import. */
+function renderModule(module: CodemodeModule): string {
+	const seen = new Set<string>();
+	const functions: string[] = [];
+	for (const tool of module.tools) {
+		// The first tool of an identifier wins, as the sandbox binds them.
+		const jsName = toCodemodeIdentifier(tool.name);
+		if (seen.has(jsName)) continue;
+		seen.add(jsName);
+		functions.push(`${docComment(tool.description, INDENT)}${INDENT}export function ${renderToolSignature(tool)}`);
+	}
+	const body = functions.length === 0 ? "" : `\n${functions.join("\n")}\n`;
+	return `${docComment(module.description, "")}declare module ${JSON.stringify(module.specifier)} {${body}}`;
 }
 
 /**

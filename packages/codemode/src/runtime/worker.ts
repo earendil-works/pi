@@ -1,39 +1,42 @@
 /**
- * Worker thread entry. One worker runs one script inside a fresh QuickJS VM
- * (a separate wasm instance), relays tool calls and output to the host, and
- * reports the result. The host terminates the worker when the script settles,
- * times out, or is aborted; the worker exists so that a spinning script never
- * blocks the host thread.
+ * Worker thread entry: holds the djs VM of one `CodemodeSandbox` run. It begins or loads the run from `workerData`,
+ * then steps it and saves it as the host asks (`worker-protocol.ts`). Output goes to the host item by item, so the
+ * host has it also when it terminates the worker in the middle of a step. The host stops a step through the shared
+ * interrupt flag, which the VM polls.
  *
- * Importing this module starts the worker. Hosts that bundle their code (for
- * example a Bun compiled executable) add a file that imports
- * `@earendil-works/pi-codemode/worker` as a separate entrypoint and pass its URL
- * or embedded-module string specifier as `workerUrl`.
+ * Importing this module starts the worker. Hosts that bundle their code (for example a Bun compiled executable) add a
+ * file that imports `@earendil-works/pi-codemode/worker` as a separate entrypoint and pass its URL or embedded-module
+ * string specifier as `workerUrl`.
  */
 import { parentPort, workerData } from "node:worker_threads";
-import { isHostToWorkerMessage, type WorkerData, type WorkerToHostMessage } from "./protocol.ts";
-import { startVm } from "./vm.ts";
+import { openRun, type RunState, type VmRun } from "../run.ts";
+import type { HostToWorkerMessage, WorkerData, WorkerToHostMessage } from "./worker-protocol.ts";
 
-function post(message: WorkerToHostMessage): void {
-	parentPort?.postMessage(message);
-}
+if (parentPort) serve(workerData as WorkerData, (message) => parentPort!.postMessage(message));
 
-async function main(data: WorkerData): Promise<void> {
+function serve(data: WorkerData, post: (message: WorkerToHostMessage) => void): void {
 	const interrupt = new Int32Array(data.interrupt);
-	// The VM lives until the host terminates the worker, so the session is never disposed.
-	const session = await startVm({
-		data,
-		wasm: data.wasm,
-		post,
-		shouldInterrupt: () => Atomics.load(interrupt, 0) !== 0,
+	const engine = { module: data.wasm, interrupt: () => Atomics.load(interrupt, 0) !== 0, ...data.limits };
+	const run = openRun(engine, data.scope, data.start, (item) => post({ type: "output", item }));
+	parentPort!.on("message", (message: HostToWorkerMessage) => {
+		if (message.type === "save") {
+			run.save().then(
+				(save) => post({ type: "saved", save }),
+				(error: unknown) =>
+					post({ type: "unsaved", message: error instanceof Error ? error.message : String(error) }),
+			);
+			return;
+		}
+		for (const { id, outcome, now } of message.settled) run.settle(id, outcome, now);
+		// Without a signal a step never rejects: an interrupted one ends the run, and the host, which has terminated
+		// this worker, ignores its state.
+		void run.advance().then(() => post({ type: "state", state: stateOf(run) }));
 	});
-	parentPort?.on("message", (message: unknown) => {
-		if (isHostToWorkerMessage(message)) session.deliver(message);
-	});
+	post({ type: "started", state: stateOf(run), refused: run.refused });
 }
 
-if (parentPort) {
-	main(workerData as WorkerData).catch((error: unknown) => {
-		post({ type: "crash", message: error instanceof Error ? `${error.name}: ${error.message}` : String(error) });
-	});
+/** The run's state for the host; the output went item by item, so the result carries none. */
+function stateOf(run: VmRun): RunState {
+	if (run.result === undefined) return { kind: "idle", calls: run.calls };
+	return { kind: "done", result: { ...run.result, output: [] }, dropped: run.dropped };
 }

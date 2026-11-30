@@ -1,531 +1,184 @@
 /**
- * Host side of an execution, shared by every place a VM can run.
+ * What every sandbox shares: its tools, modules, and globals, `execute()` with its deadline, abort signal, and call records, and
+ * the runs a host drives itself (`begin()`, `resume()`, and a saved run begun again when its snapshot is refused). A
+ * subclass only says where a VM runs, in `open()`: in a worker thread (`CodemodeSandbox`), on the calling thread
+ * (`InlineCodemodeSandbox`), or step by step in another isolate (`RemoteCodemodeSandbox`); and which engine that is,
+ * for the deprecated `start()`'s fingerprint (`engineName()`).
  *
- * The host owns everything the script must not influence: the tool table, call records, output,
- * the deadline, the caller's abort signal, and the decoding of what the VM reports. The VM itself
- * runs somewhere a {@link VmLauncher} decides: a worker thread (`CodemodeSandbox`), the calling
- * thread (`InlineCodemodeSandbox`), or another isolate reached over RPC (`RemoteCodemodeSandbox`).
- * The two sides only exchange the messages in `protocol.ts`, so the launchers differ in transport
- * and termination, not in behavior.
- *
- * Lifecycle of one execution:
- * 1. The constructor arms the deadline and abort listener, then asks the launcher for a channel.
- * 2. Messages from the VM arrive through {@link VmEvents.message}; tool calls run here and their
- *    results go back through {@link VmChannel.post}. Replies produced before the launcher has
- *    returned its channel are queued and flushed when it arrives.
- * 3. The first terminal event wins: `done`, `crash`, a launcher failure, the deadline, or an abort.
- *    `finish()` aborts pending tool calls, asks the channel to stop, and resolves the result once
- *    that request completes. A worker or remote VM may exit later. Later events are ignored.
- *
- * The launcher, not this class, is responsible for actually stopping a running VM: a worker is
- * terminated, an in-thread VM is interrupted and disposed, and a remote VM is told to stop at its
- * next exchange.
+ * One execution:
+ * 1. The deadline and the abort listener are armed; either aborts the execution's stop signal with the error it ends
+ *    with (`timeout` or `aborted`).
+ * 2. The VM is opened and driven: each call the script makes runs its tool or global here, and tool calls are recorded.
+ * 3. When the script ends or the stop signal fires, calls still running are aborted through their tool's signal and
+ *    recorded as `cancelled`: a result does not wait for calls the script does not await. Calls it made in its last
+ *    step without awaiting them are never run, and recorded as `cancelled` too.
  */
+
+import { type CodemodeRun, type CodemodeRunOptions, deprecated, interruptBudgetMs, startRun } from "../deprecated.ts";
 import { toCodemodeIdentifier } from "../identifier.ts";
+import { fuelOfMs } from "../limits.ts";
+import {
+	BUILTIN_GLOBALS,
+	type CodemodeDelivery,
+	type CodemodeDrivenRun,
+	type CodemodeHostCall,
+	type CodemodeSave,
+	type CodemodeSaved,
+	type CodemodeScope,
+	newOrigin,
+	type RunLimits,
+	type RunStart,
+	type VmRun,
+	YIELD_MS,
+} from "../run.ts";
 import type {
 	CodemodeCall,
-	CodemodeCallStatus,
-	CodemodeDeclaredGlobal,
-	CodemodeDeclaredTool,
-	CodemodeDuring,
 	CodemodeError,
 	CodemodeExecuteOptions,
+	CodemodeModule,
 	CodemodeOutcome,
 	CodemodeOutputItem,
 	CodemodeResult,
-	CodemodeRun,
-	CodemodeRunOptions,
 	CodemodeSandboxBaseOptions,
-	CodemodeStoreWrites,
 	CodemodeTool,
 } from "../types.ts";
-import {
-	type HostToWorkerMessage,
-	isWorkerToHostMessage,
-	type VmStartData,
-	type WorkerToHostMessage,
-} from "./protocol.ts";
+
+/**
+ * How `open()` starts a run: `signal` stops it while it starts (it starts none then, and rejects); `deliveries` gives
+ * every delivery of a resumed run's saves, for a location that learns of a refused snapshot only at a later step.
+ */
+export interface OpenOptions {
+	signal?: AbortSignal;
+	deliveries?: () => Promise<readonly CodemodeDelivery[]>;
+}
 
 const DEFAULT_TIMEOUT_MS = 300_000;
-const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const RESERVED_GLOBALS: ReadonlySet<string> = new Set([
-	"tools",
-	"ALL_TOOLS",
-	"console",
-	"text",
-	"image",
-	"exit",
-	"globalThis",
-	"store",
-	"load",
-]);
-
-/** Callbacks a launcher uses to report what its VM does. */
-export interface VmEvents {
-	/** A message from the VM. Validated here, so launchers can pass through anything they receive. */
-	message(message: unknown): void;
-	/** The VM failed or stopped outside the bridge, for example a worker exit or a remote error. */
-	failure(error: CodemodeError): void;
-}
-
-/** The host's handle on a running VM. */
-export interface VmChannel {
-	post(message: HostToWorkerMessage): void;
-	/** Requests VM shutdown. Called once; may resolve before a worker or remote VM actually exits. */
-	stop(): Promise<void>;
-}
 
 /**
- * Starts a VM for one execution. Rejections become `sandbox` errors with the rejection's message.
- * The VM may start reporting messages before the returned promise settles.
+ * The behavior every sandbox shares. The script sees `tools.<name>(args)` for every tool, `ALL_TOOLS`, the output
+ * helpers `text`, `image`, `exit`, and `console.*`, `store`/`load`, the configured globals, and the tools of the
+ * configured modules as imports; nothing else (no timers, `fetch`, `process`, `require`). Each execution and run gets
+ * its own VM; `close()` aborts executions in flight.
  */
-export type VmLauncher = (data: VmStartData, events: VmEvents) => VmChannel | Promise<VmChannel>;
-
-export function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
-
-function serializeStore(store: Readonly<Record<string, unknown>> | undefined): Record<string, string> {
-	const serialized: Record<string, string> = {};
-	for (const [key, value] of Object.entries(store ?? {})) {
-		const json = JSON.stringify(value);
-		if (json !== undefined) serialized[key] = json;
-	}
-	return serialized;
-}
-
-/**
- * The prelude that serializes values for the host runs in the same VM as the script, so a script
- * that patches built-ins (for example `Array.prototype.toJSON`) can make it send malformed data.
- * Payloads that do not decode throw this error, and the execution fails as a sandbox error.
- */
-class BridgeError extends Error {}
-
-function parseBridgeJson(json: string, what: string): unknown {
-	try {
-		return JSON.parse(json);
-	} catch {
-		throw new BridgeError(`${what} is not valid JSON`);
-	}
-}
-
-function parseStoreWrites(json: string): CodemodeStoreWrites {
-	const entries = parseBridgeJson(json, "store writes");
-	if (!Array.isArray(entries)) throw new BridgeError("store writes are not an array");
-	const writes: CodemodeStoreWrites = { set: {}, delete: [] };
-	for (const entry of entries) {
-		if (
-			!Array.isArray(entry) ||
-			typeof entry[0] !== "string" ||
-			(entry.length === 2 ? typeof entry[1] !== "string" : entry.length !== 1)
-		) {
-			throw new BridgeError("store writes contain a malformed entry");
-		}
-		const [key, value] = entry as [string, string?];
-		if (value === undefined) writes.delete.push(key);
-		else writes.set[key] = parseBridgeJson(value, `store value for ${JSON.stringify(key)}`);
-	}
-	return writes;
-}
-
-function parseScriptError(json: string): CodemodeError {
-	const parsed = parseBridgeJson(json, "script error");
-	if (typeof parsed !== "object" || parsed === null) throw new BridgeError("script error is not an object");
-	const { name, message, stack } = parsed as Record<string, unknown>;
-	if (
-		typeof message !== "string" ||
-		(name !== undefined && typeof name !== "string") ||
-		(stack !== undefined && typeof stack !== "string")
-	) {
-		throw new BridgeError("script error is malformed");
-	}
-	return { kind: "script", name, message, stack };
-}
-
-interface PendingCall {
-	record: CodemodeCall | undefined;
-	startedAt: number;
-	controller: AbortController;
-}
-
-/** Checks global names: identifiers or `namespace.member`, not shadowing a built-in global or each other. */
-function checkGlobals(globals: readonly CodemodeDeclaredGlobal[]): void {
-	const names = new Set<string>();
-	const namespaces = new Set<string>();
-	for (const global of globals) {
-		const parts = global.name.split(".");
-		if (parts.length > 2 || !parts.every((part) => IDENTIFIER.test(part)) || RESERVED_GLOBALS.has(parts[0])) {
-			throw new Error(`Invalid global name "${global.name}"`);
-		}
-		if (names.has(global.name)) throw new Error(`Global "${global.name}" is already registered`);
-		if (parts.length === 2) namespaces.add(parts[0]);
-		names.add(global.name);
-	}
-	for (const name of namespaces) {
-		if (names.has(name)) throw new Error(`Global "${name}" conflicts with the namespace "${name}"`);
-	}
-}
-
-/** Callbacks of a host-controlled run: its calls go to the caller, which answers them with `deliver()`. */
-type Control = Pick<CodemodeRunOptions, "onStarted" | "onCall" | "onIdle">;
-
-interface ExecutionOptions {
-	code: string;
-	tools: readonly CodemodeDeclaredTool[];
-	globals: readonly CodemodeDeclaredGlobal[];
-	/** Run the script's calls; unused when `control` is set. */
-	executors: { tools: ReadonlyMap<string, CodemodeTool>; globals: ReadonlyMap<string, CodemodeTool> };
-	timeoutMs: number;
-	signal: AbortSignal | undefined;
-	memoryLimitBytes: number | undefined;
-	store: Record<string, string>;
-	deterministic?: { startedAt: number; seed: number };
-	control?: Control;
-	launch: VmLauncher;
-}
-
-/** One script run in its own VM. */
-class Execution {
-	readonly promise: Promise<CodemodeResult>;
-	private resolveResult!: (result: CodemodeResult) => void;
-	private channel: VmChannel | undefined;
-	/** Replies produced before the launcher returned the channel. */
-	private unsent: HostToWorkerMessage[] = [];
-	private readonly executors: ExecutionOptions["executors"];
-	private readonly control: Control | undefined;
-	/** Result numbers `deliver()` used. */
-	private readonly delivered = new Set<number>();
-	private readonly signal: AbortSignal | undefined;
-	private readonly timer: ReturnType<typeof setTimeout> | undefined;
-	private readonly output: CodemodeOutputItem[] = [];
-	private readonly calls: CodemodeCall[] = [];
-	private readonly pending = new Map<number, PendingCall>();
-	/** Whether the execution has its outcome. */
-	finished = false;
-
-	constructor(options: ExecutionOptions) {
-		this.promise = new Promise<CodemodeResult>((resolve) => {
-			this.resolveResult = resolve;
-		});
-		this.executors = options.executors;
-		this.control = options.control;
-		this.signal = options.signal;
-
-		if (Number.isFinite(options.timeoutMs)) {
-			this.timer = setTimeout(() => {
-				this.finish({ kind: "timeout", message: `Execution timed out after ${options.timeoutMs} ms` });
-			}, options.timeoutMs);
-		}
-
-		if (options.signal) {
-			if (options.signal.aborted) {
-				this.onAbort();
-			} else {
-				options.signal.addEventListener("abort", this.onAbort, { once: true });
-			}
-		}
-		if (this.finished) return;
-
-		const data: VmStartData = {
-			code: options.code,
-			tools: options.tools.map((tool) => ({
-				name: tool.name,
-				jsName: tool.jsName ?? toCodemodeIdentifier(tool.name),
-				description: tool.description ?? "",
-			})),
-			globals: options.globals.map((global) => ({ name: global.name, spread: global.spread === true })),
-			memoryLimitBytes: options.memoryLimitBytes,
-			store: options.store,
-			...(options.deterministic ? { deterministic: options.deterministic } : {}),
-		};
-		const events: VmEvents = {
-			message: (message) => this.receive(message),
-			failure: (error) => this.finish(error),
-		};
-		new Promise<VmChannel>((resolve) => resolve(options.launch(data, events))).then(
-			(channel) => {
-				if (this.finished) {
-					void channel.stop().catch(() => undefined);
-					return;
-				}
-				this.channel = channel;
-				for (const message of this.unsent.splice(0)) channel.post(message);
-			},
-			(error: unknown) => {
-				this.finish({ kind: "sandbox", message: errorMessage(error) });
-			},
-		);
-	}
-
-	/** `CodemodeRun.deliver()`. */
-	deliver(seq: number, now: number, id: number, outcome: CodemodeOutcome): void {
-		if (this.finished) return;
-		if (!Number.isFinite(now)) throw new Error(`The clock value of result ${seq} is not a finite number`);
-		if (!Number.isInteger(seq) || seq < 1 || this.delivered.has(seq)) {
-			throw new Error(`Result number ${seq} is not a positive integer used once`);
-		}
-		const pending = this.pending.get(id);
-		if (pending === undefined) throw new Error(`Call ${id} is not waiting for a result`);
-		if (!outcome.ok && outcome.properties !== undefined) {
-			const { properties } = outcome;
-			if (typeof properties !== "object" || properties === null || Array.isArray(properties)) {
-				throw new Error(`The properties of result ${seq} are not an object`);
-			}
-		}
-		// Serialized before anything is recorded, so a value JSON cannot hold leaves the call waiting for another answer.
-		const payload = outcome.ok
-			? outcome.value === undefined
-				? undefined
-				: JSON.stringify(outcome.value)
-			: outcome.message;
-		const properties =
-			!outcome.ok && outcome.properties !== undefined ? JSON.stringify(outcome.properties) : undefined;
-		this.delivered.add(seq);
-		this.pending.delete(id);
-		if (pending.record) {
-			pending.record.status = outcome.ok ? "ok" : "error";
-			pending.record.durationMs = performance.now() - pending.startedAt;
-		}
-		this.post({
-			type: "result",
-			id,
-			ok: outcome.ok,
-			payload,
-			seq,
-			now,
-			...(properties === undefined ? {} : { properties }),
-		});
-	}
-
-	abort(message: string): Promise<CodemodeResult> {
-		this.finish({ kind: "aborted", message });
-		return this.promise;
-	}
-
-	private readonly onAbort = (): void => {
-		const reason: unknown = this.signal?.reason;
-		this.finish({ kind: "aborted", message: reason instanceof Error ? reason.message : "Execution aborted" });
-	};
-
-	private post(message: HostToWorkerMessage): void {
-		if (this.channel) this.channel.post(message);
-		else this.unsent.push(message);
-	}
-
-	/** An exception here would escape into the launcher's transport and leave the execution unsettled. */
-	private receive(message: unknown): void {
-		try {
-			this.handleMessage(message);
-		} catch (error) {
-			this.finish({
-				kind: "sandbox",
-				message:
-					error instanceof BridgeError
-						? `Sandbox bridge broken: ${error.message}. The script may have modified built-ins such as a prototype's toJSON.`
-						: `Sandbox host failed: ${errorMessage(error)}`,
-			});
-		}
-	}
-
-	private handleMessage(message: unknown): void {
-		if (this.finished) return;
-		if (!isWorkerToHostMessage(message)) throw new BridgeError("unknown message from the worker");
-		switch (message.type) {
-			case "output":
-				this.output.push(message.item);
-				break;
-			case "call":
-				if (this.pending.has(message.id)) throw new BridgeError(`duplicate call id ${message.id}`);
-				if (this.control) this.forwardCall(message, this.control);
-				else void this.handleCall(message);
-				break;
-			case "started":
-				this.control?.onStarted?.(message.fingerprint);
-				break;
-			case "idle":
-				this.control?.onIdle?.(message.seq, message.issued);
-				break;
-			case "done":
-				this.handleDone(message);
-				break;
-			case "crash":
-				this.finish({ kind: "sandbox", message: message.message });
-				break;
-		}
-	}
-
-	private handleDone(message: Extract<WorkerToHostMessage, { type: "done" }>): void {
-		// Decode everything before finish(), which must not throw once it starts.
-		if (!message.ok) {
-			this.finish(parseScriptError(message.error), undefined, undefined, message.during);
-			return;
-		}
-		const value = message.value === undefined ? undefined : parseBridgeJson(message.value, "return value");
-		this.finish(undefined, value, parseStoreWrites(message.writes), message.during);
-	}
-
-	/** A host-controlled run: record the call and hand it to the caller, which answers with `deliver()`. */
-	private forwardCall(message: Extract<WorkerToHostMessage, { type: "call" }>, control: Control): void {
-		const { id, name, target } = message;
-		const args = message.args === undefined ? undefined : parseBridgeJson(message.args, "call arguments");
-		const record: CodemodeCall | undefined =
-			target === "tool" ? { name, status: "cancelled", durationMs: 0 } : undefined;
-		if (record) this.calls.push(record);
-		this.pending.set(id, { record, startedAt: performance.now(), controller: new AbortController() });
-		control.onCall({ id, target, name, args });
-	}
-
-	private async handleCall(message: Extract<WorkerToHostMessage, { type: "call" }>): Promise<void> {
-		const { id, name } = message;
-		const isTool = message.target === "tool";
-		const record: CodemodeCall | undefined = isTool ? { name, status: "cancelled", durationMs: 0 } : undefined;
-		if (record) this.calls.push(record);
-		const pending: PendingCall = { record, startedAt: performance.now(), controller: new AbortController() };
-		this.pending.set(id, pending);
-
-		let status: CodemodeCallStatus;
-		let reply: HostToWorkerMessage;
-		try {
-			const tool = (isTool ? this.executors.tools : this.executors.globals).get(name);
-			if (!tool) throw new Error(`Unknown ${isTool ? "tool" : "global"} "${name}"`);
-			const args: unknown = message.args === undefined ? undefined : JSON.parse(message.args);
-			const value = await tool.execute(args, { signal: pending.controller.signal });
-			reply = { type: "result", id, ok: true, payload: value === undefined ? undefined : JSON.stringify(value) };
-			status = "ok";
-		} catch (error) {
-			reply = { type: "result", id, ok: false, payload: errorMessage(error) };
-			status = "error";
-		}
-
-		// Already cancelled by finish(): the record keeps "cancelled" and the
-		// VM is gone or going.
-		if (!this.pending.delete(id)) return;
-		if (record) {
-			record.status = status;
-			record.durationMs = performance.now() - pending.startedAt;
-		}
-		this.post(reply);
-	}
-
-	private finish(
-		error: CodemodeError | undefined,
-		value?: unknown,
-		writes?: CodemodeStoreWrites,
-		during?: CodemodeDuring,
-	): void {
-		if (this.finished) return;
-		this.finished = true;
-		clearTimeout(this.timer);
-		this.signal?.removeEventListener("abort", this.onAbort);
-
-		const now = performance.now();
-		for (const pending of this.pending.values()) {
-			if (pending.record) pending.record.durationMs = now - pending.startedAt;
-			pending.controller.abort();
-		}
-		this.pending.clear();
-		this.unsent = [];
-
-		const ended = during === undefined ? {} : { during: { seq: during.seq, issued: during.issued } };
-		const result: CodemodeResult = error
-			? { ok: false, error, output: this.output, calls: this.calls, ...ended }
-			: {
-					ok: true,
-					value,
-					output: this.output,
-					calls: this.calls,
-					storeWrites: writes ?? { set: {}, delete: [] },
-					...ended,
-				};
-		if (!this.channel) {
-			this.resolveResult(result);
-			return;
-		}
-		this.channel
-			.stop()
-			.catch(() => undefined)
-			.then(() => this.resolveResult(result));
-	}
-}
-
-/**
- * Tool table, defaults, and in-flight executions; the behavior every sandbox shares. Subclasses
- * only choose where the VM runs by passing a {@link VmLauncher}.
- *
- * The script sees `tools.<name>(args)` for every registered tool, `ALL_TOOLS`, the output helpers
- * `text`, `image`, `exit`, and `console.*`, `store`/`load`, and the configured globals; nothing
- * else (no timers, `fetch`, `process`, `require`, modules). Each `execute()` gets its own VM; the
- * sandbox only holds the tool table and defaults. `close()` aborts in-flight executions.
- */
-export class CodemodeSandboxBase {
+export abstract class CodemodeSandboxBase {
+	/** The VM limits the options ask for, also for `begin()` and `resume()`; each sandbox has its own default fuel. */
+	protected readonly limits: RunLimits;
 	private readonly toolsByName = new Map<string, CodemodeTool>();
-	private readonly globalsByName = new Map<string, CodemodeTool>();
+	private readonly globalsByName: ReadonlyMap<string, CodemodeTool>;
+	/** Each module's tools by name, by specifier. */
+	private readonly modulesBySpecifier: ReadonlyMap<string, ReadonlyMap<string, CodemodeTool>>;
+	/** The modules as a script's scope binds them: each tool under its identifier, the first of a name winning. */
+	private readonly scopeModules: NonNullable<CodemodeScope["modules"]>;
+	private readonly missingToolHint: string | undefined;
 	private readonly timeoutMs: number;
-	private readonly memoryLimitBytes: number | undefined;
-	private readonly launch: VmLauncher;
 	private readonly running = new Set<Execution>();
+	/** `start()` runs in flight: `close()` aborts them. */
+	private readonly started = new Set<AbortController>();
+	/** Runs `begin()` and `resume()` made that are not disposed yet: `close()` disposes them. */
+	private readonly runs = new Set<TrackedRun>();
 	private closed = false;
 
-	constructor(options: CodemodeSandboxBaseOptions, launch: VmLauncher) {
+	constructor(options: CodemodeSandboxBaseOptions) {
 		this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-		this.memoryLimitBytes = options.memoryLimitBytes;
-		this.launch = launch;
-		for (const tool of options.tools ?? []) this.registerTool(tool);
-		checkGlobals(options.globals ?? []);
-		for (const global of options.globals ?? []) this.globalsByName.set(global.name, global);
-	}
-
-	/** Throws if a tool with the same name is already registered. */
-	registerTool(tool: CodemodeTool): void {
-		if (this.toolsByName.has(tool.name)) throw new Error(`Tool "${tool.name}" is already registered`);
-		this.toolsByName.set(tool.name, tool);
-	}
-
-	unregisterTool(name: string): boolean {
-		return this.toolsByName.delete(name);
-	}
-
-	get tools(): CodemodeTool[] {
-		return [...this.toolsByName.values()];
-	}
-
-	get globals(): CodemodeTool[] {
-		return [...this.globalsByName.values()];
+		const { cpuBudgetMs, interruptBudget, memoryLimitBytes } = options;
+		const ms =
+			cpuBudgetMs ??
+			(interruptBudget === undefined
+				? undefined
+				: interruptBudgetMs(interruptBudget, "interruptBudget", "cpuBudgetMs"));
+		this.limits = {
+			...(memoryLimitBytes === undefined ? {} : { memoryLimitBytes }),
+			...(ms === undefined ? {} : { fuel: fuelOfMs(ms) }),
+		};
+		this.missingToolHint = options.missingToolHint;
+		for (const tool of options.tools ?? []) this.addTool(tool);
+		const globals = options.globals ?? [];
+		checkGlobals(globals);
+		this.globalsByName = new Map(globals.map((global) => [global.name, global]));
+		const modules = options.modules ?? [];
+		checkModules(modules, globals);
+		this.modulesBySpecifier = new Map(
+			modules.map((module) => [module.specifier, new Map(module.tools.map((tool) => [tool.name, tool]))]),
+		);
+		this.scopeModules = modules.map((module) => ({
+			specifier: module.specifier,
+			exports: byIdentifier(module.tools).map(({ name, jsName }) => ({ name: jsName, tool: name })),
+		}));
 	}
 
 	/**
-	 * `code` is an async function body: `return` and top-level `await` work.
-	 * Never rejects for script failures; those come back as `{ ok: false }`.
-	 * The script can use `store(key, value)` and `load(key)` on `options.store`.
+	 * Runs `code`, an async function body (JavaScript or TypeScript): `return` and top-level `await` work. Never
+	 * rejects for script failures; those come back as `{ ok: false }`. The script can use `store(key, value)` and
+	 * `load(key)` on `options.store`.
 	 */
 	execute(code: string, options: CodemodeExecuteOptions = {}): Promise<CodemodeResult> {
 		if (this.closed) return Promise.reject(new Error("Sandbox is closed"));
-		const tools = new Map(this.toolsByName);
-		const execution = new Execution({
-			code,
-			tools: [...tools.values()],
-			globals: [...this.globalsByName.values()],
-			executors: { tools, globals: this.globalsByName },
-			timeoutMs: options.timeoutMs ?? this.timeoutMs,
-			signal: options.signal,
-			memoryLimitBytes: this.memoryLimitBytes,
-			store: serializeStore(options.store),
-			launch: this.launch,
-		});
+		const scope: CodemodeScope = {
+			tools: byIdentifier(this.toolsByName.values()),
+			...(this.scopeModules.length === 0 ? {} : { modules: this.scopeModules }),
+			globals: [...this.globalsByName.values()].map((global) => ({
+				name: global.name,
+				spread: global.spread === true,
+			})),
+			store: options.store ?? {},
+			...(this.missingToolHint === undefined ? {} : { missingToolHint: this.missingToolHint }),
+		};
+		// As they are now: a tool registered or removed meanwhile does not change a running script's.
+		const execution = new Execution(
+			new Map(this.toolsByName),
+			this.modulesBySpecifier,
+			this.globalsByName,
+			options.timeoutMs ?? this.timeoutMs,
+			options.signal,
+		);
 		this.running.add(execution);
-		return execution.promise.finally(() => this.running.delete(execution));
+		return execution.run((host) => this.runScript(code, scope, host)).finally(() => this.running.delete(execution));
 	}
 
 	/**
-	 * Run `code` deterministically, with the caller answering its calls: the same script, start time, seed, tools,
-	 * globals, and store, answered with the same results in the same `seq` order, makes the same calls with the same
-	 * arguments and produces the same output, on any VM with the same fingerprint. A host can therefore replay it
-	 * after a restart. The VM runs in UTC, its clock reads `startedAt` and then the `now` of the result being
-	 * processed, its randomness comes from `seed`, and `WeakRef` and `FinalizationRegistry` do not exist.
-	 *
-	 * The sandbox's own tools and globals are not used: the run declares its own, and every call goes to
-	 * `options.onCall`. Never rejects for script failures; abort through `options.signal` to end the run with an
-	 * error the script cannot catch.
+	 * A new run of `code` (an async function body, JavaScript or TypeScript) that reaches what `scope` declares, not
+	 * the sandbox's tools and globals: its calls go to the caller, which answers them with `run.settle()`. `advance()`
+	 * runs it to its first idle point. It is deterministic from its start, so that it can be saved.
+	 */
+	async begin(code: string, scope: CodemodeScope): Promise<CodemodeDrivenRun> {
+		if (this.closed) throw new Error("Sandbox is closed");
+		return this.track(await this.open(scope, { kind: "begin", code, origin: newOrigin() }, {}));
+	}
+
+	/**
+	 * Continues a run `run.save()` wrote, in a new VM. `scope` must give everything the run reaches. When this djs
+	 * refuses the snapshot (a waiting function compiles differently here), `rerun` gives every delivery of the saves up
+	 * to this one, in order, and the script is begun again from them; without it, the run ends with a sandbox error.
+	 */
+	async resume(
+		scope: CodemodeScope,
+		saved: CodemodeSaved,
+		rerun?: () => Promise<readonly CodemodeDelivery[]>,
+	): Promise<CodemodeDrivenRun> {
+		if (this.closed) throw new Error("Sandbox is closed");
+		const run = await this.open(scope, { kind: "resume", saved }, rerun === undefined ? {} : { deliveries: rerun });
+		if (!run.refused || rerun === undefined) return this.track(run);
+		run.dispose();
+		return this.track(await this.open(scope, { kind: "resume", saved, rerun: await rerun() }, {}));
+	}
+
+	/**
+	 * Aborts executions in flight (they resolve with `kind: "aborted"`), disposes the runs `begin()` and `resume()`
+	 * made, and rejects new ones.
+	 */
+	async close(): Promise<void> {
+		this.closed = true;
+		for (const stop of this.started)
+			stop.abort({ kind: "aborted", message: "Sandbox closed" } satisfies CodemodeError);
+		for (const run of this.runs) run.dispose();
+		await Promise.all([...this.running].map((execution) => execution.abort("Sandbox closed")));
+	}
+
+	/**
+	 * Runs `code` deterministically, with the caller answering its calls in `seq` order: the same script, start time,
+	 * seed, tools, globals, and store, answered with the same results, makes the same calls. Never rejects for script
+	 * failures; abort through `options.signal`.
+	 * @deprecated Use `begin()` and `resume()`: a run the host drives and saves, instead of one it replays.
 	 */
 	start(code: string, options: CodemodeRunOptions): CodemodeRun {
 		if (this.closed) throw new Error("Sandbox is closed");
@@ -535,39 +188,401 @@ export class CodemodeSandboxBase {
 		if (!Number.isInteger(options.seed) || options.seed < 0 || options.seed > 0xffffffff) {
 			throw new Error("seed must be a 32-bit unsigned integer");
 		}
-		const tools = options.tools ?? [];
-		if (new Set(tools.map((tool) => tool.name)).size !== tools.length) throw new Error("Tool names must be unique");
-		const scriptNames = tools.map((tool) => tool.jsName ?? toCodemodeIdentifier(tool.name));
-		if (new Set(scriptNames).size !== tools.length) throw new Error("Tool script names must be unique");
+		const declared = options.tools ?? [];
+		if (new Set(declared.map((tool) => tool.name)).size !== declared.length) {
+			throw new Error("Tool names must be unique");
+		}
+		const tools = declared.map((tool) => ({
+			name: tool.name,
+			jsName: tool.jsName ?? toCodemodeIdentifier(tool.name),
+			description: tool.description ?? "",
+		}));
+		if (new Set(tools.map((tool) => tool.jsName)).size !== tools.length) {
+			throw new Error("Tool script names must be unique");
+		}
 		const globals = options.globals ?? [];
 		checkGlobals(globals);
-		const execution = new Execution({
-			code,
+		const scope: CodemodeScope = {
 			tools,
-			globals,
-			executors: { tools: new Map(), globals: new Map() },
-			timeoutMs: options.timeoutMs ?? Number.POSITIVE_INFINITY,
-			signal: options.signal,
-			memoryLimitBytes: this.memoryLimitBytes,
-			store: serializeStore(options.store),
-			deterministic: { startedAt: options.startedAt, seed: options.seed },
-			control: { onStarted: options.onStarted, onCall: options.onCall, onIdle: options.onIdle },
-			launch: this.launch,
-		});
-		this.running.add(execution);
-		const result = execution.promise.finally(() => this.running.delete(execution));
-		return {
-			result,
-			deliver: (seq, now, id, outcome) => execution.deliver(seq, now, id, outcome),
-			get finished() {
-				return execution.finished;
-			},
+			globals: globals.map((global) => ({ name: global.name, spread: global.spread === true })),
+			store: options.store ?? {},
+			...(this.missingToolHint === undefined ? {} : { missingToolHint: this.missingToolHint }),
 		};
+		const origin = { startedAt: options.startedAt, seed: options.seed };
+		const stop = new AbortController();
+		this.started.add(stop);
+		const limits = `heap ${this.limits.memoryLimitBytes ?? "none"}, fuel ${this.limits.fuel ?? "default"}`;
+		const run = startRun(
+			(signal) => this.open(scope, { kind: "begin", code, origin }, { signal }),
+			async () => `${await this.engineName()}, ${limits}`,
+			options,
+			stop,
+		);
+		void run.result.finally(() => this.started.delete(stop));
+		return run;
 	}
 
-	/** Aborts in-flight executions (they resolve with `kind: "aborted"`) and rejects new ones. */
-	async close(): Promise<void> {
-		this.closed = true;
-		await Promise.all([...this.running].map((execution) => execution.abort("Sandbox closed")));
+	/** @deprecated Pass `tools` to the constructor. Throws if a tool with the same name is already registered. */
+	registerTool(tool: CodemodeTool): void {
+		deprecated("registerTool()", "the `tools` option");
+		this.addTool(tool);
+	}
+
+	/** @deprecated Pass `tools` to the constructor. Removes a tool; whether it was registered. */
+	unregisterTool(name: string): boolean {
+		deprecated("unregisterTool()", "the `tools` option");
+		return this.toolsByName.delete(name);
+	}
+
+	/** @deprecated The tools given to the constructor. */
+	get tools(): CodemodeTool[] {
+		return [...this.toolsByName.values()];
+	}
+
+	/** @deprecated The globals given to the constructor. */
+	get globals(): CodemodeTool[] {
+		return [...this.globalsByName.values()];
+	}
+
+	/** Starts a run of `start` that reaches `scope` where this sandbox runs VMs. */
+	protected abstract open(scope: CodemodeScope, start: RunStart, options: OpenOptions): Promise<VmRun>;
+
+	/** The engine `start()`'s fingerprint names: `djs <build hash>`, or what stands for it where the VM is remote. */
+	protected abstract engineName(): Promise<string>;
+
+	/** Runs one `execute()`'s script to its outcome (its `calls` are left empty): a run opened here, driven. */
+	protected async runScript(code: string, scope: CodemodeScope, host: VmHost): Promise<CodemodeResult> {
+		let vm: CodemodeDrivenRun;
+		try {
+			vm = await this.open(scope, { kind: "begin", code }, { signal: host.signal });
+		} catch (error) {
+			// Ended before its VM started (deadline, abort, close()): none starts.
+			if (host.signal.aborted) return failed(host.signal.reason as CodemodeError, []);
+			return failed({ kind: "sandbox", message: `Failed to start the VM: ${errorMessage(error)}` }, []);
+		}
+		try {
+			return await drive(vm, host);
+		} finally {
+			vm.dispose();
+		}
+	}
+
+	private addTool(tool: CodemodeTool): void {
+		if (this.toolsByName.has(tool.name)) throw new Error(`Tool "${tool.name}" is already registered`);
+		this.toolsByName.set(tool.name, tool);
+	}
+
+	/** A run handed to the host, which `close()` disposes; one that opened while the sandbox closed goes at once. */
+	private track(run: VmRun): CodemodeDrivenRun {
+		if (this.closed) {
+			run.dispose();
+			throw new Error("Sandbox is closed");
+		}
+		const tracked = new TrackedRun(run, this.runs);
+		this.runs.add(tracked);
+		return tracked;
+	}
+}
+
+/** A run `begin()` or `resume()` made: its `dispose()` also forgets it, so a long-lived sandbox does not keep it. */
+class TrackedRun implements CodemodeDrivenRun {
+	private readonly run: VmRun;
+	private readonly runs: Set<TrackedRun>;
+
+	constructor(run: VmRun, runs: Set<TrackedRun>) {
+		this.run = run;
+		this.runs = runs;
+	}
+
+	get calls(): readonly CodemodeHostCall[] {
+		return this.run.calls;
+	}
+
+	get result(): CodemodeResult | undefined {
+		return this.run.result;
+	}
+
+	get output(): readonly CodemodeOutputItem[] {
+		return this.run.output;
+	}
+
+	get dropped(): readonly CodemodeHostCall[] {
+		return this.run.dropped;
+	}
+
+	settle(id: number, outcome: CodemodeOutcome): void {
+		this.run.settle(id, outcome);
+	}
+
+	advance(signal?: AbortSignal): Promise<void> {
+		return this.run.advance(signal);
+	}
+
+	save(): Promise<CodemodeSave> {
+		return this.run.save();
+	}
+
+	dispose(): void {
+		this.runs.delete(this);
+		this.run.dispose();
+	}
+}
+
+/** What `execute()` asks of the host while it runs a script: the stop signal, running calls, recording dropped ones. */
+export interface VmHost {
+	/** Aborted when the execution is over; its reason is the {@link CodemodeError} to end with. */
+	readonly signal: AbortSignal;
+	/** Runs one call of the script. Never rejects: a failed call is an `ok: false` outcome. */
+	call(call: CodemodeHostCall): Promise<CodemodeOutcome>;
+	/** A call the script made but no longer awaited when it ended, never run: recorded as cancelled. */
+	dropped(call: CodemodeHostCall): void;
+}
+
+/**
+ * Drives a run to its end: hands each new call to `host.call`, applies the outcomes in the order they arrive, and
+ * stops with `host.signal`. Between steps it lets the event loop run every {@link YIELD_MS}: a step yields only while
+ * it computes, and a script that loops over a tool answering at once (`for (;;) await tools.tick()`) would otherwise
+ * chain steps in microtasks and starve the host's timers, its deadline included.
+ */
+export async function drive(vm: CodemodeDrivenRun, host: VmHost): Promise<CodemodeResult> {
+	const { signal } = host;
+	let yielded = performance.now();
+	const asked = new Set<number>();
+	const ready = new Map<number, CodemodeOutcome>();
+	let wake: (() => void) | undefined;
+	const onStop = () => wake?.();
+	signal.addEventListener("abort", onStop);
+	try {
+		await vm.advance(signal);
+		while (vm.result === undefined) {
+			for (const call of vm.calls) {
+				if (asked.has(call.id)) continue;
+				asked.add(call.id);
+				void host.call(call).then((outcome) => {
+					ready.set(call.id, outcome);
+					wake?.();
+				});
+			}
+			if (ready.size === 0 && !signal.aborted) {
+				await new Promise<void>((resolve) => {
+					wake = resolve;
+				});
+			}
+			wake = undefined;
+			signal.throwIfAborted();
+			for (const [id, outcome] of ready) vm.settle(id, outcome);
+			ready.clear();
+			if (performance.now() - yielded >= YIELD_MS) {
+				await nextMacrotask();
+				yielded = performance.now();
+				signal.throwIfAborted();
+			}
+			await vm.advance(signal);
+		}
+		for (const call of vm.dropped) if (!asked.has(call.id)) host.dropped(call);
+		return vm.result;
+	} catch (error) {
+		if (signal.aborted) return failed(signal.reason as CodemodeError, vm.output);
+		return failed({ kind: "sandbox", message: errorMessage(error) }, vm.output);
+	} finally {
+		signal.removeEventListener("abort", onStop);
+	}
+}
+
+/** A macrotask: `setImmediate` where there is one (Node, Bun), else a zero timeout, which Node would clamp to 1 ms. */
+function nextMacrotask(): Promise<void> {
+	// Feature detection: Workers and browsers have no `setImmediate`.
+	if (typeof setImmediate === "function") return new Promise((resolve) => setImmediate(resolve));
+	return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** A failed result with the output so far. */
+export function failed(error: CodemodeError, output: readonly CodemodeOutputItem[]): CodemodeResult {
+	return { ok: false, error, output: [...output], calls: [] };
+}
+
+/** The message of a thrown value. */
+export function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** Tools under the identifiers scripts use; the first tool wins when two names normalize to the same identifier. */
+function byIdentifier(tools: Iterable<CodemodeTool>): CodemodeScope["tools"][number][] {
+	const named: CodemodeScope["tools"][number][] = [];
+	const jsNames = new Set<string>();
+	for (const tool of tools) {
+		const jsName = toCodemodeIdentifier(tool.name);
+		if (jsNames.has(jsName)) continue;
+		jsNames.add(jsName);
+		named.push({ name: tool.name, jsName, description: tool.description ?? "" });
+	}
+	return named;
+}
+
+const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const RESERVED_GLOBALS: ReadonlySet<string> = new Set([...BUILTIN_GLOBALS, "globalThis"]);
+
+/** Checks global names: identifiers or `namespace.member`, not shadowing a built-in global or each other. */
+function checkGlobals(globals: readonly { name: string }[]): void {
+	const names = new Set<string>();
+	const namespaces = new Set<string>();
+	for (const global of globals) {
+		const parts = global.name.split(".");
+		if (parts.length > 2 || !parts.every((part) => IDENTIFIER.test(part)) || RESERVED_GLOBALS.has(parts[0]!)) {
+			throw new Error(`Invalid global name "${global.name}"`);
+		}
+		if (names.has(global.name)) throw new Error(`Global "${global.name}" is given twice`);
+		if (parts.length === 2) namespaces.add(parts[0]!);
+		names.add(global.name);
+	}
+	for (const name of namespaces) {
+		if (names.has(name)) throw new Error(`Global "${name}" conflicts with the namespace "${name}"`);
+	}
+}
+
+/**
+ * Checks modules: specifiers not empty and unique, tool names unique within a module. A specifier may not be a
+ * built-in global or a global's namespace: djs gives a namespace import of such a specifier the namespace instead.
+ */
+function checkModules(modules: readonly CodemodeModule[], globals: readonly { name: string }[]): void {
+	const namespaces = new Set(
+		globals.filter((global) => global.name.includes(".")).map((global) => global.name.split(".")[0]!),
+	);
+	const specifiers = new Set<string>();
+	for (const { specifier, tools } of modules) {
+		if (specifier === "" || RESERVED_GLOBALS.has(specifier) || namespaces.has(specifier)) {
+			throw new Error(`Invalid module specifier "${specifier}"`);
+		}
+		if (specifiers.has(specifier)) throw new Error(`Module "${specifier}" is given twice`);
+		specifiers.add(specifier);
+		const names = new Set<string>();
+		for (const tool of tools) {
+			if (names.has(tool.name)) throw new Error(`Tool "${tool.name}" is given twice in module "${specifier}"`);
+			names.add(tool.name);
+		}
+	}
+}
+
+/** The record of a tool call for `result.calls`, cancelled until it ends. */
+function toolRecord(call: CodemodeHostCall): CodemodeCall {
+	return {
+		name: call.name,
+		...(call.module === undefined ? {} : { module: call.module }),
+		status: "cancelled",
+		durationMs: 0,
+	};
+}
+
+interface PendingCall {
+	record: CodemodeCall | undefined;
+	startedAt: number;
+	controller: AbortController;
+}
+
+/** One `execute()`: its deadline, its abort, and the script's calls, run here while it drives the VM. */
+class Execution {
+	private readonly tools: ReadonlyMap<string, CodemodeTool>;
+	private readonly modules: ReadonlyMap<string, ReadonlyMap<string, CodemodeTool>>;
+	private readonly globals: ReadonlyMap<string, CodemodeTool>;
+	private readonly stop = new AbortController();
+	private readonly signal: AbortSignal | undefined;
+	private readonly timer: ReturnType<typeof setTimeout> | undefined;
+	private readonly calls: CodemodeCall[] = [];
+	private readonly pending = new Map<number, PendingCall>();
+	private result: Promise<CodemodeResult> | undefined;
+
+	constructor(
+		tools: ReadonlyMap<string, CodemodeTool>,
+		modules: ReadonlyMap<string, ReadonlyMap<string, CodemodeTool>>,
+		globals: ReadonlyMap<string, CodemodeTool>,
+		timeoutMs: number,
+		signal: AbortSignal | undefined,
+	) {
+		this.tools = tools;
+		this.modules = modules;
+		this.globals = globals;
+		this.signal = signal;
+		if (Number.isFinite(timeoutMs)) {
+			this.timer = setTimeout(
+				() => this.end({ kind: "timeout", message: `Execution timed out after ${timeoutMs} ms` }),
+				timeoutMs,
+			);
+		}
+		if (signal?.aborted) this.onAbort();
+		else signal?.addEventListener("abort", this.onAbort, { once: true });
+	}
+
+	/** Runs the script with this execution as its host. Never rejects. */
+	run(runScript: (host: VmHost) => Promise<CodemodeResult>): Promise<CodemodeResult> {
+		const { signal } = this.stop;
+		const host: VmHost = {
+			signal,
+			call: (call) => this.call(call),
+			dropped: (call) => {
+				if (call.target === "tool") this.calls.push(toolRecord(call));
+			},
+		};
+		const outcome = signal.aborted
+			? Promise.resolve(failed(signal.reason as CodemodeError, []))
+			: runScript(host).catch((error: unknown) => failed({ kind: "sandbox", message: errorMessage(error) }, []));
+		this.result = outcome.then((result) => this.finish(result));
+		return this.result;
+	}
+
+	/** Ends the execution with `aborted`; resolves with its result. */
+	abort(message: string): Promise<CodemodeResult> {
+		this.end({ kind: "aborted", message });
+		return this.result!;
+	}
+
+	private readonly onAbort = (): void => {
+		const reason: unknown = this.signal?.reason;
+		this.end({ kind: "aborted", message: reason instanceof Error ? reason.message : "Execution aborted" });
+	};
+
+	/** The first error wins. */
+	private end(error: CodemodeError): void {
+		if (!this.stop.signal.aborted) this.stop.abort(error);
+	}
+
+	private async call(call: CodemodeHostCall): Promise<CodemodeOutcome> {
+		// An imported tool is its module's, whatever `tools` or other modules have under its name.
+		const fn =
+			call.target === "global"
+				? this.globals.get(call.name)
+				: call.module === undefined
+					? this.tools.get(call.name)
+					: this.modules.get(call.module)?.get(call.name);
+		const record = call.target === "tool" ? toolRecord(call) : undefined;
+		if (record) this.calls.push(record);
+		const pending: PendingCall = { record, startedAt: performance.now(), controller: new AbortController() };
+		this.pending.set(call.id, pending);
+		let outcome: CodemodeOutcome;
+		try {
+			if (fn === undefined) throw new Error(`Unknown function "${call.name}"`);
+			outcome = { ok: true, value: await fn.execute(call.args, { signal: pending.controller.signal }) };
+		} catch (error) {
+			outcome = { ok: false, message: errorMessage(error) };
+		}
+		// Cancelled by finish(): the record keeps "cancelled".
+		if (this.pending.delete(call.id) && record) {
+			record.status = outcome.ok ? "ok" : "error";
+			record.durationMs = performance.now() - pending.startedAt;
+		}
+		return outcome;
+	}
+
+	private finish(result: CodemodeResult): CodemodeResult {
+		clearTimeout(this.timer);
+		this.signal?.removeEventListener("abort", this.onAbort);
+		// The VM is gone: nothing waits for the stop signal any more.
+		this.end({ kind: "aborted", message: "Execution finished" });
+		const now = performance.now();
+		for (const pending of this.pending.values()) {
+			if (pending.record) pending.record.durationMs = now - pending.startedAt;
+			pending.controller.abort();
+		}
+		this.pending.clear();
+		return { ...result, calls: this.calls };
 	}
 }

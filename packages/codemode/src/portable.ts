@@ -1,23 +1,28 @@
 /**
- * Sandboxes that need no Node built-ins: `InlineCodemodeSandbox` runs the VM on the calling thread
- * and `RemoteCodemodeSandbox` runs it in another isolate. Neither imports `node:*` modules, so this
- * entry works in Cloudflare Workers, Durable Objects, and browsers. `CodemodeSandbox`, which uses
- * worker threads, stays in the main entry.
+ * The sandboxes and their types, without the declaration renderer and the source parser. Nothing here imports
+ * `node:*` modules, so this entry works in Cloudflare Workers, Durable Objects, and browsers: `InlineCodemodeSandbox` runs
+ * the VM on the calling thread, `RemoteCodemodeSandbox` in another isolate.
  */
-export { toCodemodeIdentifier } from "./identifier.ts";
-export { CodemodeSandboxBase } from "./runtime/execution.ts";
 export {
+	type CodemodeDeclaredGlobal,
+	type CodemodeDeclaredTool,
+	type CodemodeDuring,
+	type CodemodeRun,
+	type CodemodeRunOptions,
 	DEFAULT_INTERRUPT_BUDGET,
-	InlineCodemodeSandbox,
-	type InlineCodemodeSandboxOptions,
-} from "./runtime/inline.ts";
-export {
-	MAX_OUTPUT_CHARS,
-	MAX_OUTPUT_ITEMS,
-	MAX_STORE_TOTAL_CHARS,
-	MAX_STORE_VALUE_CHARS,
-} from "./runtime/prelude-source.ts";
-export type { HostToWorkerMessage, VmStartData, WorkerToHostMessage } from "./runtime/protocol.ts";
+} from "./deprecated.ts";
+export { toCodemodeIdentifier } from "./identifier.ts";
+export type {
+	CodemodeDelivery,
+	CodemodeDrivenRun,
+	CodemodeHostCall,
+	CodemodeRecordedCall,
+	CodemodeSave,
+	CodemodeSaved,
+	CodemodeScope,
+} from "./run.ts";
+export type { CodemodeSandboxBase } from "./runtime/execution.ts";
+export { InlineCodemodeSandbox } from "./runtime/inline.ts";
 export {
 	type CodemodeRemote,
 	type CodemodeRemoteExchange,
@@ -25,29 +30,28 @@ export {
 	type CodemodeRemoteReply,
 	type CodemodeRemoteRequest,
 	type CodemodeServeOptions,
+	type CodemodeStepReply,
+	type CodemodeStepRequest,
 	RemoteCodemodeSandbox,
 	type RemoteCodemodeSandboxOptions,
 	serveCodemodeRemote,
+	serveCodemodeStep,
 } from "./runtime/remote.ts";
 export type {
 	CodemodeCall,
 	CodemodeCallStatus,
-	CodemodeDeclaredGlobal,
-	CodemodeDeclaredTool,
-	CodemodeDuring,
 	CodemodeError,
 	CodemodeErrorKind,
 	CodemodeExecuteOptions,
-	CodemodeHostCall,
 	CodemodeJsonSchema,
+	CodemodeModule,
 	CodemodeOutcome,
 	CodemodeOutputItem,
 	CodemodeResult,
-	CodemodeRun,
-	CodemodeRunOptions,
 	CodemodeSandboxBaseOptions,
 	CodemodeStoreWrites,
 	CodemodeTool,
 	CodemodeToolContext,
+	InlineCodemodeSandboxOptions,
 } from "./types.ts";
-export type { CodemodeWasmModule } from "./wasm.ts";
+export { type CodemodeWasmModule, loadCodemodeWasm } from "./wasm.ts";

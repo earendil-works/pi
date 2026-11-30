@@ -1,5 +1,3 @@
-import { fileURLToPath } from "node:url";
-import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	CodemodeSandbox,
@@ -7,36 +5,23 @@ import {
 	type CodemodeSandboxBaseOptions,
 	type CodemodeTool,
 	InlineCodemodeSandbox,
-	loadQuickJSWasm,
-	MAX_OUTPUT_CHARS,
-	MAX_OUTPUT_ITEMS,
 	RemoteCodemodeSandbox,
-	serveCodemodeRemote,
 } from "../src/index.ts";
-import { PRELUDE_SOURCE } from "../src/runtime/prelude-source.ts";
+import { MAX_OUTPUT_CHARS, MAX_OUTPUT_ITEMS } from "../src/limits.ts";
+import { inProcessRemote } from "./remote-support.ts";
 
 /**
- * Every behavior test runs against each place a VM can run. The remote backend serves executions in
- * process and structured-clones every message, as Workers RPC would. The in-thread backends get a
- * small interrupt budget so runaway scripts end quickly.
+ * What crosses between the host and the VM (values, output, calls, store writes, aborts, deadlines) is tested against
+ * each place a VM can run: a worker thread, the calling thread, and a remote served in process that structured-clones
+ * every message, as Workers RPC would. What only the VM decides (formatting, checks, frozen built-ins) runs inline.
  */
-const INTERRUPT_BUDGET = 20_000;
 const BACKENDS: Record<string, (options: CodemodeSandboxBaseOptions) => CodemodeSandboxBase> = {
 	worker: (options) => new CodemodeSandbox(options),
-	inline: (options) =>
-		new InlineCodemodeSandbox({ ...options, wasm: loadQuickJSWasm(), interruptBudget: INTERRUPT_BUDGET }),
-	remote: (options) =>
-		new RemoteCodemodeSandbox({
-			...options,
-			remote: () => ({
-				execute: (request, exchange) =>
-					serveCodemodeRemote(
-						structuredClone(request),
-						async (messages) => structuredClone(await exchange(structuredClone(messages))),
-						{ wasm: loadQuickJSWasm(), maxInterruptBudget: INTERRUPT_BUDGET },
-					),
-			}),
-		}),
+	inline: (options) => new InlineCodemodeSandbox(options),
+	remote: (options) => {
+		const { remote } = inProcessRemote({ maxCpuBudgetMs: 2e6 });
+		return new RemoteCodemodeSandbox({ ...options, remote: () => remote });
+	},
 };
 
 let backend = "worker";
@@ -64,34 +49,25 @@ const JPEG = "/9j/4A==";
 const GIF = "R0lGODlh";
 const WEBP = "UklGRgAAAABXRUJQ";
 
-describe("embedded sources", () => {
-	it("parse as JavaScript", () => {
-		expect(() => new vm.Script(PRELUDE_SOURCE, { filename: "prelude.js" })).not.toThrow();
-	});
-});
-
 describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 	beforeEach(() => {
 		backend = name;
 	});
 
-	describe("script execution", () => {
+	describe("results and output", () => {
 		it("returns the script's return value after a JSON round trip", async () => {
 			const sandbox = createSandbox();
-			expect(await sandbox.execute("return { a: 1, b: [true, 'x'] }")).toMatchObject({
+			expect(await sandbox.execute("return { a: 1, b: [true, 'x'], d: new Date(0) }")).toMatchObject({
 				ok: true,
-				value: { a: 1, b: [true, "x"] },
+				value: { a: 1, b: [true, "x"], d: "1970-01-01T00:00:00.000Z" },
 				output: [],
 				calls: [],
 			});
-			expect(await sandbox.execute("return 'plain'")).toMatchObject({ ok: true, value: "plain" });
 			expect(await sandbox.execute("")).toMatchObject({ ok: true, value: undefined });
-		});
-
-		it("supports top-level await", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("const x = await Promise.resolve(41); return x + 1");
-			expect(result).toMatchObject({ ok: true, value: 42 });
+			expect(await sandbox.execute("return 10n")).toMatchObject({
+				ok: false,
+				error: { kind: "script", name: "TypeError" },
+			});
 		});
 
 		it("collects text(), image(), and console output in order", async () => {
@@ -106,11 +82,10 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 				image({ type: "image", data: "${GIF}", mimeType: "image/gif" });
 				image("data:image/png;base64,${WEBP}");
 				image({ type: "image", data: "${PNG}" });
-				console.error(new Error("bad"));
 				return null;
 			`);
 			expect(result.ok).toBe(true);
-			expect(result.output.slice(0, -1)).toEqual([
+			expect(result.output).toEqual([
 				{ type: "text", text: 'hello 1 {"a":1}', console: true },
 				{ type: "text", text: '{"json":true}' },
 				{ type: "text", text: "undefined" },
@@ -121,70 +96,6 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 				// The MIME type comes from the data, not from the declared type.
 				{ type: "image", data: WEBP, mimeType: "image/webp" },
 				{ type: "image", data: PNG, mimeType: "image/png" },
-			]);
-			expect(result.output.at(-1)).toMatchObject({
-				type: "text",
-				text: expect.stringMatching(/^Error: bad/),
-				console: true,
-			});
-		});
-
-		// #11901
-		it("prints non-finite numbers in console output and thrown values like text()", async () => {
-			const sandbox = createSandbox();
-			const logged = await sandbox.execute('console.log("avg", 0 / 0, 1 / 0, -1 / 0, { a: 1 }); text(0 / 0);');
-			expect(logged.output).toEqual([
-				{ type: "text", text: 'avg NaN Infinity -Infinity {"a":1}', console: true },
-				{ type: "text", text: "NaN" },
-			]);
-			const thrown = await sandbox.execute("throw NaN");
-			expect(thrown).toMatchObject({ ok: false, error: { kind: "script", message: "NaN" } });
-		});
-
-		it("rejects invalid text() and image() arguments", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute(`
-				const errors = [];
-				const circular = {};
-				circular.self = circular;
-				for (const run of [
-					() => text(circular),
-					() => image(""),
-					() => image("https://example.com/a.png"),
-					() => image("data:image/png,raw"),
-					() => image({ type: "text", text: "x" }),
-					() => image({ type: "image", data: "" }),
-					() => image(42),
-					() => image("data:image/png;base64,AAAA!"),
-					() => image("data:image/png;base64,AAAAA"),
-					() => image("data:image/png;base64,AA=A"),
-					() => image("data:image/png;base64,"),
-					() => image("data:image/png;base64,AAAA\\n[Output truncated]"),
-					() => image({ type: "image", data: "AAAA!", mimeType: "image/png" }),
-					() => image("data:image/png;base64,AAAA"),
-					() => image("data:image/png;base64,QUJD"),
-					() => image("data:image/jpeg;base64,/9j/9w=="),
-				]) {
-					try { run(); errors.push("no error"); } catch (error) { errors.push(error.name + ": " + error.message); }
-				}
-				return errors;
-			`);
-			expect(result.ok).toBe(true);
-			if (!result.ok) return;
-			expect(result.output).toEqual([]);
-			const errors = result.value as string[];
-			expect(errors[0]).toMatch(/^TypeError: .*circular/);
-			expect(errors.slice(1)).toEqual([
-				'TypeError: image expects a non-empty image URL string, an object with image_url, or an image block { type: "image", data, mimeType }',
-				"TypeError: remote image URLs are not supported in tool outputs. Pass a base64 data URI instead",
-				"TypeError: invalid image output. Pass a base64 data URI instead",
-				'TypeError: image only accepts image blocks, got "text"',
-				"TypeError: image expected image block data",
-				'TypeError: image expects a non-empty image URL string, an object with image_url, or an image block { type: "image", data, mimeType }',
-				...Array(6).fill(
-					"TypeError: invalid image output. The image data is not valid base64 (truncated or corrupted?)",
-				),
-				...Array(3).fill("TypeError: invalid image output. The image data is not a PNG, JPEG, GIF, or WebP image"),
 			]);
 		});
 
@@ -227,49 +138,24 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(result).toMatchObject({ ok: false, output: [{ type: "text", text: "partial" }] });
 		});
 
-		it("reports syntax errors with the script's line number", async () => {
+		it("reads the store and reports writes", async () => {
 			const sandbox = createSandbox();
-			const result = await sandbox.execute("const a = 1;\nconst b = ;\nreturn a");
-			expect(result.ok).toBe(false);
-			if (result.ok) return;
-			expect(result.error.kind).toBe("script");
-			expect(result.error.name).toBe("SyntaxError");
-			expect(result.error.stack).toMatch(/codemode\.js:2/);
-		});
-
-		it("reports thrown errors with the script's line number", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("const a = 1;\nthrow new TypeError('boom ' + a)");
-			expect(result.ok).toBe(false);
-			if (result.ok) return;
-			expect(result.error).toMatchObject({ kind: "script", name: "TypeError", message: "boom 1" });
-			expect(result.error.stack).toMatch(/codemode\.js:2/);
-		});
-
-		it("formats stacks like V8 without prelude frames", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("console.log(new Error('inner'));\nthrow new RangeError('outer')");
-			expect(result.ok).toBe(false);
-			if (result.ok) return;
-			expect(result.error.stack).toMatch(/^RangeError: outer\n {4}at .*codemode\.js:2/);
-			expect(result.error.stack).not.toContain("codemode-prelude.js");
-			expect(result.output[0]).toMatchObject({
-				type: "text",
-				text: expect.stringMatching(/^Error: inner\n {4}at .*codemode\.js:1/),
+			const result = await sandbox.execute(
+				`
+				const seen = load("counter");
+				store("counter", seen + 1);
+				store("list", [1, { a: null }]);
+				store("old", undefined);
+				return [seen, load("counter"), load("missing"), load("old")];
+			`,
+				{ store: { counter: 41, old: "x" } },
+			);
+			expect(result).toMatchObject({
+				ok: true,
+				// undefined array elements become null in the JSON round trip of the return value.
+				value: [41, 42, null, null],
+				storeWrites: { set: { counter: 42, list: [1, { a: null }] }, delete: ["old"] },
 			});
-			expect(JSON.stringify(result.output)).not.toContain("codemode-prelude.js");
-		});
-
-		it("reports non-Error throws", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("throw { code: 7 }");
-			expect(result).toMatchObject({ ok: false, error: { kind: "script", message: '{"code":7}' } });
-		});
-
-		it("reports a non-serializable return value as a script error", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("return 10n");
-			expect(result).toMatchObject({ ok: false, error: { kind: "script", name: "TypeError" } });
 		});
 	});
 
@@ -303,39 +189,27 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(result.calls.every((call) => call.durationMs >= 0)).toBe(true);
 		});
 
-		it("runs concurrent calls and lists tool names", async () => {
-			const sandbox = createSandbox([
-				echo,
-				{ name: "delay", execute: (args) => new Promise((resolve) => setTimeout(() => resolve(args), 20)) },
-			]);
-			const result = await sandbox.execute(`
-				const [a, b, c] = await Promise.all([tools.delay(1), tools.delay(2), tools.echo(3)]);
-				return { values: [a, b, c], names: Object.keys(tools) };
-			`);
-			expect(result).toMatchObject({ ok: true, value: { values: [1, 2, 3], names: ["echo", "delay"] } });
-		});
-
-		it("exposes tools under normalized identifiers and lists them in ALL_TOOLS", async () => {
+		it("names tools by normalized identifier and own name, lists them in order, and runs calls concurrently", async () => {
 			const sandbox = createSandbox([
 				{ name: "my-tool", description: "Dashes", execute: () => "dash" },
 				{ name: "my_tool", description: "Shadowed", execute: () => "underscore" },
 				{ name: "mcp__docs__search", execute: () => "mcp" },
+				{ name: "delay", execute: (args) => new Promise((resolve) => setTimeout(() => resolve(args), 20)) },
 			]);
 			const result = await sandbox.execute(`
 				try { ALL_TOOLS.push({}); } catch {}
 				return {
-					all: ALL_TOOLS,
-					calls: [await tools.my_tool(), await tools["my-tool"](), await tools.mcp__docs__search()],
+					keys: Object.keys(tools),
+					all: ALL_TOOLS.map((tool) => tool.name + ": " + tool.description),
+					calls: await Promise.all([tools.delay(1), tools.delay(2), tools.my_tool(), tools["my-tool"](), tools.mcp__docs__search()]),
 				};
 			`);
 			expect(result).toMatchObject({
 				ok: true,
 				value: {
-					all: [
-						{ name: "my_tool", description: "Dashes" },
-						{ name: "mcp__docs__search", description: "" },
-					],
-					calls: ["dash", "dash", "mcp"],
+					keys: ["my_tool", "my-tool", "mcp__docs__search", "delay"],
+					all: ["my_tool: Dashes", "mcp__docs__search: ", "delay: "],
+					calls: [1, 2, "dash", "dash", "mcp"],
 				},
 			});
 		});
@@ -367,34 +241,43 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(result.calls).toMatchObject([{ name: "fail", status: "error" }]);
 		});
 
-		it("rejects calls to unknown tools", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("return await tools.missing()");
-			expect(result).toMatchObject({ ok: false, error: { kind: "script", name: "TypeError" } });
-		});
-
-		it("aborts unawaited calls when the script returns", async () => {
+		it("cancels calls the script does not await when it returns, and never runs those it just made", async () => {
+			const started: string[] = [];
 			let aborted = false;
 			const sandbox = createSandbox([
+				echo,
 				{
 					name: "slow",
-					execute: (_args, { signal }) =>
-						new Promise((_resolve, reject) => {
+					execute: (args, { signal }) => {
+						started.push(String(args));
+						return new Promise((_resolve, reject) => {
 							signal.addEventListener("abort", () => {
 								aborted = true;
 								reject(new Error("aborted"));
 							});
-						}),
+						});
+					},
 				},
 			]);
-			const result = await sandbox.execute("tools.slow(); return 'early'");
+			const result = await sandbox.execute(
+				"tools.slow('running'); await tools.echo(1); tools.slow('late'); return 'early'",
+			);
 			expect(result).toMatchObject({ ok: true, value: "early" });
-			expect(result.calls).toMatchObject([{ name: "slow", status: "cancelled" }]);
+			expect(result.calls).toMatchObject([
+				{ name: "slow", status: "cancelled" },
+				{ name: "echo", status: "ok" },
+				{ name: "slow", status: "cancelled" },
+			]);
+			// The call running when the script ended was aborted; the one made in its last step never started.
+			expect(started).toEqual(["running"]);
 			expect(aborted).toBe(true);
 		});
 
 		it("names close matches when a script reads a tool that does not exist", async () => {
-			const sandbox = createSandbox([echo, { name: "web-search", execute: () => "" }]);
+			const sandbox = newSandbox({
+				tools: [echo, { name: "web-search", execute: () => "" }],
+				missingToolHint: "ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
+			});
 			const attempt = async (expression: string) => {
 				const result = await sandbox.execute(`return ${expression};`);
 				return result.ok ? result.value : result.error.message;
@@ -405,83 +288,42 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(await attempt("tools.websearch")).toContain("Did you mean tools.web_search?");
 			expect(await attempt("tools.nothing")).toContain("Available: echo, web_search.");
 			expect(
-				await attempt("['echo' in tools, 'nothing' in tools, String(tools.toString), JSON.stringify(tools)]"),
-			).toEqual([true, false, "undefined", "{}"]);
-		});
-
-		it("supports register and unregister between executions", async () => {
-			const sandbox = createSandbox();
-			sandbox.registerTool(echo);
-			expect(() => sandbox.registerTool(echo)).toThrow(/already registered/);
-			expect(sandbox.tools.map((tool) => tool.name)).toEqual(["echo"]);
-			expect(await sandbox.execute("return await tools.echo('a')")).toMatchObject({ ok: true, value: "a" });
-			expect(sandbox.unregisterTool("echo")).toBe(true);
-			expect(await sandbox.execute("return 'echo' in tools")).toMatchObject({ ok: true, value: false });
+				await attempt("['echo' in tools, 'nothing' in tools, JSON.stringify(tools), String(tools.toString)]"),
+			).toEqual([true, false, "{}", "undefined"]);
+			expect(await sandbox.execute("return await tools.missing()")).toMatchObject({
+				ok: false,
+				error: { kind: "script", name: "TypeError" },
+			});
 		});
 	});
 
-	describe("store and load", () => {
-		it("reads the snapshot and reports writes", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute(
-				`
-				const seen = load("counter");
-				store("counter", seen + 1);
-				store("list", [1, { a: null }]);
-				store("old", undefined);
-				return [seen, load("counter"), load("missing"), load("old")];
-			`,
-				{ store: { counter: 41, old: "x" } },
-			);
-			expect(result).toMatchObject({
-				ok: true,
-				// undefined array elements become null in the JSON round trip of the return value.
-				value: [41, 42, null, null],
-				storeWrites: { set: { counter: 42, list: [1, { a: null }] }, delete: ["old"] },
+	describe("modules", () => {
+		it("imports a module's tools by name and as a namespace, each call reaching its module's tool", async () => {
+			const tool = (name: string, from: string): CodemodeTool => ({ name, execute: (args) => `${from} ${args}` });
+			const sandbox = newSandbox({
+				tools: [tool("search", "tools")],
+				modules: [
+					{ specifier: "@mcp/github", tools: [tool("search", "github"), tool("get-pr", "github")] },
+					{ specifier: "@mcp/linear", tools: [tool("search", "linear")] },
+				],
 			});
-		});
-
-		it("returns copies, so mutating a loaded value does not change the store", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute(
-				`const value = load("obj"); value.a = 2; const kept = { b: 1 }; store("kept", kept); kept.b = 2;
-				return [load("obj").a, load("kept").b];`,
-				{ store: { obj: { a: 1 } } },
-			);
-			expect(result).toMatchObject({ ok: true, value: [1, 1], storeWrites: { set: { kept: { b: 1 } } } });
-		});
-
-		it("rejects invalid keys, values, and oversized writes inside the script", async () => {
-			const sandbox = createSandbox();
 			const result = await sandbox.execute(`
-				const attempt = (fn) => { try { fn(); return "ok"; } catch (error) { return error.name; } };
-				return [
-					attempt(() => store(1, "x")),
-					attempt(() => load({})),
-					attempt(() => store("fn", () => 1)),
-					attempt(() => store("big", "x".repeat(300 * 1024))),
-					attempt(() => { for (let i = 0; i < 8; i++) store("k" + i, "x".repeat(200 * 1024)); }),
-				];
+				import { search, get_pr } from "@mcp/github";
+				import * as linear from "@mcp/linear";
+				return [await search(1), await get_pr(2), await linear.search(3), await tools.search(4),
+					Object.keys(linear), Object.keys(tools), ALL_TOOLS.map((tool) => tool.name)];
 			`);
+			// A module's tools are not on `tools`, nor in ALL_TOOLS.
 			expect(result).toMatchObject({
 				ok: true,
-				value: ["TypeError", "TypeError", "TypeError", "RangeError", "RangeError"],
+				value: ["github 1", "github 2", "linear 3", "tools 4", ["search"], ["search"], ["search"]],
 			});
-		});
-
-		it("explains oversized writes", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute(`store("img", "x".repeat(300 * 1024));`);
-			expect(result.ok).toBe(false);
-			if (result.ok) return;
-			expect(result.error.message).toContain('store("img") value has 307202 characters of JSON');
-			expect(result.error.message).toContain("Show images with image()");
-		});
-
-		it("reserves the store and load names", () => {
-			const execute = () => undefined;
-			expect(() => newSandbox({ globals: [{ name: "store", execute }] })).toThrow(/Invalid global/);
-			expect(() => newSandbox({ globals: [{ name: "load", execute }] })).toThrow(/Invalid global/);
+			expect(result.calls.map(({ name, module }) => [name, module])).toEqual([
+				["search", "@mcp/github"],
+				["get-pr", "@mcp/github"],
+				["search", "@mcp/linear"],
+				["search", undefined],
+			]);
 		});
 	});
 
@@ -499,7 +341,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			`);
 			expect(result).toMatchObject({ ok: true, value: ["function", "function", 2] });
 			expect(result.calls.map((call) => call.name)).toEqual(["echo"]);
-			// Messages are handled in order, so an unawaited global still runs before the script settles.
+			// An unawaited call made before the script waits again runs like any other.
 			expect(seen).toEqual([{ ref: 1 }, "not awaited"]);
 		});
 
@@ -514,55 +356,22 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			const result = await sandbox.execute(`
 				await models.list("classifier", undefined, 3);
 				await models.list();
-				try { models.extra = 1; } catch {}
-				return [Object.keys(models), await models.first("a", "ignored"), "extra" in models];
+				return await models.first("a", "ignored");
 			`);
-			expect(result).toMatchObject({ ok: true, value: [["list", "first"], "a", false] });
+			expect(result).toMatchObject({ ok: true, value: "a" });
 			// undefined array elements become null in the JSON round trip.
 			expect(seen).toEqual([["classifier", null, 3], []]);
-		});
-
-		it("names the members of a namespace when a script reads one that does not exist", async () => {
-			const execute = () => undefined;
-			const sandbox = newSandbox({
-				globals: [
-					{ name: "models.classify", execute },
-					{ name: "models.generateImages", execute },
-				],
-			});
-			const result = await sandbox.execute("await models.generateImage();");
-			expect(result.ok).toBe(false);
-			if (result.ok) return;
-			expect(result.error.message).toBe(
-				'models.generateImage does not exist. Did you mean models.generateImages? Check for a member with "generateImage" in models.',
-			);
-		});
-
-		it("rejects invalid and reserved global names", () => {
-			const execute = () => undefined;
-			for (const name of ["a.b.c", "a.", ".a", "tools.x", "store.x", "a.not-valid"]) {
-				expect(() => newSandbox({ globals: [{ name, execute }] }), name).toThrow(/Invalid global/);
-			}
-			expect(() =>
-				newSandbox({
-					globals: [
-						{ name: "models", execute },
-						{ name: "models.list", execute },
-					],
-				}),
-			).toThrow(/conflicts with the namespace/);
-			expect(() => newSandbox({ globals: [{ name: "not-valid", execute }] })).toThrow(/Invalid global/);
-			expect(() => newSandbox({ globals: [{ name: "tools", execute }] })).toThrow(/Invalid global/);
-			expect(() => newSandbox({ globals: [{ name: "console", execute }] })).toThrow(/Invalid global/);
 		});
 	});
 
 	describe("limits and lifetime", () => {
-		it("terminates a synchronous infinite loop on timeout", async () => {
+		it("ends a synchronous and a microtask-spinning infinite loop on timeout", async () => {
 			const sandbox = createSandbox();
 			const started = performance.now();
-			const result = await sandbox.execute("while (true) {}", { timeoutMs: 200 });
-			expect(result).toMatchObject({ ok: false, error: { kind: "timeout" } });
+			const results = await Promise.all(
+				["while (true) {}", "while (true) await null"].map((code) => sandbox.execute(code, { timeoutMs: 200 })),
+			);
+			for (const result of results) expect(result).toMatchObject({ ok: false, error: { kind: "timeout" } });
 			expect(performance.now() - started).toBeLessThan(5_000);
 		});
 
@@ -588,12 +397,6 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 				timeoutMs: Number.POSITIVE_INFINITY,
 			});
 			expect(returned).toMatchObject({ ok: true, value: "early" });
-		});
-
-		it("terminates a microtask-spinning loop on timeout", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("while (true) await null", { timeoutMs: 200 });
-			expect(result).toMatchObject({ ok: false, error: { kind: "timeout" } });
 		});
 
 		it("aborts via signal and cancels in-flight calls", async () => {
@@ -635,6 +438,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 
 			await sandbox.close();
 			expect(await promise).toMatchObject({ ok: false, error: { kind: "aborted", message: "Sandbox closed" } });
+			await expect(sandbox.execute("return 1")).rejects.toThrow(/closed/);
 		});
 
 		// #10283: the host keeps all output, so a script that prints in a loop must not grow it without bound.
@@ -665,13 +469,7 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			const empty = await sandbox.execute(`for (;;) text("");`);
 			expect(empty).toMatchObject({ ok: false, error: { name: "RangeError" } });
 			expect(empty.output).toHaveLength(MAX_OUTPUT_ITEMS);
-		});
-
-		it("rejects execute after close", async () => {
-			const sandbox = createSandbox();
-			await sandbox.close();
-			await expect(sandbox.execute("return 1")).rejects.toThrow(/closed/);
-		});
+		}, 20_000);
 
 		it("runs executions in parallel without sharing state", async () => {
 			const sandbox = createSandbox();
@@ -681,6 +479,110 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 				sandbox.execute("return typeof globalThis.shared"),
 			]);
 			expect(results.map((result) => (result.ok ? result.value : result.error))).toEqual(["a", "b", "undefined"]);
+		});
+	});
+});
+
+describe("inline backend", () => {
+	beforeEach(() => {
+		backend = "inline";
+	});
+
+	describe("script execution", () => {
+		it("runs TypeScript with top-level await", async () => {
+			const sandbox = createSandbox();
+			const result = await sandbox.execute(
+				"interface Point { x: number }\nconst point: Point = { x: await Promise.resolve(41) };\nreturn (point.x as number) + 1;",
+			);
+			expect(result).toMatchObject({ ok: true, value: 42 });
+		});
+
+		// #11901
+		it("prints non-finite numbers in console output, text(), and thrown values alike", async () => {
+			const sandbox = createSandbox();
+			const logged = await sandbox.execute('console.log("avg", 0 / 0, 1 / 0, -1 / 0, { a: 1 }); text(0 / 0);');
+			expect(logged.output).toEqual([
+				{ type: "text", text: 'avg NaN Infinity -Infinity {"a":1}', console: true },
+				{ type: "text", text: "NaN" },
+			]);
+			const thrown = await sandbox.execute("throw NaN");
+			expect(thrown).toMatchObject({ ok: false, error: { kind: "script", message: "NaN" } });
+		});
+
+		it("rejects invalid text() and image() arguments", async () => {
+			const sandbox = createSandbox();
+			const result = await sandbox.execute(`
+				const errors = [];
+				const cyclic = {};
+				cyclic.self = cyclic;
+				for (const run of [
+					() => image(""),
+					() => image("https://example.com/a.png"),
+					() => image("data:image/png,raw"),
+					() => image({ type: "text", text: "x" }),
+					() => image({ type: "image", data: "" }),
+					() => image(42),
+					() => image("data:image/png;base64,AAAA!"),
+					() => image("data:image/png;base64,AAAAA"),
+					() => image("data:image/png;base64,AA=A"),
+					() => image("data:image/png;base64,"),
+					() => image("data:image/png;base64,AAAA\\n[Output truncated]"),
+					() => image({ type: "image", data: "AAAA!", mimeType: "image/png" }),
+					() => image("data:image/png;base64,AAAA"),
+					() => image("data:image/png;base64,QUJD"),
+					() => image("data:image/jpeg;base64,/9j/9w=="),
+					() => text(cyclic),
+				]) {
+					try { run(); errors.push("no error"); } catch (error) { errors.push(error.name + ": " + error.message); }
+				}
+				return errors;
+			`);
+			expect(result.ok).toBe(true);
+			if (!result.ok) return;
+			expect(result.output).toEqual([]);
+			expect(result.value).toEqual([
+				'TypeError: image expects a non-empty image URL string, an object with image_url, or an image block { type: "image", data, mimeType }',
+				"TypeError: remote image URLs are not supported in tool outputs. Pass a base64 data URI instead",
+				"TypeError: invalid image output. Pass a base64 data URI instead",
+				'TypeError: image only accepts image blocks, got "text"',
+				"TypeError: image expected image block data",
+				'TypeError: image expects a non-empty image URL string, an object with image_url, or an image block { type: "image", data, mimeType }',
+				...Array(6).fill(
+					"TypeError: invalid image output. The image data is not valid base64 (truncated or corrupted?)",
+				),
+				...Array(3).fill("TypeError: invalid image output. The image data is not a PNG, JPEG, GIF, or WebP image"),
+				expect.stringMatching(/^TypeError: .*cyclic/),
+			]);
+		});
+
+		it("reports syntax errors, thrown values, and stacks with the script's line numbers, as V8 prints them", async () => {
+			const sandbox = createSandbox();
+			const syntax = await sandbox.execute("const a = 1;\nconst b = ;\nreturn a");
+			expect(syntax).toMatchObject({
+				ok: false,
+				error: { kind: "script", name: "SyntaxError", stack: expect.stringMatching(/codemode\.js:2/) },
+			});
+			const thrown = await sandbox.execute("console.error(new Error('inner'));\nthrow new TypeError('outer')");
+			expect(thrown).toMatchObject({
+				ok: false,
+				error: {
+					kind: "script",
+					name: "TypeError",
+					message: "outer",
+					stack: expect.stringMatching(/^TypeError: outer\n {4}at .*codemode\.js:2/),
+				},
+				output: [
+					{ type: "text", text: expect.stringMatching(/^Error: inner\n {4}at .*codemode\.js:1/), console: true },
+				],
+			});
+			expect(await sandbox.execute("throw { code: 7 }")).toMatchObject({
+				ok: false,
+				error: { kind: "script", message: '{"code":7}' },
+			});
+			expect(await sandbox.execute("const error = new Error('x'); error.message = 42; throw error;")).toMatchObject({
+				ok: false,
+				error: { kind: "script", name: "Error", message: "42" },
+			});
 		});
 
 		it("turns deep recursion into a catchable RangeError", async () => {
@@ -694,75 +596,168 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 		});
 	});
 
-	describe("escape hatches", () => {
-		it("has no host globals", async () => {
+	describe("store and load", () => {
+		it("returns copies, so mutating a loaded value does not change the store", async () => {
+			const sandbox = createSandbox();
+			const result = await sandbox.execute(
+				`const value = load("obj"); value.a = 2; const kept = { b: 1 }; store("kept", kept); kept.b = 2;
+				return [load("obj").a, load("kept").b];`,
+				{ store: { obj: { a: 1 } } },
+			);
+			expect(result).toMatchObject({ ok: true, value: [1, 1], storeWrites: { set: { kept: { b: 1 } } } });
+		});
+
+		it("rejects invalid keys, values JSON cannot hold, and oversized writes, and explains them", async () => {
 			const sandbox = createSandbox();
 			const result = await sandbox.execute(`
+				const attempt = (fn) => { try { fn(); return "ok"; } catch (error) { return error.name + ": " + error.message; } };
 				return [
-					typeof process, typeof require, typeof module, typeof setTimeout, typeof fetch,
-					typeof WebAssembly, typeof std, typeof os, typeof globalThis.constructor,
-				]
+					attempt(() => store(1, "x")),
+					attempt(() => load({})),
+					attempt(() => store("fn", () => 1)),
+					attempt(() => store("img", "x".repeat(300 * 1024))),
+					attempt(() => { for (let i = 0; i < 8; i++) store("k" + i, "x".repeat(200 * 1024)); }),
+				];
 			`);
 			expect(result).toMatchObject({
 				ok: true,
 				value: [
-					"undefined",
-					"undefined",
-					"undefined",
-					"undefined",
-					"undefined",
-					"undefined",
-					"undefined",
-					"undefined",
-					"function",
+					expect.stringMatching(/^TypeError/),
+					expect.stringMatching(/^TypeError/),
+					'TypeError: store("fn") value is not JSON-serializable',
+					expect.stringMatching(
+						/^RangeError: store\("img"\) value has 307202 characters of JSON.*Show images with image\(\)/,
+					),
+					expect.stringMatching(/^RangeError: store is full/),
 				],
 			});
 		});
+	});
 
-		it("keeps eval and Function inside the VM", async () => {
+	describe("globals", () => {
+		it("lists and freezes the members of a namespace, and names them when a script reads one that does not exist", async () => {
+			const execute = () => undefined;
+			const sandbox = newSandbox({
+				globals: [
+					{ name: "models.classify", execute },
+					{ name: "models.generateImages", execute },
+				],
+			});
+			const result = await sandbox.execute(
+				'try { models.extra = 1; } catch {} return [Object.keys(models), "extra" in models];',
+			);
+			expect(result).toMatchObject({ ok: true, value: [["classify", "generateImages"], false] });
+			expect(await sandbox.execute("await models.generateImage();")).toMatchObject({
+				ok: false,
+				error: {
+					message:
+						'models.generateImage does not exist. Did you mean models.generateImages? Check for a member with "generateImage" in models.',
+				},
+			});
+		});
+
+		it("reports an unknown module or export as a SyntaxError at its position", async () => {
+			const sandbox = newSandbox({ modules: [{ specifier: "@mcp/github", tools: [echo] }] });
+			expect(await sandbox.execute('import { x } from "@mcp/nope";')).toMatchObject({
+				ok: false,
+				error: {
+					kind: "script",
+					name: "SyntaxError",
+					message: "Cannot find module '@mcp/nope'",
+					stack: expect.stringMatching(/codemode\.js:1:19$/),
+				},
+			});
+			expect(await sandbox.execute('import { nope } from "@mcp/github";')).toMatchObject({
+				ok: false,
+				error: { kind: "script", name: "SyntaxError", message: expect.stringContaining("nope") },
+			});
+		});
+
+		it("rejects invalid module specifiers and tools given twice in a module", () => {
+			const execute = () => undefined;
+			const module = (specifier: string, names = ["a"]) => ({
+				specifier,
+				tools: names.map((name) => ({ name, execute })),
+			});
+			const globals = [{ name: "models.list", execute }];
+			for (const specifier of ["", "tools", "console", "text", "models"]) {
+				expect(() => newSandbox({ globals, modules: [module(specifier)] }), specifier).toThrow(
+					/Invalid module specifier/,
+				);
+			}
+			expect(() => newSandbox({ modules: [module("@a"), module("@a")] })).toThrow(/given twice/);
+			expect(() => newSandbox({ modules: [module("@a", ["x", "x"])] })).toThrow(/"x" is given twice in module "@a"/);
+			// The same tool name in two modules and on `tools` is fine.
+			expect(() =>
+				newSandbox({ tools: [{ name: "a", execute }], modules: [module("@a"), module("@b")] }),
+			).not.toThrow();
+		});
+
+		it("rejects invalid and reserved global names", () => {
+			const execute = () => undefined;
+			for (const name of "a.b.c a. .a tools.x store.x a.not-valid not-valid tools console store load".split(" ")) {
+				expect(() => newSandbox({ globals: [{ name, execute }] }), name).toThrow(/Invalid global/);
+			}
+			expect(() =>
+				newSandbox({
+					globals: [
+						{ name: "models", execute },
+						{ name: "models.list", execute },
+					],
+				}),
+			).toThrow(/conflicts with the namespace/);
+		});
+	});
+
+	describe("escape hatches", () => {
+		it("has no host globals, and keeps eval, Function, and import inside the VM", async () => {
 			// Code generation is allowed: it can only produce more code in the same wasm instance.
 			const sandbox = createSandbox([echo]);
 			const result = await sandbox.execute(`
+				let imported = "imported";
+				try { await import("node:fs"); } catch (error) { imported = error.constructor.name; }
 				return [
+					[typeof process, typeof require, typeof module, typeof setTimeout, typeof fetch, typeof WebAssembly,
+						typeof std, typeof os, typeof globalThis.constructor],
 					eval("typeof process"),
 					new Function("return typeof process")(),
 					tools.echo.constructor("return typeof require")(),
 					(async () => {}).constructor("return typeof setTimeout")() instanceof Promise,
+					imported,
 				];
 			`);
-			expect(result).toMatchObject({ ok: true, value: ["undefined", "undefined", "undefined", true] });
+			expect(result).toMatchObject({
+				ok: true,
+				value: [
+					[...Array(8).fill("undefined"), "function"],
+					"undefined",
+					"undefined",
+					"undefined",
+					true,
+					expect.not.stringMatching(/^imported$/),
+				],
+			});
 		});
 
-		it("rejects dynamic import", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute(`
-				try { await import("node:fs"); return "imported"; } catch (error) { return error.constructor.name; }
-			`);
-			expect(result.ok).toBe(true);
-			if (!result.ok) return;
-			expect(result.value).not.toBe("imported");
-		});
-
-		// #10444: the prelude shares the built-ins with the script, so patching them could corrupt what
-		// the prelude sends to the host.
-		it("ignores patches to built-ins and built-in globals", async () => {
+		// #10444: patched built-ins must not corrupt what crosses to the host. Scripts are strict, so a patch throws.
+		it("refuses patches to built-ins, built-in globals, tools, and console, and to intrinsics only instances reach", async () => {
 			const sandbox = createSandbox([echo]);
 			const result = await sandbox.execute(`
-				Array.prototype.toJSON = () => null;
-				Object.prototype.toJSON = () => 5;
-				Promise.prototype.then = () => {};
-				Map.prototype.get = () => undefined;
-				globalThis.JSON = { stringify: () => "x", parse: () => "x" };
-				store("k", [1]);
-				return [await tools.echo([2]), JSON.stringify({ a: 1 })];
-			`);
-			expect(result).toMatchObject({ ok: true, value: [[2], '{"a":1}'], storeWrites: { set: { k: [1] } } });
-		});
-
-		it("freezes intrinsics that are only reachable from instances", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute(`
-				return [
+				const refused = [];
+				for (const patch of [
+					() => { Array.prototype.toJSON = () => null; },
+					() => { Object.prototype.toJSON = () => 5; },
+					() => { Promise.prototype.then = () => {}; },
+					() => { Map.prototype.get = () => undefined; },
+					() => { Error.prototype.name = "Patched"; },
+					() => { tools.echo = () => "nope"; },
+					() => { tools.extra = () => "nope"; },
+					() => { globalThis.tools = null; },
+					() => { console.log = () => {}; },
+				]) {
+					try { patch(); refused.push(false); } catch (error) { refused.push(error instanceof TypeError); }
+				}
+				const intrinsics = [
 					Object.getPrototypeOf(function* () {}).prototype,
 					Object.getPrototypeOf(async function () {}),
 					Object.getPrototypeOf(Int8Array).prototype,
@@ -770,9 +765,16 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 					Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())),
 					Object.getPrototypeOf(new Map()[Symbol.iterator]()),
 					Object.getPrototypeOf(/a/[Symbol.matchAll]("")),
-				].every((object) => Object.isFrozen(object));
+				];
+				store("k", [1]);
+				return [refused, intrinsics.every((object) => Object.isFrozen(object)), await tools.echo([2]),
+					JSON.stringify({ a: 1 }), Error.prototype.name, "extra" in tools];
 			`);
-			expect(result).toMatchObject({ ok: true, value: true });
+			expect(result).toMatchObject({
+				ok: true,
+				value: [Array(9).fill(true), true, [2], '{"a":1}', "Error", false],
+				storeWrites: { set: { k: [1] } },
+			});
 		});
 
 		it("still lets instances override properties of frozen prototypes", async () => {
@@ -791,91 +793,9 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 						this.name = "MyError";
 					}
 				}
-				let patched = "silent";
-				try { Error.prototype.name = "Patched"; } catch (error) { patched = error.constructor.name; }
-				return [String(object), new Legacy().constructor === Legacy, bare.message, new MyError("x").name, Error.prototype.name, patched];
+				return [String(object), new Legacy().constructor === Legacy, bare.message, new MyError("x").name];
 			`);
-			expect(result).toMatchObject({
-				ok: true,
-				value: ["custom", true, "set later", "MyError", "Error", "TypeError"],
-			});
+			expect(result).toMatchObject({ ok: true, value: ["custom", true, "set later", "MyError"] });
 		});
-
-		it("reports errors whose name or message is not a string", async () => {
-			const sandbox = createSandbox();
-			const result = await sandbox.execute("const error = new Error('x'); error.message = 42; throw error;");
-			expect(result).toMatchObject({ ok: false, error: { kind: "script", name: "Error", message: "42" } });
-		});
-
-		it("keeps tools and console frozen", async () => {
-			const sandbox = createSandbox([echo]);
-			const result = await sandbox.execute(`
-				try { tools.echo = () => 'nope'; } catch {}
-				try { tools.extra = () => 'nope'; } catch {}
-				try { globalThis.tools = null; } catch {}
-				return ["extra" in tools, await tools.echo('still')];
-			`);
-			expect(result).toMatchObject({ ok: true, value: [false, "still"] });
-		});
-	});
-});
-
-describe("worker host", () => {
-	beforeEach(() => {
-		backend = "worker";
-	});
-
-	it("accepts a worker path string", async () => {
-		const workerPath = fileURLToPath(new URL("../src/runtime/worker.ts", import.meta.url));
-		const sandbox = new CodemodeSandbox({ workerUrl: workerPath });
-		sandboxes.push(sandbox);
-		expect(await sandbox.execute("return 1")).toMatchObject({ ok: true, value: 1 });
-	});
-
-	it("reports a missing worker file as a sandbox error", async () => {
-		const sandbox = new CodemodeSandbox({ workerUrl: new URL("./does-not-exist.js", import.meta.url) });
-		sandboxes.push(sandbox);
-		expect(await sandbox.execute("return 1")).toMatchObject({ ok: false, error: { kind: "sandbox" } });
-	});
-
-	it("reports a failing wasm module as a sandbox error", async () => {
-		const sandbox = new CodemodeSandbox({ wasm: Promise.reject(new Error("no wasm")) });
-		sandboxes.push(sandbox);
-		expect(await sandbox.execute("return 1")).toMatchObject({
-			ok: false,
-			error: { kind: "sandbox", message: "Failed to load QuickJS: no wasm" },
-		});
-	});
-
-	// #10725: Node 24/26 `--watch` posts dependency reports on the worker channel.
-	it("ignores Node --watch notifications from the worker", async () => {
-		const sandbox = new CodemodeSandbox({ workerUrl: new URL("./fixtures/raw-worker.ts", import.meta.url) });
-		sandboxes.push(sandbox);
-		const result = await sandbox.execute(
-			JSON.stringify([
-				{ "watch:require": ["/worker.js"] },
-				{ "watch:import": ["file:///worker.js"] },
-				{ type: "done", ok: true, value: "42", writes: "[]" },
-			]),
-		);
-		expect(result).toMatchObject({ ok: true, value: 42 });
-	});
-
-	// #10444: a malformed payload from the worker must fail the run as a sandbox error instead of
-	// throwing in the host's message listener and never settling.
-	it.each([
-		[{ type: "done", ok: true, value: "1", writes: "null" }, "store writes are not an array"],
-		[{ type: "done", ok: true, value: "1", writes: "[1]" }, "store writes contain a malformed entry"],
-		[{ type: "done", ok: true, value: "1", writes: '[["k", "{"]]' }, 'store value for "k" is not valid JSON'],
-		[{ type: "done", ok: true, value: "{", writes: "[]" }, "return value is not valid JSON"],
-		[{ type: "done", ok: false, error: "5" }, "script error is not an object"],
-		[{ type: "done", ok: false, error: "{}" }, "script error is malformed"],
-		[{ type: "nonsense" }, "unknown message from the worker"],
-	])("reports a broken bridge as a sandbox error: %j", async (message, reason) => {
-		const sandbox = new CodemodeSandbox({ workerUrl: new URL("./fixtures/raw-worker.ts", import.meta.url) });
-		sandboxes.push(sandbox);
-		const result = await sandbox.execute(JSON.stringify(message));
-		expect(result).toMatchObject({ ok: false, error: { kind: "sandbox" } });
-		expect(result.ok ? undefined : result.error.message).toContain(`Sandbox bridge broken: ${reason}`);
 	});
 });

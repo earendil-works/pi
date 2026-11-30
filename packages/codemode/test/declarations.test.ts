@@ -346,6 +346,45 @@ describe("renderDeclarations", () => {
 		);
 	});
 
+	it("renders each module as a declared module of functions", () => {
+		const text = renderDeclarations({
+			tools: [{ name: "read", execute }],
+			modules: [
+				{
+					specifier: "@mcp/github",
+					description: "GitHub MCP server",
+					tools: [
+						{
+							name: "search-issues",
+							description: "Search issues.",
+							inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] },
+							execute,
+						},
+						{ name: "search_issues", execute },
+						{ name: "get_pr", outputSchema: { type: "number" }, execute },
+					],
+				},
+				{ specifier: "empty", tools: [] },
+			],
+		});
+		expect(text).toBe(
+			[
+				"declare const tools: {",
+				"  read(args: unknown): Promise<unknown>;",
+				"};",
+				"",
+				"/** GitHub MCP server */",
+				'declare module "@mcp/github" {',
+				"  /** Search issues. */",
+				"  export function search_issues(args: { q: string; }): Promise<unknown>;",
+				"  export function get_pr(args: unknown): Promise<number>;",
+				"}",
+				"",
+				'declare module "empty" {}',
+			].join("\n"),
+		);
+	});
+
 	it("escapes comment terminators in descriptions", () => {
 		const text = renderDeclarations({ tools: [{ name: "x", description: "a */ b", execute }] });
 		expect(text).toContain("/** a *\\/ b */");
