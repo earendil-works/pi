@@ -82,8 +82,8 @@ type AppOptions = {
 /**
  * The app's stand-in, run before the page's scripts: `window.piHost` with `first` (none in a browser), the handler
  * recording the page's messages in `__sent` (for `ready` also whether a frame began after the first contentful paint
- * was reported, whether it came in a task after that frame's callbacks, right after a report of the controls sampled in
- * that task, whether they were sampled and reported since the root got content, and the frames begun so far, in `__ready`), the frames begun in
+ * was reported, whether it came in a task after that frame's callbacks, right after `hello` and a report of the controls
+ * sampled in that task, whether they were sampled and reported since the root got content, and the frames begun so far, in `__ready`), the frames begun in
  * `__frames` (and at the first contentful paint, `__contentfulAt`), and the page's `elementFromPoint` calls counted in
  * `__points`. With `restoredAtRoot` the page is restored from the back-forward cache (`pageshow`, persisted) when its
  * root gets content, before its first `ready`; with `valuesAtContentfulPaint` the app sends those values as a change
@@ -119,13 +119,15 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 		let reportedSinceRoot = false;
 		const sample = Document.prototype.elementFromPoint;
 		let sampledAt;
+		let helloAt;
 		Document.prototype.elementFromPoint = function (...args) { window.__points++; sampledAt = { frames: window.__frames, inFrame }; return sample.apply(this, args); };
 		const record = (message) => {
 			window.__sent.push(JSON.parse(JSON.stringify(message)));
 			const before = window.__sent.at(-2);
 			if (message.kind === "controls" && pointsAtRoot !== Infinity) reportedSinceRoot = true;
 			if (message.kind === "controls") controlsAt = window.__frames;
-			if (message.kind === "ready") window.__ready.push({ contentful: window.__frames > window.__contentfulAt, afterFrame: !inFrame, controlsFirst: before?.kind === "controls" && controlsAt === window.__frames && sampledAt?.frames === window.__frames && sampledAt?.inFrame === false, sampled: window.__points > pointsAtRoot, reported: reportedSinceRoot, frames: window.__frames });
+			if (message.kind === "hello") helloAt = { frames: window.__frames, inFrame };
+			if (message.kind === "ready") window.__ready.push({ contentful: window.__frames > window.__contentfulAt, afterFrame: !inFrame, controlsFirst: before?.kind === "controls" && controlsAt === window.__frames && sampledAt?.frames === window.__frames && sampledAt?.inFrame === false, helloFirst: window.__sent.at(-3)?.kind === "hello" && helloAt?.frames === window.__frames && helloAt?.inFrame === false, sampled: window.__points > pointsAtRoot, reported: reportedSinceRoot, frames: window.__frames });
 		};
 		if (${options.webview2 === true}) (window.chrome ??= {}).webview = { postMessage: record };
 		else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
@@ -237,14 +239,25 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				contentful: boolean;
 				afterFrame: boolean;
 				controlsFirst: boolean;
+				helloFirst: boolean;
 				sampled: boolean;
 				reported: boolean;
 				frames: number;
 			}[]
 		>("window.__ready");
 
-	/** What a `ready` must be: after a frame begun since the first contentful paint, in a task, its controls just before. */
-	const READY = { contentful: true, afterFrame: true, controlsFirst: true, sampled: true, reported: true };
+	/**
+	 * What a `ready` must be: after a frame begun since the first contentful paint, in a task, `hello` and its controls
+	 * just before, in that task's frame.
+	 */
+	const READY = {
+		contentful: true,
+		afterFrame: true,
+		controlsFirst: true,
+		helloFirst: true,
+		sampled: true,
+		reported: true,
+	};
 
 	/** Waits until `count` more frames began. */
 	const frames = async (count: number) => {
@@ -309,8 +322,10 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		it("come after hello and are followed, once the first contentful paint was reported and the next frame began, by its controls, then ready", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
-			// The bridge said hello first, before anything else.
+			// The bridge said hello first, before anything else, and again right before its controls and ready.
 			assert.deepEqual((await sent())[0], { kind: "hello", version: VERSION });
+			const kinds = (await sent()).map((m) => m.kind);
+			assert.deepEqual(kinds.slice(-3), ["hello", "controls", "ready"]);
 			assert.deepEqual(
 				(await readies()).map(({ frames: _, ...at }) => at),
 				[READY],
@@ -339,7 +354,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// Nothing before the app's values: a page sampled with the values it was left with would report old controls.
 			await settled();
 			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 1);
-			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 1);
+			assert.equal(
+				(await sent()).filter((m) => m.kind === "hello").length,
+				2,
+				"at its start and with its first ready",
+			);
 			const before = (await sent()).length;
 			// The same values as before: the controls are the same, and the app (which had another page's) gets them.
 			await changeNoted(areas(DESKTOP.width));
@@ -778,8 +797,9 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await t.apply(context);
 			await browser.wait("window.__applied === true");
 			await ready(2);
-			// The new code says hello again: the app learns the bridge's version of the code now running.
-			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 2);
+			// The new code says hello again, at its start and with its ready: the app learns the bridge's version of the
+			// code now running.
+			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 4);
 			assert.deepEqual(await set(), expected(current));
 			assert.deepEqual(await counts(), before);
 			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__overlay"), true);

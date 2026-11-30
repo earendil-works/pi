@@ -2,13 +2,13 @@
 // `window.piHost`) it does nothing and the page stays as it is. In an app it says `hello` at once, applies the first
 // safe areas before the page's first render (it starts with the page's host-lifetime objects, which the page renders
 // after), applies every change the app sends, tells the app where its controls are in the titlebar area, and, once the
-// page's first frame with content is on screen, its controls and then `ready` (the app uncovers the page only then: no
-// flash). A page that comes back from the back-forward cache is a new document for the app, which covers it and sends
-// it the current values again: once those came, the page says `hello` again and, once the frame with them is on screen,
-// reports its controls and `ready`, so neither is old. A malformed value from the app is ignored and reported: the page
-// keeps the values it had. Known limit: an apply of this plugin between a restore's `pageshow` and the app's values
-// starts a bridge that knows nothing of the restore; its `hello` can reach the app before the restored page commits,
-// and the page stays covered until a reload (ERNDL-1202).
+// page's first frame with content is on screen, `hello` again, its controls and then `ready` (the app uncovers the page
+// only then: no flash). A page that comes back from the back-forward cache is a new document for the app, which covers
+// it and sends it the current values again: once those came and the frame with them is on screen, the page says
+// `hello`, its controls and `ready`, so neither is old. A malformed value from the app is ignored and reported: the
+// page keeps the values it had. Known limit: an apply of this plugin between a restore's `pageshow` and the app's
+// values starts a bridge that knows nothing of the restore: it says `ready` without waiting for those values, so the
+// page may show one frame with the values it had (ERNDL-1202).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -73,9 +73,6 @@ class PageBridge {
 		// Checked against `HostMessage` just now.
 		this.#apply((message as HostMessage).safeAreas);
 		if (this.#restore.kind !== "values") return;
-		// Not at `pageshow`: the app takes the restored page for a new document only when it commits, after `pageshow`,
-		// and forgets a `hello` that came before.
-		send({ kind: "hello", version: VERSION });
 		// The frame with the app's values painted, then the next one begun: that frame is on screen (see `whenShown`).
 		const cancel = afterFrames(2, () => {
 			this.#restore = { kind: "none" };
@@ -110,12 +107,15 @@ class PageBridge {
 	}
 
 	/**
-	 * Tells the app the page is ready, its controls first (reported even when unchanged: a restored page's are not the
-	 * ones the app had last), once both are true: the first frame with content is on screen, and a restored page's frame
-	 * with the app's current values is too.
+	 * Tells the app the page is ready, `hello` and its controls first (reported even when unchanged: a restored page's
+	 * are not the ones the app had last), once both are true: the first frame with content is on screen, and a restored
+	 * page's frame with the app's current values is too. `hello` again: the app learns of a commit from a navigation
+	 * event it handles in a task of its own, and forgets a `hello` that reached it before (one sent as the document
+	 * started); a frame later the commit is behind it.
 	 */
 	#announce(): void {
 		if (!this.#shown || this.#restore.kind !== "none") return;
+		send({ kind: "hello", version: VERSION });
 		this.#controls.report();
 		send({ kind: "ready" });
 	}

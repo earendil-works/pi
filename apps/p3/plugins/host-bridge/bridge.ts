@@ -79,7 +79,8 @@ export type HostMessage = Static<typeof HostMessage>;
 export const MAX_CONTROLS = 200;
 
 /**
- * The page's message to the app: the bridge started in this document, in its version (first, before anything else);
+ * The page's message to the app: the bridge started in this document, in its version (first, before anything else,
+ * and again right before `ready`);
  * `ready`, its first frame with content is on screen (the app shows the page from then on; again after a reload of the
  * page or of this plugin); or the rectangles of its controls in the titlebar area (the app drags the window from the
  * rest of it).
