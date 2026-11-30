@@ -14,6 +14,7 @@ import {
 	defineFacet,
 	type FollowAttach,
 	type FollowAttachment,
+	type FollowObserver,
 	type Host,
 	type HostError,
 } from "../../src/host/index.ts";
@@ -33,6 +34,7 @@ import {
 	Screen,
 	Source,
 	screenPlugin,
+	slicesOf,
 	sourcePlugin,
 } from "./fixtures/ordered.ts";
 
@@ -865,6 +867,32 @@ describe("cost: op visits", () => {
 		await w.host.close(context);
 	});
 
+	it("slices the new rows once per run several ops brought, whatever the lists, and not for one op's rows", async () => {
+		const before = rowsOf("agmqz");
+		const [b, d, h, j, s1] = [rowsOf("bc"), rowsOf("de"), rowsOf("hi"), rowsOf("jk"), rowsOf("st")];
+		// b and d touch (one run of two ops), h and j too; s alone.
+		const ops: Op[] = [
+			["p", [], 1, 0, b],
+			["p", [], 3, 0, d],
+			["p", [], 6, 0, h],
+			["p", [], 8, 0, j],
+			["p", [], 12, 0, s1],
+		];
+		const after = applyImmutable(before, ops) as Row[];
+		const { rows: counted, slices } = slicesOf(after);
+		const runtime = new Runtime(before);
+		const w = await orderedWorld(new Map([["g", runtime]]), 1);
+		const screens = await Promise.all(Array.from({ length: 8 }, (_, at) => w.screen(`v${at}`)));
+		runtime.change(counted, ops);
+		await delivered();
+		expect(screens.map((screen) => idsOf(screen.list.value))).toEqual(Array(8).fill("a"));
+		expect(slices).toEqual([
+			[1, 5],
+			[6, 10],
+		]);
+		await w.host.close(context);
+	});
+
 	it("compares one row per window for a run put in at the windows' end, behind it", async () => {
 		const w = await world("abz", 2);
 		const screens = await Promise.all(Array.from({ length: 10 }, (_, at) => w.screen(`v${at}`)));
@@ -901,6 +929,33 @@ describe("memory", () => {
 		expect(w.runtime.attached).toEqual([]);
 		await expectCollected(list);
 		await w.host.close(context);
+	});
+
+	it("lets go of its closed host while a provider keeps an observer of an attachment that settled", async () => {
+		const kept: FollowObserver<unknown>[] = [];
+		let detaches = 0;
+		const closedHost = async (attach: FollowAttach<Row[]>) => {
+			const host = createHost({ onError: () => {} });
+			const source = defineFacet((h) =>
+				h.serve(Source, (_params, self) => ({ rows: self.ordered<Row>(attach), touch: async () => null })),
+			);
+			await host.load(
+				[{ name: "@test/source", facet: source }, screenPlugin(2, { screens: 0, sources: 0 })],
+				context,
+			);
+			await following(await host.get(Screen, { view: "v", group: "g" }, context), "list");
+			await host.close(context);
+			await flushed();
+			return new WeakRef(host);
+		};
+		const host = await closedHost(async (observer) => {
+			kept.push(observer);
+			return { value: rowsOf("abc"), detach: () => void detaches++ };
+		});
+		expect([detaches, kept.length]).toEqual([1, 1]);
+		// The observer holds its attachment's token, cut: neither the source nor anything of the host.
+		await expectCollected(host);
+		kept[0]!.end({ kind: "failed", error: "stale" });
 	});
 
 	it("lets go of a provider's source superseded while its own attachment is still pending", async () => {

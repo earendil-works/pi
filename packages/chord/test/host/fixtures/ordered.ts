@@ -169,3 +169,18 @@ export async function orderedWorld(runtimes: Map<string, Runtime>, first: number
 		following(await host.get(Screen, { view, group }, context), "list");
 	return { host, errors, counts, screen, plugins };
 }
+
+/** `rows` with a count of the slices taken of them: `[start, end]` each (a source's copies of a change's new rows). */
+export function slicesOf(rows: Row[]): { readonly rows: Row[]; readonly slices: [number, number][] } {
+	const slices: [number, number][] = [];
+	const counted = new Proxy(rows, {
+		get(target, key, receiver) {
+			if (key !== "slice") return Reflect.get(target, key, receiver);
+			return (start: number, end: number) => {
+				slices.push([start, end]);
+				return target.slice(start, end);
+			};
+		},
+	});
+	return { rows: counted, slices };
+}

@@ -19,7 +19,7 @@ import type { JsonValue } from "../../src/json.ts";
 import { Batch } from "../../src/state/internal.ts";
 import { chordMetrics } from "../../src/telemetry.ts";
 import { expectCollected, fakeTimers, flushed, metered } from "../support.ts";
-import { idsOf, Runtime, row, rowsOf } from "./fixtures/ordered.ts";
+import { idsOf, type Row, Runtime, row, rowsOf, slicesOf } from "./fixtures/ordered.ts";
 
 /** What a window was told, in order. */
 type Told =
@@ -119,6 +119,26 @@ describe("a change's ops read as splices (ascendingSplices)", () => {
 			),
 		).toBeUndefined();
 		expect(ascendingSplices([["s", [0, "name"], "A"]], rowsOf("abz"))).toBeUndefined();
+	});
+
+	it("copies nothing for a change that falls back to whole rows after a run several ops brought", () => {
+		const before = rowsOf("abyz");
+		const inserted = Array.from({ length: 64 }, (_, at) => row(`c${String(at).padStart(3, "0")}`));
+		// Two ops' rows touching (one run), a splice apart, then an in-row op: the change is no splices.
+		const ops: Op[] = [
+			["p", [], 2, 0, inserted.slice(0, 32)],
+			["p", [], 34, 0, inserted.slice(32)],
+			["p", [], 67, 1, rowsOf("z")],
+			["s", [0, "name"], "A"],
+		];
+		const after = applyImmutable(before, ops) as Row[];
+		const { rows: counted, slices } = slicesOf(after);
+		expect(ascendingSplices(ops, counted)).toBeUndefined();
+		expect(slices).toEqual([]);
+		// Without the in-row op the run is read, one slice of the new rows.
+		const spliced = applyImmutable(before, ops.slice(0, 3)) as Row[];
+		const [run] = ascendingSplices(ops.slice(0, 3), spliced)!;
+		expect(run!.inserted).toEqual(inserted);
 	});
 });
 
@@ -564,6 +584,53 @@ describe("memory", () => {
 		expect([attempts.length, closed, reports, source.rows]).toEqual([7, [4, 2, 0], [], live]);
 		source.detach();
 		expect(closed).toEqual([4, 2, 0, 6]);
+	});
+
+	it("reports a late attachment's detach that threw once, and ignores what its cut token is told", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const reports: unknown[] = [];
+		const attempts: {
+			observer: FollowObserver<JsonValue[]>;
+			pending: PromiseWithResolvers<FollowAttachment<JsonValue[]>>;
+		}[] = [];
+		const source = new OrderedSource(
+			(observer) => {
+				const pending = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+				attempts.push({ observer, pending });
+				return pending.promise;
+			},
+			{ ...quietOwner(batch), report: (error) => void reports.push(error) },
+		);
+		const one = listener(batch);
+		for (let at = 0; at < 2; at++) {
+			source.open(one);
+			await flushed();
+			source.close(one);
+			await flushed();
+		}
+		source.open(one);
+		await flushed();
+		const live = rowsOf("xy");
+		attempts[2]!.pending.resolve({ value: live, detach: () => {} });
+		await flushed();
+		const stale = new Error("stale");
+		const thrown = new Error("late detach failed");
+		let detaches = 0;
+		attempts[1]!.observer.advance({ kind: "failed", error: stale }, context);
+		attempts[1]!.observer.end({ kind: "failed", error: stale });
+		attempts[1]!.pending.reject(stale);
+		attempts[0]!.pending.resolve({
+			value: [],
+			detach: () => {
+				detaches++;
+				attempts[0]!.observer.advance({ kind: "failed", error: stale }, context);
+				throw thrown;
+			},
+		});
+		await flushed();
+		expect([detaches, source.rows, reports]).toEqual([1, live, [thrown]]);
+		source.detach();
+		expect(detaches).toBe(1);
 	});
 
 	it("lets go of a pending attachment's early rows at its attempt's end; the late attachment is still detached", async () => {

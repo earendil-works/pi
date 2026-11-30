@@ -51,7 +51,7 @@ export interface RowsListener {
 	sourceRetired(): void;
 }
 
-/** What a window opening on a source starts at: its rows, a failure, nothing yet, or nothing ever (its attempt ended). */
+/** Where a window opening on a source starts: its rows, a failure, nothing yet, or nothing ever (its attempt ended). */
 export type OrderedStart =
 	| { readonly kind: "rows"; readonly rows: OrderedRowsValue }
 	| { readonly kind: "failed"; readonly error: unknown }
@@ -74,18 +74,17 @@ type OrderedState =
 type Detach = FollowAttachment<JsonValue[]>["detach"];
 
 /**
- * One attachment, by which its observer's calls are told apart: while it attaches, the last call and the end its runtime
- * made before it resolved (only those count; let go of once the attachment resolved, failed, or was let go of). Its
- * observer and its settlement reach the source only through `source`, set while the source attaches or holds this
+ * One attachment, by which its observer's calls are told apart: while it attaches, the last call and the end its
+ * runtime made before it resolved (only those count; let go of once the attachment resolved, failed, or was let go of).
+ * Its observer and its settlement reach the source only through `source`, set while the source attaches or holds this
  * attachment and cleared when it lets the attachment go: a runtime keeping an old observer, or an attach still pending,
- * holds the token alone, never the source (a source its attempt let go of is collected meanwhile). A settlement after
- * that detaches what it brings through `report` alone.
+ * holds the token alone, never the source (a source its attempt let go of is collected meanwhile), nor anything of its
+ * host: a settlement after that detaches what it brings through the report its settlement was given.
  */
 type Pending = {
 	last: WatchCall<JsonValue[]> | undefined;
 	end: WatchEnd | undefined;
 	source: OrderedSource | undefined;
-	readonly report: (error: unknown) => void;
 };
 
 const IDLE: OrderedState = { kind: "idle" };
@@ -159,11 +158,10 @@ export class OrderedSource {
 	/** Its attempt ended: its runtime is detached, its windows retire, it tells nothing more. */
 	detach(): void {
 		const state = this.#state;
-		this.#state = { kind: "detached" };
+		this.#enter({ kind: "detached" });
 		this.#queued = [];
 		this.#rows = undefined;
 		this.#failure = undefined;
-		if (state.kind === "attaching" || state.kind === "attached") letGoOf(state.pending);
 		if (state.kind === "waiting") clearTimeout(state.timer);
 		if (state.kind === "attached" || state.kind === "ended") this.#cleanUp(state.detach);
 		const windows = [...this.#windows];
@@ -179,14 +177,25 @@ export class OrderedSource {
 		const state = this.#state;
 		if (state.kind === "detached" || state.kind === "idle") return;
 		this.#reset();
-		if (state.kind === "attaching" || state.kind === "attached") letGoOf(state.pending);
 		if (state.kind === "waiting") clearTimeout(state.timer);
 		if (state.kind === "attached" || state.kind === "ended") this.#cleanUp(state.detach);
 	}
 
+	/**
+	 * Its state becomes `next`: an attachment the state held (attaching or attached) and `next` does not is let go of,
+	 * its token cut (its calls and its settlement reach the source no more). Every change of the state goes through it.
+	 */
+	#enter(next: OrderedState): void {
+		const previous = this.#state;
+		this.#state = next;
+		if (previous.kind !== "attaching" && previous.kind !== "attached") return;
+		if ((next.kind === "attaching" || next.kind === "attached") && next.pending === previous.pending) return;
+		letGoOf(previous.pending);
+	}
+
 	/** It holds nothing: no attachment, no rows, no failure, no backoff. */
 	#reset(): void {
-		this.#state = IDLE;
+		this.#enter(IDLE);
 		this.#queued = [];
 		this.#rows = undefined;
 		this.#failure = undefined;
@@ -201,12 +210,11 @@ export class OrderedSource {
 	 * count from then on, only the last one before it resolved.
 	 */
 	#start(reason: "demand" | "retry"): void {
-		const pending: Pending = { last: undefined, end: undefined, source: this, report: this.#owner.report };
-		this.#state = { kind: "attaching", pending };
+		const pending: Pending = { last: undefined, end: undefined, source: this };
+		this.#enter({ kind: "attaching", pending });
 		queueMicrotask(() => {
 			if (!this.#current(pending)) return;
 			if (this.#windows.size === 0) {
-				letGoOf(pending);
 				this.#reset();
 				return;
 			}
@@ -216,37 +224,39 @@ export class OrderedSource {
 				attaching = this.#attach(OrderedSource.#observer(pending), this.#owner.context);
 			} catch (error) {
 				// An attach that throws at its call fails as one that rejects (follow-over's run: one path for both).
-				this.#rejected(pending, error);
+				this.#rejected(error);
 				return;
 			}
-			void OrderedSource.#settle(pending, attaching);
+			void OrderedSource.#settle(pending, attaching, this.#owner.report);
 		});
 	}
 
 	/**
 	 * Waits for the attachment `pending` stands for, holding the token alone (never the source, which may be let go of
-	 * meanwhile), and hands what came to its source; once the source let it go, a late attachment is detached.
+	 * meanwhile), and hands what came to its source; once the source let it go, a late attachment is detached, a throw
+	 * of its detach told to `report` (only the settlement holds it, until it settled; the token, which the runtime's
+	 * observer keeps, does not).
 	 */
 	static async #settle(
 		pending: Pending,
 		attaching: Promise<FollowAttachment<JsonValue[]> | undefined>,
+		report: (error: unknown) => void,
 	): Promise<void> {
 		let attached: FollowAttachment<JsonValue[]> | undefined;
 		try {
 			attached = await attaching;
 		} catch (error) {
 			const source = pending.source;
-			if (source !== undefined) source.#rejected(pending, error);
+			if (source !== undefined) source.#rejected(error);
 			return;
 		}
 		const source = pending.source;
 		if (source !== undefined) source.#resolved(pending, attached);
-		else if (attached !== undefined) cleanUp(attached.detach, pending.report);
+		else if (attached !== undefined) cleanUp(attached.detach, report);
 	}
 
-	/** The attachment `pending` rejected (or its attach threw): attached again after the backoff. */
-	#rejected(pending: Pending, error: unknown): void {
-		letGoOf(pending);
+	/** The attachment it attaches rejected (or its attach threw): attached again after the backoff. */
+	#rejected(error: unknown): void {
 		this.#fail(error);
 	}
 
@@ -261,7 +271,6 @@ export class OrderedSource {
 		// What came before it is consumed now: the attachment keeps no call of its own beyond this.
 		release(pending);
 		if (attached === undefined) {
-			letGoOf(pending);
 			this.#fail(
 				new ChordError({ code: "unavailable", message: `${this.#owner.label}: the ordered source is absent` }),
 			);
@@ -270,18 +279,12 @@ export class OrderedSource {
 		// Taken apart: the state keeps `detach` alone, never the attachment and its first value.
 		const { value, detach } = attached;
 		if (end?.kind === "failed") {
-			letGoOf(pending);
 			this.#cleanUp(detach);
 			this.#fail(end.error);
 			return;
 		}
-		if (end === undefined) {
-			this.#state = { kind: "attached", pending, detach };
-		} else {
-			// Ended by its runtime before it resolved: its calls count no more.
-			letGoOf(pending);
-			this.#state = { kind: "ended", detach };
-		}
+		// Ended by its runtime before it resolved, its calls count no more (`ended` holds no token).
+		this.#enter(end === undefined ? { kind: "attached", pending, detach } : { kind: "ended", detach });
 		this.#owner.batch.within(() => {
 			if (last?.kind !== "failed") {
 				this.#take(last === undefined ? value : last.value, undefined);
@@ -348,15 +351,14 @@ export class OrderedSource {
 		}
 		const state = this.#state;
 		if (state.kind !== "attached" || state.pending !== pending) return;
-		// Either way its calls count no more.
-		letGoOf(pending);
+		// Either way its calls count no more: the next state holds no token.
 		if (end.kind === "failed") {
 			this.#queued = [];
 			this.#letGo(state.detach);
 			this.#fail(end.error);
 			return;
 		}
-		this.#state = { kind: "ended", detach: state.detach };
+		this.#enter({ kind: "ended", detach: state.detach });
 	}
 
 	#schedule(): void {
@@ -420,7 +422,7 @@ export class OrderedSource {
 		const timer = setTimeout(() => {
 			if (this.#state.kind === "waiting") this.#start("retry");
 		}, this.#delay);
-		this.#state = { kind: "waiting", timer };
+		this.#enter({ kind: "waiting", timer });
 		this.#owner.batch.within(() => this.#failed(error), this.#owner.context);
 	}
 
@@ -457,17 +459,20 @@ function letGoOf(pending: Pending): void {
 }
 
 /**
- * A change's ops read once for every window (D232 2): as splices of the rows before when they are all top-level
- * splices in ascending order (each at or after the rows the one before put in), else `undefined` (the windows take the
- * rows whole). Splices that touch (one starts where the one before stopped in the rows before) are one: their rows put
- * in stand together in the new rows, `rows`, and are taken from there as one slice when more than one op brought them
- * (an op's own array otherwise, no copy); a splice that takes out and puts in nothing is dropped. So two splices a
- * window sees have an unchanged row between them, and a run of single-row ops costs a window one splice. One pass over
- * the ops, whatever the number of windows. Exported for the tests of the source and the window, which tell a stub's
- * changes as the source reads them.
+ * A change's ops read once for every window (D232 2): as splices of the rows before when they are all top-level splices
+ * in ascending order (each at or after the rows the one before put in), else `undefined` (the windows take the rows
+ * whole). Splices that touch (one starts where the one before stopped in the rows before) are one: their rows put in
+ * stand together in the new rows, `rows`, and are taken from there as one slice when more than one op brought them,
+ * once the whole change read as splices (an op's own array otherwise, no copy); a splice that takes out and puts in
+ * nothing is dropped. So two splices a window sees have an unchanged row between them, and a run of single-row ops
+ * costs a window one splice. One pass over the ops, whatever the number of windows. Exported for the tests of the
+ * source and the window, which tell a stub's changes as the source reads them.
  */
 export function ascendingSplices(ops: readonly Op[], rows: OrderedRowsValue): readonly SourceSplice[] | undefined {
-	const splices: SourceSplice[] = [];
+	const splices: Splice[] = [];
+	// The splices whose rows several ops brought, sliced from the new rows once the whole change read as splices (a
+	// change that falls back to whole rows copies nothing).
+	const slices: { readonly splice: Splice; readonly start: number; readonly end: number }[] = [];
 	// Where an op is in the rows before: the earlier splices' rows put in and taken out shift it.
 	let shift = 0;
 	let next = 0;
@@ -477,8 +482,10 @@ export function ascendingSplices(ops: readonly Op[], rows: OrderedRowsValue): re
 	let bringing = 0;
 	const close = (): void => {
 		if (run === undefined) return;
-		const inserted = bringing > 1 ? rows.slice(run.start, run.start + run.count) : run.inserted;
-		splices.push({ at: run.at, removed: run.removed, inserted });
+		// Several ops' rows: `inserted` stands for them until the slice below replaces it.
+		const splice: Splice = { at: run.at, removed: run.removed, inserted: run.inserted };
+		splices.push(splice);
+		if (bringing > 1) slices.push({ splice, start: run.start, end: run.start + run.count });
 	};
 	for (const op of ops) {
 		if (op[0] !== "p" || op[1].length !== 0) return undefined;
@@ -502,5 +509,9 @@ export function ascendingSplices(ops: readonly Op[], rows: OrderedRowsValue): re
 		bringing = inserted.length > 0 ? 1 : 0;
 	}
 	close();
+	for (const { splice, start, end } of slices) splice.inserted = rows.slice(start, end);
 	return splices;
 }
+
+/** A splice as `ascendingSplices` builds it: its rows put in set once the change read as splices. */
+type Splice = { readonly at: number; readonly removed: number; inserted: readonly JsonValue[] };
