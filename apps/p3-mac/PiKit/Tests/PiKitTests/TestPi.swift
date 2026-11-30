@@ -1,9 +1,9 @@
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p3 does (a
 // sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
-// request with an empty document, as a p3 whose page has not rendered yet would look to the app, recording the sign-in
-// cookies it came with, its own and any other Pi's. Its answers can be held back (`hold`) to keep a navigation
-// provisional.
+// request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/early`: one whose
+// script says `ready` at once and to each values message), recording the sign-in cookies it came with, its own and any
+// other Pi's. Its answers can be held back (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -95,7 +95,7 @@ final class TestPi: @unchecked Sendable {
 			}
 			lock.withLock { pageRequests.append((path, cookies)) }
 			while lock.withLock({ holding && serving }) { usleep(10_000) }
-			let body = "<!doctype html><title>Pi</title><div id=root></div>"
+			let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
 			response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 		}
 		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
@@ -103,6 +103,19 @@ final class TestPi: @unchecked Sendable {
 
 	/// The name of this Pi's sign-in cookie.
 	var cookieName: String { "p3-pi\(port)" }
+
+	/// A page whose script says `hello` and `ready` with the number of its first values as its document starts, maybe
+	/// before the app has taken the commit, and answers each values message with `ready` and its number. It keeps the
+	/// number it started with in `window.started`.
+	private static let early = """
+		<!doctype html><title>Pi</title><div id=root></div><script>
+		window.started = window.piHost.sequence;
+		const send = (message) => window.webkit.messageHandlers.piHost.postMessage(message);
+		send({ kind: "hello", version: 1 });
+		send({ kind: "ready", version: 1, sequence: window.piHost.sequence });
+		addEventListener("pi-host", (event) => send({ kind: "ready", version: 1, sequence: event.detail.sequence }));
+		</script>
+		"""
 
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }

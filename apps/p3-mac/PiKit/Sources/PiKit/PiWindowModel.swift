@@ -4,12 +4,13 @@
 // never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one) into
 // the Pi's own data store (PiDataStore.swift), and loads the Pi's root once the window's safe areas are measured, so
 // the page's first layout already has them. What the window shows is one explicit state (WindowState.swift), which the
-// model moves with what happens and whose effects it runs: the page shows only once its bridge said `hello` in the
-// app's version and the page said `ready` (its first frame with content is on screen); until then, and again for each
-// new document (a reload, a page restored from the back-forward cache), the window shows the cover in the page's
-// background colour, so nothing flashes. When the page's process ends or the Pi goes away it signs in again: a Pi
-// started again may have another port and another sign-in key. The safe areas go to the page, the window's drag and the full-screen
-// bar's forwarder on every change; the page's controls go to the window's drag.
+// model moves with what happens and whose effects it runs: the page shows only once it said `ready` in the app's
+// version with the number of the values the app sent it after its commit, or a later one (the values with it are on
+// screen); until then, and again for each new document (a reload, a page restored from the back-forward cache), the
+// window shows the cover in the page's background colour, so nothing flashes. When the page's process ends or the Pi
+// goes away it signs in again: a Pi started again may have another port and another sign-in key. The safe areas go to
+// the page, the window's drag and the full-screen bar's forwarder on every change; the page's controls go to the
+// window's drag.
 import AppKit
 import Observation
 import OSLog
@@ -32,7 +33,7 @@ final class PiWindowModel {
 	@ObservationIgnored private let dialogs = PageDialogs()
 	@ObservationIgnored private let tracker = ChromeTracker()
 	@ObservationIgnored private var forwarder: FullScreenClickForwarder?
-	@ObservationIgnored private var drag: TitlebarDrag?
+	@ObservationIgnored private(set) var drag: TitlebarDrag?
 	@ObservationIgnored private weak var window: NSWindow?
 	@ObservationIgnored private var closing: NSObjectProtocol?
 
@@ -168,8 +169,10 @@ final class PiWindowModel {
 					case .startedProvisionalNavigation:
 						apply(.navigationStarted)
 					case .committed:
-						apply(.committed(trusted: bridge.origin != nil))
-						bridge.resend()
+						// The values again, with a new number: only this document can answer with it, and the state
+						// waits for it. None before the window was measured, and no document commits before that.
+						guard let document = bridge.resend() else { break }
+						apply(.committed(document: document))
 					case .receivedServerRedirect, .finished:
 						break
 					@unknown default:
@@ -200,8 +203,8 @@ final class PiWindowModel {
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
-		case .ready: apply(.ready)
-		case .controls(let rects): if state.takesControls { drag?.controls = rects }
+		case .ready(let version, let sequence): apply(.ready(version: version, sequence: sequence))
+		case .controls(let sequence, let rects): if state.takesControls(sequence) { drag?.controls = rects }
 		}
 	}
 }

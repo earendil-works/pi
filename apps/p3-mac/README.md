@@ -46,10 +46,10 @@ process's start to the window's log line "window: shown". The Mac should be othe
 
 ## Known limits
 
-- The cover stays until the page's bridge says `hello` in the app's version and the page says `ready`, showing the
-  window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the page), so the window
-  shows no page when that never comes: a p3 without the host bridge plugin or with one of another version, a server
-  error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
+- The cover stays until the page says `ready` in the app's version with the number of the values the app sent it after
+  its commit (or a later one), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator
+  on the way to the page), so the window shows no page when that never comes: a p3 without the host bridge plugin or
+  with one of another version, a server error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
 

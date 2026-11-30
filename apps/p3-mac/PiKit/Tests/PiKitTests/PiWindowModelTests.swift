@@ -2,13 +2,16 @@
 // the web view in itself and opens the Pi's root with that sign-in's cookie, never the link's page; an owner link used
 // up before the app redeemed it is replaced by a fresh one at once; each Pi has a data store of its own, persistent: a
 // cookie one Pi on 127.0.0.1 set is never sent to another Pi on another port, either way; the page stays covered after
-// its document committed and finished loading, until its bridge said `hello` in the app's version and the page said
-// `ready`, and again for each new document (a reload, a page restored from the back-forward cache, which gets the
-// current values again); a `hello` in another version covers a shown page; a document that is being navigated away from
-// cannot show itself, but is shown once that navigation is cancelled if it said `ready` meanwhile, not while another
-// navigation replaced it, and once that one ends without a commit too; a run given up changes nothing in the next run's
-// window; a Pi that went away is asked for again, and the document it showed is trusted no more, also once the app
-// signed in again on the same origin: its `ready` does not show it.
+// its document committed and finished loading, until it said `ready` in the app's version with the number of the values
+// the app sent it after its commit (or a later one), and again for each new document (a reload, a page restored from
+// the back-forward cache, which gets the current values again); `hello` alone, an older number or another version show
+// nothing; a page that says `hello` and `ready` as its document starts, whether or not the app has taken the commit by
+// then, is shown once it answers the values sent after it, and starts with values numbered 0, which count for no
+// document; the window takes only the current document's controls; a `hello` in another version covers a shown page; a
+// document that is being navigated away from cannot show itself, but is shown once that navigation is cancelled if it
+// said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a commit too; a run
+// given up changes nothing in the next run's window; a Pi that went away is asked for again, and the document it showed
+// is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it.
 import AppKit
 import Foundation
 import Testing
@@ -107,9 +110,28 @@ import WebKit
 		try await model.page.callJavaScript("return window.piHost.safeAreas.titlebarArea.width") as? Double
 	}
 
-	/// What p3's page does: its bridge says hello in `version`, then the page says `ready`.
+	/// The number the current document's messages must reach (the values sent to it again after its commit), if any.
+	private func documentNumber(_ model: PiWindowModel) -> Int? {
+		switch model.state {
+		case .loading(let loading): loading.document
+		case .shown(let shown): shown.document
+		case .signingIn, .waitingForPi, .measuring: nil
+		}
+	}
+
+	/// What p3's page does once the values the app sent after its document's commit are on screen: `ready` with their
+	/// number, in `version`.
 	private func ready(_ model: PiWindowModel, version: Int = 1) async throws {
-		try await post(model, "{ kind: 'hello', version: \(version) }", "{ kind: 'ready' }")
+		try await untilAsync("the page has the values sent after its commit") {
+			guard let number = documentNumber(model) else { return false }
+			return try await model.page.callJavaScript("return window.piHost.sequence") as? Int ?? 0 >= number
+		}
+		try await pageReady(model, version: version)
+	}
+
+	/// The page says `ready` in `version` with the number of the values it has now, whatever the app waits for.
+	private func pageReady(_ model: PiWindowModel, version: Int = 1) async throws {
+		try await post(model, "{ kind: 'ready', version: \(version), sequence: window.piHost.sequence }")
 	}
 
 	/// Posts `messages` (JavaScript objects) from the page to the app, in order.
@@ -170,18 +192,22 @@ import WebKit
 		}
 	}
 
-	@Test func aDocumentIsShownOnlyAfterItsBridgeSaidHelloInTheBridgesVersion() async throws {
+	@Test func aDocumentIsShownOnlyOnReadyInTheAppsVersionWithItsNumber() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
-			_ = try await model.page.callJavaScript("window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready' })")
-			#expect(!model.state.isShown, "no hello: not p3's page with a bridge")
+			try await until("the commit taken") { documentNumber(model) != nil }
+			let number = try #require(documentNumber(model))
+			try await post(model, "{ kind: 'hello', version: 1 }")
+			#expect(!model.state.isShown, "hello alone does not uncover the page")
+			try await post(model, "{ kind: 'ready', version: 1, sequence: \(number - 1) }")
+			#expect(!model.state.isShown, "an older number: the document before's")
 			try await ready(model, version: 2)
 			#expect(!model.state.isShown, "a bridge of another version")
 			try await ready(model)
 			#expect(model.state.isShown)
-			try await ready(model, version: 2)
+			try await post(model, "{ kind: 'hello', version: 2 }")
 			#expect(!model.state.isShown, "an apply of the plugin brought a bridge of another version")
 		}
 	}
@@ -192,16 +218,30 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			#expect(!model.state.isShown, "a loaded document that has not said ready stays covered")
-			try await post(model, "{ kind: 'hello', version: 1 }")
-			#expect(!model.state.isShown, "hello alone does not uncover the page")
-			try await post(model, "{ kind: 'ready' }")
-			#expect(model.state.isShown)
-			for try await _ in model.page.reload() {}
-			try await until("the reload committed") { !model.state.isShown }
-			try await post(model, "{ kind: 'ready' }")
-			#expect(!model.state.isShown, "the new document's bridge has not said hello")
 			try await ready(model)
 			#expect(model.state.isShown)
+			let before = try #require(documentNumber(model))
+			for try await _ in model.page.reload() {}
+			try await until("the reload committed") { !model.state.isShown }
+			try await post(model, "{ kind: 'ready', version: 1, sequence: \(before) }")
+			#expect(!model.state.isShown, "the number of the document before")
+			try await ready(model)
+			#expect(model.state.isShown)
+		}
+	}
+
+	@Test func aPageThatSaysReadyAsItsDocumentStartsIsShownOnceItAnswersTheValuesSentAfterTheCommit() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			// The page's script says hello and ready at once, maybe before the app has taken the commit, and answers each
+			// values message with ready and its number (TestPi's `/early`).
+			for try await _ in model.page.load(pi.origin.appending(path: "early")) {}
+			try await until("the page is shown") { model.state.isShown }
+			// It started with values numbered 0, which count for no document: its early ready could not show the one
+			// before, whose number the app might still wait for.
+			#expect(try await model.page.callJavaScript("return window.started") as? Int == 0)
 		}
 	}
 
@@ -260,20 +300,19 @@ import WebKit
 		}
 	}
 
-	@Test func aPageRestoredFromTheBackForwardCacheGetsTheCurrentValuesAgainAndIsShownOnceItSaidHelloAndReady() async throws {
+	@Test func aPageRestoredFromTheBackForwardCacheGetsTheCurrentValuesAgainAndIsShownOnceItSaidReadyWithThem() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, window in
 			try await loaded(model, pi)
-			// What p3's bridge does in a restored page: hello and ready once the app's current values came, which the app
-			// sends again when the restored page commits. The page keeps what it got.
+			// What p3's bridge does in a restored page: ready with the number of the app's current values once they came,
+			// which the app sends again when the restored page commits. The page keeps what it got.
 			_ = try await model.page.callJavaScript("""
 				addEventListener('pageshow', (event) => { window.restored = event.persisted });
 				addEventListener('pi-host', (event) => {
 					if (!window.restored) return;
 					window.received = event.detail.safeAreas.titlebarArea.width;
-					window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1 });
-					window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready' });
+					window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: event.detail.sequence });
 				});
 				""")
 			try await ready(model)
@@ -307,8 +346,62 @@ import WebKit
 			await #expect(throws: WebPage.NavigationError.self) { for try await _ in model.page.reload() {} }
 			try await until("asking for the Pi again") { model.state == .waitingForPi }
 			#expect(!model.state.isShown)
-			try await ready(model)
+			try await pageReady(model)
 			#expect(!model.state.isShown, "the document of a Pi that went away is not shown")
+		}
+	}
+
+	@Test func theNumbersGrowAcrossANewSignInToTheSamePi() async throws {
+		// A number of the document before must never count for the next (astra, ready review).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(documentNumber(model))
+			pi.hold(true)
+			var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
+			timedOut.timeoutInterval = 0.25
+			do { for try await _ in model.page.load(timedOut) {} } catch {}
+			try await until("signed in again, the root asked for") { pi.pages.filter { $0.path == "/" }.count == 2 }
+			pi.hold(false)
+			try await until("the new root committed") { documentNumber(model) != nil }
+			#expect(try #require(documentNumber(model)) > before)
+		}
+	}
+
+	@Test func theAppsValuesOlderThanThePagesChangeNothingInIt() async throws {
+		// One send runs late (each is a task of its own): a bridge started later reads `window.piHost` (astra, ready
+		// review).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let number = try #require(try await model.page.callJavaScript("return window.piHost.sequence") as? Int)
+			_ = try await model.page.callJavaScript(HostBridge.change, arguments: ["json": #"{"late":true}"#, "sequence": number - 1])
+			#expect(try await model.page.callJavaScript("return window.piHost.sequence") as? Int == number)
+			#expect(try await model.page.callJavaScript("return window.piHost.safeAreas.late === undefined") as? Bool == true)
+		}
+	}
+
+	@Test func theWindowTakesOnlyTheCurrentDocumentsControls() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let number = try #require(documentNumber(model))
+			let rects = "[{ x: 900, y: 10, width: 40, height: 30 }]"
+			try await post(model, "{ kind: 'controls', sequence: \(number - 1), controls: \(rects) }")
+			#expect(model.drag?.controls == [], "the document before's")
+			try await post(model, "{ kind: 'controls', sequence: \(number), controls: \(rects) }")
+			#expect(model.drag?.controls == [CGRect(x: 900, y: 10, width: 40, height: 30)])
+			for try await _ in model.page.reload() {}
+			try await until("the reload committed") { documentNumber(model) != number }
+			#expect(model.drag?.controls == [], "cleared at the commit")
+			try await post(model, "{ kind: 'controls', sequence: \(number), controls: \(rects) }")
+			#expect(model.drag?.controls == [], "the reloaded document's number is a later one")
 		}
 	}
 
@@ -353,10 +446,10 @@ import WebKit
 			timedOut.timeoutInterval = 0.25
 			do { for try await _ in model.page.load(timedOut) {} } catch {}
 			try await until("signed in again, the root asked for") { pi.pages.filter { $0.path == "/" }.count == 2 }
-			try await ready(model)
+			try await pageReady(model)
 			model.page.stopLoading()
 			try await until("the root's load stopped") { !model.page.isLoading }
-			try await ready(model)
+			try await pageReady(model)
 			#expect(!model.state.isShown, "the document before the new sign-in is trusted no more")
 		}
 	}

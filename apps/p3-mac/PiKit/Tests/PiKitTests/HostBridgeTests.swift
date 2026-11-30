@@ -1,7 +1,8 @@
 // The app's side of the host bridge (HostBridge.swift): messages are taken only from the main frame on the Pi's own
-// origin (its default port as WebKit gives it, 0, included); the page's messages are read as the bridge has them, and
-// anything else (an unknown kind, a length that is no number, negative or unbounded, a Bool, too many controls, a field
-// the bridge does not name) is dropped.
+// origin (its default port as WebKit gives it, 0, included); the page's messages are read as the bridge has them, each
+// `ready` and controls with its values' number, and anything else (an unknown kind, a length or a number that is no
+// number, negative, fractional or unbounded, a Bool, a missing number or version, too many controls, a field the bridge
+// does not name) is dropped.
 import Foundation
 import Testing
 @testable import PiKit
@@ -25,33 +26,47 @@ import Testing
 
 	@Test func readsThePagesMessages() {
 		#expect(PageMessage(body: ["kind": "hello", "version": 1]) == .hello(version: 1))
-		#expect(PageMessage(body: ["kind": "ready"]) == .ready)
-		let controls: [String: Any] = ["kind": "controls", "controls": [["x": 1000, "y": 4, "width": 120.5, "height": 24]]]
-		#expect(PageMessage(body: controls) == .controls([CGRect(x: 1000, y: 4, width: 120.5, height: 24)]))
-		#expect(PageMessage(body: ["kind": "controls", "controls": [Any]()]) == .controls([]))
+		#expect(PageMessage(body: ["kind": "ready", "version": 1, "sequence": 7]) == .ready(version: 1, sequence: 7))
+		#expect(PageMessage(body: ["kind": "ready", "version": 1, "sequence": (1 << 53) - 1]) == .ready(version: 1, sequence: (1 << 53) - 1))
+		let controls: [String: Any] = ["kind": "controls", "sequence": 7, "controls": [["x": 1000, "y": 4, "width": 120.5, "height": 24]]]
+		#expect(PageMessage(body: controls) == .controls(sequence: 7, [CGRect(x: 1000, y: 4, width: 120.5, height: 24)]))
+		#expect(PageMessage(body: ["kind": "controls", "sequence": 0, "controls": [Any]()]) == .controls(sequence: 0, []))
 	}
 
 	@Test func dropsAnythingElse() {
 		let rect: [String: Any] = ["x": 1, "y": 2, "width": 3, "height": 4]
+		let ready: [String: Any] = ["kind": "ready", "version": 1, "sequence": 1]
+		let controls: [String: Any] = ["kind": "controls", "sequence": 1]
 		let dropped: [Any] = [
 			"ready",
 			["kind": "navigate"],
-			["kind": "controls"],
-			["kind": "controls", "controls": [rect.merging(["x": "1"]) { $1 }]],
-			["kind": "controls", "controls": [rect.merging(["x": -1]) { $1 }]],
-			["kind": "controls", "controls": [rect.merging(["width": 1e9]) { $1 }]],
-			["kind": "controls", "controls": [rect.merging(["height": true]) { $1 }]],
-			["kind": "controls", "controls": [rect.filter { $0.key != "y" }]],
-			["kind": "controls", "controls": Array(repeating: rect, count: PageMessage.maxControls + 1)],
+			["kind": "ready"],
+			ready.filter { $0.key != "version" },
+			ready.filter { $0.key != "sequence" },
+			ready.merging(["sequence": -1]) { $1 },
+			ready.merging(["sequence": 1.5]) { $1 },
+			ready.merging(["sequence": "1"]) { $1 },
+			ready.merging(["sequence": true]) { $1 },
+			ready.merging(["sequence": 1 << 53]) { $1 },
+			ready.merging(["version": true]) { $1 },
+			["kind": "controls", "controls": [Any]()],
+			controls,
+			controls.merging(["controls": [rect.merging(["x": "1"]) { $1 }]]) { $1 },
+			controls.merging(["controls": [rect.merging(["x": -1]) { $1 }]]) { $1 },
+			controls.merging(["controls": [rect.merging(["width": 1e9]) { $1 }]]) { $1 },
+			controls.merging(["controls": [rect.merging(["height": true]) { $1 }]]) { $1 },
+			controls.merging(["controls": [rect.filter { $0.key != "y" }]]) { $1 },
+			controls.merging(["controls": Array(repeating: rect, count: PageMessage.maxControls + 1)]) { $1 },
+			controls.merging(["sequence": -1, "controls": [Any]()]) { $1 },
 			["kind": "hello"],
 			["kind": "hello", "version": true],
 			["kind": "hello", "version": "1"],
 			["kind": "hello", "version": 1.5],
 			// Closed objects, as the bridge's: no field it does not name.
-			["kind": "ready", "extra": true],
+			ready.merging(["extra": true]) { $1 },
 			["kind": "hello", "version": 1, "extra": true],
-			["kind": "controls", "controls": [Any](), "extra": true],
-			["kind": "controls", "controls": [rect.merging(["z": 1]) { $1 }]],
+			controls.merging(["controls": [Any](), "extra": true]) { $1 },
+			controls.merging(["controls": [rect.merging(["z": 1]) { $1 }]]) { $1 },
 		]
 		for body in dropped { #expect(PageMessage(body: body) == nil, "\(body)") }
 	}
