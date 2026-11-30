@@ -88,6 +88,8 @@ describe("the outbox", () => {
 		expect(store.outbox?.floor).toBe(1);
 		await store.setOutbox(false, context);
 		expect(store.outbox).toBeUndefined();
+		// Dropped from the table itself, not only past a floor (Astra, 2026-11-27: without the DELETE every test passed).
+		expect(await store.read((executor) => executor.all(`SELECT seq FROM ${TABLES.outbox}`), context)).toEqual([]);
 		await created(store, "c");
 		await store.close(context);
 		store = await open();

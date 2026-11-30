@@ -222,7 +222,7 @@ async function commitAt(store: Store, seq: Seq, context: Context): Promise<Outbo
 	return commit?.seq === seq ? commit : undefined;
 }
 
-/** A commit's fingerprint: the SHA-256 of its encoded line, hex. Web Crypto, so it runs in Node and in Workers alike. */
+/** A commit's fingerprint: the SHA-256 of its encoded line, hex. Web Crypto: it runs in Node and in Workers alike. */
 async function fingerprint(commit: OutboxCommit): Promise<string> {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(encodeLogLine(commit)));
 	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -386,6 +386,11 @@ export async function pullSession(options: {
 	const listing = await remote.list(sessionId, context);
 	let target: Store | undefined = local.kind === "store" ? local.store : undefined;
 	const at = () => (target === undefined ? LOG_START : storeHead(target));
+	// A store copy is its own target from the start: only an empty backend has none yet, opened when first needed.
+	const targetStore = async (): Promise<Store> => {
+		target ??= await openStore((local as Extract<LocalCopy, { kind: "empty" }>).backend, context, { outbox: true });
+		return target;
+	};
 	const synced = sharedHead(await state.get(sessionId, context), at());
 	if (at() > synced) throw new UnsyncedCommitsError(sessionId, at(), synced);
 	const history = remoteHistory(listing, at());
@@ -418,26 +423,20 @@ export async function pullSession(options: {
 						throw new LogFormatError(`A store archive ending at ${body.to} holds ${target.lastSeq}`);
 					}
 				} else {
-					if (target === undefined) {
-						if (local.kind !== "empty") throw new Error("unreachable: a store copy always has a target");
-						target = await openStore(local.backend, context, { outbox: true });
-					}
-					await applyBody(target as ChordStore, bytes, body.to, context);
+					// Every `Store` is a `ChordStore` (its public face), and applying a batch takes the store's own steps.
+					await applyBody((await targetStore()) as ChordStore, bytes, body.to, context);
 				}
 			});
 			await state.set(sessionId, { syncedHead: at() }, context);
 		}
-		if (target === undefined) {
-			if (local.kind !== "empty") throw new Error("unreachable: a store copy always has a target");
-			target = await openStore(local.backend, context, { outbox: true });
-		}
+		const store = await targetStore();
 		const head = at();
 		if (head < remoteHead(listing)) throw new HistoryUnavailableError(head);
 		await state.set(sessionId, { syncedHead: head }, context);
 		// What the remote holds needs no upload: the outbox keeps only this copy's own commits.
-		const outbox = target.outbox;
+		const outbox = store.outbox;
 		if (outbox !== undefined && head > outbox.floor) await outbox.trim(head, context);
-		return { store: target, head };
+		return { store, head };
 	} catch (error) {
 		// `pulling` covers a pull a crash stopped; one that failed while this process runs ends here. What the copy has
 		// now is the remote's, and a commit of its own after this must not count as the remote's (it would never be

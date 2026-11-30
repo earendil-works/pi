@@ -1,3 +1,5 @@
+// A remote store in a directory (`FileSystemSyncRemote`): a backup's folder target, and the remote of the sync tests.
+
 import type { Context } from "../context/index.ts";
 import type { SyncBody } from "./batch.ts";
 import { isNotFound, type SyncFileReader, type SyncFileSystem, unwrap } from "./files.ts";
