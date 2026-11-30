@@ -432,40 +432,50 @@ const copy = await copyApp("p4");
 for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
 	await cp(fileURLToPath(new URL(`../../../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
 }
-let survived = 0;
+let survived: number | undefined;
 try {
-	// The control: every check the list uses passes on the unmutated copy, else no mutant can be judged (a broken copy
-	// would count every one of them caught).
+	survived = await mutate(copy.app);
+} finally {
+	await copy.remove();
+}
+if (survived === undefined) process.exitCode = 2;
+else {
+	console.log(`${MUTATIONS.length - survived} of ${MUTATIONS.length} mutations caught`);
+	process.exitCode = survived === 0 ? 0 : 1;
+}
+
+/**
+ * Applies each mutation in turn to the copy at `app` and runs its check: how many survived, or `undefined` when a check
+ * fails on the unmutated copy (then no mutant can be judged: a broken copy would count every one of them caught).
+ */
+async function mutate(app: string): Promise<number | undefined> {
 	const checks = new Map<string, Mutation>();
 	for (const mutation of MUTATIONS)
 		checks.set(`${mutation.types ? "types" : "tests"} ${mutation.tests.join(" ")}`, mutation);
 	for (const [name, mutation] of checks) {
-		const baseline = await check(copy.app, mutation);
+		const baseline = await check(app, mutation);
 		if (!baseline.passed) {
 			console.log(`BASELINE FAILS (${name}): no mutant can be judged\n${baseline.output}`);
-			process.exitCode = 2;
-			throw new Error("mutations: the unmutated copy fails a check");
+			return undefined;
 		}
 	}
 	console.log(`baseline: ${checks.size} checks pass on the unmutated copy`);
+	let survivors = 0;
 	for (const mutation of MUTATIONS) {
-		const path = join(copy.app, mutation.file);
+		const path = join(app, mutation.file);
 		const source = await readFile(path, "utf8");
 		const at = source.indexOf(mutation.find);
 		if (at === -1 || source.indexOf(mutation.find, at + 1) !== -1)
 			throw new Error(`${mutation.rule}: not found once in ${mutation.file}`);
 		await writeFile(path, source.replace(mutation.find, mutation.replace));
 		try {
-			const outcome = await check(copy.app, mutation);
-			if (outcome.passed) survived++;
+			const outcome = await check(app, mutation);
+			if (outcome.passed) survivors++;
 			console.log(`${outcome.passed ? "SURVIVED" : "caught  "} ${mutation.rule} (${mutation.file})`);
 			if (!outcome.passed) console.log(reason(outcome.output));
 		} finally {
 			await writeFile(path, source);
 		}
 	}
-} finally {
-	await copy.remove();
+	return survivors;
 }
-console.log(`${MUTATIONS.length - survived} of ${MUTATIONS.length} mutations caught`);
-process.exitCode = survived === 0 ? (process.exitCode ?? 0) : 1;
