@@ -13,7 +13,7 @@ import { importStore } from "../store/import.ts";
 import type { OutboxCommit } from "../store/outbox.ts";
 import { type ChordStore, openStore, type Store } from "../store/store.ts";
 import { decodeBatchLines, decodeSnapshot, encodeBatch, encodeSnapshot, type SyncBody } from "./batch.ts";
-import { LogFormatError } from "./lines.ts";
+import { encodeLogLine, LogFormatError } from "./lines.ts";
 import {
 	type BatchInfo,
 	HistoryUnavailableError,
@@ -48,6 +48,12 @@ export const APPLY_BYTES = 4 * 1024 * 1024;
 export type SyncState = {
 	/** Absent before the copy shared anything with the remote. */
 	readonly syncedHead?: Seq;
+	/**
+	 * A fingerprint of the commit at `syncedHead` as it was uploaded (`fingerprint`), when the outbox still held it.
+	 * A copy whose store lost uploaded commits (a power loss under SQLite's `synchronous = NORMAL`) and committed again
+	 * past `syncedHead` holds another commit there: the upload compares the two and answers `behind`.
+	 */
+	readonly syncedHash?: string;
 	/**
 	 * Set while a pull applies a batch or snapshot ending here: a local head up to it holds the remote's commits, not
 	 * the copy's own. A pull that fails clears it; only a crash leaves it, and the host pulls again before the copy
@@ -116,9 +122,10 @@ export type UploadResult =
 	 */
 	| { readonly type: "remote_empty"; readonly at: Seq }
 	/**
-	 * The copy lost commits it had uploaded, for example to a power loss: its head is below `syncedHead`. Its next
-	 * commits would reuse their sequences, so nothing is uploaded. Pull what it lost before the copy commits again; a pull
-	 * applies from the local head.
+	 * The copy lost commits it had uploaded, for example to a power loss: its head is below `syncedHead`, or it committed
+	 * again past it, and its commit at `syncedHead` is not the one uploaded (`SyncState.syncedHash`). Its commits reuse
+	 * the lost ones' sequences, so nothing is uploaded. Pull what it lost before the copy commits again; a pull applies
+	 * from the local head.
 	 */
 	| { readonly type: "behind"; readonly head: Seq; readonly syncedHead: Seq }
 	/**
@@ -152,7 +159,16 @@ export async function uploadSession(options: {
 }): Promise<UploadResult> {
 	const { sessionId, device, source, store, state, context } = options;
 	const outbox = outboxOf(source);
-	let synced = sharedHead(await state.get(sessionId, context), storeHead(source));
+	const saved = await state.get(sessionId, context);
+	let synced = sharedHead(saved, storeHead(source));
+	// The commit at the bookmark is in the outbox again only after the store lost uploaded commits (the trim through it
+	// was lost too); one that differs from the one uploaded was made since, on top of a gap the remote does not know.
+	if (saved?.syncedHash !== undefined && saved.syncedHead === synced) {
+		const commit = await commitAt(source, synced, context);
+		if (commit !== undefined && (await fingerprint(commit)) !== saved.syncedHash) {
+			return { type: "behind", head: storeHead(source), syncedHead: synced };
+		}
+	}
 	let uploaded: Seq | undefined;
 	while (true) {
 		// Read again on every pass: a slot this device already holds may end past what the copy still has.
@@ -189,11 +205,27 @@ export async function uploadSession(options: {
 			return result.head === LOG_START ? { type: "remote_empty", at: after } : { type: "diverged", at: after };
 		if (result.type === "exists" && result.device !== device) return { type: "diverged", at: after };
 		synced = result.type === "created" ? to : result.to;
-		await state.set(sessionId, { syncedHead: synced }, context);
+		const commit = await commitAt(source, synced, context);
+		const syncedHash = commit === undefined ? undefined : await fingerprint(commit);
+		await state.set(sessionId, { syncedHead: synced, ...(syncedHash === undefined ? {} : { syncedHash }) }, context);
 		const trimmable = Math.min(synced, source.lastSeq);
 		if (trimmable > outbox.floor) await outbox.trim(trimmable, context);
 		if (result.type === "created") uploaded = to;
 	}
+}
+
+/** The outbox's commit at `seq`, or `undefined` when the outbox no longer (or never) held it. */
+async function commitAt(store: Store, seq: Seq, context: Context): Promise<OutboxCommit | undefined> {
+	const outbox = outboxOf(store);
+	if (seq <= outbox.floor || seq > store.lastSeq) return undefined;
+	const [commit] = await outbox.read(seq - 1, 1, context);
+	return commit?.seq === seq ? commit : undefined;
+}
+
+/** A commit's fingerprint: the SHA-256 of its encoded line, hex. Web Crypto, so it runs in Node and in Workers alike. */
+async function fingerprint(commit: OutboxCommit): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(encodeLogLine(commit)));
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /**

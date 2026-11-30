@@ -59,10 +59,16 @@ function stateOf(text: string): SyncState | undefined {
 		return undefined;
 	}
 	if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return undefined;
-	const { syncedHead, pulling } = stored as { readonly syncedHead?: unknown; readonly pulling?: unknown };
+	const { syncedHead, syncedHash, pulling } = stored as {
+		readonly syncedHead?: unknown;
+		readonly syncedHash?: unknown;
+		readonly pulling?: unknown;
+	};
 	if (!isSeqOrAbsent(syncedHead) || !isSeqOrAbsent(pulling)) return undefined;
+	if (syncedHash !== undefined && typeof syncedHash !== "string") return undefined;
 	return {
 		...(syncedHead === undefined ? {} : { syncedHead }),
+		...(syncedHash === undefined ? {} : { syncedHash }),
 		...(pulling === undefined ? {} : { pulling }),
 	};
 }

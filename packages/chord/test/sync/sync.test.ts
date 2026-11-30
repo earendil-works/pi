@@ -400,6 +400,8 @@ describe("syncing a session between devices", () => {
 		await laptop.commit(batches.slice(0, 5));
 		await laptop.upload();
 		const five = (await laptop.store()).lastSeq;
+		const bookmark = await laptop.state.get(SESSION, context);
+		expect(bookmark?.syncedHead).toBe(five);
 		await laptop.commit(batches.slice(5, 7));
 		const seven = (await laptop.store()).lastSeq;
 		// The remote creates the slot, but its response is lost: no sync state is written, nothing is trimmed.
@@ -419,7 +421,7 @@ describe("syncing a session between devices", () => {
 				context,
 			}),
 		).rejects.toThrow("response lost");
-		expect(await laptop.state.get(SESSION, context)).toEqual({ syncedHead: five });
+		expect(await laptop.state.get(SESSION, context)).toEqual(bookmark);
 		await laptop.commit(batches.slice(7));
 		const ten = (await laptop.store()).lastSeq;
 		expect(await laptop.upload()).toEqual({ type: "uploaded", head: ten });
@@ -626,6 +628,32 @@ describe("syncing a session between devices", () => {
 				context,
 			}),
 		).toEqual({ type: "diverged", at: pulled });
+	});
+
+	it("answers behind when the store lost uploaded commits and committed again past the bookmark", async () => {
+		const store = await remote();
+		const laptop = device("laptop", store);
+		const batches = seedBatches();
+		await laptop.commit(batches.slice(0, 6));
+		await laptop.upload();
+		const six = (await laptop.store()).lastSeq;
+		// Reviewer's reproduction (Fable, 2026-11-27): a power loss under synchronous = NORMAL brought the store back
+		// with its first four commits and the outbox untrimmed; the copy then committed three others, past the
+		// bookmark, and the upload sent the last of them on top of the remote's sixth, which the copy no longer had.
+		const lost = tracked(await openStore(await backend(), context, { outbox: true }));
+		await commitAll(lost, batches.slice(0, 4));
+		await commitAll(lost, [[{ id: "y", n: 9 }], [{ id: "z", n: 9 }], [{ id: "w", n: 9 }]]);
+		expect(lost.lastSeq).toBeGreaterThan(six);
+		expect(
+			await uploadSession({
+				sessionId: SESSION,
+				device: "laptop",
+				source: lost,
+				store,
+				state: laptop.state,
+				context,
+			}),
+		).toEqual({ type: "behind", head: lost.lastSeq, syncedHead: six });
 	});
 
 	it("refuses a batch body that does not end at its slot's end, applying nothing past it", async () => {
@@ -969,8 +997,8 @@ describe("host pieces", () => {
 		directories.push(directory);
 		const state = new FileSyncStateStore(nodeFiles, join(directory, "sync"));
 		expect(await state.get(SESSION, context)).toBeUndefined();
-		await state.set(SESSION, { syncedHead: 3, pulling: 7 }, context);
-		expect(await state.get(SESSION, context)).toEqual({ syncedHead: 3, pulling: 7 });
+		await state.set(SESSION, { syncedHead: 3, syncedHash: "ab", pulling: 7 }, context);
+		expect(await state.get(SESSION, context)).toEqual({ syncedHead: 3, syncedHash: "ab", pulling: 7 });
 		await state.set(SESSION, {}, context);
 		expect(await state.get(SESSION, context)).toEqual({});
 		await state.delete(SESSION, context);
@@ -995,7 +1023,7 @@ describe("host pieces", () => {
 		const state = new FileSyncStateStore(files, directory);
 		// Reviewers' reproduction (Opus, 2026-11-27): an empty file, as a power loss after the rename leaves one, made
 		// every get throw, so every upload of the session failed for good.
-		for (const torn of ["", '{"syncedHead":', "[]", '{"syncedHead":"3"}', '{"pulling":-1}']) {
+		for (const torn of ["", '{"syncedHead":', "[]", '{"syncedHead":"3"}', '{"pulling":-1}', '{"syncedHash":3}']) {
 			await writeFile(join(directory, `${SESSION}.json`), torn);
 			expect(await state.get(SESSION, context)).toBeUndefined();
 		}
