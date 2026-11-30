@@ -89,7 +89,7 @@ Tools can also sit behind a module path, for example one module per MCP server. 
 ```ts
 const sandbox = new CodemodeSandbox({
 	tools: [read, bash], // tools.read(), tools.bash()
-	modules: [{ specifier: "@mcp/github", description: "GitHub MCP server", tools: [searchIssues, getPr] }],
+	modules: [{ specifier: "@mcp/github", tools: [searchIssues, getPr] }],
 });
 
 await sandbox.execute(`
@@ -99,7 +99,7 @@ await sandbox.execute(`
 `);
 ```
 
-Imports go at the top of the script. Export names follow the identifier rule of `tools` (`search-issues` is `search_issues`; the first tool of a name wins). A call always reaches its own module's tool, also when other modules or `tools` have a tool of the same name; `result.calls` records it with its `module`. An unknown module or export is a `SyntaxError` with its position (`Cannot find module '@mcp/nope'`). Specifiers must be non-empty and unique, and may not be `tools`, another built-in global, or a global's namespace; tool names are unique within a module. `renderDeclarations({ modules })` renders each module as `declare module "<specifier>" { export function ... }`.
+Imports go at the top of the script. Export names follow the identifier rule of `tools` (`search-issues` is `search_issues`; the first tool of a name wins). A call always reaches its own module's tool, also when other modules or `tools` have a tool of the same name; `result.calls` records it with its `module`. An unknown module or export is a `SyntaxError` with its position (`Cannot find module '@mcp/nope'`). Specifiers must be non-empty and unique, and may not be `tools`, another built-in global, or a global's namespace; tool names are unique within a module. Describing modules to the model is up to the host: `renderDeclarations()` covers `tools` and `globals` only.
 
 ## Source format
 
@@ -256,10 +256,10 @@ Its CPU budget is 100000 (about 2 s) unless given. A script that computes blocks
 
 ## Declarations for the model
 
-Tools and globals can carry `description`, `inputSchema`, and `outputSchema` (JSON Schema). `renderDeclarations()` turns them, and `modules` (each a `declare module`), into TypeScript declarations for a model-facing tool description:
+Tools and globals can carry `description`, `inputSchema`, and `outputSchema` (JSON Schema). `renderDeclarations()` turns them into TypeScript declarations for a model-facing tool description:
 
 ```ts
-renderDeclarations({ tools, globals, modules }); // the arrays given to the sandbox
+renderDeclarations({ tools, globals }); // the arrays given to the sandbox
 // declare const tools: {
 //   /** Read a file */
 //   read(args: {

@@ -117,8 +117,6 @@ export type CodemodeResult =
 export interface CodemodeModule {
 	/** What scripts import: not empty, not `tools` or another built-in global, not a global or its namespace. */
 	specifier: string;
-	/** Shown as a doc comment of the module in {@link renderDeclarations}. */
-	description?: string;
 	/** Tool names are unique within a module; they may repeat those of other modules and of `tools`. */
 	tools: CodemodeTool[];
 }
