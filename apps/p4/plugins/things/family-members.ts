@@ -9,30 +9,40 @@
 
 import type {
 	ComposeContext,
+	Contract,
 	FacetHost,
 	P4Principal,
 	RegistryTable,
 	Schema,
 	Self,
 	TableItem,
+	Watchable,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
 import { collectedByKey } from "./collect.ts";
-import { ThingsStore } from "./contract.server.ts";
+import { AccessHandles } from "./contract.server.ts";
 import {
+	type DeclaredMember,
 	type FamilyMemberEntry,
 	type FamilyMemberPart,
 	FamilyMemberRegistries,
 	type FamilyMembersTable,
 	type FamilyParts,
 	familyMembersIn,
+	type MemberPart,
+	memberVersionOf,
 	rowData,
 } from "./family.ts";
 import { bind } from "./family-config.ts";
 import type { DefaultTicks, Makers } from "./kind.ts";
+import { type MemberView, memberViews } from "./kinds-view.ts";
 
-/** One installed family member of a family whose members supply `S` on the server, as server code reads it. */
-export type FamilyMemberRow<S> = {
+/**
+ * One installed family member of a family whose members supply `S` on the server, as server code reads it: its
+ * `server` part typed `Server` (by name: the config `unknown`, the caller passing one the member's schema accepts; by
+ * the member's token: its own config).
+ */
+export type FamilyMemberRow<S, Server = FamilyMemberPart<S, unknown>> = {
 	readonly familyMember: string;
 	/** The plugin that contributed it (the server's winner). */
 	readonly plugin: string;
@@ -43,7 +53,7 @@ export type FamilyMemberRow<S> = {
 	/** The family's interface bound to `thing` (of this member): each call reads its config (target §7). */
 	part(thing: string): S;
 	/** Its server part as contributed: each function takes the config first, which the caller passes. */
-	readonly server: FamilyMemberPart<S, unknown>;
+	readonly server: Server;
 };
 
 /** Serves the server's shared family-member registry (the things plugin's server facet). */
@@ -85,21 +95,38 @@ function configRefused(data: unknown): string | undefined {
 	return checkValue(config, {});
 }
 
-/** A family's installed members on the server, read as the registry has them at each call (the file's head). */
-export type FamilyMembers<S> = {
+/** A family's installed members on the server (the file's head). */
+export type FamilyMembers<S, F extends string = string> = {
+	/**
+	 * The installed members, live: one JSON row each (no part: a part is read at each use, through `get`). What a
+	 * consumer follows to start and stop its work per member (`self.on(members.installed, ...)`).
+	 */
+	readonly installed: Watchable<readonly MemberView[]>;
 	/** Installed member `familyMember`'s row now; `undefined` while no plugin installs it. */
 	get(familyMember: string): FamilyMemberRow<S> | undefined;
+	/**
+	 * Member `Member`'s row now, its `server` typed by the member's config; `undefined` unless the member installed
+	 * now is that member of this family at the token's version (another plugin's, another version's never takes the
+	 * token's types).
+	 */
+	get<Member extends DeclaredMember & { readonly family: F }>(
+		member: Member,
+	): FamilyMemberRow<S, MemberPart<Member, "server">> | undefined;
 	/** Every installed member's row now, in the registry's order. */
 	all(): FamilyMemberRow<S>[];
 };
 
-/** Family `Kind`'s installed members on the server (the file's head); `self.get` and `self.registry` in a factory. */
-export function familyMembersOf<K extends { readonly name: string; readonly "~parts"?: FamilyParts }>(
+/**
+ * Family `Kind`'s installed members on the server (the file's head); `self.get` and `self.registry`, so in a factory.
+ * A row's parts are read at each use, never kept (Chord's rule for a registry's entries): after a reload of the
+ * member's plugin the next `get` reads the new part.
+ */
+export function familyMembersOf<K extends FamilyOf>(
 	self: Self<P4Principal>,
 	Kind: K,
-): FamilyMembers<ServerOf<K>> {
+): FamilyMembers<ServerOf<K>, K["contract"]["name"]> {
 	const members = self.registry(FamilyMemberRegistries.server);
-	const configs = { store: self.get(ThingsStore, {}), members: () => members.value };
+	const configs = { handles: self.registry(AccessHandles), members: () => members.value };
 	const row = (name: string, { plugin, value }: TableItem<FamilyMemberEntry>): FamilyMemberRow<ServerOf<K>> => ({
 		familyMember: name,
 		plugin,
@@ -109,14 +136,29 @@ export function familyMembersOf<K extends { readonly name: string; readonly "~pa
 		// The family's members are declared with its helpers: their server part is the family's `FamilyMemberPart`.
 		server: value.part as FamilyMemberPart<ServerOf<K>, unknown>,
 	});
+	const get = (wanted: string | DeclaredMember) => {
+		const name = typeof wanted === "string" ? wanted : wanted.name;
+		const item = familyMembersIn(members.value, Kind).get(name);
+		if (item === undefined) return undefined;
+		// By token: only that member of this family at the token's version (another's data never takes its types).
+		if (typeof wanted !== "string" && !isInstalledAs(wanted, Kind.name, item.value)) return undefined;
+		return row(name, item);
+	};
 	return {
-		get: (familyMember) => {
-			const item = familyMembersIn(members.value, Kind).get(familyMember);
-			return item === undefined ? undefined : row(familyMember, item);
-		},
+		installed: self.derive([members], ([table]) => memberViews(familyMembersIn(table, Kind))),
+		// The overloads type a token's row by its member; one lookup serves both.
+		get: get as FamilyMembers<ServerOf<K>, K["contract"]["name"]>["get"],
 		all: () => [...familyMembersIn(members.value, Kind)].map(([name, item]) => row(name, item)),
 	};
 }
+
+/** Whether `entry` (a member installed in family `family`) is the member token `member` declares: at its version. */
+function isInstalledAs(member: DeclaredMember, family: string, entry: FamilyMemberEntry): boolean {
+	return member.family === family && memberVersionOf(entry) === rowData(member.data).version;
+}
+
+/** A family as `familyMembersOf` takes it: its name, its contract (whose name types its members' tokens) and parts. */
+type FamilyOf = { readonly name: string; readonly contract: Contract; readonly "~parts"?: FamilyParts };
 
 /** What family `K`'s members supply on the server (its `"~parts"`). */
 type ServerOf<K> = K extends { readonly "~parts"?: infer P extends FamilyParts } ? P["server"] : never;

@@ -1,21 +1,13 @@
 // A thing's config (target §7): the family member's readable part, stored with the thing under the member's name and
 // the version it was written at. Read through the member's `migrate` when older, as it is when the member declares
 // none; a config newer than the member's code fails closed (the thing counts as not installed). Written through
-// `writeConfig`, checked against the installed member's schema. The member's server part is bound to one thing here:
-// each of the family's server functions reads the thing's config at its call (one keyed read) and hands it first to
-// the member's own function, looked up in the server's registry at that call (so a member's reload needs no rebind).
+// `writeConfig`, which the store checks in the transaction that stores it (`tree.ts`'s `setConfig`). The member's server
+// part is bound to one thing here: each of the family's server functions, wherever the part defines it (its own
+// properties or a class's prototype), reads the thing's config at its call (one keyed read) and hands it first to the
+// member's own function, looked up in the server's registry at that call (so a member's reload needs no rebind).
 
-import {
-	ChordError,
-	type Context,
-	type Ctx,
-	invalid,
-	type P4Principal,
-	type Reference,
-	type Schema,
-} from "@earendil-works/p4/v1";
-import { checkValue } from "@earendil-works/p4/v1/server";
-import type { ConfigRow, ThingsStore } from "./contract.server.ts";
+import { ChordError, type Context, invalid, type RegistryValue, type Schema, until } from "@earendil-works/p4/v1";
+import type { AccessHandle, ConfigRow } from "./contract.server.ts";
 import type { FamilyMembersTable } from "./family.ts";
 
 /** What a family member declares of its config: its version, schema (none: a workspace member) and `migrate`. */
@@ -35,11 +27,20 @@ export function readConfig(row: Pick<ConfigRow, "version" | "config">, data: Con
 	return { kind: "current", config: data.migrate(row.config, row.version) };
 }
 
-/** Where a thing's config is read and written: the things store, and the server's family members now. */
+/** Where a thing's config is read and written: the store's handle (`AccessHandles`), and the server's family members now. */
 export type ConfigStore = {
-	readonly store: Reference<typeof ThingsStore>;
+	readonly handles: RegistryValue<AccessHandle | undefined>;
 	members(): FamilyMembersTable;
 };
+
+/** The store's handle, once its object contributes it (a store reloading contributes it again). */
+export async function storeHandle(
+	handles: RegistryValue<AccessHandle | undefined>,
+	context: Context,
+): Promise<AccessHandle> {
+	// The registry's value is the store's handle once `until` answers.
+	return handles.value ?? ((await until(handles, (handle) => handle !== undefined, context)) as AccessHandle);
+}
 
 /** Which thing a binding or a write is for: its id, family and family member. */
 export type ConfigOf = { readonly thing: string; readonly family: string; readonly familyMember: string };
@@ -48,23 +49,39 @@ export type ConfigOf = { readonly thing: string; readonly family: string; readon
 const HOOKS: ReadonlySet<string> = new Set(["making", "made", "deleted", "workspaceGone", "exported", "imported"]);
 
 /**
- * The family's interface `S` for thing `of.thing`: each server function of its member's part (as registered now, its
- * hooks left out; a family's server part holds only functions, `ServerFunctions`) bound to the thing's config (the
- * file's head).
+ * The family's interface `S` for thing `of.thing`: each server function of its member's part, its hooks left out,
+ * bound to the thing's config (the file's head). The functions are found along the part's prototype chain up to
+ * `Object.prototype` (a class instance's methods are its prototype's); each call runs the part registered then, with
+ * that part as `this`.
  */
 export function bind<S>(part: object, of: ConfigOf, configs: ConfigStore): S {
 	const bound: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
-	for (const name of Object.keys(part)) {
-		if (HOOKS.has(name)) continue;
+	for (const name of functionNames(part)) {
 		bound[name] = async (...args) => {
 			// A family's server functions take a context last (`ServerFunctions`, checked in the family's types).
 			const context = args[args.length - 1] as Context;
 			const { config, member } = await currentConfig(of, configs, context);
-			return member[name]!(config, ...args);
+			return member[name]!.call(member, config, ...args);
 		};
 	}
 	// `bound` has every function of the member's part with the config taken off: the family's interface.
 	return bound as S;
+}
+
+/**
+ * The names of `part`'s functions but its hooks, its own and its prototypes' up to `Object.prototype`. A part is any
+ * object its plugin wrote (a literal, a class instance: a value of unknown shape here), so its properties are told
+ * apart by what they hold: a class's fields and its constructor are no function of the family's.
+ */
+function functionNames(part: object): ReadonlySet<string> {
+	const names = new Set<string>();
+	for (let at: object | null = part; at !== null && at !== Object.prototype; at = Object.getPrototypeOf(at)) {
+		for (const name of Object.getOwnPropertyNames(at)) {
+			if (name === "constructor" || HOOKS.has(name)) continue;
+			if (typeof Object.getOwnPropertyDescriptor(at, name)?.value === "function") names.add(name);
+		}
+	}
+	return names;
 }
 
 /**
@@ -74,10 +91,10 @@ export function bind<S>(part: object, of: ConfigOf, configs: ConfigStore): S {
  */
 async function currentConfig(
 	{ thing, family, familyMember }: ConfigOf,
-	{ store, members }: ConfigStore,
+	{ handles, members }: ConfigStore,
 	context: Context,
 ): Promise<{ readonly config: unknown; readonly member: ServerPart }> {
-	const [row] = (await store.configs.one.page({ thing }, 1, context)).items;
+	const row = await (await storeHandle(handles, context)).config(thing, context);
 	if (row === undefined || row.kind !== family || row.familyMember !== familyMember) {
 		throw invalid("args", `things: ${thing} is no thing of ${family}'s ${familyMember}`);
 	}
@@ -93,37 +110,13 @@ async function currentConfig(
 /** A member's server part as registered: its functions, each with the config first (its hooks unread here). */
 type ServerPart = Readonly<Record<string, (config: unknown, ...args: unknown[]) => Promise<unknown>>>;
 
-/**
- * Writes `config` as thing `of.thing`'s (target §7, `writeConfig`): checked against its installed member's schema (a
- * trust boundary: a family's `setConfig` hands on what a caller sent), stored at the member's current version.
- */
-export async function writeConfig(
-	config: unknown,
-	of: ConfigOf,
-	configs: ConfigStore,
-	ctx: Ctx<P4Principal>,
-): Promise<null> {
-	const entry = configs.members().get(of.family)?.get(of.familyMember)?.value;
-	if (entry === undefined) throw notInstalled(of.familyMember);
-	// A family's members are declared with its helpers: their data has a version and a config schema.
-	const data = entry.data as ConfigData;
-	if (data.config === undefined) throw invalid("args", `things: ${of.familyMember} has no config`);
-	const failed = checkValue(data.config, config);
-	if (failed !== undefined) throw invalid("args", `things: config of ${of.familyMember}: ${failed}`);
-	await configs.store.setConfig(
-		{ thing: of.thing, familyMember: of.familyMember, version: data.version, config },
-		ctx,
-	);
-	return null;
-}
-
 /** The refusal of a call on a thing whose family member isn't installed now. */
-function notInstalled(familyMember: string): ChordError {
+export function notInstalled(familyMember: string): ChordError {
 	return new ChordError({ code: "unavailable", message: `things: family member ${familyMember} is not installed` });
 }
 
 /** The refusal of a call on a thing whose config is newer than its member's code (a downgrade): it fails closed. */
-function newerConfig(thing: string, familyMember: string): ChordError {
+export function newerConfig(thing: string, familyMember: string): ChordError {
 	return new ChordError({
 		code: "unavailable",
 		message: `things: ${thing}'s config is newer than ${familyMember}'s code`,

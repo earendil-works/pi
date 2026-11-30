@@ -1,6 +1,7 @@
 // A family's members on the page (`use-family-members.ts`, target §7, §14): the server's installed members first, each
 // with its plugin, version, makers and own default ticks and the look of the page part of the plugin the server
-// installed it from (none: no title or icon, a generic look); then a member only a page part names, not installed.
+// installed it from (none: no title or icon, a generic look); then a member only a page part names, not installed. Each
+// installed row is read once: the listing is linear in the members.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -81,5 +82,20 @@ describe("a family's members on the page", () => {
 
 	it("lists nothing installed while no plugin registers the family", () => {
 		assert.deepEqual(listingOf(undefined, new Map(), "test.device"), []);
+	});
+
+	it("reads each installed member's row once: linear in the members (Astra P148)", () => {
+		let read = 0;
+		const members = Array.from({ length: 128 }, (_, i) => ({
+			get familyMember() {
+				read++;
+				return `test.${i}`;
+			},
+			plugin: "test",
+			version: 1,
+			makers: "people" as const,
+		}));
+		assert.equal(listingOf(deviceKind(members), new Map(), "test.device").length, 128);
+		assert.equal(read, 128);
 	});
 });

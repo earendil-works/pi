@@ -18,13 +18,12 @@ import {
 	invalid,
 	type JsonValue,
 	type P4Principal,
-	type Reference,
 	type RegistryValue,
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { admitFamilyThing, admitThing, type FamilyAdmitted, type ThingAdmitted } from "./admission.ts";
-import { ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import {
 	contributeMember,
@@ -33,7 +32,7 @@ import {
 	type FamilyMembersTable,
 	type MemberPart,
 } from "./family.ts";
-import { bind, type ConfigData, type ConfigOf, readConfig, writeConfig } from "./family-config.ts";
+import { bind, type ConfigData, type ConfigOf, readConfig, storeHandle } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { ThingKind } from "./kind.ts";
 
@@ -58,7 +57,11 @@ export type ThingImplementArgs<C extends Contract, S = never> = {
 	 * `{}` for a `defineThing` kind. Opened at its first read: read it in `implement` or a builder.
 	 */
 	readonly config: Watchable<unknown>;
-	/** Checks `config` against the installed member's schema and stores it (`unavailable` while not installed). */
+	/**
+	 * Stores `config` as the thing's, checked in the store's write against the member installed then: `unavailable`
+	 * while it isn't installed or the stored config is newer than its code (never overwritten), `invalid` when its
+	 * schema refuses the value; written at the member's version.
+	 */
 	writeConfig(config: unknown, ctx: Ctx<P4Principal>): Promise<null>;
 	readonly self: Self<P4Principal>;
 };
@@ -83,33 +86,51 @@ export function thingServer<C extends Contract, I, S = never>(
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
 		self.contribute(ThingHooks, { kind: Kind.name, ...(hooks as ServerHooks<unknown>) });
 	});
-	const family = Kind.info.family === "many";
-	const factory = (
-		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
-		_principal: P4Principal,
-		admitted: Omit<ThingAdmitted, "granted"> &
-			Partial<Pick<FamilyAdmitted, "familyMember" | "installed">> & {
-				readonly granted: ReadonlySet<GrantedName<C>>;
-			},
-		self: Self<P4Principal>,
-	) => {
-		const { granted, caller, name } = admitted;
-		const base = { thing, workspace, caller, granted, self };
-		// A family's admission (`admitFamilyThing`) admits with the thing's family member and whether it is installed.
-		const args = family
-			? familyArgs<C, S>(
-					base,
-					{ thing, family: Kind.name, familyMember: admitted.familyMember! },
-					admitted.installed!,
-				)
-			: { ...base, ...ONE_MEMBER };
-		return { ...implement(args), name: constant(name) };
-	};
 	// `C` is generic here: Chord's factory and option types cannot be resolved for it; `ThingImplementation` checks the
 	// members against the contract at the call.
-	(host.serve as (type: Contract, factory: unknown, options: unknown) => void)(Kind.contract, factory, {
-		admit: family ? admitFamilyThing(Kind.contract) : admitThing(Kind.contract),
-	});
+	const serve = host.serve as (type: Contract, factory: unknown, options: unknown) => void;
+	if (Kind.info.family === "one") {
+		const factory = (
+			params: ThingParams,
+			_principal: P4Principal,
+			{ granted, caller, name }: Granted<C, ThingAdmitted>,
+			self: Self<P4Principal>,
+		) => ({ ...implement({ ...baseOf(params, granted, caller, self), ...ONE_MEMBER }), name: constant(name) });
+		serve(Kind.contract, factory, { admit: admitThing(Kind.contract) });
+		return;
+	}
+	const family = Kind.name;
+	const factory = (
+		params: ThingParams,
+		_principal: P4Principal,
+		{ granted, caller, name, familyMember, installed }: Granted<C, FamilyAdmitted>,
+		self: Self<P4Principal>,
+	) => {
+		const of = { thing: params.thing, family, familyMember };
+		return {
+			...implement(familyArgs<C, S>(baseOf(params, granted, caller, self), of, installed)),
+			name: constant(name),
+		};
+	};
+	serve(Kind.contract, factory, { admit: admitFamilyThing(Kind.contract) });
+}
+
+/** A kind's object's params (`THING_PARAMS`). */
+type ThingParams = { readonly workspace: string; readonly thing: string };
+
+/** An admitted value `A` as a factory gets it: `granted` as Chord's set of the contract's names. */
+type Granted<C extends Contract, A extends ThingAdmitted> = Omit<A, "granted"> & {
+	readonly granted: ReadonlySet<GrantedName<C>>;
+};
+
+/** What every kind's `implement` gets besides its member's. */
+function baseOf<C extends Contract>(
+	{ workspace, thing }: ThingParams,
+	granted: ReadonlySet<GrantedName<C>>,
+	caller: Caller,
+	self: Self<P4Principal>,
+): BaseArgs<C> {
+	return { thing, workspace, caller, granted, self };
 }
 
 /** What a family's `implement` gets of its thing's member (see `ThingImplementArgs`). */
@@ -138,7 +159,8 @@ function familyArgs<C extends Contract, S>(
 ): ThingImplementArgs<C, S> {
 	const { self } = base;
 	const members = self.registry(FamilyMemberRegistries.server);
-	const configs = { store: self.get(ThingsStore, {}), members: () => members.value };
+	const handles = self.registry(AccessHandles);
+	const configs = { handles, members: () => members.value };
 	// The registry may have dropped the member since the admission decided: the next decision re-admits without it.
 	const part = installed ? members.value.get(of.family)?.get(of.familyMember)?.value.part : undefined;
 	let config: Watchable<unknown> | undefined;
@@ -146,10 +168,11 @@ function familyArgs<C extends Contract, S>(
 		...base,
 		familyMember: part === undefined ? undefined : bind<S>(part as object, of, configs),
 		get config() {
-			config ??= liveConfig(self, of, configs.store, members);
+			config ??= liveConfig(self, of, members);
 			return config;
 		},
-		writeConfig: (value, ctx) => writeConfig(value, of, configs, ctx),
+		writeConfig: async (config, ctx) =>
+			(await storeHandle(handles, ctx)).setConfig({ thing: of.thing, familyMember: of.familyMember, config }, ctx),
 	};
 }
 
@@ -157,10 +180,11 @@ function familyArgs<C extends Contract, S>(
 function liveConfig(
 	self: Self<P4Principal>,
 	of: ConfigOf,
-	store: Reference<typeof ThingsStore>,
+
 	members: RegistryValue<FamilyMembersTable>,
 ): Watchable<unknown> {
-	const row = self.liveQuery(store.configs.one, { thing: of.thing }, { first: 1 });
+	// Opened only by a holder that reads the config: its reference to the store with it.
+	const row = self.liveQuery(self.get(ThingsStore, {}).configs.one, { thing: of.thing }, { first: 1 });
 	return self.derive([row, members], ([{ rows }, table]) => {
 		const stored = rows[0];
 		if (stored === undefined) return {};

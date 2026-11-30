@@ -3,11 +3,18 @@
 // version, the default ticks, the plugin that registered it), for a session's worker and a person alike; the workspace
 // family registered as a kind of the things plugin; the server's family members of Pi and a plain workspace; a family's
 // ticks once, with its installed members as the server decides them (each member's plugin, version and makers; a
-// member uninstalled gone from the list).
+// member uninstalled gone from the list); a page's view of them over a link runs no query on the server and follows a
+// member's uninstall and reinstall while held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	memoryLinkPair,
+	type P4Principal,
+	until,
+} from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { THINGS_PLUGIN } from "../contract.ts";
 import { FamilyMemberRegistries, familyMembersIn } from "../family.ts";
@@ -92,6 +99,42 @@ describe("the things plugin on the server", () => {
 		);
 		assert.deepEqual(membersOf(device()), ["test.local"]);
 		view.release();
+	});
+
+	it("gives a page its family members over a link with no query on the server, live across a reload while held", async () => {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE]);
+		const [toServer, fromClient] = memoryLinkPair();
+		const page = createHost<P4Principal>({ onError: (error) => assert.fail(`page error ${error.kind}`) });
+		w.host.accept(fromClient, { principal: { kind: "person", id: "p", name: "P" } }, context);
+		page.connect(toServer, { principal: { kind: "server" } }, context);
+		await page.load([], context);
+		try {
+			const before = w.count("chord.query.runs");
+			const view = page.hold(ThingKindsView, {}, context);
+			const members = () => membersOf(view.kinds.value[Device.name]).sort();
+			await until(view.state, (state) => state.kind === "live", within("held over the link", context));
+			await until(view.kinds, (table) => table[Device.name] !== undefined, within("the device family", context));
+			assert.deepEqual(members(), ["test.local", "test.remote"]);
+			// The registries alone: no store read.
+			assert.equal(w.count("chord.query.runs") - before, 0);
+			await w.reload(REMOTE.name, context, NO_REMOTE);
+			await until(
+				view.kinds,
+				(table) => table[Device.name]?.familyMembers.length === 1,
+				within("the uninstall", context),
+			);
+			await w.reload(REMOTE.name, context, REMOTE.facet);
+			await until(
+				view.kinds,
+				(table) => table[Device.name]?.familyMembers.length === 2,
+				within("the reinstall", context),
+			);
+			assert.deepEqual(members(), ["test.local", "test.remote"]);
+			view.release();
+		} finally {
+			await page.close(context);
+		}
 	});
 });
 

@@ -10,6 +10,7 @@
 
 import {
 	and,
+	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
 	eq,
@@ -19,6 +20,7 @@ import {
 	type P4Principal,
 	prefix,
 	query,
+	reportError,
 	type StoreSelf,
 	type TableItem,
 	type Tx,
@@ -29,10 +31,10 @@ import { callerOfKey } from "./callers.ts";
 import { Cleanup } from "./cleanup.ts";
 import { AccessHandles, SignOuts, type ThingHook, ThingHooks, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { type Caller, type Party, partyKey, sourceKey, WORKSPACE_KIND } from "./contract.ts";
-import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
+import { FamilyMemberRegistries, type FamilyMembersTable, memberVersionOf } from "./family.ts";
 import type { ServerHooks } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-import { type HookPart, Lifecycle, Pending } from "./lifecycle.ts";
+import { Lifecycle, Pending, type PendingRow } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
 import { OneSeeding } from "./one.ts";
@@ -116,12 +118,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const grants = new TickWrites(t, kindOf);
 		const tree = new TreeWrites(
 			{ ...t, pending, removing, gone },
-			{ kind: kindOf, workspaceMember },
+			{
+				kind: kindOf,
+				workspaceMember,
+				member: (kind, familyMember) => members.value.get(kind)?.get(familyMember)?.value,
+			},
 			grants,
 			cleanup,
 		);
 		// The grants a kind cannot read, reported once each for this object's life.
 		const reported = new Set<string>();
+		// The things whose config is newer than their member's code, by the version reported: once each, forgotten with
+		// the thing (a thing's permanent deletion drops its entry).
+		const reportedNewer = new Map<string, number>();
 		// Set by `open`, before the store goes live: its own members (writes, the picker, `answerOf`) run only once
 		// live, so they read it set (`index!`); the handles other objects call may come before, so they ask
 		// (`index?.`).
@@ -135,17 +144,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					await people.ensureOwner(tx, runtime.value.machine.user);
 					return tree.ensurePi(tx);
 				}, ctx);
-				// A family member's version as installed now (the data its declaration has, `family.ts`'s helpers).
-				const memberVersion = (kind: string, familyMember: string) =>
-					(members.value.get(kind)?.get(familyMember)?.value.data as { readonly version: number } | undefined)
-						?.version;
-				index = new AccessIndex(readerOf(q, kindsNow, memberVersion, reported), kindsNow, ctx);
+				index = new AccessIndex(readerOf(q, kindsNow, reported), kindsNow, ctx);
 				return index;
 			},
 			(opened) => opened.close(),
 		);
-		// Only `open`, `attach` and `answer` reach admissions: writes and the index's other operations stay the
-		// store's.
+		// Only `open`, `attach` and `answer` reach admissions, and a family's things' config (its read, its checked
+		// write and the newer one's report): other writes and the index's other operations stay the store's.
 		self.contribute(AccessHandles, {
 			get open() {
 				return index?.open === true;
@@ -153,6 +158,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			attach: async (workspace, caller, observer, ctx) => index?.attach(workspace, caller, observer, ctx),
 			answer: async (workspace, thing, caller, ctx) => index?.answer(workspace, thing, caller, ctx),
 			group: async (group, caller, observer, ctx) => index?.attachGroup(group, caller, observer, ctx),
+			config: async (thing, ctx) => (await q.configs.one.page({ thing }, 1, ctx)).items[0],
+			setConfig: (args, ctx) => write((tx, touched) => tree.setConfig(tx, touched, args), ctx),
+			reportNewer: (thing, familyMember, memberVersion) => {
+				if (reportedNewer.get(thing) === memberVersion) return;
+				reportedNewer.set(thing, memberVersion);
+				reportError(
+					`things: ${thing}'s config was written at version ${memberVersion} of ${familyMember}, newer than its code: it counts as not installed`,
+					undefined,
+					live ?? BACKGROUND_CONTEXT,
+				);
+			},
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
 		let live: Ctx<P4Principal> | undefined;
@@ -188,6 +204,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					: await index!.commitIf(checked.allowed, transaction, checked.refused);
 			if (signedOut.length > 0 && live !== undefined) void signOuts.end(signedOut, live);
 			for (const row of retired) {
+				reportedNewer.delete(row.thing);
 				lifecycle.retire(row);
 				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds
 				// it).
@@ -220,8 +237,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					for await (const row of tx.rows(pending, query(Pending))) rows.push(row);
 					return rows;
 				}, ctx),
-			deletes: (kind, familyMember, parts) =>
-				deletesOf(kinds.value, hooks.value, members.value, { kind, familyMember }, parts),
+			deletes: (row) => deletesOf(kinds.value, hooks.value, members.value, row),
 		});
 		const makeStore: MakeStore = {
 			kinds: () => kinds.value,
@@ -398,21 +414,22 @@ function linkCheck(
 }
 
 /**
- * The `deleted` hooks of `parts` of a thing of `kind` and family member `familyMember`: the family member's first,
- * then the kind's (target §4: the reverse of `making`'s order); `undefined` while no plugin registers the kind, or the
- * family's member (target §7: a removed member's thing waits whole, so its hooks still run in order once it is back).
+ * The `deleted` hooks of `row`'s parts: the family member's first, then the kind's (target §4: the reverse of
+ * `making`'s order); `undefined` while no plugin registers the kind, or, for a family's thing, no member at the
+ * thing's version or newer is installed (target §7: it waits whole, so its hooks run in order, by code that knows
+ * what the thing holds, once a compatible member is back).
  */
 function deletesOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
-	{ kind, familyMember }: { readonly kind: string; readonly familyMember: string },
-	parts: readonly HookPart[],
+	{ kind, familyMember, memberVersion, parts }: PendingRow,
 ): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined {
 	const own = hooks.get(kind);
 	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
 	const entry = members.get(kind)?.get(familyMember);
-	if (entry === undefined && kinds.get(kind)?.value.family === "many") return undefined;
+	const compatible = entry !== undefined && memberVersionOf(entry.value) >= memberVersion;
+	if (!compatible && kinds.get(kind)?.value.family === "many") return undefined;
 	// A family's members are declared with its helpers: their server part has the hooks.
 	const member = entry?.value.part as ServerHooks<unknown> | undefined;
 	const deletes = [];

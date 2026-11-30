@@ -5,6 +5,7 @@
 // kept here, in the commit of every link and unlink (the store is its one writer). None checks a caller: server code.
 
 import { and, ChordError, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
+import { checkValue } from "@earendil-works/p4/v1/server";
 import type { Touched } from "./access.ts";
 import { type Cleanup, deleteTold } from "./cleanup.ts";
 import {
@@ -17,6 +18,8 @@ import {
 	THINGS_PLUGIN,
 	WORKSPACE_KIND,
 } from "./contract.ts";
+import type { FamilyMemberEntry } from "./family.ts";
+import { type ConfigData, newerConfig, notInstalled } from "./family-config.ts";
 import type { KindInfo } from "./kind.ts";
 import { messages } from "./messages.ts";
 import {
@@ -39,6 +42,8 @@ export type TreeKinds = {
 	kind(kind: string): TableItem<KindInfo>;
 	/** The data of workspace family member `familyMember` (`undefined`: no plugin registers it now). */
 	workspaceMember(familyMember: string): WorkspaceMemberData | undefined;
+	/** Family `kind`'s member `familyMember` as the server's registry has it now (`undefined`: not installed). */
+	member(kind: string, familyMember: string): FamilyMemberEntry | undefined;
 };
 
 /**
@@ -290,7 +295,13 @@ export class TreeWrites {
 		touched.retiring.things.add(thing);
 		await this.#cleanup.deleteEverythingFrom(tx, touched, sourceKey({ kind: "thing", thing }));
 		tx.delete(t.things, { thing });
-		const retired: Retired = { thing, kind: row.kind, familyMember: row.familyMember, parts: ["kind", "member"] };
+		const retired: Retired = {
+			thing,
+			kind: row.kind,
+			familyMember: row.familyMember,
+			memberVersion: row.version,
+			parts: ["kind", "member"],
+		};
 		tx.put(t.pending, retired);
 		touched.retired.push(retired);
 		return null;
@@ -306,26 +317,34 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Stores `config` as `thing`'s, written at its family member's version `version` (target §7); refused `unavailable`
-	 * when the thing is gone or no longer of `familyMember`. A new version is a fact the answers carry (the admission
-	 * reads it: a config newer than the member's code fails closed), patched by key (decision 176).
+	 * Stores `config` as `thing`'s (target §7, `writeConfig`), checked here, in the write that stores it, against the
+	 * member registered now: the thing still of `familyMember`, the member installed, the stored config no newer than
+	 * its code (a downgrade never overwrites it: `unavailable`), and the member's schema accepting the value (a trust
+	 * boundary: a family's `setConfig` hands on what a caller sent; `invalid`). Written at the member's version; a new
+	 * version is a fact the answers carry, patched by key (decision 176).
 	 */
 	async setConfig(
 		tx: Tx,
 		touched: Touched,
-		{
-			thing,
-			familyMember,
-			version,
-			config,
-		}: { thing: string; familyMember: string; version: number; config: unknown },
+		{ thing, familyMember, config }: { thing: string; familyMember: string; config: unknown },
 	): Promise<null> {
 		const row = await tx.get(this.#t.things, { thing });
 		if (row === undefined || row.familyMember !== familyMember) {
 			throw new ChordError({ code: "unavailable", message: `things: ${thing} is no thing of ${familyMember} now` });
 		}
-		tx.update(this.#t.things, { thing }, row.version === version ? { config } : { config, version });
-		if (row.version !== version) touched.facts.add(thing);
+		const entry = this.#kinds.member(row.kind, familyMember);
+		if (entry === undefined) throw notInstalled(familyMember);
+		const data = entry.data as ConfigData;
+		if (row.version > data.version) throw newerConfig(thing, familyMember);
+		if (data.config === undefined) throw invalid("args", `things: ${familyMember} has no config`);
+		const failed = checkValue(data.config, config);
+		if (failed !== undefined) throw invalid("args", `things: config of ${familyMember}: ${failed}`);
+		tx.update(
+			this.#t.things,
+			{ thing },
+			row.version === data.version ? { config } : { config, version: data.version },
+		);
+		if (row.version !== data.version) touched.facts.add(thing);
 		return null;
 	}
 

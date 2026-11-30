@@ -409,7 +409,7 @@ describe("a family's `implement`", () => {
 		assert.deepEqual(used, [`remote box ${box}`, `local ${here}`]);
 	});
 
-	it("opens no config read for a holder whose ticks don't build it: a Work-only agent's reference has no config", async () => {
+	it("opens no config read for a holder whose ticks don't build it: a Work-only agent's reference has no config (the tutorial's shape, Opus M3, Astra P135)", async () => {
 		const { box } = await devices();
 		await store.putParty({ workspace: pi, party: { kind: "agent", session: "s1" }, source: BY }, context);
 		const before = w.count("chord.query.runs");

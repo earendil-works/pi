@@ -1,34 +1,46 @@
 // The server's family members (`family-members.ts`, target §7): `familyMembersOf(self, Kind)` reads a family's
 // installed members as the registry has them at each call, each row with its plugin, version, makers and own default
-// ticks, `part(thing)` (the family's interface bound to that thing, its config read at each call; a thing of another
-// member refused) and `server` (the part as contributed, the caller passing the config); a member uninstalled is gone
-// from the next read; the server's registry leaves out, and reports, a member whose things would be made with a config
-// its schema refuses (`{}`, its input bringing none); a make stores its input's `config` as the thing's first config,
-// `{}` without one.
+// ticks, `part(thing)` (the family's interface bound to that thing, its config read at each call, its functions found
+// wherever the part defines them; a thing of another member or kind refused, and a member no longer installed) and
+// `server` (the part as contributed, the caller passing the config; typed by the member's config when read by the
+// member's token, which finds only that member at that version); `installed`, live, what a consumer follows to start
+// and stop its work per member; a member uninstalled is gone from the next read; the server's registry leaves out, and
+// reports, a member whose things would be made with a config its schema refuses (`{}`, its input bringing none); a make
+// stores its input's `config` as the thing's first config (`null` too, when the schema takes it), `{}` without one,
+// checked before any `making`, which sees it; a member's input is an object schema, its `config` field the member's.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	arr,
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	isChordError,
 	local,
 	method,
+	nul,
+	num,
 	obj,
 	opt,
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
+	type Self,
 	str,
+	union,
 	unknown,
 } from "@earendil-works/p4/v1";
+import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { FamilyMemberRegistries } from "../family.ts";
 import { familyMembersOf } from "../family-members.ts";
+import type { MemberView } from "../kinds-view.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
 import { WorkspaceKind } from "../workspace.ts";
-import { DEVICES, Device, NO_REMOTE, REMOTE } from "./devices.ts";
+import { DEVICE_HOOKS, DEVICES, Device, NO_REMOTE, REMOTE, REMOTE_V1, Remote, RemoteV1 } from "./devices.ts";
+import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -46,8 +58,34 @@ const Probe = local("test.family-probe", {
 		connect: method(obj({ member: str(), thing: str() }), str()),
 		describe: method(obj({ member: str(), config: unknown() }), str()),
 		sameServer: method(obj({ member: str() }), str()),
+		/** Binds `member`'s part to `thing` now, kept for `callBound` (a binding outliving its lookup). */
+		bind: method(obj({ member: str(), thing: str() })),
+		/** Calls the kept binding's `connect`: its answer, or the refusal's code. */
+		callBound: method(undefined, str()),
+		/** `describe` through the remote device's token (its config typed): `none` when the token finds no row. */
+		describeRemote: method(obj({ host: str() }), str()),
+		/** Whether the version-1 remote device's token finds a row. */
+		findsRemoteV1: method(undefined, str()),
+		/** The members whose work runs now (started and stopped by following `installed`). */
+		running: method(undefined, arr(str())),
 	},
 });
+
+/** The probe's per-member work as it started and stopped: `start <member>`, `stop <member>`. */
+const WORK: string[] = [];
+
+/** The typed path's types (Astra T8, T13-T16): never called, the types are the test. */
+export function typedRows(self: Self<P4Principal>, ctx: Context): void {
+	const devices = familyMembersOf(self, Device);
+	// Followed as any JSON watchable: its rows are the members' data.
+	self.on(devices.installed, ({ value }: { readonly value: readonly MemberView[] }) => void value);
+	const remote = devices.get(Remote);
+	void remote?.server.describe({ host: "box" }, ctx);
+	// @ts-expect-error the remote device's config needs its host
+	void remote?.server.describe({ wrong: 42 }, ctx);
+	// @ts-expect-error a member of another family is no token here
+	devices.get(Team);
+}
 
 /** A workspace family member with its own default ticks. */
 const Team = WorkspaceKind.familyMember("test.team", {
@@ -67,6 +105,22 @@ const PROBE: PluginFacet<P4Principal> = {
 			const devices = familyMembersOf(probe, Device);
 			const workspaces = familyMembersOf(probe, WorkspaceKind);
 			const registered = probe.registry(FamilyMemberRegistries.server);
+			let bound: (() => Promise<string>) | undefined;
+			// One piece of work per installed member: started when it is installed, stopped when it goes.
+			const running = new Set<string>();
+			probe.on(devices.installed, ({ value }) => {
+				const now = new Set(value.map(({ familyMember }) => familyMember));
+				for (const member of running) {
+					if (now.has(member)) continue;
+					running.delete(member);
+					WORK.push(`stop ${member}`);
+				}
+				for (const member of now) {
+					if (running.has(member)) continue;
+					running.add(member);
+					WORK.push(`start ${member}`);
+				}
+			});
 			return {
 				rows: async () =>
 					devices.all().map(({ familyMember, plugin, version, makers, defaultTicks }) => ({
@@ -82,14 +136,21 @@ const PROBE: PluginFacet<P4Principal> = {
 						...(defaultTicks === undefined ? {} : { defaultTicks }),
 					})),
 				connect: async ({ member, thing }, ctx) => devices.get(member)!.part(thing).connect(thing, ctx),
-				describe: async ({ member, config }, ctx) =>
-					// A test hands the config as the caller's own: the member's schema types it, the probe passes it on.
-					devices
-						.get(member)!
-						.server.describe(config as never, ctx),
+				describe: async ({ member, config }, ctx) => devices.get(member)!.server.describe(config, ctx),
 				// `server` is the part as contributed: the registry entry's own object.
 				sameServer: async ({ member }) =>
 					String(devices.get(member)!.server === registered.value.get(Device.name)?.get(member)?.value.part),
+				bind: async ({ member, thing }) => {
+					const part = devices.get(member)!.part(thing);
+					bound = () => part.connect(thing, context);
+					return null;
+				},
+				callBound: async () =>
+					bound!().catch((error: unknown) => (isChordError(error) ? error.code : String(error))),
+				describeRemote: async ({ host }, ctx) =>
+					(await devices.get(Remote)?.server.describe({ host }, ctx)) ?? "none",
+				findsRemoteV1: async () => String(devices.get(RemoteV1) !== undefined),
+				running: async () => [...running].sort(),
 			};
 		});
 	}),
@@ -140,10 +201,7 @@ describe("`familyMembersOf`", () => {
 		const probe = await w.host.get(Probe, {}, context);
 		const box = await remote("box.local");
 		assert.equal(await probe.connect({ member: "test.remote", thing: box }, context), `remote box.local ${box}`);
-		await store.setConfig(
-			{ thing: box, familyMember: "test.remote", version: 2, config: { host: "box.lan" } },
-			context,
-		);
+		await store.setConfig({ thing: box, familyMember: "test.remote", config: { host: "box.lan" } }, context);
 		assert.equal(await probe.connect({ member: "test.remote", thing: box }, context), `remote box.lan ${box}`);
 		await assert.rejects(
 			probe.connect({ member: "test.local", thing: box }, context),
@@ -159,6 +217,71 @@ describe("`familyMembersOf`", () => {
 			"remote new.lan",
 		);
 		assert.equal(await probe.sameServer({ member: "test.remote" }, context), "true");
+		probe.release();
+	});
+
+	it("refuses a binding's call once its member is uninstalled (unavailable), and a thing of another kind (invalid)", async () => {
+		const probe = await w.host.get(Probe, {}, context);
+		const box = await remote("box.local");
+		await probe.bind({ member: "test.remote", thing: box }, context);
+		assert.equal(await probe.callBound(context), `remote box.local ${box}`);
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		assert.equal(await probe.callBound(context), "unavailable");
+		await w.reload(REMOTE.name, context, REMOTE.facet);
+		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		await probe.bind({ member: "test.remote", thing: plan }, context);
+		assert.equal(await probe.callBound(context), "invalid");
+		probe.release();
+	});
+
+	it("binds a part's functions wherever it defines them: a class instance's prototype methods (Astra P80)", async () => {
+		class RemoteServer {
+			readonly prefix = "class";
+			async connect(config: { readonly host: string }, thing: string, _ctx: Context) {
+				return `${this.prefix} ${config.host} ${thing}`;
+			}
+			async describe() {
+				return this.prefix;
+			}
+		}
+		await w.reload(
+			REMOTE.name,
+			context,
+			defineFacet((_host, self) => thingFamilyMemberServer(self, Remote, new RemoteServer())),
+		);
+		const probe = await w.host.get(Probe, {}, context);
+		const box = await remote("box");
+		assert.equal(await probe.connect({ member: "test.remote", thing: box }, context), `class box ${box}`);
+		probe.release();
+	});
+
+	it("types `server` by a member's token, and finds the token's row only for that member at its version", async () => {
+		const probe = await w.host.get(Probe, {}, context);
+		assert.equal(await probe.describeRemote({ host: "box" }, context), "remote box");
+		assert.equal(await probe.findsRemoteV1(context), "false");
+		await w.reload(REMOTE.name, context, REMOTE_V1);
+		assert.equal(await probe.describeRemote({ host: "box" }, context), "none");
+		assert.equal(await probe.findsRemoteV1(context), "true");
+		probe.release();
+	});
+
+	it("follows the installed members: a member's work starts at its install and stops at its uninstall (Opus M2)", async () => {
+		const probe = await w.host.get(Probe, {}, context);
+		assert.deepEqual(await probe.running(context), ["test.local", "test.remote"]);
+		WORK.length = 0;
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		await eventually(
+			() => probe.running(context),
+			(running) => running.length === 1,
+		);
+		await w.reload(REMOTE.name, context, REMOTE.facet);
+		await eventually(
+			() => probe.running(context),
+			(running) => running.length === 2,
+		);
+		// A reload of the member's code (same version) is no install: its work runs on, reading the new part at its use.
+		await w.reload(REMOTE.name, context);
+		assert.deepEqual(WORK, ["stop test.remote", "start test.remote"]);
 		probe.release();
 	});
 
@@ -211,12 +334,95 @@ describe("a make's config", () => {
 			config: { host: "box.local" },
 		});
 		assert.deepEqual((await config(local))?.config, {});
+		// Its `making` sees the input's config.
+		assert.ok(DEVICE_HOOKS.includes(`remote making ${box} box.local`), JSON.stringify(DEVICE_HOOKS));
 		await assert.rejects(
 			store.make(
 				{ kind: Device.name, familyMember: "test.remote", name: "x", workspace: pi, input: { config: {} }, by: BY },
 				context,
 			),
 			/input of test.remote/,
+		);
+	});
+
+	it("stores a `null` config as `null`: a present field is never the absent one's `{}` (Astra P67)", async () => {
+		const Nothing = nul();
+		const Bare = Device.familyMember("test.remote", {
+			version: 2,
+			makers: "people",
+			config: Nothing,
+			input: obj({ config: Nothing }),
+		});
+		await w.reload(
+			REMOTE.name,
+			context,
+			defineFacet((_host, self) =>
+				thingFamilyMemberServer(self, Bare, { connect: async () => "", describe: async () => "" }),
+			),
+		);
+		const thing = await store.make(
+			{ kind: Device.name, familyMember: Bare.name, name: "bare", workspace: pi, input: { config: null }, by: BY },
+			context,
+		);
+		const [row] = (await store.configs.one.page({ thing }, 1, context)).items;
+		assert.equal(row?.config, null);
+	});
+
+	it("runs no hook for a refused input", async () => {
+		DEVICE_HOOKS.length = 0;
+		await assert.rejects(
+			store.make(
+				{ kind: Device.name, familyMember: "test.remote", name: "x", workspace: pi, input: {}, by: BY },
+				context,
+			),
+			/input of test.remote/,
+		);
+		assert.deepEqual(DEVICE_HOOKS, []);
+	});
+
+	it("refuses a first config the member's schema refuses, before any hook: a member declared around its family's checks (Astra P73)", async () => {
+		const data = {
+			version: 2,
+			makers: "people",
+			config: obj({ host: opt(str()) }),
+			input: union([obj({ config: num() }), obj({ name: str() })]),
+		};
+		// A member object written by hand: the family's declarer (`Device.familyMember`) would refuse its input.
+		const Loose = { family: Device.name, name: "test.remote", data } as unknown as typeof Remote;
+		await w.reload(
+			REMOTE.name,
+			context,
+			defineFacet((_host, self) =>
+				thingFamilyMemberServer(self, Loose, {
+					connect: async () => "",
+					describe: async () => "",
+					making: async () => void DEVICE_HOOKS.push("loose making"),
+				}),
+			),
+		);
+		DEVICE_HOOKS.length = 0;
+		await assert.rejects(
+			store.make(
+				{ kind: Device.name, familyMember: "test.remote", name: "x", workspace: pi, input: { config: 42 }, by: BY },
+				context,
+			),
+			/config of test.remote/,
+		);
+		assert.deepEqual(DEVICE_HOOKS, []);
+	});
+});
+
+describe("a member's declaration", () => {
+	it("refuses an input that is no object schema: a union could carry a config its schema refuses (Astra P73)", () => {
+		assert.throws(
+			() =>
+				Device.familyMember("test.union", {
+					version: 1,
+					makers: "people",
+					config: obj({ host: opt(str()) }),
+					input: union([obj({ config: num() }), obj({ name: str() })]),
+				}),
+			/its input must be an object schema/,
 		);
 	});
 });

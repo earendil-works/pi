@@ -68,6 +68,7 @@ export async function make(
 	// A trust boundary of the kind's: its input is checked against the schema it (or its family member) declared.
 	const failed = checkValue(member.data.input, request.input);
 	if (failed !== undefined) throw invalid("args", `things: input of ${member.name}: ${failed}`);
+	const config = firstConfig(member.name, member.data, request.input);
 	const thing = crypto.randomUUID();
 	// A workspace family member is made under its parent: its `making` gets the new workspace and the parent (target
 	// §8).
@@ -88,7 +89,11 @@ export async function make(
 	];
 	// The parts whose `making` started, the one that threw included: only theirs prepared anything to clear.
 	const started: HookPart[] = [];
-	const undo = () => store.undo({ thing, kind: request.kind, familyMember: member.name, parts: started }, ctx);
+	const undo = () =>
+		store.undo(
+			{ thing, kind: request.kind, familyMember: member.name, memberVersion: member.data.version, parts: started },
+			ctx,
+		);
 	try {
 		let view = "";
 		for (const { part, hooks } of parts) {
@@ -103,7 +108,7 @@ export async function make(
 			thing,
 			familyMember: member.name,
 			version: member.data.version,
-			config: firstConfig(member.data, request.input),
+			config,
 			without: request.without,
 			view,
 		};
@@ -118,14 +123,19 @@ export async function make(
 }
 
 /**
- * A new thing's first config (target §7): its input's `config`, a field reserved for it (a member's declaration makes
- * its schema the member's `config`), else `{}`.
+ * A new thing's first config (target §7): its input's `config`, a field reserved for it (`null` too, when its schema
+ * takes it), else `{}`; checked against the member's config schema (a trust boundary, before any `making` runs: a
+ * declaration makes the field the config schema itself, and the server installs no member whose schema refuses `{}`,
+ * so a refusal here is a member declared outside those rules). A member without a config (a workspace's, a
+ * `defineThing` kind's) starts with `{}`.
  */
-function firstConfig(data: MemberData, input: unknown): unknown {
+function firstConfig(name: string, data: MemberData, input: unknown): unknown {
 	if (data.config === undefined) return {};
-	// The input is checked against the member's input schema (an object, closed: `config` there only if declared).
-	const fields = input as { readonly config?: unknown };
-	return fields.config ?? {};
+	// The input is checked against the member's input schema: an object (`checkFamilyMember`), `config` its own field.
+	const config = Object.hasOwn(input as object, "config") ? (input as { readonly config: unknown }).config : {};
+	const failed = checkValue(data.config, config);
+	if (failed !== undefined) throw invalid("args", `things: config of ${name}: ${failed}`);
+	return config;
 }
 
 /** The tree's write of `made`: a workspace family member's line, or any other thing's link. */

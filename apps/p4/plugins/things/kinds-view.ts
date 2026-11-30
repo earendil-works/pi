@@ -98,10 +98,17 @@ export function kindView(
 		workspaces,
 		stacking,
 		family,
-		familyMembers: [...members].map(([familyMember, item]) => ({
-			familyMember,
-			plugin: item.plugin,
-			...rowData(item.value.data),
-		})),
+		familyMembers: memberViews(members),
 	} as KindView;
+}
+
+/** A family's installed members `members` (the server's table of the family) as JSON rows: what is followed of them. */
+export function memberViews(members: ReadonlyMap<string, TableItem<FamilyMemberEntry>>): MemberView[] {
+	// A member's declared default ticks handed on, not copied: the schema's static type is mutable only because its
+	// builders write it.
+	return [...members].map(([familyMember, { plugin, value }]) => ({
+		familyMember,
+		plugin,
+		...rowData(value.data),
+	})) as MemberView[];
 }

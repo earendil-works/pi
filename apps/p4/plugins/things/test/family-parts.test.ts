@@ -1,12 +1,18 @@
 // A family member's part on a worker or a page (`family-parts.ts`, target §7: workers and pages follow the server): the
 // part of the plugin the server installed the member from, whatever plugin a host would put first; none for a member
-// the server lacks, or whose winning plugin brings no part on that host.
+// the server lacks, or whose winning plugin brings no part on that host; none for a thing whose config was written at a
+// newer version of its member than the server installed (the server counts it as not installed).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { within } from "../../../test/until.ts";
+import { Gives, ThingsStore } from "../contract.server.ts";
 import type { FamilyMemberEntry, FamilyPartsTable } from "../family.ts";
 import { memberPartOf } from "../family-parts.ts";
-import type { KindView } from "../kinds-view.ts";
+import { type KindView, ThingKindsView } from "../kinds-view.ts";
+import { DEVICES, Device, REMOTE, REMOTE_V1 } from "./devices.ts";
+import { world } from "./world.ts";
 
 /** A page's parts of the device family: `test.remote` from plugins a and b, `test.spare` from a only. */
 const PARTS: FamilyPartsTable = new Map([
@@ -48,13 +54,56 @@ function entry(familyMember: string, part: string): FamilyMemberEntry {
 
 describe("a family member's part on a worker or a page", () => {
 	it("is the part of the plugin the server installed it from, not the host's first by plugin name", () => {
-		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote"), "b's look");
-		assert.equal(memberPartOf(deviceKind("a"), PARTS, "test.remote"), "a's look");
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote", 1), "b's look");
+		assert.equal(memberPartOf(deviceKind("a"), PARTS, "test.remote", 1), "a's look");
 	});
 
 	it("is none for a member the server lacks, or whose winning plugin brings no part here", () => {
-		assert.equal(memberPartOf(deviceKind("a"), PARTS, "test.spare"), undefined);
-		assert.equal(memberPartOf(deviceKind("c"), PARTS, "test.remote"), undefined);
-		assert.equal(memberPartOf(undefined, PARTS, "test.remote"), undefined);
+		assert.equal(memberPartOf(deviceKind("a"), PARTS, "test.spare", 1), undefined);
+		assert.equal(memberPartOf(deviceKind("c"), PARTS, "test.remote", 1), undefined);
+		assert.equal(memberPartOf(undefined, PARTS, "test.remote", 1), undefined);
+	});
+
+	it("is none for a thing at a newer version of its member than the server installed (Astra P60)", () => {
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote", 2), undefined);
+		assert.equal(memberPartOf(deviceKind("b"), PARTS, "test.remote", 1), "b's look");
+	});
+
+	it("follows the server for a downgraded thing: unavailable there, no part here, from the answer's version", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const w = await world(context, [DEVICES, REMOTE]);
+		t.after(() => w.close(context));
+		const store = await w.host.get(ThingsStore, {}, context);
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+		await store.putParty(
+			{ workspace: pi, party: { kind: "person", person: ada }, source: { kind: "plugin", plugin: "test" } },
+			context,
+		);
+		const box = await store.make(
+			{
+				kind: Device.name,
+				familyMember: "test.remote",
+				name: "box",
+				workspace: pi,
+				input: { config: { host: "box" } },
+				by: { kind: "plugin", plugin: "test" },
+			},
+			context,
+		);
+		await w.reload(REMOTE.name, context, REMOTE_V1);
+		const held = await w.host.get(Device.contract, { workspace: pi, thing: box }, context);
+		await until(held.status, (status) => status === "unavailable", within("the downgrade", context));
+		const kinds = await w.host.get(ThingKindsView, {}, context);
+		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada}` }, context);
+		const answer = gives.answers.value[box]!;
+		const parts: FamilyPartsTable = new Map([
+			[Device.name, new Map([["test.remote", new Map([[REMOTE.name, entry("test.remote", "a worker's part")]])]])],
+		]);
+		const kind = kinds.kinds.value[Device.name];
+		assert.equal(memberPartOf(kind, parts, answer.familyMember, answer.memberVersion), undefined);
+		// A thing written at version 1 is version 1's: it has the part.
+		assert.equal(memberPartOf(kind, parts, answer.familyMember, 1), "a worker's part");
+		for (const ref of [held, kinds, gives]) ref.release();
 	});
 });

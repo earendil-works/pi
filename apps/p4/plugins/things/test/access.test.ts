@@ -434,12 +434,7 @@ class SecondIndex {
 	constructor(r: Run) {
 		this.#r = r;
 		this.#index = new AccessIndex(
-			readerOf(
-				r.store,
-				() => LOOKUP,
-				() => undefined,
-				new Set(),
-			),
+			readerOf(r.store, () => LOOKUP, new Set()),
 			() => LOOKUP,
 			context,
 			2,

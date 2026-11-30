@@ -3,7 +3,7 @@
 // under Edit and `setConfig` writing it; its server part `connect(thing, ctx)` and `describe(ctx)`. Two family
 // members from two plugins: `test.local` (the family's own plugin, no config, the family's one thing) and
 // `test.remote` (its own plugin, an address as config its make input carries, at version 2 with a `migrate` from
-// version 1's `{ name }`). What the family's object was built with is recorded, and what the hooks ran.
+// version 1's `{ name }`; `REMOTE_V1` is that plugin at version 1, for a downgrade). What the family's object was built with is recorded, and what the hooks ran.
 
 import {
 	type Context,
@@ -69,6 +69,17 @@ export const Remote = Device.familyMember("test.remote", {
 	migrate: (old) => ({ host: (old as { readonly name: string }).name }),
 });
 
+/** Version 1 of the remote device's config: a name (version 2's `migrate` reads it as the host). */
+export const Named = obj({ name: str({ min: 1 }) });
+
+/** The remote device as its first version declared it: what a downgrade installs again. */
+export const RemoteV1 = Device.familyMember("test.remote", {
+	version: 1,
+	makers: "people",
+	config: Named,
+	input: obj({ config: Named }),
+});
+
 /** What the device family's object was built for: `<thing> <bound|none>` per build. */
 export const DEVICE_BUILDS: string[] = [];
 
@@ -119,6 +130,15 @@ export const REMOTE: PluginFacet<P4Principal> = {
 		}),
 	),
 };
+
+/** The remote device's plugin at version 1 (a downgrade): its server part, its `deleted` recorded as version 1's. */
+export const REMOTE_V1 = defineFacet((_host, self) =>
+	thingFamilyMemberServer(self, RemoteV1, {
+		connect: async (config, thing) => `remote v1 ${config.name} ${thing}`,
+		describe: async (config) => `remote v1 ${config.name}`,
+		deleted: async (thing) => void DEVICE_HOOKS.push(`remote v1 deleted ${thing}`),
+	}),
+);
 
 /** The remote device's plugin uninstalled: a facet contributing nothing. */
 export const NO_REMOTE = defineFacet(() => {});

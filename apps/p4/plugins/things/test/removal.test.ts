@@ -1,13 +1,15 @@
 // A workspace's removal (`removal.ts`, `tree.ts`'s `cut` and `clear`; target §8): its line goes in one commit (the
 // subtree gives nothing from then on), the rest in background commits, one workspace each;
 // every kind's and family member's `workspaceGone` is told for each, retried until it succeeds, also after a restart
-// of the store; Pi is never removed; a removal waits for the store to serve before it touches anything.
+// of the store; a family member uninstalled meanwhile is not told later (the hooks registered when a workspace goes run,
+// then its gone row drops); Pi is never removed; a removal waits for the store to serve before it touches anything.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type P4Principal,
 	type Reference,
 	withCancel,
@@ -16,6 +18,8 @@ import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { Removal } from "../removal.ts";
+import { thingFamilyMemberServer } from "../thing-server.ts";
+import { DEVICES, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
 
@@ -85,6 +89,36 @@ describe("a workspace's removal", () => {
 			(count) => count === 0,
 			5000,
 		);
+	});
+
+	it("tells a family member uninstalled meanwhile nothing later: a workspace gone without it is not its", async () => {
+		const gone: string[] = [];
+		const remote = defineFacet((_host, self) =>
+			thingFamilyMemberServer(self, Remote, {
+				connect: async () => "",
+				describe: async () => "",
+				workspaceGone: async (workspace) => void gone.push(workspace),
+			}),
+		);
+		await w.close(context);
+		w = await world(context, [DEVICES, { name: REMOTE.name, facet: remote }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const early = await space(pi, "Early");
+		await store.removeWorkspace({ workspace: early }, context);
+		await eventually(
+			() => gone,
+			(told) => told.includes(early),
+		);
+		await w.reload(REMOTE.name, context, NO_REMOTE);
+		const team = await space(pi, "Team");
+		await store.removeWorkspace({ workspace: team }, context);
+		await eventually(
+			() => w.rows("gone").length,
+			(count) => count === 0,
+		);
+		await w.reload(REMOTE.name, context, remote);
+		assert.deepEqual(gone, [early]);
 	});
 
 	it("refuses Pi", async () => {

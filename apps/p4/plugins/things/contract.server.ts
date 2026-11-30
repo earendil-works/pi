@@ -2,8 +2,8 @@
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
-// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84),
-// the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of removed persons (`SignOuts`), and for kinds
+// derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84;
+// a family's things' config too, target §7), the kinds' data and hooks (`ThingKinds`, `ThingHooks`), the sign-ins of removed persons (`SignOuts`), and for kinds
 // whose calls or streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it
 // (`abortWhen`, `abortWhenLost`).
 
@@ -244,10 +244,11 @@ export const ThingsStore = local("things.store", {
 		/** Sets the view a thing opens with (`""`: its kind's or family member's first). */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
 		/**
-		 * Stores `config` as `thing`'s, written at its family member's version `version` (`writeConfig`'s write, checked
-		 * against the member's schema before): refused `unavailable` when the thing is gone or of another family member.
+		 * Stores `config` as `thing`'s (`writeConfig`'s write), checked in its own transaction against the member
+		 * registered now: the thing of `familyMember`, the member installed and its stored config no newer than its code
+		 * (else `unavailable`), its schema accepting `config` (else `invalid`); written at the member's version.
 		 */
-		setConfig: method(obj({ thing: str(), familyMember: str(), version: int(), config: unknown() })),
+		setConfig: method(obj({ thing: str(), familyMember: str(), config: unknown() })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
@@ -393,7 +394,11 @@ export function abortWhenLost<R extends { readonly state: NativeWatchable<RefSta
 
 /**
  * What the store's object hands admissions: attaching to its index (`Gives` follows it with `self.follow`; `undefined`
- * once the store object ended), the answer now, and whether it is still the store's.
+ * once the store object ended), the answer now, and whether it is still the store's. And what it hands a family's
+ * things' objects and admissions (target §7): a thing's stored config read now (one keyed read; what each call of a
+ * bound part reads), the checked write `writeConfig` is (the store's `setConfig`), and the report of a config newer
+ * than its member's code. Through this registry, not a reference to the store: a held thing whose config is never
+ * read holds no reference of its own (a reference per holder cost kilobytes).
  */
 export type AccessHandle = {
 	readonly open: boolean;
@@ -417,6 +422,16 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<GroupAttachment | undefined>;
+	/** `thing`'s config row now (`undefined`: no such thing). */
+	config(thing: string, context: Context): Promise<ConfigRow | undefined>;
+	/** The store's `setConfig`: the checked write `writeConfig` makes. */
+	setConfig(args: { thing: string; familyMember: string; config: unknown }, context: Context): Promise<null>;
+	/**
+	 * Reports, once per thing and version for the store object's life (forgotten when the thing is deleted), that
+	 * `thing`'s config was written at `memberVersion` of `familyMember`, newer than the installed code: a family's
+	 * admission calls it where it finds the thing not installed for that reason.
+	 */
+	reportNewer(thing: string, familyMember: string, memberVersion: number): void;
 };
 
 /**

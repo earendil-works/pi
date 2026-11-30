@@ -25,7 +25,7 @@ import type { Answers } from "./access.ts";
 import { callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
 import { AccessHandles, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
-import { FamilyMemberRegistries, type FamilyMembersTable } from "./family.ts";
+import { FamilyMemberRegistries, type FamilyMembersTable, memberVersionOf } from "./family.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
 
@@ -87,12 +87,24 @@ export function admitFamilyThing(contract: Contract) {
 		self: AdmitSelf,
 	): Watchable<Admission<FamilyAdmitted>> => {
 		const members = self.registry(FamilyMemberRegistries.server);
+		const handles = self.registry(AccessHandles);
+		/** Whether the thing's member is installed for it now; a config newer than its code reported where found. */
+		const installed = (table: FamilyMembersTable, familyMember: string, memberVersion: number) => {
+			const now = installedNow(table, contract.name, familyMember, memberVersion);
+			if (now === "newer") handles.value?.reportNewer(thing, familyMember, memberVersion);
+			return now === "installed";
+		};
 		if (principal.kind === "server") {
 			return self.derive([serverRow(thing, self), members], ([found, table]) =>
-				serverDecision(found, contract, ({ name, familyMember, version }) => {
-					const installed = installedNow(table, contract.name, familyMember, version);
-					return allow({ granted: all, caller: SERVER, name, familyMember, installed });
-				}),
+				serverDecision(found, contract, ({ name, familyMember, version }) =>
+					allow({
+						granted: all,
+						caller: SERVER,
+						name,
+						familyMember,
+						installed: installed(table, familyMember, version),
+					}),
+				),
 			);
 		}
 		const caller = callerOfPrincipal(principal);
@@ -100,14 +112,14 @@ export function admitFamilyThing(contract: Contract) {
 			const mine = admissible(answers[thing], contract);
 			if (mine.kind === "denied") return mine.decision;
 			const { answer } = mine;
-			const installed = installedNow(table, contract.name, answer.familyMember, answer.memberVersion);
-			return (installed ? installedDecision : removedDecision)(answer, () =>
+			const now = installed(table, answer.familyMember, answer.memberVersion);
+			return (now ? installedDecision : removedDecision)(answer, () =>
 				allow({
 					granted: [...answer.ticks],
 					caller,
 					name: answer.name,
 					familyMember: answer.familyMember,
-					installed,
+					installed: now,
 				}),
 			);
 		});
@@ -153,13 +165,19 @@ function admissible(
 
 /**
  * Whether family `family`'s member `familyMember` is installed now for a thing whose config was written at the member's
- * version `memberVersion`: the server's registry has it, and that version is no newer than its code's (a downgrade
- * fails closed, target §7).
+ * version `memberVersion`: `installed` when the server's registry has it at that version or newer; `absent` when it
+ * has none; `newer` when the thing's version is newer than its code's (a downgrade: it fails closed, target §7, and
+ * is reported).
  */
-function installedNow(table: FamilyMembersTable, family: string, familyMember: string, memberVersion: number): boolean {
+function installedNow(
+	table: FamilyMembersTable,
+	family: string,
+	familyMember: string,
+	memberVersion: number,
+): "installed" | "absent" | "newer" {
 	const entry = table.get(family)?.get(familyMember)?.value;
-	// A family's members are declared with its helpers: their data has a version.
-	return entry !== undefined && memberVersion <= (entry.data as { readonly version: number }).version;
+	if (entry === undefined) return "absent";
+	return memberVersion <= memberVersionOf(entry) ? "installed" : "newer";
 }
 
 /**

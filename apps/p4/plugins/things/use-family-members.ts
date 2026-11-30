@@ -8,7 +8,6 @@ import type { MessageData } from "@earendil-works/p4/v1";
 import { useHold, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useMemo } from "react";
 import { FamilyMemberRegistries, type FamilyPartsTable, type RowData, rowData } from "./family.ts";
-import { memberPartOf } from "./family-parts.ts";
 import type { MakeProps } from "./hooks.ts";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 
@@ -43,14 +42,15 @@ export function useFamilyMembers(Kind: { readonly name: string }): readonly Fami
 export function listingOf(kind: KindView | undefined, parts: FamilyPartsTable, family: string): FamilyMemberListing[] {
 	const rows: FamilyMemberListing[] = [];
 	const installed = new Set<string>();
-	for (const { familyMember, plugin, version, makers, defaultTicks } of kind?.familyMembers ?? []) {
+	const byMember = parts.get(family);
+	for (const { familyMember, plugin, ...data } of kind?.familyMembers ?? []) {
 		installed.add(familyMember);
-		// A family's page parts are its members' `page(...)` parts: at least a title, an icon and a make step.
-		const part = memberPartOf(kind, parts, familyMember) as PagePart | undefined;
-		const data: RowData = defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };
+		// A family's page parts are its members' `page(...)` parts: at least a title, an icon and a make step. The part
+		// is the one of the plugin the server installed the member from (`family-parts.ts`).
+		const part = byMember?.get(familyMember)?.get(plugin)?.part as PagePart | undefined;
 		rows.push({ familyMember, plugin, installed: true, ...data, ...lookOf(part) });
 	}
-	for (const [familyMember, byPlugin] of parts.get(family) ?? []) {
+	for (const [familyMember, byPlugin] of byMember ?? []) {
 		if (installed.has(familyMember)) continue;
 		// Not installed: the first page part by plugin name names it (no server choice to follow).
 		const [plugin, entry] = [...byPlugin].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))[0]!;

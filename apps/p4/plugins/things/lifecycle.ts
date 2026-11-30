@@ -11,6 +11,7 @@ import {
 	arr,
 	type Ctx,
 	defineTable,
+	int,
 	json,
 	oneOf,
 	type P4Principal,
@@ -32,19 +33,27 @@ export type HookPart = Static<typeof HookPart>;
 
 /**
  * A thing removed (or never made after its `making` started) whose parts have not cleared it yet: its kind, family
- * member, and the parts whose `deleted` runs (a removed thing: both; a make refused: those whose `making` started).
+ * member and the member's version the thing was at (only a member at that version or newer clears it, target §7), and
+ * the parts whose `deleted` runs (a removed thing: both; a make refused: those whose `making` started).
  */
 export const Pending = defineTable("things.pending", {
 	version: 1,
-	columns: { thing: str(), kind: str(), familyMember: str(), parts: json(arr(HookPart), { version: 1 }) },
+	columns: {
+		thing: str(),
+		kind: str(),
+		familyMember: str(),
+		memberVersion: int(),
+		parts: json(arr(HookPart), { version: 1 }),
+	},
 	key: ["thing"],
 });
 
-/** A row of `Pending`: the thing, its kind and family member, and the parts whose `deleted` runs. */
+/** A row of `Pending`: the thing, its kind, family member and its version, and the parts whose `deleted` runs. */
 export type PendingRow = {
 	readonly thing: string;
 	readonly kind: string;
 	readonly familyMember: string;
+	readonly memberVersion: number;
 	readonly parts: HookPart[];
 };
 
@@ -57,14 +66,10 @@ export type LifecycleStore = {
 	/** Every pending row. */
 	pending(ctx: Ctx<P4Principal>): Promise<readonly PendingRow[]>;
 	/**
-	 * The `deleted` hooks of `parts` of `kind` and its family member `familyMember` now, the member's first (the
-	 * reverse of `making`'s order); `undefined` while no plugin registers the kind.
+	 * The `deleted` hooks of `row`'s parts now, the member's first (the reverse of `making`'s order); `undefined` while
+	 * no plugin registers the kind, or no member at the row's version or newer is installed (it waits).
 	 */
-	deletes(
-		kind: string,
-		familyMember: string,
-		parts: readonly HookPart[],
-	): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined;
+	deletes(row: PendingRow): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined;
 };
 
 /** The delay after a delete hook's first failure; it doubles up to `LONGEST`. */
@@ -171,8 +176,9 @@ export class Lifecycle {
 	}
 
 	/** One try of `thing`'s delete: whether it is over (cleared, nothing to clear, or waiting for its kind's plugin). */
-	async #retireOnce({ thing, kind, familyMember, parts }: PendingRow, ctx: Ctx<P4Principal>): Promise<boolean> {
-		const deletes = this.#store.deletes(kind, familyMember, parts);
+	async #retireOnce(row: PendingRow, ctx: Ctx<P4Principal>): Promise<boolean> {
+		const { thing, kind } = row;
+		const deletes = this.#store.deletes(row);
 		// No plugin contributes the kind now: it waits, and the next `resume` (the plugin back) tries again.
 		if (deletes === undefined) return true;
 		try {

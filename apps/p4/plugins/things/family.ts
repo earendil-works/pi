@@ -182,6 +182,11 @@ export function rowData(data: unknown): RowData {
 	return defaultTicks === undefined ? { version, makers } : { version, makers, defaultTicks };
 }
 
+/** The version of the family member `entry` is a part of (its declaration's: every member declares one). */
+export function memberVersionOf(entry: FamilyMemberEntry): number {
+	return (entry.data as RowData).version;
+}
+
 /** The family members of family `family` in `table` (the server's shared registry's value), by name. */
 export function familyMembersIn(
 	table: FamilyMembersTable,
@@ -261,14 +266,22 @@ type ReservedConfig<C extends Schema, I extends Schema> = "config" extends keyof
 type ConfigRefused = { readonly "~config": "an input's config field is the member's config schema" };
 
 /**
- * Checks a `defineThingFamily` member's declaration at runtime (what its types already say, for a plain JavaScript
- * caller and a schema TypeScript sees as equal): its input's `config` field is required and is the member's `config`
- * schema itself; `migrate` only after version 1.
+ * Checks a `defineThingFamily` member's declaration at runtime (beyond what its types can say): its input is a plain
+ * object schema (`obj(...)`, not a union: the reserved `config` field must be the one place a first config comes
+ * from); its `config` field, if any, is required and is the member's `config` schema itself; `migrate` only after
+ * version 1.
  */
 export function checkFamilyMember(name: string, data: FamilyMemberData<Schema, Schema>): void {
-	// A member's input is an object schema (`obj`): JSON Schema's `properties` and `required`.
-	const input = data.input as { readonly properties?: Readonly<Record<string, Schema>>; readonly required?: string[] };
-	const config = input.properties?.config;
+	// The declaration policy's own check of a schema: JSON Schema's `type`, `properties` and `required`.
+	const input = data.input as {
+		readonly type?: unknown;
+		readonly properties?: Readonly<Record<string, Schema>>;
+		readonly required?: string[];
+	};
+	if (input.type !== "object" || input.properties === undefined) {
+		throw new Error(`${name}: its input must be an object schema (obj)`);
+	}
+	const config = input.properties.config;
 	if (config !== undefined && (config !== data.config || input.required?.includes("config") !== true)) {
 		throw new Error(`${name}: its input's config field must be required and its config schema itself`);
 	}
