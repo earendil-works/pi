@@ -97,6 +97,17 @@ describe("parsePlanJson", () => {
 		expect(plan.tasks[0]?.acceptance).toEqual({ commands: [], contracts: [], protectedPaths: [], flakyReruns: 0 });
 	});
 
+	it("loads a plan file while ignoring contract entries", async () => {
+		const repo = await makeRepo();
+		const value = makePlanValue();
+		const acceptance = (value.tasks[0] as Record<string, unknown>).acceptance as Record<string, unknown>;
+		acceptance.contracts = [null];
+		const path = join(repo, "plan.json");
+		writeFileSync(path, JSON.stringify(value));
+		const plan = await loadPlanFile(path, repo);
+		expect(plan.tasks[0]?.acceptance.contracts).toEqual([]);
+	});
+
 	it("rejects a plan with a dependency cycle", () => {
 		const value = makePlanValue();
 		value.tasks = [

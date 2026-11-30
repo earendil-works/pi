@@ -176,6 +176,8 @@ export async function loadPlanFile(filePath: string, repoRoot: string): Promise<
 	} catch (error) {
 		throw new Error(`plan file is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
 	}
-	const plan = parsePlanJson(value);
+	// External contract checks are not implemented yet, so a plan file that still
+	// contains them must not block the run.
+	const plan = parsePlanJson(value, { allowContracts: false });
 	return { ...plan, baseCommit: await resolveCommit(repoRoot, plan.baseCommit) };
 }

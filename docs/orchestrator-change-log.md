@@ -124,6 +124,14 @@
   - planner 通过 `onProgress` 把工具调用显示在 footer，不再只是一直显示 planning
 - 测试：92 个通过；`npm run check` 通过（EXIT=0）
 
+## 2026-11-30 — fix(coding-agent): ignore contracts in plan files too
+
+- 分支：`feat/orchestrator-state`
+- 问题：旧计划文件里如果有非法 `contracts` 项，`run`/`validate` 仍会失败
+- 修改：`loadPlanFile` 使用 `allowContracts: false`，与 planner 一致；契约检查未实现期间不再阻断
+- 测试：新增 1 个，总计 93 个通过
+- 验证：`npm run check` 通过（EXIT=0）
+
 ## 2026-11-30 — fix(coding-agent): clarify orchestrate plan confirmation
 
 - 分支：`feat/orchestrator-state`
