@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { stream } from "../src/api/google-interactions.ts";
-import { GOOGLE_AI_PLAN_MODELS } from "../src/providers/google-ai-plan.models.ts";
+import { GOOGLE_AI_ULTRA_MODELS } from "../src/providers/google-ai-ultra.models.ts";
 import type { AssistantMessage, FetchFunction, Message } from "../src/types.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
 
-const model = GOOGLE_AI_PLAN_MODELS["gemini-4-hydrogen"];
+const model = GOOGLE_AI_ULTRA_MODELS["gemini-4-hydrogen"];
 const usage = {
 	input: 0,
 	output: 0,

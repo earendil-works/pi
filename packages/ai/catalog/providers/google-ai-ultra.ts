@@ -40,14 +40,14 @@ const MODELS: { id: string; name: string; thinkingLevelMap: ThinkingLevelMap }[]
 ];
 
 export default defineProvider({
-	id: "google-ai-plan",
+	id: "google-ai-ultra",
 	models: () =>
 		MODELS.map(
 			({ id, name, thinkingLevelMap }): Model<"google-interactions"> => ({
 				id,
 				name,
 				api: "google-interactions",
-				provider: "google-ai-plan",
+				provider: "google-ai-ultra",
 				baseUrl: "https://generativelanguage.googleapis.com/v1beta",
 				reasoning: true,
 				thinkingLevelMap,

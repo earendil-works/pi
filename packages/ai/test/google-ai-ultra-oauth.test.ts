@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGoogleAiPlanOAuth } from "../src/auth/oauth/google-ai-plan.ts";
+import { createGoogleAiUltraOAuth } from "../src/auth/oauth/google-ai-ultra.ts";
 import type { OAuthCredential } from "../src/auth/types.ts";
 
 const signal = new AbortController().signal;
-const googleAiPlanOAuth = createGoogleAiPlanOAuth({ clientId: "app-client", clientSecret: "app-secret" });
+const googleAiUltraOAuth = createGoogleAiUltraOAuth({ clientId: "app-client", clientSecret: "app-secret" });
 
 async function credential(): Promise<OAuthCredential> {
 	const { privateKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
@@ -26,7 +26,7 @@ const TOKENS = JSON.stringify({ access_token: "new", expires_in: 3599 });
 /** Run `login` with the user pasting a URL built from the sign-in link's `state`. */
 async function loginWithPastedUrl(buildUrl: (redirectUri: string, state: string) => string) {
 	let authUrl = "";
-	return googleAiPlanOAuth.login({
+	return googleAiUltraOAuth.login({
 		signal,
 		notify: (event) => {
 			if (event.type === "auth_url") authUrl = event.url;
@@ -89,7 +89,7 @@ describe("Google AI Ultra plan token refresh", () => {
 			return responses.shift()!;
 		});
 
-		const next = await googleAiPlanOAuth.refresh(await credential(), signal);
+		const next = await googleAiUltraOAuth.refresh(await credential(), signal);
 
 		expect(proofs).toHaveLength(2);
 		expect(proofs[1].iat).toBe(Date.parse(serverDate) / 1000);
@@ -111,7 +111,7 @@ describe("Google AI Ultra plan token refresh", () => {
 			return responses.shift()!;
 		});
 
-		const next = await googleAiPlanOAuth.refresh(await credential(), signal);
+		const next = await googleAiUltraOAuth.refresh(await credential(), signal);
 
 		expect(proofs.map((p) => p.nonce)).toEqual([undefined, "n1", "n1"]);
 		expect(proofs[2].iat).toBe(Date.parse(serverDate) / 1000);
@@ -122,7 +122,7 @@ describe("Google AI Ultra plan token refresh", () => {
 		const responses = [tokenError("use_dpop_nonce", { "dpop-nonce": "n2" }), new Response(TOKENS)];
 		vi.stubGlobal("fetch", async () => responses.shift()!);
 
-		const next = await googleAiPlanOAuth.refresh({ ...(await credential()), dpopNonce: "n1" }, signal);
+		const next = await googleAiUltraOAuth.refresh({ ...(await credential()), dpopNonce: "n1" }, signal);
 
 		expect(next.dpopNonce).toBe("n2");
 	});
@@ -130,7 +130,7 @@ describe("Google AI Ultra plan token refresh", () => {
 	it.each(["invalid_grant", "unauthorized_client"])("asks to sign in again on %s", async (error) => {
 		vi.stubGlobal("fetch", async () => tokenError(error, {}));
 
-		await expect(googleAiPlanOAuth.refresh(await credential(), signal)).rejects.toThrow(
+		await expect(googleAiUltraOAuth.refresh(await credential(), signal)).rejects.toThrow(
 			"Run /login to sign in again.",
 		);
 	});
@@ -143,7 +143,7 @@ describe("Google AI Ultra plan token refresh", () => {
 			return tokenError("invalid_dpop_proof", { date: serverDate });
 		});
 
-		await expect(googleAiPlanOAuth.refresh(await credential(), signal)).rejects.toThrow(
+		await expect(googleAiUltraOAuth.refresh(await credential(), signal)).rejects.toThrow(
 			"Google token refresh failed: 400 invalid_dpop_proof",
 		);
 		expect(calls).toBe(2);

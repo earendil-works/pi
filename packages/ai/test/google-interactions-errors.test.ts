@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stream } from "../src/api/google-interactions.ts";
 import { classifyGoogleInteractionsError } from "../src/api/google-interactions-errors.ts";
-import { GOOGLE_AI_PLAN_MODELS } from "../src/providers/google-ai-plan.models.ts";
+import { GOOGLE_AI_ULTRA_MODELS } from "../src/providers/google-ai-ultra.models.ts";
 import type { FetchFunction } from "../src/types.ts";
 import { isRetryableAssistantError } from "../src/utils/retry.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
@@ -143,7 +143,7 @@ describe("classifyGoogleInteractionsError", () => {
 });
 
 describe("google-interactions stream errors", () => {
-	const model = GOOGLE_AI_PLAN_MODELS["gemini-4-hydrogen"];
+	const model = GOOGLE_AI_ULTRA_MODELS["gemini-4-hydrogen"];
 	const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: 0 }] });
 
 	async function run(responses: Response[]) {

@@ -1925,9 +1925,9 @@ await models.logout('anthropic');
 The Google AI Ultra plan provider is not part of `builtinProviders()`. Google approves each app's OAuth client separately and does not allow apps to share one, so pi-ai ships none. Register a `Desktop app` client in your own Google Cloud project, have Google approve it, and add the provider with it. Google also identifies apps by `User-Agent` (`<app>/<version>`), so set your app's identity (see [Client identity](#client-identity)):
 
 ```typescript
-import { googleAiPlanProvider } from '@earendil-works/pi-ai/providers/google-ai-plan';
+import { googleAiUltraProvider } from '@earendil-works/pi-ai/providers/google-ai-ultra';
 
-models.setProvider(googleAiPlanProvider({ clientId: '<your client id>', clientSecret: '<your client secret>' }));
+models.setProvider(googleAiUltraProvider({ clientId: '<your client id>', clientSecret: '<your client secret>' }));
 ```
 
 ### Vertex AI
