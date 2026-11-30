@@ -27,7 +27,8 @@ export type MakeStore = {
 	hooks(): ReadonlyMap<string, TableItem<ThingHook>>;
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	readonly tree: TreeWrites;
-	undo(row: RetireArgs, ctx: Ctx<P4Principal>): Promise<void>;
+	/** Starts the delete of a thing that does not stand, under the store's own context (the request may be cancelled). */
+	undo(row: RetireArgs): Promise<void>;
 };
 
 /** What a make is asked for (target §8's `makeThing`, with names). */
@@ -95,17 +96,14 @@ export async function make(
 	// The parts whose `making` started, the one that threw included: only theirs prepared anything to clear.
 	const started: HookPart[] = [];
 	const undo = () =>
-		store.undo(
-			{
-				thing,
-				kind: request.kind,
-				familyMember: member.name,
-				memberVersion: member.declared.version,
-				memberFingerprint: member.declared.fingerprint,
-				parts: started,
-			},
-			ctx,
-		);
+		store.undo({
+			thing,
+			kind: request.kind,
+			familyMember: member.name,
+			memberVersion: member.declared.version,
+			memberFingerprint: member.declared.fingerprint,
+			parts: started,
+		});
 	try {
 		let view = "";
 		for (const { part, hooks } of parts) {

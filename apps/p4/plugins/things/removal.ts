@@ -10,6 +10,7 @@
 import {
 	type Ctx,
 	defineJob,
+	type JobHandle,
 	obj,
 	type P4Principal,
 	type Static,
@@ -21,10 +22,10 @@ import {
 import type { ServerHooks } from "./hooks.ts";
 import {
 	CHAINED,
-	chainedArgs,
+	chainOnRestartLimit,
 	type HooksRegistry,
-	incarnationOf,
 	type MembersRegistry,
+	passCrashGate,
 	RetryState,
 	retrying,
 	untilAnyRegistrationChange,
@@ -68,8 +69,10 @@ export type RemovalStore = {
 	clear(workspace: string, ctx: Ctx<P4Principal>): Promise<void>;
 	readonly hooks: HooksRegistry;
 	readonly members: MembersRegistry;
-	/** Every registered kind's and family member's `workspaceGone` hook now, by the name of who gave it. */
-	workspaceGones(): ReadonlyMap<string, NonNullable<ServerHooks<unknown>["workspaceGone"]>>;
+	/** Who gives a `workspaceGone` now: each kind (`<kind>`) and family member (`<kind>/<member>`) with one. */
+	workspaceGoneNames(): readonly string[];
+	/** The `workspaceGone` `name` gives now, if it still does: looked up as it is called, never kept across an await. */
+	workspaceGoneOf(name: string): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -84,10 +87,17 @@ export type Removal = {
 
 /** Declares the things store's `things.remove` and `things.gone` jobs on `self` (see the file's head). */
 export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore): Removal {
-	const remove = self.job(Remove, {
+	const remove: JobHandle<RemoveArgs, unknown, unknown> = self.job(Remove, {
 		run: async ({ workspace, pathText, crashedIn }, ctx) => {
-			// The store's own code crashed: it changes with the next process (a restart, an upgrade).
-			if (crashedIn === incarnationOf(ctx)) await untilAborted(ctx);
+			// The store's own code crashed: it changes with the next process (a restart, an upgrade), never in this one.
+			await passCrashGate(
+				crashedIn,
+				async (gate) => {
+					await untilAborted(gate);
+					throw gate.abortSignal!.reason;
+				},
+				ctx,
+			);
 			await retrying(
 				`things: the removal of workspace ${workspace}`,
 				async (once) => {
@@ -102,24 +112,28 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 			);
 			return {};
 		},
-		finish: (outcome, tx) => {
-			const next = chainedArgs(outcome, store.incarnation());
-			if (next !== undefined) tx.start(remove, next, { key: next.workspace });
-		},
+		finish: chainOnRestartLimit(
+			() => remove,
+			(args) => args.workspace,
+			store.incarnation,
+		),
 	});
-	const gone = self.job(Gone, {
+	const gone: JobHandle<GoneArgs, unknown, unknown> = self.job(Gone, {
 		run: async ({ workspace, crashedIn }, ctx) => {
-			if (crashedIn === incarnationOf(ctx)) await untilAnyRegistrationChange(store.hooks, store.members, ctx);
+			await passCrashGate(crashedIn, (gate) => untilAnyRegistrationChange(store.hooks, store.members, gate), ctx);
 			await retrying(
 				`things: telling the kinds workspace ${workspace} is gone`,
 				async (once) => {
-					// Every hook runs even when one throws; the run tries them all again.
+					// Every hook runs even when one throws; the run tries them all again. Who to tell is taken now, each
+					// hook looked up as it is called (a plugin may reload during the one before; one gone is skipped).
 					const failed: unknown[] = [];
-					for (const [kind, workspaceGone] of store.workspaceGones()) {
+					for (const name of store.workspaceGoneNames()) {
+						const workspaceGone = store.workspaceGoneOf(name);
+						if (workspaceGone === undefined) continue;
 						try {
 							await workspaceGone(workspace, once);
 						} catch (error) {
-							failed.push(new Error(`${kind}'s workspaceGone`, { cause: error }));
+							failed.push(new Error(`${name}'s workspaceGone`, { cause: error }));
 						}
 					}
 					if (failed.length > 0) throw new AggregateError(failed, `${failed.length} workspaceGone hooks failed`);
@@ -128,10 +142,11 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 			);
 			return {};
 		},
-		finish: (outcome, tx) => {
-			const next = chainedArgs(outcome, store.incarnation());
-			if (next !== undefined) tx.start(gone, next, { key: next.workspace });
-		},
+		finish: chainOnRestartLimit(
+			() => gone,
+			(args) => args.workspace,
+			store.incarnation,
+		),
 	});
 	return {
 		removeIn: (tx, args) => void tx.start(remove, args, { key: args.workspace }),

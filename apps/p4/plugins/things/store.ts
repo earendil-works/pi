@@ -36,7 +36,7 @@ import { unreadableWhy } from "./family-config.ts";
 import type { ServerHooks } from "./hooks.ts";
 import { incarnationOf } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
-import { type RetireArgs, serveLifecycle } from "./lifecycle.ts";
+import { type Deleted, type HookPart, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type MakeStore, make } from "./make.ts";
 import { messages } from "./messages.ts";
 import { OneSeeding } from "./one.ts";
@@ -229,13 +229,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			hooks,
 			members,
-			workspaceGones: () => workspaceGones(hooks.value, members.value),
+			workspaceGoneNames: () => workspaceGoneNames(hooks.value, members.value),
+			workspaceGoneOf: (name) => workspaceGoneOf(hooks.value, members.value, name),
 			incarnation,
 		});
 		const lifecycle = serveLifecycle(self, {
 			hooks,
 			members,
-			deletes: (row) => deletesOf(kinds.value, hooks.value, members.value, row),
+			deleteOf: (row, part) => deleteOf(kinds.value, hooks.value, members.value, row, part),
 			incarnation,
 		});
 		const makeStore: MakeStore = {
@@ -244,7 +245,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hooks: () => hooks.value,
 			write: (fn, ctx) => write(fn, ctx),
 			tree,
-			undo: (row, ctx) => lifecycle.retire(row, ctx),
+			// Under the store's own context: a cancelled make's request still leaves its cleanup due.
+			undo: (row) => lifecycle.retire(row, live!),
 		};
 		const seeding = new OneSeeding({
 			kinds: () => kinds.value,
@@ -399,17 +401,18 @@ function linkCheck(
 }
 
 /**
- * The `deleted` hooks of `row`'s parts: the family member's first, then the kind's (target §4: the reverse of
- * `making`'s order); `undefined` while no plugin registers the kind, or, for a family's thing, no member at the
- * thing's version or newer is installed (target §7: it waits whole, so its hooks run in order, by code that knows
- * what the thing holds, once a compatible member is back).
+ * The `deleted` hook of `row`'s part `part` as registered now (`null`: that part has none); `undefined` while no plugin
+ * registers the kind, or, for a family's thing, no member at the thing's version or newer is installed (target §7: the
+ * delete waits whole, so its hooks run in order, by code that knows what the thing holds, once a compatible member is
+ * back). Looked up at each call, never kept across an await (Chord §17: a contribution may end meanwhile).
  */
-function deletesOf(
+function deleteOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
 	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
 	members: FamilyMembersTable,
-	{ kind, familyMember, memberVersion, memberFingerprint, parts }: RetireArgs,
-): readonly NonNullable<ServerHooks<unknown>["deleted"]>[] | undefined {
+	{ kind, familyMember, memberVersion, memberFingerprint }: RetireArgs,
+	part: HookPart,
+): Deleted | null | undefined {
 	const own = hooks.get(kind);
 	if (own === undefined && kind !== WORKSPACE_KIND) return undefined;
 	const entry = members.get(kind)?.get(familyMember);
@@ -417,28 +420,34 @@ function deletesOf(
 	const compatible = entry !== undefined && fitOf(written, declaredOf(entry.value)) !== "other";
 	if (!compatible && kinds.get(kind)?.value.family === "many") return undefined;
 	// A family's members are declared with its helpers: their server part has the hooks.
-	const member = entry?.value.part as ServerHooks<unknown> | undefined;
-	const deletes = [];
-	if (parts.includes("member") && member?.deleted !== undefined) deletes.push(member.deleted);
-	if (parts.includes("kind") && own?.value.deleted !== undefined) deletes.push(own.value.deleted);
-	return deletes;
+	if (part === "member") return (entry?.value.part as ServerHooks<unknown> | undefined)?.deleted ?? null;
+	return own?.value.deleted ?? null;
 }
 
-/** Every registered kind's and family member's `workspaceGone`, by who gave it (`<kind>`, `<kind>/<member>`). */
-function workspaceGones(
-	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
-	members: FamilyMembersTable,
-): ReadonlyMap<string, NonNullable<ServerHooks<unknown>["workspaceGone"]>> {
-	const all = new Map<string, NonNullable<ServerHooks<unknown>["workspaceGone"]>>();
-	for (const [kind, { value }] of hooks) if (value.workspaceGone !== undefined) all.set(kind, value.workspaceGone);
+/** Who gives a `workspaceGone` now: each registered kind (`<kind>`) and family member (`<kind>/<member>`) with one. */
+function workspaceGoneNames(hooks: ReadonlyMap<string, TableItem<ThingHook>>, members: FamilyMembersTable): string[] {
+	const names: string[] = [];
+	for (const [kind, { value }] of hooks) if (value.workspaceGone !== undefined) names.push(kind);
 	for (const [family, byName] of members) {
 		for (const [name, { value }] of byName) {
 			// A family's members are declared with its helpers: their server part has the hooks.
-			const gone = (value.part as ServerHooks<unknown>).workspaceGone;
-			if (gone !== undefined) all.set(`${family}/${name}`, gone);
+			if ((value.part as ServerHooks<unknown>).workspaceGone !== undefined) names.push(`${family}/${name}`);
 		}
 	}
-	return all;
+	return names;
+}
+
+/** The `workspaceGone` `name` (a `workspaceGoneNames` entry) gives now, if it still does. */
+function workspaceGoneOf(
+	hooks: ReadonlyMap<string, TableItem<ThingHook>>,
+	members: FamilyMembersTable,
+	name: string,
+): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined {
+	// A kind's name holds no `/`: one with it names a family member.
+	const slash = name.indexOf("/");
+	if (slash < 0) return hooks.get(name)?.value.workspaceGone;
+	const part = members.get(name.slice(0, slash))?.get(name.slice(slash + 1))?.value.part as ServerHooks<unknown>;
+	return part?.workspaceGone;
 }
 
 /** Every named query of the store, each with the index its condition and order search. */

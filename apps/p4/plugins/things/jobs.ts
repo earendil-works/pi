@@ -2,17 +2,20 @@
 // finish dropping the record): a hook that throws is retried in its run, with backoff and without end, its attempts
 // and last error in the run's state. A crash kills the process, so a run reaches `restart_limit` (cut off five times
 // in a row) across process starts; its finish runs at the next start and starts it again, carrying that process's
-// incarnation (`crashedIn`). In that process the new run waits for new code (another registration of the kind's hooks
-// or family member: a reload or an install) before it runs; a later process start is possibly new code, so there it
-// runs at once, and a hook still broken crashes up to five more times before the next chain waits. Never given up,
-// never looping within a process.
+// incarnation (`crashedIn`, `chainOnRestartLimit`). In that process the new run waits for new code (another
+// registration of the kind's hooks or family member, compared by value: a reload or an install) before it runs, then
+// records in its state that it passed (`passCrashGate`), so a rerun of it after a store reload doesn't wait again; a
+// later process start is possibly new code, so there it runs at once, and a hook still broken crashes up to five more
+// times before the next chain waits. Never given up, never looping within a process.
 
 import {
+	bool,
 	type Context,
 	type Ctx,
 	defineState,
 	int,
 	type JobCtx,
+	type JobHandle,
 	type NativeWatchable,
 	type Outcome,
 	obj,
@@ -23,14 +26,18 @@ import {
 	sleep,
 	str,
 	type TableItem,
+	type Tx,
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import type { ThingHook } from "./contract.server.ts";
 import type { FamilyMembersTable } from "./family.ts";
 
-/** A run's tries of work that throws: how many failed, and the last failure's text. */
-const Retries = obj({ attempts: int(), error: opt(str()) });
+/**
+ * A run's tries of work that throws (how many failed, and the last failure's text), and whether it passed its crash
+ * gate (`passCrashGate`: kept across a rerun).
+ */
+const Retries = obj({ attempts: int(), error: opt(str()), passed: opt(bool()) });
 
 /** The state document of a job whose run retries (`retrying`), persisted with the run. */
 export const RetryState = defineState("things.job.retry", {
@@ -38,7 +45,7 @@ export const RetryState = defineState("things.job.retry", {
 	version: 1,
 	initial: () => ({ attempts: 0 }),
 	persist: true,
-	// Two fields: every change stores the whole value.
+	// Three fields: every change stores the whole value.
 	checkpointWhen: () => true,
 });
 
@@ -61,15 +68,38 @@ export function incarnationOf(ctx: Ctx<P4Principal>): string {
 }
 
 /**
- * The args of the run that takes over `outcome`'s, when it was cut off by crashes five times in a row: the same args,
- * marked as crashed in `incarnation` (the process its finish runs in); otherwise `undefined` (done, threw, aborted).
+ * A job's finish (every persisted job of the store has this one): a run cut off by crashes five times in a row is
+ * started again, with the same args marked as crashed in `incarnation()` (the process the finish runs in) and the key
+ * `keyOf` gives (none: unkeyed); any other outcome finishes it (its work done; a run never throws but on its abort).
  */
-export function chainedArgs<A extends Chained>(
-	outcome: Outcome<A, unknown, unknown>,
-	incarnation: string,
-): A | undefined {
-	if (outcome.kind !== "failed" || outcome.error.kind !== "restart_limit") return undefined;
-	return { ...outcome.args, crashedIn: incarnation };
+export function chainOnRestartLimit<A extends Chained>(
+	job: () => JobHandle<A, unknown, unknown>,
+	keyOf: (args: A) => string | undefined,
+	incarnation: () => string,
+): (outcome: Outcome<A, unknown, unknown>, tx: Tx) => void {
+	return (outcome, tx) => {
+		if (outcome.kind !== "failed" || outcome.error.kind !== "restart_limit") return;
+		const next = { ...outcome.args, crashedIn: incarnation() };
+		const key = keyOf(next);
+		tx.start(job(), next, key === undefined ? {} : { key });
+	};
+}
+
+/**
+ * The crash gate of a run started again after crashes (`crashedIn`): in the process its chain was made in, it waits
+ * for `newCode` once, then records in its state that it passed, so a rerun of it (a store reload) doesn't wait again;
+ * in another process (possibly new code) and for a run never chained it passes at once.
+ */
+export async function passCrashGate(
+	crashedIn: string | undefined,
+	newCode: (ctx: RetryCtx) => Promise<void>,
+	ctx: RetryCtx,
+): Promise<void> {
+	if (crashedIn !== incarnationOf(ctx) || ctx.state.value.passed === true) return;
+	await newCode(ctx);
+	await ctx.state.change((draft) => {
+		draft.passed = true;
+	}, ctx);
 }
 
 /**
@@ -101,8 +131,8 @@ export type HooksRegistry = NativeWatchable<ReadonlyMap<string, TableItem<ThingH
 export type MembersRegistry = NativeWatchable<FamilyMembersTable>;
 
 /**
- * Resolves once kind `kind`'s hooks or its family member `familyMember`'s entry is another registration than the one
- * current now (a reload, an install or an uninstall), compared by identity.
+ * Resolves once kind `kind`'s hooks or its family member `familyMember`'s entry is another contribution than the one
+ * current now (a reload, an install or an uninstall), compared by value: another plugin's reload changes neither.
  */
 export async function untilRegistrationChange(
 	hooks: HooksRegistry,
@@ -111,31 +141,53 @@ export async function untilRegistrationChange(
 	familyMember: string,
 	ctx: Context,
 ): Promise<void> {
-	const hook = hooks.value.get(kind);
-	const member = members.value.get(kind)?.get(familyMember);
+	// The contributions themselves: a registry composes new wrappers (`TableItem`) for unchanged entries.
+	const hook = hooks.value.get(kind)?.value;
+	const member = members.value.get(kind)?.get(familyMember)?.value;
 	await untilEither(
 		hooks,
-		(now) => now.get(kind) !== hook,
+		(now) => now.get(kind)?.value !== hook,
 		members,
-		(now) => now.get(kind)?.get(familyMember) !== member,
+		(now) => now.get(kind)?.get(familyMember)?.value !== member,
 		ctx,
 	);
 }
 
-/** Resolves once the hooks or the family members are another registration than now (any kind's, by identity). */
+/**
+ * Resolves once any kind's hooks or family member is another contribution than now (a reload, an install or an
+ * uninstall of any of them), compared by value: a registry composing new wrappers for unchanged entries changes nothing.
+ */
 export async function untilAnyRegistrationChange(
 	hooks: HooksRegistry,
 	members: MembersRegistry,
 	ctx: Context,
 ): Promise<void> {
-	const [hooksNow, membersNow] = [hooks.value, members.value];
+	const hooksNow = contributions(hooks.value);
+	const membersNow = memberContributions(members.value);
 	await untilEither(
 		hooks,
-		(now) => now !== hooksNow,
+		(now) => !sameContributions(contributions(now), hooksNow),
 		members,
-		(now) => now !== membersNow,
+		(now) => !sameContributions(memberContributions(now), membersNow),
 		ctx,
 	);
+}
+
+/** Each entry's contribution, by its name. */
+function contributions<T>(table: ReadonlyMap<string, TableItem<T>>): ReadonlyMap<string, T> {
+	return new Map([...table].map(([name, item]) => [name, item.value]));
+}
+
+/** Each family member's contribution, by `<family>/<member>`. */
+function memberContributions(table: FamilyMembersTable): ReadonlyMap<string, unknown> {
+	const all = new Map<string, unknown>();
+	for (const [family, members] of table) for (const [name, item] of members) all.set(`${family}/${name}`, item.value);
+	return all;
+}
+
+/** Whether two sets of contributions are the same: the same names, each the same value. */
+function sameContributions(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean {
+	return a.size === b.size && [...a].every(([name, value]) => b.get(name) === value);
 }
 
 /** `find`'s first defined answer: asked now, and again after every change of the hooks or the family members. */

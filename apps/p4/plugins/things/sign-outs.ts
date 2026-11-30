@@ -7,6 +7,7 @@
 import {
 	arr,
 	defineJob,
+	type JobHandle,
 	obj,
 	type P4Principal,
 	type RegistryValue,
@@ -17,7 +18,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import type { SignOut } from "./contract.server.ts";
-import { CHAINED, chainedArgs, incarnationOf, RetryState, retrying } from "./jobs.ts";
+import { CHAINED, chainOnRestartLimit, passCrashGate, RetryState, retrying } from "./jobs.ts";
 
 /** The persons a commit removed, whose sign-ins end. */
 export const SignOutArgs = obj({ persons: arr(str()), ...CHAINED });
@@ -50,12 +51,16 @@ export type SignOutRuns = {
 /** Declares the things store's `things.sign-out` job on `self` (see the file's head). */
 export function serveSignOuts(self: StoreSelf<P4Principal>, store: SignOutStore): SignOutRuns {
 	const { signOuts } = store;
-	const job = self.job(SignOutJob, {
+	const job: JobHandle<SignOutArgs, unknown, unknown> = self.job(SignOutJob, {
 		run: async ({ persons, crashedIn }, ctx) => {
-			if (crashedIn === incarnationOf(ctx)) {
-				const crashed = signOuts.value;
-				await until(signOuts, (now) => now !== crashed, ctx);
-			}
+			await passCrashGate(
+				crashedIn,
+				async (gate) => {
+					const crashed = signOuts.value;
+					await until(signOuts, (now) => now !== crashed, gate);
+				},
+				ctx,
+			);
 			await retrying(
 				"things: the sign-ins of removed persons",
 				async (once) => {
@@ -67,10 +72,12 @@ export function serveSignOuts(self: StoreSelf<P4Principal>, store: SignOutStore)
 			);
 			return {};
 		},
-		finish: (outcome, tx) => {
-			const next = chainedArgs(outcome, store.incarnation());
-			if (next !== undefined) tx.start(job, next);
-		},
+		// Unkeyed: one run per commit that removed persons.
+		finish: chainOnRestartLimit(
+			() => job,
+			() => undefined,
+			store.incarnation,
+		),
 	});
 	return { endIn: (tx, persons) => void tx.start(job, { persons: [...persons] }) };
 }

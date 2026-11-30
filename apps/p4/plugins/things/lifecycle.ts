@@ -13,6 +13,7 @@ import {
 	type Ctx,
 	defineJob,
 	int,
+	type JobHandle,
 	obj,
 	oneOf,
 	type P4Principal,
@@ -24,10 +25,10 @@ import {
 import type { ServerHooks } from "./hooks.ts";
 import {
 	CHAINED,
-	chainedArgs,
+	chainOnRestartLimit,
 	type HooksRegistry,
-	incarnationOf,
 	type MembersRegistry,
+	passCrashGate,
 	RetryState,
 	retrying,
 	untilRegistered,
@@ -68,18 +69,21 @@ export const Retire = defineJob("things.retire", {
 	persist: { resume: "rerun" },
 });
 
-/** The `deleted` hooks of a thing's parts, as a registration offers them now. */
-export type Deletes = readonly NonNullable<ServerHooks<unknown>["deleted"]>[];
+/** A part's `deleted` hook, as a registration offers it now. */
+export type Deleted = NonNullable<ServerHooks<unknown>["deleted"]>;
+
+/** The parts' order of a delete: the family member's first, then the kind's (the reverse of `making`'s order). */
+const DELETE_ORDER: readonly HookPart[] = ["member", "kind"];
 
 /** What the lifecycle reads of the store: the registries, the hooks a row's parts have now, the process's incarnation. */
 export type LifecycleStore = {
 	readonly hooks: HooksRegistry;
 	readonly members: MembersRegistry;
 	/**
-	 * The `deleted` hooks of `row`'s parts now, the member's first (the reverse of `making`'s order); `undefined` while
-	 * no plugin registers the kind, or no member that reads the row's declaration is installed (it waits).
+	 * The `deleted` hook of `row`'s part `part` as registered now (`null`: none); `undefined` while no plugin registers
+	 * the kind, or no member that reads the row's declaration is installed (it waits).
 	 */
-	deletes(row: RetireArgs): Deletes | undefined;
+	deleteOf(row: RetireArgs, part: HookPart): Deleted | null | undefined;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -95,24 +99,32 @@ export type Lifecycle = {
 /** Declares the things store's `things.retire` job on `self` (see the file's head). */
 export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleStore): Lifecycle {
 	const { hooks, members } = store;
-	const job = self.job(Retire, {
+	const job: JobHandle<RetireArgs, unknown, unknown> = self.job(Retire, {
 		run: async (row, ctx) => {
-			if (row.crashedIn === incarnationOf(ctx))
-				await untilRegistrationChange(hooks, members, row.kind, row.familyMember, ctx);
+			await passCrashGate(
+				row.crashedIn,
+				(gate) => untilRegistrationChange(hooks, members, row.kind, row.familyMember, gate),
+				ctx,
+			);
 			await retrying(
 				`things: the delete hook of ${row.kind} for ${row.thing}`,
 				async (once) => {
-					const deletes = await untilRegistered(hooks, members, () => store.deletes(row), once);
-					for (const deleted of deletes) await deleted(row.thing, once);
+					// Each part's hook looked up as it is called: a plugin may reload during the one before.
+					for (const part of DELETE_ORDER) {
+						if (!row.parts.includes(part)) continue;
+						const deleted = await untilRegistered(hooks, members, () => store.deleteOf(row, part), once);
+						if (deleted !== null) await deleted(row.thing, once);
+					}
 				},
 				ctx,
 			);
 			return {};
 		},
-		finish: (outcome, tx) => {
-			const next = chainedArgs(outcome, store.incarnation());
-			if (next !== undefined) tx.start(job, next, { key: next.thing });
-		},
+		finish: chainOnRestartLimit(
+			() => job,
+			(row) => row.thing,
+			store.incarnation,
+		),
 	});
 	return {
 		retireIn: (tx, row) => void tx.start(job, row, { key: row.thing }),
