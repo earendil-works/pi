@@ -18,7 +18,7 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { DENIED, decidedOnce } from "./admission.ts";
+import { DENIED } from "./admission.ts";
 import { callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
 import { Gives, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
 import type { Origin } from "./contract.ts";
@@ -88,11 +88,9 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 
 /**
  * The admission of `Workspace`: the caller's answer on the workspace's own thing (through `Gives`, live), granted the
- * workspace ticks it holds; none denies with `notGiven`. Each answer's decision is made once and kept while the answer
- * object lives.
+ * workspace ticks it holds; none denies with `notGiven`.
  */
 function admitWorkspace() {
-	const decided = decidedOnce<Answer, Admission<WorkspaceAdmitted>>();
 	return (
 		{ workspace }: { readonly workspace: string },
 		principal: P4Principal,
@@ -103,7 +101,7 @@ function admitWorkspace() {
 			const mine = answers[workspace];
 			if (mine === undefined) return DENIED;
 			// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
-			return decided(mine, () => allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] }));
+			return allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] });
 		});
 	};
 }

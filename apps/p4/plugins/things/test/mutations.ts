@@ -213,13 +213,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{
-		rule: "one decision per answer (Workspace)",
-		file: `${T}/workspace-object.ts`,
-		find: "return decided(mine, () => allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] }));",
-		replace: "return allow({ granted: [...mine.ticks] as TickName<typeof Workspace>[] });",
-		tests: [`${T}/test/workspace-object.test.ts`],
-	},
-	{
 		rule: "a key collected twice is reported, the first kept",
 		file: `${T}/collect.ts`,
 		find: "if (taken !== undefined) {",
@@ -765,10 +758,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/family-config.test.ts`],
 	},
 	{
-		rule: "target §7: an install or an uninstall makes a new decision for the same answer",
+		rule: "target §7: an install or an uninstall makes another decision for the same answer",
 		file: `${T}/admission.ts`,
-		find: "return (now ? installedDecision : removedDecision)(answer, () =>",
-		replace: "return installedDecision(answer, () =>",
+		find: "installed: now,",
+		replace: "installed: true,",
 		tests: [`${T}/test/admission.test.ts`],
 	},
 	{

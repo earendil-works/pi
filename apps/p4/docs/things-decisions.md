@@ -1132,7 +1132,7 @@ problem and recommendation.
        `installed` field (every one is), page rows do.
      - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
        the server's registry beside the caller's answer (which carries the thing's family member and the member's
-       declaration its config was written under), one decision per answer and installedness. So only an install or an
+       declaration its config was written under); an unchanged installedness is an equal decision. So only an install or an
        uninstall re-admits a member's holders; the member's own reload re-admits nobody, its bound part calling the
        code registered at each call. Rejected: the access index computing it (every loaded workspace read again on any
        registry change).

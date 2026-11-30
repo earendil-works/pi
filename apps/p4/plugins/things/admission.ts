@@ -46,11 +46,9 @@ type Decision = Admission<ThingAdmitted>;
  *   `notGiven` when they get nothing there or the thing is of another kind (an id held under the wrong contract);
  * - while the index reads the thing at another version of the kind than this contract's (its plugin just reloaded),
  *   the names would mean something else: denied with `catchingUp` until its answer is read anew.
- * Each answer's decision is made once and kept while the answer object lives (the index hands out a new one on every
- * change).
+ * A re-derive whose decision is equal to the last (the same ticks, caller and name) re-admits nobody: Chord compares it.
  */
 export function admitThing(contract: Contract) {
-	const decided = decidedOnce<Answer, Decision>();
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
 		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
@@ -66,7 +64,7 @@ export function admitThing(contract: Contract) {
 		return self.derive([givesOf(workspace, principal, self)], ([answers]) => {
 			const mine = admissible(answers[thing], contract);
 			if (mine.kind === "denied") return mine.decision;
-			return decided(mine.answer, () => allow({ granted: [...mine.answer.ticks], caller, name: mine.answer.name }));
+			return allow({ granted: [...mine.answer.ticks], caller, name: mine.answer.name });
 		});
 	};
 }
@@ -75,12 +73,10 @@ export function admitThing(contract: Contract) {
  * The admission of a family's object (contract `contract`, target §7): `admitThing`'s, its admitted value with the
  * thing's family member and whether it is installed now for the thing (the installed member reads the declaration the
  * thing was written under: `fitOf`), read from the server's family-member registry beside the answer. A registry change
- * that leaves a thing's installedness as it was hands Chord the same decision (one per answer and installedness), so
- * only a member installed or removed re-admits its things' holders.
+ * that leaves a thing's installedness as it was makes an equal decision, which Chord compares and re-admits nobody for,
+ * so only a member installed or removed re-admits its things' holders.
  */
 export function admitFamilyThing(contract: Contract) {
-	const installedDecision = decidedOnce<Answer, Admission<FamilyAdmitted>>();
-	const removedDecision = decidedOnce<Answer, Admission<FamilyAdmitted>>();
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
 		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
@@ -121,15 +117,13 @@ export function admitFamilyThing(contract: Contract) {
 			const { answer } = mine;
 			const written = { version: answer.memberVersion, fingerprint: answer.memberFingerprint };
 			const now = installed(table, answer.familyMember, written);
-			return (now ? installedDecision : removedDecision)(answer, () =>
-				allow({
-					granted: [...answer.ticks],
-					caller,
-					name: answer.name,
-					familyMember: answer.familyMember,
-					installed: now,
-				}),
-			);
+			return allow({
+				granted: [...answer.ticks],
+				caller,
+				name: answer.name,
+				familyMember: answer.familyMember,
+				installed: now,
+			});
 		});
 	};
 }
@@ -171,23 +165,6 @@ function admissible(
 	if (answer === undefined || answer.kind !== contract.name) return { kind: "denied", decision: DENIED };
 	if (answer.version !== contract.version) return { kind: "denied", decision: CATCHING_UP };
 	return { kind: "answer", answer };
-}
-
-/**
- * An admission's decisions, one per source object (an answer, a row): made at its first read and kept while the source
- * lives (the index hands out a new answer on every change, a live query a new row; an unchanged one keeps its object).
- * So a re-derive over an unchanged source hands Chord the same decision, which it reads no more (no walk of its value).
- */
-export function decidedOnce<K extends object, D extends object>(): (source: K, decide: () => D) => D {
-	const decisions = new WeakMap<K, D>();
-	return (source, decide) => {
-		let decision = decisions.get(source);
-		if (decision === undefined) {
-			decision = decide();
-			decisions.set(source, decision);
-		}
-		return decision;
-	};
 }
 
 /** The denial of a caller given nothing here: one value, so an unchanged denial is the same decision. */
