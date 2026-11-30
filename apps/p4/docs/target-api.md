@@ -112,7 +112,7 @@ described here only.
 |---|---|
 | `@earendil-works/p4/v1` (shared) | schema builders, `defineThing`, `defineThingFamily`, `familyMemberParts`, `defineFacet`, `local`, `queries`, `defineTable`, `withGranted`, `mayMake`, `makeTick`, `definePreference`, `Translations`, `formatTime` *(reference)*, `until`, `partyKey`, `event` (Chord's event declaration), `conversationKey`, `MAIN_CONVERSATION` (section 9); the shared types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember`; the promised kinds and contracts (every built-in kind, below): `WorkspaceKind`, `Workspace`, `SessionWorkspace`, `AgentKind`, `LoginKind`, `MachineKind`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `VaultKind`, `NotesKind`, `SessionModels`, `NewSessionModels`, `Machines`, `SessionRows`, `SessionRowsOf`, `Group`, `WhoMay`, `MAKE_ANY` (section 8); the base's `P4Principal`, the host kinds `Server` and `Session`, `contribute` (an object that only contributes), `reportError`, and the type `With` (a reference narrowed by `withGranted`). Re-exported: Chord's plugin surface whole (everything `@earendil-works/chord` exports, among it the schema builders `obj`, `str`, `int`, `bool`, `arr`, `lit`, `nul`, `opt`, `union`, `oneOf`, `unknown`, `json`, `listOf`; `method`, `constant`, `query`, `eq`, `and`, `defineMessages`, `PluginError`, `invalid`, `forbidden`; the types `Ctx`, `Self`, `Reference`, `Watchable`, `FacetHost`, `Tx`, `Static`, `MessageData`), its context helpers (`BACKGROUND_CONTEXT`, `Context`, `withAbortSignal`, `withCancel`), `JsonValue`, `NativeWatchable` (what `until` follows), and pi-ai's provider and auth types (`Api`, `Model`, `Provider`, `ProviderAuth`, `OAuthAuth`, `AuthContext`, `AuthEvent`, `AuthPrompt`, `AuthResult`, `Credential`, `CredentialStore`) |
 | `/v1/server` | server only: `thingServer`, `Things`, `People`, `Secrets`, `SessionConfig`, `OneThing`, `Preferences` (the registry), `makeThing`, `requestThing`, `callerOf`, `familyMembersOf`, `nearestOf` *(reference)*, `hereOf` *(reference)*, `rootsOf` *(reference)*, `givesTo` *(reference)*, `abortWhenLost` *(reference)*; the base's `SessionAgent` (section 9: declared by the base, served by the harness plugin), `callerKey`, `ServerRuntime` (the registry and its type; `apply` answers `ApplyResult`: the rollout, `restartNeeded`, and `comparison`, a `BaseComparison` over the bases `ServerBase`), `ServerCommands` with the type `ServerCommand`, the control plugin's `ApplyAnswer` with `AppliedHost`, `LinkOpened` with `LinkOpenedHook`, `WorkerRunners` with `WorkerRunner` and `WorkerRunnerWraps` with `WorkerRunnerWrap` (and `StartedWorker`, `WorkerState`), the worker's control messages (`ToWorker`, `FromWorker`, `workerMessage`, `workerControl`), `newToken`, `hashToken`, `matchesHash`. Re-exported: Chord's HTTP surface whole (everything `@earendil-works/chord/http` exports: `Http`, `Authenticators`, ...), its plugin script and rollout types (`PluginScript`, `RolloutHost`, `RolloutResult`, `RolloutStep`), its sync layer for the backup's server side (`FileSystemSyncRemote`, `SessionSyncStore`, `SYNC_PROTOCOL`, `JsonObject`, `PutBatchResult`, `SyncBody`), its process locks (`processLock`, `clearStaleLock`), and its report crossing and run comparisons for a runner (`crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, `CrossedError`, `CrossedReport`, `Runs`, `StartSet`, `startSetOf`, `sameStart`, `runsAll`) |
-| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`; the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
+| `/v1/web` | page only: `thingPage`, `pluginTitle`, `workspaceView`, `homeView`, `personView` *(reference)*, `groupView` *(reference)*, `preferenceView`, `toolCard`, `useEvents`, the components and hooks of section 18, an icon set (Material icons by name: `DescriptionIcon`, `BuildIcon`, `CodeIcon`, `FolderIcon`, ...; this rework adds `ComputerIcon`, `CloudIcon`, `KeyIcon`, `HowToVoteIcon`, the ones the built-ins and the tutorial use). A kind's or family member's `Icon` takes any React component (`ComponentType`), so a plugin may bring its own; the props types `ThingViewProps`, `FamilyMemberViewProps`, `MakeProps` and the tool card's `ToolCall`; the base's `PageRoot`, `PageConnection`, the components' tokens (`defineComponent`, `componentOf`, `Components`, `useComponent`, the types `ComponentToken`, `ComponentEntry`), the route (`Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`; for the base and hosts, never a view) and a view's piece of it (`ViewRoute`, `RouteShape`, `OnPiece`, `AppEntry`, section 21) and the icon set (the icons `apps/p4/src/api/v1/web.ts` lists; one outside it fails a plugin's type check). Re-exported: Chord's React bindings whole (everything `@earendil-works/chord/react` exports), and the transcript's message types (pi-ai's `AssistantMessage`, `ToolResultMessage`, `UserMessage`; Durable's `ConversationView`, `EntryRecord`, `LiveState`) |
 | `/v1/worker` | worker only: `thingHarness`, `defineTool`, `HeldThing`, `HarnessSession`, `HarnessEffects` *(reference)*, `PromptSection`, `defineSignal` *(reference)*, `againWhen`, `lazyStream` (a provider whose request code loads on its first request, as on main), Durable's tool and conversation API (with `createCodingTools`, `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`); `HarnessPlugins` *(reference)* (section 19); the base's `WorkerRuntime` (the registry and its type) and `WorkerBusy`. Re-exported: Durable's tool, task, extension and conversation API (`defineTool`, `defineTask`, `defineExtension`, `defineDoc`, `LiveDoc`, `configure`, `hook`, `section`, `AssistantEntry`, `ROOT_CONVERSATION_ID`; the types `Agent`, `AgentChange`, `Conversation`, `ConversationHandle`, `ConversationId`, `ConversationRecord`, `ConversationView`, `EntryId`, `Extension`, `LiveState`, `PromptSection`, `SettledSubmissionRecord`, `Submission`, `TaskGraph`, `TaskId`, `TaskRuntime`, `ToolExecutionApi`, `Tx`), its environments (`NodeExecutionEnv`, `ExecutionEnv`) and coding tools (`createCodingTools`); pi-ai's `lazyStream`, `clampThinkingLevel`, its faux provider for plugins' tests (`fauxProvider`, `fauxAssistantMessage`, `fauxText`, `fauxToolCall`) and the types `Message`, `ModelThinkingLevel`, `Provider`; Chord's sync uploads (`uploadSession`, `FileSyncStateStore`, `FlushScheduler`; the types `SessionSyncUploader`, `SyncFileSystem`, `UploadResult`, `PutBatchResult`, `SyncBody`) |
 | `/v1/testing` | a plugin's tests: `testPlugin` (one facet built as production builds it, beside the base's facet), `testServer` (the real server in the test's process, test clients signed in as any principal), `workerScripts` (a root's worker scripts, for a runner's or a wrap's tests), the types `TestedFacet`, `TestServerOptions`, `TestServer`. Re-exported: Chord's `TestedPlugin` and the server's `ServerError` |
 
@@ -371,11 +371,12 @@ function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 | Field | Meaning |
 |---|---|
 | `title`, `Icon` | how the page names and shows the kind (never by its id); `Icon` is any React component |
-| `views` | `{ view, title, area, View }`; `area` `"main"` (beside the navigation) or `"page"` (whole page). The first is the default |
+| `views` | `{ view, title, area, View, route? }`; `area` `"main"` (beside the navigation) or `"page"` (whole page); `route` its piece of the address (section 21). The first is the default |
 | `Settings` | its part in the thing's Settings view; optional |
 | `Make` | its make step when the input needs a form (a sign-in): `MakeProps<Input>`, `{ workspace, familyMember: string, onReady(input: Input) }`, typed by `input` |
 
-Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref }`, `ref` being the live reference as the person.
+Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref, route }`, `ref` being the live reference as the person,
+`route` the view's piece of the address (section 21; a view without `route` gets one with no segments).
 `thingPage` draws loading and denied itself, so a view always has a held reference.
 - **State is a watchable:** `useWatch(ref.order)` gives the value and re-renders on change; `useWatch(undefined)` is
   `undefined`, so a member a caller isn't granted can be watched without a branch. Outside React, a watchable's
@@ -1521,30 +1522,39 @@ section 2's table.
 
 | Component | What |
 |---|---|
-| `Settings { target }` | the generic Settings view of any workspace or thing |
+| `Settings { target }` | the generic Settings view of a workspace or a thing (persons and groups have their own views). A workspace: **General** (name with Rename, Opens with, its archived state with Archive or Restore where the parent gives `archiveThing`), What is here, Who is here, Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens with and, unless `fixed`, Remove or Delete by `onlyHere` (with `expect`); from above, only its Hide switch and `FromLabel`; then its kind's Settings part, then Who may |
 | `ThingPart { workspace, thing, part: "Settings" \| view id }` | a kind's own part, embedded |
 | `FamilyMemberMake { workspace, kind, familyMember, onReady }` *(reference)* | a family member's make step (its `Make`, given `MakeProps<Input>`) |
 | `AddThing { workspace, kinds?, familyMembers?, onAdded, onClose }` | make (what `makes` offers) or link (what `useLinkable` offers) |
-| `WhatIsHere { workspace, kinds? }` | things here and from above, with Hide switches |
-| `WhoIsHere { workspace }` | people here and from above, with switches; Invite |
+| `WhatIsHere { workspace, kinds? }` | things here and from above, with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders; paged, no counts |
+| `WhoIsHere { workspace }` | people here and from above (`useWorkspacePeople`), with switches, Take out and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group |
 | `Invite { workspace, onClose }` | the invite dialog |
 | `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11) |
 | `ManageDialog { workspace, part: "what" \| "share", thing?, onClose }` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice` from `SessionModels`' or `NewSessionModels`' `models`; read-only without `onChange` |
 | `FromLabel { origin }` | "from Coding" or "from above", an `Origin` under the hidden-names rule |
-| `SettingsButton { workspace }` | opens a workspace's Settings view |
+| `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useHost().openTarget({ workspace }, "settings")`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |
 | `Transcript { session, conversation }` | a conversation's transcript, with tool cards |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
 | `SessionMark { row }`, `markOf(row)` *(reference)* | a session's status mark (sessions' web contract, section 20) |
-| `WorkspaceSwitcher`, `AppShell` *(reference)* | the chrome's switcher; a sidebar-and-main layout for apps |
+| `WorkspaceSwitcher`, `AppShell` *(reference)* | the chrome's switcher (the person's topmost workspaces and Home); a sidebar-and-main layout for apps |
+| `PaneLayout` (`Components` token `layout.panes`) | the pane grid every view uses: splits and tab groups when wide, chips when narrow, chosen by its own width; nests (section 21) |
+| `HostedView { target, view, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21) |
+| `TopBarSlot` | where the page's top view puts its own controls in the top bar (the phone's View sheet, "This tab") |
+
+Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialog`, confirms) opens it through
+`useSheet`, so Back closes the topmost sheet first (section 21); each works at both widths, in the phone form below
+48rem of its own container, and is replaceable through `Components`.
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useFamilyMembers`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, familyMember, parent: Origin \| null, seeds }` |
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `useChildren`, `useWorkspacePeople`, `useLocate`, `useFamilyMembers`, `useNearest`, `useHere`, `useRoots`, `useMakeIn` | sections 8, 14; `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5); a workspace reference's `info` is `{ workspace, name, familyMember, parent: Origin \| null, seeds, archived, app }` |
 | `useSessionRows`, `useSessionRowsOf`, `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 |
 | `useWhoMay`, `usePerson` *(reference)*, `useGroup`, `useMe` *(reference)*, `usePreference` | sections 10, 11, 16 |
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useNames` | reading, events, calls and texts |
-| `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; open a workspace (in its app); the screen's id |
+| `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address (as Super Admin's Go to; inside an app, the app opens what it shows with `route.go`, section 20); the screen's id |
+| `useHostedRoute(shape, piece, onPiece)`, `useHost()` (`openTarget(target, face?)`), `HostProvider`, `useInheritedApp(workspace)` | routes and hosts (section 21): a component's typed route over a piece; ask the nearest host to show another target (the page host navigates to its address); a host providing its own; the inherited-app check (`loading`, `none`, or `app` with `view`, `familyMember`, `workspace`, `highest`, `shown`) |
+| `useSheet()` | `open(id)`, `close()`, `finish(navigate)`, `isOpen(id)`: the one owner of sheet entries in the history (section 21) |
 
 ### Built-in kinds an app seeds
 
@@ -1633,7 +1643,7 @@ type ToolCard = {
 
 The complete list. Each is a Chord registry on its host, and a facet contributes **one value per registry**: an array
 when one facet brings several entries. The helpers (`thingServer`, `thingPage`, `thingHarness`, `toolCard`,
-`workspaceView`, `personView`, `groupView`, `preferenceView`) may be called several times in a facet; each collects its
+`workspaceView`, `homeView`, `personView`, `groupView`, `preferenceView`) may be called several times in a facet; each collects its
 calls into the facet's one contribution. **New** marks a registry this rework adds; the last column says what happens
 to main's.
 
@@ -1645,11 +1655,12 @@ to main's.
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
 | server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals | kept, fed by the machine family members' `connect` |
 | server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host | kept, private to environments and terminals |
-| server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps | kept |
+| server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `control.plugins` (section 21) call the base's one apply path | kept |
 | server, page | `Translations` | the plugin's messages in every language | kept |
 | page | `thingPage` (views, Settings, Make), `personView` *(reference)*, `groupView` *(reference)* | a kind's views and parts; views of persons and groups | replace `ThingParts`, `Views` |
 | page | `Family.familyMembers.page` | family members' page parts: title, icon, Make, views (new) | |
-| page | `workspaceView` | family-wide workspace views, on every workspace (new; Super Admin is one) | |
+| page | `workspaceView` | family-wide workspace views, on every workspace: `{ view, title, View, route?, nests?, area? }` (new; Super Admin is one, section 21) | |
+| page | `homeView` | the view `/` shows over the person's topmost workspaces, `{ View, route }`, one per install: a second is reported and the first by plugin name wins (new; Super Admin, section 21) | |
 | page | `pluginTitle` | the plugin's heading in the add dialog | replaces `PluginTitles` |
 | page | `preferenceView` | parts in `/me` → Preferences (new) | replaces `MeSections` |
 | page | `defineComponent` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
@@ -1658,7 +1669,7 @@ to main's.
 | worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume (new, decision 135) | |
 | worker | `Family.familyMembers.worker` | family members' worker parts: a login's request code, a machine's `env` (new) | replaces `LoginProviders` (`providers.providers`) |
 | worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
-| any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has) | |
+| any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows, named by its view's `shows`, entries extending `AppEntry = { familyMember }` (section 20) | |
 
 Base-internal, not for plugins: `things.access`, `p4.server-runtime`, `p4.page-root`, `p4.page-connection`,
 `p4.worker-runtime` (parts hold session-scoped objects through `session.hold` instead), `p4.worker-busy`, `HeldThings`.
