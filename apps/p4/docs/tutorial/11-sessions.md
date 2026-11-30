@@ -446,6 +446,7 @@ export function SessionHeader({ session }: { session: string }) {
           <LocationChip session={session} value={location}
             onMove={(next) => action.run((ctx) => steer.moveLocation({ conversation: MAIN_CONVERSATION, location: next }, ctx))} />
         )}
+        {/* goes with ERNDL-1250/ERNDL-1264: archived is the workspace's (target §8, D228) */}
         {archive && archived !== undefined && (
           <button onClick={() => action.run((ctx) => archive.setArchived({ archived: !archived }, ctx))}>
             {archived ? t("restoreSession") : t("archiveSession")}

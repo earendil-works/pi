@@ -902,6 +902,9 @@ export const AgentKind = defineThing("harness.agent", {
 });                                                  // no make input: A holds no data, S does
 ```
 
+The agent thing's `archived`, `setArchived` and `archive` tick go with ERNDL-1250/ERNDL-1264: archived is the
+workspace's (section 8, D228).
+
 ```ts
 // sessions/contract.ts: the session family member
 /** Where a new session starts: a checked location, a folder of its own on this device's machine, or nowhere. */
