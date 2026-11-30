@@ -4,9 +4,8 @@
 // reported and left out. `familyMembersOf(self, Kind)` reads a family's installed members for server code: `installed`,
 // live JSON rows to follow; `get` and `all`, as the registry has them at each read (rows hold functions, which no
 // Chord derive carries): each row with the member's plugin, declaration (version and fingerprint), makers and own
-// default ticks, `part(thing)` (the family's interface bound to one thing, its config read at each call) and `server`
-// (the part as contributed, the caller passing the config: for calls with no thing yet, a login's sign-in start;
-// typed by the member's config when read by the member's token, which finds only a member of its declaration).
+// default ticks, and `part(thing)` (the family's interface bound to one thing, its config read at each call); read by
+// name, or by the member's token, which finds only a member of its declaration.
 
 import type {
 	ComposeContext,
@@ -25,28 +24,20 @@ import { AccessHandles } from "./contract.server.ts";
 import {
 	type DeclaredMember,
 	type FamilyMemberEntry,
-	type FamilyMemberPart,
 	FamilyMemberRegistries,
 	type FamilyMembersTable,
 	type FamilyParts,
 	familyMembersIn,
-	type MemberFunctions,
-	type MemberPart,
 	memberFingerprint,
 	memberVersionOf,
 	rowData,
 } from "./family.ts";
 import { bind } from "./family-config.ts";
-import type { ServerHooks } from "./hooks.ts";
 import type { DefaultTicks, Makers } from "./kind.ts";
 import { type MemberView, memberViews } from "./kinds-view.ts";
 
-/**
- * One installed family member of a family whose members supply `S` on the server, as server code reads it: its
- * `server` part typed `Server` (by name: the config `unknown`, the caller passing one the member's schema accepts; by
- * the member's token: its own config).
- */
-export type FamilyMemberRow<S, Server = MemberFunctions<S, unknown>> = {
+/** One installed family member of a family whose members supply `S` on the server, as server code reads it. */
+export type FamilyMemberRow<S> = {
 	readonly familyMember: string;
 	/** The plugin that contributed it (the server's winner). */
 	readonly plugin: string;
@@ -58,11 +49,6 @@ export type FamilyMemberRow<S, Server = MemberFunctions<S, unknown>> = {
 	readonly defaultTicks?: DefaultTicks;
 	/** The family's interface bound to `thing` (of this member): each call reads its config (target §7). */
 	part(thing: string): S;
-	/**
-	 * Its server part as contributed, typed as the family's functions only: each takes the config first, which the
-	 * caller passes. Its lifecycle hooks (`making`, `deleted`, ...) are the store's to call, not a reader's.
-	 */
-	readonly server: Server;
 };
 
 /** Serves the server's shared family-member registry (the things plugin's server facet). */
@@ -111,21 +97,19 @@ export type FamilyMembers<S, F extends string = string> = {
 	 * consumer follows to start and stop its work per member (`self.on(members.installed, ...)`).
 	 */
 	readonly installed: Watchable<readonly MemberView[]>;
-	/** Installed member `familyMember`'s row now; `undefined` while no plugin installs it. */
-	get(familyMember: string): FamilyMemberRow<S> | undefined;
 	/**
-	 * Member `Member`'s row now, its `server` typed by the member's config; `undefined` unless the member installed
-	 * now is that member of this family with the token's declaration (version and fingerprint: another version's, or
-	 * another plugin's declared otherwise, never takes the token's types). For a union of tokens, a union of their rows:
-	 * a config only one of them takes is refused until the token is narrowed.
+	 * The row now of the installed member named `member`, or of its token (a member of this family): `undefined` while
+	 * no plugin installs it; by token also unless the installed member has the token's declaration (version and
+	 * fingerprint: another version's, or another plugin's declared otherwise, is another member).
 	 */
-	get<Member extends DeclaredMember & { readonly family: F }>(member: Member): TokenRow<S, Member> | undefined;
+	get(member: string | (DeclaredMember & { readonly family: F })): FamilyMemberRow<S> | undefined;
 	/** Every installed member's row now, in the registry's order. */
 	all(): FamilyMemberRow<S>[];
 };
 
 /**
- * Family `Kind`'s installed members on the server (the file's head); `self.get` and `self.registry`, so in a factory.
+ * Family `Kind`'s installed members on the server (the file's head); `self.registry` and `self.derive`, so in a
+ * factory.
  * A row's parts are read at each use, never kept (Chord's rule for a registry's entries): after a reload of the
  * member's plugin the next `get` reads the new part.
  */
@@ -142,21 +126,17 @@ export function familyMembersOf<K extends FamilyOf>(
 		...rowData(value.data),
 		part: (thing) =>
 			bind<ServerOf<K>>(value.part as object, { family: Kind.name, familyMember: name, thing }, configs),
-		// The family's members are declared with its helpers: their server part is the family's `FamilyMemberPart`.
-		server: value.part as FamilyMemberPart<ServerOf<K>, unknown>,
 	});
-	const get = (wanted: string | DeclaredMember) => {
-		const name = typeof wanted === "string" ? wanted : wanted.name;
-		const item = familyMembersIn(members.value, Kind).get(name);
-		if (item === undefined) return undefined;
-		// By token: only that member of this family with the token's declaration (another's never takes its types).
-		if (typeof wanted !== "string" && !isInstalledAs(wanted, Kind.name, item.value)) return undefined;
-		return row(name, item);
-	};
 	return {
 		installed: self.derive([members], ([table]) => memberViews(familyMembersIn(table, Kind))),
-		// The overloads type a token's row by its member; one lookup serves both.
-		get: get as FamilyMembers<ServerOf<K>, K["contract"]["name"]>["get"],
+		get: (wanted) => {
+			const name = typeof wanted === "string" ? wanted : wanted.name;
+			const item = familyMembersIn(members.value, Kind).get(name);
+			if (item === undefined) return undefined;
+			// By token: only that member of this family with the token's declaration.
+			if (typeof wanted !== "string" && !isInstalledAs(wanted, Kind.name, item.value)) return undefined;
+			return row(name, item);
+		},
 		all: () => [...familyMembersIn(members.value, Kind)].map(([name, item]) => row(name, item)),
 	};
 }
@@ -172,14 +152,6 @@ function isInstalledAs(member: DeclaredMember, family: string, entry: FamilyMemb
 		memberFingerprint(entry.data) === memberFingerprint(member.data)
 	);
 }
-
-/** The row `get` answers for token `Member`: its `server` typed by its config; for a union of tokens, one per token. */
-type TokenRow<S, Member> = Member extends unknown
-	? FamilyMemberRow<S, FunctionsOf<MemberPart<Member, "server">>>
-	: never;
-
-/** A member's server part without the lifecycle hooks: those are the store's to call (`making`, `deleted`, ...). */
-type FunctionsOf<Part> = Omit<Part, keyof ServerHooks<unknown>>;
 
 /** A family as `familyMembersOf` takes it: its name, its contract (whose name types its members' tokens) and parts. */
 type FamilyOf = { readonly name: string; readonly contract: Contract; readonly "~parts"?: FamilyParts };

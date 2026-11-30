@@ -1069,8 +1069,8 @@ problem and recommendation.
 
 ## Families' consumers (ERNDL-1245, 2026-11-30)
 
-179. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks and their unbound `server` part
-     with Mario's answers for the add dialog and the providers; reversible): **what uses a family's members.**
+179. DECIDED (main session for Mario, 2026-11-30; the rows' plugin and default ticks with Mario's answers for the add
+     dialog; reversible): **what uses a family's members.**
      - **Make per family member** (`@make:<kind>/<member>`, a member's `makers` capping it, an uninstalled member never
        offered) is built with `makes` (ERNDL-1246), not here: there is no `makes` to cap before it.
      - **A removed member's things** keep `implement` running for their holders with `familyMember: undefined` (the
@@ -1114,18 +1114,16 @@ problem and recommendation.
        worker's or page's part follows it per thing: the holding passes the thing's answer (its member's version and
        fingerprint), and a thing the installed member can't read has no part.
      - **Server code outside `implement`** binds a thing's member through `familyMembersOf`'s rows (`part(thing)`, each
-       call reading the thing's config by key); a family's own calls with no thing yet use the row's `server`, the part
-       as contributed (typed as the family's functions: its lifecycle hooks are the store's), passing the config
-       themselves (by name its config is `unknown`; `get(Member)`, by the member's token, types it, and finds only that
-       member of the family with the token's declaration; over a union of tokens it answers a union of rows, so a config
-       only one of them takes is refused until the token is narrowed, while a part contributed for a union must fit
-       every one). `get` and `all` read the registry at each call (their rows hold functions, which no Chord derive
-       carries; a part is read at each use, as Chord's registry entries are, so a same-version reload of a member needs
-       no notice); `installed` is the JSON derive of the same registry value, rows without parts, which a consumer
-       follows to start and stop its work per member (a login's catalog loop). Rejected: a native change source firing
-       on every part replacement (the read-at-use rule covers it). Rows carry the member's plugin and own default ticks
-       (the add dialog groups by the first and previews the second); server rows carry no `installed` field (every one
-       is), page rows do.
+       call reading the thing's config by key); `get(Member)`, by the member's token, finds only that member of the
+       family with the token's declaration. No row hands out a member's part unbound: an unbound `server` part with the
+       config passed by the caller was planned for a login's sign-in start, and dropped once each credential flow
+       carries its own provider (nothing else called it). `get` and `all` read the registry at each call (their rows
+       hold functions, which no Chord derive carries; a part is read at each use, as Chord's registry entries are, so a
+       same-version reload of a member needs no notice); `installed` is the JSON derive of the same registry value, rows
+       without parts, which a consumer follows to start and stop its work per member (a login's catalog loop). Rejected:
+       a native change source firing on every part replacement (the read-at-use rule covers it). Rows carry the member's
+       plugin and own default ticks (the add dialog groups by the first and previews the second); server rows carry no
+       `installed` field (every one is), page rows do.
      - **Installedness is the admission's:** a family's thing is admitted with its member installed or not, read from
        the server's registry beside the caller's answer (which carries the thing's family member and the member's
        declaration its config was written under), one decision per answer and installedness. So only an install or an

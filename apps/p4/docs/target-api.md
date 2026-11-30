@@ -611,23 +611,19 @@ thingFamilyMemberPage(self, ThisDevice, { title: messages.message("thisDevice"),
   and `memberFingerprint`, none for a thing whose config the installed member can't read (the server counts it as not
   installed).
 - **Listing a family's members:** on the server, `familyMembersOf(self, Kind)` (`self.registry` and `self.derive`, so in
-  a factory) has three readers. `installed` is a live JSON watchable of the installed members' rows
-  `{ familyMember, plugin, version, fingerprint, makers, defaultTicks? }`: what a consumer follows to start and stop its
-  work per member (`self.on(members.installed, ...)`, a login's catalog loop). `get(familyMember)` and `all()` read the
-  members as the registry has them at that call, rows with `part(thing)` and `server` too: a part is read at each use,
-  never kept (Chord's rule for a registry's entries), so a reload of a member's plugin at the same version needs no
-  notice (the next `get` reads the new part) and `installed` changes only when a member comes, goes or changes its data.
-  `plugin` is the member's own (the server's winner), `defaultTicks` the member's own when it declares them (a workspace
-  family member); `part(thing)` is the family's interface bound to one thing of that member (each call reads the thing's
-  config; a thing of another member or kind is refused `invalid`, one whose member isn't installed now `unavailable`):
-  what a family's code outside `implement` uses (the `MachineHosts` resolver). `server` is the part as contributed,
-  typed as the family's functions only (its lifecycle hooks are the store's to call), every function taking the config
-  first, which the caller passes: only for a family's own calls with no thing yet (a login's sign-in start,
-  `server.provider({}, ctx)`). Read by name its config is `unknown`, and the caller passes a
-  config the member's schema accepts; `get(Member)`, by the member's token, types it by that member's config, and finds
-  the row only while the installed member is that family's member of the token's declaration (name, version and
-  fingerprint: another version's, another family's, or another plugin's declared otherwise, finds none). Over a union of
-  tokens it answers a union of rows, so a config only one of them takes is refused until the token is narrowed. On the
+  a factory) has three readers. `installed` is a live JSON watchable of the installed members' rows `{ familyMember,
+  plugin, version, fingerprint, makers, defaultTicks? }`: what a consumer follows to start and stop its work per member
+  (`self.on(members.installed, ...)`, a login's catalog loop). `get(familyMember)` and `all()` read the members as the
+  registry has them at that call, rows with `part(thing)` too: a part is read at each use, never kept (Chord's rule for
+  a registry's entries), so a reload of a member's plugin at the same version needs no notice (the next `get` reads the
+  new part) and `installed` changes only when a member comes, goes or changes its data. `plugin` is the member's own
+  (the server's winner), `defaultTicks` the member's own when it declares them (a workspace family member);
+  `part(thing)` is the family's interface bound to one thing of that member (each call reads the thing's config; a thing
+  of another member or kind is refused `invalid`, one whose member isn't installed now `unavailable`): what a family's
+  code outside `implement` uses (the `MachineHosts` resolver). A member's code is reached only through a thing of it
+  (`part(thing)`, `implement`'s `familyMember`): no row hands out its part unbound. `get(Member)`, by the member's
+  token, finds the row only while the installed member is that family's member of the token's declaration (name, version
+  and fingerprint: another version's, another family's, or another plugin's declared otherwise, finds none). On the
   page, `useFamilyMembers(Kind)` answers rows `{ familyMember, plugin, installed, version, makers, defaultTicks?,
   title?, Icon?, Make? }`: the server's members (`installed: true`) with the look and make step of the page part of
   their plugin, then any member only a page part names (`installed: false`: no make offers it). The add dialog groups
@@ -1446,7 +1442,7 @@ Server code asks only the few questions it has (family members, nearest, the one
 
 | Question | Server | Page | Worker |
 |---|---|---|---|
-| family members of a family: server rows `{ familyMember, plugin, version, fingerprint, makers, defaultTicks?, part(thing), server }` (installed; `installed` live, without the parts), page rows `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }` (section 7) | `familyMembersOf(self, Kind)` | `useFamilyMembers(Kind)` | |
+| family members of a family: server rows `{ familyMember, plugin, version, fingerprint, makers, defaultTicks?, part(thing) }` (installed; `installed` live, without the parts), page rows `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }` (section 7) | `familyMembersOf(self, Kind)` | `useFamilyMembers(Kind)` | |
 | things linked here or coming down (filter: `kind` as a token, `familyMember`, `from: "here" \| "above"`) | | `useThings(workspace, filter)` | `session.things(Kind)`: the held ones |
 | things the caller may link here | | `useLinkable(workspace, filter)` | |
 | everything here, bare rows too (the management listing) | | `useManagedThings(workspace, filter)` | |

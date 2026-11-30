@@ -956,14 +956,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/family-members.test.ts`],
 	},
 	{
-		rule: "target §7: a union of tokens gets a union of rows",
-		file: `${T}/family-members.ts`,
-		find: 'type TokenRow<S, Member> = Member extends unknown ? FamilyMemberRow<S, MemberPart<Member, "server">> : never;',
-		replace: 'type TokenRow<S, Member> = FamilyMemberRow<S, MemberPart<Member, "server">>;',
-		tests: [`${T}/test/family-members.test.ts`],
-		types: true,
-	},
-	{
 		rule: "target §7: a callable a getter answers is bound",
 		file: `${T}/family-config.ts`,
 		find: 'if (typeof value === "function" || get !== undefined) names.add(name);',
@@ -976,22 +968,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return this.#store.make.hooks().get(kind)?.value;",
 		replace: "return this.#store.kinds().get(kind)?.value;",
 		tests: [`${T}/test/store.test.ts`],
-	},
-	{
-		rule: "target §7: a token's row types `server` as the family's functions, not the store's hooks",
-		file: `${T}/family-members.ts`,
-		find: "type FunctionsOf<Part> = Omit<Part, keyof ServerHooks<unknown>>;",
-		replace: "type FunctionsOf<Part> = Part;",
-		tests: [`${T}/test/family-members.test.ts`],
-		types: true,
-	},
-	{
-		rule: "target §7: a row read by name types `server` as the family's functions, not the store's hooks",
-		file: `${T}/family-members.ts`,
-		find: "export type FamilyMemberRow<S, Server = MemberFunctions<S, unknown>> = {",
-		replace: "export type FamilyMemberRow<S, Server = FamilyMemberPart<S, unknown>> = {",
-		tests: [`${T}/test/family-members.test.ts`],
-		types: true,
 	},
 	{
 		rule: "target §7: a row carries its member's own default ticks",

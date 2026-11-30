@@ -613,7 +613,7 @@ plugin brings it back as it was, its holders admitted once more with the part.
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine family) |
 | `session.location(conversation, ctx)` | where a conversation works |
 | `useMachines(workspace)` | the machines a person may use there: `{ machine, name, usable, agentsWork }` |
-| `useFamilyMembers(Kind)`, `familyMembersOf(self, Kind)` | a family's members: on the page `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }`; on the server the installed ones: `installed`, live rows to follow (`self.on(members.installed, ...)`), and `get(name)`, `get(Member)` (its `server` typed by the member's config; only a member of the token's declaration) and `all()`, rows `{ familyMember, plugin, version, fingerprint, makers, defaultTicks?, part(thing), server }` read at each call |
+| `useFamilyMembers(Kind)`, `familyMembersOf(self, Kind)` | a family's members: on the page `{ familyMember, plugin, installed, version, makers, defaultTicks?, title?, Icon?, Make? }`; on the server the installed ones: `installed`, live rows to follow (`self.on(members.installed, ...)`), and `get(name)`, `get(Member)` (only a member of the token's declaration) and `all()`, rows `{ familyMember, plugin, version, fingerprint, makers, defaultTicks?, part(thing) }` read at each call |
 | `makeTick(Kind, FamilyMember)` | Make for one family member (`@make:<kind>/<familyMember>`) |
 
 Next: [10 · Logins and secrets](10-logins-and-secrets.md), where Anna signs in to OpenAI and the agent asks for a

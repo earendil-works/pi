@@ -1,10 +1,9 @@
 // The server's family members (`family-members.ts`, target §7): `familyMembersOf(self, Kind)` reads a family's
 // installed members as the registry has them at each call, each row with its plugin, version, makers and own default
-// ticks, `part(thing)` (the family's interface bound to that thing, its config read at each call, its functions found
-// wherever the part defines them; a thing of another member or kind refused, and a member no longer installed) and
-// `server` (the part as contributed, the caller passing the config; typed by the member's config when read by the
-// member's token, which finds only that member at that version); `installed`, live, what a consumer follows to start
-// and stop its work per member; a member uninstalled is gone from the next read; the server's registry leaves out, and
+// ticks, and `part(thing)` (the family's interface bound to that thing, its config read at each call, its functions
+// found wherever the part defines them; a thing of another member or kind refused, and a member no longer installed);
+// read by name, or by the member's token, which finds only a member of its declaration; `installed`, live, what a
+// consumer follows to start and stop its work per member; a member uninstalled is gone from the next read; the server's registry leaves out, and
 // reports, a member whose things would be made with a config its schema refuses (`{}`, its input bringing none); a make
 // stores its input's `config` as the thing's first config (`null` too, when the schema takes it), `{}` without one,
 // checked before any `making`, which sees it; a member's input is an object schema, its `config` field the member's.
@@ -13,6 +12,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	arr,
+	bool,
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -34,7 +34,7 @@ import {
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { FamilyMemberRegistries, memberFingerprint } from "../family.ts";
+import { memberFingerprint } from "../family.ts";
 import { familyMembersOf } from "../family-members.ts";
 import type { MemberView } from "../kinds-view.ts";
 import { thingFamilyMemberServer } from "../thing-server.ts";
@@ -56,18 +56,12 @@ const Probe = local("test.family-probe", {
 		),
 		workspaceRows: method(undefined, arr(obj({ familyMember: str(), defaultTicks: opt(unknown()) }))),
 		connect: method(obj({ member: str(), thing: str() }), str()),
-		describe: method(obj({ member: str(), config: unknown() }), str()),
-		sameServer: method(obj({ member: str() }), str()),
 		/** Binds `member`'s part to `thing` now, kept for `callBound` (a binding outliving its lookup). */
 		bind: method(obj({ member: str(), thing: str() })),
 		/** Calls the kept binding's `connect`: its answer, or the refusal's code. */
 		callBound: method(undefined, str()),
-		/** `describe` through the remote device's token (its config typed): `none` when the token finds no row. */
-		describeRemote: method(obj({ host: str() }), str()),
-		/** Whether the version-1 remote device's token finds a row. */
-		findsRemoteV1: method(undefined, str()),
-		/** `describe` through the rival declaration's token (`Rival`): `none` when the token finds no row. */
-		describeRival: method(undefined, str()),
+		/** Which tokens find a row: the remote device's, its version 1's and the rival declaration's (`Rival`). */
+		finds: method(undefined, obj({ remote: bool(), remoteV1: bool(), rival: bool() })),
 		/** The members whose work runs now (started and stopped by following `installed`). */
 		running: method(undefined, arr(str())),
 	},
@@ -76,30 +70,15 @@ const Probe = local("test.family-probe", {
 /** The probe's per-member work as it started and stopped: `start <member>`, `stop <member>`. */
 const WORK: string[] = [];
 
-/** The typed path's types (Astra T8, T13-T16, N2): never called, the types are the test. */
+/** The readers' types (Astra T8): never called, the types are the test. */
 const typedRows = (self: Self<P4Principal>, ctx: Context) => {
 	const devices = familyMembersOf(self, Device);
 	// Followed as any JSON watchable: its rows are the members' data.
 	self.on(devices.installed, ({ value }: { readonly value: readonly MemberView[] }) => void value);
-	const remote = devices.get(Remote);
-	void remote?.server.describe({ host: "box" }, ctx);
-	// @ts-expect-error the remote device's config needs its host
-	void remote?.server.describe({ wrong: 42 }, ctx);
-	// A row's `server` has the family's functions only: its lifecycle hooks are the store's to call.
-	// @ts-expect-error no `making` on a token's row
-	void remote?.server.making;
-	// @ts-expect-error nor on a row read by name
-	void devices.get("test.remote")?.server.deleted;
+	// A token's row binds the family's interface, as a row read by name does.
+	void devices.get(Remote)?.part("box").connect("box", ctx);
 	// @ts-expect-error a member of another family is no token here
 	devices.get(Team);
-	// A union of tokens answers a union of rows: a config only one of them takes is refused until narrowed.
-	const either = (member: typeof Remote | typeof RemoteV1) => {
-		// @ts-expect-error version 1's config, which version 2's `describe` doesn't take
-		void devices.get(member)?.server.describe({ name: "from v1" }, ctx);
-	};
-	void either;
-	// Each token alone, its own config.
-	void devices.get(RemoteV1)?.server.describe({ name: "from v1" }, ctx);
 };
 void typedRows;
 
@@ -140,7 +119,6 @@ const PROBE: PluginFacet<P4Principal> = {
 		host.serve(Probe, (_params, probe) => {
 			const devices = familyMembersOf(probe, Device);
 			const workspaces = familyMembersOf(probe, WorkspaceKind);
-			const registered = probe.registry(FamilyMemberRegistries.server);
 			let bound: (() => Promise<string>) | undefined;
 			// One piece of work per installed member: started when it is installed, stopped when it goes.
 			const running = new Set<string>();
@@ -172,10 +150,6 @@ const PROBE: PluginFacet<P4Principal> = {
 						...(defaultTicks === undefined ? {} : { defaultTicks }),
 					})),
 				connect: async ({ member, thing }, ctx) => devices.get(member)!.part(thing).connect(thing, ctx),
-				describe: async ({ member, config }, ctx) => devices.get(member)!.server.describe(config, ctx),
-				// `server` is the part as contributed: the registry entry's own object.
-				sameServer: async ({ member }) =>
-					String(devices.get(member)!.server === registered.value.get(Device.name)?.get(member)?.value.part),
 				bind: async ({ member, thing }) => {
 					const part = devices.get(member)!.part(thing);
 					bound = () => part.connect(thing, context);
@@ -183,11 +157,11 @@ const PROBE: PluginFacet<P4Principal> = {
 				},
 				callBound: async () =>
 					bound!().catch((error: unknown) => (isChordError(error) ? error.code : String(error))),
-				describeRemote: async ({ host }, ctx) =>
-					(await devices.get(Remote)?.server.describe({ host }, ctx)) ?? "none",
-				findsRemoteV1: async () => String(devices.get(RemoteV1) !== undefined),
-				describeRival: async (ctx) =>
-					(await devices.get(Rival)?.server.describe({ name: "only for the rival" }, ctx)) ?? "none",
+				finds: async () => ({
+					remote: devices.get(Remote) !== undefined,
+					remoteV1: devices.get(RemoteV1) !== undefined,
+					rival: devices.get(Rival) !== undefined,
+				}),
 				running: async () => [...running].sort(),
 			};
 		});
@@ -245,16 +219,6 @@ describe("`familyMembersOf`", () => {
 			probe.connect({ member: "test.local", thing: box }, context),
 			/no thing of test.device's test.local/,
 		);
-		probe.release();
-	});
-
-	it("hands `server`, the part as contributed, the config its caller passes (a call with no thing yet)", async () => {
-		const probe = await w.host.get(Probe, {}, context);
-		assert.equal(
-			await probe.describe({ member: "test.remote", config: { host: "new.lan" } }, context),
-			"remote new.lan",
-		);
-		assert.equal(await probe.sameServer({ member: "test.remote" }, context), "true");
 		probe.release();
 	});
 
@@ -325,22 +289,19 @@ describe("`familyMembersOf`", () => {
 		w = await world(context, [DEVICES, REMOTE, PROBE, RIVAL]);
 		const probe = await w.host.get(Probe, {}, context);
 		assert.ok(JSON.stringify(w.errors).includes("contributed twice"), JSON.stringify(w.errors));
-		assert.equal(await probe.describeRemote({ host: "box" }, context), "remote box");
-		assert.equal(await probe.describeRival(context), "none");
+		assert.deepEqual(await probe.finds(context), { remote: true, remoteV1: false, rival: false });
+		assert.equal((await probe.rows(context)).find((row) => row.familyMember === "test.remote")?.plugin, REMOTE.name);
 		// The first plugin gone, the rival's declaration wins: its token finds it, `Remote`'s none.
 		await w.reload(REMOTE.name, context, NO_REMOTE);
-		assert.equal(await probe.describeRival(context), "rival only for the rival");
-		assert.equal(await probe.describeRemote({ host: "box" }, context), "none");
+		assert.deepEqual(await probe.finds(context), { remote: false, remoteV1: false, rival: true });
 		probe.release();
 	});
 
-	it("types `server` by a member's token, and finds the token's row only for that member at its version", async () => {
+	it("finds a token's row only for that member at its version", async () => {
 		const probe = await w.host.get(Probe, {}, context);
-		assert.equal(await probe.describeRemote({ host: "box" }, context), "remote box");
-		assert.equal(await probe.findsRemoteV1(context), "false");
+		assert.deepEqual(await probe.finds(context), { remote: true, remoteV1: false, rival: false });
 		await w.reload(REMOTE.name, context, REMOTE_V1);
-		assert.equal(await probe.describeRemote({ host: "box" }, context), "none");
-		assert.equal(await probe.findsRemoteV1(context), "true");
+		assert.deepEqual(await probe.finds(context), { remote: false, remoteV1: true, rival: false });
 		probe.release();
 	});
 

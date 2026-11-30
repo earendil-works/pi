@@ -85,12 +85,9 @@ export type FamilyHost = keyof FamilyParts;
  * (typed by the member's schema) as its first argument, and `thingServer`'s hooks (the family's run first), whose
  * `making` gets `M` (the member's input typed; a workspace member's: `WorkspaceMaking`).
  */
-export type FamilyMemberPart<S, Config, M = Making<unknown>> = MemberFunctions<S, Config> & ServerHooks<unknown, M>;
-
-/** The family's server functions `S` as a member's part has them: each with the stored config (`Config`) first. */
-export type MemberFunctions<S, Config> = {
+export type FamilyMemberPart<S, Config, M = Making<unknown>> = {
 	readonly [K in keyof S]: S[K] extends (...args: infer A) => infer R ? (config: Config, ...args: A) => R : S[K];
-};
+} & ServerHooks<unknown, M>;
 
 /** A page part with its `Make` typed by the family member's input (`MakeProps<Input>`, target §7). */
 export type PagePart<P, Input> = Omit<P, "Make"> &
