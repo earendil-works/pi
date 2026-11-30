@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed scripts declaring `const tools = ...` or `const console = ...` failing with `SyntaxError: invalid redefinition of parameter name`. The script function no longer takes `tools` and `console` as parameters; they are globals like `text` and `searchTools`, so lexical declarations may shadow them
+
 ## [1.7.0] - 2026-11-27
 
 ## [1.6.1] - 2026-11-25

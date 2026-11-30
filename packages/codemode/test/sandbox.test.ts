@@ -227,6 +227,14 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(result).toMatchObject({ ok: false, output: [{ type: "text", text: "partial" }] });
 		});
 
+		it("allows shadowing tools and console like other globals", async () => {
+			const sandbox = createSandbox([echo]);
+			const result = await sandbox.execute(
+				'const tools = [await globalThis.tools.echo("a")];\nconst console = "quiet";\nconst text = "t";\nreturn [tools[0], console, text];',
+			);
+			expect(result).toMatchObject({ ok: true, value: ["a", "quiet", "t"] });
+		});
+
 		it("reports syntax errors with the script's line number", async () => {
 			const sandbox = createSandbox();
 			const result = await sandbox.execute("const a = 1;\nconst b = ;\nreturn a");
