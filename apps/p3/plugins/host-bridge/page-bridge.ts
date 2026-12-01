@@ -7,7 +7,7 @@
 // latest values' number (the app uncovers the page only on a `ready` with a number it sent after the document's commit:
 // no flash). A page that comes back from the back-forward cache needs nothing of its own: the app's `show` asks it.
 // Its controls carry the number of the values they were sampled with. A malformed value from the app is ignored and
-// reported: the page keeps the values it had.
+// reported: the page keeps the values it had; one in another version is ignored quietly.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -17,7 +17,16 @@ import {
 	type P3Principal,
 	reportError,
 } from "@earendil-works/p3/v1";
-import { HANDLER, HOST_EVENT, HostMessage, HostValues, type PageMessage, type SafeAreas, VERSION } from "./bridge.ts";
+import {
+	HANDLER,
+	HOST_EVENT,
+	HostMessage,
+	HostValues,
+	inThisVersion,
+	type PageMessage,
+	type SafeAreas,
+	VERSION,
+} from "./bridge.ts";
 import { TitlebarControls } from "./controls.ts";
 import { applySafeAreas, emulateOverlay, type Overlay } from "./safe-areas.ts";
 
@@ -56,6 +65,7 @@ class PageBridge {
 	#cancelSettle = (): void => {};
 	readonly #received = (event: Event): void => {
 		const message = (event as CustomEvent<unknown>).detail;
+		if (!inThisVersion(message)) return;
 		const why = checkValue(HostMessage, message);
 		if (why !== undefined) {
 			reportError("host-bridge: a malformed message from the app", why, BACKGROUND_CONTEXT);
@@ -74,16 +84,19 @@ class PageBridge {
 		send({ kind: "hello", version: VERSION });
 		this.#overlay = emulateOverlay();
 		this.#controls = new TitlebarControls((controls) =>
-			send({ kind: "controls", sequence: this.#sequence, controls }),
+			send({ kind: "controls", version: VERSION, sequence: this.#sequence, controls }),
 		);
 		addEventListener(HOST_EVENT, this.#received);
-		const why = checkValue(HostValues, first);
-		if (why === undefined) {
-			// Checked against `HostValues` just now.
-			const { safeAreas, sequence } = first as HostValues;
-			this.#apply(safeAreas, sequence);
-		} else {
-			reportError("host-bridge: malformed first values from the app", why, BACKGROUND_CONTEXT);
+		// An app of another version: the page keeps its own layout and says `hello`, which tells the app.
+		if (inThisVersion(first)) {
+			const why = checkValue(HostValues, first);
+			if (why === undefined) {
+				// Checked against `HostValues` just now.
+				const { safeAreas, sequence } = first as HostValues;
+				this.#apply(safeAreas, sequence);
+			} else {
+				reportError("host-bridge: malformed first values from the app", why, BACKGROUND_CONTEXT);
+			}
 		}
 		this.#cancelFirst = whenShown(() => {
 			this.#shown = true;

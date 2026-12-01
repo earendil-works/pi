@@ -15,7 +15,8 @@
 // change before the first `ready` or while a `show` waits is the one the answer says, two frames after it; of `show`s
 // close together only the latest is answered; after a change of the titlebar area, with the controls found there. A
 // change updates the properties and the overlay, which fires one `geometrychange`. Malformed values, the first or a
-// change, are ignored and reported, the values before them kept, and no `ready` comes without values. An overlay the
+// change, are ignored and reported, the values before them kept, and no `ready` comes without values. Values in another
+// version, the first or a message, are ignored quietly: the page stays as it is and says only `hello`. An overlay the
 // page does not let be replaced is reported, the rest works.
 //
 // The controls: those under the titlebar area, its empty part left free; a link, a role, the outermost `--app-region:
@@ -50,7 +51,6 @@ const SHOTS = process.env.P3_SHOTS ?? "/tmp/p3-base/shots";
 /** Safe areas as an app with a `top` px bar and its window buttons at the leading edge gives them for `width`. */
 function areas(width: number, top = 52): SafeAreas {
 	return {
-		version: 1,
 		insets: { top, right: 0, bottom: 0, left: 0 },
 		titlebarArea: { x: 80, y: 0, width: width - 80, height: top },
 		regions: [{ id: "window-controls", x: 19, y: 19, width: 52, height: 14 }],
@@ -75,23 +75,24 @@ function expected(value: SafeAreas | undefined): Record<string, string> {
 /**
  * How the app's stand-in differs: `webview2`, its handler is WebView2's `chrome.webview` (the Windows app) instead of
  * WebKit's `webkit.messageHandlers.piHost`; `frozenOverlay`, a `navigator.windowControlsOverlay` the page cannot
- * replace.
+ * replace; `version`, the bridge's version its first values say (this bridge's when not given).
  */
 type AppOptions = {
 	readonly webview2?: true;
 	readonly frozenOverlay?: true;
 	readonly valuesAtContentfulPaint?: unknown;
+	readonly version?: number;
 };
 
 /**
- * The app's stand-in, run before the page's scripts: `window.piHost` with `first` numbered 1 (none in a browser), the
- * handler recording the page's messages in `__sent` (for `ready` also its number, whether a frame began after the first
- * contentful paint was reported, whether it came in a task after that frame's callbacks, right after a report of the
- * controls with its number, sampled in that task, whether they were sampled and reported since the root got content,
- * and the frames begun so far, in `__ready`), the frames begun in `__frames` (and at the first contentful paint,
- * `__contentfulAt`), the last number sent in `__sequence`, and the page's `elementFromPoint` calls counted in
- * `__points`. With `valuesAtContentfulPaint` the app sends those values as a change when the first contentful paint is
- * reported (noting the frame in `__changedAt`), before the page's first `ready`.
+ * The app's stand-in, run before the page's scripts: `window.piHost` with `first` numbered 1, in the bridge's version
+ * (none in a browser), the handler recording the page's messages in `__sent` (for `ready` also its number, whether a
+ * frame began after the first contentful paint was reported, whether it came in a task after that frame's callbacks,
+ * right after a report of the controls with its number, sampled in that task, whether they were sampled and reported
+ * since the root got content, and the frames begun so far, in `__ready`), the frames begun in `__frames` (and at the
+ * first contentful paint, `__contentfulAt`), the last number sent in `__sequence`, and the page's `elementFromPoint`
+ * calls counted in `__points`. With `valuesAtContentfulPaint` the app sends those values as a change when the first
+ * contentful paint is reported (noting the frame in `__changedAt`), before the page's first `ready`.
  */
 function appScript(first: unknown, options: AppOptions = {}): string {
 	return `(() => {
@@ -117,8 +118,8 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 			if (valuesAtContentfulPaint === null) return;
 			window.__changedAt = window.__frames;
 			const sequence = ++window.__sequence;
-			window.piHost = { safeAreas: valuesAtContentfulPaint, sequence };
-			dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", sequence, safeAreas: valuesAtContentfulPaint } }));
+			window.piHost = { version: 1, safeAreas: valuesAtContentfulPaint, sequence };
+			dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", version: 1, sequence, safeAreas: valuesAtContentfulPaint } }));
 		}).observe({ type: "paint", buffered: true });
 		let controlsAt = -1;
 		let pointsAtRoot = Infinity;
@@ -137,7 +138,7 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 		else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
 		if (${options.frozenOverlay === true}) Object.defineProperty(navigator, "windowControlsOverlay", { value: Object.freeze({}), configurable: false });
 		const first = ${JSON.stringify(first)};
-		if (first !== undefined) window.piHost = { safeAreas: first, sequence: 1 };
+		if (first !== undefined) window.piHost = { version: ${options.version ?? 1}, safeAreas: first, sequence: 1 };
 		new MutationObserver((_, observer) => {
 			if (document.getElementById("root")?.firstElementChild == null) return;
 			window.__atFirstRender = document.documentElement.style.getPropertyValue("--safe-area-inset-top");
@@ -160,7 +161,7 @@ function show(value: unknown): string {
 /** The app's message of `kind` with `value`, the next number. */
 function send(kind: "safe-areas" | "show", value: unknown): string {
 	const json = JSON.stringify(value);
-	return `(() => { const sequence = ++window.__sequence; window.piHost = { safeAreas: ${json}, sequence }; dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", sequence, safeAreas: ${json} } })); })()`;
+	return `(() => { const sequence = ++window.__sequence; window.piHost = { version: 1, safeAreas: ${json}, sequence }; dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", version: 1, sequence, safeAreas: ${json} } })); })()`;
 }
 
 /** A page expression: whether `rect` (a page expression) is `r`. */
@@ -395,7 +396,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// a show.
 			const stale = { ...areas(DESKTOP.width, 40), titlebarArea: { x: 0, y: 0, width: 300, height: 40 } };
 			const late = (kind: string, sequence: number) =>
-				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", sequence: ${sequence}, safeAreas: ${JSON.stringify(stale)} } }))`;
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "${kind}", version: 1, sequence: ${sequence}, safeAreas: ${JSON.stringify(stale)} } }))`;
 			await browser.evaluate(late("safe-areas", 2));
 			await frames(4);
 			assert.equal(await readyCount(), 1);
@@ -495,7 +496,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 
 	describe("malformed values", () => {
 		it("are ignored and reported, the first and a change, and the values before them kept", async () => {
-			await open({ ...areas(DESKTOP.width), version: 2 });
+			await open({ ...areas(DESKTOP.width), insets: { top: -1, right: 0, bottom: 0, left: 0 } });
 			await browser.wait("window.__frames > window.__contentfulAt + 3");
 			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 0, "no ready without values");
 			assert.deepEqual(await set(), expected(undefined));
@@ -509,6 +510,29 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const reports = browser.console.filter((line) => line.includes("host-bridge: "));
 			assert.equal(reports.filter((line) => line.includes("malformed first values")).length, 1);
 			assert.equal(reports.filter((line) => line.includes("a malformed message from the app")).length, 1);
+		});
+	});
+
+	describe("values in another version", () => {
+		it("are ignored quietly, the first and a message: the page stays as it is, says hello and no ready", async () => {
+			const consoleBefore = browser.console.length;
+			await open(areas(DESKTOP.width), DESKTOP, { version: 2 });
+			await browser.wait("window.__frames > window.__contentfulAt + 3");
+			assert.deepEqual((await sent())[0], { kind: "hello", version: VERSION });
+			assert.equal(await readyCount(), 0);
+			assert.deepEqual(await set(), expected(undefined));
+			const other = JSON.stringify(areas(DESKTOP.width, 40));
+			await browser.evaluate(
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "show", version: 2, sequence: 5, safeAreas: ${other}, more: true } }))`,
+			);
+			await frames(4);
+			await settled();
+			assert.deepEqual(await set(), expected(undefined));
+			assert.equal(await readyCount(), 0);
+			assert.deepEqual(
+				browser.console.slice(consoleBefore).filter((line) => line.includes("host-bridge: ")),
+				[],
+			);
 		});
 	});
 
@@ -727,8 +751,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				for (let i = 0; i < 10; i++) {
 					const next = { ...at, titlebarArea: { ...at.titlebarArea, width: at.titlebarArea.width - (i % 2) } };
 					const sequence = ++window.__sequence;
-					window.piHost = { safeAreas: next, sequence };
-					dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", sequence, safeAreas: next } }));
+					window.piHost = { version: 1, safeAreas: next, sequence };
+					dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "safe-areas", version: 1, sequence, safeAreas: next } }));
 					await new Promise((done) => setTimeout(done, 25));
 				}
 				await ${SETTLED};
@@ -857,7 +881,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				titlebarArea: { x: 90, y: 0, width: 1190, height: 60 },
 			};
 			await browser.evaluate(
-				`window.piHost = { safeAreas: ${JSON.stringify(current)}, sequence: ++window.__sequence }`,
+				`window.piHost = { version: 1, safeAreas: ${JSON.stringify(current)}, sequence: ++window.__sequence }`,
 			);
 			const file = join(builtIn, "host-bridge", "web.tsx");
 			await writeFile(
