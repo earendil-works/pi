@@ -255,6 +255,11 @@ the harness, the coding tools and a subagent tool: never compare the two.
   14.6 ms, a removal's first commit 0.90 ms, a source's cleanup 1.75 ms; a family member uninstalled with 100 holders of
   its thing 10.0 ms to its last holder (8.06 in T1's polish run above: the index now also builds the make catalog again
   and asks the views where it differs).
+- **The address** (`bench/route.ts`, ERNDL-1254): a navigation as the page makes it, the address parsed into a route
+  and its target's address formatted back, over target §21's table of addresses, in navigations per second and heap
+  bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
+  `bench/support/route-p3-side.ts`, as p3 keeps `routeOf` to its module) under the same names. The budget: no slower than
+  p3 (`bench:compare -- --against p3 route`). No numbers yet: the daily run on main records them.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
