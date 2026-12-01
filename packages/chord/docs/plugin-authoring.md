@@ -187,7 +187,9 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   and `project` makes the member's row of one; Chord calls it only for the values a window shows, the first past a
   window's end, and the probes of a search through a kept end (`chord.ordered.projected`). Without it, the array holds
   the rows themselves. A `project` that throws fails the lists it was making rows for (reported `query_failed`, their
-  last rows kept) until the next value. The observer's calls carry your values (`OrderedValueCall<V>`, any values: a
+  last rows kept) until the next value. These reports, and a source's `follow_failed`, reach `onError` a microtask
+  later, once the failing call is applied: a handler that corrects your runtime there (drops the record it could not
+  read) makes ordinary calls. The observer's calls carry your values (`OrderedValueCall<V>`, any values: a
   class with methods too), checked against them: type the attachment (`OrderedValueAttach<Record>`), or, written
   inline, annotate its return type or `project`'s parameter (`project: (record: Record) => ...`).
 - **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
