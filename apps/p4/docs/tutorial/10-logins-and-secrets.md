@@ -225,7 +225,7 @@ export const ModelProviderV1 = defineInterface("providers.model-provider", {
 
 /** One kind per provider: the same make input; never made by an agent (a credential is a person's decision). */
 function modelProvider(provider: string) {
-  return defineThing(`providers.${provider}`, { implements: ModelProviderV1, version: 1, makers: "people", input: ModelProviderInput });
+  return defineThing(`providers.${provider}`, { implements: ModelProviderV1, version: 1, makers: "people", input: ModelProviderInput, ticks: {} });
 }
 
 export const OpenAI = modelProvider("openai");

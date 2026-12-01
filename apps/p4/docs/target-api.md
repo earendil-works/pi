@@ -667,17 +667,18 @@ checked in the types and again at runtime, in `defineThing` and in every `Kind.e
 3. **The kind's registration on this host**, from the plugin `ThingKindsView` names as the kind's server provider.
 4. **A binding selected by identities.** A binding identity is (kind version, concrete contract fingerprint,
    implemented interface identity). The candidates are the versions the server binds (`ThingKindsView.kinds[kind].served`:
-   the current version and each older one its `accepts` serves), those in this host's chain, and those implementing
-   exactly the requested identity; the newest is selected. None: the hold is refused, never cast and never left
+   the current version and each older one its `accepts` serves), those in this host's chain (on the server, its chain
+   is the served one), and those implementing exactly the requested identity; the newest is selected, by its own
+   contract handle. None: the hold is refused, never cast and never left
    waiting. The installed owner must not declare the requested version otherwise (that version with another
    fingerprint: `interface_mismatch`); a version the owner doesn't know yet contradicts nothing.
 5. **The hold:** `ctx.get(version.contract, { workspace, thing })`, the real object, admitted by the kind's own ticks,
    typed as `InterfaceRef<I>`. No facade, no forwarding, no second admission; at the kind's current version the hold is
    shared with direct holders.
 
-- **Server:** `const asMachine = thingAs(self, MachineV1)` in an object factory (the kinds' and interfaces'
-  registries and `Things` are its declared dependencies), `await asMachine({ workspace, thing }, ctx)` per hold, in call scope: it
-  selects per call.
+- **Server:** `const asMachine = thingAs(self, MachineV1)` in an object factory (the kinds' and interfaces' registries
+  and `Things` are its declared dependencies), `await asMachine({ workspace, thing }, ctx)` per hold, in call scope:
+  it selects per call.
 - **Page:** `useThingAs(MachineV1, workspace, thing)` answers `{ kind: "loading" } | { kind: "denied" } | { kind:
   "unavailable"; error: PluginError } | { kind: "ready"; ref }`; it follows the page's kind registry and `ThingKindsView`,
   so a mounted page holds once the plugin's page facet loads and heals after a reinstall without a remount (built with
@@ -733,15 +734,17 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
   annotated (`now: Static<...>`): the step's mappings are type-checked against the edit's result.
 - **A kind moves to the next interface version in its own `evolve`** (`{ implements: MachineV2 }`): the interface's
   steps are applied as Chord edits before the kind's own, in one version; a skipped version applies each step. A later
-  interface member colliding with a kind member is refused (the kind renames its own first). The kind's additions to a
-  renamed interface tick move with the rename.
+  interface member colliding with a kind member is refused (the kind renames its own first). A kind tick giving a
+  renamed interface tick gives its new name at runtime (Chord's rewrite).
 - **`thingServer` takes `accepts`:** the kind's own mappings over its merged contract. For each older kind version the
   things layer gives Chord one table: the interface's mappings for interface members changed since, composed step by
-  step down to the version it implemented; the kind's own for its own members; and, required by the types, the kind's
-  for what the interface left to its kinds.
-- **Removing an interface method is the one interface-specific case:** the interface's owner can't write a removed
-  method's replacement for every kind, so each implementing kind supplies the replacement `call` for older holders in
-  its `accepts`.
+  step down to the version it implemented; the kind's own for its own members; and the kind's for what the interface
+  left to its kinds (checked at load: a gap fails the load naming the member; the types leave the interface's members
+  optional).
+- **Removing an interface method is the one interface-specific case:** a step may supply a shared replacement itself
+  (`{ 1: { methods: { ping: { call } } } }`); where its owner can't write one for every kind and leaves the removed
+  method unmapped, each implementing kind supplies the replacement `call` for older holders in its `accepts`, checked
+  at load.
 - **Everything else is general versioning, the same as for any kind** (section 4): a version whose table refuses
   anything (`"refuse"`, a kind-only member's too) is refused to every holder of that version, which cuts off every
   consumer of the interface version it implemented unless an older bindable version implements the same one; older
@@ -759,14 +762,13 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
   wire shape with different audiences don't bind. An old consumer (Machine v1) of a new kind (on v2) binds an older
   served version through `accepts`; a new consumer of an old kind finds no version: `interface_version`.
 - **Reports.** At use: each holder reports `interface_version` and `interface_mismatch` once per registration of the
-  kind (a reload of its plugin is told again); `uninstalled` isn't reported (its things show unavailable where they
-  are listed). At load, from what the layer
-  has: as the owner or a kind registers, a kind implementing only an older version than the owner's newest ("`ssh.host`
-  implements environments.machine v1; v2 consumers can't use it: update the ssh plugin"), and a kind whose implemented
-  version the owner declares otherwise (that version with another fingerprint), which is not listed as implementing:
-  `ThingKindsView`, the answers (`implements: ""`) and the interface's Make offers (`@make:<interface>` no longer
-  covers it) say the same, following the owner's registration; its things are unavailable through the interface,
-  direct holds and `@make:<kind>` unaffected. Each told once per pair of registrations.
+  kind (a reload of its plugin is told again); `uninstalled` isn't reported (its things show unavailable where they are
+  listed). At load, from what the layer has: as the owner or a kind registers, a kind implementing only an older version
+  than the owner's newest ("`ssh.host` implements environments.machine v1; v2 consumers can't use it: update the ssh
+  plugin"), and a kind whose implemented version the owner declares otherwise (that version with another fingerprint),
+  which is not listed as implementing: `ThingKindsView`, the answers (`implements: ""`) and the interface's Make offers
+  (`@make:<interface>` no longer covers it) say the same, following the owner's registration; its things are unavailable
+  through the interface, direct holds and `@make:<kind>` unaffected. Each told once per pair of registrations.
 
 ### Errors
 

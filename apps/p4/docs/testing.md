@@ -189,13 +189,13 @@ prefix are under `apps/p4/`; a case p4 has no kind for yet points at p3's (`apps
 **The helpers:** `kindServer` (`kind-server.ts`; its `giving` hands `fn` the kind's `HarnessPart` built from real
 references held as the session's worker, and `runTool`/`toolNames` take that part), `refused`, `checkCatalog`
 (`catalog.ts`), the test host `world` (`world.ts`, with `stop` for a restart on the same file, `crash` for a process
-dying under its store, `runs(job)` for the things store's unsettled job runs), the reference model of
-the access rules (`reference.ts`, against which `access.test.ts` runs random writes), the interface tests' test interface
-(`devices.ts`: a device interface and two kinds implementing it from two plugins, `test.local` and `test.remote` with
-an address in its own store behind its own Edit tick) and the mutation check (`mutations.ts`, on the shared runner `test/mutate.ts`, run by hand through
-`heavy.sh test`: each rule undone in a copy, spliced in and read back, one test must fail; a rule of the types,
-`types: true`, fails the type check of its test; `--rule=<rule>` runs only the named ones, each run in a copy of its
-own, so a round checks the rules it adds or changes side by side). A test of a things plugin module imports
+dying under its store, `runs(job)` for the things store's unsettled job runs), the reference model of the access rules
+(`reference.ts`, against which `access.test.ts` runs random writes), the interface tests' test interface (`devices.ts`:
+a device interface and two kinds implementing it from two plugins, `test.local` and `test.remote` with an address in its
+own store behind its own Edit tick) and the mutation check (`mutations.ts`, on the shared runner `test/mutate.ts`, run
+by hand through `heavy.sh test`: each rule undone in a copy, spliced in and read back, one test must fail; a rule of the
+types, `types: true`, fails the type check of its test; `--rule=<rule>` runs only the named ones, each run in a copy of
+its own, so a round checks the rules it adds or changes side by side). A test of a things plugin module imports
 `@earendil-works/p4/v1` before it: `/v1` re-exports the things layer's shared modules, which import `/v1` in turn, so
 one of them loaded first would meet `/v1` half-loaded (`plugins/things/test/messages.test.ts`). A part that needs the
 real harness (its tools in a conversation, a model's answer, a restart) is tested with the harness's test world,

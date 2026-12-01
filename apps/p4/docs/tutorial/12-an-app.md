@@ -255,7 +255,6 @@ new-session form and session pane (chapter 11).
 import { defineWorkspace, makeTick, ModelChoice, NotesKind, obj, opt, SessionWorkspace, str } from "@earendil-works/p4/v1";
 
 export const Project = defineWorkspace("coding.project", {
-  version: 1,
   leaf: false,
   makers: "people",
   madeIn: ["coding.coding"],
@@ -269,7 +268,6 @@ export const Project = defineWorkspace("coding.project", {
 });
 
 export const Coding = defineWorkspace("coding.coding", {
-  version: 1,
   leaf: false,
   makers: "people",
   input: obj({}),

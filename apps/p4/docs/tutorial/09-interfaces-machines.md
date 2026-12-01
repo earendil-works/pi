@@ -197,6 +197,7 @@ export const ThisDevice = defineThing("environments.this-device", {
   makers: "plugin",
   one: { name: "This device", input: {} },
   input: obj({}),
+  ticks: {},                                                         // none of its own: the interface's Use and Work
 });
 ```
 
@@ -254,7 +255,7 @@ main one, and one per subagent); the part finds the held machine there, checks W
 // execution environment at a location on a machine the agent holds with Work (from that machine's kind's MachineEnvs
 // entry), and a prompt section saying where tools run. This device's registration and environment: Node, in the folder.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import {
   type HarnessSession,
   type InterfaceHeld,
@@ -262,27 +263,32 @@ import {
   type PromptSection,
   thingHarness,
 } from "@earendil-works/p4/v1/worker";
-import { MachineEnvs, MachineV1, ThisDevice } from "./contract.ts";
+import { MachineV1, ThisDevice } from "./contract.ts";
+import { MachineEnvs } from "./contract.worker.ts";
 
 /** A machine the agent holds, of any kind. */
 type Machine = InterfaceHeld<typeof MachineV1>;
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
   thingHarness(self, ThisDevice);                                    // registers the kind on the worker (no part)
   self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async (_thing, location) => new NodeExecutionEnv({ cwd: location.folder }) }]);
-  const envs = self.registry(MachineEnvs);
-  thingHarness(self, MachineV1, (things, session) => {
-    if (things.length === 0) return {};
-    // A held machine the conversation may run on: Work granted as published, its kind's environment registered here.
-    const working = (machine: string) =>
-      things.find((held) => held.thing === machine && held.granted.has("work") && envs.value.has(held.kind));
-    return {
-      prompt: whereSection(session, working),
-      env: async (location, ctx) => {
-        const held = working(location.machine);
-        return held === undefined ? undefined : envs.value.get(held.kind)!.env(held.thing, location, ctx);
-      },
-    };
+  // The part reads `MachineEnvs`: registries are read from an object's `self` (a facet's setup only contributes), so the
+  // part comes from a host-lifetime object of its own.
+  contribute(host, "environments.machine-part", (part) => {
+    const envs = part.registry(MachineEnvs);
+    thingHarness(part, MachineV1, (things, session) => {
+      if (things.length === 0) return {};
+      // A held machine the conversation may run on: Work granted as published, its kind's environment registered here.
+      const working = (machine: string) =>
+        things.find((held) => held.thing === machine && held.granted.has("work") && envs.value.has(held.kind));
+      return {
+        prompt: whereSection(session, working),
+        env: async (location, ctx) => {
+          const held = working(location.machine);
+          return held === undefined ? undefined : envs.value.get(held.kind)!.env(held.thing, location, ctx);
+        },
+      };
+    });
   });
 });
 
@@ -307,7 +313,8 @@ function whereSection(session: HarnessSession, working: (machine: string) => Mac
 - **`session.location(conversation, ctx)`** says where a conversation works: its own location once moved, else its
   owner's, else the session's. Moving a conversation goes through the session's agent thing, which
   [chapter 11](11-sessions.md) introduces together with the `location_move` tool.
-- **The part never knows a kind:** This device's Node environment is its kind's `MachineEnvs` entry. A kind without an
+- **The part never knows a kind:** This device's Node environment is its kind's `MachineEnvs` entry (the owner's
+  worker registry in `environments/contract.worker.ts`: `{ kind, env(thing, location, ctx) }` entries keyed by kind). A kind without an
   entry gives no environment, and the prompt says so.
 - **Why Node only for This device.** The worker runs on the same device as the server. Running a remote machine's
   commands here would run them on the wrong machine.
@@ -497,7 +504,9 @@ version differs).
 ### The location picker: the machine rule on the page
 
 A new session and a project ask where they work: a machine and a folder on it. The picker lists the machines the
-person may use there with `useMachines(workspace)`: rows `{ machine, name, usable, agentsWork }`. Machines the person
+person may use there with `useMachines(workspace)`, a paged list like every list ([chapter 5](05-workspaces.md)):
+`{ kind: "loading" | "denied" }` or `{ kind: "ready", rows, moreAfter, more }`, each row
+`{ machine, name, usable, agentsWork }`. Machines the person
 may only edit show as not usable. This is **the machine rule**, the same in the picker, in Files, in Terminals and when
 a session starts: a person needs Use, an agent Work, server code always may.
 
@@ -507,7 +516,7 @@ a session starts: a person needs Use, an agent Work, server code always may.
 
 import { useState } from "react";
 import type { Location } from "@earendil-works/p4/v1";
-import { useMachines, useMessages } from "@earendil-works/p4/v1/web";
+import { useAction, useMachines, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A half-typed location (a machine and the folder text) and the value it last handed up. */
@@ -519,12 +528,14 @@ export function LocationPicker({ workspace, value, onChange }: {
   onChange: (next: Location | null) => void;
 }) {
   const { t } = useMessages(messages);
-  const machines = useMachines(workspace);                       // undefined while loading or denied
+  const machines = useMachines(workspace);                       // loading | denied | ready { rows, moreAfter, more }
+  const action = useAction();
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
   // A value changed from outside (defaults loaded, a move reported) drops the local edit: the picker shows `value` now.
   if (editing !== undefined && !sameLocation(editing.handed, value)) setEditing(undefined);
-  if (machines === undefined) return null;
-  const shown = editing ?? { machine: value?.machine ?? machines.find((row) => row.usable)?.machine ?? "", folder: value?.folder ?? "" };
+  if (machines.kind !== "ready") return null;
+  const rows = machines.rows;
+  const shown = editing ?? { machine: value?.machine ?? rows.find((row) => row.usable)?.machine ?? "", folder: value?.folder ?? "" };
   const hand = (machine: string, folder: string) => {
     const next = machine === "" || folder.trim() === "" ? null : { machine, folder: folder.trim() };
     setEditing({ machine, folder, handed: next });
@@ -533,13 +544,14 @@ export function LocationPicker({ workspace, value, onChange }: {
   return (
     <fieldset>
       <select value={shown.machine} onChange={(event) => hand(event.target.value, shown.folder)}>
-        {machines.map((row) => (
+        {rows.map((row) => (
           <option key={row.machine} value={row.machine} disabled={!row.usable}>
             {row.name} {row.usable ? (row.agentsWork ? t("agentsWorkHere") : "") : t("notUsable")}
           </option>
         ))}
       </select>
-      <input value={shown.folder} placeholder="~/project" onChange={(event) => hand(shown.machine, event.target.value)} />
+      {machines.moreAfter && <button type="button" onClick={() => action.run((ctx) => machines.more(ctx))}>{t("moreMachines")}</button>}
+      <input value={shown.folder} placeholder="/home/leo/project" onChange={(event) => hand(shown.machine, event.target.value)} />
     </fieldset>
   );
 }
@@ -558,7 +570,7 @@ function sameLocation(a: Location | null, b: Location | null): boolean {
 - **`agentsWork`** tells the person whether the agents hold Work there: the permission, not a working environment
   (build-box's bash still waits for its worker part). A machine Leo may use but the agents may not work on would start
   a session whose bash can't run. The label reads "agents have Work" (`agentsWorkHere`).
-- The coding plugin's `messages.ts` gains `agentsWorkHere` and `notUsable`. The new-session form
+- The coding plugin's `messages.ts` gains `agentsWorkHere`, `notUsable` and `moreMachines`. The new-session form
   ([chapter 11](11-sessions.md)) and the project's make step ([chapter 12](12-an-app.md)) use the picker.
 
 
@@ -632,8 +644,9 @@ export const SshHostV2 = SshHost.evolve((e) => e, { implements: MachineV2 });
 - **Older holders keep working through `accepts`,** as for every kind (`target-api.md` section 4): the things
   layer composes the interface's step mappings into each implementing kind's `accepts`, and the kind writes only its
   own members' mappings.
-- **Only removing an interface method is interface-specific:** its owner can't write the replacement for every kind,
-  so each implementing kind supplies the replacement `call` for older holders in its `accepts`.
+- **Only removing an interface method is interface-specific:** a step may supply a shared replacement `call` itself;
+  where its owner can't write one for every kind and leaves the removed method unmapped, each implementing kind
+  supplies the replacement for older holders in its `accepts` (checked when the kind's plugin loads).
 - **Choose an interface's ticks carefully before publishing:** renaming or splitting an interface tick in a later
   version means every kind tick that includes it should be updated by its author (or callers use the new tick name
   with `withTicks`).
@@ -658,7 +671,7 @@ export const SshHostV2 = SshHost.evolve((e) => e, { implements: MachineV2 });
 | `one: { name, input }`, `OneThing { kind }` | a kind's single thing (This device), made in Pi; found from server code |
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine part) |
 | `session.location(conversation, ctx)` | where a conversation works |
-| `useMachines(workspace)` | the machines a person may use there, of every machine kind: `{ machine, name, usable, agentsWork }` |
+| `useMachines(workspace)` | the machines a person may use there, of every machine kind, paged: rows `{ machine, name, usable, agentsWork }` |
 | `makeTick(Interface)`, `makeTick(Kind)` | Make for every kind implementing the interface (kinds installed later included), or for one kind |
 
 Next: [10 · Logins and secrets](10-logins-and-secrets.md), where Anna signs in to OpenAI and the agent asks for a

@@ -320,7 +320,7 @@ explains reading the nearest thing of a kind). The location picker is chapter 9'
 // input, so the server fills them from the nearest session defaults.
 
 import { type ReactNode, useState } from "react";
-import { type Location, type ModelChoice, SessionDefaultsKind, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
+import { type Location, mayMake, type ModelChoice, SessionDefaultsKind, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
 import {
   ModelPicker, useAction, useMessages, useNearest, useNewSessionModels, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -338,12 +338,15 @@ export function NewSessionForm({ project, onMade }: { project: string; onMade: (
   // The defaults the server will use, when the person may read them; undefined while loading or unreadable.
   const defaults = useWatch(nearest.kind === "found" ? withTicks(nearest.ref, "read")?.defaults : undefined);
   const projectWs = useWorkspace(project);
+  // Make gives `makeWorkspace`; `makes` says whether a session may be made here (the server checks again on submit).
+  const make = projectWs.kind === "ready" ? withTicks(projectWs.ref, "make") : undefined;
+  const makes = useWatch(projectWs.kind === "ready" ? projectWs.ref.makes : undefined);
   const action = useAction();
   const [draft, setDraft] = useState<Draft>({});
   const start = () =>
     action.run(async (ctx) => {
-      if (projectWs.kind !== "ready") return;
-      const { workspace } = await projectWs.ref.makeWorkspace({ kind: SessionWorkspace.name, name: t("newSession"), input: draft }, ctx);
+      if (make === undefined) return;
+      const { workspace } = await make.makeWorkspace({ kind: SessionWorkspace.name, name: t("newSession"), input: draft }, ctx);
       onMade(workspace);
     });
   // What each field shows: the person's choice, else the readable default; undefined: "Use workspace default".
@@ -365,7 +368,7 @@ export function NewSessionForm({ project, onMade }: { project: string; onMade: (
         <option value="shared">{t("shared")}</option>
         <option value="private">{t("private")}</option>
       </select>
-      <button type="submit">{t("start")}</button>
+      <button type="submit" disabled={make === undefined || makes === undefined || !mayMake(makes, SessionWorkspace)}>{t("start")}</button>
       {action.error && <p role="alert">{action.error}</p>}
     </form>
   );
