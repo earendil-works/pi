@@ -1,7 +1,9 @@
 // The page's side of the host bridge (`bridge.ts`), one per page while this plugin is loaded. In a browser (no
-// `window.piHost`) it does nothing and the page stays as it is. In an app it says `hello` at once, applies the first
-// values before the page's first render (it starts with the page's host-lifetime objects, which the page renders
-// after), applies every change the app sends, and tells the app where its controls are in the titlebar area. It answers
+// `window.piHost`) it does nothing and the page stays as it is. In an app it says `hello` at once and listens to the
+// app. Once values in its version came (the first ones, before the page's first render: it starts with the page's
+// host-lifetime objects, which the page renders after), it emulates the browser's overlay, applies those values and
+// every change the app sends, and tells the app where its controls are in the titlebar area; until then (an app of
+// another version, malformed first values) the page keeps its own layout and overlay and is told nothing. It answers
 // `ready` once at its start and to each `show` the app sends after a commit: once the page's first frame with content
 // is on screen and the frame with the latest values is, it samples its controls, sends them and `ready`, both with the
 // latest values' number (the app uncovers the page only on a `ready` with a number it sent after the document's commit:
@@ -48,10 +50,16 @@ function pageBridge(): PageBridge | undefined {
 	return new PageBridge(global);
 }
 
-/** The page's bridge to its app: started with the app's first values. */
+/**
+ * What the page follows once values in its version came: the emulated overlay (none when the page's could not be
+ * replaced) and its controls.
+ */
+type Started = { readonly overlay: Overlay | undefined; readonly controls: TitlebarControls };
+
+/** The page's bridge to its app, given the app's first values (`window.piHost`, whatever it holds). */
 class PageBridge {
-	readonly #overlay: Overlay | undefined;
-	readonly #controls: TitlebarControls;
+	/** The overlay and the controls, once values in this version came. */
+	#started: Started | undefined;
 	readonly #cancelFirst: () => void;
 	/** Whether the page's first frame with content is on screen. */
 	#shown = false;
@@ -82,12 +90,8 @@ class PageBridge {
 
 	constructor(first: unknown) {
 		send({ kind: "hello", version: VERSION });
-		this.#overlay = emulateOverlay();
-		this.#controls = new TitlebarControls((controls) =>
-			send({ kind: "controls", version: VERSION, sequence: this.#sequence, controls }),
-		);
 		addEventListener(HOST_EVENT, this.#received);
-		// An app of another version: the page keeps its own layout and says `hello`, which tells the app.
+		// An app of another version: the page keeps its own layout and overlay and says `hello`, which tells the app.
 		if (inThisVersion(first)) {
 			const why = checkValue(HostValues, first);
 			if (why === undefined) {
@@ -107,16 +111,25 @@ class PageBridge {
 	/** Stops following the app and the page. */
 	stop(): void {
 		removeEventListener(HOST_EVENT, this.#received);
-		this.#controls.stop();
+		this.#started?.controls.stop();
 		this.#cancelFirst();
 		this.#cancelSettle();
 	}
 
-	/** Applies values numbered `sequence`; an answer owed waits for their frame. */
+	/**
+	 * Applies values numbered `sequence` (the first ones start the overlay and the controls); an answer owed waits for
+	 * their frame.
+	 */
 	#apply(areas: SafeAreas, sequence: number): void {
 		this.#sequence = sequence;
-		this.#controls.setArea(areas.titlebarArea);
-		applySafeAreas(areas, this.#overlay);
+		this.#started ??= {
+			overlay: emulateOverlay(),
+			controls: new TitlebarControls((controls) =>
+				send({ kind: "controls", version: VERSION, sequence: this.#sequence, controls }),
+			),
+		};
+		this.#started.controls.setArea(areas.titlebarArea);
+		applySafeAreas(areas, this.#started.overlay);
 		if (this.#owed) this.#settle();
 	}
 
@@ -142,7 +155,7 @@ class PageBridge {
 		// Owed: only a wait for owed values settles, and the first frame with content comes before any answer.
 		if (!this.#shown || !this.#settled) return;
 		this.#owed = false;
-		this.#controls.report();
+		this.#started?.controls.report();
 		send({ kind: "ready", version: VERSION, sequence: this.#sequence });
 	}
 }

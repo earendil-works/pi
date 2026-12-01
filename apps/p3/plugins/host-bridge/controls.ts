@@ -9,20 +9,27 @@
 // it needs nothing of the page's markup and finds what is on top. Each control is reported as its box clipped to the
 // area, edges rounded outwards. A sample reads hundreds of points (a few ms), so it runs `SETTLE_MS` after the first
 // of a burst of changes that can change what is under the area, and once a moving area came to rest:
-// - a resize, a font loaded, a scroll or the end of a transition of an element found under the area last time (or of
-//   one holding it);
-// - a scroll of the page;
-// - a mutation of such an element (or of one holding it), one that removed it, or an element added or changed (an
-//   added element's controls included, a wrapper of no box of its own around them) whose box meets the area. Those boxes
-//   are read in the next animation frame, whose layout pays for them: a mutation never forces a layout of its own.
-// A transcript streaming below the bar is none of these. The page's root and body are left out of what was found: they
-// hold everything, and would make every change of the page one. Only a changed list is reported, and the list at each
-// of the page's answers to the app (`report`). More than the app takes is reported as the whole area.
+// - a resize, a font loaded, a scroll of the page;
+// - a scroll, or the end of a transition or an animation, of an element found under the area last time (or of one
+//   holding it);
+// - a mutation of such an element (or of one holding it), or one that removed it;
+// - an element whose box meets the area once it was added or changed (an added element's controls included), or ended
+//   a transition or an animation there (one that came in); for a wrapper of no box of its own (`display: contents`),
+//   the boxes of the controls in it. Those boxes are read in the next animation frame, whose layout pays for them: a
+//   mutation or an event never forces a layout of its own. Past `MAX_PENDING` elements waiting for that frame (frames
+//   held back: a hidden window) the area is sampled instead, so the page keeps none of them, removed meanwhile, alive.
+// A transcript streaming below the bar is none of these. With no titlebar area (full screen, the bar away) mutations
+// are not looked at: nothing can be under it. The page's root and body are left out of what was found: they hold
+// everything, and would make every change of the page one. Only a changed list is reported, and the list at each of the
+// page's answers to the app (`report`). More than the app takes is reported as the whole area.
 
 import { MAX_CONTROLS, type Rect, sameRect } from "./bridge.ts";
 
 /** How long a sample waits after the first change that asked for it: changes in a burst share one sample. */
 const SETTLE_MS = 100;
+
+/** Most elements kept for the next frame to read their boxes: past it the area is sampled instead. */
+const MAX_PENDING = 256;
 
 /** What a person clicks: such an element, or anything inside one, is a control. */
 const INTERACTIVE = [
@@ -57,13 +64,22 @@ export class TitlebarControls {
 	readonly #nearby = (event: Event): void => {
 		if (event.target === document || (event.target instanceof Node && this.#touches(event.target))) this.#schedule();
 	};
+	readonly #ended = (event: Event): void => {
+		if (!(event.target instanceof Element)) return;
+		if (this.#touches(event.target)) {
+			this.#schedule();
+			return;
+		}
+		this.#changed.add(event.target);
+		this.#awaitFrame();
+	};
 	#area: Rect | undefined;
 	/** The elements found under the area by the last sample, the root and the body left out. */
 	#found: readonly Element[] = [];
 	/** The list reported last; none before the first. */
 	#last: readonly Rect[] | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
-	/** Elements added or changed since the last frame, whose boxes the next frame reads. */
+	/** Elements added, changed or come to rest since the last frame, whose boxes the next frame reads. */
 	readonly #changed = new Set<Element>();
 	#frame = 0;
 
@@ -78,7 +94,8 @@ export class TitlebarControls {
 		});
 		addEventListener("resize", this.#schedule);
 		addEventListener("scroll", this.#nearby, { capture: true, passive: true });
-		addEventListener("transitionend", this.#nearby, true);
+		addEventListener("transitionend", this.#ended, true);
+		addEventListener("animationend", this.#ended, true);
 		document.fonts.addEventListener("loadingdone", this.#schedule);
 	}
 
@@ -106,7 +123,8 @@ export class TitlebarControls {
 		this.#mutations.disconnect();
 		removeEventListener("resize", this.#schedule);
 		removeEventListener("scroll", this.#nearby, { capture: true });
-		removeEventListener("transitionend", this.#nearby, true);
+		removeEventListener("transitionend", this.#ended, true);
+		removeEventListener("animationend", this.#ended, true);
 		document.fonts.removeEventListener("loadingdone", this.#schedule);
 		clearTimeout(this.#timer);
 		this.#timer = undefined;
@@ -119,10 +137,15 @@ export class TitlebarControls {
 		return this.#found.some((element) => element.contains(target) || target.contains(element));
 	}
 
+	/** Whether there is no titlebar area: nothing is under it (read from the values, no layout). */
+	#noArea(): boolean {
+		return this.#area === undefined || this.#area.width <= 0 || this.#area.height <= 0;
+	}
+
 	/** Schedules a sample for `records` that can change the controls; elements they bring are checked next frame. */
 	#mutated(records: readonly MutationRecord[]): void {
 		// A sample asked for already sees them all.
-		if (this.#timer !== undefined) return;
+		if (this.#timer !== undefined || this.#noArea()) return;
 		if (this.#found.some((element) => !element.isConnected) || records.some((r) => this.#touches(r.target))) {
 			this.#schedule();
 			return;
@@ -135,18 +158,29 @@ export class TitlebarControls {
 				for (const control of node.querySelectorAll(INTERACTIVE)) this.#changed.add(control);
 			}
 		}
-		if (this.#changed.size > 0 && this.#frame === 0) this.#frame = requestAnimationFrame(() => this.#checkChanged());
+		this.#awaitFrame();
 	}
 
-	/** Schedules a sample if an element added or changed since the last frame meets the area. */
+	/**
+	 * Has the next frame read the boxes of the elements waiting (added, changed or come to rest); past `MAX_PENDING` of
+	 * them, the area is sampled instead.
+	 */
+	#awaitFrame(): void {
+		if (this.#changed.size > MAX_PENDING) {
+			this.#changed.clear();
+			this.#schedule();
+		} else if (this.#changed.size > 0 && this.#frame === 0) {
+			this.#frame = requestAnimationFrame(() => this.#checkChanged());
+		}
+	}
+
+	/** Schedules a sample if an element added, changed or come to rest since the last frame meets the area. */
 	#checkChanged(): void {
 		this.#frame = 0;
 		const area = this.#visibleArea();
-		const meets = [...this.#changed].some(
-			(element) => area !== undefined && clipped(element.getBoundingClientRect(), area) !== undefined,
-		);
+		const changed = [...this.#changed];
 		this.#changed.clear();
-		if (meets) this.#schedule();
+		if (area !== undefined && changed.some((element) => meets(element, area))) this.#schedule();
 	}
 
 	/** Samples the area and reports its controls when they changed. */
@@ -190,6 +224,17 @@ export class TitlebarControls {
 		const viewport = { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight };
 		return this.#area === undefined ? undefined : clipped(this.#area, viewport);
 	}
+}
+
+/**
+ * Whether `element`'s box meets `area`; for a wrapper of no box of its own (`display: contents`), whether the box of a
+ * control in it does.
+ */
+function meets(element: Element, area: Rect): boolean {
+	if (getComputedStyle(element).display === "contents") {
+		return [...element.querySelectorAll(INTERACTIVE)].some((control) => meets(control, area));
+	}
+	return clipped(element.getBoundingClientRect(), area) !== undefined;
 }
 
 /** The grid's step: no control a person clicks is smaller. */

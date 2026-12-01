@@ -1,6 +1,6 @@
 // The host bridge's page side in Chromium (only when asked: `P3_BROWSER_TESTS=1` with `CHROMIUM_BIN`), on p3's real
 // server with a copy of the built-in plugins the test edits. The test stands in for the app as the macOS app is one: a
-// script that runs before the page's own defines `window.piHost` with the first safe areas, numbered 1, and a `piHost`
+// script that runs before the page's own defines `window.piHost` with the first safe areas, numbered 0, and a `piHost`
 // message handler (as the Windows app: WebView2's `chrome.webview.postMessage`) that records what the page sends (each
 // message checked against the wire format); a change is `window.piHost` set to the next number's values and `pi-host`
 // dispatched with `safe-areas`, a `show` the same with `show`. It also counts the page's `elementFromPoint` calls.
@@ -15,17 +15,19 @@
 // change before the first `ready` or while a `show` waits is the one the answer says, two frames after it; of `show`s
 // close together only the latest is answered; after a change of the titlebar area, with the controls found there. A
 // change updates the properties and the overlay, which fires one `geometrychange`. Malformed values, the first or a
-// change, are ignored and reported, the values before them kept, and no `ready` comes without values. Values in another
-// version, the first or a message, are ignored quietly: the page stays as it is and says only `hello`. An overlay the
-// page does not let be replaced is reported, the rest works.
+// change, are ignored and reported, the values before them kept, and no controls or `ready` come without values. Values
+// in another version, the first or a message, are ignored quietly: the page stays as it is, with the browser's own
+// overlay, and says only `hello`. An overlay the page does not let be replaced is reported, the rest works.
 //
 // The controls: those under the titlebar area, its empty part left free; a link, a role, the outermost `--app-region:
 // no-drag`, not a plain element. Followed: a control added, an attribute that shows one after the page settled, a
 // control added to a container already over the area (also inside a wrapper of no box), a bar replaced, a resize, a font
-// loaded, a scroll and a transition's end, a moved area; with only the body under the area, a scroll of the page. Costs
-// nothing: text streaming or a transition ending below the area (no sample, no layout forced per change, also with only
-// the body under the area), the same area again, a list unchanged (not sent again); a moving area is sampled once, at
-// rest. Clipped to the area and the viewport, both edges, rounded outwards; more than the app takes sent as the whole
+// loaded, a scroll and a transition's end, a moved area; a control that came into the area at the end of a transition
+// or an animation; controls a wrapper of no box of its own shows; with only the body under the area, a scroll of the
+// page. Costs nothing: text streaming or a transition ending below the area (no sample, no layout forced per change,
+// also with only the body under the area), the same area again, a list unchanged (not sent again), any change of the
+// page with no titlebar area (no selector walk, no box read); a moving area is sampled once, at rest; with frames held
+// back, past the elements the next frame would read the area is sampled instead and the page keeps none of them alive. Clipped to the area and the viewport, both edges, rounded outwards; more than the app takes sent as the whole
 // area. An apply of the plugin takes over the current values, the overlay and its listeners, with this code's methods
 // and one bridge, and retires the stopped bridge's waiting answer. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS`
 // names another directory).
@@ -85,7 +87,8 @@ type AppOptions = {
 };
 
 /**
- * The app's stand-in, run before the page's scripts: `window.piHost` with `first` numbered 1, in the bridge's version
+ * The app's stand-in, run before the page's scripts: `window.piHost` with `first` numbered 0 as the app's user script
+ * gives a document starting, in the bridge's version
  * (none in a browser), the handler recording the page's messages in `__sent` (for `ready` also its number, whether a
  * frame began after the first contentful paint was reported, whether it came in a task after that frame's callbacks,
  * right after a report of the controls with its number, sampled in that task, whether they were sampled and reported
@@ -100,7 +103,7 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 		window.__ready = [];
 		window.__points = 0;
 		window.__frames = 0;
-		window.__sequence = 1;
+		window.__sequence = 0;
 		// True from a frame's callbacks until the task after them: a message sent then is not after the frame's paint.
 		let inFrame = false;
 		const frame = () => {
@@ -138,7 +141,7 @@ function appScript(first: unknown, options: AppOptions = {}): string {
 		else window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
 		if (${options.frozenOverlay === true}) Object.defineProperty(navigator, "windowControlsOverlay", { value: Object.freeze({}), configurable: false });
 		const first = ${JSON.stringify(first)};
-		if (first !== undefined) window.piHost = { version: ${options.version ?? 1}, safeAreas: first, sequence: 1 };
+		if (first !== undefined) window.piHost = { version: ${options.version ?? 1}, safeAreas: first, sequence: 0 };
 		new MutationObserver((_, observer) => {
 			if (document.getElementById("root")?.firstElementChild == null) return;
 			window.__atFirstRender = document.documentElement.style.getPropertyValue("--safe-area-inset-top");
@@ -239,7 +242,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	/** The emulated overlay's state. */
 	const overlay = () =>
 		browser.evaluate<{ emulated: boolean; visible: boolean; rect: Rect }>(
-			`(() => { const o = navigator.windowControlsOverlay; const r = o.getTitlebarAreaRect(); return { emulated: o.emulated === true, visible: o.visible, rect: { x: r.x, y: r.y, width: r.width, height: r.height } }; })()`,
+			`(() => { const o = navigator.windowControlsOverlay; const r = o.getTitlebarAreaRect(); return { emulated: !(o instanceof WindowControlsOverlay), visible: o.visible, rect: { x: r.x, y: r.y, width: r.width, height: r.height } }; })()`,
 		);
 
 	/** Waits until the page sent `ready` `count` times. */
@@ -346,7 +349,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// The bridge said hello first, before anything else, and only then.
 			assert.deepEqual((await sent())[0], { kind: "hello", version: VERSION });
 			assert.equal((await sent()).filter((m) => m.kind === "hello").length, 1);
-			assert.deepEqual((await sent()).at(-1), { kind: "ready", version: VERSION, sequence: 1 });
+			assert.deepEqual((await sent()).at(-1), { kind: "ready", version: VERSION, sequence: 0 });
 			assert.deepEqual(await shapes(), [READY]);
 		});
 	});
@@ -382,7 +385,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.ok((await readies())[2]!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
 			assert.deepEqual(
 				(await readies()).map((at) => at.sequence),
-				[1, 3, 4],
+				[0, 2, 3],
 			);
 			assert.deepEqual(await shapes(), [READY, READY, READY]);
 		});
@@ -390,6 +393,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		it("whose values the page has already is answered with the page's (it came late); older values are ignored", async () => {
 			await open(areas(DESKTOP.width));
 			await ready();
+			await browser.evaluate(change(areas(DESKTOP.width, 60)));
 			const current = areas(DESKTOP.width, 75);
 			await browser.evaluate(change(current));
 			// Other values numbered 2 and 1: the app sent them before the ones the page has (they came late), the second as
@@ -415,7 +419,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await shapes(), [READY, READY, READY]);
 		});
 
-		it("that changes the titlebar area is answered with the controls found there (astra, ready review)", async () => {
+		it("that changes the titlebar area is answered with the controls found there", async () => {
+			// Astra, ready review.
 			await open(areas(DESKTOP.width));
 			await ready();
 			await controls("controls.length > 0");
@@ -430,7 +435,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const messages = await sent();
 			const before = messages[messages.findLastIndex((m) => m.kind === "ready") - 1];
 			assert.ok(
-				before?.kind === "controls" && before.sequence === 3 && before.controls.length > 0,
+				before?.kind === "controls" && before.sequence === 2 && before.controls.length > 0,
 				"the controls found under the full area, first",
 			);
 		});
@@ -440,7 +445,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await open(values, DESKTOP, { valuesAtContentfulPaint: values });
 			await ready(1);
 			const [first] = await readies();
-			assert.equal(first!.sequence, 2);
+			assert.equal(first!.sequence, 1);
 			assert.ok(first!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
 			// A show, then a change in the next frame: the show's wait has not ended.
 			await browser.evaluate(
@@ -448,7 +453,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			await ready(2);
 			const second = (await readies())[1]!;
-			assert.equal(second.sequence, 4);
+			assert.equal(second.sequence, 3);
 			assert.ok(second.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
 			await frames(4);
 			assert.equal(await readyCount(), 2);
@@ -461,7 +466,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`(() => { ${show(areas(DESKTOP.width))}; requestAnimationFrame(() => { ${show(areas(DESKTOP.width))}; }); })()`,
 			);
 			await ready(2);
-			assert.equal((await readies())[1]!.sequence, 3);
+			assert.equal((await readies())[1]!.sequence, 2);
 			await frames(4);
 			await settled();
 			assert.equal(await readyCount(), 2);
@@ -498,7 +503,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 		it("are ignored and reported, the first and a change, and the values before them kept", async () => {
 			await open({ ...areas(DESKTOP.width), insets: { top: -1, right: 0, bottom: 0, left: 0 } });
 			await browser.wait("window.__frames > window.__contentfulAt + 3");
-			assert.equal((await sent()).filter((m) => m.kind === "ready").length, 0, "no ready without values");
+			assert.deepEqual(await sent(), [{ kind: "hello", version: VERSION }], "no controls or ready without values");
 			assert.deepEqual(await set(), expected(undefined));
 			assert.equal(await listeners("pi-host"), 1);
 			const good = areas(DESKTOP.width, 40);
@@ -514,12 +519,19 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("values in another version", () => {
-		it("are ignored quietly, the first and a message: the page stays as it is, says hello and no ready", async () => {
+		it("are ignored quietly, the first and a message: the page stays as it is, its own overlay, and says only hello", async () => {
 			const consoleBefore = browser.console.length;
 			await open(areas(DESKTOP.width), DESKTOP, { version: 2 });
 			await browser.wait("window.__frames > window.__contentfulAt + 3");
-			assert.deepEqual((await sent())[0], { kind: "hello", version: VERSION });
-			assert.equal(await readyCount(), 0);
+			// A resize would have the controls sampled and sent, were they followed (astra, review round 1).
+			await browser.evaluate("dispatchEvent(new Event('resize'))");
+			await settled();
+			assert.deepEqual(await sent(), [{ kind: "hello", version: VERSION }]);
+			assert.equal(
+				await browser.evaluate("navigator.windowControlsOverlay instanceof WindowControlsOverlay"),
+				true,
+				"Chromium's own overlay",
+			);
 			assert.deepEqual(await set(), expected(undefined));
 			const other = JSON.stringify(areas(DESKTOP.width, 40));
 			await browser.evaluate(
@@ -687,6 +699,114 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await controls(`!controls.some((r) => r.x === ${narrow})`);
 		});
 
+		it("follow a control that came into the area at the end of a transition or an animation", async () => {
+			// Astra, review round 1: neither was under the area, so no element found there ended.
+			await open(areas(DESKTOP.width));
+			await controls("controls.length > 0");
+			await place(
+				`Object.assign(document.createElement("button"), { id: "entering" })`,
+				"left: 400px; top: 200px; width: 50px; height: 24px; transition: transform 300ms linear",
+			);
+			await settled();
+			await browser.evaluate(`document.getElementById("entering").style.transform = "translateY(-195px)"`);
+			await controls(`controls.some((r) => ${isRect("r", { x: 400, y: 5, width: 50, height: 24 })})`);
+			// A constructed sheet: the page's content security policy takes no style element.
+			await browser.evaluate(`(() => {
+				const sheet = new CSSStyleSheet();
+				sheet.replaceSync("@keyframes enter { from { transform: translateY(195px) } to { transform: none } }");
+				document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+			})()`);
+			await place(
+				`document.createElement("button")`,
+				"left: 500px; top: 5px; width: 50px; height: 24px; animation: enter 300ms linear",
+			);
+			await controls(`controls.some((r) => ${isRect("r", { x: 500, y: 5, width: 50, height: 24 })})`);
+		});
+
+		it("follow controls that a wrapper of no box of its own shows", async () => {
+			// Astra, review round 1: `display: none` to `display: contents`; the wrapper's own box stays empty.
+			await open(areas(DESKTOP.width));
+			await controls("controls.length > 0");
+			await browser.evaluate(`(() => {
+				const wrapper = document.createElement("div");
+				wrapper.id = "wrapper";
+				wrapper.style.display = "none";
+				const b = document.createElement("button");
+				b.style.cssText = "position: fixed; z-index: 99999; left: 400px; top: 5px; width: 50px; height: 24px";
+				wrapper.append(b);
+				document.body.append(wrapper);
+			})()`);
+			await settled();
+			await browser.evaluate(`document.getElementById("wrapper").style.display = "contents"`);
+			await controls(`controls.some((r) => ${isRect("r", { x: 400, y: 5, width: 50, height: 24 })})`);
+		});
+
+		it("keep no element alive for a frame that does not come: past the elements a frame reads, the area is sampled", async () => {
+			// Astra, review round 1: a hidden window gets no frames, and the page still changes.
+			await open(areas(DESKTOP.width));
+			await controls("controls.length > 0");
+			// A transcript below the area, which the rows go to.
+			await place(`document.createElement("section")`, "left: 0; top: 500px; width: 400px; height: 200px");
+			await settled();
+			const points = await browser.evaluate<number>(`(async () => {
+				const transcript = document.body.lastElementChild;
+				const request = window.requestAnimationFrame;
+				const held = [];
+				window.requestAnimationFrame = (callback) => { held.push(callback); return -1; };
+				window.__release = () => { window.requestAnimationFrame = request; for (const callback of held) request(callback); };
+				const points = window.__points;
+				// More rows than the elements kept for the next frame (MAX_PENDING, 256), each added and removed.
+				window.__rows = [];
+				for (let i = 0; i < 300; i++) {
+					const row = document.createElement("p");
+					row.textContent = "row " + i;
+					transcript.append(row);
+					window.__rows.push(new WeakRef(row));
+					await Promise.resolve();
+					row.remove();
+				}
+				await ${SETTLED};
+				return window.__points - points;
+			})()`);
+			try {
+				assert.ok(points > 0, "the area sampled instead");
+				await browser.call("HeapProfiler.collectGarbage");
+				assert.equal(await browser.evaluate("window.__rows.filter((row) => row.deref() !== undefined).length"), 0);
+			} finally {
+				await browser.evaluate("window.__release()");
+			}
+		});
+
+		it("with no titlebar area, look at no change of the page", async () => {
+			// Astra, review round 1: full screen with the bar away.
+			await open({ ...areas(DESKTOP.width), titlebarArea: { x: 0, y: 0, width: DESKTOP.width, height: 0 } });
+			await ready();
+			await settled();
+			const looked = await browser.evaluate<{ walks: number; boxes: number }>(`(async () => {
+				const walk = Element.prototype.querySelectorAll;
+				const box = Element.prototype.getBoundingClientRect;
+				const looked = { walks: 0, boxes: 0 };
+				Element.prototype.querySelectorAll = function (...args) { if (this.dataset.row === "yes") looked.walks++; return walk.apply(this, args); };
+				Element.prototype.getBoundingClientRect = function () { if (this.closest("[data-row]") !== null) looked.boxes++; return box.apply(this); };
+				try {
+					for (let i = 0; i < 12; i++) {
+						const row = document.createElement("p");
+						row.dataset.row = "yes";
+						row.append(document.createElement("button"));
+						document.body.append(row);
+						row.dispatchEvent(new Event("transitionend", { bubbles: true }));
+						await new Promise((done) => setTimeout(done, 0));
+					}
+					await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+					return looked;
+				} finally {
+					Element.prototype.querySelectorAll = walk;
+					Element.prototype.getBoundingClientRect = box;
+				}
+			})()`);
+			assert.deepEqual(looked, { walks: 0, boxes: 0 });
+		});
+
 		it("cost no sample and no forced layout for text streaming below the area or a transition ending there, and send no unchanged list", async () => {
 			await open(areas(DESKTOP.width));
 			await controls("controls.length > 0");
@@ -830,7 +950,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("an apply of the plugin", () => {
-		it("retires the stopped bridge's waiting answer (astra, ready review)", async () => {
+		it("retires the stopped bridge's waiting answer", async () => {
+			// Astra, ready review.
 			await open(areas(DESKTOP.width));
 			await ready();
 			// Hold the frame the bridge waits for after a show: a cancelled wait never runs it.
@@ -855,7 +976,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await frames(4);
 			assert.deepEqual(
 				(await readies()).map((at) => at.sequence),
-				[1, 2],
+				[0, 1],
 			);
 		});
 
@@ -871,6 +992,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 					listeners("resize"),
 					listeners("scroll"),
 					listeners("transitionend"),
+					listeners("animationend"),
 					listeners("loadingdone", "document.fonts"),
 				]);
 			const before = await counts();

@@ -63,10 +63,7 @@ function takeOverlay(): Overlay {
 		| undefined;
 	let overlay = existing?.[DATA] === undefined ? undefined : (existing as Overlay);
 	if (overlay === undefined) {
-		overlay = Object.assign(new EventTarget(), {
-			emulated: true,
-			[DATA]: { rect: { x: 0, y: 0, width: 0, height: 0 } },
-		});
+		overlay = Object.assign(new EventTarget(), { [DATA]: { rect: { x: 0, y: 0, width: 0, height: 0 } } });
 		// Configurable, as the browser's own is: a later code of the page may replace it again.
 		Object.defineProperty(navigator, "windowControlsOverlay", { value: overlay, configurable: true });
 	}

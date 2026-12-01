@@ -26,8 +26,9 @@
 //   listened is answered so), and each `show`, the latest only, also one whose values it has already; never a change.
 //   Each answer waits until the page's first frame with content and the frame with the latest values are on screen
 //   (`page-bridge.ts`, ERNDL-1202).
-// - Only the Pi's page: the app defines `window.piHost` in the top-level document on the Pi's origin only (frames inside
-//   the page get none) and takes messages only from there.
+// - Only the Pi's page: the app defines `window.piHost` in top-level documents only (frames inside the page get none)
+//   and keeps the top-level document on the Pi's origin (a link to another site opens outside the app); it takes
+//   messages only from the top-level document on the Pi's origin.
 // - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
 //   macOS app) or to WebView2's `window.chrome.webview.postMessage` (the Windows app).
 //
