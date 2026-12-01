@@ -7,8 +7,10 @@
 // asked about its point (AppKit's hit test says where a button is, edges included); a point where another window is on
 // top is not the page's, also for a drag or a release that comes to the window of its press, which ends the visit there
 // also when the pointer is back by then; the pointer is given as it enters and where a menu left it, with no move
-// after; an exit or a menu ends the visit also when the pointer is back by then; moves below the bar, also another
-// window's, ask the window server nothing; a menu tracking makes the window movable until it ends.
+// after; an exit or a menu ends the visit also when the pointer is back by then, and no point is the page's while a
+// menu tracks; an answer taken while another window covers the point ends the visit; moves below the bar, also another
+// window's, ask the window server nothing and read the pointer once; a menu tracking makes the window movable until it
+// ends.
 import AppKit
 import CoreGraphics
 import Testing
@@ -274,7 +276,7 @@ import Testing
 		try eventDrag({ drag, window, sent in
 			drag.area = area
 			now = point
-			#expect(TitlebarDrag.events.contains(.mouseEntered))
+			#expect(TitlebarDrag.events.isSuperset(of: [.mouseEntered, .mouseExited]))
 			try send(.mouseEntered, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
 			#expect(sent() == [point])
 			#expect(!window.isMovable, "not answered yet")
@@ -306,11 +308,13 @@ import Testing
 	}
 
 	@Test func movesInAnotherWindowBelowTheBarAskTheWindowServerNothing() throws {
+		var reads = 0
 		// Astra, review round 10: a sheet's moves asked twice each, as the pointer was read for the page and for the
 		// window's movability.
 		try eventDrag({ drag, window, sent in
 			let panel = NSPanel(contentRect: window.frame, styleMask: .borderless, backing: .buffered, defer: false)
 			drag.area = area
+			reads = 0
 			var asked = 0
 			drag.topmost = { [panel] _ in
 				asked += 1
@@ -319,7 +323,11 @@ import Testing
 			for _ in 1...100 { try send(.mouseMoved, at: CGPoint(x: 300, y: 80), to: panel, through: drag) }
 			#expect(sent().isEmpty)
 			#expect(asked == 0)
-		}, now: { CGPoint(x: 300, y: 320) })
+			#expect(reads == 100, "the live pointer read once a move")
+		}, now: {
+			reads += 1
+			return CGPoint(x: 300, y: 320)
+		})
 	}
 
 	@Test func aWindowButtonIsWhereAppKitsHitTestFindsItEdgesIncluded() throws {
@@ -338,5 +346,44 @@ import Testing
 			let hit = container.hitTest(button.convert(edge, to: container.superview))
 			#expect(window.windowButton(at: page) == (hit === button || hit?.isDescendant(of: button) == true), "\(edge)")
 		}
+	}
+
+	@Test func whileAMenuTracksNoPointIsThePagesAndTheLastMenuClosingAsksAnew() throws {
+		// Opus and Astra, review round 11: a commit, a hello, the area set or the window moved while a menu tracked
+		// gave the point again, and an answer to that came to count after the menu closed.
+		try eventDrag({ drag, window, sent in
+			let menu = NSMenu()
+			NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+			drag.area = area
+			drag.giveAgain()
+			NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: window)
+			try send(.mouseMoved, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
+			let during = try #require(drag.pointer.asked)
+			#expect(sent() == [nil], "a new bridge still gets its nil")
+			NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+			drag.take(PointerAnswer(ask: during, control: nil))
+			#expect(sent() == [nil, point])
+			#expect(!window.isMovable, "the visit after the menu has no answer yet")
+			try send(.leftMouseDown, at: CGPoint(x: point.x, y: 400 - point.y), to: window, through: drag)
+			#expect(window.drags == 0)
+		}, now: { point })
+	}
+
+	@Test func anAnswerTakenWhileAnotherWindowCoversThePointEndsTheVisit() throws {
+		// Astra, review round 11: the app saw the point was no longer the page's, and the return to it found the old
+		// answer.
+		try eventDrag({ drag, window, sent in
+			drag.area = area
+			let first = try #require(drag.pointer.asked)
+			drag.topmost = { [window] _ in window.windowNumber + 1 }
+			drag.take(PointerAnswer(ask: first, control: nil))
+			#expect(sent() == [point, nil])
+			drag.topmost = { [window] _ in window.windowNumber }
+			let at = CGPoint(x: point.x, y: 400 - point.y)
+			try send(.mouseEntered, at: at, to: window, through: drag)
+			try send(.leftMouseDown, at: at, to: window, through: drag)
+			#expect(window.drags == 0, "the page has not answered the visit after")
+			#expect(sent() == [point, nil, point])
+		}, now: { point })
 	}
 }

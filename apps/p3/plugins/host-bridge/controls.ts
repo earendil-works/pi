@@ -185,11 +185,19 @@ function implicitSummary(hit: Element): Element | null {
 }
 
 /**
- * The outermost of `hit` and its ancestors that `is` holds for, in an unbroken line from `hit`, or `null`: an editable
- * region is one control, not one per child.
+ * The editable region `hit` is in (`contenteditable`, any value but `false`, inherited), or `null`: looked for from the
+ * nearest HTML element (an SVG or MathML element has no `isContentEditable`), its outermost editable ancestor (an
+ * editable region is one control, not one per child).
  */
-function outermost(hit: Element, is: (element: Element) => boolean): Element | null {
-	return is(hit) ? widest(hit, is) : null;
+function editableRegion(hit: Element): Element | null {
+	let html: Element | null = hit;
+	while (html !== null && !(html instanceof HTMLElement)) html = parentOf(html);
+	return html !== null && editable(html) ? widest(html, editable) : null;
+}
+
+/** Whether a person edits `element`. */
+function editable(element: Element): boolean {
+	return element instanceof HTMLElement && element.isContentEditable;
 }
 
 /** The outermost of `element` (which `is` holds for) and its ancestors that `is` holds for, in an unbroken line. */
@@ -197,21 +205,6 @@ function widest(element: Element, is: (element: Element) => boolean): Element {
 	let outer = element;
 	for (let parent = parentOf(outer); parent !== null && is(parent); parent = parentOf(outer)) outer = parent;
 	return outer;
-}
-
-/**
- * The editable region `hit` is in (`contenteditable`, any value but `false`, inherited), or `null`: looked for from the
- * nearest HTML element (an SVG or MathML element has no `isContentEditable`), its outermost editable ancestor.
- */
-function editableRegion(hit: Element): Element | null {
-	let html: Element | null = hit;
-	while (html !== null && !(html instanceof HTMLElement)) html = parentOf(html);
-	return html === null ? null : outermost(html, editable);
-}
-
-/** Whether a person edits `element`. */
-function editable(element: Element): boolean {
-	return element instanceof HTMLElement && element.isContentEditable;
 }
 
 /**

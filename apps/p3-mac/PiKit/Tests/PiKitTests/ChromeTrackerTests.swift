@@ -1,7 +1,7 @@
 // The window's tracker (ChromeTracker.swift): a window attached before it is on screen is measured as it will show
 // (being ordered in sends no resize); a full-screen transition belongs to the window it began in, so a window the
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
-// under way at the last event is followed frame by frame, to its end.
+// under way at the last event is followed frame by frame, to its end, and no longer after it.
 import AppKit
 import QuartzCore
 import Testing
@@ -103,5 +103,11 @@ import Testing
 		try await Task.sleep(for: .milliseconds(50))
 		tracker.update()
 		#expect(tracker.current?.titlebarArea.minX == settled)
+		// The following stopped with the fade (Opus, review round 11): the next fade starts it anew.
+		layer.add(fade, forKey: "fade")
+		CATransaction.flush()
+		try await Task.sleep(for: .milliseconds(100))
+		tracker.update()
+		#expect(view.displayLinks == 2)
 	}
 }

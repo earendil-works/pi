@@ -32,12 +32,14 @@
 // area, also after many moves, none before it came (text streaming, a resize) or once it left. Answered before the
 // first `ready` once values came. An apply of the plugin takes over the current values, the overlay and its listeners,
 // with this code's methods and one bridge (the stopped one says `bye`, the new one `hello`; one answer about the
-// pointer, none from the stopped one), and retires the stopped bridge's waiting answer; one that finds no app global
-// any more takes the layout before off; one that brings a bridge of another version leaves the page as in a browser,
-// the overlay's listeners told; one that removes the bridge has it say `bye` after its last answer, and nothing after
-// it, and gives the page back its own layout (its own declarations before the bridge's, those it made since, an overlay
-// it put in place since; the emulated overlay's listeners told). A point's mark is read once a look. Screenshots go to
-// `/tmp/p3-base/shots/` (`P3_SHOTS` names another directory).
+// pointer, none from the stopped one), also when the page put its own overlay in the navigator's place since (which
+// stays), and retires the stopped bridge's waiting answer; one that finds no app global any more takes the layout
+// before off (an overlay the page put in place stays); one that brings a bridge of another version leaves the page as
+// in a browser, the overlay's listeners told; one that removes the bridge has it say `bye` after its last answer, and
+// nothing after it, and gives the page back its own layout (its own declarations before the bridge's, those it made
+// since, also only in priority, its own navigator property; the emulated overlay's listeners told). A point's mark is
+// read once a look, and none for a control. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS` names another
+// directory).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -772,7 +774,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await answered(isBox("control", { x: 800, y: 0, width: 80, height: 30 }));
 		});
 
-		it("reads a point's mark once a look", async () => {
+		it("reads a point's mark once a look, and none for a control", async () => {
 			// Opus and Astra, review round 10.
 			await open(areas(DESKTOP.width));
 			await ready();
@@ -780,22 +782,29 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				`Object.assign(document.createElement("div"), { id: "marked" })`,
 				"left: 400px; top: 0; width: 100px; height: 30px; --app-region: no-drag",
 			);
-			const reads = await browser.evaluate<number>(`(() => {
+			await place(
+				`Object.assign(document.createElement("button"), { id: "control" })`,
+				"left: 520px; top: 0; width: 40px; height: 30px; --app-region: no-drag",
+			);
+			const reads = await browser.evaluate<number[]>(`(() => {
 				const marked = document.getElementById("marked");
+				const control = document.getElementById("control");
 				const style = window.getComputedStyle;
-				let reads = 0;
+				const reads = [0, 0];
 				window.getComputedStyle = (element, ...rest) => {
-					if (element === marked) reads++;
+					if (element === marked) reads[0]++;
+					if (element === control) reads[1]++;
 					return style(element, ...rest);
 				};
 				try {
 					${pointer({ x: 410, y: 15 })};
+					${pointer({ x: 530, y: 15 })};
 				} finally {
 					window.getComputedStyle = style;
 				}
 				return reads;
 			})()`);
-			assert.equal(reads, 1);
+			assert.deepEqual(reads, [1, 0], "once for a marked element, none for a control (Astra, review round 11)");
 		});
 
 		it("is the button text passed through two slots is in, the hit test going to each shadow root once", async () => {
@@ -990,6 +999,30 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("an apply of the plugin", () => {
+		it("keeps the overlay installed, and the page's own put in the navigator's place since", async () => {
+			// Opus and Astra, review round 11: the next code looked for the overlay on the navigator, made a new one
+			// over the page's own, and the installed overlay's listeners heard nothing more.
+			await open(areas(DESKTOP.width));
+			await ready();
+			await browser.evaluate(`(() => {
+				window.__changes = 0;
+				navigator.windowControlsOverlay.addEventListener("geometrychange", () => window.__changes++);
+				Object.defineProperty(navigator, "windowControlsOverlay", { value: (window.__own = {}), configurable: true });
+			})()`);
+			const file = join(builtIn, "host-bridge", "web.tsx");
+			await writeFile(
+				file,
+				`${await readFile(file, "utf8")}\n(globalThis as { __kept?: boolean }).__kept = true;\n`,
+			);
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await t.apply(context);
+			await browser.wait("window.__kept === true");
+			await ready(2);
+			await browser.evaluate(change(areas(DESKTOP.width, 60)));
+			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__own"), true);
+			assert.equal(await browser.evaluate("window.__changes"), 1);
+		});
+
 		it("retires the stopped bridge's waiting answer", async () => {
 			// Astra, ready review.
 			await open(areas(DESKTOP.width));
@@ -1091,7 +1124,10 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			// Astra, review round 9: the new code returned early and left the one before's layout for good.
 			await open(areas(DESKTOP.width));
 			await ready();
-			await browser.evaluate("window.piHost = null");
+			// The page's own overlay put in the navigator's place since: it stays (Astra, review round 11).
+			await browser.evaluate(
+				`window.piHost = null; Object.defineProperty(navigator, "windowControlsOverlay", { value: (window.__own = {}), configurable: true })`,
+			);
 			const file = join(builtIn, "host-bridge", "web.tsx");
 			await writeFile(
 				file,
@@ -1101,7 +1137,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await t.apply(context);
 			await browser.wait("window.__replaced === true");
 			assert.deepEqual(await set(), expected(undefined));
-			assert.equal(await browser.evaluate("navigator.windowControlsOverlay instanceof WindowControlsOverlay"), true);
+			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__own"), true);
 		});
 
 		it("that brings a bridge of another version leaves the page as in a browser, the overlay's listeners told", async () => {
@@ -1133,11 +1169,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 
 		it("that removes the bridge says bye after its last answer, and nothing after it, and gives the page back its own layout", async () => {
 			// Astra, review round 6: else the app keeps a removed bridge's last free answer for good; round 7: else the
-			// removed bridge's last values kept the page's top bar laid out for a window size gone since; round 10: the
-			// page's own declaration before the bridge's was lost, and an overlay the page had put in place was
-			// deleted.
+			// removed bridge's last values kept the page's top bar laid out for a window size gone since; rounds 10 and
+			// 11: the page's own declaration and navigator property before the bridge's were lost.
 			const own = (await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-				source: `new MutationObserver((_, observer) => {
+				source: `Object.defineProperty(navigator, "windowControlsOverlay", { value: (window.__before = {}), configurable: true });
+				new MutationObserver((_, observer) => {
 					if (document.documentElement === null) return;
 					document.documentElement.style.setProperty("--titlebar-area-width", "420px", "important");
 					observer.disconnect();
@@ -1148,13 +1184,12 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await ready();
 			await move({ x: 420, y: 16 });
 			await answered("control === null");
-			// The emulated overlay's listener, and the page's own overlay put in its place since.
+			// The emulated overlay's listener; declarations of the page's own since, in the bridge's place, one changed
+			// only in its priority (Astra, review round 11).
 			await browser.evaluate(`(() => {
-				window.__emulated = navigator.windowControlsOverlay;
-				window.__emulated.addEventListener("geometrychange", (event) => { window.__visible = event.visible; });
-				Object.defineProperty(navigator, "windowControlsOverlay", { value: (window.__own = {}), configurable: true });
-				// A declaration of the page's own since, in the bridge's place.
+				navigator.windowControlsOverlay.addEventListener("geometrychange", (event) => { window.__visible = event.visible; });
 				document.documentElement.style.setProperty("--safe-area-inset-left", "7px");
+				document.documentElement.style.setProperty("--safe-area-inset-right", "0px", "important");
 			})()`);
 			await rm(join(builtIn, "host-bridge"), { recursive: true });
 			await until(t.plugins, (state) => state.dirty.length > 0, within("the removal seen", context, 10_000));
@@ -1168,13 +1203,14 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				...expected(undefined),
 				"--titlebar-area-width": "420px",
 				"--safe-area-inset-left": "7px",
+				"--safe-area-inset-right": "0px",
 			});
-			assert.equal(
-				await browser.evaluate(`document.documentElement.style.getPropertyPriority("--titlebar-area-width")`),
-				"important",
-			);
+			const priority = (name: string) =>
+				browser.evaluate(`document.documentElement.style.getPropertyPriority(${JSON.stringify(name)})`);
+			assert.equal(await priority("--titlebar-area-width"), "important");
+			assert.equal(await priority("--safe-area-inset-right"), "important");
 			assert.equal(await browser.evaluate("window.__visible"), false, "the emulated overlay's listeners told");
-			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__own"), true);
+			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__before"), true);
 		});
 	});
 });

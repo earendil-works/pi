@@ -10,10 +10,12 @@
 //   (not the `ongeometrychange` property).
 //
 // Nothing is removed when this plugin's code is replaced (an apply): the next code finds the same properties, and the
-// same overlay object with the listeners page code added to it. When the plugin is removed, or replaced by a code that
-// cannot take the app's values over (another version of the bridge), both go: the overlay's listeners hear that its
-// titlebar area went, and the browser's own overlay is back in its place. The object keeps only data across codes: each
-// code puts its own methods on it, so an earlier code is not kept alive by it.
+// same overlay object with the listeners page code added to it (the installation on the document says which, also when
+// the page put its own in the navigator's place since). When the plugin is removed, or replaced by a code that cannot
+// take the app's values over (another version of the bridge), both go: the page's own declarations are back, the
+// overlay's listeners hear that its titlebar area went, and the browser's own overlay (or the page's own one it
+// shadowed) is back in its place, unless the page put another there. The object keeps only data across codes: each code
+// puts its own methods on it, so an earlier code is not kept alive by it.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p3/v1";
 import { type Rect, type SafeAreas, sameRect } from "./bridge.ts";
@@ -34,7 +36,6 @@ const PROPERTIES: ReadonlyArray<readonly [string, (areas: SafeAreas) => number]>
 export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): void {
 	const style = document.documentElement.style;
 	const installation = installed() ?? install(style);
-	if (overlay !== undefined) installation.overlay = overlay;
 	for (const [name, value] of PROPERTIES) {
 		const text = `${value(areas)}px`;
 		style.setProperty(name, text);
@@ -45,12 +46,15 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
 
 /**
  * What codes of this plugin installed on the page, kept on the document under `INSTALLED` (the contract between codes,
- * as `DATA`: a changed shape needs a new key): the overlay they emulated, if they could, and for each CSS property the
- * page's own inline declaration before (its value and priority) and the value set last. A code takes off only what one
- * of them installed, and gives the page back what it had (Astra, review rounds 9 and 10).
+ * as `DATA`: a changed shape needs a new key): the overlay they emulated, if they could, and the navigator's own
+ * property it shadowed, if the page had one; for each CSS property the page's own inline declaration before (its value
+ * and priority) and the value set last. A code takes over the overlay installed, never one the page put on the
+ * navigator since, takes off only what one of them installed, and gives the page back what it had (Opus and Astra,
+ * review rounds 9 to 11).
  */
 type Installation = {
 	overlay: Overlay | undefined;
+	navigator: PropertyDescriptor | undefined;
 	readonly before: Record<string, { readonly value: string; readonly priority: string }>;
 	readonly last: Record<string, string>;
 };
@@ -72,7 +76,7 @@ function install(style: CSSStyleDeclaration): Installation {
 			{ value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) },
 		]),
 	);
-	const installation: Installation = { overlay: undefined, before, last: {} };
+	const installation: Installation = { overlay: undefined, navigator: undefined, before, last: {} };
 	Reflect.set(document, INSTALLED, installation);
 	return installation;
 }
@@ -89,7 +93,8 @@ export function withdrawLayout(): void {
 	Reflect.deleteProperty(document, INSTALLED);
 	const style = document.documentElement.style;
 	for (const [name] of PROPERTIES) {
-		if (style.getPropertyValue(name) !== installation.last[name]) continue;
+		// A declaration the page changed since, also only its priority (Astra, review round 11), stays.
+		if (style.getPropertyValue(name) !== installation.last[name] || style.getPropertyPriority(name) !== "") continue;
 		const before = installation.before[name];
 		if (before.value === "") style.removeProperty(name);
 		else style.setProperty(name, before.value, before.priority);
@@ -97,20 +102,11 @@ export function withdrawLayout(): void {
 	const overlay = installation.overlay;
 	if (overlay === undefined) return;
 	moveOverlay(overlay, { x: 0, y: 0, width: 0, height: 0 });
-	// The browser's own overlay is the navigator's prototype's: the emulated one shadows it on the navigator itself. A
-	// listener of the change just sent may have put another there.
-	if (Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay")?.value === overlay) {
-		Reflect.deleteProperty(navigator, "windowControlsOverlay");
-	}
-}
-
-/** The overlay a code of this plugin emulated, if the page has one. */
-function earlierOverlay(): Overlay | undefined {
-	// What the page's global holds: the browser's own overlay, an earlier code's, or none.
-	const existing = (navigator as { readonly windowControlsOverlay?: unknown }).windowControlsOverlay as
-		| Partial<Overlay>
-		| undefined;
-	return existing?.[DATA] === undefined ? undefined : (existing as Overlay);
+	// The emulated overlay shadows the browser's own, the navigator's prototype's, on the navigator itself, or the
+	// page's own property there. A listener of the change just sent may have put another there: it stays.
+	if (Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay")?.value !== overlay) return;
+	if (installation.navigator === undefined) Reflect.deleteProperty(navigator, "windowControlsOverlay");
+	else Object.defineProperty(navigator, "windowControlsOverlay", installation.navigator);
 }
 
 /** The emulated overlay: an event target with its titlebar area as data. */
@@ -123,25 +119,30 @@ export type Overlay = EventTarget & { readonly [DATA]: { rect: Rect } };
 const DATA: unique symbol = Symbol.for("p3.host-bridge.overlay.v1");
 
 /**
- * The page's emulated overlay, with this code's methods: an earlier code's, or a new one in place of the browser's.
- * `undefined` when the page does not let it be replaced or taken over (reported; the CSS properties still apply).
+ * The page's emulated overlay, with this code's methods: the one an earlier code installed, or a new one in place of
+ * the browser's (or the page's own). `undefined` when the page does not let it be replaced or taken over (reported; the
+ * CSS properties still apply).
  */
 export function emulateOverlay(): Overlay | undefined {
+	const installation = installed() ?? install(document.documentElement.style);
 	try {
-		return takeOverlay();
+		return takeOverlay(installation);
 	} catch (error) {
 		reportError("host-bridge: the page's windowControlsOverlay cannot be emulated", error, BACKGROUND_CONTEXT);
 		return undefined;
 	}
 }
 
-/** `emulateOverlay`'s work; throws when the page's overlay (or an earlier code's) is frozen. */
-function takeOverlay(): Overlay {
-	let overlay = earlierOverlay();
+/** `emulateOverlay`'s work on `installation`; throws when the page's overlay (or an earlier code's) is frozen. */
+function takeOverlay(installation: Installation): Overlay {
+	let overlay = installation.overlay;
 	if (overlay === undefined) {
 		overlay = Object.assign(new EventTarget(), { [DATA]: { rect: { x: 0, y: 0, width: 0, height: 0 } } });
+		const shadowed = Object.getOwnPropertyDescriptor(navigator, "windowControlsOverlay");
 		// Configurable, as the browser's own is: a later code of the page may replace it again.
 		Object.defineProperty(navigator, "windowControlsOverlay", { value: overlay, configurable: true });
+		installation.overlay = overlay;
+		installation.navigator = shadowed;
 	}
 	Object.defineProperties(overlay, {
 		visible: {
