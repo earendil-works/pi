@@ -167,6 +167,8 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 				{ party: { kind: "person", person: "leo" }, key: "person/leo", label: "Leo", sort: "leo" },
 			]);
 			await w.probe("manage-share", { t: w.team });
+			// A click lands once the Share dialog has finished appearing (a click on its opening frame can miss).
+			await w.page.browser.settled("[data-sheet-frame]");
 			await w.page.browser.click("[data-things-add-party]");
 			await w.page.browser.click(`[data-things-pick="person/leo"]`);
 			await w.page.browser.wait(`document.querySelector("[data-things-add-party-sheet]") === null`);
