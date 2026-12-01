@@ -35,7 +35,7 @@ export const isBundledNode = typeof PI_BUNDLED_NODE !== "undefined" && PI_BUNDLE
  * distribution. This is a direct build stamp, not a guess from
  * `process.versions`.
  */
-export const isXbintscBuild = import.meta?.build?.compiler === "xbintsc";
+export const isXbintscBuild = import.meta.build?.compiler === "xbintsc";
 
 // =============================================================================
 // Install Method Detection
