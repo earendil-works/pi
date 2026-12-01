@@ -23,11 +23,14 @@
 // no-drag`, not a plain element. Followed: a control added, an attribute that shows one after the page settled, a
 // control added to a container already over the area (also inside a wrapper of no box), a bar replaced, a resize, a font
 // loaded, a scroll and a transition's end, a moved area; a control that came into the area at the end of a transition
-// or an animation; controls a wrapper of no box of its own shows; with only the body under the area, a scroll of the
-// page. Costs nothing: text streaming or a transition ending below the area (no sample, no layout forced per change,
-// also with only the body under the area), the same area again, a list unchanged (not sent again), any change of the
-// page with no titlebar area (no selector walk, no box read); a moving area is sampled once, at rest; with frames held
-// back, past the elements the next frame would read the area is sampled instead and the page keeps none of them alive. Clipped to the area and the viewport, both edges, rounded outwards; more than the app takes sent as the whole
+// or an animation; controls a container shows, whatever its own box (none, empty, below the area); a control the
+// pointer coming shows (`:hover`), and hides going; with only the body under the area, a scroll of the page. A control
+// of no box of its own is what the grid hit in it, its gaps left free. Costs nothing: text streaming or a transition
+// ending below the area (no sample, no layout forced per change, also with only the body under the area, also inside a
+// layout found under the area's empty part), the same area again, a list unchanged (not sent again), any change of the
+// page with no titlebar area (no selector walk, no box read, no frame asked for); a moving area is sampled once, at
+// rest; with frames held back, past the elements the next frame would read the area is sampled instead and the page
+// keeps none of them alive. Clipped to the area and the viewport, both edges, rounded outwards; more than the app takes sent as the whole
 // area. An apply of the plugin takes over the current values, the overlay and its listeners, with this code's methods
 // and one bridge, and retires the stopped bridge's waiting answer. Screenshots go to `/tmp/p3-base/shots/` (`P3_SHOTS`
 // names another directory).
@@ -723,22 +726,78 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await controls(`controls.some((r) => ${isRect("r", { x: 500, y: 5, width: 50, height: 24 })})`);
 		});
 
-		it("follow controls that a wrapper of no box of its own shows", async () => {
-			// Astra, review round 1: `display: none` to `display: contents`; the wrapper's own box stays empty.
+		it("follow controls that a container shows, whatever its own box", async () => {
+			// Round 1 (astra): a wrapper of no box (\`display: contents\`). Round 2: one whose box is empty (opus) or below the
+			// area (astra), around a fixed button in the area.
+			await open(areas(DESKTOP.width));
+			await controls("controls.length > 0");
+			const cases = [
+				["display: contents", "", 400],
+				["display: block", "", 500],
+				["display: block", "position: fixed; left: 100px; top: 400px; width: 300px; height: 100px", 600],
+			] as const;
+			for (const [shown, css, x] of cases) {
+				await browser.evaluate(`(() => {
+					const container = document.createElement("div");
+					container.id = "container-${x}";
+					container.style.cssText = "${css}; display: none";
+					const b = document.createElement("button");
+					b.style.cssText = "position: fixed; z-index: 99999; left: ${x}px; top: 5px; width: 50px; height: 24px";
+					container.append(b);
+					document.body.append(container);
+				})()`);
+				await settled();
+				await browser.evaluate(`document.getElementById("container-${x}").style.cssText = "${css}; ${shown}"`);
+				await controls(`controls.some((r) => ${isRect("r", { x, y: 5, width: 50, height: 24 })})`);
+			}
+		});
+
+		it("are, for a control of no box of its own, what the grid hit in it, its gaps left free", async () => {
+			// Astra, review round 2: a link of \`display: contents\` around two spans.
 			await open(areas(DESKTOP.width));
 			await controls("controls.length > 0");
 			await browser.evaluate(`(() => {
-				const wrapper = document.createElement("div");
-				wrapper.id = "wrapper";
-				wrapper.style.display = "none";
+				const link = Object.assign(document.createElement("a"), { href: "#" });
+				link.style.display = "contents";
+				for (const left of [400, 500]) {
+					const span = document.createElement("span");
+					span.style.cssText = "position: fixed; z-index: 99999; top: 4px; width: 40px; height: 24px; left: " + left + "px";
+					link.append(span);
+				}
+				document.body.append(link);
+			})()`);
+			await controls(
+				`controls.some((r) => ${isRect("r", { x: 400, y: 4, width: 40, height: 24 })}) && controls.some((r) => ${isRect("r", { x: 500, y: 4, width: 40, height: 24 })})`,
+			);
+			const gap = await browser.evaluate<boolean>(
+				`${LAST_CONTROLS}.some((r) => 470 >= r.x && 470 < r.x + r.width && 16 >= r.y && 16 < r.y + r.height)`,
+			);
+			assert.equal(gap, false, "the gap between them drags the window");
+		});
+
+		it("follow a control that the pointer coming shows (a :hover)", async () => {
+			// Astra, review round 2: no mutation, transition or resize.
+			await open(areas(DESKTOP.width));
+			await controls("controls.length > 0");
+			await browser.evaluate(`(() => {
+				const toolbar = document.createElement("div");
+				toolbar.id = "toolbar";
+				toolbar.style.cssText = "position: fixed; z-index: 99999; left: 400px; top: 0; width: 180px; height: 32px";
 				const b = document.createElement("button");
-				b.style.cssText = "position: fixed; z-index: 99999; left: 400px; top: 5px; width: 50px; height: 24px";
-				wrapper.append(b);
-				document.body.append(wrapper);
+				b.style.cssText = "width: 80px; height: 32px; padding: 0; border: 0";
+				toolbar.append(b);
+				const sheet = new CSSStyleSheet();
+				sheet.replaceSync("#toolbar:not(:hover) button { visibility: hidden }");
+				document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+				document.body.append(toolbar);
 			})()`);
 			await settled();
-			await browser.evaluate(`document.getElementById("wrapper").style.display = "contents"`);
-			await controls(`controls.some((r) => ${isRect("r", { x: 400, y: 5, width: 50, height: 24 })})`);
+			assert.equal(await browser.evaluate("document.elementFromPoint(420, 16).id"), "toolbar");
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 420, y: 16 });
+			await controls(`controls.some((r) => ${isRect("r", { x: 400, y: 0, width: 80, height: 32 })})`);
+			// And the pointer going hides it again.
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 420, y: 300 });
+			await controls(`!controls.some((r) => r.x === 400)`);
 		});
 
 		it("keep no element alive for a frame that does not come: past the elements a frame reads, the area is sampled", async () => {
@@ -782,6 +841,21 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await open({ ...areas(DESKTOP.width), titlebarArea: { x: 0, y: 0, width: DESKTOP.width, height: 0 } });
 			await ready();
 			await settled();
+			// The pointer or a transition's end ask for no frame.
+			const frames = await browser.evaluate<number>(`(() => {
+				const request = window.requestAnimationFrame;
+				let frames = 0;
+				window.requestAnimationFrame = (callback) => { frames++; return request(callback); };
+				try {
+					for (const type of ["transitionend", "animationend", "mouseover", "mouseout"]) {
+						document.body.dispatchEvent(new Event(type, { bubbles: true }));
+					}
+					return frames;
+				} finally {
+					window.requestAnimationFrame = request;
+				}
+			})()`);
+			assert.equal(frames, 0);
 			const looked = await browser.evaluate<{ walks: number; boxes: number }>(`(async () => {
 				const walk = Element.prototype.querySelectorAll;
 				const box = Element.prototype.getBoundingClientRect;
@@ -854,6 +928,35 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.ok(sampled > 0);
 			assert.equal((await sent()).length, before);
+		});
+
+		it("cost no sample for text streaming inside a layout found under the area's empty part", async () => {
+			// Astra, review round 2: every change inside the layout counted as one under the area.
+			await open(areas(DESKTOP.width));
+			await controls("controls.length > 0");
+			await browser.evaluate(`(() => {
+				const layout = document.createElement("main");
+				layout.id = "layout";
+				layout.style.cssText = "position: fixed; inset: 0; z-index: 99999";
+				const transcript = document.createElement("section");
+				transcript.style.cssText = "position: absolute; top: 400px; left: 100px";
+				transcript.append("streaming");
+				layout.append(transcript);
+				document.body.append(layout);
+			})()`);
+			await settled();
+			assert.equal(await browser.evaluate("document.elementFromPoint(400, 16).id"), "layout");
+			const points = await browser.evaluate<number>(`(async () => {
+				const points = window.__points;
+				const text = document.querySelector("#layout section").firstChild;
+				for (let i = 0; i < 20; i++) {
+					text.appendData(" token");
+					await new Promise((done) => setTimeout(done, 0));
+				}
+				await ${SETTLED};
+				return window.__points - points;
+			})()`);
+			assert.equal(points, 0);
 		});
 
 		it("sample a moving area once, after it came to rest", async () => {
@@ -993,6 +1096,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 					listeners("scroll"),
 					listeners("transitionend"),
 					listeners("animationend"),
+					listeners("mouseover"),
 					listeners("loadingdone", "document.fonts"),
 				]);
 			const before = await counts();
