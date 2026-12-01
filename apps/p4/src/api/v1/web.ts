@@ -116,10 +116,13 @@ export {
 	useRoots,
 	useThing,
 	useThings,
+	useWhoMay,
 	useWorkspace,
 	useWorkspacePeople,
 	WhatIsHere,
 	WhoIsHere,
+	type WhoMayHold,
+	type WhoMayParties,
 	type WorkspacePageParts,
 	workspacePage,
 } from "../../../plugins/things/contract.web.ts";

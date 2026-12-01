@@ -111,3 +111,20 @@
 	gap: var(--semantic-dimension-space-flow-small);
 	padding-block-end: var(--semantic-dimension-space-flow-medium);
 }
+
+/* A Who may cell: its look by `data-look` (✓ given, ✕ withheld, a greyed ✓ another route's, locked an owner's). */
+.cell[data-look="inherited"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.cell[data-look="withheld"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.cell[data-look="locked"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.nested {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}

@@ -170,7 +170,7 @@ export function useLocate(target: {
 }
 
 /** A list's `view`: the caller's `screen`, else the history entry's (`useScreenId`, asked either way: a hook). */
-function useView({ screen }: ListScreen): string {
+export function useView({ screen }: ListScreen): string {
 	const entry = useScreenId();
 	return screen ?? entry;
 }

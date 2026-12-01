@@ -17,6 +17,7 @@ import { type Context, type PartyRow, type PickerRow, withTicks } from "@earendi
 import {
 	ChevronRightIcon,
 	FromLabel,
+	Invite,
 	PersonAddIcon,
 	SheetFrame,
 	useAction,
@@ -44,7 +45,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const manage = ws && withTicks(ws, "managePeople");
 	const people = useWorkspacePeople(workspace);
 	const action = useAction();
-	const [dialog, setDialog] = useState<"add" | "group" | undefined>(undefined);
+	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
 	if (people.kind !== "ready") return null;
 	const row = (party: PartyRow) => (
 		<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.key} key={party.key}>
@@ -114,6 +115,9 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 						<Button data-things-make-group="" hierarchy="secondary" onClick={() => setDialog("group")}>
 							{t("makeGroup")}
 						</Button>
+						<Button data-things-invite-open="" hierarchy="secondary" onClick={() => setDialog("invite")}>
+							{t("invite")}
+						</Button>
 					</Stack>
 				</div>
 			)}
@@ -147,6 +151,9 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					onPick={(party, ctx) => manage.putIn({ party: party.party }, ctx)}
 					workspace={workspace}
 				/>
+			) : null}
+			{manage !== undefined && dialog === "invite" ? (
+				<Invite onClose={() => setDialog(undefined)} workspace={workspace} />
 			) : null}
 			{manage !== undefined && dialog === "group" ? (
 				<MakeGroup onClose={() => setDialog(undefined)} onMake={(name, ctx) => manage.makeGroup({ name }, ctx)} />
