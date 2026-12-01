@@ -1,6 +1,6 @@
 // The page's connection to its server in the top bar: Elanor has no status indicator, so a soft chip in its semantic
-// colour with an icon (connected, connecting, offline) says it; on a phone the chip is its icon alone and its word a
-// tooltip.
+// colour with an icon (connected, connecting, offline) says it, its word its accessible name (a status takes its name
+// from its label, not from its text); on a phone the chip is its icon alone and its word a tooltip.
 
 import { Chip, Tooltip } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
@@ -28,7 +28,7 @@ export function ConnectionStatus({ narrow }: { readonly narrow: boolean }) {
 	const { word, semantic, Icon } = SHOWN[state];
 	const chip = (
 		<Chip.Root
-			aria-label={narrow ? t(word) : undefined}
+			aria-label={t(word)}
 			aria-live="polite"
 			data-connection={state}
 			density="compact"

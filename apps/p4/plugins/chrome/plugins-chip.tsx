@@ -35,7 +35,10 @@ export function usePluginsChip(): ChipState {
 	return chipState(marks, failures);
 }
 
-/** The chip, for a state that shows one: its icon and words, on a phone its icon alone (the words its name). */
+/**
+ * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
+ * on both (a status takes its name from its label, not from its text).
+ */
 export function PluginsChip(props: {
 	readonly state: Exclude<ChipState, { readonly kind: "none" }>;
 	readonly narrow: boolean;
@@ -51,7 +54,7 @@ export function PluginsChip(props: {
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
 	return (
 		<Chip.Root
-			aria-label={narrow ? text : undefined}
+			aria-label={text}
 			data-plugins-chip={state.kind}
 			density="compact"
 			role="status"

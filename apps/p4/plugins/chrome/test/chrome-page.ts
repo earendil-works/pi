@@ -54,6 +54,17 @@ export function restoreSignOut(page: OpenedPage): Promise<void> {
 	return page.browser.evaluate(`window.fetch = window.realFetch`);
 }
 
+/** The accessible names of the page's status elements, as Chromium's accessibility tree has them. */
+export async function statusNames(page: OpenedPage): Promise<readonly (string | undefined)[]> {
+	const tree = (await page.browser.call("Accessibility.getFullAXTree")) as {
+		readonly nodes: readonly {
+			readonly role?: { readonly value: string };
+			readonly name?: { readonly value: string };
+		}[];
+	};
+	return tree.nodes.filter((node) => node.role?.value === "status").map((node) => node.name?.value);
+}
+
 /** A child row of `workspace` named `name` of kind `kind`. */
 export function child(workspace: string, name: string, kind = "things.plain"): ChildRow {
 	return { workspace, kind, name, sort: name.toLowerCase(), archived: { kind: "no" } };

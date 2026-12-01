@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { statusNames } from "./chrome-page.ts";
 
 /** A web facet that builds. */
 const WEB_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
@@ -64,6 +65,8 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			await page.server.apply(context);
 			await page.browser.wait(`${CHIP}?.textContent === "Apply failed"`);
 			assert.equal(await page.browser.evaluate(`${CHIP}.getAttribute("role")`), "status");
+			// Astra, ERNDL-1271 round 1, should 8: a status names itself only by its label, not by its text.
+			assert.ok((await statusNames(page)).includes("Apply failed"));
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		} finally {
