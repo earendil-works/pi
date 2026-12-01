@@ -1,17 +1,16 @@
-import { SearchableDropdown } from "@earendil-works/elanor-react";
-import type { ComponentProps } from "react";
-
-// elanor-react 0.1.1 does not export the SearchableDropdown `*Props` types; each part's props, from the part.
-type ElanorTriggerProps = ComponentProps<typeof SearchableDropdown.Trigger>;
-type SearchableDropdownEmptyProps = ComponentProps<typeof SearchableDropdown.Empty>;
-type SearchableDropdownInputGroupProps = ComponentProps<typeof SearchableDropdown.InputGroup>;
-type SearchableDropdownInputProps = ComponentProps<typeof SearchableDropdown.Input>;
-type SearchableDropdownItemProps = ComponentProps<typeof SearchableDropdown.Item>;
-type SearchableDropdownListProps = ComponentProps<typeof SearchableDropdown.List>;
-type SearchableDropdownPopupProps = ComponentProps<typeof SearchableDropdown.Popup>;
-type SearchableDropdownPositionerProps = ComponentProps<typeof SearchableDropdown.Positioner>;
-
+import {
+	type SearchableDropdownTriggerProps as ElanorTriggerProps,
+	SearchableDropdown,
+	type SearchableDropdownEmptyProps,
+	type SearchableDropdownInputGroupProps,
+	type SearchableDropdownInputProps,
+	type SearchableDropdownItemProps,
+	type SearchableDropdownListProps,
+	type SearchableDropdownPopupProps,
+	type SearchableDropdownPositionerProps,
+} from "@earendil-works/elanor-react";
 import { CheckIcon } from "@earendil-works/p3/v1/web";
+import type { ComponentProps } from "react";
 import { classes, mergeClassName } from "../utils/class-names.ts";
 import styles from "./dropdown.module.css";
 import { type DropdownTriggerVariant, elanorVariant, ListScrollArea, POPUP_OFFSET } from "./dropdown.tsx";
@@ -22,14 +21,8 @@ export interface SearchableDropdownTriggerProps extends Omit<ElanorTriggerProps,
 }
 
 /** Elanor's `SearchableDropdown.Trigger` with `Dropdown.Trigger`'s `variant`. Renders `data-variant`. */
-export function Trigger({ variant = "field", className, ...props }: SearchableDropdownTriggerProps) {
-	return (
-		<SearchableDropdown.Trigger
-			{...props}
-			data-variant={elanorVariant(variant)}
-			className={mergeClassName(styles.trigger, className)}
-		/>
-	);
+export function Trigger({ variant = "field", ...props }: SearchableDropdownTriggerProps) {
+	return <SearchableDropdown.Trigger {...props} variant={elanorVariant(variant)} />;
 }
 
 /** Elanor's `SearchableDropdown.Positioner`, with a little space between the trigger and the popup. */

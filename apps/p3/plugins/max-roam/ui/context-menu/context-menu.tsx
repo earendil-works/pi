@@ -1,7 +1,6 @@
-// A local shim for Elanor's `ContextMenu`, which Elanor 0.1.1 (the version this plugin gets) does not export: the same
-// parts over Base UI's context menu, styled like Elanor's Menu popup with Elanor's semantic tokens, after Elanor's own
-// `context-menu` and `menu` sources. Only the surface p2 Elanor's `selection-menu` and `composer/send-menu` use.
-// Replace with Elanor's once this environment ships it.
+// A local shim for Elanor's `ContextMenu`, from before Elanor exported one (0.1.3 does): the same parts over Base UI's
+// context menu, styled like Elanor's Menu popup with Elanor's semantic tokens, after Elanor's own `context-menu` and
+// `menu` sources. Only the surface p2 Elanor's `selection-menu` uses. To be replaced with Elanor's.
 import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu";
 import type { ReactNode } from "react";
 import { mergeClassName } from "../utils/class-names.ts";

@@ -1,7 +1,6 @@
 // p2 Elanor's own components: what Elanor (`@earendil-works/elanor-react`) does not have, built the way Elanor builds
 // its components. Ported into this plugin from p2 Elanor's `src/ui`; the plugin imports them from this barrel.
 export { CodeSnippet, type CodeSnippetProps } from "./code-snippet/code-snippet.tsx";
-export * as Composer from "./composer/index.ts";
 export * as Dropdown from "./dropdown/index.ts";
 export * as SearchableDropdown from "./dropdown/searchable-dropdown/index.ts";
 export * as FileCard from "./file-card/index.ts";
@@ -22,7 +21,6 @@ export { markdownComponents } from "./markdown/markdown-components.tsx";
 export { Marker, type MarkerProps, type MarkerState } from "./marker/marker.tsx";
 export * as Message from "./message/index.ts";
 export * as Notice from "./notice/index.ts";
-export * as PromptEditor from "./prompt-editor/index.ts";
 export * as ScrollArea from "./scroll-area/index.ts";
 export * as SelectionMenu from "./selection-menu/index.ts";
 export * as Sheet from "./sheet/index.ts";

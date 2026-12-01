@@ -1,8 +1,10 @@
-// The composer's actions row, p2 Elanor's (plugins/chat/composer.tsx): the model and thinking pickers and the figures
-// (context, cache hit, cost), wired to p3. The models come from `SessionModels` (per login the session may Use), the
+// What goes in the composer's footer, p2 Elanor's (plugins/chat/composer.tsx): the model and thinking pickers (ghost
+// triggers, each a child of `Composer.Footer`) and the figures at its end (context, cache hit, cost), as Elanor's
+// composer example lays them out, wired to p3. The models come from `SessionModels` (per login the session may Use), the
 // choice is the session's (`SessionObject.setModel`, the Manage tick), the figures from the transcript's last
 // assistant usage and the conversation's `pi.usage` ledger.
 
+import { Meter } from "@earendil-works/elanor-react";
 import type { Usage } from "@earendil-works/pi-ai";
 import { useMemo, useState } from "react";
 import styles from "./chat/chat.module.css";
@@ -10,7 +12,6 @@ import { CacheDetail, ContextDetail, CostDetail, Figure } from "./chat/figures.t
 import { cacheHitRate } from "./model/index.ts";
 import type { ModelFacts } from "./model-facts.ts";
 import { groupedModels, providerOrder, recentProviders, searchedModels, usedProvider } from "./model-list.ts";
-import * as Composer from "./ui/composer/index.ts";
 import { Dropdown, SearchableDropdown, Skeleton } from "./ui/index.ts";
 import { useLoading } from "./ui/skeleton/use-loading.ts";
 
@@ -202,6 +203,7 @@ export function ConversationStatus({
 	// What the model saw last: its prompt (fresh and cached) and what it wrote.
 	const used = fresh ? 0 : latest === undefined ? undefined : latest.input + latest.cacheRead + latest.output;
 	const hit = fresh ? null : latest === undefined ? undefined : (cacheHitRate(latest) ?? null);
+	// `pi.usage` is Durable's usage ledger (`UsageState`), as the worker wrote it; absent until the first answer.
 	const ledger = usageDoc as UsageState | undefined;
 	const cost = useMemo(() => {
 		if (fresh) return 0;
@@ -216,14 +218,14 @@ export function ConversationStatus({
 	const hitArrived = useLoading(hit === undefined).arrived ? styles.arrived : undefined;
 	const costArrived = useLoading(cost === undefined).arrived ? styles.arrived : undefined;
 	return (
-		<Composer.Status className={styles.figures}>
+		<span className={styles.figures}>
 			<Figure
 				label={
 					share !== undefined && limit ? `Context: ${share}% of ${limit.toLocaleString()} tokens used` : "Context"
 				}
 				detail={<ContextDetail used={used} limit={limit} stats={undefined} />}
 			>
-				<Composer.StatusMeter
+				<Meter.Root
 					value={Math.min(share ?? 0, 100)}
 					semantic={
 						share !== undefined && share >= 95
@@ -233,23 +235,35 @@ export function ConversationStatus({
 								: "neutral"
 					}
 					aria-hidden="true"
+					className={styles.meter}
+					// Inside the figure's button: phrasing content only, so spans where Base UI draws divs.
+					render={<span />}
 				>
-					{used !== undefined && limit !== undefined ? (
-						<span className={usedArrived}>{`${compact(used)}/${limit === null ? "–" : compact(limit)}`}</span>
-					) : (
-						<span>
-							<Skeleton fit="text" loading>
-								000K/1M
-							</Skeleton>
-						</span>
-					)}
-				</Composer.StatusMeter>
+					<Meter.Track className={styles.meterTrack} render={<span />}>
+						<Meter.Indicator className={styles.meterIndicator} render={<span />} />
+					</Meter.Track>
+					<Meter.Value className={styles.meterValue}>
+						{() =>
+							used !== undefined && limit !== undefined ? (
+								<span
+									className={usedArrived}
+								>{`${compact(used)}/${limit === null ? "–" : compact(limit)}`}</span>
+							) : (
+								<span>
+									<Skeleton fit="text" loading>
+										000K/1M
+									</Skeleton>
+								</span>
+							)
+						}
+					</Meter.Value>
+				</Meter.Root>
 			</Figure>
 			<Figure
 				label={hit ? `Cache hit: ${Math.round(hit * 100)}%` : "Cache hit"}
 				detail={<CacheDetail latest={latest} usage={undefined} />}
 			>
-				<Composer.StatusItem>
+				<span>
 					{hit === undefined ? (
 						<Skeleton fit="text" loading>
 							CH 00%
@@ -257,22 +271,22 @@ export function ConversationStatus({
 					) : (
 						<span className={hitArrived}>{`CH ${hit === null ? "–" : `${Math.round(hit * 100)}%`}`}</span>
 					)}
-				</Composer.StatusItem>
+				</span>
 			</Figure>
 			<Figure
 				label={cost === undefined ? "Cost" : `Cost: ${dollars(cost)}`}
 				detail={<CostDetail latest={latest} usage={undefined} />}
 			>
 				{cost === undefined ? (
-					<Composer.StatusItem>
+					<span>
 						<Skeleton fit="text" loading>
 							$00
 						</Skeleton>
-					</Composer.StatusItem>
+					</span>
 				) : (
-					<Composer.StatusItem className={costArrived}>{dollars(cost)}</Composer.StatusItem>
+					<span className={costArrived}>{dollars(cost)}</span>
 				)}
 			</Figure>
-		</Composer.Status>
+		</span>
 	);
 }

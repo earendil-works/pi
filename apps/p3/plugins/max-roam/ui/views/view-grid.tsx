@@ -22,7 +22,6 @@ import { IconButton } from "../icon-button/icon-button.tsx";
 import { classes } from "../utils/class-names.ts";
 import { haptic } from "../utils/haptics.ts";
 import { tokenTime } from "../utils/motion.ts";
-import { PortalHome } from "../utils/portal-home.ts";
 import { type DropTarget, targetAt } from "./drag.ts";
 import {
 	activate,
@@ -689,13 +688,10 @@ function OneAtATime() {
 
 function Panel({ id, shown }: { id: string; shown: boolean }) {
 	const { view, ids } = useGrid();
-	// The view's own element: popups held open in it go there, hidden with it behind another tab (`PortalHome`).
-	const [home, setHome] = useState<HTMLDivElement | null>(null);
 	const described = view(id);
 	if (!described) return null;
 	return (
 		<div
-			ref={setHome}
 			id={domId(ids, "panel", id)}
 			className={styles.view}
 			role="tabpanel"
@@ -704,7 +700,7 @@ function Panel({ id, shown }: { id: string; shown: boolean }) {
 			data-shown={shown || undefined}
 			inert={!shown}
 		>
-			<PortalHome value={home}>{described.content}</PortalHome>
+			{described.content}
 		</div>
 	);
 }

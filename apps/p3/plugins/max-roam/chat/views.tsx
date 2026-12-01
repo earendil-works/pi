@@ -335,7 +335,7 @@ function arrangedTree(value: unknown, known: ReadonlyMap<string, PluginView>): V
 	return all.includes(TRANSCRIPT) ? tree : split("row", [group([TRANSCRIPT]), tree], [0.4, 0.6]);
 }
 
-/** A phone's width (composer.tsx has the same query): views show one at a time. */
+/** A phone's width (media.ts has the same query): views show one at a time. */
 const ONE_AT_A_TIME = "(max-width: 40rem)";
 
 export function useOneAtATime(): boolean {

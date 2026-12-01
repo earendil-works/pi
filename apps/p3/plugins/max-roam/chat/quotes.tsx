@@ -1,7 +1,7 @@
 // Quotes in a person's message, as a chat shows them: not as an article's blockquote (a large quotation mark, the
 // quoted Markdown rendered whole), but as a short reference to what the message answers: plain text, cut to a line or
-// two. The message's text keeps its quotes as Markdown blockquotes (chips.ts writes them so): the agent reads them
-// whole; only the page shows them short.
+// two. The message's text keeps its quotes as Markdown blockquotes: the agent reads them whole; only the page shows
+// them short.
 import { plainText } from "./quote-text.ts";
 import styles from "./quotes.module.css";
 

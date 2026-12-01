@@ -1,32 +1,6 @@
 /* Shared by Dropdown and SearchableDropdown: what p2 Elanor adds to Elanor's, with selectors more specific than Elanor's. */
 @layer elanor.components {
 	/*
-	 * A ghost trigger, over Elanor's, which is a field: no fill or border until it is hovered or open (the fills of
-	 * Elanor's icon buttons), as wide as its content, and its arrow next to the value. The focus ring is Elanor's.
-	 */
-	.trigger[data-variant="ghost"] {
-		gap: var(--semantic-dimension-space-control-gap-small);
-		inline-size: auto;
-		max-inline-size: 100%;
-		border-color: transparent;
-		background: var(--semantic-color-background-fill-ghost-neutral);
-		transition: background-color var(--semantic-transition-feedback);
-	}
-
-	@media (hover: hover) {
-		.trigger[data-variant="ghost"]:hover:not(:disabled, [data-disabled]) {
-			border-color: transparent;
-			background: var(--semantic-color-background-fill-ghost-neutral-hover);
-		}
-	}
-
-	.trigger[data-variant="ghost"]:active:not(:disabled, [data-disabled]),
-	.trigger[data-variant="ghost"][data-popup-open] {
-		border-color: transparent;
-		background: var(--semantic-color-background-fill-ghost-neutral-active);
-	}
-
-	/*
 	 * The popup is on a surface with a border (Elanor's is the canvas's colour with a shadow, which the dark canvas
 	 * swallows); the border is Elanor's stroke inside the popup's edge, in the border's colour. It is as wide as its
 	 * trigger at least (Elanor's), but never narrower than a short label reads well in: a ghost trigger may be one
@@ -155,11 +129,5 @@
 
 	.item:not([data-selected]) .check {
 		visibility: hidden;
-	}
-
-	@media (forced-colors: active) {
-		.trigger[data-variant="ghost"] {
-			border-color: ButtonBorder;
-		}
 	}
 }

@@ -1,5 +1,5 @@
 // A conversation's view: the transcript and the composer below it, in the chat's column. It knows its own width:
-// narrow (as a phone's, also a small view beside others), it lays out as on a phone (media.ts, `NarrowView`). And
+// narrow (as a phone's, also a small view beside others), it lays out as on a phone (`data-narrow`, media.ts). And
 // the whole view takes files dropped on it, for the composer's draft (`useFileDrop`).
 
 import { UploadFileIcon } from "@earendil-works/p3/v1/web";
@@ -14,7 +14,7 @@ import {
 	useState,
 } from "react";
 import styles from "./chat.module.css";
-import { NarrowView, useNarrowView } from "./media.ts";
+import { useNarrowView } from "./media.ts";
 
 /** Takes dropped files, and the names of dropped folders (which are not attached: said). */
 type TakeFiles = (files: File[], folders: string[]) => void;
@@ -39,9 +39,9 @@ export function useFileDrop(take: TakeFiles | undefined): void {
 }
 
 /**
- * The `.chat` element, with `data-narrow` while it is narrow, and `NarrowView` for what is in it. While files are
- * dragged over it and its composer takes them, the whole view is the drop zone: a scrim over it with a dashed outline
- * and "Drop files to attach". Text dragged within it, or a tab, is left alone.
+ * The `.chat` element, with `data-narrow` while it is narrow. While files are dragged over it and its composer takes
+ * them, the whole view is the drop zone: a scrim over it with a dashed outline and "Drop files to attach". Text dragged
+ * within it, or a tab, is left alone.
  */
 export function ChatView({ children }: { children: ReactNode }) {
 	const element = useRef<HTMLDivElement>(null);
@@ -118,9 +118,7 @@ export function ChatView({ children }: { children: ReactNode }) {
 	}, []);
 	return (
 		<div ref={element} className={styles.chat} data-narrow={narrow ? "" : undefined}>
-			<FileDrop value={register}>
-				<NarrowView value={narrow}>{children}</NarrowView>
-			</FileDrop>
+			<FileDrop value={register}>{children}</FileDrop>
 			<div className={styles.dropZone} style={zone} data-shown={shown ? "" : undefined} aria-hidden="true">
 				<div className={styles.dropTarget}>
 					<UploadFileIcon className={styles.dropIcon} />
