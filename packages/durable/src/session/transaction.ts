@@ -355,10 +355,9 @@ export class Transaction implements Tx {
 
 	/** Committed submission with a conversation-scoped request ID. */
 	submissionByRequest(conversationId: ConversationId, requestId: string): Promise<SubmissionRecord | undefined> {
-		return this.#read("submissionByRequest", () => {
-			checkIdentity("Request ID", requestId);
-			return this.#host.storage.submissionByRequest(conversationId, requestId, this.#context);
-		});
+		return this.#read("submissionByRequest", () =>
+			this.#host.storage.submissionByRequest(conversationId, requestId, this.#context),
+		);
 	}
 
 	// ─── Table writes ───────────────────────────────────────────────────────

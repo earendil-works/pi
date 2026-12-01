@@ -6,39 +6,35 @@
 // archive, a restored backup or a replayed batch of an older writer, so only the rows say which layout they are in, and
 // a rewrite that took a seq would move this copy's sequence away from every other copy's (a replayed commit carries no
 // rewrite, so each copy rewrites itself). Nothing can bring old rows while the storage is open: its claims refuse a
-// batch. A future change of a document address adds its old layout to `OLDER_LAYOUTS`; the rewrite stays the same.
+// batch. A future change of a document address widens `CANDIDATES` to its old layout; the rewrite stays the same.
 
 import type { ChordStore } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
-import { type Identity, identityProblem } from "../../ids.ts";
+import { identityProblem } from "../../ids.ts";
 import type { DocumentRecord } from "../../types.ts";
 import { addressOf } from "./documents.ts";
 
 /** A row of `owner`'s documents that may still be in an older layout. */
-type Candidate = {
-	readonly id: number;
-	readonly namespace: string;
-	readonly kind: string;
-	readonly key: string;
-	readonly meta: string;
-};
+type Candidate = { readonly id: number; readonly kind: string; readonly key: string; readonly meta: string };
 
 /**
  * Rewrites the address columns of `owner`'s documents that an older version laid out differently, from the Durable
  * record each keeps in `meta` (`addressOf`, what a write gives the engine): one indexed read when none is left, and no
- * commit. Rejects, rewriting nothing, when an older version kept an identity this one refuses (`identityProblem`).
+ * commit. Rejects, rewriting nothing, when an older version kept an identity this one refuses (`identityProblem`): it
+ * would name another document.
  */
 export async function applyStoreMigrations(store: ChordStore, owner: string, context: Context): Promise<void> {
 	const candidates = await store.read((executor) => executor.all<Candidate>(CANDIDATES, owner), context);
-	const rewrites: [namespace: string, kind: string, key: string, id: number][] = [];
+	const rewrites: [kind: string, key: string, id: number][] = [];
 	for (const row of candidates) {
 		const record = JSON.parse(row.meta) as DocumentRecord;
-		checkLegacyIdentity("Document kind", record.kind, row.id);
-		if (record.key !== undefined) checkLegacyIdentity("Document key", record.key, row.id);
+		const problem =
+			identityProblem("Document kind", record.kind) ??
+			(record.key === undefined ? undefined : identityProblem("Document key", record.key));
+		if (problem !== undefined) throw new Error(`StoreStorage: document ${row.id} cannot be migrated: ${problem}`);
 		const address = addressOf(record, owner);
 		const key = address.key ?? "";
-		if (address.namespace === row.namespace && address.kind === row.kind && key === row.key) continue;
-		rewrites.push([address.namespace, address.kind, key, row.id]);
+		if (address.kind !== row.kind || key !== row.key) rewrites.push([address.kind, key, row.id]);
 	}
 	if (rewrites.length === 0) return;
 	// Outside the commit queue: no seq, no outbox commit.
@@ -47,22 +43,13 @@ export async function applyStoreMigrations(store: ChordStore, owner: string, con
 	});
 }
 
-// The layouts of older versions, each a condition on the address columns (the engine's address index answers it). Before
-// plain addresses a kind and a key were JSON string literals (a singleton's key the engine's `""`), so such a kind starts
-// with `"`. A plain kind may start with `"` too: the record in `meta` tells them apart.
-const OLDER_LAYOUTS = [`kind GLOB '"*'`];
-
-// The owner's rows in Durable's scopes in an older layout: found in the engine's address index alone (an open with
-// nothing left reads only it), then read by id.
-const CANDIDATES = `SELECT id, namespace, kind, key, meta FROM chord_documents WHERE id IN (
+// The owner's rows in Durable's scopes in an older layout, found in the engine's address index alone (an open with
+// nothing left reads only it), then read by id. Before plain addresses a kind and a key were JSON string literals (a
+// singleton's key the engine's `""`), so such a kind starts with `"`; a plain kind may too, and the record in `meta`
+// tells them apart.
+const CANDIDATES = `SELECT id, kind, key, meta FROM chord_documents WHERE id IN (
 	SELECT id FROM chord_documents
 	WHERE owner = ? AND (namespace = 'session' OR namespace GLOB 'conversation:*' OR namespace GLOB 'task:*')
-	AND (${OLDER_LAYOUTS.join(" OR ")}))`;
+	AND kind GLOB '"*')`;
 
-const REWRITE = "UPDATE chord_documents SET namespace = ?, kind = ?, key = ? WHERE id = ?";
-
-/** Refuses an identity an older version kept that no backend can keep now: it would name another document. */
-function checkLegacyIdentity(what: Identity, value: string, id: number): void {
-	const problem = identityProblem(what, value);
-	if (problem !== undefined) throw new Error(`StoreStorage: document ${id} cannot be migrated: ${problem}`);
-}
+const REWRITE = "UPDATE chord_documents SET kind = ?, key = ? WHERE id = ?";
