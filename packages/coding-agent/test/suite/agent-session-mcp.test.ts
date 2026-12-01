@@ -3,15 +3,19 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { SystemMessage, ToolResultMessage } from "@earendil-works/pi-ai/compat";
 import { createMcpToolName, type JsonRpcRequest, LATEST_PROTOCOL_VERSION } from "@earendil-works/pi-mcp";
 import { createInMemoryTransportPair } from "@earendil-works/pi-mcp/testing";
+import { type Component, setKeybindings, type TUI } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ExtensionAPI, ExtensionFactory } from "../../src/core/extensions/types.ts";
+import type { ExtensionAPI, ExtensionFactory, ExtensionUIContext } from "../../src/core/extensions/types.ts";
+import { KeybindingsManager } from "../../src/core/keybindings.ts";
 import type { SessionManager } from "../../src/core/session-manager.ts";
 import { createCodemodeExtension } from "../../src/extensions/codemode/index.ts";
 import type { McpExposure, McpServerEntry } from "../../src/extensions/mcp/config.ts";
 import { createMcpExtension, MCP_SERVERS_SECTION } from "../../src/extensions/mcp/index.ts";
 import { createToolSearchExtension } from "../../src/extensions/tool-search/index.ts";
 import { TOOL_SEARCH_DESCRIPTION } from "../../src/extensions/tool-search/tool.ts";
+import { initTheme, theme } from "../../src/modes/interactive/theme/theme.ts";
+import { stripAnsi } from "../../src/utils/ansi.ts";
 import { createTestExtensionsResult, createTestResourceLoader } from "../utilities.ts";
 import {
 	createHarness,
@@ -1086,6 +1090,52 @@ describe("AgentSession MCP servers registered by extensions", () => {
 
 		pi.unregisterMcpServer("late");
 		await vi.waitFor(() => expect(harness.session.getCallableToolNames()).not.toContain("mcp__late__search"));
+	});
+
+	it("keeps a server disabled in /mcp when its extension registers it again", async () => {
+		let api: ExtensionAPI | undefined;
+		const { harness, connected } = await setup((pi) => {
+			api = pi;
+			pi.registerMcpServer("plug", { url: "http://plug.invalid", headers: { Authorization: "Bearer 1" } });
+		});
+		if (!api) throw new Error("No extension API");
+		const pi = api;
+		await vi.waitFor(() => expect(harness.session.getCallableToolNames()).toContain("mcp__plug__search"));
+
+		// Open the server in /mcp and pick "Disable".
+		initTheme("dark");
+		const keybindings = new KeybindingsManager();
+		setKeybindings(keybindings);
+		let view: Component | undefined;
+		await harness.session.bindExtensions({
+			mode: "tui",
+			uiContext: createTestUiContext({
+				custom: async <T>(factory: Parameters<ExtensionUIContext["custom"]>[0]) =>
+					new Promise<T>((resolve) => {
+						const tui = { requestRender: () => {} } as unknown as TUI;
+						view = factory(tui, theme, keybindings, () => resolve(undefined as T)) as Component;
+					}),
+			}),
+		});
+		const rendered = () => stripAnsi(view?.render(100).join("\n") ?? "");
+		const command = harness.session.prompt("/mcp");
+		await vi.waitFor(() => expect(rendered()).toContain("MCP servers"));
+		view?.handleInput?.("\r");
+		await vi.waitFor(() => expect(rendered()).toContain("Disable"));
+		for (let i = 0; i < 10 && !/→ Disable/.test(rendered()); i++) view?.handleInput?.("\x1b[B");
+		expect(rendered()).toMatch(/→ Disable/);
+		view?.handleInput?.("\r");
+		await vi.waitFor(() => expect(harness.session.getCallableToolNames()).not.toContain("mcp__plug__search"));
+		view?.handleInput?.("\x1b");
+		await vi.waitFor(() => expect(rendered()).toContain("MCP servers"));
+		view?.handleInput?.("\x1b");
+		await command;
+		const connections = connected.length;
+
+		pi.registerMcpServer("plug", { url: "http://plug.invalid", headers: { Authorization: "Bearer 2" } });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(connected).toHaveLength(connections);
+		expect(harness.session.getCallableToolNames()).not.toContain("mcp__plug__search");
 	});
 
 	// "my_docs" shares the namespace of "my-docs" (#10239).
