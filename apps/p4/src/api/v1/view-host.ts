@@ -5,7 +5,7 @@
 // `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host (where code runs). Browser only.
 
 import { createContext, useContext } from "react";
-import { navigate, type Target, targetPath } from "./web.ts";
+import { navigate, type Target, targetPath } from "./route.ts";
 
 /** What a view host does for the parts it shows: show another target, in its view or its Settings face. */
 export type ViewHost = {
@@ -15,8 +15,11 @@ export type ViewHost = {
 
 /** The page's host: navigates (a history step) to the target's own address, `/settings` for the Settings face. */
 export const PAGE_HOST: ViewHost = {
-	openTarget: (target, face) => navigate(targetPath(target, { settings: face === "settings" })),
+	openTarget: (target, face) => navigate(targetPath(target, face === "settings" ? SETTINGS : undefined)),
 };
+
+/** The Settings face, as `targetPath` takes it. */
+const SETTINGS = { kind: "settings" } as const;
 
 const ViewHostContext = createContext<ViewHost>(PAGE_HOST);
 
