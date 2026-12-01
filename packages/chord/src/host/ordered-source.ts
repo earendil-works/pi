@@ -162,9 +162,6 @@ export class OrderedSource {
 	#delay: number | undefined;
 	/** Calls not applied yet: made outside a batch, applied in one on the next microtask. */
 	#queued: WatchCall<unknown[]>[] = [];
-	/** Whether it tells its windows now, and the last call made meanwhile: applied once it told them (`#tell`). */
-	#telling = false;
-	#meanwhile: WatchCall<unknown[]> | undefined;
 	#scheduled = false;
 	/** Whether a check of its windows is queued (a microtask after the last one closed). */
 	#checking = false;
@@ -445,11 +442,6 @@ export class OrderedSource {
 	 * to the windows.
 	 */
 	#apply(call: WatchCall<unknown[]>): void {
-		if (this.#telling) {
-			// Made while its windows are told another (a report's handler repairing the runtime): applied right after.
-			this.#meanwhile = call;
-			return;
-		}
 		if (call.kind === "failed") {
 			this.#failed(call.error);
 			return;
@@ -463,42 +455,23 @@ export class OrderedSource {
 		this.#failure = undefined;
 		this.#failing = false;
 		this.#delay = undefined;
-		this.#tell(() => {
-			for (const window of this.#windows) window.sourceChanged(rows, splices);
-		});
-	}
-
-	/** A failure, inside a batch: the windows are told, the episode reported once; the rows stay as the last ones. */
-	#failed(error: unknown): void {
-		this.#failure = { error };
-		this.#tell(() => {
-			if (!this.#failing) {
-				this.#failing = true;
-				this.#owner.report(handedOut(error));
-			}
-			for (const window of this.#windows) window.sourceFailed(error);
-		});
+		for (const window of this.#windows) window.sourceChanged(rows, splices);
 	}
 
 	/**
-	 * Tells its windows (`work`). The calls its runtime makes meanwhile (synchronously: a report's handler repairing it,
-	 * a window's list) wait until they were told, then apply right after, in the same turn, as one: the last of them,
-	 * its values whole (each window reads them through its end, or its failure), so none is overwritten by the one it
-	 * came during. Whole, not one by one: every one of them may have spliced the array in place, so an earlier one's
-	 * splices are no longer the array's when it would apply; the last one's values are the array as all of them left it.
+	 * A failure, inside a batch: the windows are told, the episode reported once, on a microtask (once this failure is
+	 * applied: a report's handler that corrects the source makes a call of its own, applied against what this one left,
+	 * never in the middle of it); the rows stay as the last ones.
 	 */
-	#tell(work: () => void): void {
-		this.#telling = true;
-		try {
-			work();
-		} finally {
-			this.#telling = false;
+	#failed(error: unknown): void {
+		this.#failure = { error };
+		if (!this.#failing) {
+			this.#failing = true;
+			const owner = this.#owner;
+			const reported = handedOut(error);
+			queueMicrotask(() => owner.report(reported));
 		}
-		const last = this.#meanwhile;
-		if (last === undefined) return;
-		this.#meanwhile = undefined;
-		if (last.kind === "failed") this.#failed(last.error);
-		else this.#take(last.value, undefined);
+		for (const window of this.#windows) window.sourceFailed(error);
 	}
 
 	/**

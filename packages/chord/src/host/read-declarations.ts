@@ -314,8 +314,15 @@ class OrderedListOwner implements FramedOwner {
 		this.#member = member;
 	}
 
+	/**
+	 * Reports a failure of the list on a microtask, once the call that failed it is applied: a report's handler that
+	 * corrects the ordered source (the record a projection could not read dropped) makes a call of its own, applied
+	 * against what the failing one left, never in the middle of it.
+	 */
 	report(error: unknown): void {
-		this.#at.report(this.#member.label, error);
+		const at = this.#at;
+		const query = this.#member.label;
+		queueMicrotask(() => at.report(query, error));
 	}
 }
 

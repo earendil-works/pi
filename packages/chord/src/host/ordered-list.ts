@@ -127,7 +127,8 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	/**
 	 * A window failed inside a batch: the list fails with its last rows, the waiting calls reject and their requests
 	 * stay. Its source's failure the source reported once, not each list; a row of its own that could not be made (a
-	 * `project` that threw) the list reports, once per failure episode, as a SQL list's mapping that throws. A pending
+	 * `project` that threw) the list reports, once per failure episode, as a SQL list's mapping that throws (on a
+	 * microtask, once the failing call is applied: `OrderedListOwner`). A pending
 	 * window's failure fails the list too: the previous target's window closes, it may not heal it.
 	 */
 	failed(window: OrderedWindow, failure: WindowFailure): void {
