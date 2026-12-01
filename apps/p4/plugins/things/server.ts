@@ -1,10 +1,11 @@
 // The things plugin on the server: the store with its access index (`store.ts`), `Gives` (what every thing's admission
 // derives from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what
-// its admission derives from), `Me`, every kind's data for workers and pages (`ThingKindsView`: with the versions each
-// kind binds, and every installed interface's owner and history), and the registries kinds and admissions meet in:
-// `ThingKinds` (each kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks),
-// `ThingInterfaces` (each interface's owner registration), `AccessHandles` (the store's index, decision 84) and
-// `SignOuts` (the sign-in plugin's); and the things plugin's workspace kinds `things.pi` and `things.plain`.
+// its admission derives from), `Me`, `OwnerAccess` (what `admitOwner` derives from), every kind's data for workers and
+// pages (`ThingKindsView`: with the versions each kind binds, and every installed interface's owner and history), and
+// the registries kinds and admissions meet in: `ThingKinds` (each kind's data), `WorkspaceKinds` (each workspace
+// kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner registration), `AccessHandles` (the
+// store's index, decision 84) and `SignOuts` (the sign-in plugin's); and the things plugin's workspace kinds
+// `things.pi` and `things.plain`.
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
@@ -15,6 +16,7 @@ import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveMe } from "./me-object.ts";
 import { serveOne } from "./one.ts";
+import { serveOwnerAccess } from "./owner-access.ts";
 import { serveStore } from "./store.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
 import { workspaceServer } from "./thing-server.ts";
@@ -67,4 +69,5 @@ export default defineFacet((host) => {
 	serveWorkspace(host);
 	serveGroup(host);
 	serveMe(host);
+	serveOwnerAccess(host);
 });

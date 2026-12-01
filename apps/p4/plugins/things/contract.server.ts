@@ -4,9 +4,9 @@
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
 // derives from), the registry the store hands its access index to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
-// owner registrations (`ThingInterfaces`), the sign-ins of removed persons (`SignOuts`), and for kinds whose calls or
-// streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`,
-// `abortWhenLost`).
+// owner registrations (`ThingInterfaces`), the sign-ins of removed persons (`SignOuts`), whether a caller is an owner
+// (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a workspace gives
+// a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
 import {
 	arr,
@@ -603,6 +603,16 @@ export type SignOut = (persons: readonly string[], context: Context) => Promise<
 
 /** The one `SignOut` (the sign-in plugin's): the first by plugin name. */
 export const SignOuts = defineRegistry<SignOut, SignOut | undefined>("things.sign-outs", { version: 1 });
+
+/**
+ * Whether caller `caller` (a caller key) has the owner flag now: a person whose row has it (several persons may), read
+ * live from the things store; never a session's agent or the server. What `admitOwner` derives from. Server code only.
+ */
+export const OwnerAccess = local("things.owner-access", {
+	version: 1,
+	params: { caller: str() },
+	members: { owner: bool() },
+});
 
 /**
  * What caller `caller` (a caller key) may do with group `group` (target §10): `change` its members (the manager check),
