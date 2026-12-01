@@ -40,6 +40,8 @@ class Records {
 	readonly made: { readonly id: string; readonly row: WeakRef<Row> }[] = [];
 	/** Whether `made` records the projections. */
 	recording = false;
+	/** Whether a move is told out first, then in (not ascending for a record moving up: the whole-array path). */
+	outFirst = false;
 	/** The records whose projection throws (an owner's bug a test makes). */
 	readonly refused = new Set<string>();
 
@@ -66,37 +68,43 @@ class Records {
 
 	/** Puts `item` (in place of its id's record, at its place now): one call of its splices. */
 	put(item: Item): void {
-		const ops = this.#out(item.id);
-		this.#tell([...ops, this.#in(item)]);
+		this.#move(item.id, item);
 	}
 
 	/** Takes out the record of `id`. */
 	drop(id: string): void {
-		this.#tell(this.#out(id));
+		this.#move(id, undefined);
 	}
 
 	/** Marks `id` hidden or not: its projection changes, so its record is taken out and put back at its place now. */
 	mark(id: string, hidden: boolean): void {
 		const item = this.values.find((each) => each.id === id);
-		const ops = this.#out(id);
 		this.marks.set(id, hidden);
-		if (item !== undefined) ops.push(this.#in(item));
+		if (item !== undefined) this.#move(id, item);
+	}
+
+	/**
+	 * The record of `id` becomes `item` (`undefined`: none), at its place now, told as ascending splices: a record moving
+	 * up is put in first, then taken out behind.
+	 */
+	#move(id: string, item: Item | undefined): void {
+		const from = this.values.findIndex((each) => each.id === id);
+		if (from !== -1) this.values.splice(from, 1);
+		const ops: Op[] = [];
+		if (item === undefined) {
+			if (from !== -1) ops.push(["p", [], from, 1, []]);
+		} else {
+			const row = this.#rowOf(item);
+			let to = 0;
+			while (to < this.values.length && Rows.compare(this.#rowOf(this.values[to]!), row) < 0) to++;
+			this.values.splice(to, 0, item);
+			if (from === -1) ops.push(["p", [], to, 0, [item]]);
+			else if (to <= from && !this.outFirst) ops.push(["p", [], to, 0, [item]], ["p", [], from + 1, 1, []]);
+			// Out, then in (`outFirst`): for a record moving up no ascending splices, its windows read the array whole.
+			else if (to <= from) ops.push(["p", [], from, 1, []], ["p", [], to, 0, [item]]);
+			else ops.push(["p", [], from, 1, []], ["p", [], to, 0, [item]]);
+		}
 		this.#tell(ops);
-	}
-
-	#out(id: string): Op[] {
-		const at = this.values.findIndex((each) => each.id === id);
-		if (at === -1) return [];
-		this.values.splice(at, 1);
-		return [["p", [], at, 1, []]];
-	}
-
-	#in(item: Item): Op {
-		const row = this.#rowOf(item);
-		let at = 0;
-		while (at < this.values.length && Rows.compare(this.#rowOf(this.values[at]!), row) < 0) at++;
-		this.values.splice(at, 0, item);
-		return ["p", [], at, 0, [item]];
 	}
 
 	/** A value's row for the owner's own sorting (not counted as Chord's projections). */
@@ -295,6 +303,42 @@ describe("projections", () => {
 		expect(probes).toBeGreaterThan(0);
 		expect(probes).toBeLessThanOrEqual(Math.ceil(Math.log2(ids.length + 2)));
 		expect(w.errors).toEqual([]);
+		await w.host.close(context);
+	});
+
+	it("are one for a record moving up into the window, told as ascending splices, and none for one moving out", async () => {
+		const w = await world(3);
+		const ids = Array.from({ length: 1000 }, (_, at) => `r${String(at).padStart(4, "0")}`);
+		for (const id of ids) w.records.put({ id, name: id });
+		const { list } = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		await flushed();
+		const before = w.projected();
+		// r0500 renamed to sort second: in at 1 first, then out at 501 behind the window; it joins before the kept end.
+		w.records.put({ id: "r0500", name: "r0000a" });
+		await flushed();
+		expect([idsOf(list.value), w.projected() - before]).toEqual(["r0000r0500r0001r0002", 1]);
+		// r0500 renamed to sort last: out of the window, in behind it; nothing projected.
+		w.records.put({ id: "r0500", name: "r9999" });
+		await flushed();
+		expect([idsOf(list.value), w.projected() - before]).toEqual(["r0000r0001r0002", 1]);
+		await w.host.close(context);
+	});
+
+	it("are the window's rows and a search's probes when a move up is told out first: no ascending splices", async () => {
+		const w = await world(3);
+		const ids = Array.from({ length: 1000 }, (_, at) => `r${String(at).padStart(4, "0")}`);
+		for (const id of ids) w.records.put({ id, name: id });
+		const { list } = await following(await w.host.get(Screen, { view: "v", group: "records" }, context), "list");
+		await flushed();
+		const before = w.projected();
+		w.records.outFirst = true;
+		w.records.put({ id: "r0500", name: "r0000a" });
+		await flushed();
+		const projected = w.projected() - before;
+		expect(idsOf(list.value)).toBe("r0000r0500r0001r0002");
+		// The rows through its kept end, read whole: its four rows and the probes of one binary search.
+		expect(projected).toBeGreaterThan(4);
+		expect(projected).toBeLessThanOrEqual(4 + Math.ceil(Math.log2(ids.length + 2)));
 		await w.host.close(context);
 	});
 
