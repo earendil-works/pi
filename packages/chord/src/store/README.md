@@ -124,4 +124,4 @@ histories and migrations (`table.ts`, `table-evolve.ts`, `table-history.ts`, `ta
 Tests: `test/store/` (one file per source; `cache-world.ts` is the cached tables' world and oracle); the benchmarks in
 `test/bench/store.ts`, `test/bench/live-query.ts` and `test/bench/cache.ts`
 (results in `docs/benchmarks.md`). Examples: `20-tables.ts`, `22-migrations.ts`, `25-export-import.ts`,
-`89-cached-tables.ts`.
+`90-cached-tables.ts`.

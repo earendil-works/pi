@@ -203,7 +203,7 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   commit step: keys named, a bulk write's selected first, rows read back by key, a group's overlay, adoption commit by
   commit with a change feed (`store/cache-step.ts`, `cache-overlay.ts`, `caches.ts`, `interner.ts`); step checks
   (`tx.check`, `store/cache-check.ts`); the index forms (`contracts/cache-forms.ts`); `cached(cachedFacts(...))`
-  members (`contracts/cached.ts`, `host/cached-member.ts`, `host/cached-table.ts`); example 89;
+  members (`contracts/cached.ts`, `host/cached-member.ts`, `host/cached-table.ts`); example 90;
   `test/bench/cache.ts`.
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration

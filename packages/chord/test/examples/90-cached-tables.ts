@@ -4,7 +4,7 @@
 // adopts it after `COMMIT`, a bulk `updateWhere` included. Another plugin reads the store's caches through a `cached`
 // member, inside a step check: the permission and the write it permits are one decision.
 // Run from packages/chord:
-//   node --conditions=source --experimental-strip-types test/examples/89-cached-tables.ts
+//   node --conditions=source --experimental-strip-types test/examples/90-cached-tables.ts
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { byEq, byPrefix, cached, cachedFacts, int, local, method, obj, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, type StoreSelf } from "../../src/host/index.ts";
