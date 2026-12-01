@@ -2007,18 +2007,19 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   counted, released with its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not
   interned unless listed (they form no key, so a shared string would save only their duplicated text). An index entry
   of one row (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of
-  that row (two fields where a `Map` holds a hash table); a `Map` only from the second row (`test/bench/cache.ts`
-  measures both forms and a mapped cache's records, `benchmarks.md`). It needs no allocation per read: the rules read entries
-  on hot paths, and steady young-generation garbage costs pauses. An entry that keeps changing between one row and two
-  makes a new map each time, a `Map` of two rows at most. A key of several columns, and an entry key of several
-  columns, is
+  that row (two fields where a `Map` holds a hash table; measured, 77 B a row with its slot in the index against 261 B
+  as a `Map` each, `benchmarks.md` "Cached tables"); a `Map` only from the second row. It needs no allocation per
+  read: the rules read entries on hot paths, and steady young-generation garbage costs pauses. An entry that keeps
+  changing between one row and two makes a new map each time, a `Map` of two rows at most. A key of several columns,
+  and an entry key of several columns, is
   a short text of the values' numbers (base 36, integers as digits, booleans `t` or `f`, joined by `.`), never the
   values joined; numbers only grow, so a key of a released value names no row again. An emptied entry and an emptied
   ordered array are released. A splice of an ordered array moves O(n) slots: each adoption counts the splices that
   happened and the bytes they moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot; a row `where` leaves
   out is no splice). `test/bench/cache.ts` measures the heap per row (target 300 bytes for the things layer's rows),
   the read-back and adoption per row of an update (target 5 µs) and a load of 2 M rows (`benchmarks.md`, "Cached
-  tables").
+  tables"). Both targets are missed as measured (518 B a links row, 17.5 µs a row of an update), each open for its own
+  investigation.
 - **Step checks** (section 6) read caches through the overlay; **`cached` members** (section 5) let other objects on
   the host read an owner's caches inside them.
 
