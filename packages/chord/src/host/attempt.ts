@@ -281,7 +281,13 @@ export interface Self<P extends Principal = Principal> extends RoutineDeclaratio
 	ordered<V, T extends JsonValue>(attach: FollowAttach<V[]>, options: OrderedSourceOptions<V, T>): OrderedRows<T>;
 }
 
-/** What `self.ordered` takes besides its attachment, over the owner's values: how one becomes the member's row. */
+/**
+ * What `self.ordered` takes besides its attachment, over the owner's values: how one becomes the member's row. A value
+ * whose row moves is told as ascending top-level splices: moving up, in at its new place first, then out behind it
+ * (`["p", [], to, 0, [value]]`, `["p", [], from + 1, 1, []]`); moving down, out first, then in. "Out, then in" for a
+ * value moving up is no ascending splices, and every window reads the array whole: in example 91, 8 projections for a
+ * move that costs 1.
+ */
 export type OrderedSourceOptions<V, T> = {
 	/** The member's row of `value` (pure; its projection may change only as a splice of `value` told says). */
 	readonly project: (value: V) => T;

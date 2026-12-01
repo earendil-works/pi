@@ -191,6 +191,10 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
 - **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
   Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
   the same batch: Chord never projects a value again on its own.
+- **Tell a move as ascending splices.** A value whose row moves up goes in at its new place first, then out behind
+  it: `["p", [], to, 0, [value]]`, then `["p", [], from + 1, 1, []]`; one moving down goes out first, then in.
+  "Out, then in" for a move up is not ascending, and every window reads the array whole again: in example 91, 8
+  projections for a move that costs 1.
 - **Splice in place, or hand a new array.** Passing the same array with ops means you spliced it in place: Chord
   applies it at once, so tell each splice before anything else reads the array, and never change an array you passed
   as an op's rows. A new array each time (immutable) is fine too: calls made outside a batch are then applied together
