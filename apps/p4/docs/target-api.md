@@ -2695,7 +2695,8 @@ views above.
   open takes the sheet and its history entry with it.
 - **The switcher's trigger** names the topmost workspace the page is in, Home at home, else "Workspaces" (while where
   the page is loads, is denied, or on `/me`); a long name truncates within the bar, which stays one row, its text whole
-  as its accessible name.
+  as its accessible name, and so do each crumb (every one visible and clickable) and the account's name. The main area
+  is inset as the bar is (a whole-page view draws to the window's edges).
 - **The page's holds:** `pageHold(self, Hold)` (`/v1/web`) registers a component the frame renders for the page's
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
   is reported and renders nothing more. The chrome's own: `Me`, the switcher's roots (the page's own list, screen
