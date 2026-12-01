@@ -87,8 +87,8 @@ export type RunningHost = Static<typeof RunningHost>;
 
 /**
  * A host that runs (the server; the page once its first set is published; each running worker by its session),
- * with the plugins failing there now (empty when none): what its start reported, less what a reload reloaded since, plus
- * what failed again.
+ * with the plugins failing there now (empty when none): exactly what that host last reported, each report its complete
+ * list against the set it was told to run (its start's, then each apply step's), the latest replacing the one before.
  */
 export const HostFailures = obj({ host: RunningHost, failed: arr(FailedPlugin) });
 
