@@ -91,8 +91,6 @@ class InputRecorder implements Component {
 	invalidate(): void {}
 }
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 describe("parseTerminalColorSchemeReport", () => {
 	it("parses color scheme reports", () => {
 		assert.strictEqual(parseTerminalColorSchemeReport("\x1b[?997;1n"), "dark");
@@ -161,7 +159,7 @@ describe("TUI.queryTerminalColors", () => {
 	});
 
 	it("consumes delayed Ghostty color fragments without typing their tail or opening the editor", async (t) => {
-		t.mock.timers.enable({ apis: ["setTimeout"] });
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 		const { terminal, tui, component } = setup();
 		const buffer = new StdinBuffer();
 		buffer.on("data", (data) => terminal.sendInput(data));
@@ -174,7 +172,8 @@ describe("TUI.queryTerminalColors", () => {
 			assert.deepStrictEqual(await query, { foreground: undefined, background: undefined, palette: undefined });
 			assert.deepStrictEqual(component.inputs, []);
 
-			// A real Ctrl+G must still reach the editor after the reply.
+			// A real Ctrl+G must still reach the editor once late replies can no longer arrive.
+			t.mock.timers.tick(1000);
 			buffer.process("\x07");
 			assert.deepStrictEqual(component.inputs, ["\x07"]);
 		} finally {
@@ -201,12 +200,13 @@ describe("TUI.queryTerminalColors", () => {
 		}
 	});
 
-	it("reports late replies after a timeout and consumes them until DA1", async () => {
+	it("reports late replies after a timeout and consumes them until DA1", async (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 		const { terminal, tui, component } = setup();
 		try {
 			const late: TerminalColors[] = [];
 			const query = tui.queryTerminalColors({ timeoutMs: 1, onLateReply: (colors) => late.push(colors) });
-			await wait(5);
+			t.mock.timers.tick(5);
 			assert.strictEqual((await query).background, undefined);
 
 			terminal.sendInput("\x1b]11;#ffffff\x07");
@@ -214,9 +214,66 @@ describe("TUI.queryTerminalColors", () => {
 			assert.deepStrictEqual(late, [{ foreground: undefined, background: WHITE, palette: undefined }]);
 			assert.deepStrictEqual(component.inputs, []);
 
-			// With no query pending, color replies are ordinary input again.
+			// Once late replies can no longer arrive, color replies are ordinary input again.
+			t.mock.timers.tick(1000);
 			terminal.sendInput("\x1b]11;#ffffff\x07");
 			assert.deepStrictEqual(component.inputs, ["\x1b]11;#ffffff\x07"]);
+		} finally {
+			tui.stop();
+		}
+	});
+});
+
+describe("TUI color replies after DA1 ended the query early", () => {
+	it("consumes complete replies that arrive after DA1 (tmux 3.6, #10250)", async (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		const { terminal, tui, component } = setup();
+		try {
+			const query = tui.queryTerminalColors({ timeoutMs: 1000 });
+			// Captured from tmux 3.6b under Windows Terminal: DA1 first, then the color replies.
+			terminal.sendInput("\x1b[?1;2;4c");
+			assert.deepStrictEqual(await query, { foreground: undefined, background: undefined, palette: undefined });
+			terminal.sendInput("\x1b]10;rgb:cccc/cccc/cccc\x07");
+			terminal.sendInput("\x1b]4;1;rgb:c5c5/0f0f/1f1f\x07");
+			terminal.sendInput("x");
+			assert.deepStrictEqual(component.inputs, ["x"]);
+		} finally {
+			tui.stop();
+		}
+	});
+
+	it("drops the BEL of a reply that lost its start instead of opening the external editor (#10256, #12254)", async (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		const { terminal, tui, component } = setup();
+		try {
+			const query = tui.queryTerminalColors({ timeoutMs: 1000 });
+			terminal.sendInput(DA1);
+			await query;
+			// A fragment split across reads gets past StdinBuffer as keystrokes; its BEL must not be Ctrl+G.
+			for (const key of ";8;rgb:5555/5555/5555\x07") terminal.sendInput(key);
+			assert.strictEqual(component.inputs.includes("\x07"), false);
+
+			// A real Ctrl+G reaches the editor once late replies can no longer arrive.
+			t.mock.timers.tick(1000);
+			terminal.sendInput("\x07");
+			assert.strictEqual(component.inputs.at(-1), "\x07");
+		} finally {
+			tui.stop();
+		}
+	});
+
+	it("keeps Ctrl+G immediate after a query that received every reply", async (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+		const { terminal, tui, component } = setup();
+		try {
+			const query = tui.queryTerminalColors({ timeoutMs: 1000 });
+			terminal.sendInput("\x1b]10;#ffffff\x07");
+			terminal.sendInput("\x1b]11;#000000\x07");
+			for (const reply of PALETTE_REPLIES) terminal.sendInput(reply);
+			terminal.sendInput(DA1);
+			await query;
+			terminal.sendInput("\x07");
+			assert.deepStrictEqual(component.inputs, ["\x07"]);
 		} finally {
 			tui.stop();
 		}

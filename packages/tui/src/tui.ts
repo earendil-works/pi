@@ -183,6 +183,8 @@ const TERMINAL_COLOR_QUERY = `\x1b]10;?\x07\x1b]11;?\x07${Array.from(
 	(_, index) => `\x1b]4;${index};?\x07`,
 ).join("")}\x1b[c`;
 const DEVICE_ATTRIBUTES_RESPONSE_PATTERN = /^\x1b\[\?[\d;]*c$/;
+/** How long color replies may still arrive after DA1 ended a query before all of them did. */
+const LATE_COLOR_REPLY_WINDOW_MS = 1000;
 
 /**
  * Interface for components that can receive focus and display a hardware cursor.
@@ -624,6 +626,11 @@ export abstract class TuiBase extends Container implements TUI {
 	 * replies belong to the oldest one. Queries stay here after a timeout to collect late replies.
 	 */
 	private pendingTerminalColorQueries: PendingTerminalColorQuery[] = [];
+	/**
+	 * `Date.now()` until which replies to a color query that DA1 ended early may still arrive. The conhost built
+	 * into Windows and tmux 3.6 answer DA1 before the color replies, which then reach the focused component as input.
+	 */
+	private lateColorRepliesUntil = 0;
 	private terminalColorSchemeListeners = new Set<(scheme: TerminalColorScheme) => void>();
 	private terminalColorSchemeNotificationsEnabled = false;
 	/** Directory for debug/crash logs. When undefined, debug logging is disabled and crash dumps fall back to the OS temp directory. */
@@ -1291,7 +1298,12 @@ export abstract class TuiBase extends Container implements TUI {
 	private consumeTerminalColorResponse(data: string): boolean {
 		const query = this.pendingTerminalColorQueries[0];
 		if (!query) {
-			return false;
+			// Shortly after DA1 ended a query early, consume late replies. A lone BEL then ends a reply that lost its
+			// start and was split across reads, which StdinBuffer cannot recognize; as Ctrl+G it would open the external
+			// editor (#10256, #12254). A real Ctrl+G is ignored only within this window.
+			return (
+				Date.now() < this.lateColorRepliesUntil && (data === "\x07" || parseOscColorResponse(data) !== undefined)
+			);
 		}
 		if (DEVICE_ATTRIBUTES_RESPONSE_PATTERN.test(data)) {
 			this.pendingTerminalColorQueries.shift();
@@ -1328,6 +1340,9 @@ export abstract class TuiBase extends Container implements TUI {
 	}
 
 	private completeTerminalColorQuery(query: PendingTerminalColorQuery): void {
+		if (query.replied.size < TERMINAL_COLOR_REPLY_COUNT) {
+			this.lateColorRepliesUntil = Date.now() + LATE_COLOR_REPLY_WINDOW_MS;
+		}
 		const deliver = query.deliver;
 		query.deliver = undefined;
 		clearTimeout(query.timer);

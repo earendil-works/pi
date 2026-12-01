@@ -27,6 +27,14 @@ const BRACKETED_PASTE_END = "\x1b[201~";
 // Color and program-status OSC replies, XTVersion, and Kitty graphics replies.
 // Until their header is complete, the input may be batched legacy Alt keystrokes.
 const TERMINAL_REPLY_HEADER_PATTERN = /^\x1b(?:\](?:1[01];|4;\d{1,3};|7501;\?)|P>\||_G(?:[a-z]=\d+,)*[a-z]=\d+;)/;
+// Color replies whose `ESC ] Ps` start was stripped on the way: by the conhost built into Windows (mintty, Windows
+// OpenSSH) as `;0;rgb:0000/0000/0000` + BEL, or by old ConPTY builds (WezTerm 20240203) down to the end of the
+// color, `55` + ST (#10256, #10717, #12254). Without their start they would split into keystrokes, and a BEL would be
+// Ctrl+G, the external editor shortcut. A fragment only counts when it starts the buffer or directly follows a BEL,
+// an ST, or a CSI sequence, so the payload of a complete reply is never touched. Nobody types the `;N;rgb:` shape,
+// and no key sends ST except legacy Alt+\, which would have to arrive in the same read right after hex digits.
+const HEADERLESS_COLOR_REPLY_PATTERN =
+	/(?<=^|\x07|\x1b\\|\x1b\[[\d;?]*[\x40-\x7e])(?:;(?:\d{1,3};)?rgb:[0-9a-f]{1,4}\/[0-9a-f]{1,4}\/[0-9a-f]{1,4}(?:\x07|\x1b\\)|[0-9a-f/]{1,32}\x1b\\)/gi;
 
 function isControlString(data: string): boolean {
 	return data.startsWith(`${ESC}]`) || data.startsWith(`${ESC}P`) || data.startsWith(`${ESC}_`);
@@ -346,6 +354,10 @@ export class StdinBuffer extends EventEmitter<StdinBufferEventMap> {
 		}
 
 		this.buffer += str;
+		if (!this.pasteMode && !this.buffer.includes(BRACKETED_PASTE_START)) {
+			// The whole buffer, not just this read: a complete reply split across reads must keep its payload.
+			this.buffer = this.buffer.replace(HEADERLESS_COLOR_REPLY_PATTERN, "");
+		}
 
 		if (this.pasteMode) {
 			// Only the new text is searched, so a large paste arriving in many chunks is not rescanned per chunk.

@@ -321,6 +321,65 @@ describe("StdinBuffer", () => {
 		});
 	});
 
+	describe("Color Replies Without Their Start", () => {
+		const DA1 = "\x1b[?61;6;7;22;23;24;28;32;42c";
+
+		// Captured reads, each a separate process() call (#10256, #10717, #10742, #10970, #12254).
+		const captures = [
+			{
+				name: "WezTerm 20240203, tail before a cell size reply",
+				reads: [DA1 + DA1, "555\x1b\\\x1b[6;22;10t"],
+				expected: [DA1, DA1, "\x1b[6;22;10t"],
+			},
+			{
+				name: "WezTerm 20240203, tail glued to DA1",
+				reads: [`${DA1}e7e\x1b\\\x1b[6;21;10t`],
+				expected: [DA1, "\x1b[6;21;10t"],
+			},
+			{
+				name: "WezTerm 20240203, tail after a cell size reply",
+				reads: ["\x1b[6;32;14t55\x1b\\"],
+				expected: ["\x1b[6;32;14t"],
+			},
+			{
+				name: "mintty, replies after DA1",
+				reads: ["\x1b[?1;0c;0;rgb:0000/0000/0000\x07;1;rgb:d4d4/2c2c/3a3a\x07;15;rgb:ffff/ffff/ffff\x07"],
+				expected: ["\x1b[?1;0c"],
+			},
+			{ name: "Windows OpenSSH, a reply on its own", reads: [";8;rgb:5555/5555/5555\x07"], expected: [] },
+			{ name: "tmux 3.6, a tail on its own", reads: ["c0c/0c0c\x1b\\", "x"], expected: ["x"] },
+		];
+		for (const { name, reads, expected } of captures) {
+			it(`drops them: ${name}`, () => {
+				for (const read of reads) processInput(read);
+				assert.deepStrictEqual(emittedSequences, expected);
+			});
+		}
+
+		it("keeps the payload of complete replies, also when split across reads", () => {
+			processInput("\x1b]11;rgb:0000/0000/0000\x1b\\\x1b]4;0;rgb:0000/0000/0000\x07");
+			processInput("\x1b]10;rgb:ffff/ff");
+			processInput("ff/ffff\x1b\\");
+			assert.deepStrictEqual(emittedSequences, [
+				"\x1b]11;rgb:0000/0000/0000\x1b\\",
+				"\x1b]4;0;rgb:0000/0000/0000\x07",
+				"\x1b]10;rgb:ffff/ffff/ffff\x1b\\",
+			]);
+		});
+
+		it("keeps typed hex and Ctrl+G batched in one read", () => {
+			processInput("cafe\x07");
+			assert.deepStrictEqual(emittedSequences, ["c", "a", "f", "e", "\x07"]);
+		});
+
+		it("keeps pasted text that looks like a reply", () => {
+			const pastes: string[] = [];
+			buffer.on("paste", (content) => pastes.push(content));
+			processInput("\x1b[200~;0;rgb:0000/0000/0000\x07\x1b[201~");
+			assert.deepStrictEqual(pastes, [";0;rgb:0000/0000/0000\x07"]);
+		});
+	});
+
 	describe("Mixed Content", () => {
 		it("should handle characters followed by escape sequence", () => {
 			processInput("abc\x1b[A");
