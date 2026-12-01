@@ -300,12 +300,21 @@ import Testing
 
 	@Test func aCopyAcrossVolumesIsCheckedByEveryHash() throws {
 		let fixture = try Fixture()
-		defer { fixture.done() }
 		// A payload on a volume of its own (a disk image), the copies on the temporary folder's: no clone, a copy file
 		// by file. A file changed after the manifest, at the same size, is found by its hash.
-		let volume = try DiskImage(in: fixture.folder)
+		let volume: DiskImage
+		do { volume = try DiskImage(in: fixture.folder) } catch {
+			fixture.done()
+			throw error
+		}
+		// The fixture's folder holds the image: removed only once it is detached, else kept and said where.
 		defer {
-			do { try volume.detach() } catch { Issue.record(error, "the disk image stays attached") }
+			do {
+				try volume.detach()
+				fixture.done()
+			} catch {
+				Issue.record(error, "the disk image stays attached at \(volume.mount.path(percentEncoded: false))")
+			}
 		}
 		let payload = volume.mount.appending(path: "payload", directoryHint: .isDirectory)
 		try FileManager.default.copyItem(at: fixture.payload, to: payload)

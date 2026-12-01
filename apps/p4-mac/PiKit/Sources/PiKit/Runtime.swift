@@ -267,7 +267,13 @@ private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) 
 		let file = try FileHandle(forReadingFrom: copy.appending(path: path))
 		defer { try? file.close() }
 		var hasher = SHA256()
-		while let piece = try file.read(upToCount: 1 << 20), !piece.isEmpty { hasher.update(data: piece) }
+		// Each piece in a pool of its own: without it, the pieces Foundation reads stay until the walk ends (a peak
+		// footprint of 330 MiB for p3's payload, 4.5 MiB with it; measured).
+		while try autoreleasepool(invoking: {
+			guard let piece = try file.read(upToCount: 1 << 20), !piece.isEmpty else { return false }
+			hasher.update(data: piece)
+			return true
+		}) {}
 		let hash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
 		guard hash == entry.sha256 else { throw RuntimeCopyError.differs(path) }
 	}
@@ -304,10 +310,11 @@ private func removeStaging(in root: URL) {
 	}
 }
 
-/// Removes one of the app's staging folders as far as it can: a folder in it without its owner's write bit (`0555`, as
-/// npm can leave one) is made writable again, never a file or a link, whose mode is not the removal's business and may
-/// be another name's (a hard link) or another folder's. What still stays never stops a copy, which stages under a name
-/// of its own.
+/// Removes one of the app's staging folders as far as it can: a readable folder in it without its owner's write bit
+/// (`0555`, as npm can leave one) is made writable again, never a file or a link, whose mode is not the removal's
+/// business and may be another name's (a hard link) or another folder's. A folder its owner cannot read (`0000`, made
+/// so by a person) stays: changing it by its path would follow a link put in its place. What still stays never stops a
+/// copy, which stages under a name of its own.
 private func removeStagingFolder(_ folder: URL) {
 	if (try? FileManager.default.removeItem(at: folder)) != nil { return }
 	// Without a trailing slash: with one, the path names a link's target, and its mode would be changed.
