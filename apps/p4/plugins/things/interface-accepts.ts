@@ -237,8 +237,8 @@ class Chain {
 	}
 
 	/**
-	 * Removed state member `member`'s value at `from`, from the whole current state (as a caller is granted it): the
-	 * state mapped down step by step, each step once (a member at both versions through its step's mapping where the
+	 * Removed state member `member`'s value at `from`, from the whole current state (as a caller is granted it, taken as
+	 * the interface's: its members and `name`): the state mapped down step by step, each step once (a member at both versions through its step's mapping where the
 	 * step changed it, one the step removed through its removal's mapping of that version's state, `name` carried); a
 	 * current member the caller isn't granted stays absent. `"refuse"` where a step on the way refuses; `undefined` where
 	 * one leaves it to each kind (a removal without a mapping).
@@ -278,7 +278,11 @@ class Chain {
 				return then;
 			});
 		}
-		return (state) => steps.reduce((at, step) => step(at), state)[member];
+		// The current state as the interface's: its members and `name`, as granted (a kind's own members are no step's).
+		const current = [...Object.keys(this.dataAt(this.#to).state), "name"];
+		const project = (state: Record<string, unknown>) =>
+			Object.fromEntries(current.flatMap((name) => (Object.hasOwn(state, name) ? [[name, state[name]]] : [])));
+		return (state) => steps.reduce((at, step) => step(at), project(state))[member];
 	}
 
 	/**

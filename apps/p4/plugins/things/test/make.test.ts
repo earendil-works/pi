@@ -8,7 +8,7 @@
 // subtracts default ticks.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -229,8 +229,8 @@ describe("a make over the wire", () => {
 });
 
 describe("one registration from the input check to the hook and the commit (Astra)", () => {
-	/** A world with workspace kind plugin `plugin` serving `facet`; Ada given Make of `kind` in Pi when `ada`. */
-	async function changing(t: import("node:test").TestContext, facet: ReturnType<typeof defineFacet>) {
+	/** Makes a world with plugin `p4-test-changing` serving `facet`; answers it, its store, its root and the hooks registry. */
+	async function changing(t: TestContext, facet: ReturnType<typeof defineFacet>) {
 		const plugin = "p4-test-changing";
 		const at = await world(context, [{ name: plugin, facet }]);
 		t.after(() => at.close(context));

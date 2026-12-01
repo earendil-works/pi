@@ -356,6 +356,21 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 		assert.equal(age({ name: "abc" }), 3);
 	});
 
+	it("hands a removal the interface's state, the same before and after a step that changes nothing (Astra)", () => {
+		const Doc = defineInterface("test.metadata", { version: 1, state: { summary: str(), title: str() }, ticks: {} });
+		const Meta = evolveInterface(Doc, (e) => e.removeState("summary"), {
+			1: { state: { summary: (now: { name: string; title: string }) => Object.keys(now).sort().join(",") } },
+		});
+		// A kind with a member of its own: none of the interface's steps' business.
+		const Editor = defineThing("test.editor", { implements: Doc, version: 1, state: { draft: str() }, ticks: {} });
+		const atMeta = Editor.evolve((e) => e, { implements: Meta });
+		const afterNoop = atMeta.evolve((e) => e, { implements: evolveInterface(Meta, (e) => e) });
+		const state = { name: "N", title: "T", draft: "D" };
+		const summary = (info: typeof atMeta.info) =>
+			(kindAccepts(info).accepts[1]!.state!.summary as (current: typeof state) => string)(state);
+		assert.deepEqual([summary(atMeta.info), summary(afterNoop.info)], ["name,title", "name,title"]);
+	});
+
 	it("composes successive removals: a member removed later is reconstructed through its own removal", () => {
 		const Face1 = defineInterface("test.history", { version: 1, state: { a: str(), b: str(), c: str() }, ticks: {} });
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("a"), {
