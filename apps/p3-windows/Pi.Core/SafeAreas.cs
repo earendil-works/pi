@@ -9,7 +9,7 @@ using System.Text.Json;
 namespace Pi.Core;
 
 /// <summary>A rectangle in the page's viewport, in CSS pixels.</summary>
-public readonly record struct Rect(double X, double Y, double Width, double Height)
+public readonly record struct CssRect(double X, double Y, double Width, double Height)
 {
 	/// <summary>The right edge.</summary>
 	public double Right => X + Width;
@@ -21,20 +21,20 @@ public readonly record struct Rect(double X, double Y, double Width, double Heig
 	public bool IsEmpty => Width <= 0 || Height <= 0;
 
 	/// <summary>Where this and <paramref name="other"/> overlap; empty when they do not.</summary>
-	public Rect Intersect(Rect other)
+	public CssRect Intersect(CssRect other)
 	{
 		double left = Math.Max(X, other.X), top = Math.Max(Y, other.Y);
 		double right = Math.Min(Right, other.Right), bottom = Math.Min(Bottom, other.Bottom);
-		return right <= left || bottom <= top ? default : new Rect(left, top, right - left, bottom - top);
+		return right <= left || bottom <= top ? default : new CssRect(left, top, right - left, bottom - top);
 	}
 
 	/// <summary>Grown by <paramref name="margin"/> on every side.</summary>
-	public Rect Inflate(double margin) => new(X - margin, Y - margin, Width + 2 * margin, Height + 2 * margin);
+	public CssRect Inflate(double margin) => new(X - margin, Y - margin, Width + 2 * margin, Height + 2 * margin);
 
 	/// <summary>
 	/// Rounded to quarter pixels: stable across a resize's frames, precise enough for layout (as on macOS).
 	/// </summary>
-	public Rect Quantized() => new(Quarter(X), Quarter(Y), Quarter(Width), Quarter(Height));
+	public CssRect Quantized() => new(Quarter(X), Quarter(Y), Quarter(Width), Quarter(Height));
 
 	static double Quarter(double value) => Math.Round(value * 4) / 4;
 }
@@ -43,16 +43,19 @@ public readonly record struct Rect(double X, double Y, double Width, double Heig
 public readonly record struct Insets(double Top, double Right, double Bottom, double Left);
 
 /// <summary>One native control's rectangle: where, never what (<c>window-controls</c>: the caption buttons).</summary>
-public readonly record struct Region(string Id, Rect Rect);
+public readonly record struct Region(string Id, CssRect Rect);
 
-/// <summary>The window's caption bar in CSS pixels: its height and the caption buttons' widths.</summary>
-/// <param name="Height">The bar's height (the tall bar: 48).</param>
+/// <summary>
+/// The window's caption bar: its height and the caption buttons' widths (in CSS pixels for <see cref="SafeAreas"/>, in
+/// physical pixels as the window measures it: <see cref="WindowMeasure"/>).
+/// </summary>
+/// <param name="Height">The bar's height (the tall bar: 48 DIPs).</param>
 /// <param name="Leading">The caption buttons' width at the left edge (right-to-left windows), else 0.</param>
 /// <param name="Trailing">The caption buttons' width at the right edge, else 0.</param>
 public readonly record struct CaptionBar(double Height, double Leading, double Trailing);
 
 /// <summary>Where the app's native controls cover the page.</summary>
-public sealed record SafeAreas(Insets Insets, Rect TitlebarArea, IReadOnlyList<Region> Regions)
+public sealed record SafeAreas(Insets Insets, CssRect TitlebarArea, IReadOnlyList<Region> Regions)
 {
 	/// <summary>The gap between the caption buttons and the titlebar area the page gets (as on macOS).</summary>
 	public const double Gap = 8;
@@ -64,16 +67,16 @@ public sealed record SafeAreas(Insets Insets, Rect TitlebarArea, IReadOnlyList<R
 	/// </summary>
 	public static SafeAreas Measure(double width, CaptionBar? bar)
 	{
-		if (bar is not { Height: > 0 } shown) return new(default, new Rect(0, 0, width, 0).Quantized(), []);
+		if (bar is not { Height: > 0 } shown) return new(default, new CssRect(0, 0, width, 0).Quantized(), []);
 		var regions = new List<Region>();
 		if (shown.Leading > 0)
-			regions.Add(new("window-controls", new Rect(0, 0, shown.Leading, shown.Height).Quantized()));
+			regions.Add(new("window-controls", new CssRect(0, 0, shown.Leading, shown.Height).Quantized()));
 		if (shown.Trailing > 0)
 			regions.Add(
-				new("window-controls", new Rect(width - shown.Trailing, 0, shown.Trailing, shown.Height).Quantized()));
+				new("window-controls", new CssRect(width - shown.Trailing, 0, shown.Trailing, shown.Height).Quantized()));
 		double left = shown.Leading > 0 ? shown.Leading + Gap : 0;
 		double right = shown.Trailing > 0 ? width - shown.Trailing - Gap : width;
-		var area = new Rect(left, 0, Math.Max(0, right - left), shown.Height).Quantized();
+		var area = new CssRect(left, 0, Math.Max(0, right - left), shown.Height).Quantized();
 		return new(new Insets(Math.Ceiling(shown.Height), 0, 0, 0), area, regions);
 	}
 
@@ -115,7 +118,7 @@ public sealed record SafeAreas(Insets Insets, Rect TitlebarArea, IReadOnlyList<R
 	/// <inheritdoc/>
 	public override int GetHashCode() => HashCode.Combine(Insets, TitlebarArea, Regions.Count);
 
-	static void WriteRect(Utf8JsonWriter json, Rect rect)
+	static void WriteRect(Utf8JsonWriter json, CssRect rect)
 	{
 		json.WriteNumber("x", rect.X);
 		json.WriteNumber("y", rect.Y);

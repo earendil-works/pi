@@ -8,7 +8,8 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 **For now the Pi is a stand-in.** p3 refuses to start on Windows until its command channel is safe there (ERNDL-1059),
 so the app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by `Pi/StandInChannel.cs` in place of
 p3's command channel. The page speaks the host bridge as p3's page does and shows what it got. Once p3 runs on Windows,
-a named-pipe client takes the stand-in's place as `PageHost`'s channel.
+a named-pipe client takes the stand-in's place as the window's channel (`IPiChannel`: the model of the page knows no
+other).
 
 ## Build, run and test from a Mac
 
@@ -23,7 +24,7 @@ tools/vm test              # Pi.Core's unit tests
 tools/vm format            # dotnet format in the VM, the C# files it changed copied back (--check: only report)
 tools/vm ui-test           # the UI tests (they take the VM's screen)
 tools/vm publish           # Release with Native AOT (needs the MSVC Build Tools: tools/vm setup --native-aot)
-tools/vm measure win-arm64 # publish, size; start to ready and idle memory on the stand-in's page and on a blank one
+tools/vm measure win-arm64 # publish, size; time to shown and settled memory, stand-in's page and a blank one
 tools/vm shot              # the VM's screen
 tools/vm eval 'innerWidth' # JavaScript in the page, over WebView2's DevTools
 tools/vm page-shot         # the page's pixels, over WebView2's DevTools
@@ -43,8 +44,8 @@ On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64
 Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests` on the desktop (`tools/vm` passes
 `-p:Platform` there only to keep the VM's builds apart);
 `dotnet publish Pi\Pi.csproj -c Release -r win-x64 -p:Platform=x64` for the Native AOT build (with the MSVC Build
-Tools). `Pi.Core` has no Windows dependency, so its tests should run with any .NET 10 SDK; only Windows ran them so
-far.
+Tools). `Pi.Core` has no Windows dependency, so its tests should run with any .NET 10 SDK (`dotnet test
+Pi.Core.Tests`); only Windows ran them so far: the Macs this was built on have no .NET SDK.
 
 **Formatting:** `dotnet format` (part of the .NET SDK, no other tool) formats the C# by `.editorconfig`: tabs three
 columns wide, LF line ends, lines up to 120 columns, as the repo's Biome configuration; it also applies code style and
@@ -52,13 +53,16 @@ analyzer fixes of warning severity. Run `tools/vm format` before
 committing C# changes (on a Windows PC: `dotnet format Pi.slnx`). It formats in the VM and copies back the files it
 changed, except one edited here since it started, which it names. `tools/vm format --check` exits 2 when it would change
 something, also for an analyzer warning. dotnet format neither wraps long lines nor comments: wrap them at 120 columns
-by hand (older files still have lines over it). The root `npm run check` does not cover C#.
+by hand (no C# file has a longer line; the page, the scripts and the project files still have some). The root `npm run
+check` does not cover C#.
 
 ## Tests
 
 - **`Pi.Core.Tests`** (MSTest): the safe areas and their JSON, the host bridge's messages and scripts (the values'
-  numbers included), the Pi's origin, the window's caption, when the page is shown (the cover: by the number of the
-  values its `ready` and controls say), where a link goes.
+  numbers included) and from which origin a message is taken, the Pi's origin, the window's caption and what a resize
+  makes anew, when the page is shown (the cover: by the number of the values its `ready` and controls say), where a
+  link goes, and the model of the page driven with WebView2's events in their orders (the sign-in and its channel, a
+  document a replaced navigation left, a Pi gone, a failed call into the web view and the browser gone, either first).
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
   - the page loads and shows the values the app measured; its top bar controls stay clear of the caption buttons;
   - Windows answers caption on the empty bar, client on the page's controls, minimize, maximize (Snap Layouts) and close
@@ -68,16 +72,19 @@ by hand (older files still have lines over it). The root `npm run check` does no
     also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs); the page answers
     none of these changes (it answers the app's `show` only);
   - a frame inside the page gets no `window.piHost` and what it posts changes nothing;
-  - a reloaded document is shown again, with values numbered higher; after the page's or WebView2's browser process
-    ended, the window shows a new document (after the page's, its values numbered on);
+  - a reloaded document stays covered until it said ready with its own number (its answers held back and given through
+    DevTools, also with the number before and the first values'); a covered page gets no key, and gets the keyboard
+    back once shown; after the page's or WebView2's browser process ended, the window signs in again (a new owner link)
+    and shows a new document (after the page's, its values numbered on);
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
     stand-in's profile (in a user data folder of the test's own);
   - nothing flashes in another colour while the page loads, light and dark: points of the window read from the screen
     from the moment it is on screen.
-  The tests change Windows settings for their run (light or dark, animation effects, text size) and put them back; a
-  run killed at `tools/vm`'s timeout leaves them changed.
+  Each launch has a WebView2 user data folder of its own, removed afterwards. The tests change Windows settings for
+  their run (light or dark, animation effects, text size) and put them back, also when they fail; a run killed at
+  `tools/vm`'s timeout leaves them changed.
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
@@ -98,29 +105,36 @@ by hand (older files still have lines over it). The root `npm run check` does no
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
   XAML keyboard accelerator never sees F11 once the page has the keyboard (`Pi/FullScreenKey.cs`).
 - The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
+- A page's `requestFullscreen` is not handled: WebView2 fills the window with the element but the window stays as it
+  is (its caption buttons over the page, no full screen). The app's answer to it, as the macOS app's, is ERNDL-1211
+  and ERNDL-1204.
 
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
   bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts`), the window's caption
-  (`CaptionRegions.cs`), what the window shows, as one state machine (`WindowState.cs`, with `NavigationIds.cs`), where
-  a link goes (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2
-  profile's name (`PiProfile.cs`) and the page's background colour (`PageBackground.cs`).
-- `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring (in the page's CSS pixels: DIPs over
-  the text scale), the caption regions, the theme, full screen. `PageHost.cs` is one web view and what lives with it:
-  the channel and the sign-in, what the window shows (its state, shown under the cover as a debug string), the
-  navigation, message and process events. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
-  `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
-  `PageCoverView.cs` the cover UI Automation sees, `Run.cs` the rule for work nobody awaits, `PiDataDirectory.cs` a Pi's
-  data directory by its real path (its profile's key until the Pi's id is readable), `StandInChannel.cs` and `StandIn/`
-  the stand-in Pi, `Assets/Pi.ico` the icon.
+  (`CaptionRegions.cs`) and its titlebar as measured (`TitlebarLayout.cs`), what the window shows, as one state machine
+  (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web view's events, the
+  sign-in and the failures of calls into the web view (`PageModel.cs`), where a link goes (`PageNavigation.cs`), the
+  channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the
+  page's background colour (`PageBackground.cs`) and the rule for work nobody awaits (`Run.cs`).
+- `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and
+  the keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
+  WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
+  `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
+  procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
+  `PageCoverView.cs` the cover UI Automation sees, `PiDataDirectory.cs` a Pi's data directory by its real path (its
+  profile's key until the Pi's id is readable), `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the
+  bridge's page side its pages speak), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's
+  data folder.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
-- `Pi.UITests/`: the UI tests and their driver (`PiApp.cs`).
+- `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`) and their DevTools client (`DevTools.cs`).
 - `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), Windows input by hand (`input.ps1`; the
-  UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`, and `blank.html`,
-  the blank page `measure` puts in place of the stand-in's page in the published folder).
+  UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the
+  page shown through UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page
+  `measure` puts in place of the stand-in's page in the published folder).
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development
   build never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner,
   2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path in upper case until its id is

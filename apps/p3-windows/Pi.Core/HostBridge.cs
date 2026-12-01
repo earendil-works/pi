@@ -23,8 +23,8 @@
 //   first: a `hello` in another version covers the page; its `ready` and controls count for nothing.
 // - The page's messages come through `window.chrome.webview.postMessage`, which WebView2 delivers to the app from the
 //   top-level document only (a frame's would need the app to listen to that frame: it does not); the app takes them
-//   only from the Pi's origin (`PiOrigin.Contains`) and only as the bridge has them (`PageMessage.Parse`): objects are
-//   closed, numbers and lengths bounded.
+//   only from the Pi's origin and only as the bridge has them (`PageMessage.Admit`): objects are closed, numbers and
+//   lengths bounded.
 using System.Text.Json;
 
 namespace Pi.Core;
@@ -47,7 +47,7 @@ public abstract record PageMessage
 	/// Its controls in the titlebar area, sampled with the values numbered <paramref name="Sequence"/>: the app drags
 	/// the window from the rest of it (taken in the app's version only).
 	/// </summary>
-	public sealed record Controls(long Sequence, IReadOnlyList<Rect> Rects) : PageMessage;
+	public sealed record Controls(long Sequence, IReadOnlyList<CssRect> Rects) : PageMessage;
 
 	/// <summary>The highest number of values the bridge has: JavaScript's <c>Number.MAX_SAFE_INTEGER</c>.</summary>
 	public const long MaxSequence = (1L << 53) - 1;
@@ -56,6 +56,21 @@ public abstract record PageMessage
 	/// Most controls a message may name: the bridge's <c>MAX_CONTROLS</c> (a page with more sends its whole area).
 	/// </summary>
 	public const int MaxControls = 200;
+
+	/// <summary>
+	/// The longest length a control's rectangle may have, in CSS pixels: far beyond any screen, so a number past it is
+	/// no length but a page's mistake.
+	/// </summary>
+	public const double MaxLength = 100_000;
+
+	/// <summary>
+	/// The message a document at <paramref name="source"/> posted as <paramref name="json"/>, if the window takes it:
+	/// from the Pi's origin <paramref name="trusted"/> only (none while signed in to no Pi), and only as the bridge has
+	/// it. WebView2 delivers the top-level document's messages only (the app listens to no frame); this is the only
+	/// guard for a top-level document elsewhere (an <c>about:</c> page, which the window lets load).
+	/// </summary>
+	public static PageMessage? Admit(string source, string json, Uri? trusted) =>
+		PiOrigin.Contains(source, trusted) ? Parse(json) : null;
 
 	/// <summary>
 	/// The message <paramref name="json"/> holds, or null for anything else (a trust boundary: what the page posted).
@@ -95,7 +110,7 @@ public abstract record PageMessage
 				if (ReadSequence(message) is not { } sequence) return null;
 				if (!message.TryGetProperty("controls", out var list) || list.ValueKind != JsonValueKind.Array) return null;
 				if (list.GetArrayLength() > MaxControls) return null;
-				var rects = new List<Rect>();
+				var rects = new List<CssRect>();
 				foreach (var item in list.EnumerateArray())
 				{
 					if (ReadRect(item) is not { } rect) return null;
@@ -124,21 +139,21 @@ public abstract record PageMessage
 			? number
 			: null;
 
-	static Rect? ReadRect(JsonElement rect)
+	static CssRect? ReadRect(JsonElement rect)
 	{
 		if (rect.ValueKind != JsonValueKind.Object || rect.EnumerateObject().Count() != 4) return null;
 		if (Length(rect, "x") is not { } x || Length(rect, "y") is not { } y) return null;
 		if (Length(rect, "width") is not { } width || Length(rect, "height") is not { } height) return null;
-		return new Rect(x, y, width, height);
+		return new CssRect(x, y, width, height);
 	}
 
-	/// <summary>A length as the bridge has it: a number from 0 to 100,000.</summary>
+	/// <summary>A length as the bridge has it: a number from 0 to <see cref="MaxLength"/>.</summary>
 	static double? Length(JsonElement rect, string name)
 	{
 		if (!rect.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number) return null;
 		// A number beyond a double's range (1e400) is no length either.
 		if (!value.TryGetDouble(out double length)) return null;
-		return double.IsFinite(length) && length >= 0 && length <= 100_000 ? length : null;
+		return double.IsFinite(length) && length >= 0 && length <= MaxLength ? length : null;
 	}
 }
 

@@ -3,7 +3,9 @@
 // skeleton has one window, so a web address opens in the browser (the Pi's own too) and anything else, `about:blank`
 // among it, goes nowhere. Frames inside the page are the page's business (its own content security policy decides) and
 // never reach this decision: WebView2 asks the app about the top-level document only (`NavigationStarting`,
-// `NewWindowRequested`). As the macOS app's `PageNavigation.swift`.
+// `NewWindowRequested`). The rule is the macOS app's `PageNavigation.swift`, with one difference in how it is applied
+// (`Pi/PageHost.cs`): another app opens only on a person's click, never on a page's script or a redirect (the macOS app
+// opens it on any; told on ERNDL-1084, review round 1 of ERNDL-1085).
 namespace Pi.Core;
 
 /// <summary>What the window does with a navigation of its top-level document.</summary>

@@ -1,19 +1,17 @@
 <!doctype html>
 <!--
-  A blank page that speaks the host bridge's page side (`apps/p3/plugins/host-bridge/bridge.ts`, `page-bridge.ts`), for
-  `tools/vm measure` only: it replaces the stand-in's page in a published build, so the app's own memory and start are
-  measured on a page that costs next to nothing (the app's budget is defined with a blank page; the macOS app measures
-  the same with its stand-in Pi's blank page). As p3's page: nothing without `window.piHost`; with it, `hello`, then
-  the version first (values in another version are ignored); it applies nothing but the values' number, and answers
-  at its start (with first values in its version) and to each `show`, once its first frame with content and the frame
-  after the latest values are on screen: its controls, none, then `ready`. Each answer's time goes to
-  `window.piAnswers`, as on the stand-in's page.
+  A blank page that speaks the host bridge's page side through the stand-in's own `bridge.js`, for `tools/vm measure`
+  only: it replaces the stand-in's page in a published build, so the app's own memory and start are measured on a page
+  that costs next to nothing (the app's budget is defined with a blank page; the macOS app measures the same with its
+  stand-in Pi's blank page). As p3's page: nothing without `window.piHost`; with it, `hello`, then the version first,
+  and `ready` at its start and to each `show`, with its controls: none.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <title>Pi</title>
+<script src="bridge.js"></script>
 <style>
 	:root { background: #f8f8f8; color: #1d1d1d; font: 13px "Segoe UI", sans-serif; }
 	@media (prefers-color-scheme: dark) { :root { background: #161616; color: #ededed; } }
@@ -24,65 +22,7 @@
 <p>Blank page.</p>
 <script>
 "use strict";
-(() => {
-	const VERSION = 1;
-	if (window.piHost === undefined) return;
-	const post = (message) => window.chrome?.webview?.postMessage(message);
-	window.piAnswers = [];
-	const first = window.piHost.version === VERSION;
-	let sequence = first ? window.piHost.sequence : 0;
-	let owed = true;
-	let shown = false;
-	let settled = false;
-	let cancelSettle = () => {};
-	const answer = () => {
-		if (!shown || !settled) return;
-		owed = false;
-		post({ kind: "controls", version: VERSION, sequence, controls: [] });
-		post({ kind: "ready", version: VERSION, sequence });
-		window.piAnswers.push({ sequence, at: performance.now() });
-	};
-	const afterFrames = (count, done) => {
-		let frame = 0;
-		let timer;
-		const step = (left) => {
-			frame = requestAnimationFrame(() => {
-				timer = setTimeout(() => (left > 1 ? step(left - 1) : done()), 0);
-			});
-		};
-		step(count);
-		return () => {
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
-		};
-	};
-	const settle = () => {
-		settled = false;
-		cancelSettle();
-		cancelSettle = afterFrames(2, () => {
-			settled = true;
-			answer();
-		});
-	};
-	post({ kind: "hello", version: VERSION });
-	if (first) settle();
-	addEventListener("pi-host", (event) => {
-		const message = event.detail;
-		if (message?.version !== VERSION || (message.kind !== "show" && message.kind !== "safe-areas")) return;
-		if (message.kind === "show") owed = true;
-		if (message.sequence > sequence) sequence = message.sequence;
-		else if (message.kind !== "show") return;
-		if (owed) settle();
-	});
-	new PerformanceObserver((list, observer) => {
-		if (!list.getEntries().some((entry) => entry.name === "first-contentful-paint")) return;
-		observer.disconnect();
-		afterFrames(1, () => {
-			shown = true;
-			answer();
-		});
-	}).observe({ type: "paint", buffered: true });
-})();
+window.piStandInBridge.start({ apply: () => {}, controls: () => [] });
 </script>
 </body>
 </html>

@@ -27,8 +27,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- For the source-generated P/Invokes (LibraryImport) and the window procedures of FirstFrame and FullScreenKey
-         (function pointers). -->
+    <!-- For the source-generated P/Invokes (LibraryImport) and WindowSubclass's window procedure (a function
+         pointer). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Published with Native AOT (ERNDL-1085, decided); a build that is not published runs on the JIT. -->
     <PublishAot>true</PublishAot>

@@ -27,22 +27,27 @@ public sealed partial class FlashTests
 		using var animation = Settings.NoWindowAnimation();
 		// What is on screen before the app starts: what is behind its window until DWM composed it.
 		using var before = new ScreenSnapshot();
-		var process = Process.Start(PiApp.Executable)!;
+		var data = PiApp.NewDataFolder();
+		var process = Process.Start(PiApp.StartInfo(data))!;
 		int id = process.Id;
 		try
 		{
-			// UI Automation takes the process over (and disposes it with the app).
-			ReadTheWindowComingOnScreen(process, background, before);
+			// UI Automation takes the process over (and disposes it, and the data folder, with the app).
+			ReadTheWindowComingOnScreen(process, data, background, before);
 		}
 		finally
 		{
 			// Whatever failed, no app is left for the next test.
 			if (Process.GetProcesses().FirstOrDefault(running => running.Id == id) is { } left) left.Kill();
+			PiApp.RemoveFolder(data);
 		}
 	}
 
-	/// <summary>The readings of <paramref name="process"/>'s window from the moment it is on screen, asserted.</summary>
-	static void ReadTheWindowComingOnScreen(Process process, Rgb background, ScreenSnapshot before)
+	/// <summary>
+	/// The readings of <paramref name="process"/>'s window from the moment it is on screen, asserted;
+	/// <paramref name="data"/>, its WebView2 user data folder.
+	/// </summary>
+	static void ReadTheWindowComingOnScreen(Process process, string data, Rgb background, ScreenSnapshot before)
 	{
 		nint window = 0;
 		var clock = Stopwatch.StartNew();
@@ -59,7 +64,7 @@ public sealed partial class FlashTests
 		long shownTicks = 0;
 		var watching = Task.Run(() =>
 		{
-			var app = PiApp.Attach(process);
+			var app = PiApp.Attach(process, data);
 			PiApp.Until(() => "the page shown", () => app.Shown);
 			Interlocked.Exchange(ref shownTicks, clock.Elapsed.Ticks);
 			return app;
