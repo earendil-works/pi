@@ -19,11 +19,12 @@
 // when it moves: the window is not movable while the pointer is in the area at such a point (`isMovable`, set as the
 // pointer moves, drags or is released and as the area or the answer change: macOS decides before the app sees the
 // mouse-down; only then, since a window that is not movable also ignores Window › Center and the tiling commands, so it
-// is movable again when a menu opens). A press on a window button is AppKit's, also while the buttons fade and the area
-// reaches under them (`NSWindow.windowButton(at:)`). A point the page has not answered for yet counts as a control: a
-// click there is never lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the
-// answer's way old at most: a control painted in that time can lose a press to a drag. In full screen, where a window
-// does not move, every click goes to the page and the page is asked nothing.
+// is movable again while a menu tracks and while a key, which may be such a command's shortcut, is dispatched). A press
+// on a window button is AppKit's, also while the buttons fade and the area reaches under them
+// (`NSWindow.windowButton(at:)`). A point the page has not answered for yet counts as a control: a click there is never
+// lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the answer's way old at
+// most: a control painted in that time can lose a press to a drag. In full screen, where a window does not move, every
+// click goes to the page and the page is asked nothing.
 import AppKit
 
 @MainActor
@@ -52,10 +53,11 @@ final class TitlebarDrag {
 	var topmost: (CGPoint) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0) }
 
 	/// What the monitor looks at: the pointer's moves, also while a button is down (a drag may leave the area), the
-	/// releases, the entries (with no move after them, Astra, review round 9) and the exits.
+	/// releases, the entries (with no move after them, Astra, review round 9) and the exits; and the keys, whose
+	/// shortcuts may be Window menu commands.
 	static let events: NSEvent.EventTypeMask = [
 		.leftMouseDown, .mouseMoved, .leftMouseDragged, .leftMouseUp, .rightMouseDragged, .rightMouseUp, .otherMouseDragged,
-		.otherMouseUp, .mouseEntered, .mouseExited,
+		.otherMouseUp, .mouseEntered, .mouseExited, .keyDown,
 	]
 
 	/// Drags `window` from the free parts of its titlebar area, the page told of the pointer through `send` (which
@@ -125,6 +127,14 @@ final class TitlebarDrag {
 
 	/// The monitor's look at `event`: `nil` once it started the window's drag, else the event to let through.
 	func handle(_ event: NSEvent) -> NSEvent? {
+		guard event.type != .keyDown else {
+			// A Window menu command by its shortcut (Fill, Center, Move & Resize) opens no menu, and AppKit disables it
+			// on a window that is not movable (Opus, review round 15): movable while the key is dispatched (a drag is
+			// decided at a mouse-down, which no key event holds), the pointer followed again right after.
+			window?.isMovable = true
+			Task { @MainActor [weak self] in self?.followPointer() }
+			return event
+		}
 		guard let window, menus == 0, event.window === window, !window.styleMask.contains(.fullScreen) else {
 			followElsewhere(event)
 			return event

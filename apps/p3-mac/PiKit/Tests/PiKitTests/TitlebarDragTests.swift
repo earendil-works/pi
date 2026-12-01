@@ -10,7 +10,8 @@
 // after; an exit, a menu, or another window's event away from the point ends the visit also when the pointer is back by
 // then, and no point is the page's while any menu tracks; an answer taken while another window covers the point ends
 // the visit; moves below the bar, also another window's, ask the window server nothing and read the pointer once; a
-// menu tracking makes the window movable until it ends.
+// resize or a move of the window ends the visit of a pointer at rest; a menu tracking makes the window movable until it
+// ends, a key while it is dispatched (the Window menu's shortcuts).
 import AppKit
 import CoreGraphics
 import Testing
@@ -426,9 +427,10 @@ import Testing
 		}, now: { now })
 	}
 
-	@Test func aResizeThatMovesTheTopEdgeEndsTheVisitOfAPointerAtRest() throws {
-		// Astra, review round 14: the window 100 points taller, its bottom-left corner kept, took the page from under
-		// the pointer with no move of the window, and back.
+	@Test(arguments: [CGVector(dx: 0, dy: 100), CGVector(dx: 0, dy: 0)])
+	func aResizeOrAMoveEndsTheVisitOfAPointerAtRest(move: CGVector) throws {
+		// Astra, review rounds 14 and 15: the window 100 points taller with its bottom-left corner kept (no move), or
+		// moved 100 points up (no resize), took the page from under the pointer and back.
 		_ = NSApplication.shared
 		let window = NSWindow(
 			contentRect: CGRect(x: 100, y: 140, width: 500, height: 280),
@@ -446,11 +448,44 @@ import Testing
 		let at = try #require(window.pagePoint(ofScreen: resting))
 		let first = try #require(drag.pointer.asked)
 		let original = window.frame
-		window.setFrame(original.insetBy(dx: 0, dy: -50).offsetBy(dx: 0, dy: 50), display: false)
+		let changed = move == .zero
+			? CGRect(x: original.minX, y: original.minY, width: original.width, height: original.height + 100)
+			: original.offsetBy(dx: move.dx, dy: move.dy)
+		window.setFrame(changed, display: false)
 		#expect(sent == [at, nil], "the bar moved away from the pointer")
 		window.setFrame(original, display: false)
 		#expect(sent == [at, nil, at])
 		drag.take(PointerAnswer(ask: first, control: nil))
 		#expect(!drag.pointer.isFree(at: at), "an answer to the visit before counts not for the return")
+	}
+
+
+	@Test func aKeyMakesTheWindowMovableWhileItIsDispatchedForTheWindowMenusShortcuts() async throws {
+		// Opus, review round 15: Fill, Center and Move & Resize by their shortcuts were disabled while the pointer
+		// rested on a page control in the bar.
+		_ = NSApplication.shared
+		let window = NSWindow(
+			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered, defer: false)
+		var sent = 0
+		let drag = TitlebarDrag(window: window) { _ in
+			sent += 1
+			return sent
+		}
+		defer { drag.stop() }
+		drag.pointerNow = { [point] in point }
+		drag.topmost = { [window] _ in window.windowNumber }
+		drag.area = area
+		drag.take(PointerAnswer(ask: sent, control: CGRect(x: 290, y: 4, width: 40, height: 24)))
+		#expect(!window.isMovable)
+		let key = try #require(NSEvent.keyEvent(
+			with: .keyDown, location: .zero, modifierFlags: [.function, .control], timestamp: 1,
+			windowNumber: window.windowNumber, context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: false,
+			keyCode: 3))
+		#expect(drag.handle(key) != nil)
+		#expect(window.isMovable, "while the key is dispatched")
+		await Task.yield()
+		#expect(!window.isMovable, "the control again, right after")
+		#expect(TitlebarDrag.events.contains(.keyDown))
 	}
 }

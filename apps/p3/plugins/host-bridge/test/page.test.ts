@@ -13,11 +13,12 @@
 // restored from the back-forward cache, also one whose values the page has already (it came late; older values are
 // ignored); a change is not answered; a change before the first `ready` or while a `show` waits is the one the answer
 // says, two frames after it; of `show`s close together only the latest is answered. A change updates the properties and
-// the overlay, which fires one `geometrychange`. Malformed values, the first or a change, are ignored and reported, the
-// values before them kept, and nothing but `hello` comes without values; a pointer given meanwhile is answered once
-// valid values came. Values in another version, the first or a message, are ignored quietly: the page stays as it is,
-// with the browser's own overlay and its own safe-area properties, says only `hello`, and answers no pointer. An
-// overlay the page does not let be replaced is reported, the rest works.
+// the overlay, which fires one `geometrychange`, reading no declaration block to tell a value is there. Malformed
+// values, the first or a change, are ignored and reported, the values before them kept, and nothing but `hello` comes
+// without values; a pointer given meanwhile is answered once valid values came. Values in another version, the first or
+// a message, are ignored quietly: the page stays as it is, with the browser's own overlay and its own safe-area
+// properties, says only `hello`, and answers no pointer. An overlay the page does not let be replaced is reported, the
+// rest works.
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
 // box, none over the empty part of p3's top bar (which marks itself for dragging), also for each of two free points in
@@ -491,6 +492,32 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				[24, true],
 				[0, false],
 			]);
+		});
+
+		it("reads no declaration block to tell a value is there", async () => {
+			// Astra, review rounds 14 and 15: walking the root's inline declarations for each property of each update
+			// cost far more than the update; a non-empty value is there already.
+			await open(areas(DESKTOP.width));
+			await ready();
+			const walks = await browser.evaluate<number>(`(() => {
+				const style = document.documentElement.style;
+				const length = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, "length");
+				let walks = 0;
+				Object.defineProperty(CSSStyleDeclaration.prototype, "length", {
+					...length,
+					get() {
+						if (this === style) walks++;
+						return length.get.call(this);
+					},
+				});
+				try {
+					${change(areas(DESKTOP.width, 60))};
+					return walks;
+				} finally {
+					Object.defineProperty(CSSStyleDeclaration.prototype, "length", length);
+				}
+			})()`);
+			assert.equal(walks, 0);
 		});
 	});
 
