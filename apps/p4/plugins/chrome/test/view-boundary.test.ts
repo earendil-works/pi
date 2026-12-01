@@ -1,5 +1,5 @@
 // The view's boundary (`view-boundary.tsx`) in a browser: a view that throws shows a sentence in its place, the error's
-// text folded below, the bar staying; another address renders afresh. Skipped without `P4_BROWSER_TESTS=1` and
+// text folded below, the bar staying, and is reported; another address renders afresh. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -18,10 +18,14 @@ describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-switcher-home]");
 			await page.browser.wait(`document.querySelector("[data-home]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-error]") === null`), true);
-			// React reports what a boundary caught; the page logged nothing else.
+			// The boundary reports it (Opus, ERNDL-1271 round 1, N6), React logs what it caught; nothing else.
 			const errors = page.browser.errors.splice(0);
 			assert.ok(
-				errors.length > 0 && errors.every((error) => error.includes("the test app's view threw")),
+				errors.some((error) => error.includes("chrome: the page's view failed")),
+				errors.join("\n"),
+			);
+			assert.ok(
+				errors.every((error) => error.includes("the test app's view threw")),
 				errors.join("\n"),
 			);
 		});
