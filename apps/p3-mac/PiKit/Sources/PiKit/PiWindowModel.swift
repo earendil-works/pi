@@ -213,7 +213,7 @@ final class PiWindowModel {
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
-		case .ready(let version, let sequence): apply(.ready(version: version, sequence: sequence))
+		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .controls(let sequence, let rects): if state.takesControls(sequence) { drag?.controls = rects }
 		}
 	}

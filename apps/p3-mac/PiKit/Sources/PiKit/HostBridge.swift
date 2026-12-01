@@ -3,17 +3,18 @@
 //
 // - The app numbers the values it sends (`sequence`): it grows with each, and never starts again for this bridge's web
 //   view, also not at a sign-in, so a number of the document before never counts for the next.
-// - The first safe areas go in as one line of data before any page script runs (`window.piHost = { safeAreas, sequence:
-//   0 }`, a user script at document start: WebKit runs it as it creates the document, before the app learns of the
-//   commit and sends anything to it). It is replaced with every change, so a page loaded or reloaded later starts with
-//   the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so its number
-//   must not count for the document before.
+// - The first safe areas go in as one line of data before any page script runs (`window.piHost = { version, sequence:
+//   0, safeAreas }`, a user script at document start: WebKit runs it as it creates the document, before the app learns
+//   of the commit and sends anything to it). It is replaced with every change, so a page loaded or reloaded later
+//   starts with the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so
+//   its number must not count for the document before.
 // - A message sets `window.piHost` in the page (when newer than the values there) and dispatches `pi-host` with it:
 //   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
 //   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
 //   values again with a new number, which only that document can answer with.
-// - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame
-//   on the Pi's own origin: frames inside the page and other sites get nothing through.
+// - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
+//   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
+//   bridge's version (`version`): the app takes the page's only in its own.
 import Foundation
 import WebKit
 
@@ -21,8 +22,8 @@ import WebKit
 enum PageMessage: Equatable {
 	/// The bridge started in this document, in `version`.
 	case hello(version: Int)
-	/// The values numbered `sequence` are applied and a frame with them is on screen; the page speaks `version`.
-	case ready(version: Int, sequence: Int)
+	/// The values numbered `sequence` are applied and a frame with them is on screen.
+	case ready(sequence: Int)
 	/// Its controls in the titlebar area, sampled with the values numbered `sequence`: the app drags the window from the
 	/// rest of it.
 	case controls(sequence: Int, [CGRect])
@@ -30,20 +31,25 @@ enum PageMessage: Equatable {
 	/// Most controls a message may name: the bridge's `MAX_CONTROLS` (a page with more sends its whole titlebar area).
 	static let maxControls = 200
 
-	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). Objects are
-	/// closed, as the bridge's are.
+	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). The version
+	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in the
+	/// app's version objects are closed, as the bridge's are.
 	init?(body: Any) {
-		guard let message = body as? [String: Any], let kind = message["kind"] as? String else { return nil }
+		guard let message = body as? [String: Any], let kind = message["kind"] as? String,
+			let number = Self.number(message["version"]), let version = Int(exactly: number)
+		else { return nil }
+		guard version == HostBridge.version else {
+			guard kind == "hello" else { return nil }
+			self = .hello(version: version)
+			return
+		}
 		switch kind {
 		case "hello" where message.count == 2:
-			guard let number = Self.number(message["version"]), let version = Int(exactly: number) else { return nil }
 			self = .hello(version: version)
 		case "ready" where message.count == 3:
-			guard let number = Self.number(message["version"]), let version = Int(exactly: number),
-				let sequence = Self.sequence(message["sequence"])
-			else { return nil }
-			self = .ready(version: version, sequence: sequence)
-		case "controls" where message.count == 3:
+			guard let sequence = Self.sequence(message["sequence"]) else { return nil }
+			self = .ready(sequence: sequence)
+		case "controls" where message.count == 4:
 			guard let sequence = Self.sequence(message["sequence"]), let list = message["controls"] as? [Any],
 				list.count <= Self.maxControls
 			else { return nil }
@@ -85,7 +91,7 @@ enum PageMessage: Equatable {
 final class HostBridge {
 	/// The handler's name in the page: `window.webkit.messageHandlers.piHost`.
 	static let handler = "piHost"
-	/// The bridge's version the app speaks, in its safe areas and the `ready` it takes (`VERSION` in bridge.ts).
+	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in bridge.ts).
 	nonisolated static let version = 1
 
 	private let controller: WKUserContentController
@@ -135,10 +141,10 @@ final class HostBridge {
 		sequence += 1
 		controller.removeAllUserScripts()
 		controller.addUserScript(WKUserScript(
-			source: "window.piHost = { safeAreas: \(current), sequence: 0 };",
+			source: "window.piHost = { version: \(Self.version), sequence: 0, safeAreas: \(current) };",
 			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
 		if let page {
-			let arguments: [String: Any] = ["kind": kind, "json": current, "sequence": sequence]
+			let arguments: [String: Any] = ["kind": kind, "version": Self.version, "json": current, "sequence": sequence]
 			Task {
 				// A document that went away meanwhile (a navigation) gets the user script instead.
 				_ = try? await page.callJavaScript(Self.message, arguments: arguments, contentWorld: .page)
@@ -152,8 +158,8 @@ final class HostBridge {
 	/// `window.piHost`. The message goes out all the same: the page ignores older values but answers a late `show`.
 	static let message = """
 		const safeAreas = JSON.parse(json);
-		if (!(window.piHost && window.piHost.sequence >= sequence)) window.piHost = { safeAreas, sequence };
-		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind, sequence, safeAreas } }));
+		if (!(window.piHost && window.piHost.sequence >= sequence)) window.piHost = { version, sequence, safeAreas };
+		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind, version, sequence, safeAreas } }));
 		"""
 
 	private func received(_ message: WKScriptMessage) {

@@ -31,8 +31,6 @@ struct SafeAreas: Equatable, Encodable {
 		}
 	}
 
-	/// The bridge's version of the shape: closed, a new field is a new version.
-	let version = HostBridge.version
 	var insets = Insets()
 	/// The free span of the top bar beside the app's controls: the page may draw there, the window drags from what it
 	/// leaves empty. No height while no bar is on screen.
@@ -42,14 +40,13 @@ struct SafeAreas: Equatable, Encodable {
 
 	func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: Keys.self)
-		try container.encode(version, forKey: .version)
 		try container.encode(insets, forKey: .insets)
 		var area = container.nestedContainer(keyedBy: RectKeys.self, forKey: .titlebarArea)
 		try encodeRect(titlebarArea, to: &area)
 		try container.encode(regions, forKey: .regions)
 	}
 
-	private enum Keys: String, CodingKey { case version, insets, titlebarArea, regions }
+	private enum Keys: String, CodingKey { case insets, titlebarArea, regions }
 
 	/// The JSON the page gets.
 	var json: String {

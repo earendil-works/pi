@@ -1,11 +1,11 @@
 // The window's states and their transitions (WindowState.swift), event by event: signing in, waiting for a Pi and
 // measuring before the first load; a commit, which starts a covered document numbered by the values sent to it again
-// and clears the controls; `ready` in the app's version with that number or a later one shows the document, an older
-// number or another version nothing; a `ready` during a navigation away from the document is kept and shows it when the
-// latest navigation ends without a commit, also when another one replaced the first; a `hello` in another version
-// covers a shown page; the page's controls count only with the current document's number; the window lost the Pi when a
-// document cut off mid-load is covered with no navigation under way; each reachable state's debug line and loading
-// indicator, in the words the Windows app uses too.
+// and clears the controls; `ready` with that number or a later one shows the document, an older number nothing; a
+// `ready` during a navigation away from the document is kept and shows it when the latest navigation ends without a
+// commit, also when another one replaced the first; a `hello` in another version covers a shown page; the page's
+// controls count only with the current document's number; the window lost the Pi when a document cut off mid-load is
+// covered with no navigation under way; each reachable state's debug line and loading indicator, in the words the
+// Windows app uses too.
 import Foundation
 import Testing
 @testable import PiKit
@@ -65,16 +65,15 @@ import Testing
 		}
 	}
 
-	@Test func readyWithTheDocumentsNumberOrALaterOneInTheAppsVersionShowsIt() {
-		#expect(loading(4).after(.ready(version: 1, sequence: 4)) == (shown(4), []))
-		#expect(loading(4).after(.ready(version: 1, sequence: 9)) == (shown(4), []), "later values of the same document")
-		#expect(loading(4).after(.ready(version: 1, sequence: 3)) == (loading(4), []), "the document before's")
-		#expect(loading(4).after(.ready(version: 2, sequence: 4)) == (loading(4), []), "a bridge of another version")
-		#expect(loading(nil).after(.ready(version: 1, sequence: 9)) == (loading(nil), []), "no document of the signed-in Pi")
-		#expect(loading(4, navigating: true).after(.ready(version: 1, sequence: 4)) == (loading(4, navigating: true, readyMeanwhile: true), []))
-		#expect(shown(4, navigating: true).after(.ready(version: 1, sequence: 5)) == (shown(4, navigating: true), []))
+	@Test func readyWithTheDocumentsNumberOrALaterOneShowsIt() {
+		#expect(loading(4).after(.ready(sequence: 4)) == (shown(4), []))
+		#expect(loading(4).after(.ready(sequence: 9)) == (shown(4), []), "later values of the same document")
+		#expect(loading(4).after(.ready(sequence: 3)) == (loading(4), []), "the document before's")
+		#expect(loading(nil).after(.ready(sequence: 9)) == (loading(nil), []), "no document of the signed-in Pi")
+		#expect(loading(4, navigating: true).after(.ready(sequence: 4)) == (loading(4, navigating: true, readyMeanwhile: true), []))
+		#expect(shown(4, navigating: true).after(.ready(sequence: 5)) == (shown(4, navigating: true), []))
 		for state in [WindowState.signingIn, .waitingForPi, .measuring(root: root)] {
-			#expect(state.after(.ready(version: 1, sequence: 9)) == (state, []))
+			#expect(state.after(.ready(sequence: 9)) == (state, []))
 		}
 	}
 

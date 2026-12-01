@@ -14,8 +14,8 @@ import Testing
 		areas.titlebarArea = CGRect(x: 76, y: 0, width: 1024, height: 32)
 		areas.regions = [.init(id: "window-controls", rect: CGRect(x: 9, y: 9, width: 54, height: 14))]
 		let json = try #require(JSONSerialization.jsonObject(with: Data(areas.json.utf8)) as? [String: Any])
-		#expect(Set(json.keys) == ["version", "insets", "titlebarArea", "regions"])
-		#expect(json["version"] as? Int == 1)
+		// The bridge's version is the message's, not the safe areas'.
+		#expect(Set(json.keys) == ["insets", "titlebarArea", "regions"])
 		#expect(json["insets"] as? [String: Double] == ["top": 32, "right": 0, "bottom": 0, "left": 0])
 		#expect(json["titlebarArea"] as? [String: Double] == ["x": 76, "y": 0, "width": 1024, "height": 32])
 		let region = try #require((json["regions"] as? [[String: Any]])?.first)

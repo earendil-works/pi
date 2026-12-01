@@ -7,12 +7,12 @@
 // the back-forward cache, which gets the current values again); `hello` alone, an older number or another version show
 // nothing; a page that says `hello` and `ready` as its document starts, whether or not the app has taken the commit by
 // then, is shown once it answers the values sent after it, and starts with values numbered 0, which count for no
-// document; the window takes only the current document's controls; a `hello` in another version covers a shown page; a
-// document that is being navigated away from cannot show itself, but is shown once that navigation is cancelled if it
-// said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a commit too; a
-// document cut off mid-load signs in again; a run given up changes nothing in the next run's window; a Pi that went
-// away is asked for again, and the document it showed is trusted no more, also once the app signed in again on the same
-// origin: its `ready` does not show it.
+// document; the window takes only the current document's controls, in its version; a `hello` in another version covers
+// a shown page; a document that is being navigated away from cannot show itself, but is shown once that navigation is
+// cancelled if it said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a
+// commit too; a document cut off mid-load signs in again; a run given up changes nothing in the next run's window; a Pi
+// that went away is asked for again, and the document it showed is trusted no more, also once the app signed in again
+// on the same origin: its `ready` does not show it.
 import AppKit
 import Foundation
 import Testing
@@ -382,14 +382,14 @@ import WebKit
 			let number = try #require(try await model.page.callJavaScript("return window.piHost.sequence") as? Int)
 			_ = try await model.page.callJavaScript("addEventListener('pi-host', (event) => { window.asked = event.detail.kind })")
 			_ = try await model.page.callJavaScript(
-				HostBridge.message, arguments: ["kind": "show", "json": #"{"late":true}"#, "sequence": number - 1])
+				HostBridge.message, arguments: ["kind": "show", "version": 1, "json": #"{"late":true}"#, "sequence": number - 1])
 			#expect(try await model.page.callJavaScript("return window.piHost.sequence") as? Int == number)
 			#expect(try await model.page.callJavaScript("return window.piHost.safeAreas.late === undefined") as? Bool == true)
 			#expect(try await model.page.callJavaScript("return window.asked") as? String == "show")
 		}
 	}
 
-	@Test func theWindowTakesOnlyTheCurrentDocumentsControls() async throws {
+	@Test func theWindowTakesOnlyTheCurrentDocumentsControlsInItsVersion() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
@@ -397,14 +397,16 @@ import WebKit
 			try await ready(model)
 			let number = try #require(documentNumber(model))
 			let rects = "[{ x: 900, y: 10, width: 40, height: 30 }]"
-			try await post(model, "{ kind: 'controls', sequence: \(number - 1), controls: \(rects) }")
+			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number - 1), controls: \(rects) }")
 			#expect(model.drag?.controls == [], "the document before's")
-			try await post(model, "{ kind: 'controls', sequence: \(number), controls: \(rects) }")
+			try await post(model, "{ kind: 'controls', version: 2, sequence: \(number), controls: \(rects) }")
+			#expect(model.drag?.controls == [], "a bridge of another version")
+			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number), controls: \(rects) }")
 			#expect(model.drag?.controls == [CGRect(x: 900, y: 10, width: 40, height: 30)])
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { documentNumber(model) != number }
 			#expect(model.drag?.controls == [], "cleared at the commit")
-			try await post(model, "{ kind: 'controls', sequence: \(number), controls: \(rects) }")
+			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number), controls: \(rects) }")
 			#expect(model.drag?.controls == [], "the reloaded document's number is a later one")
 		}
 	}

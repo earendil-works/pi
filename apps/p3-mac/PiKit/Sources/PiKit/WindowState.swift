@@ -7,11 +7,11 @@
 // Which document a page message belongs to is told by number, never by when it came: the app learns of a commit from a
 // navigation event on another channel than the page's messages, in no order with them. After a document committed, the
 // app asks it for `ready` with `show`: the current values again with a new number (the bridge's `sequence`), which only
-// that document can answer with, so a `ready` (in the app's version) or controls with that number or a later one are
-// that document's, and anything older is the document before's. The page is shown on such a `ready` with no navigation
-// away from it under way. A `ready` during such a navigation is kept, also when another navigation replaces it (the
-// page says `ready` once for its values): the document is shown once the latest navigation ends without a commit. Only
-// a commit or a `hello` in another version drops it.
+// that document can answer with, so a `ready` or controls with that number or a later one are that document's, and
+// anything older is the document before's. The page is shown on such a `ready` with no navigation away from it under
+// way. A `ready` during such a navigation is kept, also when another navigation replaces it (the page says `ready` once
+// for its values): the document is shown once the latest navigation ends without a commit. Only a commit or a `hello`
+// in another version drops it.
 import Foundation
 
 /// What the window shows.
@@ -68,8 +68,8 @@ enum WindowState: Equatable {
 		case navigationEnded(replaced: Bool)
 		/// The page's bridge said `hello` in `version`.
 		case hello(version: Int)
-		/// The page said the values numbered `sequence` are on screen, speaking `version`.
-		case ready(version: Int, sequence: Int)
+		/// The page said the values numbered `sequence` are on screen, in the app's version (`PageMessage` takes no other).
+		case ready(sequence: Int)
 	}
 
 	/// What the window model does for a transition.
@@ -133,8 +133,8 @@ enum WindowState: Equatable {
 			return (replaced ? self : navigationEnded, [])
 		case .hello(let version):
 			return hello(version: version)
-		case .ready(let version, let sequence):
-			return (ready(version: version, sequence: sequence), [])
+		case .ready(let sequence):
+			return (ready(sequence: sequence), [])
 		}
 	}
 
@@ -199,8 +199,8 @@ enum WindowState: Equatable {
 		}
 	}
 
-	private func ready(version: Int, sequence: Int) -> WindowState {
-		guard version == HostBridge.version, case .loading(var loading) = self, let document = loading.document,
+	private func ready(sequence: Int) -> WindowState {
+		guard case .loading(var loading) = self, let document = loading.document,
 			sequence >= document
 		else { return self }
 		guard loading.navigation != nil else { return .shown(Shown(document: document)) }
