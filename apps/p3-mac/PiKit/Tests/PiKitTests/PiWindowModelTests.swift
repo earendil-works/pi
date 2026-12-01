@@ -7,16 +7,18 @@
 // the back-forward cache, which gets the current values again); `hello` alone, an older number or another version show
 // nothing; a page that says `hello` and `ready` as its document starts, whether or not the app has taken the commit by
 // then, is shown once it answers the values sent after it, and starts with values numbered 0, which count for no
-// document; the window takes only the current document's controls, in its version; a `hello` in another version covers
-// a shown page; a document that is being navigated away from cannot show itself, but is shown once that navigation is
-// cancelled if it said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a
-// commit too; a document cut off mid-load signs in again, and so does a page whose process ended; a load the Pi
-// answered but that ended without a document (a redirect loop) ends only that navigation, and one the Pi garbled after
-// its commit does not sign in again; a run given up changes nothing in the next run's window, and a load of its failing
-// while the next run signs in starts no second sign-in; a Pi that went away is asked for again, and the document it
-// showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it; a
-// window that hosts the page anew gets the current document's controls, and a closed window's measurement loads no root
-// of the next run; a link to another site opens outside, a script going there opens nothing, and the window stays.
+// document; the window takes only the current document's answers about the pointer, in its version; a `hello` in
+// another version covers a shown page; a document that is being navigated away from cannot show itself, but is shown
+// once that navigation is cancelled if it said `ready` meanwhile, not while another navigation replaced it, and once
+// that one ends without a commit too; a document cut off mid-load signs in again, and so does a page whose process
+// ended; a load the Pi answered but that ended without a document (a redirect loop) ends only that navigation, and one
+// the Pi garbled after its commit does not sign in again; a run given up changes nothing in the next run's window, and
+// a load of its failing while the next run signs in starts no second sign-in; a Pi that went away is asked for again,
+// and the document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does
+// not show it; a window that hosts the page anew gets the current document's answer about the pointer, and a closed
+// window's measurement loads no root of the next run; a link to another site opens outside, a script going there opens
+// nothing, and the window stays; the pointer goes to the page, the latest once the one before came, and again after a
+// new document's `ready`.
 import AppKit
 import Foundation
 import SwiftUI
@@ -398,25 +400,63 @@ import WebKit
 		}
 	}
 
-	@Test func theWindowTakesOnlyTheCurrentDocumentsControlsInItsVersion() async throws {
+	@Test func theWindowTakesOnlyTheCurrentDocumentsAnswersAboutThePointerInItsVersion() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
 			let number = try #require(documentNumber(model))
-			let rects = "[{ x: 900, y: 10, width: 40, height: 30 }]"
-			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number - 1), controls: \(rects) }")
-			#expect(model.drag?.controls == [], "the document before's")
-			try await post(model, "{ kind: 'controls', version: 2, sequence: \(number), controls: \(rects) }")
-			#expect(model.drag?.controls == [], "a bridge of another version")
-			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number), controls: \(rects) }")
-			#expect(model.drag?.controls == [CGRect(x: 900, y: 10, width: 40, height: 30)])
+			let answer = { (sequence: Int, version: Int) in
+				"{ kind: 'pointer', version: \(version), sequence: \(sequence), at: { x: 910, y: 20 }, control: { x: 900, y: 10, width: 40, height: 30 } }"
+			}
+			try await post(model, answer(number - 1, 1))
+			#expect(model.drag?.answer == nil, "the document before's")
+			try await post(model, answer(number, 2))
+			#expect(model.drag?.answer == nil, "a bridge of another version")
+			try await post(model, answer(number, 1))
+			let taken = PointerAnswer(at: CGPoint(x: 910, y: 20), control: CGRect(x: 900, y: 10, width: 40, height: 30))
+			#expect(model.drag?.answer == taken)
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { documentNumber(model) != number }
-			#expect(model.drag?.controls == [], "cleared at the commit")
-			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number), controls: \(rects) }")
-			#expect(model.drag?.controls == [], "the reloaded document's number is a later one")
+			#expect(model.drag?.answer == nil, "forgotten at the commit")
+			try await post(model, answer(number, 1))
+			#expect(model.drag?.answer == nil, "the reloaded document's number is a later one")
+		}
+	}
+
+	@Test func thePointerGoesToThePageTheLatestOnceTheOneBeforeCameAndAgainAfterANewDocumentsReady() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let record = """
+				window.pointers = [];
+				addEventListener('pi-host', (event) => { if (event.detail.kind === 'pointer') window.pointers.push(event.detail.at); });
+				"""
+			let drag = try #require(model.drag)
+			// The pointer is the test's alone: the real one's moves (other windows', other tests') no longer reach it.
+			drag.stop()
+			_ = try await model.page.callJavaScript(record)
+			for x in 500..<550 { drag.give(CGPoint(x: x, y: 16)) }
+			try await untilAsync("the last pointer came") {
+				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 549 && window.pointers.at(-1).y === 16") as? Bool == true
+			}
+			#expect(try await model.page.callJavaScript("return window.pointers.length") as? Int == 2, "the first, then the latest")
+			// A new document has not heard of the resting pointer: it gets it after its ready.
+			let number = try #require(documentNumber(model))
+			for try await _ in model.page.reload() {}
+			try await until("the reload committed") { documentNumber(model).map { $0 > number } ?? false }
+			_ = try await model.page.callJavaScript(record)
+			try await ready(model)
+			try await untilAsync("the pointer came again") {
+				try await model.page.callJavaScript("return window.pointers.length === 1 && window.pointers[0].x === 549 && window.pointers[0].y === 16") as? Bool == true
+			}
+			drag.give(nil)
+			try await untilAsync("the pointer left") {
+				try await model.page.callJavaScript("return window.pointers.at(-1) === null") as? Bool == true
+			}
 		}
 	}
 
@@ -598,26 +638,26 @@ import WebKit
 		return view.subviews.lazy.compactMap { webView(in: $0) }.first
 	}
 
-	@Test func aWindowThatHostsThePageAnewGetsTheCurrentDocumentsControls() async throws {
-		// The page sends a list only when it changed: the new window cannot wait for one (astra, review round 1).
+	@Test func aWindowThatHostsThePageAnewGetsTheCurrentDocumentsAnswerAboutThePointer() async throws {
+		// The page answers only when its answer changed: the new window cannot wait for one (astra, review round 1).
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
 			let number = try #require(documentNumber(model))
-			try await post(model, "{ kind: 'controls', version: 1, sequence: \(number), controls: [{ x: 300, y: 10, width: 40, height: 30 }] }")
+			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), at: { x: 310, y: 20 }, control: null }")
 			let replacement = testWindow()
 			model.attach(to: replacement)
 			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
-			#expect(model.drag?.controls == [CGRect(x: 300, y: 10, width: 40, height: 30)])
+			#expect(model.drag?.answer == PointerAnswer(at: CGPoint(x: 310, y: 20), control: nil))
 			// After a commit the next document has none yet, also for a window hosting the page after it.
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { documentNumber(model) != number }
 			let another = testWindow()
 			model.attach(to: another)
 			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: another) }
-			#expect(model.drag?.controls == [])
+			#expect(model.drag?.answer == nil)
 		}
 	}
 

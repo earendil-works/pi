@@ -7,11 +7,11 @@
 // Which document a page message belongs to is told by number, never by when it came: the app learns of a commit from a
 // navigation event on another channel than the page's messages, in no order with them. After a document committed, the
 // app asks it for `ready` with `show`: the current values again with a new number (the bridge's `sequence`), which only
-// that document can answer with, so a `ready` or controls with that number or a later one are that document's, and
-// anything older is the document before's. The page is shown on such a `ready` with no navigation away from it under
-// way. A `ready` during such a navigation is kept, also when another navigation replaces it (the page says `ready` once
-// for its values): the document is shown once the latest navigation ends without a commit. Only a commit or a `hello`
-// in another version drops it.
+// that document can answer with, so a `ready` or an answer about the pointer with that number or a later one are that
+// document's, and anything older is the document before's. The page is shown on such a `ready` with no navigation away
+// from it under way. A `ready` during such a navigation is kept, also when another navigation replaces it (the page
+// says `ready` once for its values): the document is shown once the latest navigation ends without a commit. Only a
+// commit or a `hello` in another version drops it.
 import Foundation
 
 /// What the window shows.
@@ -76,7 +76,7 @@ enum WindowState: Equatable {
 	enum Effect: Equatable {
 		/// Load the Pi's page.
 		case load(URL)
-		/// Forget the page's controls in the titlebar area: they were another document's, or another version's.
+		/// Forget the page's answer about the pointer (its controls): it was another document's, or another version's.
 		case clearControls
 	}
 
@@ -94,7 +94,8 @@ enum WindowState: Equatable {
 		}
 	}
 
-	/// Whether the page's controls sampled with the values numbered `sequence` count: the current document's only.
+	/// Whether the page's answer about the pointer with the values numbered `sequence` counts: the current document's
+	/// only.
 	func takesControls(_ sequence: Int) -> Bool {
 		switch self {
 		case .loading(let loading): loading.document.map { sequence >= $0 } ?? false
@@ -188,7 +189,7 @@ enum WindowState: Equatable {
 		guard version != HostBridge.version else { return (self, []) }
 		switch self {
 		case .shown(let shown):
-			// A bridge of another version (an apply of the plugin brought it): its page is covered, its controls unknown.
+			// A bridge of another version (an apply of the plugin brought it): its page is covered, its answers unknown.
 			return (.loading(Loading(document: shown.document, navigation: shown.navigating ? Navigation() : nil)), [.clearControls])
 		case .loading(var loading):
 			// A `ready` kept from the bridge before is dropped with it.

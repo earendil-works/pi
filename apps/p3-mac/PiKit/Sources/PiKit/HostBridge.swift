@@ -12,7 +12,9 @@
 // - A message sets `window.piHost` in the page (when newer than the values there) and dispatches `pi-host` with it:
 //   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
 //   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
-//   values again with a new number, which only that document can answer with.
+//   values again with a new number, which only that document can answer with. The pointer in the titlebar area goes to
+//   the page as `pointer` (`pointer(_:)`), the latest one once the one before was delivered; the page answers with the
+//   control under it.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
 //   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
 //   bridge's version (`version`): the app takes the page's only in its own.
@@ -25,12 +27,9 @@ enum PageMessage: Equatable {
 	case hello(version: Int)
 	/// The values numbered `sequence` are applied and a frame with them is on screen.
 	case ready(sequence: Int)
-	/// Its controls in the titlebar area, sampled with the values numbered `sequence`: the app drags the window from the
-	/// rest of it.
-	case controls(sequence: Int, [CGRect])
-
-	/// Most controls a message may name: the bridge's `MAX_CONTROLS` (a page with more sends its whole titlebar area).
-	static let maxControls = 200
+	/// At the pointer's point `at` the app gave, the page has the control whose box is `control`, or none; with the
+	/// values numbered `sequence`.
+	case pointer(sequence: Int, at: CGPoint, control: CGRect?)
 
 	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). The version
 	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in the
@@ -50,18 +49,14 @@ enum PageMessage: Equatable {
 		case "ready" where message.count == 3:
 			guard let sequence = Self.sequence(message["sequence"]) else { return nil }
 			self = .ready(sequence: sequence)
-		case "controls" where message.count == 4:
-			guard let sequence = Self.sequence(message["sequence"]), let list = message["controls"] as? [Any],
-				list.count <= Self.maxControls
-			else { return nil }
-			var rects: [CGRect] = []
-			for item in list {
-				guard let rect = item as? [String: Any], rect.count == 4, let x = Self.length(rect["x"]), let y = Self.length(rect["y"]),
-					let width = Self.length(rect["width"]), let height = Self.length(rect["height"])
-				else { return nil }
-				rects.append(CGRect(x: x, y: y, width: width, height: height))
+		case "pointer" where message.count == 5:
+			guard let sequence = Self.sequence(message["sequence"]), let at = Self.point(message["at"]) else { return nil }
+			if message["control"] is NSNull {
+				self = .pointer(sequence: sequence, at: at, control: nil)
+			} else {
+				guard let control = Self.rect(message["control"]) else { return nil }
+				self = .pointer(sequence: sequence, at: at, control: control)
 			}
-			self = .controls(sequence: sequence, rects)
 		default:
 			return nil
 		}
@@ -72,6 +67,21 @@ enum PageMessage: Equatable {
 		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 0, sequence <= (1 << 53) - 1
 		else { return nil }
 		return sequence
+	}
+
+	/// A point as the bridge has it: a closed object of two lengths.
+	private static func point(_ value: Any?) -> CGPoint? {
+		guard let point = value as? [String: Any], point.count == 2, let x = length(point["x"]), let y = length(point["y"])
+		else { return nil }
+		return CGPoint(x: x, y: y)
+	}
+
+	/// A box as the bridge has it: a closed object of four lengths.
+	private static func rect(_ value: Any?) -> CGRect? {
+		guard let rect = value as? [String: Any], rect.count == 4, let x = length(rect["x"]), let y = length(rect["y"]),
+			let width = length(rect["width"]), let height = length(rect["height"])
+		else { return nil }
+		return CGRect(x: x, y: y, width: width, height: height)
 	}
 
 	/// A length as the bridge has it: a number from 0 to 100,000.
@@ -109,6 +119,10 @@ final class HostBridge {
 	private var sequence = 0
 	/// The user script with the current values, once there are any.
 	private var script: WKUserScript?
+	/// The pointer still to give the page (`.some(nil)`: it left the area), while one given before is on its way.
+	private var nextPointer: CGPoint??
+	/// Whether a pointer given to the page is on its way.
+	private var pointerOnItsWay = false
 
 	/// The bridge on `configuration`'s content controller, before its page exists.
 	init(configuration: inout WebPage.Configuration) {
@@ -170,6 +184,31 @@ final class HostBridge {
 		}
 		return sequence
 	}
+
+	/// Gives the page the pointer's point in the titlebar area, or `nil` once it left it: the latest only, once the one
+	/// before was delivered (a pointer moves faster than the page needs to hear of it).
+	func pointer(_ at: CGPoint?) {
+		nextPointer = .some(at)
+		if !pointerOnItsWay { sendPointer() }
+	}
+
+	private func sendPointer() {
+		guard let page, case .some(let at) = nextPointer else { return }
+		nextPointer = nil
+		pointerOnItsWay = true
+		let point: Any = at.map { ["x": Double($0.x), "y": Double($0.y)] } ?? NSNull()
+		Task {
+			// A document that went away meanwhile gets the pointer at its next move, or after its `ready`.
+			_ = try? await page.callJavaScript(Self.pointerMessage, arguments: ["version": Self.version, "at": point], contentWorld: .page)
+			pointerOnItsWay = false
+			sendPointer()
+		}
+	}
+
+	/// What the app runs in the page for the pointer: the message alone (`window.piHost` holds the values only).
+	static let pointerMessage = """
+		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version, at } }));
+		"""
 
 	/// What the app runs in the page for a message: `window.piHost` kept current, then the message. Values older than
 	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later reads

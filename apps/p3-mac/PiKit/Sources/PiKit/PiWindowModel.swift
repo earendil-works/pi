@@ -12,8 +12,8 @@
 // before): a Pi started again may have another port and another sign-in key. The Pi counts as gone only when a load
 // could not reach it (no connection, the connection lost, no answer in time); a load that ended otherwise (the page's
 // own redirect loop, an answer WebKit cannot show) ends that navigation only. The safe areas go to the page, the
-// window's drag and the full-screen bar's forwarder on every change; the current document's controls go to the window's
-// drag, also to a window that hosts the page anew.
+// window's drag and the full-screen bar's forwarder on every change; the pointer in the titlebar area goes from the
+// window's drag to the page, the page's answers about it back to the drag, also to a window that hosts the page anew.
 import AppKit
 import Observation
 import OSLog
@@ -32,8 +32,8 @@ final class PiWindowModel {
 	/// The run whose sign-in is under way, if any: a load failing meanwhile (one a run given up started, say) starts no
 	/// second sign-in in that run; the one under way loads the root.
 	@ObservationIgnored private var signingIn: Int?
-	/// The current document's controls in the titlebar area: the drag of each window that hosts the page gets them.
-	@ObservationIgnored private var controls: [CGRect] = []
+	/// The current document's latest answer about the pointer: the drag of each window that hosts the page gets it.
+	@ObservationIgnored private var answer: PointerAnswer?
 
 	let page: WebPage
 	@ObservationIgnored private let cookies: WKHTTPCookieStore
@@ -90,7 +90,8 @@ final class PiWindowModel {
 		// window until the page is ready.
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window)
-		drag?.controls = controls
+		drag?.answer = answer
+		drag?.onPointer = { [weak self] point in self?.bridge.pointer(point) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
@@ -170,7 +171,7 @@ final class PiWindowModel {
 		for effect in effects {
 			switch effect {
 			case .load(let root): _ = page.load(root)
-			case .clearControls: keep(controls: [])
+			case .clearControls: keep(nil)
 			}
 		}
 	}
@@ -234,14 +235,18 @@ final class PiWindowModel {
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let version): apply(.hello(version: version))
-		case .ready(let sequence): apply(.ready(sequence: sequence))
-		case .controls(let sequence, let rects): if state.takesControls(sequence) { keep(controls: rects) }
+		case .ready(let sequence):
+			apply(.ready(sequence: sequence))
+			// The document that said it may not have heard of a pointer resting in the area.
+			drag?.askAgain()
+		case .pointer(let sequence, let at, let control):
+			if state.takesControls(sequence) { keep(PointerAnswer(at: at, control: control)) }
 		}
 	}
 
-	/// Keeps `rects` as the current document's controls and gives them to the window's drag.
-	private func keep(controls rects: [CGRect]) {
-		controls = rects
-		drag?.controls = rects
+	/// Keeps `answer` as the current document's about the pointer, and gives it to the window's drag.
+	private func keep(_ answer: PointerAnswer?) {
+		self.answer = answer
+		drag?.answer = answer
 	}
 }
