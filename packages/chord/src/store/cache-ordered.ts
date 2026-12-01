@@ -140,8 +140,10 @@ export class OrderedIndex {
 			rows[from] = after;
 			return;
 		}
-		if (to > from) rows.copyWithin(from, from + 1, to + 1);
-		else rows.copyWithin(to + 1, to, from);
+		// A plain loop: V8 runs `copyWithin` on an array of objects by its generic path, slot by slot (ERNDL-1382: half
+		// of a reordering update's time, a seventh after this loop).
+		if (to > from) for (let at = from; at < to; at++) rows[at] = rows[at + 1]!;
+		else for (let at = from; at > to; at--) rows[at] = rows[at - 1]!;
 		rows[to] = after;
 		shifts.splices++;
 		shifts.slots += Math.abs(to - from);
