@@ -207,7 +207,8 @@ function WhoReader({ host }: { readonly host: string }) {
 	const ref = outcome.kind === "held" ? outcome.ref : undefined;
 	const live = useRefState(ref)?.kind === "live";
 	const who = ref !== undefined && live ? ref.who.value : "";
-	const reads = ((globalThis as { heldReads?: [string, string][] }).heldReads ??= []);
-	reads.push([host, who]);
+	const kept = globalThis as { heldReads?: [string, string][] };
+	kept.heldReads ??= [];
+	kept.heldReads.push([host, who]);
 	return <span data-who={who} />;
 }
