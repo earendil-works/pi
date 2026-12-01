@@ -414,37 +414,31 @@ describe("withTicks on a thing held as an interface", () => {
 		assert.equal(await hold((ref, ctx) => withTicks(ref, "work")?.ping(ctx)), `pong ${thing}`);
 	});
 
-	it(
-		"refuses an old tick name still granted whose members at that version moved to another tick (Astra)",
-		{
-			skip: "needs ERNDL-1358 (Chord: an older reference's tick counts as granted only with every member it gives at its version present); turned on with the rebase onto it",
-		},
-		async (t) => {
-			// v1's Use gave `ping`; v2 moves `ping` to Watch. A v1 consumer granted only Use has no `ping`.
-			const Moving1 = defineInterface("test.probe", {
-				version: 1,
-				methods: { ping: method(undefined, str()) },
-				ticks: {
-					use: { label: label("use"), for: "people", gives: ["ping"] },
-					watch: { label: label("watch"), for: "people" },
-				},
-				defaultTicks: { everyone: ["use"] },
-			});
-			const Moving2 = evolveInterface(Moving1, (e) =>
-				e.changeTick("use", { gives: [] }).changeTick("watch", { gives: ["ping"] }),
-			);
-			const K1 = defineThing("test.box", { version: 1, implements: Moving1, ticks: {}, makers: "people" });
-			const K2 = K1.evolve((e) => e, { implements: Moving2 });
-			const box = defineFacet((host) => thingServer(host, K2, { implement: () => ({ ping: async () => "pong" }) }));
-			const { pi, hold, store } = await boxes(t, Moving1, box, false);
-			const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-			await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
-			const seen = await hold((ref) => [ref.ping === undefined, withTicks(ref, "use") === undefined], {
-				kind: "person",
-				id: ada,
-				name: "Ada",
-			});
-			assert.deepEqual(seen, [true, true]);
-		},
-	);
+	it("refuses an old tick name still granted whose members at that version moved to another tick (Astra; Chord's rule for older holders' grants)", async (t) => {
+		// v1's Use gave `ping`; v2 moves `ping` to Watch. A v1 consumer granted only Use has no `ping`.
+		const Moving1 = defineInterface("test.probe", {
+			version: 1,
+			methods: { ping: method(undefined, str()) },
+			ticks: {
+				use: { label: label("use"), for: "people", gives: ["ping"] },
+				watch: { label: label("watch"), for: "people" },
+			},
+			defaultTicks: { everyone: ["use"] },
+		});
+		const Moving2 = evolveInterface(Moving1, (e) =>
+			e.changeTick("use", { gives: [] }).changeTick("watch", { gives: ["ping"] }),
+		);
+		const K1 = defineThing("test.box", { version: 1, implements: Moving1, ticks: {}, makers: "people" });
+		const K2 = K1.evolve((e) => e, { implements: Moving2 });
+		const box = defineFacet((host) => thingServer(host, K2, { implement: () => ({ ping: async () => "pong" }) }));
+		const { pi, hold, store } = await boxes(t, Moving1, box, false);
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
+		const seen = await hold((ref) => [ref.ping === undefined, withTicks(ref, "use") === undefined], {
+			kind: "person",
+			id: ada,
+			name: "Ada",
+		});
+		assert.deepEqual(seen, [true, true]);
+	});
 });
