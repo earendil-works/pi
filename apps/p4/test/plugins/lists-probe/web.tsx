@@ -1,7 +1,8 @@
 // The list hooks' probe page (`lists-page.test.ts`): the page's one slot showing what one hook answers, chosen by the
 // address's `?probe=` (`things`, `managed`, `linkable`, `children`, `roots`, `people`, `picker`, `locate`), on
 // workspace `w`, with the filters the test sets in its params (`of=notes`, `from=above`, `kinds=1`, `query=...`), its
-// answer as JSON and a button for `more`; and the screen's id (`useScreenId`). Test code: plain elements.
+// answer as JSON and a button for `more`; the screen's id (`useScreenId`); buttons that navigate away and to a new
+// entry showing the roots again (page-wide with `screen=p4.page`). Test code: plain elements.
 
 import { defineFacet, defineWorkspace, NotesKind, obj } from "@earendil-works/p4/v1";
 import {
@@ -41,6 +42,12 @@ function ListsProbe() {
 			<button type="button" data-navigate onClick={() => navigate("/w/w?probe=other")}>
 				navigate
 			</button>
+			<button type="button" data-go-roots onClick={() => navigate("/w/w?probe=roots")}>
+				roots
+			</button>
+			<button type="button" data-go-roots-page onClick={() => navigate("/w/w?probe=roots&screen=p4.page")}>
+				the page's roots
+			</button>
 			<Probe probe={query.get("probe") ?? ""} query={query} />
 		</main>
 	);
@@ -58,7 +65,7 @@ function Probe({ probe, query }: { readonly probe: string; readonly query: URLSe
 		case "children":
 			return <Children query={query} />;
 		case "roots":
-			return <Roots />;
+			return <Roots query={query} />;
 		case "people":
 			return <People />;
 		case "picker":
@@ -96,8 +103,8 @@ function Children({ query }: { readonly query: URLSearchParams }) {
 	return <Shown hold={useChildren("w", { archived: query.get("archived") === "1", kinds })} />;
 }
 
-function Roots() {
-	return <Shown hold={useRoots()} />;
+function Roots({ query }: { readonly query: URLSearchParams }) {
+	return <Shown hold={useRoots({ screen: query.get("screen") ?? undefined })} />;
 }
 
 function People() {

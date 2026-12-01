@@ -2,7 +2,8 @@
 // (`test/plugins/things-fixtures/`, served as the World will serve them) on the lists probe (`test/plugins/lists-probe/`): each hook's shape
 // (denied while not admitted, ready with its rows, `more` with `moreAfter`, a live change of the rows, denied after a
 // revoke); the params each hook sends (`of` a kind's name, `from`, `kinds` sorted and joined, `query`, `purpose`);
-// `useLocate` denied and ready; the screen id the same on Back to an entry and apart across entries. Skipped without
+// `useLocate` denied and ready; a page-wide list (`screen`) kept across navigations with no new hold; the screen id
+// the same on Back to an entry and apart across entries. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -172,6 +173,41 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			await shows(page, `a.kind === "ready" && a.placement === "here"`);
 			assert.deepEqual(await answer(page), located);
+		});
+	});
+
+	it("a page-wide list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
+		await probing(async (page, fixtures) => {
+			const { browser } = page;
+			const made = async () => {
+				let count = 0;
+				await fixtures(async (f, ctx) => {
+					count = await f.made({ list: "things.roots-list", caller: CALLER }, ctx);
+				});
+				return count;
+			};
+			const params = { archived: false };
+			await fixtures(async (f, ctx) => {
+				await f.rows({ list: "things.roots-list", params, caller: CALLER, rows: [] }, ctx);
+				await f.admit({ list: "things.roots-list", params, caller: CALLER, admitted: true }, ctx);
+			});
+			await page.open("/w/w?probe=roots&screen=p4.page");
+			await shows(page, `a.kind === "ready"`);
+			assert.equal(await made(), 1);
+			await browser.click("[data-navigate]");
+			await browser.wait(`document.querySelector("[data-answer]") === null`);
+			await browser.click("[data-go-roots-page]");
+			await shows(page, `a.kind === "ready"`);
+			assert.equal(await made(), 1, "the page's one list, held through useHeld's linger");
+			// The same list on an entry's screen: a new entry is a new screen, its list a new object.
+			await page.open("/w/w?probe=roots");
+			await shows(page, `a.kind === "ready"`);
+			const before = await made();
+			await browser.click("[data-navigate]");
+			await browser.wait(`document.querySelector("[data-answer]") === null`);
+			await browser.click("[data-go-roots]");
+			await shows(page, `a.kind === "ready"`);
+			assert.equal(await made(), before + 1);
 		});
 	});
 

@@ -1,6 +1,6 @@
 // The things fixtures' contracts (a test plugin for `testServer` and `openPage`): `Fixtures`, what a test writes the
 // things layer's lists and keyed reads with, per list object, params (`view` left out: every screen gets them) and
-// caller; and the local objects the fixtures' list objects read (`FixtureRows`, `FixtureValues`). Product code never
+// caller, and how many list objects it made; and the local objects the fixtures' list objects read (`FixtureRows`, `FixtureValues`). Product code never
 // sees them: the things layer's World serves these lists in a Pi (ERNDL-1379).
 
 import {
@@ -8,6 +8,7 @@ import {
 	bool,
 	ChildRowOrder,
 	Column,
+	int,
 	LineOrder,
 	LocateAnswer,
 	local,
@@ -42,6 +43,8 @@ export const Fixtures = local("things-fixtures.fixtures", {
 		locate: method(obj({ ...For, answer: LocateAnswer })),
 		/** `WhoMay`'s columns for `caller`. */
 		ticks: method(obj({ ...For, ticks: arr(Column) })),
+		/** How many objects of list object `list` the server made for `caller` so far (every screen's, every view's). */
+		made: method(obj({ list: str(), caller: str() }), int()),
 	},
 });
 

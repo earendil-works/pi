@@ -1623,7 +1623,9 @@ Server code asks only the few questions it has (a caller's things of a kind or i
   `markRead(session, conversation, through, ctx)` (section 20). Each screen keeps its own list ends: a list object
   per screen, its `view` the screen's id (`useScreenId()`, the history entry's key), so Back to an entry gives its
   lists the id they had and `useHeld` holds them again within its linger with no fetch, two entries of one address
-  are two screens, and components of one screen asking for the same list with the same filters share it. Each list
+  are two screens, and components of one screen asking for the same list with the same filters share it. A page-wide caller names
+  its own screen instead (every list hook takes `{ screen }`, `"p4.page"` for the chrome's switcher roots): its list
+  is the page's, one hold across navigations. Each list
   hook holds one list object of `/v1` (`ThingsList`, `ManagedThingsList`, `LinkableList`, `ChildrenList`,
   `RootsList`, `PeopleList`, `PickerList`; their params the filters as names, `""` for none), whose rows a source
   keeps in the order `/v1` declares with them (`ThingRowOrder`, ...: hidden rows last, then `sort`, the id last). Filters take a kind or interface token (`{ of: ModelProviderV1 }`); the hook sends the name. Big trees expand on demand: each

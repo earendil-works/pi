@@ -1,6 +1,6 @@
 // The things layer's lists on the page (target §14, §18): one hook per list object of `lists.ts`, and `useLocate`.
 // Each holds its object through `useHeld` (the page's one reference per params), for the screen it is on
-// (`useScreenId`), and answers loading, denied (not present there; for the picker, neither Manage people nor Manage
+// (`useScreenId`, or the `screen` a page-wide caller names), and answers loading, denied (not present there; for the picker, neither Manage people nor Manage
 // ticks), or ready with the rows loaded so far, whether more follow, and `more`. Filters take tokens and the hook
 // sends their names. Hooks only: the base bundle carries this file through `/v1/web`.
 
@@ -48,12 +48,19 @@ export type ListOf =
 /** Where the things of a list come from: here, above, or both (left out). */
 export type ListFrom = "here" | "above";
 
+/**
+ * Which screen a list belongs to (its list object's `view`): the history entry's by default (`useScreenId`); a
+ * page-wide caller names a fixed one (`"p4.page"`: the chrome's switcher), so its list is the page's and one hold
+ * serves it across navigations.
+ */
+export type ListScreen = { readonly screen?: string };
+
 /** Things linked in `workspace` or coming down to it, that the caller is let in on (`ThingsList`). */
 export function useThings(
 	workspace: string,
-	filter: { readonly of?: ListOf; readonly from?: ListFrom } = {},
+	filter: { readonly of?: ListOf; readonly from?: ListFrom } & ListScreen = {},
 ): ListHold<ThingListRow> {
-	const view = useScreenId();
+	const view = useView(filter);
 	return useList<ThingListRow, typeof ThingsList>(ThingsList, {
 		workspace,
 		view,
@@ -68,9 +75,9 @@ export function useThings(
  */
 export function useManagedThings(
 	workspace: string,
-	filter: { readonly of?: ListOf; readonly from?: ListFrom } = {},
+	filter: { readonly of?: ListOf; readonly from?: ListFrom } & ListScreen = {},
 ): ListHold<ManagedRow> {
-	const view = useScreenId();
+	const view = useView(filter);
 	return useList<ManagedRow, typeof ManagedThingsList>(ManagedThingsList, {
 		workspace,
 		view,
@@ -82,9 +89,9 @@ export function useManagedThings(
 /** Things the caller may link into `workspace`, whose name's words start with `query`'s (`LinkableList`). */
 export function useLinkable(
 	workspace: string,
-	filter: { readonly of?: ListOf; readonly query?: string } = {},
+	filter: { readonly of?: ListOf; readonly query?: string } & ListScreen = {},
 ): ListHold<ThingListRow> {
-	const view = useScreenId();
+	const view = useView(filter);
 	return useList<ThingListRow, typeof LinkableList>(LinkableList, {
 		workspace,
 		view,
@@ -96,9 +103,9 @@ export function useLinkable(
 /** The workspaces right below `workspace`, archived or not (the default), of `kinds` (all when left out). */
 export function useChildren(
 	workspace: string,
-	filter: { readonly archived?: boolean; readonly kinds?: readonly Pick<WorkspaceKind, "name">[] } = {},
+	filter: { readonly archived?: boolean; readonly kinds?: readonly Pick<WorkspaceKind, "name">[] } & ListScreen = {},
 ): ListHold<ChildRow> {
-	const view = useScreenId();
+	const view = useView(filter);
 	// One text for the set, made again only when the set changes (a source's identity, never a comparison).
 	const kinds = useMemo(() => kindsParam(filter.kinds), [filter.kinds]);
 	return useList<ChildRow, typeof ChildrenList>(ChildrenList, {
@@ -110,14 +117,14 @@ export function useChildren(
 }
 
 /** The caller's topmost workspaces, archived or not (the default). */
-export function useRoots(filter: { readonly archived?: boolean } = {}): ListHold<ChildRow> {
-	const view = useScreenId();
+export function useRoots(filter: { readonly archived?: boolean } & ListScreen = {}): ListHold<ChildRow> {
+	const view = useView(filter);
 	return useList<ChildRow, typeof RootsList>(RootsList, { view, archived: filter.archived ?? false });
 }
 
 /** The parties present in `workspace`, under the people rules (`PeopleList`). */
-export function useWorkspacePeople(workspace: string): ListHold<PartyRow> {
-	const view = useScreenId();
+export function useWorkspacePeople(workspace: string, options: ListScreen = {}): ListHold<PartyRow> {
+	const view = useView(options);
 	return useList<PartyRow, typeof PeopleList>(PeopleList, { workspace, view });
 }
 
@@ -127,9 +134,9 @@ export function useWorkspacePeople(workspace: string): ListHold<PartyRow> {
  */
 export function usePicker(
 	workspace: string,
-	filter: { readonly query: string; readonly purpose: "party" | "inviteGroup" },
+	filter: { readonly query: string; readonly purpose: "party" | "inviteGroup" } & ListScreen,
 ): ListHold<PickerRow> {
-	const view = useScreenId();
+	const view = useView(filter);
 	return useList<PickerRow, typeof PickerList>(PickerList, {
 		workspace,
 		view,
@@ -160,6 +167,12 @@ export function useLocate(target: {
 	const located = useWatch(hold.kind === "ready" ? hold.ref.located : undefined);
 	if (hold.kind === "denied") return DENIED;
 	return located ?? LOADING;
+}
+
+/** A list's `view`: the caller's `screen`, else the history entry's (`useScreenId`, asked either way: a hook). */
+function useView({ screen }: ListScreen): string {
+	const entry = useScreenId();
+	return screen ?? entry;
 }
 
 const LOADING = { kind: "loading" } as const;

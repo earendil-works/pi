@@ -53,6 +53,18 @@ export class FixtureStore {
 	readonly #admitted = new Map<string, Followed<boolean>>();
 	readonly #located = new Map<string, Followed<JsonValue>>();
 	readonly #ticks = new Map<string, Followed<JsonValue[]>>();
+	readonly #made = new Map<string, number>();
+
+	/** Counts one list object made of `list` for `caller`. */
+	made(list: string, caller: string): void {
+		const key = `${list} ${caller}`;
+		this.#made.set(key, (this.#made.get(key) ?? 0) + 1);
+	}
+
+	/** How many list objects of `list` were made for `caller`. */
+	madeOf(list: string, caller: string): number {
+		return this.#made.get(`${list} ${caller}`) ?? 0;
+	}
 
 	/** The rows of `key`, followed. */
 	rows(key: string): Followed<JsonValue[]> {

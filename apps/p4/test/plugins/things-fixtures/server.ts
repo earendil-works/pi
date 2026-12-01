@@ -1,7 +1,8 @@
 // The things fixtures on the server (a test plugin for `testServer` and `openPage`): every list object of the things
 // layer (`lists.ts`), `Locate` and `WhoMay`, served from what a test wrote through `Fixtures`, per params and caller,
 // as the World will serve them: live (a write splices the rows a window shows), paged with `self.list`, admitted by
-// the test's answer for that caller (denied while unset; `Locate`: while its answer is unset or denied).
+// the test's answer for that caller (denied while unset; `Locate`: while its answer is unset or denied); each list
+// object made is counted, so a test sees whether a screen held anew.
 
 import {
 	type AdmitSelf,
@@ -84,6 +85,7 @@ export default defineFacet((host) => {
 			store.ticks(fixtureKey(WhoMay.name, params, caller)).set(ticks);
 			return null;
 		},
+		made: async ({ list, caller }) => store.madeOf(list, caller),
 	}));
 	host.serve(FixtureRows, ({ key }, self) => {
 		// Each member reads the rows the test wrote for `key`, of its own shape (a test writes one list's rows per key).
@@ -104,7 +106,7 @@ export default defineFacet((host) => {
 		ticks: self.follow(async (follower) => store.ticks(key).attach(follower) as never),
 	}));
 	for (const Type of [ThingsList, ManagedThingsList, LinkableList, ChildrenList, RootsList, PeopleList, PickerList])
-		serveList(host, Type);
+		serveList(host, Type, store);
 	host.serve(
 		Locate,
 		(params, principal, _admitted, self) => ({
@@ -144,14 +146,16 @@ type ListObject =
 	| typeof PickerList;
 
 /** Serves list object `Type`: the rows a test wrote for its params and caller, paged. */
-function serveList(host: FacetHost<P4Principal>, Type: ListObject): void {
+function serveList(host: FacetHost<P4Principal>, Type: ListObject, store: FixtureStore): void {
 	const { member } = rowsOf(Type.name);
 	// Every list object has the one shape `list` and `more` (`lists.ts`); served as `ThingsList`'s, its rows those of
 	// its own member (`ROWS`).
 	host.serve(
 		Type as typeof ThingsList,
 		(params, principal, _admitted, self) => {
-			const key = fixtureKey(Type.name, params, callerKey(principal));
+			const caller = callerKey(principal);
+			store.made(Type.name, caller);
+			const key = fixtureKey(Type.name, params, caller);
 			const rows = self.get(FixtureRows, { key })[member] as Reference<typeof FixtureRows>["things"];
 			const list = self.list("rows", rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
