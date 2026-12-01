@@ -174,7 +174,7 @@ and admission, cache those tables:
 
 ```ts
 host.serve(Store, (_params, self) => {
-	const links = self.table(Links);                       // indexes: { by_thing: ["thing"], by_path: ["path"] }
+	const links = self.table(Links); // indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] }
 	const cache = self.cache(links, {
 		indexes: { here: byEq("workspace"), byThing: byEq("thing"), under: byPrefix("path") },
 		ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
@@ -184,7 +184,8 @@ host.serve(Store, (_params, self) => {
 });
 ```
 
-- **Metadata only.** A cache holds every row of its table in memory (about 300 bytes a row for ids, paths and flags).
+- **Metadata only.** A cache holds every row of its table in memory (the target is at most 300 bytes a row for ids,
+  paths and flags, measured by the daily bench, `benchmarks.md`).
   Content (texts, JSON) stays on disk: a `json(...)` column is cached only when listed, a `host(...)` column never.
 - **Nothing to report.** Write as always; the commit step reads every changed row back and the cache adopts it after
   `COMMIT`, a bulk `updateWhere` or `deleteWhere` included. An `update` of uncached columns costs the cache nothing.

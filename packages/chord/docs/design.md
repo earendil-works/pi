@@ -1862,16 +1862,18 @@ const links = self.cache(t.links, {                        // in the table owner
     here: byEq("workspace"),                                // the links in one workspace
     byThing: byEq("thing"),                                 // where one thing is linked
     under: byPrefix("path"),                                // every link under a path, its own included
-    underFor: byPrefix("path", { eq: ["party"] }),          // under a path, one party's (table index: party, path)
   },
   ordered: { inOrder: { by: byEq("workspace"), order: ["sort"] } },
 });
 links.get({ workspace: "family", thing: "groceries" });     // the row, or undefined; synchronous
 links.index("here").get("family");                          // every link in Family: a ReadonlyMap by row key, complete
-links.index("underFor").get("pi/family/", "person/ann");    // a prefix, then the eq values
 links.ordered("inOrder").rows("family");                    // in the order (the live array: read it now)
 self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", path: "pi/shop/", sort: 1 }), ctx);
 // after the commit: links.index("here").get("shop") holds the new row; nothing else was told by hand
+
+// members by path and party: a prefix within equal values of `eq` (table index `under_for: ["partyKey", "pathText"]`)
+const members = self.cache(t.members, { indexes: { underFor: byPrefix("pathText", { eq: ["partyKey"] }) } });
+members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under Family: a prefix, then the eq values
 ```
 
 - **The spec** (`store/cache.ts`, checked once in the factory, and by a reload's staging): `columns` lists the cached
@@ -1937,11 +1939,12 @@ self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", p
      another cache finds it adopted too; the queries served from memory follow it). A refused step, alone or replayed
      alone after its group rolled back, adopts nothing.
   **Cost:** the changed rows, a bulk write's key search, one keyed read per changed key of a cached table; a commit
-  writing no cached table stages nothing (`chord.cache.read_back` counts the keys read back).
+  writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
+  stages its key selection, which on an uncached table selects nothing).
 - **Memory:** the key's and every index's equality and prefix text values are interned per owner (`store/interner.ts`,
   one for the caches of an attempt: an id held by rows of several of its tables is one string), counted, released with
   its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not interned (they form no
-  key, and a name or a time repeats in no other row). A key of several columns, and an entry key of several columns, is
+  key, so a shared string would save only their duplicated text). A key of several columns, and an entry key of several columns, is
   a short text of the values' numbers (base 36, integers as digits, booleans `t` or `f`, joined by `.`), never the
   values joined; numbers only grow, so a key of a released value names no row again. An emptied entry and an emptied
   ordered array are released. A splice of an ordered array moves O(n) slots: each adoption counts the splices that
@@ -4626,7 +4629,7 @@ before/after per hop: `apps/p2/docs/p3-reviews/v2-cost-model.md`.
 | a commit writing a table with reads (slice 14) | per read the skip test: a set lookup, then at most one keyed probe (about 4 µs through Chord, `benchmarks.md`); one run per read not skipped. Linear in the reads the assigned columns cannot rule out |
 | a commit a list's window follows (D61, D70) | per written row one keyed statement (`ReadPlan.paired`); per changed row a binary search for its place, a map update, a decode (rows put in) and one op; per list one flat copy of its row array and of its value's rows (the one O(n) term, the value being a JSON array readers keep: 3 to 4.5 µs per 1,000 loaded rows); no whole-value diff |
 | a change of an ordered source (ERNDL-1317) | one pass over its ops at the source and one slice of the new rows per run several ops brought (none when the change falls back to whole rows); per list over it, the splices that reach its window and at most two more, one at its length and the first past it (a comparison per row put in, to its end, and one for the first past it) and one flat copy of its rows when one did; for a change outside its window, at most two splice visits and at most one row comparison: none for a no-op, one for a single run or a change wholly behind the window; any other ops: a binary search and one slice of the new rows, then a diff of the window |
-| a commit writing a cached table (ERNDL-1354) | per bulk write one key selection by its own condition; per changed key one keyed read-back; per changed row and index: its entries replaced in place when its routing is unchanged (an ordered index: a binary search, its slot written), the slots between its places shifted when it moves within an ordered entry, else unfiled and filed (a splice out and in, O(entry) slots); counted; nothing for an `update` of no cached column; a commit writing no cached table stages nothing (one map lookup per written table) |
+| a commit writing a cached table (ERNDL-1354) | per bulk write one key selection by its own condition; per changed key one keyed read-back; per changed row and index: its entries replaced in place when its routing is unchanged (an ordered index: a binary search, its slot written), the slots between its places shifted when it moves within an ordered entry, else unfiled and filed (a splice out and in, O(entry) slots); counted; nothing for an `update` of no cached column; a commit writing no cached table stages no cache refresh (one map lookup per written table; a bulk write's key selection, staged, selects nothing on an uncached table) |
 | `exists` | one index probe per row tested |
 | a join | the own rows the own condition admits, one key lookup each, a sort when the order uses a partner column (a team page of 300: 0.3 ms a run) |
 | a count | every row matching its condition, on each run |

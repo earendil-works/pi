@@ -4739,7 +4739,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
   caches share it: the things layer's tables hold the same workspace, thing and party ids, and a pool per table cost
   about 85 bytes per id per extra table), and keys of several columns are texts of short numbers (the prototype: 866
   to 200 bytes per tick row from interning, 332 to 262 from short keys); numbers only grow, so a key of a released value
-  never names another row. Order columns are not interned (they form no key). `host(...)` columns are not cached (an
+  never names another row. Order columns are not interned (they form no key, so a shared string would save only their duplicated text). `host(...)` columns are not cached (an
   address object per row); a `json(...)` column only when listed. The activation loads 1,000 rows per statement inside
   one turn of the commit queue (bounded transient memory, every row read), each ordered entry sorted once at the end
   (key order is not the entries' order: filing one by one shifted n(n-1)/2 slots), and registers only if its attempt
