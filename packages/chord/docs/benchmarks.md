@@ -2158,7 +2158,7 @@ the logs, made before the bench printed its Node version, do not show it), sourc
 peak 1-minute load 14.8 and 17.6, under the limit of 24): A = main `dd3e229c1` (logs
 `/tmp/rework/1380/bench/main-dd3e229c1.log`; arguments `200000 1000 entries,whole`: `map` absent, so no records
 row), B = rw-1380 `8651d6e7f`, rebased as `c899674fd` (`/tmp/rework/1380/bench/rw-1380-8651d6e7f.log`; no
-arguments: 200,000 rows, batches of 1,000, every section), 200,000 links rows, batches of 1,000. Times are medians of 50 rounds (min-max).
+arguments: 200,000 links rows, batches of 1,000, every section). Times are medians of 50 rounds (min-max).
 
 | measure | target | A (main) | B (ERNDL-1380) |
 | --- | --- | --- | --- |
