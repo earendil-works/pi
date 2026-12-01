@@ -162,7 +162,7 @@ export const Notes = NotesKind.contract;
 | `ticks` | named as verbs, never like a member (guide 1.11); each a `label` from `messages.ts` (`tick<Name>`); `for` only when not all; a tick's `gives` is an exported `as const` list when the view or the worker narrows by it; a tick without `gives` is a flag tick | one tick: `notes/kind.ts:84`; two: `checklist/kind.ts:37-41`; flag ticks and a people-only tick: `canvas/kind.ts:144-151`; agents-only flag ticks: `tools/kind.ts:14-19`; a member in two ticks: `terminals/kind.ts:68-74` |
 | `defaultTicks` | `everyone`, `agents`: what a new link starts with; `[]` lets the party in with no tick. `guests` decided on purpose and written down: no key (not let in) or `[]` (plain members) (guide 2.3, 2.4) | `notes/kind.ts:86`; `environments/kind.ts:45` (`everyone: []`) |
 | `settings` | names of state members; changed only through `configure` (section 7) | `notes/kind.ts:88`; `prompt/instructions-kind.ts:36` |
-| `create.input` | the schema of what the create step hands over; the store checks it before the hook runs; the hook checks only what the schema cannot say (a family type's own settings). A kind without one takes no input | `providers/kind.ts:61` with its hook `providers/server.ts:65-71`; `environments/kind.ts:40` with `environments/machines.ts:138-152` |
+| `create.input` | the schema of what the create step hands over; the store checks it before the hook runs; the hook checks only what the schema cannot say (a machine kind's own settings). A kind without one takes no input | `providers/kind.ts:61` with its hook `providers/server.ts:65-71`; `environments/kind.ts:40` with `environments/machines.ts:138-152` |
 | `ticksVersion`, `migrateTicks` | absent until a tick name changes meaning (guide 1.3 to 1.6). The ticks are the Chord contract's too (Chord D149), so any change of a tick (added, removed, renamed, another `gives`) changes the contract's fingerprint, as a member change does: holders of the old code wait `contract_mismatch` until they reload | `canvas/kind.ts:153-154`, tested in `canvas/test/server.test.ts`; `things/test/migration.test.ts` |
 | the contract | `export const <Thing> = <Thing>Kind.contract`, the name every holder imports | all |
 
@@ -176,12 +176,18 @@ export const Notes = NotesKind.contract;
   against the schema before the kind's `create` hook runs. Without a `Create` component the dialog hands over no
   input, and a required schema refuses the make. Example: `sessions/web.tsx:15`, `sessions/new-session.tsx:28-31`. A
   kind without `create.input` needs none (notes).
-- **A family** (machine, login: decision 117) is an ordinary kind whose plugin also owns a registry of types; the
-  type's plugin contributes label, settings schema and implementation and declares no ticks. Example:
-  `environments/contract.server.ts:98-111` (`MachineType`, `MachineTypes`), the first type
-  `environments/this-device.ts:26-39`.
-- **A workspace kind** is declared with `defineWorkspace` and gets the workspace ticks beside its own. Example:
-  `sessions/kind.ts:29-60`.
+- **An interface, and kinds implementing it** (machine, model provider, vault; p4's things-decisions 184, replacing
+  p3's families of decision 117). In p4 an interface (`defineInterface`) is a contract that kinds from any plugin
+  implement (`defineThing(name, { implements, ... })`): each implementing kind is an ordinary kind with its own store,
+  views, Settings, Make, part and ticks, its contract the interface's members merged with its own; its owner registers
+  the interface (`thingInterface`) and consumers hold things through it (`thingAs`) without naming a kind. On main p3
+  still has a family's registry of types (`environments/contract.server.ts:98-111`, `MachineType`, `MachineTypes`;
+  `environments/this-device.ts:26-39`); p4 has no such registry. Rules and API: `target-api.md` section 7.
+- **A workspace kind** is declared with `defineWorkspace` and gets the workspace ticks. In p4 (things-decisions 185) a
+  workspace is no thing: its line is in `things.workspaces`, its workspace kind is data with hooks (`workspaceServer`)
+  and a look (`workspacePage`), its custom state in fixed things inside it. Thing kinds and workspace kinds share one
+  hooks registry (`KindHooks`, `things.kind-hooks`) and one Make name space. Example on main (p3):
+  `sessions/kind.ts:29-60`; p4: `target-api.md` section 8.
 - **Two kinds in one plugin:** a `<noun>-kind.ts` each, one `server.ts` serving both, one store with a table per kind.
   Example: `prompt/server.ts:22-69`, `prompt/store.ts:56-70`.
 
