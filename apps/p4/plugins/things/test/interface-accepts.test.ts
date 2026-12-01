@@ -57,14 +57,16 @@ const V2 = evolveInterface(
 			.removeState("note")
 			.removeMethod("reset"),
 	{
-		state: {
-			status: (now: { kind: "ready" | "unavailable" }) => now.kind,
-			note: (state: { status?: { kind: string } }) => `was ${state.status?.kind ?? "?"}`,
-		},
-		methods: {
-			exec: {
-				args: (old: { command: string }) => ({ ...old, folder: "/" }),
-				result: (now: { output: string; code: number }) => ({ output: `${now.output} (${now.code})` }),
+		1: {
+			state: {
+				status: (now: { kind: "ready" | "unavailable" }) => now.kind,
+				note: (state: { status?: { kind: string } }) => `was ${state.status?.kind ?? "?"}`,
+			},
+			methods: {
+				exec: {
+					args: (old: { command: string }) => ({ ...old, folder: "/" }),
+					result: (now: { output: string; code: number }) => ({ output: `${now.output} (${now.code})` }),
+				},
 			},
 		},
 	},
@@ -79,8 +81,17 @@ const V3 = evolveInterface(
 			.addState("note", int())
 			.event("ping", obj({ at: int(), by: str() })),
 	{
-		methods: { exec: { args: (old: { command: string; folder: string }) => ({ ...old, env: "dev" }) } },
-		events: { ping: (now: { at: number; by: string }) => ({ at: now.at }) },
+		2: {
+			methods: {
+				exec: {
+					args: (old: { command: string; folder: string }) => ({
+						...old,
+						env: old.folder === "/" ? "root" : "dev",
+					}),
+				},
+			},
+			events: { ping: (now: { at: number; by: string }) => ({ at: now.at }) },
+		},
 	},
 );
 
@@ -115,8 +126,9 @@ describe("a kind's older versions (interface members composed)", () => {
 		const status = v1.state!.status as (now: { kind: string }) => string;
 		assert.equal(status({ kind: "ready" }), "ready");
 		const exec = v1.methods!.exec as { args: (old: unknown) => unknown; result: (now: unknown) => unknown };
-		// Arguments up both steps; the result down the one step that changed it.
-		assert.deepEqual(exec.args({ command: "ls" }), { command: "ls", folder: "/", env: "dev" });
+		// Arguments up both steps, in their order (the second reads what the first added); the result down the one step
+		// that changed it.
+		assert.deepEqual(exec.args({ command: "ls" }), { command: "ls", folder: "/", env: "root" });
 		assert.deepEqual(exec.result({ output: "x", code: 0 }), { output: "x (0)" });
 		const ping = v1.events!.ping as (now: unknown) => unknown;
 		assert.deepEqual(ping({ at: 1, by: "a" }), { at: 1 });
@@ -166,14 +178,16 @@ describe("a kind's older versions (interface members composed)", () => {
 
 	it("wraps an interface step's own replacement in the mappings below it", async () => {
 		const W2 = evolveInterface(V1, (e) => e.args("exec", Args2), {
-			methods: { exec: { args: (old: { command: string }) => ({ ...old, folder: "/" }) } },
+			1: { methods: { exec: { args: (old: { command: string }) => ({ ...old, folder: "/" }) } } },
 		});
 		const W3 = evolveInterface(W2, (e) => e.removeMethod("exec"), {
-			methods: {
-				exec: {
-					call: async (args: { command: string; folder: string }) => ({
-						output: `${args.command} in ${args.folder}`,
-					}),
+			2: {
+				methods: {
+					exec: {
+						call: async (args: { command: string; folder: string }) => ({
+							output: `${args.command} in ${args.folder}`,
+						}),
+					},
 				},
 			},
 		});
@@ -195,7 +209,7 @@ describe("a kind's older versions (interface members composed)", () => {
 			served.bindable.map(({ contract }) => contract.version),
 			[2, 3],
 		);
-		const Refused = evolveInterface(V1, (e) => e.removeState("note"), { state: { note: "refuse" } });
+		const Refused = evolveInterface(V1, (e) => e.removeState("note"), { 1: { state: { note: "refuse" } } });
 		const Kind = defineThing("test.k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: Refused,
 		});
@@ -254,7 +268,7 @@ describe("an older consumer of a kind implementing an interface", () => {
 			assert.equal(old.status.value, "ready");
 			assert.equal(old.address.value, "box");
 			assert.equal(old.note.value, "kept");
-			assert.deepEqual(await old.exec({ command: "ls" }, ctx), { output: "ls / dev (0)" });
+			assert.deepEqual(await old.exec({ command: "ls" }, ctx), { output: "ls / root (0)" });
 			assert.equal(await old.reset(ctx), null);
 		}, context);
 	});

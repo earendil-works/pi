@@ -250,12 +250,12 @@ const DeviceV2 = evolveInterface(
 			.state("status", obj({ kind: oneOf("ready", "unavailable") }))
 			.addState("info", str())
 			.renameTick("work", "run"),
-	{ state: { status: (now: { kind: "ready" | "unavailable" }) => now.kind } },
+	{ 1: { state: { status: (now: { kind: "ready" | "unavailable" }) => now.kind } } },
 );
 
 /** Its third version: `exec` takes a folder too. */
 const DeviceV3 = evolveInterface(DeviceV2, (e) => e.args("exec", obj({ command: str(), folder: str() })), {
-	methods: { exec: { args: (old: { command: string }) => ({ ...old, folder: "/" }) } },
+	2: { methods: { exec: { args: (old: { command: string }) => ({ ...old, folder: "/" }) } } },
 });
 
 /** A kind implementing the device interface: its address, Edit giving `setAddress`, and the interface's Use. */

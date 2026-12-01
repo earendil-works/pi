@@ -241,14 +241,15 @@ type Next<C extends Contract, E extends Edits> = ReturnType<typeof evolve<C, E>>
 
 /**
  * Interface `previous`'s next version: Chord's member and tick edits `edit` on its contract (recorded, so a kind moving
- * to it replays them), `mappings` from it down to `previous` (Chord's `accepts` shape: exactly the members the step
- * changed or removed, a removed method's left out where only each kind can serve it), and `data`: `for` of new or
- * renamed ticks (a renamed or split tick keeps its own when left out), the default ticks (the previous ones carried).
+ * to it replays them), `mappings` from it down to `previous`, keyed by `previous`'s version (Chord's `accepts` shape:
+ * exactly the members the step changed or removed, a removed method's left out where only each kind can serve it;
+ * older versions compose through each step's), and `data`: `for` of new or renamed ticks (a renamed or split tick
+ * keeps its own when left out), the default ticks (the previous ones carried).
  */
 export function evolveInterface<C extends Contract, E extends Edits>(
 	previous: ThingInterface<C>,
 	edit: (editor: EditorOf<C>) => E,
-	mappings: StepMappings = {},
+	mappings: { readonly [version: number]: StepMappings } = {},
 	data: InterfaceStepData<TickName<Next<C, E>>> = {},
 ): ThingInterface<Next<C, E>> {
 	const ops: EditOp[] = [];
@@ -264,7 +265,13 @@ export function evolveInterface<C extends Contract, E extends Edits>(
 	});
 	const members = applyMembers(previous.data, ops);
 	const changes = changesOf(ops);
-	checkStepMappings(previous, members, changes, mappings, `${previous.name} v${contract.version}`);
+	const what = `${previous.name} v${contract.version}`;
+	// Declaration policy: JavaScript callers reach it (the types take any version key).
+	for (const key of Object.keys(mappings)) {
+		if (key !== String(previous.version)) throw new Error(`${what} mappings[${key}]: maps only the version before`);
+	}
+	const step = mappings[previous.version] ?? {};
+	checkStepMappings(previous, members, changes, step, what);
 	const images = tickMapping(contract, previous.version);
 	const forOf: Record<string, TickFor> = {};
 	for (const [tick, { for: of }] of Object.entries(previous.data.ticks)) {
@@ -275,7 +282,7 @@ export function evolveInterface<C extends Contract, E extends Edits>(
 		ticks: ticksData(contract, { ...forOf, ...data.for }),
 		defaultTicks: data.defaultTicks ?? carriedDefaults(previous.data.defaultTicks, images),
 	};
-	return interfaceOf(contract, next, previous, { ops, changes, mappings });
+	return interfaceOf(contract, next, previous, { ops, changes, mappings: step });
 }
 
 /**

@@ -129,7 +129,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 				.state("status", obj({ kind: Status }))
 				.addState("info", str())
 				.renameTick("work", "run"),
-		{ state: { status: (now: { kind: "ready" | "unavailable" }) => now.kind } },
+		{ 1: { state: { status: (now: { kind: "ready" | "unavailable" }) => now.kind } } },
 	);
 
 	it("applies Chord's edits, records them, and updates the data kinds born on it merge", () => {
@@ -182,7 +182,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 	it("checks its mappings: exactly what the step changed or removed, of the right shape", () => {
 		const step = (edit: (e: never) => unknown, mappings: object) =>
 			// A JavaScript caller past the types: the shapes hold at runtime.
-			evolveInterface(DeviceV1, edit as never, mappings as never);
+			evolveInterface(DeviceV1, edit as never, { 1: mappings } as never);
 		assert.throws(
 			() => step((e: { state: (m: string, s: unknown) => unknown }) => e.state("status", str()), {}),
 			/test.device v2 mappings\[1\].state.status: missing mapping/,
@@ -212,6 +212,11 @@ describe("an interface's next version (`evolveInterface`)", () => {
 			/state.status: expected a function or "refuse"/,
 		);
 		assert.throws(() => step((e) => e, { cows: {} }), /cows: unknown section/);
+		assert.throws(
+			// The types take any version key; the step maps only the version before.
+			() => evolveInterface(DeviceV1, (e) => e.addState("info", str()), { 7: {} }),
+			/test.device v2 mappings\[7\]: maps only the version before/,
+		);
 	});
 
 	it("leaves a removed method's mapping to each kind where its owner can't write it", () => {
@@ -219,7 +224,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 		assert.deepEqual(Object.keys(next.data.methods), []);
 		// Its ticks no longer give it.
 		assert.deepEqual(next.data.ticks.work?.gives, []);
-		const refused = evolveInterface(DeviceV1, (e) => e.removeMethod("exec"), { methods: { exec: "refuse" } });
+		const refused = evolveInterface(DeviceV1, (e) => e.removeMethod("exec"), { 1: { methods: { exec: "refuse" } } });
 		assert.equal(refused.step?.mappings.methods?.exec, "refuse");
 	});
 
