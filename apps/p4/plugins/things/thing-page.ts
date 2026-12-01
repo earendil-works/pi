@@ -141,7 +141,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 	const { title, Icon, Settings, Make } = parts;
 	// The tuple type is the declaration's ids, one view each.
 	const views = parts.views as readonly ThingView<K>[];
-	checkViews(Kind, views);
+	checkViews(Kind.name, "thingPage", Kind.info.views, views);
 	const entry: ThingPage = {
 		kind: Kind.name,
 		info: Kind.info,
@@ -158,15 +158,20 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 }
 
 /**
- * Declaration policy the types check too (a JavaScript caller, a cast): a kind's page registers exactly the views the
- * kind declares, in that order, so a `ThingPart` typed by the declaration finds each.
+ * Declaration policy the types check too (a JavaScript caller, a cast): a kind's page (`call`: `thingPage` or
+ * `workspacePage`) registers exactly the views the kind declares, in that order, so a part typed by the declaration
+ * finds each.
  */
-function checkViews(Kind: AnyKind, views: readonly { readonly view: string }[]): void {
-	const declared = Kind.info.views;
+function checkViews(
+	kind: string,
+	call: "thingPage" | "workspacePage",
+	declared: readonly string[],
+	views: readonly { readonly view: string }[],
+): void {
 	if (views.length === declared.length && views.every(({ view }, i) => view === declared[i])) return;
 	const ids = (list: readonly string[]) => `[${list.join(", ")}]`;
 	throw new Error(
-		`${Kind.name}: thingPage's views ${ids(views.map(({ view }) => view))} are not the kind's declared views ${ids(declared)}`,
+		`${kind}: ${call}'s views ${ids(views.map(({ view }) => view))} are not the kind's declared views ${ids(declared)}`,
 	);
 }
 
@@ -269,27 +274,34 @@ function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf
 }
 
 /**
- * One of a workspace kind's own views: as an all-workspace view registers (`ViewOf`), an app view naming the registry
- * of the workspace kinds it shows (`shows`); or an all-workspace view named by id as this kind's own (`{ view:
- * "things.admin" }`: that is how Super Admin is Pi's view).
+ * One of a workspace kind's own views, of id `Id`: as an all-workspace view registers (`ViewOf`), an app view naming
+ * the registry of the workspace kinds it shows (`shows`); or an all-workspace view named by id as this kind's own (`{
+ * view: "things.admin" }`: that is how Super Admin is Pi's view).
  */
-export type WorkspaceKindView<R = undefined> =
-	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly shows?: AppShows })
-	| { readonly view: string; readonly View?: undefined };
+export type WorkspaceKindView<R = undefined, Id extends string = string> =
+	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly view: Id; readonly shows?: AppShows })
+	| { readonly view: Id; readonly View?: undefined };
 
-/** A workspace kind's own views, each typed by its own piece `Rs[I]`. */
-type WorkspaceKindViews<Rs extends readonly unknown[]> = { readonly [I in keyof Rs]: WorkspaceKindView<Rs[I]> };
+/**
+ * A workspace kind's own views, each typed by its own piece `Rs[I]` and by the id the kind declares at that place: one
+ * per declared id, in order; any ids for a kind typed loosely.
+ */
+type WorkspaceKindViews<W extends WorkspaceKind, Rs extends readonly unknown[]> = {
+	readonly [I in keyof Rs]: WorkspaceKindView<Rs[I], IdAt<ViewIdsOf<W>, I>>;
+} & { readonly length: ViewIdsOf<W>["length"] };
 
 /**
  * What `workspacePage` takes: the workspace kind's title and icon, its make step (typed by its input) and its own
- * views (the first is its default; its `app` view among them, declaring no route: an app view's piece is the base's).
+ * views (exactly the ids the kind declares, in its order: the first is its default; its `app` view among them,
+ * declaring no route: an app view's piece is the base's). A kind declaring no views may leave `views` out.
  */
 export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unknown[] = readonly unknown[]> = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly Make?: ComponentType<MakeProps<InputOf<W>>>;
-	readonly views?: WorkspaceKindViews<Rs>;
-};
+} & (ViewIdsOf<W>["length"] extends 0
+	? { readonly views?: WorkspaceKindViews<W, Rs> }
+	: { readonly views: WorkspaceKindViews<W, Rs> });
 
 /** A workspace kind's own view as its page entry keeps it: its own, or an all-workspace view named by id. */
 export type OwnView =
@@ -322,7 +334,9 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 	parts: WorkspacePageParts<W, Rs>,
 ): void {
 	const { title, Icon, Make } = parts;
-	const views = ((parts.views ?? []) as readonly WorkspaceKindView<unknown>[]).map(ownView);
+	const given = (parts.views ?? []) as readonly WorkspaceKindView<unknown>[];
+	checkViews(Kind.name, "workspacePage", Kind.info.views ?? [], given);
+	const views = given.map(ownView);
 	const app = Kind.info.app;
 	if (app !== undefined) checkAppView(Kind.name, app, views);
 	// The page hands a workspace kind's make step only input of the kind's own schema.

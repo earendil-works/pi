@@ -93,7 +93,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | schema builders (`obj`, `str`, `int`, `bool`, `arr`, `opt`, `oneOf`, `lit`, `union`, `nul`, `unknown`, `listOf`) | state, method and input types | [1](01-hello-thing.md) |
 | `defineThing(name, { version, state, methods, events, ticks, defaultTicks, makers, workspaces, stacking, input, one })`, `Kind.evolve(editor, data?)` | a kind; its next version | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [8](08-contributions.md), [15](15-under-the-hood.md) |
 | `defineInterface(name, { version, state?, methods?, events?, ticks, defaultTicks? })`, `evolveInterface(prev, edit, mappings?, data?)`, `defineThing(name, { implements, ... })` | an interface, its next version, and a kind implementing it (merged into its contract) | [9](09-interfaces-machines.md) |
-| `defineWorkspace(name, { leaf, agent, makers, madeIn, input, resolved, defaultTicks, showsPeople, showsThings, app })` | a workspace kind | [11](11-sessions.md), [12](12-an-app.md) |
+| `defineWorkspace(name, { leaf, agent, makers, madeIn, input, resolved, defaultTicks, showsPeople, showsThings, app, views })` | a workspace kind | [11](11-sessions.md), [12](12-an-app.md) |
 | `defineFacet`, `local`, `queries`, `defineTable`, `method`, `event` | facets, the plugin's store object, tables, members | [1](01-hello-thing.md), [13b](13b-polls.md) (`event`) |
 | `defineMessages`, `Translations` | the plugin's texts, every language | [1](01-hello-thing.md) |
 | `withTicks(ref, ...ticks)`, `ref.granted.has(tick)` | narrow a reference by ticks, typed with the members they give; ask for a tick (`granted` holds the ticks granted and the members they give) | [3](03-read-and-write.md) |

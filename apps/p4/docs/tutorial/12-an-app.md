@@ -272,6 +272,7 @@ export const Coding = defineWorkspace("coding.coding", {
   makers: "people",
   input: obj({}),
   app: "coding.app",                                     // its app view: Coding is the coding app's workspace
+  views: ["coding.app"],                                 // its own views' ids: its workspacePage registers exactly these
   defaultTicks: { everyone: [makeTick(Project)] },
 });
 ```
@@ -282,6 +283,9 @@ export const Coding = defineWorkspace("coding.coding", {
 - **`app: "coding.app"`** is data, so the server and the page read the same declaration: the things layer gives every
   workspace below Coding an `info.app` naming Coding's id and this view, and a guest of one session gets the app
   without the page reading anything above her.
+- **`views: ["coding.app"]`** declares the ids of Coding's own views, in order; its `workspacePage` must register
+  exactly these (a type error otherwise, and the facet fails to load naming both lists). A project declares none and
+  registers none.
 - **Everyone in a project gets Make for sessions and notebooks, Link, Hide and Rename.** Leo can start a session in p3,
   hide what comes down into p3, rename p3's sessions. Manage people and Manage ticks go only to the project's maker
   and whom they give them to; the declaration refuses them in `defaultTicks.agents`.
@@ -1030,7 +1034,7 @@ and its prompt section goes. Every other session keeps the skills.
 
 | API | What it does |
 |---|---|
-| `defineWorkspace(name, { leaf, madeIn, makers, input, defaultTicks, showsPeople, showsThings })` | a kind of workspace ([reference](16-reference.md)) |
+| `defineWorkspace(name, { leaf, madeIn, makers, input, defaultTicks, showsPeople, showsThings, app, views })` | a kind of workspace ([reference](16-reference.md)) |
 | `workspaceServer(host, WorkspaceKind, { made })` | seeds after the commit, retried until done |
 | `makeThing(..., { seed })`, `info.seeds` | retry-safe seeds; seeding, ready (with waiting kinds) or failed |
 | `app: "<viewId>"` on the workspace kind, `info.app` | its app view as data; the workspaces below inherit it |

@@ -10,10 +10,16 @@ export const TestApp = defineWorkspace("test-app.app", {
 	makers: "people",
 	input: obj({}),
 	app: "test-app.app",
+	views: ["test-app.app"],
 });
 
 /** A child the app shows. */
-export const TestChild = defineWorkspace("test-app.child", { leaf: false, makers: "people", input: obj({}) });
+export const TestChild = defineWorkspace("test-app.child", {
+	leaf: false,
+	makers: "people",
+	input: obj({}),
+	views: ["test-app.child"],
+});
 
 /** A child the app doesn't show. */
 export const TestOther = defineWorkspace("test-app.other", { leaf: false, makers: "people", input: obj({}) });
@@ -24,4 +30,5 @@ export const TestNested = defineWorkspace("test-app.nested", {
 	makers: "people",
 	input: obj({}),
 	app: "test-app.nested",
+	views: ["test-app.nested"],
 });

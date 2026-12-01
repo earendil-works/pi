@@ -950,6 +950,7 @@ export const Project = defineWorkspace("coding.project", {
 export const Coding = defineWorkspace("coding.coding", {
   leaf: false, makers: "people", input: obj({}),
   app: "coding.app",                                   // its app view, as data: server and page read the same declaration
+  views: ["coding.app"],                               // its own views' ids, which its workspacePage registers exactly
   defaultTicks: { everyone: [makeTick(Project)] },
 });
 
@@ -992,9 +993,10 @@ separate (declarations, tables, verbs, data registries).
 | `defaultTicks` | the workspace and Make ticks the new workspace starts with, for `everyone` and `agents`, typed |
 | `showsPeople`, `showsThings` | whether people and things from above show at first (`false`: hidden until switched on) |
 | `app` | the id of its app view (`"coding.app"`), registered in its `workspacePage` `views`: the workspace is that app's workspace, and the workspaces below inherit the app ("The inherited app", below) |
+| `views` | the ids of its own views on the page, in order (the first is its default; an all-workspace view named by id, as Pi's `"things.admin"`, counts as one; its `app` among them); default `[]`. Its `workspacePage` registers exactly these, in that order (a type error otherwise, and at load a throw naming the workspace kind and both lists), as `thingPage` does a kind's (section 5) |
 | `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ input, requires, without, showsPeople, showsThings, view }` (below) |
 | `made` (server) | after the commit: makes the seed things, retried until done; gets `{ workspace, parent, input, by }` |
-| `views` (page) | `{ view, title, View, route?, area?, nests?, shows? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered beside them on every workspace of every workspace kind, kinds installed later included (section 21). An entry `{ view: "things.admin" }` without `View` names an all-workspace view as this workspace kind's own (that is how Super Admin is Pi's). `route` declares the view's piece of the address; an app view declares none (its piece is the base's, section 21) and names its registry in `shows`, an `AppRegistry<E>` (section 20). `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
+| `views` (page) | one entry per declared id (`views` above), `{ view, title, View, route?, area?, nests?, shows? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered beside them on every workspace of every workspace kind, kinds installed later included (section 21). An entry `{ view: "things.admin" }` without `View` names an all-workspace view as this workspace kind's own (that is how Super Admin is Pi's). `route` declares the view's piece of the address; an app view declares none (its piece is the base's, section 21) and names its registry in `shows`, an `AppRegistry<E>` (section 20). `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
 `making`'s answer is written in the make's commit: `input` (resolved), the switches `without`, `showsPeople`,
 `showsThings`, `view`, and `requires`, rechecked after `making`'s await, any failure refusing the make:
@@ -1120,6 +1122,7 @@ export const SessionWorkspace = defineWorkspace("sessions.session", {
   // What `making` resolves; the pending make stores it and `made` gets it.
   resolved: obj({ shared: bool(), model: ModelChoiceOrNull, location: StartLocation, opensWith: ViewOrNull }),
   defaultTicks: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
+  views: ["transcript.session"],                     // its own view, the transcript plugin's workspacePage registers it
 });
 
 // sessions/server.ts (shape)

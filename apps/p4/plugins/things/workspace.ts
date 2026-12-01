@@ -1,7 +1,7 @@
 // Workspaces (target §8): every workspace is held through one contract, `Workspace` (params `{ workspace }`), served by
 // the things layer with one admission (everyone present, with zero workspace ticks); a session, a project and the coding
 // app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`, `resolved`,
-// `defaultTicks`, `showsPeople`, `showsThings`, `app`), its hooks (`workspaceServer`) and its look (`workspacePage`). A
+// `defaultTicks`, `showsPeople`, `showsThings`, `app`, `views`), its hooks (`workspaceServer`) and its look (`workspacePage`). A
 // workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside its place in the tree.
 // Everyone present sees `info` and `makes`; the workspace ticks give only management methods (Link, Hide, Rename; Manage
 // people's calls and `invite`; Manage ticks' `setTick`, the contract changing in place at version 1 until p4's first
@@ -258,7 +258,11 @@ export type WorkspaceDefaultTicks = {
 /**
  * What a workspace kind declares (target §8): input `I`, its resolved input `R` (what `made` gets), its default ticks.
  */
-export type WorkspaceDeclaration<I extends Schema = Schema, R extends Schema = I> = {
+export type WorkspaceDeclaration<
+	I extends Schema = Schema,
+	R extends Schema = I,
+	W extends readonly string[] = readonly string[],
+> = {
 	/** `true`: it holds things and people, never workspaces (a session). */
 	readonly leaf: boolean;
 	/** `true`: its named agent party (`{ kind: "agent", session: <its id> }`) is put in in the make's commit. */
@@ -277,6 +281,11 @@ export type WorkspaceDeclaration<I extends Schema = Schema, R extends Schema = I
 	readonly showsThings?: boolean;
 	/** The id of its app view: the workspaces below inherit it (target §8, "The inherited app"). */
 	readonly app?: string;
+	/**
+	 * The ids of its own views, in order (the first is its default; an all-workspace view named by id counts as one):
+	 * what its `workspacePage` registers, exactly (target §8). None when left out.
+	 */
+	readonly views?: W;
 };
 
 /** A workspace kind as the things layer reads it from the plugin that registered it: its name and declaration. */
@@ -286,25 +295,28 @@ export type WorkspaceKindInfo = WorkspaceDeclaration & { readonly name: string }
  * A workspace kind (target §8): its name and its data; its input `I` and resolved input `R` ride on it in the types
  * (what its `making` gets and resolves, what its make step hands over).
  */
-export type WorkspaceKind<I = unknown, R = I> = {
+export type WorkspaceKind<I = unknown, R = I, W extends readonly string[] = readonly string[]> = {
 	readonly name: string;
 	readonly info: WorkspaceKindInfo;
 	/** The input's type (type only: absent at runtime). */
 	readonly "~input"?: I;
 	/** The resolved input's type (type only). */
 	readonly "~resolved"?: R;
+	/** Its view ids, in order (type only: `info.views` at runtime), which type its `workspacePage`. */
+	readonly "~views"?: W;
 };
 
 /**
  * Declares workspace kind `name` (`<plugin>.<name>`, target §8): whether it is a leaf (a session), has a session's
  * agents, who makes it and where (`madeIn`), its make input and what `making` resolves it to, its default ticks (the
- * workspace's ticks and Make ticks), whether people and things from above show at first, and its app view. Data only;
- * its hooks come with `workspaceServer`, its look with `workspacePage`.
+ * workspace's ticks and Make ticks), whether people and things from above show at first, its app view and its own
+ * views' ids. Data only; its hooks come with `workspaceServer`, its look with `workspacePage`.
  */
-export function defineWorkspace<const I extends Schema, const R extends Schema = I>(
-	name: string,
-	declaration: WorkspaceDeclaration<I, R>,
-): WorkspaceKind<Static<I>, Static<R>> {
+export function defineWorkspace<
+	const I extends Schema,
+	const R extends Schema = I,
+	const W extends readonly string[] = readonly [],
+>(name: string, declaration: WorkspaceDeclaration<I, R, W>): WorkspaceKind<Static<I>, Static<R>, W> {
 	checkName(name, "a workspace kind's name");
 	checkWorkspaceKind(name, declaration);
 	return { name, info: { ...declaration, name } };
@@ -373,6 +385,7 @@ export const Pi = defineWorkspace("things.pi", {
 	leaf: false,
 	makers: "plugin",
 	input: obj({}),
+	views: ["things.admin"],
 });
 
 /** A plain workspace (a project, Family): holds things, people and workspaces; made by people. */

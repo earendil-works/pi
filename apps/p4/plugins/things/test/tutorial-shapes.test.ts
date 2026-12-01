@@ -76,6 +76,7 @@ export const Coding = defineWorkspace("coding.coding", {
 	makers: "people",
 	input: obj({}),
 	app: "coding.app",
+	views: ["coding.app"],
 	defaultTicks: { everyone: [makeTick(Project)] },
 });
 export async function start(ws: Reference<typeof Workspace>, ctx: Context) {

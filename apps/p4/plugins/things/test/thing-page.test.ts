@@ -4,8 +4,8 @@
 // plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
 // workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
 // takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
-// too; an interface's group heading is its owner's only (`headingOf`), and every plugin's interface-wide views are
-// offered.
+// too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
+// owner's only (`headingOf`), and every plugin's interface-wide views are offered.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -13,9 +13,11 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	defineWorkspace,
 	type FacetSelf,
 	type Host,
 	type HostError,
+	obj,
 	type P4Principal,
 	type PluginFacet,
 	Translations,
@@ -34,6 +36,7 @@ import {
 	type ThingViewProps,
 	thingPage,
 	WorkspacePages,
+	workspacePage,
 } from "../thing-page.ts";
 import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
@@ -192,6 +195,67 @@ describe("a kind's declared views (typed parts)", () => {
 			// @ts-expect-error a view the kind doesn't declare
 			thingPage(self, Defaults, { ...parts([]), views: [other] });
 			thingPage(self, Board, { ...parts([]), views: [board, full] });
+		};
+	});
+});
+
+describe("a workspace kind's declared views", () => {
+	const Declaring = defineWorkspace("test.declaring", {
+		leaf: false,
+		makers: "people",
+		input: obj({}),
+		views: ["test.own", "things.admin"],
+	});
+	const Plain = defineWorkspace("test.plain", { leaf: false, makers: "people", input: obj({}) });
+	const own = { view: "test.own", title: title("own"), View } as const;
+	const admin = { view: "things.admin" } as const;
+
+	it("workspacePage registers exactly the declared ids in their order, a named view counting: the load refuses others", async () => {
+		for (const [Kind, views] of [
+			[Declaring, undefined],
+			[Declaring, [own]],
+			[Declaring, [admin, own]],
+			[Plain, [own]],
+		] as const) {
+			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
+			const facet = defineFacet((_host, self) => {
+				workspacePage(self, Kind, { title: title("kind"), Icon: View, views } as never);
+			});
+			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
+			try {
+				const loaded = await tried.load([{ name: "test-views", facet }], context);
+				const declared = Kind === Declaring ? "test\\.own, things\\.admin" : "";
+				assert.match(
+					String(loaded.failed[0]?.error),
+					new RegExp(
+						`${Kind.name.replace(".", "\\.")}: workspacePage's views \\[.*\\] are not the kind's declared views \\[${declared}\\]`,
+					),
+				);
+			} finally {
+				await tried.close(context);
+			}
+		}
+		const facet = defineFacet((_host, self) => {
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own, admin] });
+			workspacePage(self, Plain, { title: title("plain"), Icon: View });
+		});
+		const page = await pageHost([{ name: "test-views", facet }]);
+		const entry = (await page.registry(WorkspacePages, context)).value.get(Declaring.name)?.value;
+		assert.deepEqual(
+			entry?.views.map((view) => (view.kind === "own" ? view.entry.view : `named ${view.view}`)),
+			["test.own", "named things.admin"],
+		);
+		// Type tests: never run, only checked.
+		const _typed = (self: FacetSelf) => {
+			// @ts-expect-error the declared views left out
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View });
+			// @ts-expect-error a missing view
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own] });
+			// @ts-expect-error another order
+			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [admin, own] });
+			// @ts-expect-error a view the kind doesn't declare
+			workspacePage(self, Plain, { title: title("plain"), Icon: View, views: [own] });
+			workspacePage(self, Plain, { title: title("plain"), Icon: View, views: [] });
 		};
 	});
 });
