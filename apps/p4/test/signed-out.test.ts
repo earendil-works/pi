@@ -28,7 +28,7 @@ const SHOWN = `(() => {
 })()`;
 
 describe("the page signed out", { skip: BROWSER_SKIP }, () => {
-	// t1271, ERNDL-1271 round 1 (D552): plain HTML, a default serif, backticks around `p4`, nothing Elanor.
+	// t1271, ERNDL-1271 round 1: plain HTML in the brand's serif, backticks around `p4`, nothing of Elanor.
 	for (const [at, viewport] of [
 		["desktop", DESKTOP],
 		["phone", PHONE],
