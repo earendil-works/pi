@@ -46,13 +46,15 @@ final class ChromeTracker: NSObject {
 		update()
 	}
 
-	/// Stops following: the window closed. A full-screen transition it was in is its own: the next window starts with
-	/// none.
+	/// Stops following: the window closed. What it measured and a full-screen transition it was in are its own: the
+	/// next window starts with neither, and its first measurement is a change, also at the same size.
 	func detach() {
 		observers.removeAll()
 		layoutObservation = nil
 		transitioning = false
 		followFrames(false)
+		window = nil
+		current = nil
 	}
 
 	private func transition(started: Bool) {

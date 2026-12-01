@@ -23,7 +23,7 @@ PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it w
 
 ```sh
 xcodebuild test -scheme Pi -derivedDataPath build/dd     # the gate: UI tests and the package's tests (or ⌘U in Xcode)
-(cd PiKit && swift test)                                 # the package's tests alone, no Xcode project, no screen
+(cd PiKit && swift test)                                 # the package's tests alone, no Xcode project (windows open briefly, no pointer)
 ```
 
 The scheme's Test action starts a p3 from this checkout for the UI tests and stops it after them

@@ -1,6 +1,8 @@
-// Where the page may go: the Pi's own pages stay in the window, a link to another site opens in the person's browser,
-// as a browser would open it in another tab. Frames inside the page are the page's business (its own content security
-// policy decides), never a reason to open the browser.
+// Where the page may go: the Pi's own pages stay in the window, a link to another site a person follows opens in the
+// person's browser, as a browser would open it in another tab. A page's script that goes to another site opens nothing
+// (as the Windows app, which opens outside only what a person started): WebKit tells a link followed apart, not a
+// script's click on one. Frames inside the page are the page's business (its own content security policy decides),
+// never a reason to open the browser.
 import Foundation
 import WebKit
 
@@ -24,7 +26,7 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		if let target = action.target, !target.isMainFrame { return .allow }
 		// A link for a new window (`target="_blank"`) has no target frame; the skeleton has one window.
 		if action.target != nil, Self.sameOrigin(url, origin) || url.scheme == "about" { return .allow }
-		if ["http", "https", "mailto"].contains(url.scheme ?? "") { open(url) }
+		if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") { open(url) }
 		return .cancel
 	}
 

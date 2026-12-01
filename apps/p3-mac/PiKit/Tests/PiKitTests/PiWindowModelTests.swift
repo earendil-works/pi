@@ -15,8 +15,8 @@
 // its commit does not sign in again; a run given up changes nothing in the next run's window, and a load of its failing
 // while the next run signs in starts no second sign-in; a Pi that went away is asked for again, and the document it
 // showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it; a
-// window that hosts the page anew gets the current document's controls; a link to another site opens outside, and the
-// window stays.
+// window that hosts the page anew gets the current document's controls, and a closed window's measurement loads no root
+// of the next run; a link to another site opens outside, a script going there opens nothing, and the window stays.
 import AppKit
 import Foundation
 import SwiftUI
@@ -621,7 +621,8 @@ import WebKit
 		}
 	}
 
-	@Test func aLinkToAnotherSiteOpensOutsideAndTheWindowStays() async throws {
+	@Test func aLinkToAnotherSiteOpensOutsideAScriptGoingThereOpensNothingAndTheWindowStays() async throws {
+		// A script's navigation: ERNDL-1085's review (opus), as the Windows app.
 		let pi = try TestPi()
 		defer { pi.close() }
 		let other = try TestPi()
@@ -630,9 +631,15 @@ import WebKit
 		try await running(pi, open: { opened.append($0) }) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			_ = try await model.page.callJavaScript("location.href = '\(other.origin.absoluteString)/w/x'")
+			let target = "\(other.origin.absoluteString)/w/x"
+			_ = try await model.page.callJavaScript("location.href = '\(target)/script'")
+			_ = try await model.page.callJavaScript("""
+				const link = Object.assign(document.createElement('a'), { href: '\(target)' });
+				document.body.append(link);
+				link.click();
+				""")
 			try await until("the link opened outside") { !opened.isEmpty }
-			#expect(opened.map(\.absoluteString) == ["\(other.origin.absoluteString)/w/x"])
+			#expect(opened.map(\.absoluteString) == [target], "the link's, not the script's")
 			#expect(other.pages.isEmpty, "the other site got no request")
 			#expect(model.state == .shown(.init(document: try #require(documentNumber(model)))), "the window stays")
 			#expect(model.page.url?.port == pi.port)
@@ -658,5 +665,34 @@ import WebKit
 			#expect(model.state.isShown)
 			#expect(pi.redeemed.count == 1)
 		}
+	}
+
+	@Test func aClosedWindowsMeasurementLoadsNoRootOfTheNextRun() async throws {
+		// The next run waits for its own window's measurement (astra, review round 3).
+		let pi = try TestPi()
+		defer { pi.close() }
+		_ = NSApplication.shared
+		do {
+			let model = PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") })
+			let first = testWindow()
+			model.attach(to: first)
+			let run = Task { await model.run() }
+			try await loaded(model, pi)
+			try await ready(model)
+			run.cancel()
+			await run.value
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
+			let next = Task { await model.run() }
+			try await until("the next run signed in") { pi.redeemed.count == 2 }
+			try await until("it waits for a window") { model.state == .measuring(root: pi.origin) }
+			#expect(pi.pages.map(\.path) == ["/"])
+			let replacement = testWindow()
+			model.attach(to: replacement)
+			try await until("the root loaded") { pi.pages.count == 2 && !model.page.isLoading }
+			next.cancel()
+			await next.value
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement)
+		}
+		try await removeStore(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
 	}
 }

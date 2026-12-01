@@ -91,10 +91,8 @@ final class PiWindowModel {
 		forwarder = FullScreenClickForwarder(window: window)
 		drag = TitlebarDrag(window: window)
 		drag?.controls = controls
+		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
-		// The tracker reports changes only; a window of the same size as the one before is none.
-		drag?.area = tracker.current?.titlebarArea ?? .zero
-		forwarder?.area = tracker.current?.titlebarArea ?? .zero
 		closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
 			[weak self] _ in MainActor.assumeIsolated { self?.detach() }
 		}

@@ -3,7 +3,8 @@
 // version first: in another version only `hello` is taken, whatever else it holds; in the app's, `ready` and controls
 // with their values' number, and anything else (an unknown kind, a length or a number that is no number, negative,
 // fractional or unbounded, a Bool, a missing number or version, too many controls, a field the bridge does not name) is
-// dropped. Its user script is replaced with each change, in its place among the web view's other user scripts.
+// dropped. Its user script is replaced with each change, in its place among the web view's other user scripts, and
+// left as it is by a `show`.
 import Foundation
 import Testing
 import WebKit
@@ -100,5 +101,15 @@ import WebKit
 		#expect(scripts.last === after)
 		// The latest values' (JSONEncoder orders the keys differently each time).
 		#expect(scripts[1].source.hasPrefix("window.piHost = ") && scripts[1].source.contains(#""top":32"#))
+	}
+
+	@Test @MainActor func aShowLeavesItsUserScriptAsItIs() throws {
+		// Its values are unchanged (astra, review round 3).
+		var configuration = WebPage.Configuration()
+		let bridge = HostBridge(configuration: &configuration)
+		bridge.update(SafeAreas())
+		let script = try #require(configuration.userContentController.userScripts.first)
+		#expect(bridge.show() != nil)
+		#expect(configuration.userContentController.userScripts.map(ObjectIdentifier.init) == [ObjectIdentifier(script)])
 	}
 }

@@ -87,7 +87,8 @@ final class TitlebarDrag {
 }
 
 extension NSWindow {
-	/// What a double click on a title bar does, as the person set it in System Settings (public API only).
+	/// What a double click on a title bar does, as the person set it in System Settings, as far as public API reaches:
+	/// "Fill" (no public action) zooms, as "Zoom" does.
 	func performTitleBarDoubleClick() {
 		switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
 		case "Minimize": performMiniaturize(nil)
