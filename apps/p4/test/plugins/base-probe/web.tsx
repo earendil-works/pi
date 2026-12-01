@@ -1,6 +1,7 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
-// nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`), `host` (`useViewHost` with the page
+// nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
+// while it is open), `host` (`useViewHost` with the page
 // host's default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and
 // mounted again), `hosts` (one reader moved from one Chord host to another: each render's host and value kept in
 // `window.heldReads`). Test code: plain elements where Elanor's would add nothing to what is tested.
@@ -23,6 +24,7 @@ import {
 	HostProvider,
 	navigate,
 	PageRoot,
+	redirect,
 	SheetFrame,
 	useHeld,
 	useHeldOutcome,
@@ -94,6 +96,9 @@ function SheetOwner({ name }: { readonly name: string }) {
 			{sheet.isOpen("same") && (
 				<SheetFrame title={`sheet ${name}`} onClose={sheet.close}>
 					<div data-sheet={name}>
+						<button type="button" data-normalize onClick={() => redirect("/w/pi?probe=sheets&v=canonical")}>
+							normalize
+						</button>
 						<button type="button" data-open-over onClick={() => sheet.open("over")}>
 							over
 						</button>

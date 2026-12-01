@@ -5,7 +5,8 @@
 // to A; ids are their owner's: two owners with one id open apart; an open id opened again pushes nothing; an open while
 // a go is pending runs after it; a window's coordinator goes with its window (garbage). In a browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the
 // desktop's width: `useSheet` with `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one
-// id, Back, Forward, the close button, Escape, a reload on a sheet entry and `finish` on the real history.
+// id, Back, Forward, the close button, Escape, a reload on a sheet entry and `finish` on the real history; an address
+// replaced in place while a sheet is open keeps the sheet's entry, so a reload still returns to its base.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -200,7 +201,8 @@ describe("sheets in the history", () => {
 });
 
 describe("each window's coordinator", () => {
-	it("is one per window, and goes with its window (Opus)", async () => {
+	// Opus's round-1 nit: a GC test per cache.
+	it("is one per window, and goes with its window", async () => {
 		let window: RecordedWindow | undefined = new RecordedWindow([{ url: "/a" }]);
 		assert.equal(sheetsOf(window), sheetsOf(window));
 		const refs = [new WeakRef(window), new WeakRef(sheetsOf(window))];
@@ -294,4 +296,36 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	// Astra's round-2 probe.
+	it("an address replaced in place while a sheet is open keeps the sheet's entry: a reload returns to its base", async () => {
+		const page = await openPage(
+			{ plugins: ["test/plugins/base-probe"], as: { kind: "person", id: "anna", name: "Anna" }, viewport: DESKTOP },
+			context,
+		);
+		const { browser } = page;
+		try {
+			await page.open("/w/pi?probe=sheets");
+			await browser.wait(`document.querySelector("[data-open]") !== null`);
+			const key = await browser.evaluate<string>("history.state.p4entry");
+			const base = (await browser.history()).index;
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.click(`[data-sheet="a"] [data-normalize]`);
+			await browser.wait(`location.search.endsWith("v=canonical")`);
+			assert.deepEqual(await browser.evaluate(`[history.state.p4entry, history.state.${SHEET_STATE}?.depth]`), [
+				key,
+				1,
+			]);
+			await browser.reload();
+			await browser.wait(`document.querySelector("[data-open]") !== null`);
+			await eventually(
+				async () => (await browser.history()).index,
+				(index) => index === base,
+			);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-sheet]") === null`), true);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 });

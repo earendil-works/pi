@@ -111,10 +111,11 @@ export function navigate(path: string): void {
 /**
  * Goes to `path` in place of where the page is: going back skips the path it left. For an address resolved or
  * corrected in place (a view id written in, an app link canonicalized, a malformed piece replaced by the start), so no
- * Back step lands on it again. The entry keeps its key: it is the same screen (`useScreenId`), its lists kept.
+ * Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
+ * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
  */
 export function redirect(path: string): void {
-	history.replaceState({ [ENTRY]: currentEntry() || crypto.randomUUID() }, "", path);
+	history.replaceState({ ...entryState(), [ENTRY]: currentEntry() || crypto.randomUUID() }, "", path);
 	dispatchEvent(new Event(NAVIGATED));
 }
 
@@ -125,9 +126,7 @@ export function redirect(path: string): void {
  */
 export function keyEntry(): void {
 	if (currentEntry() !== "") return;
-	const state: unknown = history.state;
-	const kept = typeof state === "object" && state !== null ? state : {};
-	history.replaceState({ ...kept, [ENTRY]: crypto.randomUUID() }, "");
+	history.replaceState({ ...entryState(), [ENTRY]: crypto.randomUUID() }, "");
 }
 
 /**
@@ -203,6 +202,13 @@ function currentEntry(): string {
 	const state: unknown = history.state;
 	const key = typeof state === "object" && state !== null ? (state as Record<string, unknown>)[ENTRY] : undefined;
 	return typeof key === "string" ? key : "";
+}
+
+/** What the current entry's state holds (a sheet's marker among it), to keep beside its key on a replace. */
+function entryState(): object {
+	// The history's state is any page code's: a trust boundary.
+	const state: unknown = history.state;
+	return typeof state === "object" && state !== null ? state : {};
 }
 
 /** A new entry's state: its key. */
