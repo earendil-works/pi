@@ -341,14 +341,17 @@ function compose(maps: readonly Map1[]): Map1 {
 
 /**
  * A step's replacement `call` serving an older caller: its arguments mapped up to that step's previous version
- * (`up`, applied in order from the caller's), the call, its result mapped down (`down`).
+ * (`up`, applied in order from the caller's), the call with the object's current members (as Chord hands them), its
+ * result mapped down (`down`).
  */
 function wrapCall(
-	call: (args: never, context: never) => Promise<unknown>,
+	call: (args: never, context: never, current: never) => Promise<unknown>,
 	up: Map1,
 	down: Map1,
-): { readonly call: (args: never, context: Context) => Promise<unknown> } {
-	return { call: async (args, context) => down((await call(up(args) as never, context as never)) as never) };
+): { readonly call: (args: never, context: Context, current: never) => Promise<unknown> } {
+	return {
+		call: async (args, context, current) => down((await call(up(args) as never, context as never, current)) as never),
+	};
 }
 
 /**

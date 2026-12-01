@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
 import {
+	type Context,
 	type Ctx,
 	constant,
 	BACKGROUND_CONTEXT as context,
@@ -18,6 +19,7 @@ import {
 	defineFacet,
 	isChordError,
 	method,
+	nul,
 	oneOf,
 	type P4Principal,
 	PluginError,
@@ -167,6 +169,29 @@ describe("a thing held as an interface", () => {
 			[2],
 		);
 		view.release();
+	});
+
+	it("serves a removed method to an older consumer through its step's replacement, with the object's current members", async (t) => {
+		// v2 removes `ping`; its replacement serves v1's holders through v2's `pong`, on the object it is called on.
+		const Pinging = evolveInterface(Probe1, (e) => e.removeMethod("ping").addMethod("pong", nul(), str()), {
+			1: {
+				methods: {
+					// Annotated (see `evolveInterface`): `current` is the object's members, v2's `pong` among them.
+					ping: {
+						call: async (_args: unknown, ctx: Context, current: { pong(ctx: Context): Promise<string> }) =>
+							`via ${await current.pong(ctx)}`,
+					},
+				},
+			},
+		});
+		const Ponger = BoxV1.evolve((e) => e, { implements: Pinging });
+		const box = defineFacet((host) =>
+			thingServer(host, Ponger, {
+				implement: ({ thing }) => ({ status: constant("ready" as const), pong: async () => `pong ${thing}` }),
+			}),
+		);
+		const { thing, hold } = await boxes(t, Probe1, box, false);
+		assert.equal(await hold((ref, ctx) => ref.ping!(ctx)), `via pong ${thing}`);
 	});
 
 	it("tells a kind not installed from one implementing no such version, the latter reported once per holder and kind registration", async (t) => {

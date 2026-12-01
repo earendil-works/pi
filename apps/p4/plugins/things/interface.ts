@@ -104,7 +104,7 @@ const NAME_EDITS: ReadonlySet<EditName> = new Set(["state", "addState", "removeS
 /** A down-mapping of a changed method: arguments old to current, results current to old (Chord's `accepts` shape). */
 export type MethodMapping =
 	| { readonly args?: (old: never) => unknown; readonly result?: (current: never) => unknown; readonly call?: never }
-	| { readonly call: (args: never, context: never) => Promise<unknown> }
+	| { readonly call: (args: never, context: never, current: never) => Promise<unknown> }
 	| "refuse";
 
 /**
