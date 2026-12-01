@@ -41,7 +41,7 @@ export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): 
 		const last = installation.last[name];
 		if (last !== undefined) {
 			const now = declaration(style, name);
-			if (!bridges(now, last)) installation.before[name] = now;
+			if (!isBridgeWrite(now, last)) installation.before[name] = now;
 		}
 		const text = `${value(areas)}px`;
 		style.setProperty(name, text);
@@ -71,15 +71,17 @@ type Declaration = { readonly value: string; readonly priority: string };
 
 /**
  * `style`'s inline declaration of `name`, or `undefined` for none: an empty custom property reads as an empty value
- * too, so whether one is there is the declaration block's to say (Astra, review round 13).
+ * too, so whether an empty one is there is the declaration block's to say (Astra, review round 13), and only then
+ * (Astra, review round 14: walking the block for each property of each update cost far more).
  */
 function declaration(style: CSSStyleDeclaration, name: string): Declaration | undefined {
-	if (!Array.prototype.includes.call(style, name)) return undefined;
-	return { value: style.getPropertyValue(name), priority: style.getPropertyPriority(name) };
+	const value = style.getPropertyValue(name);
+	if (value === "" && !Array.prototype.includes.call(style, name)) return undefined;
+	return { value, priority: style.getPropertyPriority(name) };
 }
 
 /** Whether `now` is still the bridge's write of `last`: that value, with no priority. */
-function bridges(now: Declaration | undefined, last: string): boolean {
+function isBridgeWrite(now: Declaration | undefined, last: string): boolean {
 	return now !== undefined && now.value === last && now.priority === "";
 }
 
@@ -114,7 +116,7 @@ export function withdrawLayout(): void {
 	for (const [name] of PROPERTIES) {
 		// A declaration the page changed since, also only its priority (Astra, review round 11), stays.
 		const last = installation.last[name];
-		if (last === undefined || !bridges(declaration(style, name), last)) continue;
+		if (last === undefined || !isBridgeWrite(declaration(style, name), last)) continue;
 		const before = installation.before[name];
 		if (before === undefined) style.removeProperty(name);
 		// An empty custom property is one all the same (a `var()` fallback does not apply): a space keeps it there.

@@ -1228,6 +1228,11 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await priority("--safe-area-inset-right"), "important");
 			assert.equal(await priority("--titlebar-area-height"), "important");
 			assert.equal(await priority("--safe-area-inset-bottom"), "important");
+			assert.equal(
+				await browser.evaluate(`Array.from(document.documentElement.style).includes("--titlebar-area-x")`),
+				false,
+				"one the page never declared has no declaration again (Astra, review round 14)",
+			);
 			assert.equal(await browser.evaluate("getComputedStyle(document.documentElement).paddingBottom"), "0px");
 			assert.equal(await browser.evaluate("window.__visible"), false, "the emulated overlay's listeners told");
 			assert.equal(await browser.evaluate("navigator.windowControlsOverlay === window.__before"), true);

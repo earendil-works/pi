@@ -425,4 +425,32 @@ import Testing
 			#expect(window.drags == 0, "no answer to the visit after the excursion")
 		}, now: { now })
 	}
+
+	@Test func aResizeThatMovesTheTopEdgeEndsTheVisitOfAPointerAtRest() throws {
+		// Astra, review round 14: the window 100 points taller, its bottom-left corner kept, took the page from under
+		// the pointer with no move of the window, and back.
+		_ = NSApplication.shared
+		let window = NSWindow(
+			contentRect: CGRect(x: 100, y: 140, width: 500, height: 280),
+			styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		let resting = window.convertPoint(toScreen: NSPoint(x: 300, y: try #require(window.contentView).bounds.height - 10))
+		var sent: [CGPoint?] = []
+		let drag = TitlebarDrag(window: window) { point in
+			sent.append(point)
+			return sent.count
+		}
+		defer { drag.stop() }
+		drag.pointerNow = { [window] in window.pagePoint(ofScreen: resting) }
+		drag.topmost = { [window] _ in window.windowNumber }
+		drag.area = CGRect(x: 80, y: 0, width: 420, height: 32)
+		let at = try #require(window.pagePoint(ofScreen: resting))
+		let first = try #require(drag.pointer.asked)
+		let original = window.frame
+		window.setFrame(original.insetBy(dx: 0, dy: -50).offsetBy(dx: 0, dy: 50), display: false)
+		#expect(sent == [at, nil], "the bar moved away from the pointer")
+		window.setFrame(original, display: false)
+		#expect(sent == [at, nil, at])
+		drag.take(PointerAnswer(ask: first, control: nil))
+		#expect(!drag.pointer.isFree(at: at), "an answer to the visit before counts not for the return")
+	}
 }
