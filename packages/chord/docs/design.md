@@ -2308,15 +2308,20 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
 
 - **The source** (`self.ordered(attach)`): `attach` has `self.follow`'s shape, a `FollowAttach` resolving with the
   attachment `{ value, detach }` (`undefined`: absent), its value every row in the member's order (immutable by
-  convention), each change a `WatchCall` whose ops are Chord ops on that array (its `retired` flag is ignored: an
-  ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
+  convention, or spliced in place: below), each change a `WatchCall` whose ops are Chord ops on that array (its
+  `retired` flag is ignored: an ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
   list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
   when a window still reads it then (a window opened and closed in one turn attaches nothing, and the source is idle
   again: a window opening later attaches it), and detaches a microtask after the last window closed, if none opened
   meanwhile; detached it keeps no rows. Every list over the member of one provider object (screens with equal params)
   shares one attachment; each list has its own window. A call inside a running batch (a provider adopting in the store's
   commit step) is applied there, a call outside one in one batch on the next microtask (as `self.follow`'s); applying it
-  tells every window inside that batch's adopt phase, so each list's frame is in the commit. Calls of an attachment let
+  tells every window inside that batch's adopt phase, so each list's frame is in the commit. **In place:** a call whose
+  value is the very array the source holds, with ops, is the provider's array spliced in place; it is applied at once,
+  inside the running batch or, outside one, in a commit of its own (`batch.within`), never queued: by the next microtask
+  the array would have moved on, and a window (or a `more`) would read rows its splices never told it of. The provider
+  tells each splice before anything else reads the array (from the cache feed, inside the commit's batch, its frames
+  are that commit's), and never changes an array it passed in an op's rows (windows keep them as given). Calls of an attachment let
   go of count nothing; of the calls before the attachment resolved only the last counts, and is let go of once the
   attachment resolved, failed or was let go of. **Failures:** a `failed` call fails the source (the windows' lists fail
   with their last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure
@@ -2344,6 +2349,21 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `before`'s object (`after` is the caller's new array, handed over), so it sends nothing; a changed one is a splice of
   one row out and one in. A provider that knows what changed (the index's incremental sources) writes the splices
   itself.
+- **Over the owner's values** (ERNDL-1381): `self.ordered(attach, { project })`. The array holds any values (the
+  owner's cached records, a view's references to them), and `project(value)` makes the member's row of one (its declared
+  schema: order fields and key). Readers see the member as ever (`self.list`, `more`, kept ends, `moreAfter`). The ops
+  splice values; the windows project. The owner's rule: the array is in the order of its values' current projections
+  (the member's declared order), and whatever changes a value's projection (a mark, a field) is told as a splice of
+  that value (out, and back in at its place) in the same batch: Chord never projects again a value it was not told of.
+  There is no `compare` of two values: a window compares a value with its end, a position of the member's order fields
+  (kept across restarts as data, with no value behind it), and a value-to-value comparison could not serve a kept end
+  and would compare an old record with the marks as they are now. So a window projects a value when it enters the
+  window (its first value, a change, a `more`), and besides only to compare one with its end: the first value past it,
+  for a splice reaching past its last row (one ending before it puts its values between two window rows: no
+  comparison), and the probes of a binary search through a kept end (a whole value: a first value, a value after a
+  failure, a restart, ops that are no splices), O(log n). Counted: `chord.ordered.projected`. Nothing is cached per
+  value: a window holds the projections of its own rows, each list its own (two screens of one view project its first
+  rows twice); a projection made to compare goes once compared.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2391,8 +2411,10 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   comparison per row put in, to the end, and one for the first row past it), and one flat copy of its rows when one did;
   for a change outside it, at most two splice visits and at most one row comparison: none for a no-op, one for a single
   run or a change wholly behind the window; per `more` one copy of the window's rows and a slice of the source's; per
-  open list its window's rows (references to the source's rows, shared with the provider) and its end. No store, no SQL,
-  no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  open list its window's rows (references to the source's rows, shared with the provider; over the owner's values, the
+  projections of its rows, its own) and its end. With `project`, a projection per value entering a window, per
+  comparison with an end (the first past it at a splice reaching past the window's last row) and per probe of a search
+  through a kept end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 

@@ -166,6 +166,36 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 - **A source of access fails closed.** A read that decides what someone may see throws when it has `more` rows
   than it read.
 
+## Rows kept in memory: ordered members
+
+When another runtime keeps the rows of a list in memory, in order (an access index, a view of cached records), it
+offers them as an ordered member: `rows: ordered(Row, { key: ["id"], order: ["hidden", "name"] })` in a `local`
+contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`.
+
+```ts
+rows: self.ordered(async (observer) => {
+	view.observers.add(observer);
+	return { value: view.records, detach: () => view.observers.delete(observer) };
+}, { project: (record) => ({ id: record.id, name: record.name, hidden: marks.hidden(record.id) }) }),
+
+// after a commit, inside its batch: splice the array in place, then tell it
+view.records.splice(at, 1);
+observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []]], retired: false }, ctx);
+```
+
+- **Hold your own values, project at the window.** With `{ project }` the array holds anything (your cached records)
+  and `project` makes the member's row of one; Chord calls it only for the values a window shows, the first past a
+  window's end, and the probes of a search through a kept end (`chord.ordered.projected`). Without it, the array holds
+  the rows themselves.
+- **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
+  Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
+  the same batch: Chord never projects a value again on its own.
+- **Splice in place, or hand a new array.** Passing the same array with ops means you spliced it in place: Chord
+  applies it at once, so tell each splice before anything else reads the array, and never change an array you passed
+  as an op's rows. A new array each time (immutable) is fine too: calls made outside a batch are then applied together
+  on the next microtask. Ops are top-level splices `["p", [], at, removed, values]` in ascending order;
+  `sortedSplices(before, after, Rows)` makes them for rows recomputed whole.
+
 ## Tables in memory: cached tables
 
 Start with SQL: a live query or a named query answers a condition on one table. When a rule over rows of several
