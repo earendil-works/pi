@@ -11,11 +11,12 @@
 // a shown page; a document that is being navigated away from cannot show itself, but is shown once that navigation is
 // cancelled if it said `ready` meanwhile, not while another navigation replaced it, and once that one ends without a
 // commit too; a document cut off mid-load signs in again, and so does a page whose process ended; a load the Pi
-// answered but that ended without a document (a redirect loop) ends only that navigation; a run given up changes
-// nothing in the next run's window, and a load of its failing while the next run signs in starts no second sign-in; a
-// Pi that went away is asked for again, and the document it showed is trusted no more, also once the app signed in
-// again on the same origin: its `ready` does not show it; a window that hosts the page anew gets the current document's
-// controls; a link to another site opens outside, and the window stays.
+// answered but that ended without a document (a redirect loop) ends only that navigation, and one the Pi garbled after
+// its commit does not sign in again; a run given up changes nothing in the next run's window, and a load of its failing
+// while the next run signs in starts no second sign-in; a Pi that went away is asked for again, and the document it
+// showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it; a
+// window that hosts the page anew gets the current document's controls; a link to another site opens outside, and the
+// window stays.
 import AppKit
 import Foundation
 import SwiftUI
@@ -635,6 +636,27 @@ import WebKit
 			#expect(other.pages.isEmpty, "the other site got no request")
 			#expect(model.state == .shown(.init(document: try #require(documentNumber(model)))), "the window stays")
 			#expect(model.page.url?.port == pi.port)
+		}
+	}
+
+	@Test func aDocumentWhoseLoadFailsAfterItsCommitWithThePiAnsweringDoesNotSignInAgain() async throws {
+		// A response the Pi garbled after the commit is no Pi gone (astra, review round 2).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(documentNumber(model))
+			do {
+				for try await _ in model.page.load(pi.origin.appending(path: "garbled")) {}
+				Issue.record("the garbled load finished")
+			} catch {
+				#expect((error as NSError).code == NSURLErrorCannotParseResponse)
+			}
+			#expect(try #require(documentNumber(model)) > before, "it committed")
+			try await ready(model)
+			#expect(model.state.isShown)
+			#expect(pi.redeemed.count == 1)
 		}
 	}
 }

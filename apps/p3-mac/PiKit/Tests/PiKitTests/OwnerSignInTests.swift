@@ -56,16 +56,7 @@ private final class RecordingServer: @unchecked Sendable {
 				guard poll(&listening, 1, 20) > 0 else { continue }
 				let client = accept(fd, nil, nil)
 				guard client >= 0 else { continue }
-				var data = Data()
-				var buffer = [UInt8](repeating: 0, count: 4096)
-				// The head and the short body of the token's post: read until the client pauses.
-				var entry = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
-				while poll(&entry, 1, 200) > 0 {
-					let n = read(client, &buffer, buffer.count)
-					guard n > 0 else { break }
-					data.append(contentsOf: buffer[0..<n])
-				}
-				let text = String(decoding: data, as: UTF8.self)
+				let text = Self.request(from: client)
 				lock.withLock { received.append(text) }
 				let response = Array(answer(text).utf8)
 				_ = response.withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
@@ -74,6 +65,25 @@ private final class RecordingServer: @unchecked Sendable {
 			Darwin.close(fd)
 			stopped.signal()
 		}
+	}
+
+	/// The request `client` sends: its head, then as much body as its `Content-Length` says.
+	private static func request(from client: Int32) -> String {
+		var data = Data()
+		var byte: UInt8 = 0
+		while !data.suffix(4).elementsEqual("\r\n\r\n".utf8), read(client, &byte, 1) == 1 { data.append(byte) }
+		let length = String(decoding: data, as: UTF8.self).split(separator: "\r\n")
+			.first { $0.lowercased().hasPrefix("content-length:") }
+			.flatMap { Int($0.dropFirst("content-length:".count).trimmingCharacters(in: .whitespaces)) } ?? 0
+		var body = [UInt8](repeating: 0, count: length)
+		var got = 0
+		while got < length {
+			let n = read(client, &body[got], length - got)
+			guard n > 0 else { break }
+			got += n
+		}
+		data.append(contentsOf: body[0..<got])
+		return String(decoding: data, as: UTF8.self)
 	}
 
 	/// Stops serving and closes the socket.

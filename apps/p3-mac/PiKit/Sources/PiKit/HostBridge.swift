@@ -128,6 +128,7 @@ final class HostBridge {
 	/// to the page.
 	func update(_ areas: SafeAreas) {
 		current = areas.json
+		replaceScript()
 		_ = send("safe-areas")
 	}
 
@@ -137,20 +138,29 @@ final class HostBridge {
 		send("show")
 	}
 
-	/// Numbers the current values anew, keeps the user script current (numbered 0) and sends them to the page as a
-	/// message of `kind`.
-	private func send(_ kind: String) -> Int? {
-		guard let current else { return nil }
-		sequence += 1
-		// WebKit removes user scripts only all at once: any other goes back in.
-		let others = controller.userScripts.filter { $0 !== script }
-		controller.removeAllUserScripts()
-		others.forEach(controller.addUserScript)
+	/// Puts the current values (numbered 0) in the user script, in the old one's place among the web view's user
+	/// scripts: one that runs after it reads them.
+	private func replaceScript() {
+		guard let current else { return }
 		let script = WKUserScript(
 			source: "window.piHost = { version: \(Self.version), sequence: 0, safeAreas: \(current) };",
 			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
-		controller.addUserScript(script)
+		var scripts = controller.userScripts
+		if let index = scripts.firstIndex(where: { $0 === self.script }) {
+			scripts[index] = script
+		} else {
+			scripts.append(script)
+		}
+		// WebKit removes user scripts only all at once.
+		controller.removeAllUserScripts()
+		scripts.forEach(controller.addUserScript)
 		self.script = script
+	}
+
+	/// Numbers the current values anew and sends them to the page as a message of `kind`.
+	private func send(_ kind: String) -> Int? {
+		guard let current else { return nil }
+		sequence += 1
 		if let page {
 			let arguments: [String: Any] = ["kind": kind, "version": Self.version, "json": current, "sequence": sequence]
 			Task {

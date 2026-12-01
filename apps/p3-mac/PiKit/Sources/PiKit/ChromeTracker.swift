@@ -96,9 +96,12 @@ final class ChromeTracker: NSObject {
 		onChange?(areas)
 	}
 
-	/// `view`'s frame in the content view's top-left coordinates, while it is on screen and inside the window.
+	/// `view`'s frame in the content view's top-left coordinates, while it is shown and inside the window. A view of the
+	/// window itself counts also before the window is on screen (attached before it is ordered in, which sends no
+	/// resize); one in the full-screen bar's own window only while that window is (the bar is away otherwise).
 	private func local(_ view: NSView?, in window: NSWindow, content: NSView) -> CGRect? {
-		guard let view, let host = view.window, host.isVisible, !view.isHiddenOrHasHiddenAncestor, alpha(of: view) > 0.01
+		guard let view, let host = view.window, host === window || host.isVisible, !view.isHiddenOrHasHiddenAncestor,
+			alpha(of: view) > 0.01
 		else { return nil }
 		let screen = host.convertToScreen(view.convert(view.bounds, to: nil))
 		var rect = content.convert(window.convertFromScreen(screen), from: nil)

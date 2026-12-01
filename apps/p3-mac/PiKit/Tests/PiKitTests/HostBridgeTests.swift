@@ -3,7 +3,7 @@
 // version first: in another version only `hello` is taken, whatever else it holds; in the app's, `ready` and controls
 // with their values' number, and anything else (an unknown kind, a length or a number that is no number, negative,
 // fractional or unbounded, a Bool, a missing number or version, too many controls, a field the bridge does not name) is
-// dropped. Its user script is replaced with each change, the web view's other user scripts kept.
+// dropped. Its user script is replaced with each change, in its place among the web view's other user scripts.
 import Foundation
 import Testing
 import WebKit
@@ -82,20 +82,23 @@ import WebKit
 		for body in dropped { #expect(PageMessage(body: body) == nil, "\(body)") }
 	}
 
-	@Test @MainActor func replacesItsUserScriptAndKeepsTheOthers() {
-		// Opus, review round 1.
+	@Test @MainActor func replacesItsUserScriptInItsPlaceAndKeepsTheOthers() {
+		// Opus, review round 1; its place: Astra, review round 2 (a script after it reads `window.piHost`).
 		var configuration = WebPage.Configuration()
-		let other = WKUserScript(source: "window.other = true;", injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-		configuration.userContentController.addUserScript(other)
+		let before = WKUserScript(source: "window.before = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+		configuration.userContentController.addUserScript(before)
 		let bridge = HostBridge(configuration: &configuration)
 		var areas = SafeAreas()
 		bridge.update(areas)
+		let after = WKUserScript(source: "window.after = window.piHost;", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+		configuration.userContentController.addUserScript(after)
 		areas.insets.top = 32
 		bridge.update(areas)
 		let scripts = configuration.userContentController.userScripts
-		#expect(scripts.count == 2)
-		#expect(scripts.contains { $0 === other })
+		#expect(scripts.count == 3)
+		#expect(scripts.first === before)
+		#expect(scripts.last === after)
 		// The latest values' (JSONEncoder orders the keys differently each time).
-		#expect(scripts.filter { $0.source.hasPrefix("window.piHost = ") }.map { $0.source.contains(#""top":32"#) } == [true])
+		#expect(scripts[1].source.hasPrefix("window.piHost = ") && scripts[1].source.contains(#""top":32"#))
 	}
 }

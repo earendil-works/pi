@@ -3,8 +3,9 @@
 // sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
 // request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/early`: one whose
 // script says `ready` at once and to each `show`; `/cut`: the start of one, then the connection reset; `/stall`: the
-// start of one, never the rest; `/redirect-loop`: a redirect to itself), recording the sign-in cookies it came with,
-// its own and any other Pi's. Its answers can be held back (`hold`) to keep a navigation provisional.
+// start of one, never the rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to
+// itself), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held back
+// (`hold`) to keep a navigation provisional.
 import Darwin
 import Foundation
 @testable import PiKit
@@ -98,6 +99,17 @@ final class TestPi: @unchecked Sendable {
 			while lock.withLock({ holding && serving }) { usleep(10_000) }
 			if path == "/cut" || path == "/stall" {
 				start(client, reset: path == "/cut")
+				return
+			}
+			if path == "/garbled" {
+				// The start of a document in a chunk, enough to commit, then a chunk that is none.
+				let start = "<!doctype html><title>Pi</title><div id=root></div>" + String(repeating: " ", count: 8192)
+				let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n"
+				let chunk = String(start.utf8.count, radix: 16) + "\r\n" + start + "\r\n"
+				_ = Array((head + chunk).utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+				usleep(500_000)
+				let garbage = "zz-not-a-chunk\r\n\r\n"
+				_ = Array(garbage.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 				return
 			}
 			if path == "/redirect-loop" {
